@@ -63,6 +63,7 @@ import { RBB_ON } from './areas/hillRound.js';
 import { inPlateauHub, retirePlateauTrace } from './plateauHub.js';
 import { crimsonSurvey, crimsonWalk } from './crimsonRoute.js';
 import { gallowsGrade, gallowsSurface } from './gallowsLookout.js';
+import { riverGrade, tidalWeight } from '../ocean.js';
 import { RIVER_FX, riverMouthAt, riverSurfaceY } from './riverWater.js';
 import { GROTTO } from './areas/lagoon.js';
 import { SUMMIT, summitPath, summitDistance, summitRect, summitWaterAt, basinHeight, inSummit } from './summit.js';
@@ -667,13 +668,18 @@ if(EAST_SPUR.length) for(const [x,bed] of [[484,3.10],[488,2.90]]) {
     Hg[q]+=(bed-Hg[q])*(1-sm(8,16,Math.abs(z+156)));
   }
 }
-// The mouth shelf used to come within centimetres of the surface. Keep a
-// narrow wet passage for canoes and feather into the original banks. Saved
-// terrain edits are applied after this authored bed grading.
-if(COASTM&&!(typeof location!=='undefined'&&/[?&]sailall=0(?:&|$)/.test(location.search)))for(let x=436;x<=512;x+=G)for(let z=-72;z<=-48;z+=G){
+const MOUTH_OLD_HEIGHT = new Map();
+// Preserve a navigable centre below the local trough envelope. Blend out
+// inside the original banks. Saved terrain edits are still applied last.
+if(COASTM&&!(typeof location!=='undefined'&&/[?&]sailall=0(?:&|$)/.test(location.search)))for(let x=400;x<=516;x+=G)for(let z=-76;z<=-48;z+=G){
   const q=IDX((x-X0)/G,(z-Z0)/G),d=RVg[q];
-  const w=sm(436,455,x)*(1-sm(491,512,x))*(1-sm(4,10,d));
-  Hg[q]+=(Math.min(Hg[q],-1.22)-Hg[q])*w;
+  const w=sm(400,426,x)*(1-sm(497,516,x))*(1-sm(4,9.5,d));
+  const bed=riverGrade(x,0)-2.08-3.35*tidalWeight(x,z);
+  // Keep any pre-existing absolute editor heights referenced to the old shelf.
+  const original=Hg[q], oldWeight=sm(436,455,x)*(1-sm(491,512,x))*(1-sm(4,10,d));
+  const prior=original+(Math.min(original,-1.22)-original)*oldWeight;
+  Hg[q]+=(Math.min(original,bed)-original)*w;
+  if(Math.abs(Hg[q]-prior)>1e-5) MOUTH_OLD_HEIGHT.set(q,prior);
 }
 // The switchback below Skull Hill is painted along the Yellow Trail, but
 // formerly followed the untouched mountain's short humps and cross-slope.
@@ -783,7 +789,7 @@ const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; if (old && old !== EMPTY_CHUNK_GEO) old.dispose(); } } }
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
-  base(q) { return GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
+  base(q) { return MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
@@ -826,7 +832,7 @@ export function waterfallHeight(x, z) {
 // the river ribbon, the sea (CO.FOOT_SWIM.seaY). seaLimit = sea you may not swim in (open water, the dredged berths).
 export const FOOT_SWIM = CO.FOOT_SWIM;
 // [v348] t1833u: WATER_KIND.k = which water the last waterAt() hit ('cove' | 'lake' | 'river' | 'sea' | null), WATER_KIND.h = the ground there.
-// The harbor (js/dock/world.js) turns 'sea' (and the sunk river mouth) into the LIVE ocean swell; the still waters keep their exact heights.
+// Harbor adds live swell downstream in proportion to the exposure of the channel.
 export const WATER_KIND = { k: null, h: 0, mouth: false };
 const MOLE_BOARD_Y = PV.bwY(CO.MOLE_JOIN.lx0);
 const [MOLE_WX0, MOLE_WZ0] = CO.t2w(CO.MOLE_JOIN.lx0, CO.MOLE.lz1 + CO.MOLE.tipR);
@@ -848,7 +854,8 @@ export function waterAt(x, z, W = WATER_KIND) { const h = H(x, z); W.h = h; W.k 
     if (gridBi(RVg, x, z) < 10.5) {
       const raw = gridBi(RVl, x, z);
       const station = RIVER_LEN * (LAKE.y - raw) / (LAKE.y + 1.2);
-      const y = riverSurfaceY(station, RIVER_LEN, lakeR, LAKE.y);
+      const base = riverSurfaceY(station, RIVER_LEN, lakeR, LAKE.y);
+      const y = COASTM ? riverGrade(x,base) : base;
       if (raw > FOOT_SWIM.seaY && h < y) { W.k = 'river'; W.mouth = riverMouthAt(station, RIVER_LEN); return y; }
     }
   } else { // The old unblended debug ribbon still uses its matching legacy query.

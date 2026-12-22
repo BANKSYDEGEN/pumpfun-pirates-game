@@ -2,7 +2,7 @@
 // flat falls plane with depth-coloured, sun/storm-lit water that covers the carved bed, meets the lake
 // without a stripe, and crashes into a real plunge boil. &riverfx=0 = keep the old foot.js meshes.
 import * as THREE from 'three';
-import { ULTRA_WATER_GLINT, WATER_FOOTPRINT_FILTER } from '../ocean.js';
+import { ULTRA_WATER_GLINT, WATER_FOOTPRINT_FILTER, RIVER_FRAME, RIVER_LIGHT, riverGrade } from '../ocean.js';
 import { gfxFlags } from '../phoneMode.js';
 import * as SeaLife from '../seaLife.js';
 import { FISH_CM } from '../inventory/catalog.js';
@@ -12,9 +12,8 @@ import { SUMMIT } from './summit.js';
 
 export const RIVER_FX = typeof location === 'undefined' || new URLSearchParams(location.search).get('riverfx') !== '0';
 
-// [v348] t1829u/t1830u: where the river mouth runs out over the sea floor (ground h < -0.2) its ribbon eases down to MOUTH_SINK, below the
-// deepest ocean trough (sum of the 4 swells ~2.2 m), so only the ONE ocean surface shows there. mouthSink(y, h) = that ribbon height
-// (js/dock/world.js uses it too: a swimmer leaving the river mouth rides the higher of the ribbon and the live swell).
+// Legacy sink for unbound standalone scenes and the debug fallback.
+// The live Harbor water uses a single graded, tide-coupled surface.
 export const MOUTH_SINK = -2.6;
 export const mouthSea = (h) => isFinite(h) ? Math.min(1, Math.max(0, (-0.2 - h) / 1.0)) : 0;
 export function mouthSink(y, h) { const sea = mouthSea(h); return sea > 0 ? Math.min(y, y + (MOUTH_SINK - y) * sea * sea * (3 - 2 * sea)) : y; }
@@ -36,7 +35,7 @@ export function riverSurfaceY(s, length, lakeRadius, lakeY) {
 }
 
 // Dense Catmull-Rom strip (≈120 × 8) + polar lagoon disc. River half-width 11.5 m covers the ~20 m bed.
-export function riverGeometry({ H, LAKE, RIVERP, low, w = 11.5, discR = LAKE.r + 3.5 }) {
+export function riverGeometry({ H, LAKE, RIVERP, low, tidal = false, w = 11.5, discR = LAKE.r + 3.5 }) {
   const NA = low ? 4 : 8, pos = [], flow = [], dir = [], dep = [], speed = [], idx = [];
   let L = 0; for (let i = 1; i < RIVERP.length; i++) L += Math.hypot(RIVERP[i][0] - RIVERP[i - 1][0], RIVERP[i][1] - RIVERP[i - 1][1]);
   // Resample denser along the polyline so curves stay silky (~120 rows on desktop)
@@ -63,8 +62,9 @@ export function riverGeometry({ H, LAKE, RIVERP, low, w = 11.5, discR = LAKE.r +
     const y = riverSurfaceY(sRaw, L, rC, LAKE.y);
     for (let k = 0; k <= NA; k++) {
       const c = -1 + 2 * k / NA, x = dens[i][0] + nx * c * w, z = dens[i][1] + nz * c * w;
-      const h = H(x, z); // [v348] t1829u/t1830u: the mouth over the sea floor
-      const yv = isMouth ? mouthSink(y, h) : y;   // sinks under the ocean's troughs: no flat river tongue on the sea
+      const h = H(x, z);
+      // Bed depth controls optics only. All columns meet the same ocean plane.
+      const yv = tidal ? riverGrade(x,y) : isMouth ? mouthSink(y,h) : y;
       pos.push(x, yv, z); flow.push(sRaw, c, 0); dir.push(tx, tz);
       const depth = isFinite(h) ? Math.max(0, yv - h) : 3;
       dep.push(depth);
@@ -134,6 +134,12 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
         uSkyZenith: ocean?.uSkyZenith || { value: new THREE.Color(0.18, 0.42, 0.78) },
         uSkyHorizon: ocean?.uSkyHorizon || { value: new THREE.Color(0.72, 0.86, 0.94) },
       } : {}),
+      uRiverFrame: ocean?.uRiverFrame || {value:new THREE.Vector4(0,0,0,0)},
+      uHarbor: ocean?.uHarbor || {value:false},
+      ...(low ? {
+        uReachSky: ocean?.uSkyHorizon || {value:new THREE.Color(.72,.86,.94)},
+        uReachZenith: ocean?.uSkyZenith || {value:new THREE.Color(.18,.42,.78)},
+      } : {}),
       uTime, uSun: sun, uStorm: ocean?.uStorm || { value: 0 }, uFlash: ocean?.uFlash || { value: 0 },
     },
     vertexShader: /* glsl */`attribute vec3 aFlow; attribute vec2 aDir; attribute float aDepth; attribute float aSpeed;
@@ -179,11 +185,16 @@ ${low ? `        uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 u
 ${low ? `        ${WATER_FOOTPRINT_FILTER}` : `        uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon;
         ${WATER_FOOTPRINT_FILTER}`}
       #endif
+      ${RIVER_FRAME}
+      #ifdef LOW_Q
+        uniform vec3 uReachSky,uReachZenith;
+      #endif
       float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }
       vec2 rip(vec2 p, vec2 d, float k, float a, float s){ return a * k * cos(k * dot(d, p) - s * uTime) * d; }
       vec2 rot(vec2 d, float a){ float c = cos(a), s = sin(a); return vec2(d.x * c - d.y * s, d.x * s + d.y * c); }
+      ${RIVER_LIGHT}
       void main(){
         float st = uStorm, lake = step(0.5, vF.z), d = max(vD, 0.0);
         vec2 p = vL.xz;
@@ -198,6 +209,9 @@ ${low ? `        ${WATER_FOOTPRINT_FILTER}` : `        uniform vec3 uSkyZenith; 
         // Pixel-exact single-surface handoff at uDiscR: zero overlap lip and zero gap
         if (lake > 0.5 && rLake > uDiscR) discard;
         if (lake < 0.5 && rLake <= uDiscR) discard;
+        vec2 reach=lake<.5 && hasReach()?riverCoords(vW.xz):vec2(1000.);
+        // Two millimetres cover interpolation round-off at grazing angles.
+        if (reach.x<joinD-.002) discard;
         vec2 fd = normalize(vDir + 1e-4);
         vec2 outThroat = uLakeC + vec2(54.0, 22.0);
         float outBlend = lake > 0.5 ? 1.0-smoothstep(6.0,34.0,length(p-outThroat)) : 1.0;
@@ -333,6 +347,9 @@ ${low ? `        float foam = clamp(bank * 0.72 + boil * 0.85 + wake * 0.55 + st
         // Animated sunlight caustics on shallow lakebed & riverbed (dual-layer on PC, single-pass on mobile)
         float freshSun = smoothstep(0.06, 0.42, uSun.y) * (1.0 - st * 0.78) * rf;
         float cFade = smoothstep(0.04, 0.45, d) * (1.0 - smoothstep(1.8, 5.2, d)) * freshSun;
+        // The river is a moving, deep channel. Restrict the bright bed pattern
+        // to sunlit shallows seen from above. Keep the lagoon optics intact.
+        if (lake<.5) cFade*=smoothstep(.19,.73,V.y)*mix(.54,.11,smoothstep(.4,2.5,d));
         if (cFade > 0.004) {
           vec2 c1 = p * 1.15 - vec2(.13,.17) * uTime + g * 2.2;
           float n1 = vn(c1);
@@ -364,6 +381,14 @@ ${low ? `        a -= (1.0 - smoothstep(0.35, 2.6, d)) * downView * 0.14 * (1.0 
         a = max(a, foam * 0.91) * smoothstep(-0.12, 0.10, vD);
         a *= 1.0 - (1.0 - lake) * smoothstep(uMouth.x - uMouth.y * 0.75, uMouth.x - 4.0, vF.x);
         gl_FragColor = vec4(col, a);
+        if (reach.x<148.) {
+          #ifdef LOW_Q
+            vec4 fresh=reachLight(reach,V,uReachSky,uReachZenith,dist);
+          #else
+            vec4 fresh=reachLight(reach,V,uSkyHorizon,uSkyZenith,dist);
+          #endif
+          gl_FragColor=mix(fresh,gl_FragColor,smoothstep(joinD+4.,148.,reach.x));
+        }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -795,7 +820,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
   };
 }
 
-export function upgradeRiver(footRoot, { FM, low, uTime, ocean = null }) {
+export function upgradeRiver(footRoot, { FM, low, uTime, ocean = null, tidal = false }) {
   if (!RIVER_FX || !footRoot || !FM?.MAP_PATHS || !FM.LAKE || !FM.H) return null;
   let old = null, oldFall = null, oldMist = null;
   footRoot.traverse(o => {
@@ -809,10 +834,15 @@ export function upgradeRiver(footRoot, { FM, low, uTime, ocean = null }) {
     if (o.geometry.type === 'PlaneGeometry' && o.position && Math.hypot(o.position.x + 206, (o.position.z || 0) + 186) < 20) oldFall = o;
   });
   if (!old) return null;
+  const installed=old.userData.replacedBy;
+  if (installed?.isMesh && installed.parent===old.parent && installed.material.uniforms?.uTime===uTime) {
+    old.visible=false;
+    return installed;
+  }
   const RIVERP = FM.MAP_PATHS().river; if (!RIVERP?.length) return null;
   const discMeshR = FM.LAKE.r + 3.5;
   const discardR = FM.LAKE.r + 3.0; // 61.0 m — inside 96-gon chord (61.47 m), zero double-alpha lip
-  const g = riverGeometry({ H: FM.H, LAKE: FM.LAKE, RIVERP, low, discR: discMeshR });
+  const g = riverGeometry({ H: FM.H, LAKE: FM.LAKE, RIVERP, low, tidal, discR: discMeshR });
   const m = riverMaterial({ uTime: uTime || old.material?.uniforms?.uTime || { value: 0 }, ocean, low, LAKE: FM.LAKE, discR: discardR });
   m.uniforms.uDiscR.value = discardR;
   m.uniforms.uMouth.value.set(g.userData.len, g.userData.mouth);

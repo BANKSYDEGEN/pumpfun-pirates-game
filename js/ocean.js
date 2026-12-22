@@ -2,6 +2,80 @@ import {makeRoofUniforms,roofGLSL} from './weatherRoofs.js';
 import * as THREE from 'three';
 import { gfxFlags } from './phoneMode.js';
 
+// The last straight reach of the island river, in metres from the offshore
+// end of MAP_PATHS().river. The surface stays planar across the material
+// boundary for more than a whole Low ocean cell on either side.
+export const RIVER_END_X = 520;
+const GRADE = .02868, JOIN = 110;
+const smoothReach = (a,b,x) => {
+  const r = Math.min(1,Math.max(0,(x-a)/(b-a)));
+  return r*r*(3-2*r);
+};
+export function riverGrade(x, upstream) {
+  const d = RIVER_END_X-x;
+  if (d >= 149) return upstream;
+  const y = .05 + (d*GRADE-1.05)*smoothReach(46,96,d);
+  return y+(upstream-y)*smoothReach(126,149,d);
+}
+export function tidalWeight(x,z) {
+  const d = RIVER_END_X-x;
+  if (d < -10 || d >= 154) return 1;
+  const side = z+60+.04*d;
+  const coverage = (1-smoothReach(17,28,Math.abs(side)))*(1-smoothReach(126,154,d));
+  return 1-coverage*smoothReach(-10,64,d);
+}
+
+export function tidalSurface(fx,fz,still,x,z,time) {
+  return still + tidalWeight(fx,fz)*waveHeight(x,z,time);
+}
+
+// Shared by the ocean and fresh water. xy is the chart endpoint in world
+// coordinates, zw is the rotated downstream axis. A zero axis disables it.
+export const RIVER_FRAME = /* glsl */`
+  uniform vec4 uRiverFrame;
+  uniform bool uHarbor;
+  vec2 riverCoords(vec2 p) {
+    vec2 v=p-uRiverFrame.xy, dir=uRiverFrame.zw;
+    float d=-dot(v,dir);
+    return vec2(d,dot(v,vec2(-dir.y,dir.x))+.04*d);
+  }
+  bool hasReach() { return uHarbor && dot(uRiverFrame.zw,uRiverFrame.zw)>.5; }
+  const float joinD=${JOIN.toFixed(1)};
+`;
+
+// Use exactly the same moving ripples, sky, glints and transmission at the
+// cut, then ease back to each native shader. No extra draw, sampler or noise map.
+export const RIVER_LIGHT = /* glsl */`
+  vec4 reachLight(vec2 reach, vec3 V, vec3 skyLow, vec3 skyHigh, float range) {
+    vec2 dir=uRiverFrame.zw, across=vec2(-dir.y,dir.x);
+    vec2 q=vec2(-reach.x,reach.y);
+    float t=uTime, fine=1.-smoothstep(15.,65.,range);
+    float lane=sin(q.y*.83+q.x*.31-t*.53)+.52*sin(q.x*.84-q.y*.27-t*.76);
+    q+=vec2(lane*.45,.29*sin(q.x*.45-t*.55)+.12*sin(q.y*1.92+t*.31));
+    vec2 g = rip(q,vec2(.92,.392),1.55,.031,1.33)
+           + rip(q,vec2(.585,.811),2.65,.019,1.84)
+           + rip(q,vec2(.956,-.293),4.,.011,2.39);
+    g += fine*(rip(q,vec2(.99,.141),7.3,.0048,3.11)
+             + rip(q,vec2(.71,-.704),10.8,.0023,4.74));
+    g+=.015*vec2(sin(2.13*q.y+lane+t*.41),cos(q.x*1.48-lane-t*.68));
+    vec2 grad=(g.x*dir+g.y*across)*(.88+.45*uStorm)*(1.-smoothstep(42.,165.,range));
+    vec3 n=normalize(vec3(-grad.x,1.,-grad.y));
+    float bank=smoothstep(3.3,10.8,abs(reach.y)+lane*.38);
+    float grazing=pow(1.-clamp(dot(n,V),0.,1.),4.);
+    vec3 sky=mix(skyLow,skyHigh,smoothstep(.02,.76,reflect(-V,n).y));
+    float sun=clamp(uSun.y,0.,1.);
+    float light=.30+.70*smoothstep(-.08,.36,sun);
+    vec3 body=mix(vec3(.034,.221,.266),vec3(.102,.355,.334),bank);
+    body*=(.75+.33*max(dot(n,uSun),0.)+.024*lane)*light*(1.-.43*uStorm);
+    vec3 c=mix(body,sky,.045+.56*grazing);
+    float spec=max(dot(n,normalize(uSun+V+vec3(0.,.0001,0.))),0.);
+    c+=vec3(1.,.9,.74)*(.28*pow(spec,103.)+.68*fine*pow(spec,490.))*(1.-uStorm)*light;
+    c+=uFlash*vec3(.22,.30,.38)*(.3+grazing);
+    float a=mix(.80,.52,bank)-.26*smoothstep(.22,.83,V.y)*(1.-uStorm);
+    return vec4(min(c,vec3(.78)),mix(a,.96,max(grazing,smoothstep(54.,205.,range))));
+  }
+`;
+
 // Shared wave field: identical math on CPU (ship buoyancy) and GPU (ocean mesh).
 // [dirX, dirZ, amplitude, wavelength]
 export const WAVES = [
@@ -180,6 +254,7 @@ export function createOcean(quality, stormLook = false) {
     } : {}),
     uDolphin: { value: new THREE.Vector4() }, // actual rendered dolphin XYZ + uniform body scale (0 means inactive)
     uDolphinDir: { value: new THREE.Vector2(0,1) },
+    uRiverFrame: { value: new THREE.Vector4(0,0,0,0) },
     uCoast: { value: null }, uCoastUV: { value: new THREE.Matrix3() }, uHarbor: { value: false },
     uTime: { value: 0 },
     uWaves: surfaceWaves,
@@ -211,6 +286,7 @@ export function createOcean(quality, stormLook = false) {
       ...(!low && stormLook ? { TEMPEST_FILM: 1 } : {}),
     },
     vertexShader: /* glsl */`
+      ${RIVER_FRAME}
       uniform float uTime; uniform vec4 uWaves[4]; uniform vec4 uSkirt;
       uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform vec4 uHullY[${MAX_HULLS}]; uniform float uHullPad;
       varying vec3 vWorld; varying vec3 vNormal; varying float vH; varying float vFogDepth;
@@ -237,6 +313,19 @@ export function createOcean(quality, stormLook = false) {
           if (skirtFade > 0.0) a *= 1.0 - skirtFade * smoothstep(1.35, 3.14, k * dot(abs(d),meshSpacing));
           float ph = k * dot(d, wp.xz) - sqrt(9.8 * k) * uTime;
           h += a * sin(ph); g += a * k * cos(ph) * d;
+        }
+        // Lift the existing ocean grid onto the channel profile. Leave the
+        // hull cap below this block so deck masks keep working in the inlet.
+        if (hasReach()) {
+          vec2 q=riverCoords(wp.xz);
+          float d=q.x;
+          if (d> -10. && d<154. && abs(q.y)<28.) {
+            float coverage=(1.-smoothstep(17.,28.,abs(q.y)))*(1.-smoothstep(126.,154.,d));
+            float tide=1.-coverage*smoothstep(-10.,64.,d);
+            float grade=mix(.05,${GRADE}*d-1.,smoothstep(46.,96.,d));
+            h=h*tide+grade*coverage*smoothstep(-10.,46.,d);
+            g=g*tide-uRiverFrame.zw*(${GRADE}*coverage*smoothstep(46.,96.,d));
+          }
         }
         // [v84] water never rises into a hull: under (and one grid cell around) every afloat ship the surface is capped
         // just under that ship's gunwale plane (its water-mask lid, pitch + roll included). The cap is a plane, so the
@@ -265,7 +354,8 @@ export function createOcean(quality, stormLook = false) {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D uCoast; uniform mat3 uCoastUV; uniform bool uHarbor;
+      uniform sampler2D uCoast; uniform mat3 uCoastUV;
+      ${RIVER_FRAME}
       #ifdef ULTRA_Q
       uniform int uFishCount;
       uniform vec4 uFish[${MAX_CLEARWATER_FISH}]; // world XYZ, heading
@@ -300,9 +390,13 @@ export function createOcean(quality, stormLook = false) {
       ${WATER_FOOTPRINT_FILTER}
       #endif
       ${!low && stormLook ? 'uniform vec4 uTempestLight;\n' + TEMPEST_LIGHT : ''}
+      ${RIVER_LIGHT}
       void main() {
         vec2 p = vWorld.xz; float dist = vFogDepth; float st = uStorm;
         vec3 V = normalize(cameraPosition - vWorld);
+        vec2 reach=hasReach()?riverCoords(p):vec2(-1000.);
+        // No ocean underneath the transparent inland channel, even at storm crests.
+        if (reach.x>=joinD && reach.x<195. && abs(reach.y)<15.) discard;
         // --- ripple / macro normals: SAME direction family as the Gerstner swells (uWaves), gerstner phase speed.
         // [far-water] t2443u/t2444u: no opposing scroll at range. Near chop matches pre-change fade (45→230 m);
         // At range the long swells are shaded from their world-space phases, not interpolated skirt vertices.
@@ -326,7 +420,10 @@ export function createOcean(quality, stormLook = false) {
         vec2 foamUV = p * .8 - wind * uTime * .12;
         vec2 foamSeed = vec2(noise(foamUV),noise(foamUV * 2.13 + 7.1));
         float breakUp = smoothstep(.29,.77,st) * (1.0-smoothstep(68.0,190.0,dist));
-        vec2 chop = p + (foamSeed - .5) * (.92 * breakUp);
+        // The cross-sea ripple trains lose coherence in the sheltered reach.
+        // Reuse the moving foam phases so the lee shore has no fixed bright band.
+        float riverShelter=smoothstep(0.,52.,reach.x)*(1.-smoothstep(12.,23.,abs(reach.y)));
+        vec2 chop = p + (foamSeed - .5) * (.92 * breakUp + .68*riverShelter);
         #ifndef LOW_Q
         float waterFootprint = waterFootprintAt(dFdx(p), dFdy(p));
         #endif
@@ -378,6 +475,10 @@ export function createOcean(quality, stormLook = false) {
           baseN = mix(vNormal,normalize(vec3(-swellSlope.x,1.0,-swellSlope.y)),farFlow);
         }
         float visualH = mix(vH,h0*band0+h1*band1,farFlow);
+        // The river grade is altitude, not a breaking wave.
+        if (reach.x>0. && reach.x<154. && abs(reach.y)<28.) {
+          visualH*=1.-smoothstep(0.,66.,reach.x)*(1.-smoothstep(15.,28.,abs(reach.y)));
+        }
         #ifdef ULTRA_Q
         float subpixel = smoothstep(.065,.48,waterFootprint);
         gN *= .9;
@@ -933,6 +1034,10 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
           foam = max(foam, clamp(rockCollar * 0.78 + surfLace * 0.52, 0.0, 0.92));
         }
         #endif
+        if (riverShelter>0.) {
+          float broken=.10+.47*smoothstep(.38,.77,ft);
+          foam=mix(foam,max(foam*broken,max(hullFoam,spl)),riverShelter);
+        }
         col = mix(col, foamCol, clamp(foam, 0.0, 1.0));
         col += uFlash * vec3(0.35, 0.45, 0.55) * (0.35 + fres + foam * 0.6);
         // Atmosphere still attenuates distant water and the land fog is untouched.
@@ -974,6 +1079,14 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
         waterAlpha = max(waterAlpha, clamp(foam * .96 + sunGlintAlpha + skyMix * .52 * seeThrough, 0.0, 1.0));
         waterAlpha = mix(waterAlpha, 1.0, clamp(max(hz, fog * .85), 0.0, 1.0));
         gl_FragColor = vec4(mix(seaC, hzCol, hz), waterAlpha);
+        if (reach.x>24. && reach.x<joinD && abs(reach.y)<17.) {
+          float flow=smoothstep(24.,106.,reach.x)*(1.-smoothstep(11.,17.,abs(reach.y)));
+          vec4 fresh=reachLight(reach,V,uSkyHorizon,uSkyZenith,length(cameraPosition-vWorld));
+          float wake=clamp(max(hullFoam,spl),0.,1.);
+          fresh.rgb=mix(mix(fresh.rgb,foamCol,wake),uFogColor,fog);
+          fresh.a=max(fresh.a,wake*.91);
+          gl_FragColor=mix(gl_FragColor,fresh,flow);
+        }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -1016,16 +1129,27 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
       if (y - shoreDepth(x, z) > 0.38) addSwimmer(x, y, z, -angle);
     }
   }
-  function bindCoast(root, uv, fm, groundAt = null) {
+  function bindCoast(root, uv, fm, groundAt = null, riverToWorld = null) {
+    const frame = uniforms.uRiverFrame.value;
+    frame.set(0,0,0,0);
+    if (riverToWorld) {
+      const [x,z]=riverToWorld(RIVER_END_X,-60), [x1,z1]=riverToWorld(RIVER_END_X+1,-60);
+      frame.set(x,z,x1-x,z1-z);
+    }
     if (ultra) { shoreDepth = groundAt; coastVisible = () => root.visible; }
     uniforms.uCoastUV.value.copy(uv);
     let revision = -1;
     mesh.onBeforeRender = () => {
       uniforms.uHarbor.value = root.visible;
-      if (!root.visible || revision === fm.TERRAIN.rev) return;
-      revision = fm.TERRAIN.rev;
-      uniforms.uCoast.value?.dispose();
-      uniforms.uCoast.value = fm.heightTexture();
+      const previous=uniforms.uCoast.value, nextRevision=fm.TERRAIN.rev;
+      if (!root.visible || (previous && revision===nextRevision)) return;
+      // Publish a new coast map only when ready. A missing first texture or
+      // interrupted rebuild must be retried even when the revision is unchanged.
+      const next=fm.heightTexture();
+      if (!next) return;
+      uniforms.uCoast.value=next;
+      revision=nextRevision;
+      if (previous!==next) previous?.dispose();
     };
   }
   function setReefSchool(poses, count, x = 0, z = 0) {

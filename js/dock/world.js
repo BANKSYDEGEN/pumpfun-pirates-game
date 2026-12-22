@@ -14,7 +14,7 @@ import {HILL_PLACES,squadHall} from '../island/hillStreet.js';
 // the main island with Raul's coast town (js/island/foot.js coast mode, placed by the layout's frame) plus berth markers. Exposes the walk API in harbor coordinates (ground / blocked / interact).
 import * as THREE from 'three';
 import * as SeaLife from '../seaLife.js';
-import { waveHeight } from '../ocean.js'; // [v348] t1833u: swimmers ride the live swell
+import { waveHeight, tidalSurface } from '../ocean.js'; // [v348] t1833u: swimmers ride the live swell
 import { toon } from '../toon.js';
 import { makeAtlas } from '../island/art.js';
 import { islandSurface, grassMaterial } from '../island/look.js';
@@ -321,7 +321,8 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const reefTick = SeaLife.createHarborReefs?.({ footRoot: foot.root, FM, quality: LOW ? 'low' : quality, footToHarbor: layout.footToHarbor, waveHeight, clock: uTime, setReefSchool: ocean.setReefSchool });
   const coastalLife = SeaLife.createCoastalMarineLife?.({ footRoot: foot.root, FM, quality: LOW ? 'low' : quality, footToHarbor: layout.footToHarbor, waveHeight, clock: uTime });
   const wrecks = SeaLife.createCoastalWrecks?.({ footRoot: foot.root, FM, quality: LOW ? 'low' : quality });
-  const freshwater = upgradeRiver(foot.root, { FM, low: LOW, uTime, ocean: ocean.uniforms }); // [clean-water] depth-coloured river + lagoon + waterfall plunge (&riverfx=0 = old)
+  const tidal = !!(ocean.uniforms.uRiverFrame && ocean.bindCoast && layout.footToHarbor);
+  const freshwater = upgradeRiver(foot.root, { FM, low: LOW, uTime, ocean: ocean.uniforms, tidal }); // [clean-water] depth-coloured river + lagoon + waterfall plunge (&riverfx=0 = old)
   if (layout.shopInteract) for (const q of layout.shopInteract()) if (!layout.interact.some(o => o.id === q.id)) layout.interact.push(q);
   // same NaN guard for foot.js's own foliage materials (trees / ferns carry a few zero normals): fix those geometries once
   repairHarborNormals(foot.root, MATS, shoreTerrain);
@@ -366,7 +367,8 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const uv = new THREE.Matrix3().set(
     (b[0]-a[0])/u, (c[0]-a[0])/u, (a[0]-X0+G/2)/u,
     (b[1]-a[1])/v, (c[1]-a[1])/v, (a[1]-Z0+G/2)/v, 0,0,1);
-  ocean.bindCoast?.(root, uv, FM, (x, z) => FM.H(...toF(x, z)));
+  const joined = !!(freshwater && tidal);
+  ocean.bindCoast?.(root, uv, FM, (x, z) => FM.H(...toF(x, z)), joined ? layout.footToHarbor : null);
   // The rigid harbor transform also rotates directions; translations affect
   // the ray origin only. Returned t is in the same units as the caller's ray.
   function rayTrees(o, d, min, max) {
@@ -382,13 +384,14 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     // Exact drawn timber tops are the local seabed for divers. Never change
     // the ocean wave or its sailing collisions/safe boundaries.
     return Math.max(d ?? -Infinity, g, wrecks?.floor(fx, fz) ?? -Infinity); }
-  // [Raul] still-water surface (null = dry) and where you stand: swimming = feet FOOT_SWIM.float under it, else the ground / deck
-  // [v348] t1833u BANKSY "make sure ... don't go under water or fly with Water update, same with swimming": with foot_shallows gone the ONE
-  // ocean (js/ocean.js, same waveHeight on CPU + GPU) is the sea you see, so a sea swimmer floats on the LIVE swell at (x, z, t) instead of a
-  // flat y = 0.05 (under the crests / over the troughs). The sunk river mouth = the higher of its ribbon and the swell (no step swimming out);
-  // the cove, the lagoon and the inland river keep their exact still / river heights. &seaswell=0 = the old flat sea.
+  // Use the same diminishing swell across both sides of the river/sea tag.
+  // Unbound legacy water retains its own fallback. Collision stays on the still bed.
   function water(x, z) { const stack = stacks.water(x, z); if (stack !== undefined) return stack; if (lighthouse?.surface(x, z, lhLayer)) return null; if (deckAt(x, z) !== null || !foot.waterAt) return null; const [fx, fz] = toF(x, z), s = foot.waterAt(fx, fz);
     if (s === null || !SEA_SWELL) return s; const W = FM.WATER_KIND, k = W?.k;
+    if (joined) {
+      if (k !== 'sea' && !(k === 'river' && W.mouth)) return s;
+      return tidalSurface(fx,fz,s,x,z,uTime?.value || 0);
+    }
     if (k === 'sea') return FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0);
     if (k === 'river' && (W.mouth || mouthSea(W.h) > 0)) return Math.max(mouthSink(s, W.h), FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0));
     return s; }

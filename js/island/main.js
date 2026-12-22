@@ -141,7 +141,13 @@ if (COASTM) isle.visible = false; // the round Dock Town island is not part of t
 // on-foot island (blockout): chunked heightmap terrain, streamed jungle, main street + inland POIs
 if (FOOT) await FM.PV?.plazaShopsReady?.(LOW, renderer); // [Timothy] Blender storefront models (plaza v2) + the shared material library (KTX2 needs the renderer)
 const foot = FOOT ? FM.createFoot({ scene, isle, MATS, OUT, low: LOW, atlas, uTime, uWaves: ocean.uniforms.uWaves, renderer, kit: KIT, nat: NAT }) : null;
-const freshwater = foot && (await import('./riverWater.js')).upgradeRiver(foot.root, { FM, low: LOW, uTime, ocean: ocean.uniforms }); // [clean-water] (&riverfx=0 = old)
+const freshwater = foot && (await import('./riverWater.js')).upgradeRiver(foot.root, { FM, low: LOW, uTime, ocean: ocean.uniforms, tidal: COASTM });
+if (COASTM && freshwater) {
+  // In island.html the foot group is in chart coordinates with no harbor offset.
+  const {G,X0,Z0,NX,NZ}=FM.TERRAIN, w=G*(NX+1), h=G*(NZ+1);
+  const uv=new THREE.Matrix3().set(1/w,0,(G/2-X0)/w,0,1/h,(G/2-Z0)/h,0,0,1);
+  ocean.bindCoast(foot.root,uv,FM,FM.H,(x,z)=>[x,z]);
+}
 const _fw = new THREE.Vector3();
 const fY = FOOT ? (x, z) => { _fw.set(x, 0, z).applyMatrix4(isle.matrixWorld); return COASTM ? foot.groundAt(_fw.x, _fw.z) : Math.max(footY(x, z), foot.groundAt(_fw.x, _fw.z)); } : footY;
 const cW = FOOT ? (x, z) => fY(x, z) >= 0.8 : canWalk;
