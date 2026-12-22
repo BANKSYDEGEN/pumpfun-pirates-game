@@ -98,7 +98,7 @@ export const MAP_HELP = {
   foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'jump on deck; stick + jump at the outer rail · ashore: use prompt or jump'], ['X', '2nd prompt / change weapon (Unarmed → Musket → Sword)'], ['Y', 'use deck prompt (helm, spyglass) · leave cabin · turn back on zipline'], ['LB', 'quest log / hint (while a quest is on, outside battle areas)'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', 'fish with equipped pole when available · otherwise 2nd prompt'],
     ['RT', 'swing sword / fire musket'], ['LT', 'aim down the sights (musket range)'], ['R3', 'crouch / stand · slide while sprinting'], ['RB', 'swap shoulder with musket · otherwise recenter camera'], ['LB', 'team FFA / RED / BLUE (in an area)'], ['B / D-PAD ▼', 'inventory'], ['D-PAD ▲', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   ui: [['D-PAD / LEFT STICK', 'move'], ['A', 'select / press'], ['B / MENU', 'back / close (every menu)'], ['LB / RB', 'switch tabs'], ['RIGHT STICK', 'scroll'], ['◀ ▶ on a slider', 'change it']],
-  map: [['LEFT STICK', 'pan the island map'], ['RIGHT STICK / LT·RT', 'zoom out / in'], ['LB / RB', 'zoom out / in (tap)'], ['A', 'recentre (fit whole island)'], ['D-PAD ↑ / ↓', 'choose a charted landmark'], ['X', 'pin / clear the selected landmark'], ['B', 'close map']],
+  map: [['LEFT STICK', 'pan the island map'], ['RIGHT STICK / LT·RT', 'zoom out / in'], ['LB / RB', 'zoom out / in (tap)'], ['A', 'recentre (fit whole island)'], ['D-PAD ↑ / ↓', 'choose a charted landmark'], ['X', 'pin / clear the selected landmark'], ['Y', 'open or close the player list'], ['B', 'back from player list / close map']],
 };
 // the one-line hint (title, pause, the HUD) while a pad is in use
 export function padLine(short = false, b = brand) { const g = (k) => glyphFor(b, k);
@@ -196,7 +196,7 @@ let _rumble = null; export const padRumble = (w, s, ms) => { if (active) _rumble
 
 // ---------- menus: what is open on top ----------
 // top-most first; the first one that is really on screen is the layer the focus ring walks
-const LAYERS = ['#pad-kb', '#new-wardrobe-preview', '#pfp-dom-confirm', '.ship-paint[open]', '#seas-crowded', '.iv-menu', '#hs-split-pop', '#pfp-admin.on', '#pfp-admin-portal.on', '#story-card.on', '#first-voyage-journal[data-offer-open="1"]', '#first-voyage-journal[data-puzzle-pad="1"]', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', '#isle-map', '#emote-wheel',
+const LAYERS = ['#pad-kb', '#new-wardrobe-preview', '#pfp-dom-confirm', '.ship-paint[open]', '#seas-crowded', '.iv-menu', '#hs-split-pop', '#pfp-admin.on', '#pfp-admin-portal.on', '#story-card.on', '#first-voyage-journal[data-offer-open="1"]', '#first-voyage-journal[data-puzzle-pad="1"]', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', 'html.isle-map-open #soc-panel[data-pad-roster]', '#isle-map', '#emote-wheel',
   '#iv-pick-ok', '#iv-pick', '#inv-panel', '#island-shop', '#shop', '#pumpfun-panel', '#plaza-panel', '#sq-hall', '#sq-note.open', '#profile', '#pvp-menu', '#pvp-entry', '#waves-skins', '.faq', '#pause', '#pvp-dead', '#gameover', '#title']
   // [pad-parity] overlays that were missing (the pad kept steering the game under them, A jumped, B opened the inventory) + any ARIA dialog
   .concat(['#harbor-tut', '#tutorial', '#hs-panel', '#dk-skins', '#srv-modal', '#parrot-cage-panel', '#pet-panel', '#pilly-panel', '#usa250-ui', '#mm-modal', '#waves-entry', '#pvp-offer', '.gp-modal:not(.hidden)', '#pvp-harbor.hb-modal-open', '[role=alertdialog]', '[role=dialog][aria-modal=true]', '[role=dialog]']); // [invite-discreet] #sq-note.open = expanded invite panel (pill alone stays non-blocking)
@@ -366,7 +366,13 @@ export function initGamepad(opts = {}) {
   }
 
   function uiFrame(s, p, now) {
-    const root = topLayer() || document.getElementById('title') || document.body; let list = null; // the focus list only when it is needed (big shop grids: elementFromPoint per card)
+    const root = topLayer() || document.getElementById('title') || document.body;
+    if(root.id==='soc-panel'&&[BTN.B,BTN.Y,BTN.START].some(b=>s.b[b]&&!p.b[b])){
+      root._closePadRoster?.();
+      document.querySelector('#isle-map > canvas')?.focus({preventScroll:true});
+      return;
+    }
+    let list = null; // the focus list only when it is needed (big shop grids: elementFromPoint per card)
     const L = () => { if (!list) { list = focusables(root); if (!list.length && root !== document.body) list = focusables(document.body); } return list; };
     if (ring && !ring.isConnected && ringPos && root !== document.body) { const near = nearestTo(L(), ringPos); if (near) setRing(near); } // [pad-shore] the panel re-rendered (select / equip / tab): keep the cursor where it was
     if (!ring || !ring.isConnected || !root.contains(ring) || ring.disabled || !(scrollBox(ring, root) ? styleShown(ring) : shown(ring))) setRing(startFocus(L()));
@@ -508,6 +514,7 @@ export function initGamepad(opts = {}) {
       if (s.rx || s.ry) orbit(s.rx * PAD.orbit[0] * dt, s.ry * PAD.orbit[1] * dt);
     } else if (m === 'map') { // [map-zoom] continuous stick pan + trigger/right-stick zoom; edge buttons handled above via MAP.map
       const pr = (b) => s.b[b] && !p.b[b];
+      if(pr(BTN.Y)&&document.getElementById('soc-panel')?._openPadRoster?.())return;
       D?.islandMap?.padTick?.({
         lx: s.lx, ly: s.ly, rx: s.rx, ry: s.ry, lt: s.lt, rt: s.rt,
         recenter: pr(BTN.A), close: pr(BTN.B) || pr(BTN.START),

@@ -1,6 +1,7 @@
 import { PAINT, PAINT_LABELS, PAINT_THEMES, freshPaint, loadPaint, savePaint, paintColors, loadAppliedPaint, writeAppliedPaint } from './shipPaint.js';
 
 import { walletSession } from './pvpSave.js';
+import { onLanguageChange, tr } from './i18n.js';
 
 const keys = Object.keys(PAINT);
 let style, active;
@@ -59,12 +60,13 @@ export function openShipPaint(trigger,{berth=false}={}) {
     <p id="paint-about"><b>Free standard ship paint.</b> Only you see these colors, on this device. Special skins keep their own paint. Preview shows a sample hull.</p>
     <div class="paint-themes" aria-label="Starter designs">${Object.keys(PAINT_THEMES).map(s=>`<button type="button" data-theme="${s}">${s}</button>`).join('')}</div>
     ${keys.map(k=>`<fieldset><legend>${PAINT_LABELS[k]} <span data-label="${k}"></span></legend><div class="paint-colors">${PAINT[k].map(c=>`<button type="button" data-area="${k}" data-color="${c.id}" style="--paint-chip:${c.hex}" aria-label="${PAINT_LABELS[k]}: ${c.label}" title="${c.label}"></button>`).join('')}</div></fieldset>`).join('')}
-    </section></div>${berth?`<div id="berth-upgrades-panel" class="paint-upgrades" role="tabpanel" aria-labelledby="berth-tab-upgrades" hidden><h3>Upgrade planner</h3><p>Preview your current and next upgrades here. Upgrades are still handled at the Harbor Upgrade Shop. Installing with parts at the berth isn’t available yet.</p><div class="paint-tracks" role="status">Reading your ship’s upgrades…</div></div>`:''}<footer><div class="paint-commands"><button type="button" data-reset>Use original colors</button><button type="button" data-save>Save draft</button><button type="button" class="paint-save" data-apply>Apply paint</button></div><span class="paint-status" role="status"></span></footer>`;
+    </section></div>${berth?`<div id="berth-upgrades-panel" class="paint-upgrades" role="tabpanel" aria-labelledby="berth-tab-upgrades" hidden><h3>Upgrade planner</h3><p class="paint-plan-note">Preview your current and next upgrades here. Upgrades are still handled at the Harbor Upgrade Shop. Installing with parts at the berth isn’t available yet.</p><div class="paint-tracks" role="status">Reading your ship’s upgrades…</div></div>`:''}<footer><div class="paint-commands"><button type="button" data-reset>Use original colors</button><button type="button" data-save>Save draft</button><button type="button" class="paint-save" data-apply>Apply paint</button></div><span class="paint-status" role="status"></span></footer>`;
   const canvas=el.querySelector('canvas'), g=canvas.getContext('2d'), loading=el.querySelector('.paint-loading');
   const query=(selector)=>el.querySelector(selector);
   const status=(s)=>{query('.paint-status').textContent=s;};
+  let plan, planRequest=0, stopLanguage=()=>{};
   function close(){
-    if(!alive) return; alive=false; active=null; cancelAnimationFrame(raf); sources.clear();
+    if(!alive) return; alive=false; active=null; stopLanguage(); cancelAnimationFrame(raf); sources.clear();
     el.close?.();el.remove();
     if(trigger?.isConnected && trigger.offsetWidth) trigger.focus({preventScroll:true});
   }
@@ -95,29 +97,44 @@ export function openShipPaint(trigger,{berth=false}={}) {
       tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;
     });
     if(!upgrade){prepare(angle);render();return;}
-    const tracks=query('.paint-tracks');tracks.textContent='Reading your ship’s upgrades…';
+    plan=undefined;
+    localizeBerth();
+    const request=++planRequest;
     import('./shop.js').then(x=>{
-      if(!alive)return;
-      const state=x.berthUpgradePreview();
-      if(!state){tracks.textContent='Ship progress is not available here.';return;}
-      tracks.replaceChildren(...state.tracks.map(t=>{
-        const it=document.createElement('article'), h=document.createElement('strong'), tier=document.createElement('p'), stats=document.createElement('dl');
-        h.textContent=t.name;
-        tier.className='paint-track-tier';
-        tier.textContent=t.nextLabel ? 'Current: '+t.owned+' · Next: '+t.nextLabel : t.owned+' · Fully upgraded';
-        stats.className='paint-track-stats';
-        const next=new Map((t.next||[]).map(metric=>[metric.name,metric.value]));
-        for(const metric of t.base){
-          const row=document.createElement('div'), name=document.createElement('dt'), value=document.createElement('dd');
-          name.textContent=metric.name;
-          const upgraded=next.get(metric.name);
-          value.textContent=upgraded==null?metric.value:metric.value+' → '+upgraded;
-          row.append(name,value);stats.append(row);
-        }
-        it.append(h,tier,stats);return it;
-      }));
-    }).catch(()=>{if(alive)tracks.textContent='Ship progress is not available here.';});
+      if(!alive||request!==planRequest)return;
+      plan=x.berthUpgradePreview();
+      localizeBerth();
+    }).catch(()=>{if(alive&&request===planRequest){plan=null;localizeBerth();}});
   }
+  function localizeBerth(){
+    query('#paint-heading').textContent=tr('Berth shipwright');
+    query('.paint-views').setAttribute('aria-label',tr('Berth shipwright'));
+    query('#berth-tab-paint').textContent=tr('Paint');
+    query('#berth-tab-upgrades').textContent=tr('Upgrades');
+    query('.paint-upgrades h3').textContent=tr('Upgrade planner');
+    query('.paint-plan-note').textContent=tr('Preview your current and next upgrades here. Upgrades are still handled at the Harbor Upgrade Shop. Installing with parts at the berth isn’t available yet.');
+    const tracks=query('.paint-tracks');
+    if(plan===undefined){tracks.textContent=tr('Reading your ship’s upgrades…');return;}
+    if(!plan){tracks.textContent=tr('Ship progress is not available here.');return;}
+    tracks.replaceChildren(...plan.tracks.map(t=>{
+      const it=document.createElement('article'), h=document.createElement('strong'), tier=document.createElement('p'), stats=document.createElement('dl');
+      h.textContent=tr(t.name);
+      tier.className='paint-track-tier';
+      tier.textContent=tr(t.nextLabel ? 'Current: {current} · Next: {next}' : '{current} · Fully upgraded')
+        .replace(/\{(current|next)\}/g, (_, key)=>key==='current'?tr(t.owned):t.nextLabel);
+      stats.className='paint-track-stats';
+      const next=new Map((t.next||[]).map(metric=>[metric.name,metric.value]));
+      for(const metric of t.base){
+        const row=document.createElement('div'), name=document.createElement('dt'), value=document.createElement('dd');
+        name.textContent=tr(metric.name);
+        const upgraded=next.get(metric.name);
+        value.textContent=upgraded==null?metric.value:metric.value+' → '+upgraded;
+        row.append(name,value);stats.append(row);
+      }
+      it.append(h,tier,stats);return it;
+    }));
+  }
+  if(berth){localizeBerth();stopLanguage=onLanguageChange(localizeBerth);}
   const pending=new Set();
   function prepare(i){
     if(pending.has(i)||sources.has(i))return;pending.add(i);

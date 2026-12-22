@@ -1,3 +1,4 @@
+import { restorePadFocus } from './gamepad.js';
 // [Friends R2] BANKSY t2025u: on the island map, a right-side list of everyone on this server with MUTE / ADD FRIEND / SQUAD,
 // squad invites over the harbor room (the squad = the existing party code: green on the map, no friendly fire, its own channel),
 // and voice chat with your squad (WebRTC mesh, signalled over the squad's own party channel), OFF until you switch it on in settings.
@@ -83,6 +84,15 @@ export function createSocial(ctx) {
       if (b) { b.textContent = fold ? '▾' : '▴'; b.setAttribute('aria-expanded', String(!fold)); b.setAttribute('aria-label', fold ? 'Open player list' : 'Collapse player list'); }
     };
     const setFold = (v, persist = true) => { fold = !!v; syncFoldUi(); if (persist) ls.set('pfp_soc_fold', fold ? '1' : '0'); sig = ''; draw(); };
+    let beforePad;
+    panel._openPadRoster = () => {
+      if(panel.hidden)return false;
+      beforePad=fold;panel.dataset.padRoster='';setFold(false,false);return true;
+    };
+    panel._closePadRoster = () => {
+      if(!Object.hasOwn(panel.dataset,'padRoster'))return;
+      delete panel.dataset.padRoster;setFold(beforePad,false);
+    };
     panel._setFold = setFold; panel._isPhoneMap = isPhoneMap; // used when the map first opens
     panel.querySelector('.sp-h').addEventListener('click', (e) => { e.stopPropagation(); setFold(!fold); });
     syncFoldUi();
@@ -103,7 +113,7 @@ export function createSocial(ctx) {
     panel.querySelector('.sp-c').textContent = harbor ? `(${list.length + 1})` : '';
     if (fold) return;
     const L = panel.querySelector('.sp-list');
-    const focused = L.contains(doc.activeElement) ? doc.activeElement.dataset : null, scroll = L.scrollTop;
+    const active = doc.activeElement, focused = L.contains(active) ? active.dataset : null, scroll = L.scrollTop;
     const row = (p) => {
       const r = rel(p.n), mu = isMuted(p.n), fr = r === 'friend';
       const tag = mu ? '<span class="sp-tag muted">MUTED</span>' : fr ? '<span class="sp-tag fr">FRIEND</span>' : '';
@@ -121,7 +131,8 @@ export function createSocial(ctx) {
       const controls = [...L.querySelectorAll('button[data-a]')];
       const same = controls.find(b => b.dataset.id === focused.id && b.dataset.a === focused.a && !b.disabled);
       const peer = controls.find(b => b.dataset.id === focused.id && !b.disabled);
-      (same || peer || panel.querySelector('.sp-fold'))?.focus({ preventScroll: true });
+      const back=panel.querySelector('.sp-fold');
+      if(!restorePadFocus(active,same||back))(same || peer || back)?.focus({ preventScroll: true });
     }
   }
 
@@ -252,7 +263,7 @@ export function createSocial(ctx) {
   function loop() {
     const open = !!doc?.documentElement.classList.contains('isle-map-open');
     if (open) { ensurePanel(); if (panel.hidden) { panel.hidden = false; sig = ''; if (panel._isPhoneMap?.()) panel._setFold?.(true, false); else panel._setFold?.(fold, false); } draw(); }
-    else if (panel && !panel.hidden) panel.hidden = true;
+    else if (panel && !panel.hidden) { panel._closePadRoster?.();panel.hidden = true; }
     const now = performance.now(); for (const [id, t] of sentAt) if (now - t > 30000) sentAt.delete(id);
     if (now - vt > 1000) { vt = now; voice.tick(); }
   }

@@ -16,6 +16,16 @@ export function buildBeaconArchitecture(P, d) {
   const rAt = y => R0+(R1-R0)*Math.min(1,Math.max(0,(y-toe)/height));
   const face = (a,r,y,u,w,h,t,k,c) => P.box(k,c,...polar(a,r,y,u),t,h,w,a);
 
+  const openings=emit=>{
+    const faces=stone?3:4;
+    for(let row=0;row<3;row++)for(let i=0;i<faces;i++){
+      if(!fine && i%2)continue;
+      const a=yaw+(i+(row%2?.5:0))*TAU/faces;
+      const start=toe+[.237,.455,.66][row]*height;
+      emit(a,start,stone?.53:.61,stone?.82:1.02,false,(i+row)%3===0);
+    }
+  };
+
   // Revolve successive segments of the section, including real soffits
   // and drip edges. Repeating sectors share precisely the same vertices.
   function strip(kind, c, y, r, Y, R, count=n, variation=0, shift=yaw) {
@@ -172,13 +182,22 @@ export function buildBeaconArchitecture(P, d) {
       const level=y0+.19+i*.39;
       face(yaw,R0+.718-i*.12,level,0,1.82-i*.06,.395,.968,'stone',i%2?dress:0xb3a382);
     }
-    const faces=stone?3:4;
-    for(let row=0;row<3;row++)for(let i=0;i<faces;i++){
-      if(!fine && i%2)continue;
-      const a=yaw+(i+(row%2?.5:0))*TAU/faces;
-      const start=toe+[.237,.455,.66][row]*height;
-      opening(a,start,stone?.53:.61,stone?.82:1.02,false,(i+row)%3===0);
+    openings(opening);
+  } else {
+    // Keep the same door and window positions across the distance switch.
+    // Flat insets read at sea without the close dressing, glass or hardware.
+    function opening(a,sill,width,h,door,lit){
+      const w=width*.5, top=sill+h;
+      // The taper is a tangent plane outside the faceted shaft.
+      const uv=(u,y)=>polar(a,rAt(y)+.063,y,u);
+      const color=door?(stone?0x264e4d:0x6a3823):lit?0xffbd5d:0x25454d;
+      const kind=door?'wood':lit?'light':'window';
+      P.quad(kind,color,uv(-w,sill),uv(w,sill),uv(w,top),uv(-w,top));
+      const arch=i=>uv(Math.cos(i*Math.PI/3)*w,top+Math.sin(i*Math.PI/3)*w);
+      for(let i=0;i<3;i++)P.tri(kind,door?0xffc16f:color,uv(0,top),arch(i),arch(i+1));
     }
+    opening(yaw,toe+.048,1.26,1.81,true,true);
+    openings(opening);
   }
 
   // Cornice and curved cantilevers below the balcony. The gallery has
