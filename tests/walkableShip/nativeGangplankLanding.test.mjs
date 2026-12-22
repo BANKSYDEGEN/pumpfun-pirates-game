@@ -22,7 +22,7 @@ const {createHarborDeckLookup}=await import('../../js/dock/world.js');
 const {parkedPose}=await import('../../js/dock/parkPose.js');
 const {boardReach}=await import('../../js/hullReach.js');
 const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
-const {makeBoarding,planShoreJump,shoreJumpContact,shoreBoardPose,rebaseShoreContact}=await import('../../js/shipAccess.js');
+const {makeBoarding,planShoreJump,shoreJumpContact,shoreBoardPose,rebaseShoreContact,shipRailJump,beginDryPlankDraw,dryPlankDraw}=await import('../../js/shipAccess.js');
 const {createShipSwimHull}=await import('../../js/dock/shipSwimHull.js');
 const dock=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
 const mount=new Function('THREE','mountDeckSurface','walker','crewLodOf','docking',
@@ -168,5 +168,74 @@ test(`${quality} ${skin}: an aged mooring lands on both live planks without movi
   for(let i=0;i<(quality==='low'?5:10);i++){bob();pilot.update(dt);assert.ok(!W.air&&!W.swim);}
   assert.ok((startLocal-S.local(W.x,W.z)[0])*side>.2,'can keep walking inboard');
   pilot.onKey({code:'KeyW'},false);
+ }}finally{disposeShip(mesh);mesh.removeFromParent();}
+});
+
+
+for(const quality of ['low','high'])for(const skin of ['classic','golden'])
+test(`${quality} ${skin}: jump off both planks without a dry touchdown camera or feet snap`,()=>{
+ const dt=quality==='low'?1/30:1/60;
+ const mesh=compilePreview({hull:6,cannons:8,sails:6},{quality,flagMap,skin:pvpSkin(skin),pvp:true});
+ group.add(mesh);
+ try{for(const [bid,side,time] of [['B1',1,0],['B1',1,49],['B2',-1,49],['B2',-1,14]]){
+  const berth=layout.berths.find(b=>b.id===bid),P=mesh.userData.walkInfo.boardingBay.plank;
+  function run(apply){
+   const s={...parkedPose({mesh},berth),mesh,alive:true,anchor:true,_safe:true,speed:0,y:0,pitch:0,roll:0};
+   const bob=()=>{game.t+=dt;floatShip(s,dt);mesh.updateMatrixWorld(true);};
+   stepSeaWeather(0,null);game.t=time;
+   for(let i=0;i<60;i++)bob();
+   let pilot;
+   const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth})(s,false),S=D.surface;
+   const until=game.t+2.4;while(game.t<until)bob();
+   const camera=new T.PerspectiveCamera(),h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,createShipSwimHull);
+   pilot=createWalker({camera,canvas:{addEventListener(){}},world:h.world,pirate:{object:new T.Group(),update(){}},low:quality==='low'});
+   const W=pilot.w, [sx,sy,sz]=S.global(side*(P.end-.34),P.y,P.z+.18);
+   const aim=s.yaw+side*Math.PI/2;
+   h.setDeck(D);W.y=sy;pilot.enter(sx,sz,aim);W.eyeView=true;W.look=Infinity;
+   pilot.onKey({code:'KeyW'},true);
+   const J=shipRailJump(D,W,world);assert.ok(J);
+   const live=(y=W.y)=>{
+    const [x,z]=S.local(W.x,W.z);
+    return D.deckFrame.localToWorld(new T.Vector3(x,(y-D.frame.y)/D.frame.scaleY,z));
+   };
+   D.dockJump=J;
+   if(apply)J.draw=beginDryPlankDraw(J,W,live());
+   pilot.onKey({code:'Space'},true);
+   let trace=[],feet=[],eyes=[],gaps=[],max=0,air=0;
+   for(let i=0;i<90;i++){
+    bob();pilot.update(dt);J.crossed||=J.outside(W.x,W.z);
+    const worldFeet=new T.Vector3(W.x,W.y,W.z),land=J.crossed&&!W.body.air;
+    const draw=land?worldFeet.clone():live();
+    const floor=!J.crossed&&J.onDeck(W.x,W.z)?live(J.floor(W.x,W.z)).y:null;
+    if(apply)dryPlankDraw(draw,J,W,floor);
+    if(Number.isFinite(floor))gaps.push(draw.y-floor);
+    if(feet.length)max=Math.max(max,draw.y-feet.at(-1).y);
+    feet.push(draw);
+    eyes.push(camera.position.clone().add(draw.clone().sub(worldFeet)));
+    trace.push([W.x,W.y,W.z,W.body.air,camera.position.y,worldFeet.y]);air+=+W.body.air;
+    if(!W.body.air)break;
+   }
+   pilot.onKey({code:'KeyW'},false);pilot.onKey({code:'Space'},false);
+   assert.ok(air>8&&!W.body.air);
+   const dry=Number.isFinite(deckAt(W.x,W.z))&&!W.swim;
+   return {trace,feet,eyes,gaps,dry,hasDraw:!!J.draw};
+  }
+  const parent=run(false),fixed=run(true);
+  assert.deepEqual(fixed.trace,parent.trace,'same physical trajectory and relative camera');
+  assert.equal(fixed.dry,parent.dry);
+  if(!fixed.dry){
+   assert.equal(fixed.hasDraw,false,'short jumps into water keep the existing visual path');
+   assert.deepEqual(fixed.feet,parent.feet);
+   assert.deepEqual(fixed.eyes,parent.eyes);
+   continue;
+  }
+  assert.ok(fixed.hasDraw);
+  assert.ok(Math.min(...fixed.gaps)>-.002,'feet never sink into visible timber during takeoff');
+  const [before,after]=fixed.trace.slice(-2);
+  const last=(rows)=>rows.at(-1).y-rows.at(-2).y;
+  assert.ok(Math.abs(last(fixed.feet)-(after[5]-before[5]))<1e-7,'feet end smoothly at physical ground');
+  assert.ok(Math.abs(last(fixed.eyes)-(after[4]-before[4]))<1e-7,'eye ends smoothly at physical ground');
+  const [x,z]=[after[0],after[2]];
+  assert.ok(Math.abs(deckAt(x,z)-fixed.feet.at(-1).y)<.01,'feet land on real authored berth elevation');
  }}finally{disposeShip(mesh);mesh.removeFromParent();}
 });

@@ -170,7 +170,16 @@ function setup(lod, body) {
   if (fig) { fig.removeFromParent(); fig.userData.dispose?.(); }
   figLod = lod;
   const t0 = performance.now();
-  figP = new Promise((res) => { fig = pirateFigure({ bodyFromGear: true, female: (body | 0) === 1, look: { skin: 0, hair: 0 }, low: lod === 'lo', height: 1.75, clip: 'idle', onReady: (p) => { thumbStats.firstReadyMs = Math.round(performance.now() - t0); res(p); } }); scene.add(fig); });
+  figP = new Promise((res, reject) => {
+    fig = pirateFigure({ bodyFromGear: true, female: (body | 0) === 1, look: { skin: 0, hair: 0 }, low: lod === 'lo', height: 1.75, clip: 'idle',
+      onReady: (p) => { thumbStats.firstReadyMs = Math.round(performance.now() - t0); res(p); },
+      onLoadFailure: () => reject(new Error('Preview pirate model unavailable'))
+    });
+    scene.add(fig);
+  }).catch((error) => {
+    fig.removeFromParent(); fig.userData.dispose?.(); fig = figP = figLod = null;
+    throw error;
+  });
   return figP;
 }
 const IDLE_MS = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 3000 : 15000; // [shop-exit-crash] phones: free this 2nd GL context sooner (iOS drops the game's own context under memory pressure)
@@ -305,7 +314,7 @@ export function gearLive(el, slot, id, opts = {}) {
   let turned = false; const still = new Image(); still.decoding = 'async';
   still.onload = () => { if (on && !turned) { ctx.clearRect(0, 0, w, h); const k=Math.min(w/still.width,h/still.height); ctx.drawImage(still,(w-still.width*k)/2,(h-still.height*k)/2,still.width*k,still.height*k); opts.onFrame?.(); } };
   if (slot !== 'map') loadBakedThumb(still,slot,id,opts);
-  (async () => { const u = await gearThumb(slot, id, { ...opts, priority: true }); if (u && on && !turned) { still.onerror = null; still.src = u; } ready = true; })();   // dresses + caches the still first
+  (async () => { const u = await gearThumb(slot, id, { ...opts, priority: true }); if (u && on && !turned) { still.onerror = null; still.src = u; } ready = !!u; })();   // dresses + caches the still first
   function frame(t) {
     if (!on) return; if (!cv.isConnected) return stop();
     requestAnimationFrame(frame); if (!ready || t - last < 1000 / (LOW ? 20 : 30) || pumping || dressing || cv.offsetParent === null || document.hidden) return; last = t;

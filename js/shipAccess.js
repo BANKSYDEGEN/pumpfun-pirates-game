@@ -710,9 +710,34 @@ export function dryRopeReach(W,world,dx,dz,toMouth,feetY,assistBeyond=1.9){
     const flight=time+.085, vy=(rise+.13)/flight+g*flight*.5;
     const height=Math.max(1.10,vy*vy/(2*g));
     if(height>1.72)return null;
-    return {speed,height,dx,dz};
+    return {speed,height,dx,dz,landingY:y};
   }
   return null;
+}
+
+// During a confirmed dry plank exit, leave the ship's visual frame at
+// takeoff instead of carrying its bob all the way to the dry contact. This
+// correction is never read by the walker, jump planner or collision sampler.
+export function beginDryPlankDraw(J,W,live){
+  if(!Number.isFinite(J.drawDryY))return null;
+  const g=32,vy=Math.sqrt(2*g*J.jumpHeight);
+  const discriminant=vy*vy+2*g*(W.y-J.drawDryY-.12);
+  if(discriminant<0)return null;
+  // Reach the unchanged world-space arc before even the high edge of the
+  // chosen landing. Still let the start follow the actual launch frame.
+  const horizon=.92*(vy+Math.sqrt(discriminant))/g;
+  if(!Number.isFinite(horizon)||horizon<.25)return null;
+  return {horizon,x:live.x-W.x,y:live.y-W.y,z:live.z-W.z};
+}
+export function dryPlankDraw(out,J,W,liveFloor=null){
+  if(!J?.draw||!W.body.air)return false;
+  const {horizon,x,y,z}=J.draw;
+  const t=Math.min(1,Math.max(0,W.body.airT/horizon)),w=1-t*t*(3-2*t);
+  out.set(W.x+x*w,W.y+y*w,W.z+z*w);
+  // Don't sink into a visibly rising board during the last on-plank part of
+  // the initial lift. Outside the plank no make-believe floor is introduced.
+  if(Number.isFinite(liveFloor)&&!J.crossed)out.y=Math.max(out.y,liveFloor);
+  return true;
 }
 
 // Intentional jumps may clear the real outside rail, but never ordinary
@@ -795,6 +820,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     return {crossed:false,outX,outZ,
       jumpHeight:Math.max(1.10,h0-launchY+.40,dry?.height??0),
       jumpPace:dry,
+      drawDryY:plankLine?dry?.landingY:null,
       outside,
       floor(a,b){const [u,v]=S.local(a,b),hit=validDeck(u,v);return hit?F.y+hit.y*sy:launchY;},
       onDeck(a,b){const [u,v]=S.local(a,b);return !!validDeck(u,v);},

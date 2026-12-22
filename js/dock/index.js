@@ -4,7 +4,7 @@ import {createStory} from "./storyMissions.js";
 import { paintStandReach } from './paintStand.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,shipRailJump,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX } from '../shipAccess.js';
+import { makeBoarding,climb,shipRailJump,beginDryPlankDraw,dryPlankDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats } from '../shipCrewRoster.js';
@@ -442,11 +442,17 @@ export async function createDock(ctx) {
   const restTarget=new THREE.Vector3(),restQ=new THREE.Quaternion(),restBodyQ=new THREE.Quaternion(),restAngles=new THREE.Euler(0,0,0,'YXZ');
   function physicalCabinRest(D, q) {
     const actor=pirate.object, frame=D.deckFrame;
-    frame.localToWorld(actor.position.fromArray(q.anchor));
+    const female=pirate.viewLook.v4?.female ?? pirate.viewLook.gear?.body===1;
+    // The male rig's feet clear the blanket when the body lies exactly
+    // horizontal. Settle toward the foot of the bunk without moving the pillow eye.
+    const bedFit=q.bed&&!female;
+    actor.position.fromArray(q.anchor);
+    if(bedFit)actor.position.y-=.12;
+    frame.localToWorld(actor.position);
     frame.getWorldQuaternion(restQ);
-    restBodyQ.setFromEuler(restAngles.set(q.bed?-Math.PI/2:0,q.yaw,0));
+    restBodyQ.setFromEuler(restAngles.set(q.bed?-Math.PI/2+(bedFit?.078:0):0,q.yaw,0));
     actor.quaternion.copy(restQ).multiply(restBodyQ);
-    if(!q.bed)actor.position.y+=.046-seatedHip(pirate.viewLook.v4?.female ?? pirate.viewLook.gear?.body===1);
+    if(!q.bed)actor.position.y+=.046-seatedHip(female);
     frame.localToWorld(camera.position.fromArray(q.cam));
     frame.localToWorld(restTarget.fromArray(q.target));
     camera.lookAt(restTarget);camera.updateMatrixWorld(true);
@@ -2105,9 +2111,11 @@ export async function createDock(ctx) {
           }:null;
           const J=W.jumpQ&&canExit&&shipRailJump(deckWalk,W,world,{outsideClear:seaClear});
           const launch=J&&seaClear?seaClear(J.outX,W.y+J.jumpHeight,J.outZ):true;
-          if(J&&launch)
+          if(J&&launch){
             deckWalk.dockJump=J;
-          else if(W.jumpQ&&deckMotion&&!deckWalk.dockJump){
+            if(!deckWalk.atSea&&Number.isFinite(J.drawDryY))
+              J.draw=beginDryPlankDraw(J,W,liveShipPoint(deckWalk,W.x,W.y,W.z));
+          }else if(W.jumpQ&&deckMotion&&!deckWalk.dockJump){
             if(!deckWalk.deckHop&&!W.body.air){
               deckWalk.deckHop=true;
               deckWalk.surface.freezeJump(W.y);
@@ -2364,6 +2372,12 @@ export async function createDock(ctx) {
         if(Math.abs(s.speed)>.1){W.zipVx=Math.sin(s.yaw)*s.speed;W.zipVz=Math.cos(s.yaw)*s.speed;}
         endDeckWalk(true);
         return true;
+      }
+      const jump=D.dockJump;
+      if(jump?.draw&&W.body.air){
+        const ground=!jump.crossed&&jump.onDeck(W.x,W.z)
+          ?liveShipPoint(D,W.x,jump.floor(W.x,W.z),W.z).y:null;
+        dryPlankDraw(D.offset,jump,W,ground);
       }
       const rest=shipRest.state?.spot.cabinRest;
       if(rest){shipRest.apply();physicalCabinRest(D,rest);}

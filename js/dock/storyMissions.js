@@ -356,19 +356,32 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // card: { who (contact id), kicker, title, quote, objective, ok, no, onOk, onNo, stats, reward }
   function openCard(o) {
     if (mgBusy) return;
+    const oldFocus = cardOpen?._returnFocus || document.activeElement;
+    o._returnFocus = oldFocus && !card.contains(oldFocus) ? oldFocus : null;
     const c = C[o.who]; cardOpen = o; const alt = o.alt !== undefined ? o.alt : (!o.remote ? startAlt(c) : null); o._alt = alt; document.documentElement.classList.add('story-talk'); const ok = keyHint('ok'), no = keyHint('no');   // o.remote = a message / call (no camera swing)
-    card.innerHTML = `<div class="sc-in${o.dismiss ? ' has-x' : ''}" role="dialog" aria-label="${esc(o.title || c.name)}">
+    card.innerHTML = `<div class="sc-in${o.dismiss ? ' has-x' : ''}" role="dialog" aria-modal="true" tabindex="-1" aria-label="${esc(o.title || c.name)}">
       <div class="sc-pf"><img alt="${esc(c.name)}" src="assets/nft/${c.nft}.jpg"><div class="sc-nft">PUMPFUN PIRATE #${c.nft}</div></div>
       <div class="sc-tx"><div class="sc-k">${esc(o.kicker || 'QUEST')}</div><div class="sc-n">${esc(c.name)}<small>${esc(c.role)}</small></div>
         ${o.title ? `<div class="sc-t">${esc(o.title)}</div>` : ''}${o.stage || ''}${o.quote ? `<div class="sc-q">“${tr(o.quote)}”</div>` : ''}${o.note ? `<div class="sc-note${o.note.kind === 'map' ? ' map' : ''}"><span class="nk">${esc(o.note.title || 'CLUE')}</span>${tr(o.note.text)}</div>` : ''}
         ${o.stats ? `<div class="sc-st">${o.stats.map(s => `<span>${s}</span>`).join('')}</div>` : ''}${o.reward ? `<div class="sc-rw">${o.reward}</div>` : ''}
         ${o.objective ? `<div class="sc-ob">🎯 ${o.objective}</div>` : ''}${o.log || ''}
-        ${o.dismiss ? '<button type="button" class="sc-x" data-a="x" aria-label="Close">✕</button>' : ''}<div class="sc-bt">${o.cancel ? '<button type="button" class="sc-cancel" data-a="cancel">CANCEL QUEST</button>' : ''}${alt ? `<button type="button" data-a="alt">${esc(alt.label)}</button>` : ''}${o.no ? `<button type="button" data-a="no">${esc(o.no)}${no ? `<kbd>${no}</kbd>` : ''}</button>` : ''}<button type="button" class="primary" data-a="ok" autofocus>${esc(o.ok || 'OK')}${ok && o.okKey !== false ? `<kbd>${ok}</kbd>` : ''}</button></div></div></div>`;
+        ${o.dismiss ? '<button type="button" class="sc-x" data-a="x" aria-label="Close">✕</button>' : ''}<div class="sc-bt">${o.cancel ? '<button type="button" class="sc-cancel" data-a="cancel">CANCEL QUEST</button>' : ''}${alt ? `<button type="button" data-a="alt">${esc(alt.label)}</button>` : ''}${o.no ? `<button type="button" data-a="no">${esc(o.no)}${no ? `<kbd>${no}</kbd>` : ''}</button>` : ''}<button type="button" class="primary" data-a="ok">${esc(o.ok || 'OK')}${ok && o.okKey !== false ? `<kbd>${ok}</kbd>` : ''}</button></div></div></div>`;
     card.querySelectorAll('button').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); if (b.dataset.a === 'cancel') { closeCard('x'); o.cancel?.(); return; } closeCard(b.dataset.a === 'ok' ? true : b.dataset.a === 'alt' ? 'alt' : b.dataset.a === 'x' ? 'x' : false); }));
-    card.classList.add('on'); freeze(); if (!o.remote) talkCam(c); if (!o.remote) try { c.p?.talk?.(Math.min(6, 1.5 + String(o.quote).length / 40)); } catch {} try { sfx?.coin?.(); } catch {}
+    card.classList.add('on');
+    (card.querySelector('[data-a="x"],[data-a="no"]') || card.querySelector('[role="dialog"]')).focus({ preventScroll: true });
+    freeze(); if (!o.remote) talkCam(c); if (!o.remote) try { c.p?.talk?.(Math.min(6, 1.5 + String(o.quote).length / 40)); } catch {} try { sfx?.coin?.(); } catch {}
   }
-  function closeCard(ok) { const o = cardOpen; if (!o) return; cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (ok === 'x') return; if (ok === 'alt') return afterStep(60, () => o._alt?.on?.()); (ok ? o.onOk : o.onNo)?.(); }
+  function closeCard(ok) { const o = cardOpen; if (!o) return; cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (o._returnFocus?.isConnected && document.activeElement === document.body) o._returnFocus.focus({ preventScroll: true }); if (ok === 'x') return; if (ok === 'alt') return afterStep(60, () => o._alt?.on?.()); (ok ? o.onOk : o.onNo)?.(); }
   addEventListener('keydown', (e) => { if (!cardOpen) return;
+    if (e.code === 'Tab') {
+      const controls = Array.from(card.querySelectorAll('button:not(:disabled),summary')).filter(el => el.getClientRects().length);
+      const ix = controls.indexOf(document.activeElement);
+      if (ix < 0 || (e.shiftKey ? ix === 0 : ix === controls.length - 1)) {
+        (controls[e.shiftKey ? controls.length - 1 : 0] || card.querySelector('[role="dialog"]')).focus();
+        e.preventDefault(); e.stopImmediatePropagation();
+      }
+      return;
+    }
     if (e.repeat && ['Enter','KeyE','Space','Escape','Backspace'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if ((e.code === 'Enter' || e.code === 'Space') && e.target?.closest?.('#story-card summary, #story-card button')) return;
     if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { closeCard(cardOpen.okKey === false ? 'x' : true); e.preventDefault(); e.stopImmediatePropagation(); }

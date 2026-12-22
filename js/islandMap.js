@@ -522,7 +522,32 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       '<details class="im-key"><summary class="im-legend-toggle">Legend</summary><span class="im-legend-item"><i style="background:#fff"></i>you </span><span class="im-legend-item"><i style="background:#ffcd77"></i>your ship </span><span class="im-legend-item"><i class="im-k-other" style="background:#0d0d10;box-shadow:0 0 0 2px #f5efe0,0 0 0 3px #161616"></i>other pirates </span><span class="im-legend-item"><i class="im-k-squad" style="background:#2fd866;box-shadow:0 0 0 2px #fff,0 0 0 3px #161616"></i>squad </span><span class="im-legend-item"><i class="im-k-crew" style="background:#2fd866;transform:rotate(45deg);border-radius:1px;box-shadow:0 0 0 1px #082412"></i>crew </span><span class="im-legend-item"><i style="background:#ffcd00"></i>Commodore </span><span class="im-legend-item"><i class="im-k-ai" style="background:#fa0d0d;box-shadow:0 0 0 1px #161616"></i>AI ships </span><span class="im-legend-item"><b style="color:#ff3b3b">✕</b> treasure </span><span class="im-legend-item"><i class="im-tr" style="background:#fa0d0d"></i>crimson trail </span><span class="im-legend-item"><i class="im-tr" style="background:#ffc93c"></i>doubloon trail </span><span class="im-legend-item"><i class="im-st"></i>steep (no way up) </span><span class="im-legend-item"><i style="background:rgba(94,178,246,.35);border:1.5px solid #14273f"></i>safe zone</span>' +
       (dives ? '<span class="im-legend-item"><i style="background:#073a40;box-shadow:0 0 0 1px #edc578"></i>scuba sites</span>' : '') +
       (MAPZOOM_ON ? '<span class="im-padhint" hidden>L-stick pan · LT/RT zoom · D-pad choose stop · X pin/clear · Y players · A recentre · B close</span>' : '') + '</details>';
-    document.body.appendChild(el); fc = el.querySelector('canvas'); locEl = el.querySelector('#im-you-loc'); curEl = el.querySelector('#im-cur-loc'); if (innerWidth <= 900) el.querySelector('.im-building-key').open = false; const legend = el.querySelector('.im-key'); if (legend && 'open' in legend) legend.open = innerWidth > 700; updateBuildingKey();
+    document.body.appendChild(el); fc = el.querySelector('canvas'); locEl = el.querySelector('#im-you-loc'); curEl = el.querySelector('#im-cur-loc');
+    if (innerWidth <= 900) el.querySelector('.im-building-key').open = false;
+    const legend = el.querySelector('.im-key');
+    if (legend && 'open' in legend) {
+      const mobileLegend = matchMedia('(max-width: 700px)');
+      const summary = legend.querySelector('summary');
+      let phoneOpen = false;
+      summary?.addEventListener('blur', e => {
+        // Browsers may clear focus as soon as the wider CSS hides Summary.
+        if (!mobileLegend.matches && !e.relatedTarget && !el.hidden) {
+          queueMicrotask(() => { if (document.activeElement === document.body) fc.focus({preventScroll:true}); });
+        }
+      });
+      legend.open = !mobileLegend.matches;
+      const syncLegend = ({ matches }) => {
+        if (matches) legend.open = phoneOpen;
+        else {
+          phoneOpen = legend.open;
+          legend.open = true;
+          if (!el.hidden && document.activeElement === summary) fc.focus({preventScroll:true});
+        }
+      };
+      if (mobileLegend.addEventListener) mobileLegend.addEventListener('change', syncLegend);
+      else mobileLegend.addListener?.(syncLegend);
+    }
+    updateBuildingKey();
     el.querySelector('.im-pin-clear').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation();});
     el.querySelector('.im-pin-clear').addEventListener('click', e=>{e.stopPropagation();clearPin();});
     el.querySelector('.im-x').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); close(); });
@@ -562,7 +587,17 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       // Never substitute another landmark action for one that vanished.
       const same = focusedBuilding ? [...key.querySelectorAll('[data-building]')].find(b=>b.dataset.building===focusedBuilding) : null;
       const group = focusedGroup ? [...key.querySelectorAll('.im-key-group')].find(g=>g.dataset.group===focusedGroup) : null;
-      (same?.getClientRects().length ? same : group?.querySelector('summary') || outline.querySelector('summary'))?.focus({preventScroll:true});
+      const summary = outline.querySelector('summary');
+      const target = same?.getClientRects().length ? same : group?.querySelector('summary') || summary;
+      target?.focus({preventScroll:true});
+      if (target && target !== summary) {
+        const rect = target.getBoundingClientRect(), box = outline.getBoundingClientRect(), top = box.top + outline.clientTop;
+        // The sticky Places heading masks rows above its lower edge.
+        const visibleTop = Math.max(top, summary?.getBoundingClientRect().bottom ?? top);
+        const visibleBottom = top + outline.clientHeight;
+        if (rect.top < visibleTop) outline.scrollTop += rect.top - visibleTop;
+        else if (rect.bottom > visibleBottom) outline.scrollTop += rect.bottom - visibleBottom;
+      }
     }
 
   }

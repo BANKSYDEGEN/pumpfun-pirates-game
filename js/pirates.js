@@ -24,7 +24,7 @@ export const lookColors = (look = {}) => ({ skin: SKIN[(look.skin || 0) % SKIN.l
 // opts: { look, low, height (m), clip, female, onReady(p), gear ({ hat, outfit, eyes, parrot, hook, hatColor }, see js/pirateGear.js), gearColors ({ skin }), local }
 // [v112] bodyFromGear: this figure is a PLAYER (yours, a remote player's captain / on-foot pirate, the shop thumbs): its body
 // (male / female) = gear.body, the free BODY pick, and applyGear swaps it live (js/pirateGear.js). Crew + followers keep their seat look.
-export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_HEIGHT, clip = 'idle', female = !!look.female, onReady = null, gear = null, local = false, gearColors = null, bodyFromGear = local, v8Display = false, worldLitWardrobe = false } = {}) {
+export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_HEIGHT, clip = 'idle', female = !!look.female, onReady = null, onLoadFailure = null, gear = null, local = false, gearColors = null, bodyFromGear = local, v8Display = false, worldLitWardrobe = false } = {}) {
   const root = new THREE.Group(); root.name = 'pirate-v4'; root.userData.v4 = null;
   if (gear) { root.userData.gear = normalizeGear(gear); root.userData.gearColors = local ? getLocalColors() : gearColors; } if (local) markLocal(root);
   root.userData.bodyFromGear = bodyFromGear;
@@ -60,7 +60,8 @@ export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_
       return Promise.resolve(dressed).then(() => p);
     }).catch((e) => { console.warn('[pirates] v4 GLB failed, keeping the fallback', e); return null; }); };
   root.userData.setBody = (fem) => (root.userData.bodyF === !!fem ? null : build(!!fem));
-  build(bodyFromGear && root.userData.gear ? root.userData.gear.body === 1 : female);
+  const initial = build(bodyFromGear && root.userData.gear ? root.userData.gear.body === 1 : female);
+  if (onLoadFailure) initial.then(p => { if (!p && ticket === 1 && !root.userData.disposed) onLoadFailure(); });
   root.userData.dispose = () => { root.userData.disposed = true; unmarkLocal(root); const p = root.userData.v4; if (p) { disposeFlyingParrot(p); LIVE.delete(p); root.userData.v4 = null; try { p.dispose?.(); } catch {} } }; // [shop-exit-crash] + the GLB body + the local-gear list (disposeShip calls this for the captain)
   return root;
 }
