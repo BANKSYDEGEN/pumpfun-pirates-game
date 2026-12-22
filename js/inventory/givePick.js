@@ -75,15 +75,22 @@ export function createGivePick({ pvp, nearby = () => [], toast = () => {} }) {
   el.innerHTML = `<div class="gp-box"><div class="gp-head"><span>GIVE TO…</span><button class="gp-x" data-x aria-label="Close">✕</button></div><div class="gp-item"></div>
     <input class="gp-q" type="search" placeholder="search, or type a pirate's name" aria-label="search pirates" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20">
     <div class="gp-sub"></div><div class="gp-list" role="listbox"></div></div>`;
-  const ok = document.createElement('div'); ok.id = 'iv-pick-ok'; ok.setAttribute('role', 'dialog'); ok.setAttribute('aria-label', 'Confirm the gift');
+  const ok = document.createElement('div'); ok.id = 'iv-pick-ok'; ok.setAttribute('role', 'dialog'); ok.setAttribute('aria-modal','true'); ok.setAttribute('aria-label', 'Confirm the gift');
   ok.innerHTML = `<div class="gp-box gp-ok"><div class="gp-head"><span>SEND IT?</span></div><div class="big"></div><div class="gp-btns"><button data-b="back" data-ok="no">BACK</button><button data-b="give" data-ok="yes" class="primary">GIVE IT ⚓</button></div></div>`;
   document.body.append(el, ok);
   for (const n of [el, ok]) for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'wheel']) n.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
   const $ = (s) => el.querySelector(s), q = $('.gp-q'), list = $('.gp-list');
-  let cur = null, online = null, loading = false, reqId = 0, sending = false;
+  let cur = null, online = null, loading = false, reqId = 0, sending = false, reviewPick = null;
   el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); }); ok.addEventListener('pointerdown', (e) => { if (e.target === ok) back(); });
   $('.gp-x').onclick = () => close();
   ok.querySelector('[data-b="back"]').onclick = () => back(); ok.querySelector('[data-b="give"]').onclick = () => send();
+  ok.addEventListener('keydown',e=>{
+    if(e.key!=='Tab')return;
+    const stops=[...ok.querySelectorAll('button:not(:disabled)')], i=stops.indexOf(document.activeElement);
+    if(!stops.length||i<0||i===(e.shiftKey?0:stops.length-1)){
+      e.preventDefault();(e.shiftKey?stops.at(-1):stops[0])?.focus({preventScroll:true});
+    }
+  });
   q.addEventListener('input', () => draw());
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('.gp-row')?.click(); } else if (e.key === 'ArrowDown') { e.preventDefault(); list.querySelector('.gp-row')?.focus(); } });
   list.addEventListener('keydown', (e) => { const rows = [...list.querySelectorAll('.gp-row')], i = rows.indexOf(document.activeElement); if (i < 0) return;
@@ -109,19 +116,26 @@ export function createGivePick({ pvp, nearby = () => [], toast = () => {} }) {
   async function load() { const id = ++reqId; loading = true; draw();
     let r = null; try { r = await Promise.race([pvp()?.inv?.call('inv_online'), new Promise((res) => setTimeout(() => res(null), 6000))]); } catch { r = null; }
     if (id !== reqId) return; loading = false; online = r?.ok && Array.isArray(r.players) ? r.players : online; draw(); }
-  function open(item) { cur = item; sending = false; q.value = '';
+  function open(item) { reviewPick = null; cur = item; sending = false; q.value = '';
     $('.gp-item').innerHTML = `${item.ico || ''}<span>${esc(item.name)}${item.qty > 1 ? ` <small>×${item.qty}</small>` : ''}</span>`;
     el.classList.add('on'); ok.classList.remove('on'); document.addEventListener('keydown', onKey, true); load();
     if (!matchMedia('(pointer: coarse)').matches && !document.documentElement.classList.contains('pfp-pad')) setTimeout(() => q.focus({ preventScroll: true }), 60); } // desktop: type straight away (phones: no keyboard pop-up)
-  function confirm(name, typed, to) { if (!cur || !name) return; ok.dataset.to = to || name;
+  function confirm(name, typed, to) { if (!cur || !name) return; ok.dataset.to = to || name; reviewPick={name,to:to||'',typed};
     ok.querySelector('.big').innerHTML = `<i style="--rc:${cur.color || '#6b4a24'}">${cur.ico || '🎁'}</i><div class="what">${cur.qty > 1 ? cur.qty + ' × ' : ''}${esc(cur.name)}</div><div class="to">to <b>${esc(name)}</b>${to && to !== name ? ` <small>(${esc(to)})</small>` : ''}</div>${typed ? '<div class="note">typed name · it only arrives if a pirate has exactly this name</div>' : '<div class="note">gifts can\'t be taken back</div>'}<div class="err" role="alert"></div>`;
-    ok.querySelector('[data-b="give"]').disabled = false; ok.classList.add('on'); setTimeout(() => ok.querySelector('[data-b="give"]').focus({ preventScroll: true }), 30); }
-  function back() { ok.classList.remove('on'); }
+    ok.querySelector('[data-b="give"]').disabled = false; ok.classList.add('on'); ok.querySelector('[data-b="back"]').focus({preventScroll:true}); }
+  function back() {
+    if(!ok.classList.contains('on'))return;
+    ok.classList.remove('on');
+    const pick=reviewPick;reviewPick=null;
+    const row=pick&&[...list.querySelectorAll('.gp-row')].find(b=>b.dataset.n===pick.name
+      && (b.dataset.to||'')===pick.to && (b.dataset.typed==='1')===pick.typed);
+    (row||$('.gp-x')).focus();
+  }
   async function send() { if (sending || !cur) return; sending = true; ok.querySelector('[data-b="give"]').disabled = true; const to = ok.dataset.to;
     const btn = ok.querySelector('[data-b="give"]'), err = ok.querySelector('.err'), fail = (m) => { sending = false; btn.disabled = false; btn.textContent = 'GIVE IT ⚓'; if (err) err.innerHTML = m; };
     btn.textContent = 'SENDING…'; if (err) err.textContent = ''; // [gift-fix] visible progress + the reason it failed, in the panel (the dock toast sits under it)
     try { const done = await cur.give(to); if (done === true) { btn.textContent = 'GIVE IT ⚓'; close(); } else fail(typeof done === 'string' ? done : 'THAT DIDN\'T GO THROUGH'); }
     catch (e) { console.warn('[gift]', e); fail('THAT DIDN\'T WORK<br><small>check your connection</small>'); toast('THAT DIDN\'T WORK', 2200); } }
-  function close() { reqId++; loading = false; el.classList.remove('on'); ok.classList.remove('on'); document.removeEventListener('keydown', onKey, true); cur = null; }
+  function close() { reviewPick = null; reqId++; loading = false; el.classList.remove('on'); ok.classList.remove('on'); document.removeEventListener('keydown', onKey, true); cur = null; }
   return { open, close, get isOpen() { return el.classList.contains('on'); }, _draw: draw, _setOnline(o) { online = o; loading = false; draw(); } };
 }

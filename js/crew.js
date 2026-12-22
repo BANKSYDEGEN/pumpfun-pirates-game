@@ -496,6 +496,12 @@ function seatGeo(c, chunks, tag) {
   if (c.scope) return compactLookout(body, !chunks && defaultLookout(c));
   return compactCrewSeat(body);
 }
+// Repeat one immutable Float32 record with native bulk copies.
+function repeatSeatRecord(out, record) {
+  if (!out.length) return;
+  out.set(record);
+  for (let end = record.length; end < out.length; end *= 2) out.copyWithin(end, 0, Math.min(end, out.length - end));
+}
 function crewGeo(seats, chunks, tag) {
   const owned = [];
   try {
@@ -503,7 +509,7 @@ function crewGeo(seats, chunks, tag) {
       const g = seatGeo(c, chunks, tag), n = g.attributes.position.count;
       if (c.scope && g !== lookoutBase?.geometry) owned.push(g);
       const O = new Float32Array(n * 3), I = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) { O.set(c.o, i * 3); I.set(c.info, i * 4); }
+      repeatSeatRecord(O, c.o); repeatSeatRecord(I, c.info);
       // mergeGeometries only reads this view and allocates its own output
       // buffers. Borrow the compact seat's immutable data for this call;
       // never attach it to a mesh or dispose the shared source.

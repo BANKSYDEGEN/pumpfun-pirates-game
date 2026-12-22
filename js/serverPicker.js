@@ -167,7 +167,7 @@ export function createServerPicker(api) {
     localizePrivateJoin();
     el.querySelector('[data-x]').onclick = close;
     el.querySelectorAll('[data-fjoin]').forEach((b) => { b.onclick = async () => { if (!fr) return; const r = await fr.join(b.dataset.fjoin); if (r?.ok) close(); else render(); }; });
-    el.querySelector('[data-fopen]')?.addEventListener('click', () => fr?.open?.());
+    el.querySelector('[data-fopen]')?.addEventListener('click', () => fr?.open?.(() => el.classList.contains('on') ? el.querySelector('[data-fopen]') : null));
     el.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => go(planSwitch('pick', b.dataset.pick)); });
     el.querySelector('[data-new]').onclick = () => go(planSwitch('new'));
     el.querySelector('[data-create]').onclick = () => go(planSwitch('create'));

@@ -4,7 +4,7 @@
 import { devHook } from './env.js'; // [security L] console/test hook: local dev servers only
 const KEY = 'pfp_tutorial_off';
 const $ = (id) => document.getElementById(id);
-let ctx = null, prev = null;
+let ctx = null, prev = null, opener = null;
 
 const STEPS = [
   ['💣', 'Sink <b>rug ships</b> to loot <b class="gold">Booty</b>.'],
@@ -15,7 +15,7 @@ const STEPS = [
 
 const CSS = `
 #tutorial { z-index: 30; align-items: center; }
-#tutorial .panel { width: min(440px, 94vw); padding: 14px 18px 12px; }
+#tutorial .panel { width: min(440px, 100%); max-height: 100%; min-width: 0; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 12px; }
 #tutorial h1 { font-size: 46px; margin: 0 0 6px; }
 .tut-steps { list-style: none; margin: 0; padding: 0; text-align: left; display: grid; gap: 8px; }
 .tut-steps li { display: grid; grid-template-columns: 42px 1fr; align-items: center; gap: 10px; font-size: 23px; line-height: 1.02; color: #fff;
@@ -27,7 +27,7 @@ const CSS = `
 .tut-steps .green, .tut-crate { color: #4ee37a; }
 .tut-crate { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: #f4efe4; color: #fa0d0d; font-weight: 900; font-size: 20px; line-height: 1; border: 2px solid #6a4024; }
 #tutorial .tut-actions { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 8px; }
-#tutorial button.big { font-size: 34px; padding: 4px 30px; margin: 6px 0 6px; }
+#tutorial button.big { font-size: 34px; padding: 4px 30px; margin: 6px 0 6px; min-height: 44px; }
 .tut-check { display: inline-flex; align-items: center; gap: 8px; font-size: 21px; color: rgba(255,255,255,0.75); cursor: pointer; }
 .tut-check input { width: 20px; height: 20px; accent-color: #fa0d0d; }
 #tut-arrow { position: fixed; z-index: 31; pointer-events: none; display: none; flex-direction: column; align-items: center; color: var(--gold); font-size: 22px; transform: translateX(-50%); }
@@ -46,9 +46,9 @@ button.icon.tut-help { width: 38px; height: 38px; font-size: 20px; color: var(--
 function build() {
   const st = document.createElement('style'); st.id = 'tutorial-css'; st.textContent = CSS; document.head.appendChild(st);
   const ov = document.createElement('div'); ov.id = 'tutorial'; ov.className = 'overlay hidden';
-  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'How to play');
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'tut-heading');
   ov.innerHTML = `<div class="panel">
-    <h1>HOW TO PLAY</h1>
+    <h1 id="tut-heading" tabindex="-1">HOW TO PLAY</h1>
     <ol class="tut-steps">${STEPS.map(([ic, txt], i) => `<li><span class="ic">${ic}</span><span><span class="n">${i + 1}.</span>${txt}</span></li>`).join('')}</ol>
     <div class="tut-actions">
       <button id="tut-go" class="big">GOT IT, SET SAIL</button>
@@ -65,14 +65,22 @@ function build() {
   ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
   addEventListener('keydown', (e) => {
     if (ov.classList.contains('hidden')) return;
-    if (e.code === 'Escape' || e.code === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
+    if (e.code === 'Escape' || (e.code === 'Enter' && !e.target?.matches?.('#tut-off'))) {
+      e.preventDefault(); e.stopImmediatePropagation(); close(); return;
+    }
+    if (e.code === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const controls = [$('tut-go'), $('tut-off')];
+      if (!controls.includes(document.activeElement) || document.activeElement === controls[e.shiftKey ? 0 : 1]) {
+        e.preventDefault(); e.stopImmediatePropagation(); controls[e.shiftKey ? 1 : 0].focus();
+      }
+    }
   }, true);
   addEventListener('resize', place);
   // reopen: "?" in the shop header, HOW TO PLAY in the pause menu
   const head = document.querySelector('#shop .shop-head');
-  if (head) { const b = document.createElement('button'); b.className = 'icon tut-help'; b.id = 'btn-tut-shop'; b.title = 'How to play'; b.setAttribute('aria-label', 'How to play'); b.textContent = '?'; b.onclick = () => show(); head.appendChild(b); }
+  if (head) { const b = document.createElement('button'); b.className = 'icon tut-help'; b.id = 'btn-tut-shop'; b.title = 'How to play'; b.setAttribute('aria-label', 'How to play'); b.textContent = '?'; b.onclick = (e) => show(e.currentTarget); head.appendChild(b); }
   const quit = $('btn-quit');
-  if (quit) { const b = document.createElement('button'); b.className = 'ghost'; b.id = 'btn-tut-pause'; b.textContent = 'HOW TO PLAY'; b.onclick = () => show(); quit.before(b); }
+  if (quit) { const b = document.createElement('button'); b.className = 'ghost'; b.id = 'btn-tut-pause'; b.textContent = 'HOW TO PLAY'; b.onclick = (e) => show(e.currentTarget); quit.before(b); }
 }
 
 function place() {
@@ -88,19 +96,25 @@ function place() {
 export function isOff() { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } }
 export function isOpen() { return !!$('tutorial') && !$('tutorial').classList.contains('hidden'); }
 // open the card on top of play / shop / pause; the game stays frozen (state 'tutorial') until it is closed
-export function show() {
+export function show(trigger = document.activeElement) {
   if (!ctx || isOpen()) return;
+  opener = trigger && trigger !== document.body ? trigger : null;
   prev = ctx.game.state;
   if (['playing', 'shop', 'paused'].includes(prev)) ctx.game.state = 'tutorial'; // freezes the game + shop/pause keys
   $('tut-off').checked = isOff();
   $('tutorial').classList.remove('hidden');
+  $('tutorial').querySelector('.panel').scrollTop = 0;
+  $('tut-heading').focus({ preventScroll: true });
   place(); requestAnimationFrame(place);
 }
 export function close() {
   if (!isOpen()) return;
+  const restore = $('tutorial').contains(document.activeElement) || document.activeElement === document.body;
   $('tutorial').classList.add('hidden'); place();
   if (ctx.game.state === 'tutorial') ctx.game.state = prev || 'playing';
   prev = null;
+  if (restore && opener?.isConnected && !opener.disabled && opener.getClientRects().length) opener.focus({ preventScroll: true });
+  opener = null;
 }
 // call right after a new run starts
 export function maybeShowTutorial() { if (!isOff()) show(); }

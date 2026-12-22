@@ -116,6 +116,7 @@ html.pfp-padc #fr-panel .fr-gly{display:inline}
 export function createFriends(api) {
   let el = null, tab = 'friends', data = { me: '', friends: [], incoming: [], outgoing: [] }, loaded = false, busy = '', lastPoll = 0, polling = false;
   let search = { q: '', rows: null }, searchRevision = 0, online = null, sureRemove = '', autoDone = false, seenIncoming = new Set(), firstList = true, dot = null;
+  let opener = null;
   const auto = () => { try { return localStorage.getItem(FR_AUTO_KEY) === '1'; } catch { return false; } };
   const setAuto = (v) => { try { localStorage.setItem(FR_AUTO_KEY, v ? '1' : '0'); } catch {} };
   const toast = (m, ms = 2200) => { try { api.toast?.(m, ms); } catch {} };
@@ -126,14 +127,24 @@ export function createFriends(api) {
     if (el || typeof document === 'undefined') return;
     ensureCss();
     el = document.createElement('div'); el.id = 'fr-panel'; el.hidden = true;
-    el.innerHTML = `<div class="fr-box" role="dialog" aria-label="Friends"><div class="fr-head"><span>👥 FRIENDS</span><button type="button" class="fr-x" data-x aria-label="Close friends">✕</button></div>
+    el.innerHTML = `<div class="fr-box" role="dialog" aria-modal="true" aria-label="Friends"><div class="fr-head"><span>👥 FRIENDS</span><button type="button" class="fr-x" data-x aria-label="Close friends">✕</button></div>
       <div class="fr-tabs" role="tablist"></div><div class="fr-list"></div><div class="fr-foot"></div></div>`;
     document.body.appendChild(el);
     for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('input[data-q]')) { e.preventDefault(); doSearch(); } e.stopPropagation(); });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('input[data-q]')) { e.preventDefault(); doSearch(); }
+      if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        const items = [...el.querySelectorAll('button:not(:disabled),input:not(:disabled)')].filter(x => x.getClientRects().length);
+        const current = items.indexOf(document.activeElement);
+        if (e.shiftKey ? current <= 0 : current < 0 || current === items.length - 1) {
+          e.preventDefault(); items[e.shiftKey ? items.length - 1 : 0]?.focus();
+        }
+      }
+      e.stopPropagation();
+    });
     el.addEventListener('click', (e) => { if (e.target === el) close(); });
     el.querySelector('[data-x]').onclick = () => close();
-    addEventListener('keydown', (e) => { if ((e.key === 'Escape' || e.code === 'Escape') && isOpen()) { e.preventDefault(); e.stopImmediatePropagation(); if (document.activeElement?.matches?.('#fr-panel input')) document.activeElement.blur(); else close(); } }, true);
+    addEventListener('keydown', (e) => { if ((e.key === 'Escape' || e.code === 'Escape') && isOpen()) { e.preventDefault(); e.stopImmediatePropagation(); if (document.activeElement?.matches?.('#fr-panel input')) el.querySelector('.fr-tabs .on')?.focus({ preventScroll: true }); else close(); } }, true);
   }
 
   const counts = () => ({ on: data.friends.filter((f) => f.on).length, req: data.incoming.length });
@@ -299,8 +310,24 @@ export function createFriends(api) {
     if (!autoDone && auto() && now - lastPoll > 2500) { const c = api.at?.(); if (c?.w === 'harbor' && c.copy > 0) { poll(); return; } } // AUTO-JOIN: check as soon as you have a Harbor seat
     if (now - lastPoll > (isOpen() ? FR_POLL_OPEN_MS : FR_POLL_BG_MS)) poll();
   }
-  function open(t) { ensure(); if (!el) return; if (t) tab = t; sureRemove = ''; el.hidden = false; draw(); poll(true); if (tab === 'add') loadOnline(); setTimeout(() => { try { if (document.documentElement.classList.contains('pfp-pad')) el.querySelector('.fr-tabs .on')?.focus({ preventScroll: true }); } catch {} }, 0); } // controller: start on the tab row (B / ✕ closes)
-  function close() { if (el) el.hidden = true; }
+  function open(t, trigger = document.activeElement) {
+    ensure(); if (!el) return;
+    const first = !isOpen();
+    if (first) opener = trigger && trigger !== document.body ? trigger : null;
+    if (t) tab = t;
+    sureRemove = ''; el.hidden = false; draw();
+    if (first || !el.contains(document.activeElement)) el.querySelector('.fr-tabs .on')?.focus({ preventScroll: true });
+    poll(true); if (tab === 'add') loadOnline();
+  }
+  function close() {
+    if (!isOpen()) return;
+    const active = document.activeElement, shouldRestore = el.contains(active) || active === document.body;
+    el.hidden = true;
+    const target = shouldRestore && (typeof opener === 'function' ? opener() : opener);
+    if (target?.isConnected && !target.disabled && target.getClientRects().length)
+      target.focus({ preventScroll: true });
+    opener = null;
+  }
   async function request(name) { name = cleanName(name); if (!name) return { ok: false }; const r = await api.call('fr_request', { name }); await poll(true);
     toast(r?.ok ? (r.state === 'friends' ? `👥 You and <b>${esc(r.name)}</b> are friends!` : `👥 Request sent to <b>${esc(r.name)}</b>`) : esc(r?.why || r?.error || 'try again'), 2400); return r; }
   const relationOf = (name) => relation(cleanName(name));

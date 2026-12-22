@@ -723,7 +723,7 @@ export async function createDock(ctx) {
       online: async () => { const r = await pv()?.inv?.call?.('inv_online', { detail: true }); return r?.ok && Array.isArray(r.players) ? r.players : []; },
       toast: (...a) => toast(...a),
     });
-    const fb = $('btn-friends'); if (fb) { fb.hidden = false; fb.onclick = (e) => { e.stopPropagation(); friends.open(); }; }
+    const fb = $('btn-friends'); if (fb) { fb.hidden = false; fb.onclick = (e) => { e.stopPropagation(); friends.open(undefined, e.currentTarget); }; }
     window.PFP_FRIENDS = Object.freeze({ open: (t) => friends.open(t), request: (n) => friends.request(n), relationOf: (n) => friends.relationOf(n), get me() { return friends.data.me; } });
     import('../petsPanel.js').then((m) => { // [pets R1] name / level / trade your pets (settings: 🐾 MY PETS)
       const pp = m.createPetsPanel({ call: (a, b) => pv()?.inv?.call ? pv().inv.call(a, b) : Promise.resolve({ ok: false, why: 'set sail to the Harbor first' }),
@@ -775,7 +775,7 @@ export async function createDock(ctx) {
   function hookFriendsPicker() { // the ⚓ server picker shows FRIENDS ONLINE with one-tap JOIN
     const sp = ctx.pvp?.()?.serverPicker; if (frPickerHooked || !friends || !sp?.setFriends) return; frPickerHooked = true;
     sp.setFriends({ rows: () => { const cur = myAt(ctx.pvp?.(), game); return friends.onlineFriends().map((f) => { const p = joinPlan(f, cur); return { n: f.n, label: whereLabel(f), ok: p.ok, kind: p.kind, why: p.why, here: !!p.here, full: !!p.full }; }); },
-      join: (n) => friends.joinFriend(n), open: () => friends.open() });
+      join: (n) => friends.joinFriend(n), open: (trigger) => friends.open(undefined, trigger) });
   }
   setTimeout(() => { try { treasure.render?.(); } catch (e) { console.warn('[treasure]', e); } }, 0); // [minimap-fix] (deferred: the dock is still being built) the HUD button was first drawn before the inventory existed (read 'MAPS 0' until the next server poll)
   const pumpfun = createPumpfun({world, layout, camera, canvas, low: LOW});
