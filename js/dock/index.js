@@ -202,10 +202,13 @@ export async function createDock(ctx) {
   // on the first deck, shore or hull action using the latest equipped gear.
   const pirate0 = loadPirate({ look: ctx.look?.() || { skin: 0, hair: 0 }, low: LOW, gear: getLocalGear(),
     local: true, deferredGear: mobileDev ? getLocalGear : null }); pirate0.object.visible = false; scene.add(pirate0.object);
+  ctx.onLoadStage?.('Surveying the island');
   const layout = await coastLayout();
   const uTime = { value: 0 };
   const stackSurface = typeof islands?.harborStackSurface === 'function' ? islands.harborStackSurface.bind(islands) : null;
+  ctx.onLoadStage?.('Preparing the docks');
   const world = await buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface, skullImg: ctx.skullImg, isWinter: () => !!game.snow });
+  ctx.onLoadStage?.('Securing your berth');
   setParrotWorld(world);
   const zone = createSafeZone(layout.safe, layout.graceS);
   const myId = () => ctx.pvp()?.myId || 'me';

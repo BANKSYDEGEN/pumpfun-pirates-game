@@ -10,9 +10,9 @@ test('Harbor cover skips only invisible drawing and resumes drawing as soon as i
   const end = main.indexOf('  } finally { playerView.restore(); }', start);
   assert.ok(start >= 0 && end > start);
   assert.match(main, /dock\?\.ship\(dt\);[^\n]*\n\s*dockCoverTick\(\)/, 'the cover should use the current frame mooring state');
-  let draws = 0, warmups = 0;
+  let draws = 0, warmups = 0, viewPreparations = 0;
   const context = { glLost: false, dockCover: null, dock: null, camera: {}, dt: 0.02, underView: null,
-    playerView: { beforeDraw() {}, presenting: false },
+    playerView: { beforeDraw() { viewPreparations++; }, presenting: false },
     underwaterLook: { draw: (_view, _camera, _dt, next) => next(), warm: () => warmups++ }, drawGameFrame: () => draws++,
     graphicsFrameSeen: false, graphicsState: 'ship', performance, graphicsLastFrame: 0 };
   const draw = () => vm.runInNewContext(main.slice(start, end), context);
@@ -23,8 +23,12 @@ test('Harbor cover skips only invisible drawing and resumes drawing as soon as i
   context.glLost = true; draw();
   assert.equal(draws, 2);
   assert.equal(warmups, 2);
-  context.glLost = false; context.playerView.presenting = true; draw();
-  assert.equal(draws, 3); assert.equal(warmups, 2);
+  assert.equal(viewPreparations, 2);
+  context.glLost = false;
+  context.playerView.presenting = true;
+  draw();
+  assert.equal(draws, 3);
+  assert.equal(warmups, 2, 'no flat-screen warm-up while presenting in XR');
 });
 
 test('new launch builds the base ship only once and keeps profile-specific upgrades and stale-swap cleanup', () => {
@@ -55,6 +59,13 @@ test('Harbor import failure keeps the sea hidden and offers one explicit reload'
   const cover = attached[0], [status,retry] = cover.children;
   assert.equal(cover.style.display, 'flex');
   assert.equal(retry.hidden, true);
+  assert.equal(status.textContent, 'Rowing into the Harbor');
+  const step = cover.children.at(-1);
+  assert.equal(step.textContent, 'Charting the coastline');
+  ctx.dockStage('Preparing the docks');
+  ctx.dockCoverTick();
+  assert.equal(step.textContent, 'Preparing the docks');
+  assert.equal(attached.length, 1);
   ctx.dockFailed = true; ctx.dockCoverTick();
   assert.equal(cover.style.display, 'flex');
   assert.equal(cover.style.pointerEvents, 'auto');

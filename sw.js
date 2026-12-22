@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v929'; // Prioritize playable harbor arrival.
+const VERSION = 'pfp-v930'; // Prioritize playable harbor arrival.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -492,6 +492,10 @@ const SHELL = [
 ];
 // [v100] art (GLBs + kit textures, ~12 MB): fetched in the background after install (never blocks the update); the fetch handler caches whatever a device actually loads
 const ASSETS = [
+  // On-demand artwork for the two loading screens.
+  "./assets/passage/sails-compact.webp", "./assets/passage/sails-tall.webp", "./assets/passage/sails-wide.webp",
+  "./assets/passage/harbor-compact.webp", "./assets/passage/harbor-tall.webp", "./assets/passage/harbor-wide.webp",
+  "./assets/fonts/CinzelDecorative-Bold.ttf",
   "./assets/island/tex/forest-bark-low.webp", "./assets/island/tex/forest-sprays-low.webp", "./assets/island/tex/forest-horizon.webp",
   "./assets/island/tex/wharf-oak.webp",
   "./assets/island/tex/coliseum-low.webp", "./assets/island/tex/coliseum-seal-low.webp",
@@ -657,7 +661,7 @@ const VENDOR_FILES = [
   VENDOR + 'examples/jsm/libs/zstddec.module.js',
   VENDOR + 'examples/jsm/utils/WorkerPool.js',
   VENDOR + 'examples/jsm/utils/SkeletonUtils.js',
-  './js/boot.js', './js/framebust.js', './js/env.js', './js/safe.js',
+  './js/boot.js', './js/passage.js', './js/framebust.js', './js/env.js', './js/safe.js',
 ];
 // [v101] the combat sound core (~290 KB) is precached above; voices, the victory stinger and the shanty (~800 KB)
 // are cached on first use by the same-origin fetch handler below.
@@ -667,7 +671,7 @@ const VENDOR_FILES = [
 // copies at once, each re-opening every old cache, plus a 110-file addAll burst. Now: old caches opened ONCE, every list walked by a small pool
 // (8 at a time), and phones skip the desktop-only art (heavy(): the hi kits, full-size island GLBs incl. captains_quarters.glb, cached on first use).
 const isPhone = () => new URL(self.location.href).searchParams.get('m') === '1' || /Android|iPhone|iPad|iPod|Mobile/i.test(self.navigator?.userAgent || '');
-const heavy = (u) => /_hi\.glb$/.test(u) || (/\/island\/[a-z_]+(\.webp)?\.glb$/.test(u) && !/_low/.test(u)) || (/\/kit\/[a-z_]+\.(glb|jpg)$/.test(u) && !/_lo\.(glb|jpg)$/.test(u)) || /captains_quarters\.glb$/.test(u);
+const heavy = (u) => (u.startsWith('./assets/passage/') && u.endsWith('-wide.webp')) || /_hi\.glb$/.test(u) || (/\/island\/[a-z_]+(\.webp)?\.glb$/.test(u) && !/_low/.test(u)) || (/\/kit\/[a-z_]+\.(glb|jpg)$/.test(u) && !/_lo\.(glb|jpg)$/.test(u)) || /captains_quarters\.glb$/.test(u);
 async function pool(list, n, fn) { let i = 0; const run = async () => { while (i < list.length) { const u = list[i++]; try { await fn(u); } catch {} } }; await Promise.all(Array.from({ length: Math.min(n, list.length) }, run)); }
 const POOL = 8;
 const oldRelease = k => k !== VERSION && /^pfp-v\d+$/.test(k);
@@ -764,6 +768,9 @@ self.addEventListener('fetch', (e) => {
   if (url.hostname.endsWith('supabase.co') || url.pathname.includes('/rest/v1/')) return;
   // [security M4] only same-origin files are cached (no third-party script is ever served from the cache)
   if (url.origin !== self.location.origin) return;
+  // The browser owns byte ranges for optional loading movies. Let cancellation
+  // reach the network, and never substitute the offline HTML shell for video.
+  if (/\/assets\/passage\/(?:sails|harbor)-(?:compact|wide)\.mp4$/.test(url.pathname)) return;
   // [perf v461] pages, sw.js and Range (media) requests: network-first as before (fresh when online), cache fallback offline
   let stored;
   const live = () => fetch(req, { cache: 'no-cache' }).then(res => { // revalidate (cheap 304s)

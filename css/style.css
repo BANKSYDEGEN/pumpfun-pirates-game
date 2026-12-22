@@ -2040,3 +2040,247 @@ html.isle-map-open #rotate { display: none !important; }
 #pv-options #pv-steady{width:20px;height:20px;accent-color:#edc782}
 html.hud-hide #pv-sea,#pv-sea [hidden]{display:none!important}
 @media(max-width:700px),(max-height:495px){#pv-sea:not([hidden]){top:max(6px,env(safe-area-inset-top))}#pv-sea button{font-size:11px;padding:6px 8px}}
+
+/* Passage screens. Keep the poster painted until playback actually starts. */
+#loading.passage, #dk-cover.passage {
+  --rose: clamp(46px,10.8vmin,118px);
+  --mark: clamp(36px,7.6vmin,82px);
+  --margin: clamp(18px,4.1vw,100px);
+  --foot: clamp(19px,7vh,110px);
+  --gap: clamp(6px,1.45vh,18px);
+  --inset: calc(var(--safe-l) + var(--margin));
+  position: fixed;
+  inset: 0;
+  width: var(--app-w);
+  height: var(--app-h);
+  isolation: isolate;
+  overflow: hidden;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: var(--safe-t) calc(15px + var(--safe-r)) calc(var(--foot) + var(--safe-b)) calc(var(--inset) + var(--rose) * 1.2);
+  background: radial-gradient(ellipse at 45% 40%,#916638,#2f1b12 53%,#120d0b 88%);
+  color: #fff1cf;
+  text-align: left;
+  pointer-events: auto;
+}
+#loading.passage { z-index: 40; --art: url('../assets/passage/sails-wide.webp'); }
+#dk-cover.passage {
+  z-index: 29;
+  --art: url('../assets/passage/harbor-wide.webp');
+  background: radial-gradient(ellipse at 45% 40%,#388b92,#052333 58%,#020f1a 87%);
+}
+.passage-art {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background: var(--art) center / cover no-repeat;
+  pointer-events: none;
+}
+.passage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(0deg,rgba(3,8,13,.89),rgba(3,8,13,.5) 12%,transparent 30%),
+    radial-gradient(ellipse 58% 33% at 10% 100%, #050609c9, transparent),
+    radial-gradient(ellipse 37% 25% at 0 0, #000812b0, transparent),
+    radial-gradient(ellipse at center, transparent 56%, #130d0a4a);
+  pointer-events: none;
+}
+.passage-brand {
+  position: absolute;
+  top: calc(var(--safe-t) + var(--margin) * .76);
+  left: var(--inset);
+  height: var(--mark);
+  width: calc(var(--mark) * 3.18);
+  background: url('../assets/skull_transparent.png') left center / auto 98% no-repeat,
+              url('../assets/pumpfun_pirates_wordmark.png') right center / auto 100% no-repeat;
+  filter: drop-shadow(0 2px 4px #020818c9);
+}
+.passage-art video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity .16s ease-out;
+}
+.passage-art video.playing { opacity: 1; }
+.passage-title {
+  color: #ffefd1;
+  margin: 0;
+  font: 500 clamp(22px,min(4.45vw,6.35vh),76px)/1.1 Georgia,'Times New Roman',serif;
+  letter-spacing: .012em;
+  text-transform: none;
+  text-wrap: balance;
+  text-shadow: 0 2px 3px #080300, 0 3px 16px #000a;
+}
+.passage-trim {
+  display: flex;
+  align-items: center;
+  color: #ffda8a;
+  width: clamp(174px,27vmax,485px);
+  height: 1px;
+  margin: var(--gap) 0;
+}
+.passage-rose {
+  position: absolute;
+  bottom: calc(var(--safe-b) + var(--foot));
+  left: var(--inset);
+  width: var(--rose);
+  height: var(--rose);
+  filter: drop-shadow(0 2px 5px #000e);
+}
+.passage-needle { transform-origin: center; animation: passage-bearing 6s ease-in-out infinite; }
+.passage-rule {
+  position: relative;
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg,#da9a44,#ffe4a6 85%);
+}
+.passage-rule:last-child { flex: .47; background: linear-gradient(90deg,#ffe4a6,#bd8843); }
+.passage-rule:last-child::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  top: -3.5px;
+  right: -2px;
+  background: currentColor;
+  transform: scaleY(.48) rotate(45deg);
+  box-shadow: 0 0 9px #ffe09a66;
+}
+.passage-rule i {
+  position: absolute;
+  left: 0; top: -3px;
+  width: 28%;
+  height: 7px;
+  background: radial-gradient(ellipse closest-side, #fffbe2, #ffc2637a 45%, transparent);
+  animation: passage-glint 3.1s ease-in-out infinite;
+}
+.passage-rule:last-child i { animation-delay: 1.4s; }
+.passage-stage {
+  font: 600 clamp(10px,min(1.34vw,1.65vh),18px)/1.3 system-ui,sans-serif;
+  color: #f6d99d;
+  text-transform: uppercase;
+  letter-spacing: .21em;
+  text-shadow: 0 1px 4px #000;
+}
+/* Keep both legacy recovery paths usable, including short WebGL error screens. */
+#loading.passage > .panel:empty, #loading.passage > .panel:not(:empty) ~ * { display: none; }
+#loading.passage > .panel:not(:empty) {
+  align-self: center;
+  width: min(100%, 510px);
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  touch-action: pan-y;
+  background: #061321f5;
+  font: 16px/1.45 system-ui,sans-serif;
+}
+#loading.passage > .panel h1 { font: 700 clamp(20px,4vh,32px)/1.2 Georgia,serif; }
+#dk-cover button[hidden] { display: none; }
+#dk-cover button:not([hidden]) ~ .passage-stage, #dk-cover button:not([hidden]) ~ * .passage-rule,
+#dk-cover button:not([hidden]) ~ * .passage-rose { display: none; }
+#dk-cover button:not([hidden]) ~ .passage-trim { margin: 0; }
+#dk-cover button, #loading.passage #boot-reload {
+  min-height: 44px;
+  margin: 14px 0 0;
+  padding: 12px 22px;
+  background: #ffe0a0;
+  border: 1px solid #fff1c3;
+  border-radius: 6px;
+  color: #211b18;
+  font: 700 14px/1.25 system-ui,sans-serif;
+  box-shadow: 0 3px 9px #0008;
+  text-shadow: none;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  touch-action: manipulation;
+}
+#dk-cover button:focus-visible, #loading.passage #boot-reload:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+html.pfp-spawn-pending #rotate { display: none; }
+@keyframes passage-bearing {
+  0%, 100% { transform: rotate(28deg); }
+  30% { transform: rotate(-34deg); }
+  50% { transform: rotate(-12deg); }
+  80% { transform: rotate(42deg); }
+}
+@keyframes passage-glint {
+  from { opacity: 0; transform: translateX(0); }
+  45% { opacity: 1; }
+  90%,to { opacity: 0; transform: translateX(272%); }
+}
+@media (max-width: 1100px), (pointer: coarse) {
+  #loading.passage { --art: url('../assets/passage/sails-compact.webp'); }
+  #dk-cover.passage { --art: url('../assets/passage/harbor-compact.webp'); }
+}
+@media (max-aspect-ratio: 1/1) {
+  #loading.passage, #dk-cover.passage {
+    --mark: clamp(38px, 12vw, 68px);
+    --rose: clamp(43px, 7.5vh, 66px);
+    --foot: 10vh;
+    align-items: center;
+    padding-left: calc(var(--safe-l) + 10px);
+    padding-right: calc(var(--safe-r) + 10px);
+    text-align: center;
+  }
+  #loading.passage { --art: url('../assets/passage/sails-tall.webp'); }
+  #dk-cover.passage { --art: url('../assets/passage/harbor-tall.webp'); }
+  .passage-art {
+    height: min(87%, 128vw);
+    top: 42%;
+    transform: translateY(-50%);
+    -webkit-mask-image: linear-gradient(transparent, #000 15%, #000 81%, transparent 100%);
+    mask-image: linear-gradient(transparent, #000 15%, #000 81%, transparent 100%);
+  }
+  .passage-brand { left: calc(50% - var(--mark) * 1.59); top: calc(var(--safe-t) + 5vh); }
+  .passage-title { font-size: clamp(20px, 7.35vw, 45px); }
+  .passage-trim { width: min(70vw, 400px); height: var(--rose); margin: 3px 0; }
+  .passage-stage { font-size: clamp(10px, 2.65vw, 14px); letter-spacing: .18em; }
+  .passage-rose { position: static; flex: none; margin: 0 8px; }
+  .passage-rule:last-child { flex: 1; }
+  .passage-brand + .passage-rule { background: linear-gradient(90deg,#bd8843,#ffe4a6); }
+  .passage-rule:last-child::after { display: none; }
+}
+@media (min-aspect-ratio: 3/4) and (max-aspect-ratio: 1/1) {
+  #loading.passage, #dk-cover.passage { --foot: 4.5vh; --mark: clamp(34px,7.5vw,62px); }
+  .passage-title { font-size: clamp(19px, 5.5vw, 44px); }
+  .passage-brand { top: calc(var(--safe-t) + 3vh); left: var(--inset); }
+}
+@media (max-height: 540px) {
+  #loading.passage, #dk-cover.passage {
+    --rose: clamp(28px,12vh,54px);
+    --mark: clamp(28px,9.3vh,48px);
+    --foot: 5.7vh;
+    --gap: 1.4vh;
+  }
+  .passage-brand { top: calc(var(--safe-t) + 4.8vh); }
+  .passage-title { font-size: clamp(17px,min(6.75vh,4.45vw),32px); }
+  .passage-stage { font-size: clamp(9px,2.65vh,12px); letter-spacing: .16em; }
+  .passage-trim { width: min(57vw,59vh); }
+}
+@media (min-aspect-ratio: 23/10) {
+  .passage-art {
+    width: calc(var(--app-h) * 2.3);
+    left: 50%;
+    transform: translateX(-50%);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The game draws immediately. Only the outgoing pixels fade in supporting browsers. */
+  #loading.passage.hidden, #dk-cover.passage[aria-hidden="true"] {
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .2s ease-out, display .2s allow-discrete;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .passage .passage-needle, .passage .passage-rule i { animation: none; }
+  .passage-rule i { opacity: 0; }
+  .passage-art video { display: none; }
+}

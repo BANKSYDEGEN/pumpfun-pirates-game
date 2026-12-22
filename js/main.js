@@ -136,6 +136,9 @@ setCrewQuality(quality, isMobile); setAudioQuality({ phone: isMobile, lite: gfxP
 setShipDetail(quality === 'low' || isMobile); // [v97][opt] LOW / phones: lighter cannon + carriage geometry
 // Fetch the mandatory hull, flag and optional crew together. Build the
 // renderer, sea and camera during those requests instead of waiting first.
+// The loading screen observes existing work; its media never gates startup.
+const bootStep = $('boot-stage');
+if (bootStep) bootStep.textContent = 'Outfitting the fleet';
 const bootArt = Promise.all([loadImage('assets/skull_transparent.png'), document.fonts.load('40px "Just Another Hand"')]); bootArt.catch(() => {});
 const crewV4P = initCrewV4({ lod: pirateBodyLod({ low: quality === 'low' || isMobile, many: true, quality }) });
 const HIGH = quality === 'high' && !isMobile; // Phones never allocate shadow maps or the HDR/bloom pipeline, even with HIGH selected.
@@ -150,6 +153,7 @@ const postModules = HIGH ? Promise.all([
 ]) : null;
 postModules?.catch(() => {}); // handled below, even when a module fails before the kit finishes
 const shipKitReady = initKit((quality === 'low' || isMobile) && !gfxFlags.nativeTex);
+if (bootStep) bootStep.textContent = 'Gathering the crew';
 registerCaptainBuilder(buildCaptainV4(quality === 'low' || isMobile)); setLocalCaptain({ v: 1, look: { skin: 0, hair: 0 }, local: true }); // [Timothy] local: true = wears your shop gear (js/pirateGear.js) // [v100] your pirate (v4 GLB) steers your ship
 // [v106] your equipped gear for the crew (setLocalGear fires 'pfp-gear'); colours follow your pirate's rules (Timothy's getLocalColors when present)
 let localGear = getLocalGear(), crewGearT = 1, PGmod = null;
@@ -158,6 +162,7 @@ import('./bondfx.js').then(m => m.startBondFx()).catch(() => {}); // [heliuswh] 
 const localGearColors = () => getLocalColors();
 addEventListener('pfp-crew', () => { crewGearT = 0; }); addEventListener('pfp-gear', () => { crewGearT = 0; }); // [v109b] the crew reads getLocalGear() (your resolved gear + free colours), not the event's (the BR profile copy has no clothes colour)
 
+if (bootStep) bootStep.textContent = 'Preparing the sea';
 // ---------- renderer / scene ----------
 const canvas = $('game');
 // [perf2] BANKSY "hd sharp and fast": MSAA on every tier except an explicit LOW pick (phones were aliased at 1.0x); phones start at
@@ -380,7 +385,7 @@ function prepareHarborLayout() {
   import('./dock/index.js').catch(() => {});
 }
 function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading = true;
-  import('./dock/index.js').then(m => m.createDock({ scene, camera, controls, renderer, ocean, islands, game, quality, canvas, skullImg, islets: HARBOR_ISLETS.filter(i => i[1] < 200), getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
+  import('./dock/index.js').then(m => m.createDock({ onLoadStage: dockStage, scene, camera, controls, renderer, ocean, islands, game, quality, canvas, skullImg, islets: HARBOR_ISLETS.filter(i => i[1] < 200), getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
     canPunchShark: (target,safe) => updateWildlife.canPunchShark(game.t,target,safe),
     punchShark: (target,safe) => updateWildlife.punchShark(game.t,target,safe),
     openWaves: () => openWavesEntry(), camReset: () => { resetCamera(); lastTarget.set(player.x, player.y + 4 * camScale(player.mesh.userData) + 2.2 * ((player.mesh.userData.frameK || 1) - 1), player.z); } }))
@@ -388,29 +393,63 @@ function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading
 // [v157] BANKSY "Start them at dock": while the harbor world is still loading, a dark cover hides the sea spawn (under the name card),
 // so the first ship frame you see is already moored at your berth (js/dock/index.js spawnNow)
 let dockCover = null, dockCoverStatus = null, dockRetry = null, dockRetryShown = false;
+let dockStep = null, dockStepText = 'Charting the coastline';
+function dockStage(text) {
+  dockStepText = text;
+  if (dockStep) dockStep.textContent = text;
+}
 function dockCoverTick() {
   const want = DOCK_ON && game.mode === 'pvp' && !!pvp && pvp.active && pvp.where === 'harbor' && !pvp.spectating && game.state !== 'title' && !dock?.on;
-  if (want && !dockCover) { dockCover = document.createElement('div'); dockCover.id = 'dk-cover';
-    dockCover.style.cssText = 'position:fixed;inset:0;z-index:29;background:radial-gradient(circle at 50% 40%,#10202c,#05080c);pointer-events:none;display:flex;align-items:flex-end;justify-content:center;padding-bottom:12vh;color:#f5c542;font:700 18px/1.2 system-ui,sans-serif;letter-spacing:.12em';
-    dockCover.style.flexDirection = 'column'; dockCover.style.alignItems = 'center'; dockCover.style.justifyContent = 'flex-end'; dockCover.style.gap = '12px';
-    dockCoverStatus = document.createElement('span'); dockCoverStatus.textContent = 'ROWING INTO THE HARBOR…'; dockCoverStatus.setAttribute('role', 'status');
-    dockRetry = document.createElement('button'); dockRetry.type = 'button'; dockRetry.textContent = 'RELOAD & TRY AGAIN'; dockRetry.hidden = true;
-    dockRetry.style.cssText = 'padding:10px 16px;border-radius:8px;border:1px solid currentColor;background:#271b12;color:#ffe18a;font:inherit';
-    // Browsers remember a failed module dependency in this document. A new document
-    // retries the whole module graph and never reuses a half-initialized dock.
+  if (want && !dockCover) {
+    dockCover = document.createElement('div');
+    dockCover.id = 'dk-cover';
+    dockCover.className = 'passage';
+    dockCoverStatus = document.createElement('span');
+    dockCoverStatus.className = 'passage-title';
+    dockCoverStatus.textContent = 'Rowing into the Harbor';
+    dockCoverStatus.setAttribute('role', 'status');
+    dockRetry = document.createElement('button');
+    dockRetry.type = 'button';
+    dockRetry.textContent = 'Reload & try again';
+    dockRetry.hidden = true;
+    // Browsers remember a failed module dependency until the document reloads.
     dockRetry.onclick = () => { if (dockRetry.disabled) return; dockRetry.disabled = true; cancelJoin(); location.reload(); };
     dockCover.append(dockCoverStatus, dockRetry);
-    const en = document.getElementById('pvp-entry'); if (en?.parentNode) en.parentNode.insertBefore(dockCover, en); else document.body.appendChild(dockCover); } // under the name card (same stacking context, z 29 < 30)
+    // Reuse the same ornament, never the boot decoder.
+    const trim = document.getElementById('loading')?.querySelector('.passage-trim');
+    if (trim) {
+      const copy = trim.cloneNode(true);
+      copy.querySelector?.('video')?.remove();
+      dockCover.append(copy);
+    }
+    dockStep = document.createElement('span');
+    dockStep.className = 'passage-stage';
+    dockStep.setAttribute('role', 'status');
+    dockStep.textContent = dockStepText;
+    dockCover.append(dockStep);
+    const en = document.getElementById('pvp-entry');
+    if (en?.parentNode) en.parentNode.insertBefore(dockCover, en);
+    else document.body.appendChild(dockCover);
+  }
   if (dockCover) {
-    dockCover.style.display = want ? 'flex' : 'none';
+    // The draw and resolution guards below use this exact display state.
+    const display = want ? 'flex' : 'none';
+    const changed = dockCover.style.display !== display;
+    if (changed) {
+      dockCover.style.display = display;
+      dockCover.setAttribute('aria-hidden', String(!want));
+    }
     const failed = want && dockFailed;
-    if (failed !== dockRetryShown) {
-      dockRetryShown = failed; dockCover.style.pointerEvents = failed ? 'auto' : 'none';
-      dockCover.style.zIndex = failed ? '31' : '29'; // an actionable error must not sit behind the name card
-      dockCoverStatus.textContent = failed ? 'THE HARBOR DID NOT LOAD' : 'ROWING INTO THE HARBOR…';
+    const retryChanged = failed !== dockRetryShown;
+    if (retryChanged) {
+      dockRetryShown = failed;
+      dockCover.style.pointerEvents = failed ? 'auto' : '';
+      dockCover.style.zIndex = failed ? '31' : '29'; // above the name card only for retry
+      dockCoverStatus.textContent = failed ? 'THE HARBOR DID NOT LOAD' : 'Rowing into the Harbor';
       dockRetry.hidden = !failed;
       if (failed) dockRetry.focus({ preventScroll: true });
     }
+    if (changed || retryChanged) document.dispatchEvent?.(new Event('pfp:passage'));
   }
   // [spawn-snap] BANKSY 4:18 PM "Why do they spawn at sea then jump to dock": while this cover is up you still sit at the sea spawn,
   // so js/pvp.js holds your harbor state until the dock has moored you (peers never see the sea spawn). &spawnsnap=0 = old.

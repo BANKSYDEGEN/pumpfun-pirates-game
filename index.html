@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v929">
+<meta name="pfp-build" content="v930">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -42,6 +42,11 @@
 <link rel="preload" href="assets/skull_transparent.png" as="image">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/account.css">
+<!-- Discover a single opening poster before the module graph. Keep its
+     media queries in sync with the passage screens in css/style.css. -->
+<link rel="preload" as="image" type="image/webp" href="assets/passage/sails-tall.webp" media="(orientation: portrait)">
+<link rel="preload" as="image" type="image/webp" href="assets/passage/sails-compact.webp" media="(orientation: landscape) and (max-width: 1100px), (orientation: landscape) and (pointer: coarse)">
+<link rel="preload" as="image" type="image/webp" href="assets/passage/sails-wide.webp" media="(orientation: landscape) and (min-width: 1101px) and (pointer: fine)">
 <script src="js/boot.js"></script>
 <script type="importmap">
 {
@@ -581,7 +586,34 @@
   </div>
 </div>
 
-<div id="loading" class="overlay"><div class="panel small"><h1>Hoisting the sails…</h1></div></div>
+<div id="loading" class="overlay passage">
+  <!-- boot.js fills the empty panel only if startup or WebGL fails. -->
+  <div class="panel small" role="alert"></div>
+  <h1 class="passage-title">Hoisting the Sails</h1>
+  <div class="passage-trim" aria-hidden="true">
+    <div class="passage-art"></div>
+    <div class="passage-brand"></div>
+    <div class="passage-rule"><i></i></div>
+    <svg class="passage-rose" width="56" height="56" viewBox="-50 -50 100 100" fill="none" stroke="currentColor">
+      <circle r="39" stroke-opacity=".66"/>
+      <circle r="34" stroke-width="4" stroke-dasharray="1.1 5.576"/>
+      <circle r="29" stroke-opacity=".6"/>
+      <path d="M0 -45V-32 M45 0H32 M0 45V32 M-45 0H-32" stroke-width="2"/>
+      <path d="M-21 -21L0 -8 21 -21 8 0 21 21 0 8 -21 21 -8 0Z" fill="#8a5423"/>
+      <path d="M0 -32L7 -7 32 0 7 7 0 32 -7 7 -32 0 -7 -7Z" fill="#472d20"/>
+      <path d="M0 0V-32L7 -7ZM0 0H32L7 7ZM0 0V32L-7 7ZM0 0H-32L-7 -7Z" fill="currentColor" stroke="none"/>
+      <g class="passage-needle">
+        <path d="M0 -47L6 0 0 47 -6 0Z" fill="#ffe6a4" stroke="#251609" stroke-width="1.4"/>
+        <path d="M6 0L0 47 -6 0Z" fill="#e6633d" stroke="none"/>
+        <circle r="6" fill="#221e1a" stroke-width="2"/>
+        <circle r="2" fill="#fff2d4"/>
+      </g>
+    </svg>
+    <div class="passage-rule"><i></i></div>
+  </div>
+  <span class="passage-stage" id="boot-stage" role="status">Charting the course</span>
+</div>
+<script async fetchpriority="low" src="js/passage.js"></script>
 
 <!-- solid status-bar plate (iOS PWA only): stops the OS top-edge blur -->
 <div id="status-plate" aria-hidden="true"></div>
