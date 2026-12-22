@@ -49,7 +49,7 @@ for (const id of Object.keys(languages).slice(1)) {
   for (const message of ["Flat view for this menu. Close it to return to VR.", "Return to VR", "Left stick moves, right stick snap-turns. A interacts and Y opens actions or exits. Inventory, shops and the island map open in flat view. Close the menu, then select Return to VR.", "Could not enter VR. Try again or check headset permissions."]) {
     assert.notEqual(tr(message),message,id+' / '+message);
   }
-  for (const key of ['talk to {name}','accept mission','a shirt for the voyage','chapter complete · the false light','ship parts aren’t for sale yet.','in your inventory · sell at the fish stand','help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.']) {
+  for (const key of ['talk to {name}','accept mission','a shirt for the voyage','chapter complete · the false light','ship parts aren’t for sale yet.','in your inventory · sell at the fish stand','help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.','right stick pan']) {
     assert.ok(map.has(key), id + ' / ' + key);
   }
   assert.equal(tr('ENTER GAME'),map.get('enter game').toLocaleUpperCase(id));

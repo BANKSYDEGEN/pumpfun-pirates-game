@@ -713,4 +713,5 @@ export default [
   ["ship parts aren’t for sale yet.", "As peças de navio ainda não estão à venda."],
   ["in your inventory · sell at the fish stand", "No seu inventário · Venda na banca de peixes"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "Ajude-me a separar a carga no cais ou faça uma venda remunerada na ilha. As duas opções avançam sua viagem."],
+  ["right stick pan", "Analógico direito: mover mapa"],
 ];

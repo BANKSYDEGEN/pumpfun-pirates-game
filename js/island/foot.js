@@ -1384,7 +1384,13 @@ export function chunkGeo(ci, cj, step) {
       const jaw=jawRefine(a,b),n=jaw?fine*4:(crimsonTile(a,b)||yellowTile(a,b))&&!legacyLip(a,b)?2:lipN,side=n+1;
       const vertices=jaw?new Uint32Array(side*side):lipVerts;
       const [i, j] = at(a, b), [ii, jj] = at(a + 1, b + 1);
-      const top=jaw?jawRefine(a,b-1):inLip(a,b-1),bottom=jaw?jawRefine(a,b+1):inLip(a,b+1);
+      // This Low east-ledge edge is shared by the 1m jaw and 2m trail
+      // tiles. Both must follow the same native height profile; flattening
+      // either side leaves a hairline through the otherwise solid cliff.
+      const exitEdge=(j0)=>fine===2&&SKULL_EXIT&&X0+i*G===SKULL_EXIT_LIP.x1-fine*G
+        && Z0+j0*G===SKULL_EXIT_LIP.z1-fine*G;
+      const top=(jaw?jawRefine(a,b-1):inLip(a,b-1))||exitEdge(j),
+        bottom=(jaw?jawRefine(a,b+1):inLip(a,b+1))||exitEdge(jj);
       const left=jaw?jawRefine(a-1,b):inLip(a-1,b),right=jaw?jawRefine(a+1,b):inLip(a+1,b);
       const lerpY = (q, r, u) => pos[q*3+1] * (1-u) + pos[r*3+1] * u;
       for (let v=0; v<=n; v++) for (let u=0; u<=n; u++) {

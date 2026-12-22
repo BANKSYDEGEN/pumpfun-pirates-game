@@ -713,4 +713,5 @@ export default [
   ["ship parts aren’t for sale yet.", "船の部品はまだ販売していません。"],
   ["in your inventory · sell at the fish stand", "インベントリに追加済み · 魚の売店で売却"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "桟橋で荷物の仕分けを手伝うか、島で品物を売って報酬を受け取ってくれ。どちらでも航海が進む。"],
+  ["right stick pan", "右スティック：地図移動"],
 ];

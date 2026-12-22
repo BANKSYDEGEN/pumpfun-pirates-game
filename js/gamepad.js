@@ -369,7 +369,7 @@ export function initGamepad(opts = {}) {
     if (used) { lastStickT = now; opts.onActivity?.(); }
   }
 
-  function uiFrame(s, p, now) {
+  function uiFrame(s, p, now, dt) {
     const root = topLayer() || document.getElementById('title') || document.body;
     if(root.id==='soc-panel'&&[BTN.B,BTN.Y,BTN.START].some(b=>s.b[b]&&!p.b[b])){
       root._closePadRoster?.();
@@ -399,7 +399,10 @@ export function initGamepad(opts = {}) {
       const others = L().filter(e => e !== cur), i = spatialPick(cur.getBoundingClientRect(), others.map(e => e.getBoundingClientRect()), d);
       if (i >= 0) setRing(others[i]); else if (d === 'down' || d === 'up') scrollLayer(root, d === 'down' ? 80 : -80);
     }
-    if (Math.abs(s.ry) > 0.1) scrollLayer(root, s.ry * 22);
+    const treasureCanvas = root.id === 'tm-map' && ring?.matches('.tm-chart > canvas');
+    if(treasureCanvas){
+      if(Math.hypot(s.rx,s.ry)>.1)ring.dispatchEvent(new CustomEvent('pfp-chart-pan',{detail:{x:s.rx*400*dt,y:s.ry*400*dt}}));
+    }else if (Math.abs(s.ry) > 0.1) scrollLayer(root, s.ry * 22);
     if (root.id === 'casino-ui' && Math.abs(s.rx) > 0.1) { const board = root.querySelector('.cas-board-wrap'); if (board) board.scrollLeft += s.rx * 22; }
     const pr = (b) => s.b[b] && !p.b[b];
     if (padKbIsLayer(root)) { // [pad-keyboard] face + shoulder buttons type; A still clicks a key
@@ -444,6 +447,7 @@ export function initGamepad(opts = {}) {
     if (!hintEl) { hintEl = document.createElement('div'); hintEl.id = 'pad-hint'; document.body.appendChild(hintEl); }
     const g = padGlyph; let t = `${g('A')} SELECT · ${g('B')} BACK`;
     if (ring?.matches('select[data-pad-language]')) t = `← / → ${tr('LANGUAGE')} · ${g('B')} BACK`;
+    else if (root?.id === 'tm-map' && ring?.matches('.tm-chart > canvas')) t += ` · ${tr('right stick pan')}`;
     else if (root?.id === 'pad-kb') t = padKbHint(g);
     else if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;
     else if (root?.id === 'emote-wheel') t = `STICK PICK · ${g('A')} SEND · ${g('B')} CLOSE`;
@@ -558,7 +562,7 @@ export function initGamepad(opts = {}) {
     // which mode: re-read the page every 120 ms (getComputedStyle / rects), at once on any button change
     let m = lastMode; if (!m || m==='noclip' || padHooks.dock?.noclipActive?.() || lastPadT === now || now - modeT > 120) { m = mode(); modeT = now; }
     if (m !== lastMode) { if (lastMode && lastMode !== 'ui' && lastMode !== 'mini') leaveGame(); if (m !== 'ui') { clearFocusRing(); if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); } lastMode = m; }
-    if (m === 'ui') uiFrame(s, p, now);
+    if (m === 'ui') uiFrame(s, p, now, dt);
     else if(m==='noclip'){
       noclipMoveNeedsNeutral=true;
       hintOff();stickActivity(s,now);

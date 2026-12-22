@@ -713,4 +713,5 @@ export default [
   ["ship parts aren’t for sale yet.", "선박 부품은 아직 판매하지 않습니다."],
   ["in your inventory · sell at the fish stand", "인벤토리에 추가됨 · 생선 가판대에서 판매"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "부두의 화물 분류를 도와주거나 섬에서 물건을 팔아 대금을 받아. 어느 쪽이든 항해가 진행돼."],
+  ["right stick pan", "오른쪽 스틱: 지도 이동"],
 ];

@@ -713,4 +713,5 @@ export default [
   ["ship parts aren’t for sale yet.", "Gemi parçaları henüz satışta değil."],
   ["in your inventory · sell at the fish stand", "Envanterinde · Balık tezgâhında sat"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "İskeledeki yükleri ayırmama yardım et ya da adada para kazandıran bir satış yap. İkisi de yolculuğunu ilerletir."],
+  ["right stick pan", "Sağ çubuk: haritayı kaydır"],
 ];

@@ -247,6 +247,7 @@ function createField(parent,low){
  const v=new T.Vector3(),axis=new T.Vector3(),q=new T.Quaternion(),start=new T.Vector3(),end=new T.Vector3(),travel=new T.Vector3();
  let active='';
  function drawPool(s,now,over,playing){
+  let shadowDirty=false;const stored=shadows.instanceMatrix.array,shadowY=Math.fround(FELT_Y+.002);
   for(const b of s.balls){
    const m=balls[b.id],p=m.position,last=m.userData.last;
    let x=b.x,y=b.y,sink=0;
@@ -265,9 +266,13 @@ function createField(parent,low){
    p.set(pool[0]+(x-W/2)*TABLE_SCALE,FELT_Y+BR-sink*sink*poolHeight(.22),pool[1]+(y-H/2)*TABLE_SCALE);
    if(last&&m.visible){const dx=p.x-last.x,dz=p.z-last.z,d=len(dx,dz);if(d>1e-7&&d<.3){axis.set(dz,0,-dx).normalize();q.setFromAxisAngle(axis,d/BR);m.quaternion.premultiply(q)}}
    if(last)last.copy(p);else m.userData.last=p.clone();
-   dummy.position.set(p.x,FELT_Y+.002,p.z);dummy.scale.setScalar(m.visible&&!b.out?1:0);dummy.updateMatrix();shadows.setMatrixAt(b.id,dummy.matrix);
+   const size=m.visible&&!b.out?1:0,base=b.id*16;
+   // Leave the already-uploaded contact shadow alone until a stored value changes.
+   if(stored[base]!==size||stored[base+12]!==Math.fround(p.x)||stored[base+13]!==shadowY||stored[base+14]!==Math.fround(p.z)){
+    dummy.position.set(p.x,FELT_Y+.002,p.z);dummy.scale.setScalar(size);dummy.updateMatrix();shadows.setMatrixAt(b.id,dummy.matrix);shadowDirty=true;
+   }
   }
-  shadows.instanceMatrix.needsUpdate=true;
+  if(shadowDirty)shadows.instanceMatrix.needsUpdate=true;
   const show=playing&&!s.shot&&!over&&(!s.world||s.auto||s.ready||s.hold);
   aimLine.visible=ghost.visible=show&&!s.hold;cue.visible=show;arrow.visible=false;
   if(show){

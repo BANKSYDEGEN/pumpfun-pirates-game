@@ -713,4 +713,5 @@ export default [
   ["ship parts aren’t for sale yet.", "Suku cadang kapal belum dijual."],
   ["in your inventory · sell at the fish stand", "Ada di inventaris · Jual di kios ikan"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "Bantu aku memilah kargo di dermaga, atau lakukan penjualan berbayar di pulau. Keduanya melanjutkan pelayaranmu."],
+  ["right stick pan", "Stik kanan: geser peta"],
 ];

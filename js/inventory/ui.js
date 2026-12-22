@@ -517,7 +517,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if(mode!=='bag'){
       trade.render({mode,revision,who:who(),data,slots:slots(),listings,limits,pins,locks,
         meter,showMeter:BAGCAP_ON,ready:!failed&&!loading&&dataFor===who()&&!!dataOwner?.(),sellOn:sellOn()});
-      if(within&&!focus.isConnected)g.querySelector('.sel')?.focus?.({preventScroll:true});
+      if(within&&!focus.isConnected&&document.activeElement===document.body)g.querySelector('.sel')?.focus?.({preventScroll:true});
       return;
     }
     $('.iv-title').textContent='Inventory';

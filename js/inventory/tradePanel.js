@@ -63,6 +63,10 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
   }
   function render(next){
     const sameCounter=model?.mode===next.mode&&model?.who===next.who;
+    const focused=document.activeElement;
+    const field=sameCounter&&chosen!=null&&pane.contains(focused)
+      ? focused.matches('.tr-qty input.n')?'quantity':focused.matches('.tr-input input.pr')?'price':null : null;
+    const item=chosen;
     if(!model||!next.ready||model.revision!==next.revision||model.who!==next.who){review=null;viewId++;}
     model=next;
     grid.oncontextmenu=null;grid.classList.remove('iv-has-eqs');el.classList.remove('iv-moving');
@@ -75,6 +79,12 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
     $('.iv-slots').hidden=!model.showMeter;
     $('.iv-head small').textContent=trading()?'Player trading':'Sell from your bag';
     toolbar(sameCounter);
+    // Keep editing the same draft after a fresh snapshot, but never focus a
+    // replacement item or action when the original field has disappeared.
+    if(field&&chosen===item){
+      const replacement=pane.querySelector(field==='quantity'?'.tr-qty input.n':'.tr-input input.pr');
+      if(replacement&&!replacement.disabled)replacement.focus?.();
+    }
   }
   function toolbar(keepFocusedSearch=false){
     const kinds=new Set(rows().map(r=>category(r.info)));
