@@ -39,8 +39,8 @@ export function atlasPlan(FM,layout,spots,world={},buildings=mapBuildings(FM,FM.
     if(d.id==='rb_climb'&&d.path)road(d.path,d.hw*2);
     if(/^(lagoon_(dock|cast_head|gilly_)|fort_(stair|landing)|rb_(hb_east|castle|west)|rope_bridge_steps|thornwatch_1)/.test(d.id)&&d.hw&&d.hl)deck(d);
   }
-  for(const b of [FM.BRIDGE,...(FM.HIGH_BRIDGES||[])])if(b?.L&&(b===FM.BRIDGE||b.L>100)){
-    decks.push({id:b===FM.BRIDGE?'rope_crossing':'high_crossing',x:(b.ax+b.bx)/2,z:(b.az+b.bz)/2,
+  for(const b of [FM.BRIDGE,...(FM.HIGH_BRIDGES||[])])if(b?.L&&(b===FM.BRIDGE||b.id==='thornwatch_bridge'||b.L>100)){
+    decks.push({id:b.id==='thornwatch_bridge'?b.id:b===FM.BRIDGE?'rope_crossing':'high_crossing',x:(b.ax+b.bx)/2,z:(b.az+b.bz)/2,
       hw:Math.max(b.half||2,2),hl:b.L/2,yaw:Math.atan2(b.bx-b.ax,b.bz-b.az),bridge:true});
   }
   for(const [list,kind] of [[spots?.trees,0],[spots?.palms,1]])for(const t of list||[])trees.push([t[0],t[2],kind]);

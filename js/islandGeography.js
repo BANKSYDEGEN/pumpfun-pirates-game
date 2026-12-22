@@ -48,6 +48,14 @@ export const along = (pts, u) => {
 const GATE = tw(6, -205);
 const TRAIL_B_CTRL = [[-120, -40], [-150, 60], [-140, 170], [-100, 290], [-30, 400], [20, 500], [40, 540], [150, 420], [198, 292], [232, 252], [196, 150], [130, 150], [40, 60], [-30, -10]];
 import { crimsonWalk, crimsonSurvey } from './island/crimsonRoute.js';
+import { thornTrail } from './island/thornTrail.js';
+import { SOUTH_ON } from './island/areas/southSites.js';
+const thornRoads=SOUTH_ON && !(typeof location!=='undefined' &&
+  /[?&](coast|roundabout|rbblend)=0(&|$)/.test(location.search))
+  ? thornTrail(catmull).areas.map(({id,pts},i)=>{
+      const short=['Thornwatch Trail','Thornwatch Approach','Thornwatch Loop','Thornwatch Steps'][i];
+      return {id,pts,short,name:short.toUpperCase(),primary:false,width:6.6,labelU:.47};
+    }) : [];
 const CRIMSON_PTS = crimsonWalk(crimsonSurvey(catmull));
 const DOUBLOON_PTS = catmull(TRAIL_B_CTRL, true, 8);
 
@@ -124,6 +132,7 @@ export const ISLAND_STREETS = [
   { id: 'lantern_lane', name: 'LANTERN LANE', short: 'Lantern Lane', primary: true, pts: LANTERN_PTS, width: 6, labelU: 0.5 },
   { id: 'crimson_trail', name: 'CRIMSON TRAIL', short: 'Crimson Trail', primary: true, pts: CRIMSON_PTS, width: 8, labelU: 0.22, color: '#fa0d0d' },
   { id: 'doubloon_trail', name: 'DOUBLOON TRAIL', short: 'Doubloon Trail', primary: true, pts: DOUBLOON_PTS, width: 8, labelU: 0.58, color: '#ffc93c' },
+  ...thornRoads,
   { id: 'anglers_path', name: "ANGLER'S PATH", short: "Angler's Path", primary: false, pts: ANGLER_PTS, width: 6, labelU: 0.55 },
   { id: 'hangmans_bridge', name: "HANGMAN'S BRIDGE", short: "Hangman's Bridge", primary: false, pts: BRIDGE_PTS, width: 4, labelU: 0.5 },
   { id: 'idol_trail', name: 'IDOL TRAIL', short: 'Idol Trail', primary: false, pts: IDOL_PTS, width: 5, labelU: 0.55 },

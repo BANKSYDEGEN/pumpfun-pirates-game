@@ -24,7 +24,14 @@ test('Survey covers all public stations, light centres, Rooks, bridges, dock geo
   assert.equal(plan.places.length,new Set(plan.places.map(p=>p.id)).size);
   for(const id of ['gilly_shop','crimson_wharf','falls','hill_round','jungle_temple','mossbeard_outpost','valley_yard','skullpeak','summit_lake'])assert.ok(pos(id),id);
   assert.ok(!plan.places.some(p=>/dig|chest|grotto|shard/i.test(p.id)));
-  assert.deepEqual(plan.decks.filter(d=>d.bridge).map(d=>d.hl*2),[F.BRIDGE.L,F.HIGH_BRIDGES.find(b=>b.L>100).L]);
+  const thorn=F.HIGH_BRIDGES.find(b=>b.id==='thornwatch_bridge');
+  assert.ok(thorn,'registered new river crossing');
+  const bridges=plan.decks.filter(d=>d.bridge);
+  assert.equal(bridges.length,3);
+  assert.deepEqual(bridges.map(d=>[d.id,d.hl*2]),[
+    ['rope_crossing',F.BRIDGE.L],['thornwatch_bridge',thorn.L],['high_crossing',F.HIGH_BRIDGES.find(b=>b.L>100).L]]);
+  const cross=bridges.find(d=>d.id==='thornwatch_bridge');
+  assert.deepEqual([cross.x,cross.z],[(thorn.ax+thorn.bx)/2,(thorn.az+thorn.bz)/2]);
   assert.ok(plan.decks.some(d=>d.id==='lagoon_dock'));
   assert.ok(plan.publicMap.some(d=>d.id==='mole'));
   assert.equal(layout.berths.length,14);

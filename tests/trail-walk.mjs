@@ -85,7 +85,8 @@ function walk(name,pts,offset=0){
  if(bad.length||gaps.length||stats.grade[1]>.6)process.exitCode=1;
  return {samples,bad,gaps};
 }
-assert.equal(Object.keys(paths).length,6);
+for(const {id,pts} of map.areas)if(id.startsWith('thornwatch_'))paths[id]=pts;
+assert.equal(Object.keys(paths).length,10);
 const checks=[];
 for(const [name,pts] of Object.entries(paths)){
  assert.ok(pts?.length>2,name);
@@ -158,3 +159,4 @@ assert.ok(Math.max(low(80,504),high(80,504))<.25);
 grid.paint([[q,null]]);
 assert.deepEqual([low(80,504),high(80,504)],stone);
 console.log('Terrain height and paint round trips passed');
+await (await import('./thorn-crossing.mjs')).checkThorn(game);

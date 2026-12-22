@@ -3,6 +3,7 @@
 // each side. Interpolate *before* applying the narrow material transition.
 // A path on the diagonal can therefore have the same width as a straight one.
 import * as THREE from 'three';
+import { THORN_BRIDGE } from './thornTrail.js';
 
 const clamp=x=>Math.min(1,Math.max(0,x));
 const byte=d=>Math.round(255*clamp(.5+d*.25));
@@ -156,7 +157,7 @@ function elevation(knots,s){
   return level;
 }
 
-export function gradeWalks({crimson,doubloon,wharf,ascent,connector,lake,grid,x0,z0,nx,nz,cell,shore}){
+export function gradeWalks({crimson,doubloon,wharf,thorn,ascent,connector,lake,grid,x0,z0,nx,nz,cell,shore}){
   const previous=new Map(), blend=new Map(),stride=nx+1;
   // A projection is computed only inside the expanded segment box. At a
   // crossing each road supplies one height, regardless of station spacing.
@@ -217,12 +218,32 @@ export function gradeWalks({crimson,doubloon,wharf,ascent,connector,lake,grid,x0
     [220,3.8],[267,3.15],[321,1.88],[387,1.88],[452,3.14],[501,3.52],
     [577,2.52],[618,2.05],[638,2.25],[652,6.5],[713,32.7],[729,34],
     [786,21.4],[812,18.8],[851,9.6],[881,9],[915,4],[965,2.04],
-    [989,2.04],[1008,3.75],[1033,11.8],[1120,49.3],[1189,78.95],
+    [989,2.04],[1008,3.75],[1033,11.8],
+    // Ease across the fork and absorb the remaining climb on either side.
+    ...(thorn?[[1062,26.35],[1076,28.25]]:[]),[1120,49.3],[1189,78.95],
     [1214,87.2],[1248,98.7],[1269,98.5],[1298,90.7],[1340,76.7],
     [1373,64.1],[1434,37.8],[1461,27.5],[1486,23.45],[1503,22.65]
   ],()=>1,8,19);
   bed(wharf,[[0,14.65],[21,14.02],[52,14.7],[70,13.15],[107,7.1],
     [140,4.73],[180,3.2],[192,2.74]],(x,z,s)=>1-ease(171,185,s));
+  if(thorn){
+    // Pin both ends one grid row into each dry bank. Water and the river
+    // floor between those rows retain their original samples.
+    const {ax,az,bx,bz,landing}=THORN_BRIDGE,bank=landing-.035;
+    // Only the three vertices supporting the deck extend towards the water.
+    // Keep the slanted shoreline beside the abutments untouched.
+    bed(thorn.north,[[0,17.1],[16,18.45],[34,bank],[48,bank]],
+      (x,z,s)=>(z<=az || z===az+cell&&Math.abs(x-ax)<=cell)?ease(1,10,s):0);
+    bed(thorn.south,[[0,bank],[9,bank],[26,23.3],[68,24.5],[92,24.2],
+      [124,21.06],[151,19.42],[171,19.1],[205,24.9],[218,27.55],[227,27.25]],
+      (x,z,s)=>(z>=bz || z===bz-cell&&Math.abs(x-bx)<=cell)?1-ease(218,227,s):0,8,19);
+    bed(thorn.link,[[0,21.06],[14,20.6],[35,19.17],[48,17.8]],()=>1);
+    // Keep the magazine and the bottom riser on their original level pad.
+    bed(thorn.loop,[[0,17.8],[17,19.1],[39,20.3],[57,18.2],[74,16.25],
+      [97,15.2],[113,15.6],[123,16.25],[142,16.25],[162.81,17.8]],
+      (x,z)=>ease(12,17,Math.hypot(x-304,z-68)));
+    bed(thorn.gate,[[0,16.25],[8,16.25]],()=>1,6,10);
+  }
   // Leave the hub ramp and the reservoir's outlet to their deck builders.
   // Both dry banks reach the same level before the trestle takes over.
   bed(ascent,[[0,25.9],[14,28.62],[36,33],[129,52.36],[163,59.3],

@@ -849,7 +849,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     }
     // Street / trail names angled along roads
     const primaryIds = new Set(['market_row','gunpowder_row','lantern_lane','crimson_trail','doubloon_trail','boardwalk']);
-    const secondaryIds = new Set(['highgate_road','gladiator_way','citadel_ramp','anglers_path','idol_trail','hangmans_bridge','battery_trail','pier_1','pier_2','pier_3','pier_4','pier_5']);
+    const secondaryIds = new Set(['thornwatch_trail','highgate_road','gladiator_way','citadel_ramp','anglers_path','idol_trail','hangmans_bridge','battery_trail','pier_1','pier_2','pier_3','pier_4','pier_5']);
     const streetList = ISLAND_STREETS.filter(st => (z < 1.25 ? primaryIds.has(st.id) : (primaryIds.has(st.id) || secondaryIds.has(st.id))));
     if (VILLAGE_ON && FM.townToWorld && z >= 1.25) for (const [nm, lx, lz, vert] of ROAD_LABELS) { const [fx, fz] = FM.townToWorld(lx, lz), [fx2, fz2] = FM.townToWorld(lx + (vert ? 0 : 1), lz + (vert ? 1 : 0));
       const [a, b] = T(...toH(fx, fz)), [a2, b2] = T(...toH(fx2, fz2)); let ang = Math.atan2(b2 - b, a2 - a); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
