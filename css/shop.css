@@ -285,3 +285,8 @@ html.pvp #btn-shop { display: none !important; }
  #shop .shop-head { position:sticky; z-index:2; top:-2px; padding-bottom:5px; background:#101e27; }
  #shop .shop-head h1 {font-size:25px;}
 }
+
+/* Keep the optional cost disclosure easy to tap without changing any quote. */
+@media (pointer:coarse) {
+ #shop .ship-roadmap summary { box-sizing:border-box; min-height:44px; padding:13px 0; }
+}

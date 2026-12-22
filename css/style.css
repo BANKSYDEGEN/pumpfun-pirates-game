@@ -2177,6 +2177,16 @@ html.isle-map-open #rotate { display: none !important; }
   #title #home-board .board { max-height: calc(var(--lb-row) * 4); }
 }
 
+/* On short landscape phones, fit the title's essential controls without
+   hiding the roster or making its own scores stop scrolling. */
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 620px) and (max-height: 335px) {
+  #title .col-a { padding-top: 22px; }
+  #title .col-a > .wordmark { width: 78px; }
+  #title .token-row.tk2 { flex-direction: row; justify-content: center; }
+  #title .token-row.tk2 .socs { gap: 4px; }
+  #title .token-row.tk2 .ca-line { min-width: 0; flex: 0 1 auto; }
+}
+
 #pv-sea:not([hidden]){position:fixed;z-index:9;display:flex;gap:5px;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none}
 #pv-sea button{min-height:38px;white-space:nowrap;border-radius:7px;background:#091c26e6;color:#ffe8bb;border:1px solid #c69c59aa;font:bold 12px system-ui;padding:6px 12px;pointer-events:auto;touch-action:manipulation}
 #pv-sea button:hover,#pv-sea button:focus-visible{border-color:#ffdf9e;outline:none}

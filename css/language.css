@@ -44,7 +44,8 @@ html:not(:lang(en)) #pause #pause-sub { white-space:normal }
   #title .pfp-language select { height:34px }
 }
 @media (max-width:370px), (max-height:420px) {
-  .pfp-language span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  #title .pfp-language { gap:6px }
+  #title .pfp-language span { min-width:0; overflow-wrap:anywhere }
 }
 
 /* Settings puts language first, at full width above VR, even on short screens. */

@@ -488,7 +488,13 @@ class Parts {
       } catch (e) { continue; }
       for (const g of list) {
         const n = g.attributes.position.count, old = mat.vertexColors && g.attributes.color, a = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) { const k = old ? [old.getX(i), old.getY(i), old.getZ(i)] : [1, 1, 1]; a[i * 3] = c.r * k[0]; a[i * 3 + 1] = c.g * k[1]; a[i * 3 + 2] = c.b * k[2]; }
+        if (old) {
+          for (let i=0,j=0; i<n; i++,j+=3) {
+            a[j]=c.r*old.getX(i);a[j+1]=c.g*old.getY(i);a[j+2]=c.b*old.getZ(i);
+          }
+        } else {
+          for (let j=0; j<a.length; j+=3) { a[j]=c.r;a[j+1]=c.g;a[j+2]=c.b; }
+        }
         g.setAttribute('color', new THREE.BufferAttribute(a, 3));
       }
       if (mat.isMeshToonMaterial) { (outlined.has(mat) ? G.ol : G.toon).push(...list); gm = gm || mat.gradientMap; } else G.basic.push(...list);

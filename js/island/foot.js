@@ -1267,6 +1267,10 @@ export function chunkGeo(ci, cj, step) {
   // into the paved edge. Only this slope/shoulder needs the 2 m render lattice.
   const doubloonAscent={x0:-12,x1:20,z0:-4,z1:28};
   if(COASTM&&fine===2&&overlaps(doubloonAscent))lips.push(doubloonAscent);
+  // Keep the southwest Gilly bank under the rendered lagoon edge. On the
+  // 8 m grid a shore chord exposes a pale wedge of water through the bluff.
+  const gillyWestBank={x0:-240,x1:-212,z0:-92,z1:-68};
+  if(COASTM&&LANDING_ON&&fine===2&&overlaps(gillyWestBank))lips.push(gillyWestBank);
   // Keep the outlet and the walkable rim on the same 2 m samples on Low
   // and High. Keep the existing grotto-floor correction below the lip.
   if (overlaps(summitRect)) lips.push(summitRect);
@@ -3461,6 +3465,12 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     grassMaterial(new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide }), uTime), FCAP);
   if (imFlow) { imFlow.count = 0; imFlow.frustumCulled = false; imFlow.name = 'foot_flowers'; root.add(imFlow); }
   const FLC = [0xeed8d1, 0xebd79f, 0xfffae5, 0xe2d2ef, 0xffdbc4].map(h => new THREE.Color(h));
+  const flowerMatrixRange={start:0,count:0},flowerColorRange={start:0,count:0};
+  function uploadFlowerPrefix(attr,range,n){
+    attr.clearUpdateRanges();
+    if(n<attr.count){range.count=n*attr.itemSize;attr.updateRanges.push(range);}
+    attr.needsUpdate=true;
+  }
   function fillFlowers(cx, cz) {
     let n = 0; const C = 1.7, i0 = Math.floor((cx - GR) / C), i1 = Math.floor((cx + GR) / C),
       j0 = Math.floor((cz - GR) / C), j1 = Math.floor((cz + GR) / C);
@@ -3474,8 +3484,12 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       imFlow.setColorAt(n, FLC[Math.floor(hash(Math.floor(i / 6), Math.floor(j / 6)) * FLC.length)]);
       n++;
     }
-    imFlow.count = n; imFlow.instanceMatrix.needsUpdate = true;
-    if (imFlow.instanceColor) imFlow.instanceColor.needsUpdate = true;
+    imFlow.count = n;
+    // Every visible slot is refreshed; unused rows and empty batches never draw.
+    if(n){
+      uploadFlowerPrefix(imFlow.instanceMatrix,flowerMatrixRange,n);
+      uploadFlowerPrefix(imFlow.instanceColor,flowerColorRange,n);
+    }
   }
   // flames + flickering point lights (High: the nearest few torches get a real light)
   // The landmark belongs to the mountain's streamed terrain. The skull

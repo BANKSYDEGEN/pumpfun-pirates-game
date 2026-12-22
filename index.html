@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v1030">
+<meta name="pfp-build" content="v1031">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -452,8 +452,8 @@
       <button id="btn-pvp" class="big pvp-btn mode-btn" type="button" title="BATTLE ROYALE: real-time PvP, drop in and fight other pirates">BATTLE ROYALE</button>
       <button id="btn-start" class="big mode-btn" type="button" title="STORM HUNT: solo, survive the waves and top the leaderboard">STORM HUNT</button>
     </div>
-    <div class="row spec-row"><button id="btn-spectate" class="ghost spec-btn" type="button" title="Watch without playing: the Battle Royale arena (Solo / Squads) or the Harbor (no ship, invisible to pirates)">👁 SPECTATE</button><div class="mode-sw spec-sw" id="spec-mode-sw" role="group" aria-label="Arena to watch"><button type="button" data-m="solo">SOLO</button><button type="button" data-m="squads">SQUADS</button><button type="button" data-m="harbor">HARBOR</button></div><div id="home-live" class="hidden"></div></div>
     <label class="pfp-language" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.25" ry="9.5"/><path d="M2.5 12h19M4 7h16M4 17h16"/></svg><span>Language</span><select id="pfp-lang-home" data-pad-language></select><small role="status" hidden></small></label>
+    <div class="row spec-row"><button id="btn-spectate" class="ghost spec-btn" type="button" title="Watch without playing: the Battle Royale arena (Solo / Squads) or the Harbor (no ship, invisible to pirates)">👁 SPECTATE</button><div class="mode-sw spec-sw" id="spec-mode-sw" role="group" aria-label="Arena to watch"><button type="button" data-m="solo">SOLO</button><button type="button" data-m="squads">SQUADS</button><button type="button" data-m="harbor">HARBOR</button></div><div id="home-live" class="hidden"></div></div>
     <p id="title-afk" class="title-afk" hidden role="status"></p>
 
 
