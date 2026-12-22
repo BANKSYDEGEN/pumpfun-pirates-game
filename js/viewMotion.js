@@ -104,13 +104,16 @@ export function createMotion(){
 // reaching its highest point. The trailing hand drops past the lower corner.
 export function groundPose(root,i,m){
   const side=i?1:-1, run=m.run, walk=m.walk*(1-run), step=m.stride;
-  const reach=side*Math.sin(step), lift=side*Math.sin(step-.38);
-  const forward=side*Math.sin(step+.22);
-  const swing=(m.quiet?.56:1)*(.038*walk+.104*run);
+  const reach=side*Math.sin(step);
+  // Fold the elbow on the forward stroke; the backswing hangs naturally.
+  // Opposite-arm footfalls still share the existing locomotion clock.
+  const lead=s(Math.max(0,reach),0,1)-s(Math.max(0,-reach),0,1);
+  const lift=side*Math.sin(step-.30),forward=side*Math.sin(step+.20);
+  const swing=(m.quiet?.56:1)*(.038*walk+.086*run);
   const brace=.072*m.knee;
-  root.position.set(side*(.285-.035*run-swing*.68*forward+.054*m.slide),
-    -.425+.022*walk+.089*run+lift*swing+.048*m.air-brace+.138*m.slide,
-    -.351-.033*walk-.048*run-swing*1.21*reach-.157*m.slide-.055*m.air);
-  root.rotation.set(.03+.23*run+lift*swing*1.56-.21*m.slide+.22*m.air,
-    side*(-.091-.162*run-.116*reach*run),side*(.12+.17*run+.54*m.slide-.096*forward*run),'YXZ');
+  root.position.set(side*(.289-.02*run-swing*.38*forward+.054*m.slide),
+    -.425+.026*walk+.071*run+lift*swing+.022*run*lead+.048*m.air-brace+.138*m.slide,
+    -.350-.033*walk-.049*run-swing*1.20*reach-.050*lead*run-.157*m.slide-.055*m.air);
+  root.rotation.set(.025+.18*run+lift*swing*1.42-.21*m.slide+.22*m.air,
+    side*(-.09-.13*run-.078*reach*run),side*(.11+.12*run+.54*m.slide-.064*forward*run),'YXZ');
 }

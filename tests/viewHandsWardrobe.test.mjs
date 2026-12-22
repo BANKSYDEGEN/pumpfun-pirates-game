@@ -30,11 +30,11 @@ test('new arm layers reconnect at the wrist and refresh colors only on look chan
     frame();
   }
 });
-test('the equipped hook is shown on its chosen side and the sword remains on the other hand',()=>{
+test('a waiting hook never draws a substitute and the sword uses the other hand',()=>{
   const {camera,hands,left,right}=fixture(),sword=new T.Mesh(new T.BoxGeometry());
   const rig={sword,st:{},swordHand:'L'};
   hands.update(camera,{rig,zone:1},{},'foot',3,null,createMotion(),{gear:{hook:'hook',hookSide:'R'}});
-  assert.ok(right.getObjectByName('hook').visible&&!right.getObjectByName('grip').visible);
+  assert.ok(!right.getObjectByName('hook').visible&&!right.getObjectByName('grip').visible);
   assert.equal(left.children[4].geometry,sword.geometry);assert.equal(right.children.length,4);
   assert.ok(left.position.x<0);
   rig.swordHand='R';

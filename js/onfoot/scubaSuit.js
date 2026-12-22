@@ -56,13 +56,13 @@ export function suitGeometry(source, female) {
 }
 
 // Bind-space panels stay aligned to the moving neoprene across all UV islands.
-export function suitMaterial(female,low){
+export function suitMaterial(female,low,view=false){
   const mat = new THREE.MeshStandardMaterial({name:'Deepwater • neoprene',
     roughness:.62,metalness:.08,side:THREE.DoubleSide});
-  mat.customProgramCacheKey=()=> 'dive-neoprene-2-'+Number(female)+Number(low);
+  mat.customProgramCacheKey=()=> 'dive-neoprene-2-'+Number(female)+Number(low)+Number(view);
   mat.onBeforeCompile = shader=>{
-    shader.vertexShader = 'varying vec3 vDive;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\n vDive=position;');
+    shader.vertexShader = (view?'attribute vec3 aNativeBind;\n':'')+'varying vec3 vDive;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n vDive='+(view?'aNativeBind;':'position;'));
     shader.fragmentShader = 'varying vec3 vDive;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 q=vDive;

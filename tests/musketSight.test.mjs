@@ -148,7 +148,7 @@ test('VR respects the tracked grip and leaves head and world weapons alone throu
   assert.equal(hand.visible,false);assert.equal(a.w.eyeRay.barrel,null);
   a.draw();assert.equal(hand.visible,true);assert.ok(a.measure().stock< -1);
 });
-test('outfits keep their palette, the right hook returns and the sword stays in its left hand',()=>{
+test('outfits keep their palette, pending hook stays hidden and the sword stays in its left hand',()=>{
   const a=arena(),gear={outfit:'coat',skinColor:5,hook:'hook',hookSide:'R'};
   a.equip('dragoon',musketGeo('dragoon'),true,false);
   const l=a.scene.getObjectByName('Left glove'),r=a.scene.getObjectByName('Right glove');
@@ -168,7 +168,7 @@ test('outfits keep their palette, the right hook returns and the sword stays in 
   dress({...look,scubaVisual:true});assert.notEqual(sleeve.geometry,coat);
   dress(look);assert.equal(sleeve.geometry,coat);assert.equal(hand.geometry,grip);
   a.battle.zone=1;a.rig.sword=new T.Mesh(new T.BoxGeometry(.01,.7,.02));a.rig.swordHand='L';
-  dress(look);assert.equal(r.getObjectByName('hook').visible,true);
+  dress(look);assert.equal(r.getObjectByName('hook').visible,false);
   assert.ok(l.children.some(c=>c.geometry===a.rig.sword.geometry));
   assert.equal(a.w.eyeRay.barrel,null);
 });

@@ -92,7 +92,7 @@ export function musketGeo(id = MUSKET_DEFAULT) {
   if (S.sling) p.push([box(0.012, 0.03, 0.62), S.sling, T(-0.04, -0.06, 0.42, 0.18)]);
   if (S.skull) p.push([sph(0.05, 10, 8), 0xf1e8d0, T(0.045, 0.0, 0.14, 0, 0, 0, [0.6, 1, 1.1])], [sph(0.012), 0x161616, T(0.075, 0.015, 0.12)], [sph(0.012), 0x161616, T(0.075, 0.015, 0.16)]);
   if (S.gem) p.push([new THREE.OctahedronGeometry(0.03), S.gem, T(0.045, 0.0, 0.16)]);
-  const g = merge(p); CACHE.set(key, g); return g;
+  const g = merge(p); if(weaponLoader)g.userData.awaitingNativeView=true;CACHE.set(key, g); return g;
 }
 export const musketMuzzle = (id) => { id=physicalMusket(id); const e = weaponEmpty('musket', MUSKET_SPEC[id] ? id : MUSKET_DEFAULT, 'muzzle'); if (e) return e.clone(); const S = MUSKET_SPEC[id] || MUSKET_SPEC[MUSKET_DEFAULT]; return new THREE.Vector3(0, 0.06, 0.3 + S.b + (S.bell ? 0.04 : 0)); };
 export const MUSKET = { len: 1.38, muzzle: new THREE.Vector3(0, 0.06, 1.38) }; // the rusty flintlock (musketMuzzle(id) per skin)
@@ -113,13 +113,14 @@ function requestWeapon(slot, id) {
   if(slot==='musket')id=physicalMusket(id);
   const key = slot === 'sword' ? id : 'musket:' + id;
   if (weaponRequests.has(key)) return weaponRequests.get(key);
+  if(slot==='musket'&&CACHE.has(key))CACHE.get(key).userData.awaitingNativeView=true;
   const pending = weaponLoader.loadAsync(weaponURL(slot, id, weaponLod)).then((g) => {
     g.scene.updateMatrixWorld(true); const gs = [], E = {};
     g.scene.traverse((o) => { if (o.isMesh) { const q = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') q.deleteAttribute(k); gs.push(q); }
       else if (o !== g.scene) E[o.name.replace(/\.\d+$/, '')] = o.getWorldPosition(new THREE.Vector3()); });
     const geo = gs.length === 1 ? gs[0] : mergeGeometries(gs, false); if (!geo?.attributes.color) return;
     EMPTIES.set(key, E);
-    if (CACHE.has(key)) adopt(CACHE.get(key), geo); else CACHE.set(key, geo); })
+    if (CACHE.has(key)) { const dst=CACHE.get(key);adopt(dst, geo);delete dst.userData.awaitingNativeView; } else CACHE.set(key, geo); })
     .catch((e) => console.warn('[weapons] model', slot, id, e?.message || e));
   weaponRequests.set(key, pending);
   return pending;
