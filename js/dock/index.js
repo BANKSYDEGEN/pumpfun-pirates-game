@@ -102,7 +102,7 @@ import { createRookCTF } from './rookCTF.js';
 import { buildSafeZoneMarks, buildDockBoundaryBuoys } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
 import { createCrewFight } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
-import { ownerAllSkins, shopCache, accountInfo, invApi, walletSession, holderStatus } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
+import { ownerAllSkins, shopCache, accountInfo, invApi, captureInventoryOwner, walletSession, holderStatus } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
 
 const CSS = `
 #dk-safe{position:fixed;left:50%;top:calc(var(--safe-t,0px) + 54px);transform:translateX(-50%);z-index:7;pointer-events:none;font:22px 'Just Another Hand',cursive;letter-spacing:.06em;color:#7cff6b;background:rgba(22,22,22,.72);border:2px solid #7cff6b;border-radius:999px;padding:2px 14px 0;white-space:nowrap;display:none}
@@ -694,7 +694,7 @@ export async function createDock(ctx) {
     toolHand: () => carryHand(getLocalGear()) });
   const treasure = createTreasure({ onDigVisual: digVisual.start, inventory: () => inventory, world, layout, toast: (...a) => toast(...a), pvp: () => ctx.pvp(), isOn: () => on && inHarbor(), calm: () => calm(), sfx: ctx.sfx, low: LOW || touch,
     getPos: () => { if (onFoot) { const W = walker.w; return { x: W.x, z: W.z, yaw: W.yaw, foot: true }; } const s = P(); return s ? { x: s.x, z: s.z, yaw: s.yaw, foot: false } : null; } });
-  try { inventory = createInventory({ manualDrop: () => lootBags, pvp: () => ctx.pvp(), toast: (...a) => toast(...a), treasure, nearbyPlayers: () => (on ? [...fnet.peers.values()].map(p => p.name).filter(Boolean) : []) }); /* [give-dropdown] your harbor copy's pirates first in the GIVE picker */ } catch (e) { console.warn('[inventory]', e); } // [inventory]
+  try { inventory = createInventory({ captureOwner:captureInventoryOwner, manualDrop: () => lootBags, pvp: () => ctx.pvp(), toast: (...a) => toast(...a), treasure, nearbyPlayers: () => (on ? [...fnet.peers.values()].map(p => p.name).filter(Boolean) : []) }); /* [give-dropdown] your harbor copy's pirates first in the GIVE picker */ } catch (e) { console.warn('[inventory]', e); } // [inventory]
   let casinoUi = null; // [Timothy] THE GOLDEN DOUBLOON CASINO table UI (created on the first E at a table, openCasino below)
   let squadHall = null; try { squadHall = createSquadHall({ pvp: () => ctx.pvp(), toast: (...a) => toast(...a), nearby: () => (on ? [...fnet.peers.values()].map(p => p.name).filter(Boolean) : []) }); } catch (e) { console.warn('[squad-hall]', e); }
   // [v356 friends] BANKSY t1851u: ⚙ SETTINGS → 👥 FRIENDS (+ the ⚓ server picker's FRIENDS ONLINE, Squad Hall / King of the Hill "+ FRIEND")

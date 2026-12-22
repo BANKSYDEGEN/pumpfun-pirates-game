@@ -450,7 +450,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
   }
   // ---------- full-screen map ----------
   // [map-zoom] BANKSY 2:43-2:44 PM: wheel / pinch / stick zoom + drag / stick pan on the ISLAND MAP (fit → ~4×), icons stay screen-sized.
-  let el = null, fc = null, open = false, getSt = null, raf = 0;
+  let el = null, fc = null, open = false, getSt = null, raf = 0, opener = null;
   let z = 1, panX = 0, panZ = 0; // z = zoom (1 = fit whole map), pan = foot-metre offset of the view centre from FB
   let curFX = null, curFZ = null, locEl = null, curEl = null; // [map-streets] cursor + you callouts
   let vx = 0, vz = 0; // pan velocity (foot m / s) for inertia
@@ -482,11 +482,11 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
   function build() {
     el = document.createElement('div'); el.id = 'isle-map'; el.hidden = true;
     const hint = MAPZOOM_ON
-      ? 'scroll / pinch zoom · drag to pan · dbl-click reset · M · Esc'
+      ? 'arrows / drag to pan · +/− or pinch to zoom · 0 to recentre · M · Esc'
       : 'tap anywhere · M · Esc to close';
     el.innerHTML = `<div class="im-head"><div class="im-title"><small>EXPLORE THE HARBOR</small><b>CAPTAIN’S CHART</b></div><div class="im-status"><span class="im-loc" id="im-you-loc"></span><span class="im-cur" id="im-cur-loc"></span></div><span class="im-hint">${hint}</span>` +
       (MAPZOOM_ON ? '<div class="im-zoom" role="group" aria-label="Map zoom"><button type="button" class="im-zbtn" data-z="out" aria-label="Zoom out">−</button><button type="button" class="im-zbtn" data-z="in" aria-label="Zoom in">+</button><button type="button" class="im-zbtn" data-z="reset" aria-label="Recentre"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="display:block;margin:auto" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>' : '') +
-      `<button class="im-x" aria-label="Close">✕</button></div><details class="im-building-key" open><summary aria-label="Toggle building key"><span class="im-key-toggle" aria-hidden="true">≡</span><span class="im-key-heading"><small>PLACES & LANDMARKS</small><strong>Places &amp; Routes</strong></span><span class="im-building-count"></span></summary><div class="im-pin-status"><span class="im-pin-label" role="status" aria-live="polite">Choose a place to pin it privately.</span><span class="im-chart-route" style="display:block;color:#f6daa4;font:12px/1.32 system-ui"></span><button type="button" class="im-pin-clear" disabled>Clear pin</button></div><div class="im-buildings" aria-label="Building key"></div></details><canvas role="img" aria-label="Island chart. Drag to pan; scroll or pinch to zoom."></canvas>` +
+      `<button class="im-x" aria-label="Close">✕</button></div><details class="im-building-key" open><summary aria-label="Toggle building key"><span class="im-key-toggle" aria-hidden="true">≡</span><span class="im-key-heading"><small>PLACES & LANDMARKS</small><strong>Places &amp; Routes</strong></span><span class="im-building-count"></span></summary><div class="im-pin-status"><span class="im-pin-label" role="status" aria-live="polite">Choose a place to pin it privately.</span><span class="im-chart-route" style="display:block;color:#f6daa4;font:12px/1.32 system-ui"></span><button type="button" class="im-pin-clear" disabled>Clear pin</button></div><div class="im-buildings" aria-label="Building key"></div></details><canvas tabindex="0" role="img" aria-label="Island chart. Arrow keys or drag to pan. Plus and minus or pinch to zoom. Home to recentre." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></canvas>` +
       '<details class="im-key"><summary class="im-legend-toggle">Legend</summary><span class="im-legend-item"><i style="background:#fff"></i>you </span><span class="im-legend-item"><i style="background:#ffcd77"></i>your ship </span><span class="im-legend-item"><i class="im-k-other" style="background:#0d0d10;box-shadow:0 0 0 2px #f5efe0,0 0 0 3px #161616"></i>other pirates </span><span class="im-legend-item"><i class="im-k-squad" style="background:#2fd866;box-shadow:0 0 0 2px #fff,0 0 0 3px #161616"></i>squad </span><span class="im-legend-item"><i class="im-k-crew" style="background:#2fd866;transform:rotate(45deg);border-radius:1px;box-shadow:0 0 0 1px #082412"></i>crew </span><span class="im-legend-item"><i style="background:#ffcd00"></i>Commodore </span><span class="im-legend-item"><i class="im-k-ai" style="background:#fa0d0d;box-shadow:0 0 0 1px #161616"></i>AI ships </span><span class="im-legend-item"><b style="color:#ff3b3b">✕</b> treasure </span><span class="im-legend-item"><i class="im-tr" style="background:#fa0d0d"></i>crimson trail </span><span class="im-legend-item"><i class="im-tr" style="background:#ffc93c"></i>doubloon trail </span><span class="im-legend-item"><i class="im-st"></i>steep (no way up) </span><span class="im-legend-item"><i style="background:rgba(94,178,246,.35);border:1.5px solid #14273f"></i>safe zone</span>' +
       (dives ? '<span class="im-legend-item"><i style="background:#073a40;box-shadow:0 0 0 1px #edc578"></i>scuba sites</span>' : '') +
       (MAPZOOM_ON ? '<span class="im-padhint" hidden>L-stick pan · LT/RT zoom · D-pad choose stop · X pin/clear · A recentre · B close</span>' : '') + '</details>';
@@ -590,6 +590,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const pts = new Map(); // pointerId -> {x,y} for pinch
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
+      if (e.pointerType === 'mouse' && e.button === 0) canvas.focus({preventScroll:true});
       canvas.setPointerCapture?.(e.pointerId);
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) {
@@ -633,12 +634,18 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       if (Math.hypot(vx, vz) < 2) vx = vz = 0;
     };
     canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr); // no pointerleave — capture keeps the drag even if the cursor slips off the canvas
-    // +/- keys while open (desktop)
-    addEventListener('keydown', (e) => {
-      if (!open || !MAPZOOM_ON) return;
-      if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+') { e.preventDefault(); zoomAt(1.2); }
+    // The chart surface owns panning, not the landmarks list or the
+    // adjacent social controls, which retain their normal keyboard behavior.
+    root.addEventListener('keydown', (e) => {
+      if (!open || !MAPZOOM_ON || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
+          e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const pan = e.target === canvas && {
+        ArrowLeft: [64,0], ArrowRight: [-64,0], ArrowUp: [0,64], ArrowDown: [0,-64],
+      }[e.key];
+      if (pan) { e.preventDefault(); vx = vz = 0; panByPx(...pan); }
+      else if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+') { e.preventDefault(); zoomAt(1.2); }
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-') { e.preventDefault(); zoomAt(1 / 1.2); }
-      else if (e.code === 'Digit0' || e.code === 'Numpad0') { e.preventDefault(); resetView(); }
+      else if (e.code === 'Digit0' || e.code === 'Numpad0' || (e.target === canvas && e.key === 'Home')) { e.preventDefault(); resetView(); }
     });
     // show pad hints when a pad is connected
     const hint = root.querySelector('.im-padhint');
@@ -778,8 +785,21 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     if (s.recenter) resetView();
     if (s.close) close();
   }
-  function openMap(fn) { if (!el) build(); getSt = fn || getSt; open = true; resetView(); el.hidden = false; document.documentElement.classList.add('isle-map-open'); cancelAnimationFrame(raf); frame(); }
-  function close() { if (!open) return; open = false; cancelAnimationFrame(raf); if (el) el.hidden = true; document.documentElement.classList.remove('isle-map-open'); vx = vz = 0; }
+  function openMap(fn) {
+    if (!el) build();
+    if (!open) opener = document.activeElement;
+    getSt = fn || getSt; open = true; resetView(); el.hidden = false;
+    document.documentElement.classList.add('isle-map-open'); cancelAnimationFrame(raf); frame();
+    (MAPZOOM_ON ? fc : el.querySelector('.im-x')).focus({preventScroll:true});
+  }
+  function close() {
+    if (!open) return;
+    const restore = el.contains(document.activeElement) && opener?.isConnected;
+    open = false; cancelAnimationFrame(raf); el.hidden = true;
+    document.documentElement.classList.remove('isle-map-open'); vx = vz = 0;
+    if (restore) opener.focus({preventScroll:true});
+    opener = null;
+  }
   // Owner portal reuses this exact terrain bake and harbor->foot transform, not a second map asset.
   function drawAdminChart(canvas, players = []) {
     checkRev(); if (!done || again) bakeRows(24);

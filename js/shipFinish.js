@@ -25,13 +25,19 @@ function repeat(c, name) {
 const paintContext = c => c.getContext('2d', { willReadFrequently: true });
 function pores(c,seed) {
   const g=paintContext(c), w=c.width, h=c.height;
-  const img=g.getImageData(0,0,w,h), p=img.data, r=rng(seed);
+  const img=g.getImageData(0,0,w,h), p=img.data;
+  // The same 32-bit sequence as rng. Inline the two steps so the hot
+  // pixel pass uses native 32-bit multiplication rather than a JS closure.
+  let state=seed>>>0||1;
+  const unit=1/4294967296;
   for(let y=0;y<h;y++) {
     let value=0;
     for(let x=0;x<w;x++) {
       const i=(y*w+x)*4;
-      value=.882*value+(r()-.5)*.129;
-      const dye=1+value+(r()-.5)*.109;
+      state=(Math.imul(state,1664525)+1013904223)>>>0;
+      value=.882*value+(state*unit-.5)*.129;
+      state=(Math.imul(state,1664525)+1013904223)>>>0;
+      const dye=1+value+(state*unit-.5)*.109;
       p[i]*=dye;p[i+1]*=dye;p[i+2]*=dye;
     }
   }

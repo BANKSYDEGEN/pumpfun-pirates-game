@@ -110,6 +110,7 @@ async function api(action, body = {}, opts = {}) {
   const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action), () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive });
   let j = null; try { j = await r.json(); } catch {}
   if (opts.beforeApply) await opts.beforeApply();
+  if (opts.receiptCurrent&&!opts.receiptCurrent())throw new Error('identity_changed');
   // Account Prestige is a separate cycle. It must never trigger a legacy ship-upgrade reset.
   if (r.ok && j && Number.isFinite(j.prestige) && !['prestige', 'campaign_prestige', 'player_progress', 'player_prestige'].includes(action)) notePrestige(j.prestige);
   if (!r.ok) { const e = new Error(j?.error || `pvp ${action} ${r.status}`); e.status = r.status; e.body = j; throw e; }
@@ -256,6 +257,13 @@ const reqId = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); r
 // before the write, then adopt only the server's owned/equipped echo.
 let equipChain=Promise.resolve();
 const equipIdentity=()=>[session()?.token||'',acct()?.token||'',ls.get(DK_KEY)||''].join('|');
+// Return a live boolean check, never expose credentials in the caller or receipt.
+// Keep the same device identity if an inventory action is its first caller.
+export function captureInventoryOwner(){
+ if(PVP_FN_URL&&!acctFrozen&&!session())deviceKey();
+ const identity=equipIdentity();
+ return ()=>!acctFrozen&&equipIdentity()===identity;
+}
 export function collectionEquip(key,profile){
  const requestedIdentity=equipIdentity();
  const run=async()=>{
@@ -808,7 +816,14 @@ export async function readPlayerProgress({ board = false } = {}) {
 // [inventory] migration 036: one call for every inventory / shop / gift / Marketplace action. The SERVER decides everything (what you
 // hold, prices, the sell multiplier, recipients); this only carries the request. inv_pot = the owner's sales landing on his save.
 export async function invApi(action, body = {}) {
-  if (!PVP_FN_URL) return { ok: false, error: 'offline' }; await ownerReady; const s = session();
-  const { action: subAct, ...rest } = body || {};
-  try { return await api(action, { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(subAct != null && rest.subAction == null ? { subAction: subAct } : {}), ...rest }); }
-  catch (e) { return { ...(action==='deep_treasure_claim'&&e.body?e.body:{}), ok: false, error: e.message, status: e.status }; } }
+  if (!PVP_FN_URL) return { ok: false, error: 'offline' };
+  const same=captureInventoryOwner(), stale={ok:false,error:'identity_changed'};
+  await ownerReady;
+  if(!same())return stale;
+  const s = session(), { action: subAct, ...rest } = body || {};
+  try {
+    const r=await api(action, { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(subAct != null && rest.subAction == null ? { subAction: subAct } : {}), ...rest },
+      {receiptCurrent:same});
+    return same()?r:stale;
+  }catch(e){return same()?{...(action==='deep_treasure_claim'&&e.body?e.body:{}),ok:false,error:e.message,status:e.status}:stale;}
+}

@@ -70,7 +70,7 @@ export function openSeabedGeometry(FM,existing,x,z,low=false){
   const {X0,Z0,G,NX,NZ,CH}=FM.TERRAIN,step=G*(low?2:1),radius=96, snap=32;
   const cx=X0+Math.floor((x-X0)/snap)*snap,cz=Z0+Math.floor((z-Z0)/snap)*snap;
   const x0=cx-radius,z0=cz-radius,n=Math.ceil(radius*2/step),stride=n+1;
-  const p=[],color=[],w0=[],w1=[],cr=[],ids=[],norm=[],indices=[];
+  const p=[],cr=[],ids=[],norm=[],indices=[];
   const missing=(wx,wz)=>{
     const i=(wx-X0)/G,j=(wz-Z0)/G;
     return i<0||j<0||i>=NX||j>=NZ||!existing.has(Math.floor(i/CH)+','+Math.floor(j/CH));
@@ -79,11 +79,13 @@ export function openSeabedGeometry(FM,existing,x,z,low=false){
   let gaps=false;
   for(let j=0;j<n&&!gaps;j++)for(let i=0;i<n;i++)if(missing(x0+(i+.5)*step,z0+(j+.5)*step)){gaps=true;break;}
   if(!gaps)return null;
+  const active=new Uint8Array(stride*stride);
+  const color=new Float32Array(active.length*3),w0=new Float32Array(active.length*4),w1=new Float32Array(active.length*4);
+  const weights=new Float32Array(8),pigment=[0,0,0];
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
     const wx=x0+i*step,wz=z0+j*step,h=FM.H(wx,wz);
     p.push(wx,h-.018,wz);
-    // Soft minerals / pale sand rather than a textureless blue void.
-    color.push(.33,.51,.50);w0.push(.90,.10,0,0);w1.push(0,0,0,0);cr.push(0,0);ids.push(13);
+    cr.push(0,0);ids.push(13);
     const dx=FM.H(wx-step,wz)-FM.H(wx+step,wz),dz=FM.H(wx,wz-step)-FM.H(wx,wz+step);
     const l=Math.hypot(dx,2*step,dz)||1;norm.push(dx/l,2*step/l,dz/l);
   }
@@ -92,10 +94,22 @@ export function openSeabedGeometry(FM,existing,x,z,low=false){
     const a=j*stride+i,b=a+1,c=a+stride,d=c+1;
     if(Math.max(p[a*3+1],p[b*3+1],p[c*3+1],p[d*3+1])>-.06)continue;
     indices.push(a,c,b,b,c,d);
+    active[a]=active[b]=active[c]=active[d]=1;
   }
   if(!indices.length)return null;
+  // The same strata and pigment on both sides of an authored chunk edge.
+  // Sample only vertices referenced by the missing area, not the entire
+  // square around the swimmer (most vertices can be unused near a seam).
+  const sampled=!!FM.sampleSeabedPaint;
+  if(!sampled){weights[0]=.90;weights[1]=.10;pigment[0]=.33;pigment[1]=.51;pigment[2]=.50;}
+  for(let i=0;i<active.length;i++)if(active[i]){
+    const j=i*3,k=i*4;
+    if(sampled)FM.sampleSeabedPaint(p[j],p[j+2],p[j+1]+.018,weights,pigment);
+    color.set(pigment,j);
+    for(let a=0;a<4;a++){w0[k+a]=weights[a];w1[k+a]=weights[a+4];}
+  }
   const g=new T.BufferGeometry();
-  for(const [name,array,size] of [['position',p,3],['normal',norm,3],['color',color,3],['aMat',ids,1],['aW0',w0,4],['aW1',w1,4],['aCrimson',cr,2]])g.setAttribute(name,new T.Float32BufferAttribute(array,size));
+  for(const [name,array,size] of [['position',p,3],['normal',norm,3],['color',color,3],['aMat',ids,1],['aW0',w0,4],['aW1',w1,4],['aCrimson',cr,2]])g.setAttribute(name,ArrayBuffer.isView(array)?new T.BufferAttribute(array,size):new T.Float32BufferAttribute(array,size));
   g.setIndex(indices);g.computeBoundingSphere();return g;
 }
 export function createOpenSeabed(FM,root,low){

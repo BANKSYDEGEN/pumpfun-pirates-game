@@ -699,7 +699,12 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   const caveReady = () => !anyActive() && st.cave.off && (invShards() | 0) >= IDOL_NEED;   // cancelled earlier, still holding 21
   // the START QUEST button a contact's card gets when NOTHING is on (null = not shown at all)
   function startAlt(c) { if (anyActive()) return null;
-    if (c.id === 'ned' && caveReady()) return { label: 'START QUEST', on: () => { st.cave.off = false; beginCave(invShards() | 0); } };
+    if (c.id === 'ned' && caveReady()) return { label: 'START QUEST', on: () => {
+      const n=invShards();
+      if(n===null){toast('Open Inventory to check your idol shards, then talk to Neon Ned again.',2200);return;}
+      if(n<IDOL_NEED||!caveReady()||!onDryLand())return;
+      st.cave.off = false; beginCave(n);
+    } };
     if (nextMission(st.ch)) return null;   // the story comes first
     const nx = nextQuest(); return nx && nx.giver === c.id ? { label: 'START QUEST', on: () => startQuest(nx) } : null; }
   function questHot(c) { return !!startAlt(c); }
@@ -742,16 +747,22 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       stats: [bootyStat(r)], reward: payMessage(r).text, ok: 'NICE' }), Math.max(0, 2200 - (Date.now() - t0)))); }
   // the real bag (js/inventory/ui.js data from inv_state): null = not loaded / not signed in
   let invOverride = null;   // dev / screenshot hook only (_dev.invShards): the local build has no signed-in bag
-  function invShards() { if (invOverride !== null) return invOverride; const d = inventory()?.data; if (!d || !Array.isArray(d.items)) return null;
+  function invShards() { if (invOverride !== null) return invOverride; const inv = inventory(), d = inv?.data; if (inv?.bagState!=='ready' || !Array.isArray(d?.items)) return null;
     let n = 0; for (const it of d.items) if (it?.item === 'val:idol_shard' && it.source !== 'carry_buy') n += +it.qty || 0; return n; }
   // the Skull Cave quest: starts whenever the BAG holds 21+ shards (also if you already had them), pauses honestly below 21
   const caveQ = () => world.footInteract.find(q => q.id === 'cave'), altarQ = () => world.footInteract.find(q => q.id === 'skull_idol_altar');
   const caveTarget = () => { const q = st.cave.phase === 'altar' ? altarQ() : caveQ(); return q ? { x: q.x, z: q.z, r: st.cave.phase === 'altar' ? 2.2 : 4, kind: 'cave', name: st.cave.phase === 'altar' ? 'IDOL ALTAR' : 'SKULL CAVE' } : null; };
-  let caveCalled = false, invAsked = false;
+  let caveCalled = false, caveBagHint = false;
+  const onDryLand=()=>{const W=walker.w;return !!(isOn()&&onFoot()&&W.active&&!W.swim&&!W.body?.swim&&!W.freeSwimming&&!W.air&&!W.body?.air&&!W.ride&&!W.rest&&!battle?.me?.down);};
   function questTick(foot) { const W = walker.w, n = invShards();
-    if (n === null && foot && !invAsked) { invAsked = true; try { inventory()?.refresh?.()?.catch?.(() => {}); } catch {} }   // one read (inv_state), the same call opening the bag makes
+    if(n===null&&!caveBagHint&&foot&&onDryLand()&&!cardOpen&&!topLayer()){
+      const altar=altarQ(),nearAltar=altar&&Math.hypot(W.x-altar.x,W.z-altar.z)<12&&
+        Math.abs(W.y-(altar.src?.y??altar.y??W.y))<3;
+      // Inventory's existing read can reconcile gear, so don't request it here.
+      if(st.cave.on||nearAltar){caveBagHint=true;toast('Open Inventory to check your idol shards.',2600);}
+    }
     if (n !== null) {
-      if (n >= IDOL_NEED && !st.ch.close && !st.cave.on && !st.cave.off && !anyActive() && !cardOpen && foot && Date.now() - (st.cave.okT || 0) > 30000) beginCave(n, false);   // waits (silently) until no other job is on
+      if (n >= IDOL_NEED && !st.ch.close && !st.cave.on && !st.cave.off && !anyActive() && !cardOpen && !topLayer() && foot && onDryLand() && Date.now() - (st.cave.okT || 0) > 30000) beginCave(n, false);   // waits (silently) until no other job is on
       if (n < IDOL_NEED && st.cave.off) { st.cave.off = false; save(false); }
       if (n < IDOL_NEED && st.cave.on) { st.cave.on = false; save(false); hudSig = ''; toast(`SKULL CAVE QUEST PAUSED<br><small>you have ${n}/${IDOL_NEED} idol shards in your bag · it starts again at ${IDOL_NEED}</small>`, 3200); } }
     if (st.cave.on && st.cave.phase === 'cave') { const q = caveQ(), a = altarQ(); if ((q && Math.hypot(W.x - q.x, W.z - q.z) < 9) || (a && Math.hypot(W.x - a.x, W.z - a.z) < 8)) { st.cave.phase = 'altar'; save(); hudSig = ''; pulse(); toast('💀 THE SKULL CAVE<br><small>the Idol Altar is at the back of the cave</small>', 2600); } }
@@ -759,8 +770,13 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       setTimeout(() => { if (cardOpen || anyActive() || !nextGiver()) return; toast(`${g.name} HAS THE NEXT QUEST`, 2800); }, 9000); } }
   function beginCave(n, progress = true) { st.cave = { on: true, phase: 'cave', t: Date.now(), forged: st.cave.forged | 0 }; save(progress); hudSig = ''; pulse(); startCave(n); }
   function startCave(n) { banner('NEW QUEST', 'THE GOLDEN IDOL', 2400);
-    setTimeout(() => openCard({ who: 'ned', remote: true, kicker: 'QUEST · SKULL CAVE', title: 'THE GOLDEN IDOL', quote: `${n} idol shards? That's enough to make the idol whole. Take them up to the <b>Skull Cave</b> and lay them on the <b>Idol Altar</b> at the back. Don't sell it to anyone but me.`,
-      objective: `Use the <b>Idol Altar</b> in the <b>Skull Cave</b> (${IDOL_NEED} shards)`, ok: 'ON MY WAY' }), 2200); }
+    const started=st.cave;
+    afterStep(2200,()=>{
+      if(st.cave!==started||!started.on||started.phase!=='cave'||!onDryLand()||cardOpen||topLayer()||document.hidden)return;
+      openCard({ who: 'ned', remote: true, kicker: 'QUEST · SKULL CAVE', title: 'THE GOLDEN IDOL', quote: `${n} idol shards? That's enough to make the idol whole. Take them up to the <b>Skull Cave</b> and lay them on the <b>Idol Altar</b> at the back. Don't sell it to anyone but me.`,
+      objective: `Use the <b>Idol Altar</b> in the <b>Skull Cave</b> (${IDOL_NEED} shards)`, ok: 'ON MY WAY' });
+    });
+  }
   // the altar's real answer (js/inventory/ui.js echo of inv_idol_forge)
   addEventListener('pfp-idol-done', (e) => { if (!st.cave.on) return; const r = e.detail?.r;
     if (r?.ok) { st.cave = { on: false, phase: 'cave', okT: Date.now(), forged: (st.cave.forged | 0) + 1 }; save(); hudSig = ''; setTimeout(() => banner('QUEST COMPLETE', 'THE GOLDEN IDOL IS WHOLE', 3200), 1200); return; }

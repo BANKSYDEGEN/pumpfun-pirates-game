@@ -201,7 +201,7 @@ async function uncarry(slot, eq) { // [rare-equip] back to your WEAPON STORE pic
   try { const G = await import('../pirateGear.js'); if (typeof G.setCarriedWeapons !== 'function') return; const cur = G.carriedWeapons?.() || {}, st = G.storeWeapons?.() || {}, other = slot === 'sword' ? 'musket' : 'sword';
     if (!eq[other] && G.restoreStoreWeapons) G.restoreStoreWeapons();
     else G.setCarriedWeapons({ ...cur, [slot]: st[slot] ?? null }, eq[other] ? 'inventory' : 'profile'); } catch {} }
-export function createInventory({ pvp, toast, manualDrop = () => null, treasure = null, nearbyPlayers = () => [] }) {
+export function createInventory({ pvp, toast, manualDrop = () => null, treasure = null, nearbyPlayers = () => [], captureOwner = null }) {
   const st = document.createElement('style'); st.textContent = CSS + packStyle + tradeStyle + `
 #inv-panel .iv-rod-card{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;margin:6px 14px;padding:8px 10px;background:#172a36;border:1px solid #967747;border-radius:9px;color:#ffe4a6}
 #inv-panel .iv-rod-card[hidden]{display:none!important}
@@ -260,7 +260,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const slots = () => [...data.items.filter(s => s && KEY_RE.test(s.item) && Number.isSafeInteger(s.qty) && s.qty>0).map(s => ({ key: s.item, qty: s.qty, kit: s.kit, tradeable: s.tradeable, info: infoOf(s.item) })).filter(s => s.info),
     ...data.maps.filter(validMap).map(m => ({ chart: treasure?.describeTreasure?.(m), key: 'map:' + m.id, qty: 1, tradeable: 1, map: m, info: { ...infoOf('map:' + m.id), rarity: m.tier, name: `${m.tier.toUpperCase()} MAP` } }))];
   let group='all', query='', sort=getSort('inv'), pins=new Set(), locks=new Set(), prefFor='';
-  let seq=0, revision=0, dataFor='', loading=false, failed=false, previousFocus=null;
+  let seq=0, revision=0, dataFor='', dataOwner=null, loading=false, failed=false, previousFocus=null;
   const arranging=()=>moveFrom!==-1||splitAsk;
   function resetAction(){
     sel=null;selI=-1;selE='';moveFrom=-1;moveAmt=0;splitAsk=false;splitTo=-1;cancel();menuClose();
@@ -276,7 +276,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   function resetFilter(){
     group='all';query='';$('.ip-find input').value='';
   }
-  const canAct=()=>!busy&&!failed&&!loading&&(!dataFor||dataFor===who());
+  const canAct=()=>!busy&&!failed&&!loading&&(!dataFor||dataFor===who()&&dataOwner?.());
   function filter(groupName,term,sorting){
     if(arranging())return;
     group=groupName;query=term;sort=sorting;
@@ -376,6 +376,10 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const qtyOf = (k) => slots().find(x => x.key === k)?.qty | 0;
   const freeBag = () => (order || []).findIndex(e => !e);
   const who = () => String(pvp()?.name || 'me').toLowerCase();
+  function receiptIsCurrent(){
+    const name=who(),same=captureOwner?.();
+    return ()=>name===who()&&(!same||same());
+  }
   const loadOrder = () => { const w = who(); if (order && orderFor === w) return order; orderFor = w;
     try { const v = JSON.parse(localStorage.getItem(ORDER_V + w) || '[]'); order = Array.isArray(v) ? v.map(e => e && typeof e.k === 'string' ? { k: e.k, n: Math.max(1, e.n | 0), ...(typeof e.gid==='string'?{gid:e.gid}:{}) } : null) : []; } catch { order = []; } return order; };
   const saveOrder = () => { try { let n = order.length; while (n && !order[n - 1]) n--; localStorage.setItem(ORDER_V + orderFor, JSON.stringify(order.slice(0, n))); } catch { /* private mode */ } for (const f of _slotFns) try { f(order.slice()); } catch {} };
@@ -440,8 +444,8 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     el.setAttribute('aria-busy',String(loading||busy));
   }
   async function refresh(){
-    const request=++seq, identity=who(), market=mode==='market';
-    const stale=()=>request!==seq||identity!==who();
+    const request=++seq, identity=who(), same=receiptIsCurrent(), market=mode==='market';
+    const stale=()=>request!==seq||!same();
     loading=true; failed=false;showStatus();
     try {
       await manualDrop()?.syncManual?.();
@@ -457,9 +461,9 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         limits=marketLimits(m.limits);
         rows=sortListings(normalizeListings(m.listings,itemInfo));
       }
-      if(dataFor!==identity){restored=false;legacyMigrated=false;setGunInstances([]);confirmFittingArt(null);resetAction();}
+      if(dataFor!==identity||dataOwner&&!dataOwner()){restored=false;legacyMigrated=false;setGunInstances([]);confirmFittingArt(null);resetAction();}
       else if(arranging()||dr||menu)resetAction();
-      dataFor=identity;revision++;
+      dataFor=identity;dataOwner=same;revision++;
       data={...r,flags:r.flags||{},equipped:r.equipped||{}};
       listings=rows;
       window.dispatchEvent(new CustomEvent('pfp-parrot-state',{detail:{parrots:r.parrots||[],equipped:r.parrotEquipped||null}}));
@@ -479,7 +483,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     finally{
       if(request===seq){
         loading=false;
-        if(identity!==who()){failed=true;close();}
+        if(!same()){failed=true;close();}
         render();
       }
     }
@@ -504,7 +508,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     const g = $('.iv-grid');
     if(mode!=='bag'){
       trade.render({mode,revision,who:who(),data,slots:slots(),listings,limits,pins,locks,
-        meter,showMeter:BAGCAP_ON,ready:!failed&&!loading&&dataFor===who(),sellOn:sellOn()});
+        meter,showMeter:BAGCAP_ON,ready:!failed&&!loading&&dataFor===who()&&!!dataOwner?.(),sellOn:sellOn()});
       if(within&&!focus.isConnected)g.querySelector('.sel')?.focus?.({preventScroll:true});
       return;
     }
@@ -793,16 +797,19 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   }
   async function upgradeParrot(s) {
     if (busy || !parrotUpgradeState(s.info.xp, pvp()?.gold ?? pvp()?.profile?.gold).can) return;
+    const same=receiptIsCurrent();
     busy = true; render();
     try {
       await pvp()?.flushNow?.(); // same save-first, authoritative-gold flow as the hull cage
+      if(!same())return;
       const r = await pvp()?.inv?.call('parrot_treat', { id: s.key.slice(4) });
+      if(!same())return;
       if (r?.ok) {
         if (r.gold != null) pvp()?.serverGold?.(r.gold, { rev: r.rev, owner: !!r.owner });
         toast(parrotUpgradeFeedback(s.info.xp, r), 3500);
       } else toast(WHY[r?.why || r?.error] || 'COULD NOT UPGRADE PARROT · TRY AGAIN', 2400);
       await refresh(); // retains selection, refreshes badges and broadcasts cage / companion state
-    } catch { toast('COULD NOT UPGRADE PARROT · CHECK YOUR CONNECTION', 2400); }
+    } catch { if(same())toast('COULD NOT UPGRADE PARROT · CHECK YOUR CONNECTION', 2400); }
     finally { busy = false; render(); }
   }
   // [musket-levels] LEVEL UP this exact copy (bag slot or EQUIPPED): its attachments + equipped place follow it; it keeps its bag slot
@@ -842,12 +849,12 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     'name not unique': 'SEVERAL PIRATES HAVE THAT NAME', 'not enough parts': 'NOT ENOUGH MUSKET PARTS<br><small>chests, fishing + salvage drop them</small>', 'max level': 'ALREADY MAX LEVEL', 'use level up': 'USE LEVEL UP', 'levels closed': 'MUSKET LEVELS OPEN SOON', 'not enough gold': 'NOT ENOUGH BOOTY', 'not enough Booty': 'NOT ENOUGH BOOTY', 'gone': 'ALREADY SOLD', 'your own listing': 'THAT\'S YOUR OWN LISTING', 'bad price': `PRICE ${MARKET.minPrice}-${formatGoldAmount(MARKET.maxPrice)} Booty`, 'too many listings': `MAX ${MARKET.maxActive} LISTINGS`, 'market closed': 'THE MARKETPLACE OPENS SOON', 'gifts closed': 'GIFTS ARE OFF' };
   async function run(action,body,okMsg){
     if(!canAct())return false;
-    const identity=who();
+    const same=receiptIsCurrent();
     busy=true;showStatus();
     let accepted=false;
     try{
       const r=await pvp()?.inv?.call(action,body);
-      if(who()!==identity)return false;
+      if(!same())return false;
       if(!r?.ok){
         const why=WHY[r?.why||r?.error]||'CHANGE NOT CONFIRMED · CHECK YOUR HAUL';
         toast(why,2200);
@@ -861,7 +868,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if(action!=='inv_equip')Promise.resolve(treasure?.refresh?.()).catch(()=>{});
       return true;
     }catch{
-      if(who()===identity){toast(accepted?'SAVED · REFRESHING YOUR HAUL':'CHANGE NOT CONFIRMED · CHECK YOUR HAUL',2300);await refresh();}
+      if(same()){toast(accepted?'SAVED · REFRESHING YOUR HAUL':'CHANGE NOT CONFIRMED · CHECK YOUR HAUL',2300);await refresh();}
       return accepted;
     }finally{busy=false;showStatus();}
   }
@@ -930,8 +937,8 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   function open(m='bag'){
     mode=m;prefFor='';trade.reset();poleError='';
     resetFilter();resetAction();loadPrefs();
-    if(dataFor&&dataFor!==who()){
-      data={items:[],maps:[],flags:{},equipped:{}};listings=[];view=[];order=null;
+    if(dataFor&&(dataFor!==who()||dataOwner&&!dataOwner())){
+      data={items:[],maps:[],flags:{},equipped:{}};listings=[];view=[];order=null;dataFor='';dataOwner=null;
       restored=false;legacyMigrated=false;setGunInstances([]);accWho();
     }
     if(!el.classList.contains('on'))previousFocus=document.activeElement;
@@ -953,18 +960,26 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   // [fish2] the fishing dock's server calls (js/island/areas/fishing2.js): it shows the fish the SERVER put in the bag (its own catch card, no toast here)
   window.addEventListener('pfp-fish', async (e) => { const d = e.detail || {}; if (!confirmedRod()||!['inv_fish', 'inv_fish_bite', 'inv_fish_land'].includes(d.action)) return d.done?.(null);
     let r = null; try { r = await pvp()?.inv?.call(d.action, d.body || {}); } catch { r = null; } d.done?.(confirmedRod()?r||null:null); if (r?.ok && d.action !== 'inv_fish_bite') refresh(); });
-  window.addEventListener('pfp-find', async (e) => { let r = null; try { r = await pvp()?.inv?.call('inv_find', e.detail || {}); } catch { r = null; } if (r?.ok) refresh();
-    window.dispatchEvent(new CustomEvent('pfp-find-done', { detail: { ...(e.detail || {}), r: r || null } })); });   // [story-missions] read-only echo of the SERVER's answer (quests show the truth: in the bag / found today / not signed in)
+  window.addEventListener('pfp-find', async (e) => {
+    const same=receiptIsCurrent(), body={...(e.detail||{})};
+    let r = null; try { r = await pvp()?.inv?.call('inv_find', body); } catch {}
+    if(!same())return;
+    if(r?.ok)refresh();
+    window.dispatchEvent(new CustomEvent('pfp-find-done', { detail: { ...body, r: r || null } }));
+  });   // [story-missions] read-only echo of the SERVER's answer (quests show the truth: in the bag / found today / not signed in)
   // [ruins] jungle ruin chests: the SERVER rolls the valuable (once per chest per day); idol altar: 21 shards -> Golden Idol
   const lootOf = (k, title) => { const i = infoOf(k); if (!i) return; import('../lootCard.js').then(L => L.showLootCard({ title, items: [{ name: i.name, icon: i.icon, iconImage: itemImg(k, i), qty: 1 }], note: 'sell it at the Treasure Trader' })).catch(() => toast(`${itemIconHtml(i, '❔', k)} ${i.name.toUpperCase()} · IN YOUR INVENTORY`, 2200)); };
   window.addEventListener('pfp-ruin', async (e) => { let r = null; try { r = await pvp()?.inv?.call('inv_ruin_chest', { spot: e.detail?.spot }); } catch { r = null; }
     if (r?.ok) { refresh(); lootOf(r.item, 'RUIN CHEST'); } else if (r?.why === 'found today') toast('THE CHEST IS EMPTY<br><small>it refills tomorrow</small>', 1800); else toast('THE CHEST IS STUCK<br><small>sign in to the pirate network to loot it</small>', 2000); });
-  window.addEventListener('pfp-idol', async () => { let r = null; try { r = await pvp()?.inv?.call('inv_idol_forge', {}); } catch { r = null; }
+  window.addEventListener('pfp-idol', async () => {
+    const same=receiptIsCurrent();
+    let r = null; try { r = await pvp()?.inv?.call('inv_idol_forge', {}); } catch {}
+    if(!same())return;
     window.dispatchEvent(new CustomEvent('pfp-idol-done', { detail: { r: r || null } }));   // [story-missions] read-only echo (the Skull Cave quest)
     if (r?.ok) { refresh(); lootOf('val:golden_idol', 'THE GOLDEN IDOL IS WHOLE!'); }
     else toast(r?.why === 'need shards' ? `THE ALTAR WANTS ${r.need} IDOL SHARDS<br><small>you have ${r.have | 0} · 5 turn up around the island every day + 1 per quest</small>` : 'THE ALTAR IS SILENT<br><small>sign in to the pirate network first</small>', 2600); });
   return { invSlots: () => (view || []).map(v => v ? { key: v.s.key, qty: v.n } : null), onSlotsChange: (f) => { _slotFns.push(f); }, // [inv-arrange] HOTBAR hook (not built): slot i -> item; fires on every move
-    open, close, refresh, dismissItemMenu:()=>menuClose(true), get isOpen() { return el.classList.contains('on'); }, get count() { return count(); }, get data() { return data; }, slots, haulUsed: () => countBackpackSlots(data.items || [], data.equipped || {}), isOwnerBag: () => isUnlimitedBag({ owner: !!data.owner, name: pvp()?.name }), render, _setData(d) { data = { ...data, ...d }; render(); }, _setListings(l) { listings = sortListings(l); render(); } };
+    open, close, refresh, dismissItemMenu:()=>menuClose(true), get bagState(){return loading||busy?'loading':dataFor&&canAct()?'ready':'unconfirmed';}, get isOpen() { return el.classList.contains('on'); }, get count() { return count(); }, get data() { return data; }, slots, haulUsed: () => countBackpackSlots(data.items || [], data.equipped || {}), isOwnerBag: () => isUnlimitedBag({ owner: !!data.owner, name: pvp()?.name }), render, _setData(d) { data = { ...data, ...d }; render(); }, _setListings(l) { listings = sortListings(l); render(); } };
 }
 export const INV_FLAGS = FLAGS;
 // [v240] every shop list cheapest first: the Marketplace FOR SALE grid by price, then oldest listing first (the server sent newest first)

@@ -1115,6 +1115,44 @@ const CRIMSON_GRADE_TILES = new Set();
   }
 }
 
+// Read exactly the same pigment and strata from regular terrain and the
+// underwater-only missing-chunk filler. Build Mode paint is read, never changed.
+function sampleTerrainPaint(ii,jj,x,z,y,weights,pigment){
+  splatAt(ii, jj, weights);
+  const wetBank=inSummit(x,z) ? dressSummit(x,z,weights) : 0;
+  if(x>=40&&x<=153&&z>=118&&z<=241)dressSkullTerrain(x,z,slopeAt(ii,jj),weights);
+  const pv = PAINTM.get(IDX(ii,jj));
+  if(pv&&pv[0]!==6){const a=Math.min(1,pv[1]);for(let k=0;k<8;k++)weights[k]*=1-a;weights[pv[0]]+=a;}
+  const mm = 0.9 + 0.2 * fbm(x * 0.017 + 3, z * 0.017, 3), gv = fbm(x * 0.03, z * 0.03 + 5, 2);
+  const coast=COASTM&&HARBOR_SURFACE_ON?harborSurfaceBlend(x,z)*(1-(pv?.[1]||0)):0;
+  // Continuous pigment mixture removes colour bands at LOD transitions.
+  const field=gv<.50?fieldTint.copy(GRASS_V[0]).lerp(GRASS_V[1],sm(.27,.50,gv)):
+    fieldTint.copy(GRASS_V[1]).lerp(GRASS_V[2],sm(.50,.77,gv));
+  let r=0,g=0,bl=0;
+  for(let k=0;k<8;k++){
+    const c=k===2?field:SPLAT_C[k], w=weights[k];
+    if(coast>0&&w>0){
+      // Reuse the already evaluated world noise, fade dry/sheltered color without new maps.
+      const n=k===2?coastTint.copy(coastGrass[gv<.51?0:1]).lerp(coastGrass[gv<.51?1:2],
+        gv<.51?sm(.31,.51,gv):sm(.51,.79,gv))
+        :k===4?coastTint.copy(coastDark).lerp(coastSun,sm(.31,.78,gv)):coastPalette[k];
+      r+=(c.r+(n.r-c.r)*coast)*w;g+=(c.g+(n.g-c.g)*coast)*w;bl+=(c.b+(n.b-c.b)*coast)*w;
+    }else {r+=c.r*w;g+=c.g*w;bl+=c.b*w;}
+  }
+  const deep = sm(-0.5, -6, y), wet = wetBank*(1-(pv?.[1]||0));
+  pigment[0]=r * mm * (1 - deep * 0.35 - wet * .35);
+  pigment[1]=g * mm * (1 - deep * 0.15 - wet * .16);
+  pigment[2]=bl * mm * (1 - deep * 0.05 - wet * .07);
+}
+export function sampleSeabedPaint(x,z,y,weights,pigment){
+  const i=Math.max(0,Math.min(NX,Math.round((x-X0)/G)));
+  const j=Math.max(0,Math.min(NZ,Math.round((z-Z0)/G)));
+  // The collision height already clamps beyond shore survey edges. Keep
+  // nearest authored strata there too, with continuous world-space grain.
+  sampleTerrainPaint(i,j,x,z,y,weights,pigment);
+}
+const pigment=[0,0,0];
+
 export function chunkGeo(ci, cj, step) {
   // [ground-lowres] keep the 4 m urban lattice and its exact 2 m pavement
   // samples, but only refine the actual developed footprint and nonlinear
@@ -1163,31 +1201,9 @@ export function chunkGeo(ci, cj, step) {
     }
     pos.push(x, y, z);
     if(seam4 && lagoonSeam(x,z) && ((x+300)%G)===0)seam4.set(x,index);
-    splatAt(ii, jj, _w8);
-    const wetBank=inSummit(x,z) ? dressSummit(x,z,_w8) : 0;
-    if(x>=40&&x<=153&&z>=118&&z<=241)dressSkullTerrain(x,z,slopeAt(ii,jj),_w8);
-    const pv = PAINTM.get(IDX(ii,jj));
-    if(pv&&pv[0]!==6){const a=Math.min(1,pv[1]);for(let k=0;k<8;k++)_w8[k]*=1-a;_w8[pv[0]]+=a;}
-    w0.push(_w8[0], _w8[1], _w8[2], _w8[3]); w1.push(_w8[4], _w8[5], _w8[6], _w8[7]);
-    const mm = 0.9 + 0.2 * fbm(x * 0.017 + 3, z * 0.017, 3), gv = fbm(x * 0.03, z * 0.03 + 5, 2);
-    const coast=COASTM&&HARBOR_SURFACE_ON?harborSurfaceBlend(x,z)*(1-(pv?.[1]||0)):0;
-    // Continuous pigment mixture removes colour bands at LOD transitions.
-    const field=gv<.50?fieldTint.copy(GRASS_V[0]).lerp(GRASS_V[1],sm(.27,.50,gv)):
-      fieldTint.copy(GRASS_V[1]).lerp(GRASS_V[2],sm(.50,.77,gv));
-    let r=0,g=0,bl=0;
-    for(let k=0;k<8;k++){
-      const c=k===2?field:SPLAT_C[k], w=_w8[k];
-      if(coast>0&&w>0){
-        // Reuse the already evaluated world noise, fade dry/sheltered color without new maps.
-        const n=k===2?coastTint.copy(coastGrass[gv<.51?0:1]).lerp(coastGrass[gv<.51?1:2],
-          gv<.51?sm(.31,.51,gv):sm(.51,.79,gv))
-          :k===4?coastTint.copy(coastDark).lerp(coastSun,sm(.31,.78,gv)):coastPalette[k];
-        r+=(c.r+(n.r-c.r)*coast)*w;g+=(c.g+(n.g-c.g)*coast)*w;bl+=(c.b+(n.b-c.b)*coast)*w;
-      }else {r+=c.r*w;g+=c.g*w;bl+=c.b*w;}
-    }
-    const deep = sm(-0.5, -6, y), wet = wetBank*(1-(pv?.[1]||0));
-    col.push(r * mm * (1 - deep * 0.35 - wet * .35),
-      g * mm * (1 - deep * 0.15 - wet * .16), bl * mm * (1 - deep * 0.05 - wet * .07));
+    sampleTerrainPaint(ii,jj,x,z,y,_w8,pigment);
+    w0.push(_w8[0],_w8[1],_w8[2],_w8[3]);w1.push(_w8[4],_w8[5],_w8[6],_w8[7]);
+    col.push(pigment[0],pigment[1],pigment[2]);
     return index;
   };
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const [i, j] = at(a, b); appendVertex(i, j); }

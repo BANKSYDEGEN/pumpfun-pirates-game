@@ -66,19 +66,28 @@ export function outlineFor(mesh, thickness = 0.06) {
 function smoothNormalsGeometry(g) {
   const pos = g.attributes.position, n = pos.count;
   const map = new Map(), acc = [];
-  const out = new Float32Array(n * 3);
+  const groups = new Uint32Array(n);
   const src = g.attributes.normal;
   for (let i = 0; i < n; i++) {
     const k = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
     let a = map.get(k); if (a === undefined) { a = acc.length; acc.push([0, 0, 0]); map.set(k, a); }
     acc[a][0] += src.getX(i); acc[a][1] += src.getY(i); acc[a][2] += src.getZ(i);
-    out[i * 3] = a;
+    groups[i] = a;
   }
   const res = new THREE.BufferGeometry();
   res.setAttribute('position', pos);
   if (g.index) res.setIndex(g.index);
+  // A rounded-position group shares one normal. Resolve it once, using
+  // the same summation order and rounding as the per-vertex projection.
+  for (const v of acc) {
+    const length = Math.hypot(v[0], v[1], v[2]) || 1;
+    v[0] /= length; v[1] /= length; v[2] /= length;
+  }
   const nn = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const v = acc[out[i * 3]]; const l = Math.hypot(...v) || 1; nn[i * 3] = v[0] / l; nn[i * 3 + 1] = v[1] / l; nn[i * 3 + 2] = v[2] / l; }
+  for (let i = 0; i < n; i++) {
+    const v = acc[groups[i]], offset = i * 3;
+    nn[offset] = v[0]; nn[offset + 1] = v[1]; nn[offset + 2] = v[2];
+  }
   res.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
   return res;
 }

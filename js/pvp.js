@@ -44,7 +44,7 @@ import { noteServerGold } from './pvpSave.js'; // [v342] casino: the server alre
 import { loadProfile, saveProfile, walletSignIn, linkWallet, walletSession, signOut, kd, cleanProfile, blankProfile, claimKill, holderStatus, holderClaim, saveAirdrop, confirmAirdrop, nameToast, pvpTicket, fetchMe, clearKillsTopCache, checkName, renameEverywhere, ownerAllSkins } from './pvpSave.js';
 import { setOwnedSkins } from './pvpSkins.js';
 import { BATTERY_GUNS, BATTERY_RANGE, shotRecent as batteryShotRecent } from './dock/battery.js'; // [v171] cliff guns: tagged hit validation
-import { shopState, shopBuy, voyageStarterShirt, collectionEquip, shopCache, cleanGear, mapsState, mapDig, prestigeNow, invApi, wishToss } from './pvpSave.js'; // [inventory] + invApi
+import { shopState, shopBuy, voyageStarterShirt, collectionEquip, shopCache, cleanGear, mapsState, mapDig, prestigeNow, invApi, captureInventoryOwner, wishToss } from './pvpSave.js'; // [inventory] + invApi
 import { ensurePulse } from './pulse.js'; // [scale-free] batch background pvp polls
 import { emblemSvg, emblemLabel, rewardFor } from './prestige.js'; // [prestige]
 import { muskLevels, setMuskLevels } from './musketUpgrades.js'; // [Emerly musket-upgrades]
@@ -393,8 +393,9 @@ export function createPvp(K) {
   // [inventory] migration 036: the server moves items + gold; gold a reply pays (NPC sale, Marketplace buy / proceeds) lands on THIS save
   // in the same tick, like a dig. The owner's gold goes through his pot (inv_pot), never twice.
   const inv = { async call(action, body = {}) {
-      const r = await invApi(action, { ...body, ...(body.mode==='pole'&&shopCache().collectionOwner===true?{profile:snapshot()}:{}), mirror: true }); if (!r || !r.ok) return r || { ok: false, error: 'offline' };
-      if (r.owner && (action === 'inv_sell' || action === 'mkt_buy' || action === 'inv_musk_rank' || action === 'inv_buy_acc')) { /* [Emerly v374] settle the owner's pot right away so a buy/rank-up charges NOW instead of silently eating his next sale */ const p = await invApi('inv_pot', { mirror: true }); if (p && p.ok) r.gold_landed = p.gold | 0; }
+      const same=captureInventoryOwner();
+      const r = await invApi(action, { ...body, ...(body.mode==='pole'&&shopCache().collectionOwner===true?{profile:snapshot()}:{}), mirror: true }); if(!same())return {ok:false,error:'identity_changed'}; if (!r || !r.ok) return r || { ok: false, error: 'offline' };
+      if (r.owner && (action === 'inv_sell' || action === 'mkt_buy' || action === 'inv_musk_rank' || action === 'inv_buy_acc')) { /* [Emerly v374] settle the owner's pot right away so a buy/rank-up charges NOW instead of silently eating his next sale */ const p = await invApi('inv_pot', { mirror: true }); if(!same())return {ok:false,error:'identity_changed'}; if (p && p.ok) r.gold_landed = p.gold | 0; }
       else r.gold_landed = action === 'inv_sell' || action === 'inv_pot' ? (r.gold | 0) : action === 'mkt_buy' ? -(r.price | 0) : (action === 'inv_musk_rank' || action === 'inv_musk_level' || action === 'inv_buy_acc') && !r.owner ? -(r.price | 0) : 0; // [Emerly musket-rank / gunacc] server took the gold
       if (r.gold_landed) { game.gold = Math.max(0, Math.min(1e7, (game.gold | 0) + r.gold_landed)); save({ now: true, force: true }); K.updateHud(); if (r.gold_landed > 0) sfx.coin?.(); }
       // [syncfix] a sale bumps shop_rev and returns the balance + rev after it: re-base this save (gold + rev) so a refresh right after selling keeps the sale

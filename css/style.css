@@ -1596,6 +1596,7 @@ html.isle-map-open, html.isle-map-open body, #isle-map { touch-action:auto; }
 
 #isle-map button.im-building canvas { cursor:inherit; }
 #isle-map .im-pin-clear:hover { background:#d9b87824; border-color:#d9b87899; }
+#isle-map > canvas:focus-visible { outline: 2px solid #ffe3a0; outline-offset: -5px; }
 
 /* [mobile-hud] BANKSY t2749u: centre the ⚙ in its circle; drop the rotate hint below the
    HUD row; on phones the ON THIS SERVER list is a top drop-down, not a half-width column. */
