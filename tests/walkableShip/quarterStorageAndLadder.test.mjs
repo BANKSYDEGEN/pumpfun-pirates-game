@@ -27,6 +27,18 @@ for(const quality of ['low','high'])for(let level=0;level<TRAITS.hull.length;lev
     try{
       const r=ship.userData.captainRoute,p=r.plan,h=p.hold;
       r.door.closed=false;ship.updateMatrixWorld(true);
+      if(level<3){
+        assert.equal(h,null);assert.equal(p.stair,null);assert.equal(p.opening,null);
+        const x=p.storage.x-.48,z=p.storage.z;
+        assert.ok(cabinLayer(r,x,z),'reachable cabin sea chest');
+        assert.equal(cabinLayer(r,x,z)?.stage,'room');
+        const surface=mountDeckSurface(ship.userData,{x:0,y:0,z:0,yaw:0,scale:1},()=>({y:p.floor,body:{}}));
+        assert.ok(surface.deck.layers(x,z).every(a=>a.stage!=='hold'&&a.stage!=='holdStairs'));
+        const model=ship.getObjectByName('captain-quarters');
+        const ray=new T.Raycaster(model.localToWorld(new T.Vector3(x,.08,z-p.z)),new T.Vector3(0,-1,0),0,.14);
+        assert.ok(ray.intersectObject(model,true).length>0,'continuous planks under sea chest approach');
+        return;
+      }
       assert.ok(cabinLayer(r,h.nearX,h.near),'dry landing top');
       assert.equal(cabinLayer(r,p.opening.x,p.opening.z),null,'no floor caps the companionway');
       assert.ok(inHold(p,h.footX,h.foot),'lower landing is dry and walkable');
@@ -83,7 +95,7 @@ for(const quality of ['low','high'])for(let level=0;level<TRAITS.hull.length;lev
     }finally{disposeShip(ship);}
   });
 
-test('own foot-of-bed chest routes to wardrobe; only the lower cargo chest routes to storage and visitors cannot act',()=>{
+test('own chest routes to cargo storage on compact ships, wardrobe on larger ships; visitors cannot act',()=>{
   const P={alive:true},calls=[];let labels=[];
   const p={floor:2,low:-.38,z:1,end:8,inside:1.05,head:1.52,chestZ:4.92,seat:-.85,deskZ:2.35,closetX:-1.82,closetZ:7.55,crew:{x:0,z:1.62},hold:{x:0,chest:4.80}};
   const D={frame:{y:0,scale:1},surface:{deck:{route:{plan:p,door:{z:8,closed:true}}}},cabinCrew:{}};
@@ -98,6 +110,14 @@ test('own foot-of-bed chest routes to wardrobe; only the lower cargo chest route
   assert.deepEqual(calls,[['wardrobe','hull'],['storage','ship_quarters']]);
   D.visit={id:'guest'};go(D,{y:p.low},0,p.hold.chest+.86);
   assert.deepEqual(labels.map(a=>a.label),['RETURN TO DOCK']);
+  delete D.visit;p.hold=null;p.storage={x:p.inside,z:p.chestZ};
+  go(D,{y:p.floor},.51,p.chestZ);
+  assert.equal(labels[0].label,'HULL STORAGE');labels[0].fn();
+  go(D,{y:p.floor},p.closetX+.4,p.closetZ);
+  assert.equal(labels[0].label,'CHANGE CLOTHES');labels[0].fn();
+  assert.deepEqual(calls.slice(-2),[['storage','ship_quarters'],['wardrobe','hull']]);
+  D.visit={id:'guest'};go(D,{y:p.floor},.51,p.chestZ);
+  assert.deepEqual(labels.map(a=>a.label),['RETURN TO DOCK']);assert.equal(calls.length,4);
 });
 
 test('every ship skin including replacement hulls shares the actual offset companion stairs and sealed old deck',async()=>{

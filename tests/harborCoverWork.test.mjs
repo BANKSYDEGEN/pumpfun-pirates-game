@@ -5,42 +5,46 @@ import vm from 'node:vm';
 
 const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
 
-test('Harbor cover skips only invisible drawing and resumes drawing as soon as it clears', () => {
+test('Title skips hidden world drawing; mooring cover only reveals real completed frames', () => {
   const start = main.indexOf('  if (!glLost && dockCover');
   const end = main.indexOf('  } finally { playerView.restore(); }', start);
   assert.ok(start >= 0 && end > start);
-  assert.match(main, /dock\?\.ship\(dt\);[^\n]*\n\s*dockCoverTick\(\)/, 'the cover should use the current frame mooring state');
-  let draws = 0, warmups = 0, viewPreparations = 0;
-  const revealed = [], loading = [], resume = [];
+  assert.match(main, /dock\?\.ship\(dt\);[^\n]*\n\s*dockCoverTick\(\)/, 'the cover uses current mooring state');
+  const frame = main.slice(main.indexOf('function frame()'), main.indexOf('  playerView.begin('));
+  assert.match(frame, /pad.tick\(dt\)[\s\S]*if \(game.state === 'title' && !renderer.xr.isPresenting\) return;/, 'controller remains live before title draw early-out');
+  assert.ok(main.indexOf('let player = makeTitlePlayer()') < main.indexOf("document.documentElement.classList.add('pfp-booted')"));
+  let draws = 0, warmups = 0, viewPreparations = 0, arrivals = 0;
   const context = {
-    game:{state:'title'}, player:{mesh:{userData:{}}}, window:{__pfpLoad:{}},
-    document:{documentElement:{classList:{add:key=>revealed.push(key)}}},
-    $: id=>({classList:{add:key=>loading.push([id,key])}}),
-    sessionStorage:{removeItem(){}}, setTimeout:fn=>resume.push(fn),
-    glLost: false, dockCover: null, dock: null, camera: {}, dt: 0.02, underView: null,
-    playerView: { beforeDraw() { viewPreparations++; }, presenting: false },
+    game:{state:'playing'}, player:{mesh:{userData:{}}}, window:{__pfpLoad:{}},
+    arrivalFirstFrame(){arrivals++;},
+    glLost: false, dockCover: {style:{display:'flex'}}, dock: null, camera: {}, dt: 0.02, underView: null,
+    playerView: { beforeDraw() { viewPreparations++; }, presenting: false }, performance,
     underwaterLook: { draw: (_view, _camera, _dt, next) => next(), warm: () => warmups++ }, drawGameFrame: () => draws++,
-    graphicsFrameSeen: false, graphicsState: 'ship', performance, graphicsLastFrame: 0 };
+    graphicsFrameSeen: false, graphicsState: 'ship', graphicsLastFrame: 0 };
   const draw = () => vm.runInNewContext(main.slice(start, end), context);
-  draw();
-  assert.deepEqual(revealed,['pfp-booted']);
-  assert.deepEqual(loading,[['loading','hidden']]);
-  assert.equal(resume.length,1);
-  assert.ok(Number.isFinite(context.window.__pfpLoad.titleShipMs));
-  context.game.state='playing';
-  context.dockCover = { style: { display: 'flex' } }; draw();
-  assert.equal(draws, 1);
+  draw(); assert.equal(draws, 0); assert.equal(arrivals, 0);
   context.dockCover.style.display = 'none'; draw();
-  context.glLost = true; draw();
-  assert.equal(draws, 2);
-  assert.equal(warmups, 2);
-  assert.equal(viewPreparations, 2);
-  context.glLost = false;
-  context.playerView.presenting = true;
-  draw();
-  assert.equal(draws, 3);
-  assert.equal(resume.length,1);
-  assert.equal(warmups, 2, 'no flat-screen warm-up while presenting in XR');
+  assert.equal(draws,1); assert.equal(arrivals,1); assert.equal(warmups,1);
+  context.glLost = true; draw(); assert.equal(draws,1); assert.equal(arrivals,1);
+  context.glLost = false; context.playerView.presenting = true;
+  draw(); assert.equal(draws,2); assert.equal(arrivals,2); assert.equal(warmups,1);
+  assert.equal(viewPreparations,2);
+});
+
+test('warp is a bounded decoration and cannot fire before joining or Harbor', () => {
+  const start=main.indexOf('let arrivalTimer ='),end=main.indexOf('let dockCover =',start);
+  const root={dataset:{arrival:'title'}};
+  const timeouts=new Map();let i=0;
+  const ctx={document:{documentElement:root},setTimeout:fn=>{timeouts.set(++i,fn);return i;},clearTimeout:n=>timeouts.delete(n)};
+  vm.createContext(ctx);vm.runInContext(main.slice(start,end),ctx);
+  ctx.arrivalFirstFrame();assert.equal(root.dataset.arrival,'title');
+  ctx.arrivalState('joining');assert.equal(root.dataset.arrival,'joining');assert.equal(timeouts.size,0);
+  ctx.arrivalState('harbor');assert.equal(root.dataset.arrival,'harbor');assert.equal(timeouts.size,0);
+  ctx.arrivalFirstFrame();assert.equal(root.dataset.arrival,'warp');assert.equal(timeouts.size,1);
+  ctx.arrivalFirstFrame();assert.equal(timeouts.size,1);
+  timeouts.get(i)();assert.equal(root.dataset.arrival,'off');
+  ctx.arrivalState('joining');ctx.arrivalFirstFrame();ctx.arrivalState('title');
+  assert.equal(root.dataset.arrival,'title');assert.ok(!timeouts.has(i),'return to title cancels stale dissolve expiry');
 });
 
 test('new launch builds the base ship only once and keeps profile-specific upgrades and stale-swap cleanup', () => {
@@ -61,7 +65,7 @@ test('Harbor import failure keeps the sea hidden and offers one explicit reload'
   let reloaded = 0, cancelled = 0;
   const ctx = {
     DOCK_ON: true, dock: null, dockFailed: false, game: { mode: 'pvp', state: 'playing' }, pvp: { active: true, where: 'harbor' },
-    SPAWN_SNAP: true, cancelJoin() { cancelled++; }, location: { reload() { reloaded++; } },
+    SPAWN_SNAP: true, arrivalState(){}, cancelJoin() { cancelled++; }, location: { reload() { reloaded++; } },
     document: { getElementById: () => null, createElement: el, body: { appendChild: e => attached.push(e) },
       documentElement: { classList: { toggle: (s, on) => on ? pending.add(s) : pending.delete(s) } } },
   };
@@ -71,7 +75,7 @@ test('Harbor import failure keeps the sea hidden and offers one explicit reload'
   const cover = attached[0], [status,retry] = cover.children;
   assert.equal(cover.style.display, 'flex');
   assert.equal(retry.hidden, true);
-  assert.equal(status.textContent, 'Rowing into the Harbor');
+  assert.equal(status.textContent, 'Entering the Harbor');
   const step = cover.children.at(-1);
   assert.equal(step.textContent, 'Charting the coastline');
   ctx.dockStage('Preparing the docks');

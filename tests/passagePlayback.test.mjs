@@ -4,34 +4,53 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const src=readFileSync(new URL('../js/passage.js',import.meta.url),'utf8');
 
-function scene({width=1545,dpr=1,phone=false,net='4g',saveData=false,reduce=false,mp4=true,webm=true}={}){
- let film, event;const media=[];
- const art={appendChild(v){film=v;}};
- const shell={dataset:{},classList:{contains(){return false}},getAttribute(){return 'false'},querySelector(s){return s==='.passage-art'?art:null}};
- const boot={...shell,classList:{contains(){return true}}};
+function scene({width=1545,dpr=1,phone=false,net='4g',saveData=false,reduce=false,posterOnly=false,mp4=true,webm=true,denied=false}={}){
+ let film,observe, timers=new Map(), id=0;const media=[], events={};
+ const art={appendChild(v){film=v;}}, shell={dataset:{},querySelector(){return art;}};
+ const root={dataset:{arrival:'boot'}};
  const matchMedia=q=>({matches:q.includes('reduced-motion')?reduce:phone,addEventListener(){}});
- const doc={getElementById:id=>id==='loading'?boot:shell,hidden:false,
- createElement(){const classes=new Set();const v={src:'',paused:true,readyState:4,
+ const doc={documentElement:root,getElementById:()=>shell,hidden:false,
+ createElement(){const classes=new Set();return {src:'',paused:true,readyState:4,
   classList:{add:s=>classes.add(s),remove:s=>classes.delete(s),contains:s=>classes.has(s)},
   canPlayType:t=>t.includes('mp4')?(mp4?'maybe':''):(webm?'probably':''),
   setAttribute(){},removeAttribute(){this.src=''},load(){},remove(){film=null},
-  play(){this.paused=false;media.push(this.src);return Promise.resolve()},pause(){this.paused=true}};return v;},
- addEventListener(type,fn){if(type==='pfp:passage')event=fn}};
- const ctx={document:doc,navigator:{connection:{effectiveType:net,saveData}},matchMedia,innerWidth:width,devicePixelRatio:dpr,setTimeout,MutationObserver:class{observe(){}},window:{matchMedia,MutationObserver:true,addEventListener(){}}};
+  play(){this.paused=false;media.push(this.src);return denied?Promise.reject(Object.assign(Error('not allowed'),{name:typeof denied==='string'?denied:'Error'})):Promise.resolve()},pause(){this.paused=true;this.onpause?.();}};},
+ addEventListener(type,fn){events[type]=fn}};
+ const ctx={document:doc,navigator:{connection:{effectiveType:net,saveData}},matchMedia,innerWidth:width,devicePixelRatio:dpr,
+  __pfpPosterOnly:posterOnly,setTimeout(fn){timers.set(++id,fn);return id;},clearTimeout:n=>timers.delete(n),
+  MutationObserver:class{constructor(fn){observe=fn}observe(){}},window:{matchMedia,MutationObserver:true,addEventListener(){}}};
  vm.runInNewContext(src,ctx);
- return {shell,media,film:()=>film,hide:()=>{shell.getAttribute=()=> 'true';event()}};
+ return {shell,media,film:()=>film,stage(s){root.dataset.arrival=s;observe();},tick(){const todo=[...timers.values()];timers.clear();todo.forEach(f=>f());},hide(){doc.hidden=true;events.visibilitychange();}};
 }
-test('desktop chooses the wide film at high pixel density and phone stays compact',()=>{
- for(const [opt,variant] of [[{},'wide'],[{width:900,dpr:2},'wide'],[{phone:true,width:390,dpr:3},'compact'],[{phone:true,width:844,dpr:2},'compact']]){
-  const s=scene(opt);assert.equal(s.shell.dataset.passageQuality,variant);assert.equal(s.media[0],'assets/passage/harbor-'+variant+'.mp4');
-  const v=s.film();v.onplaying();assert.ok(v.classList.contains('playing'));s.hide();assert.equal(s.film(),null);
+
+test('poster on boot, a deferred wide or compact montage only after title ready',()=>{
+ for(const [op,variant] of [[{},'wide'],[{width:900,dpr:2},'wide'],[{phone:true,width:390,dpr:3},'compact'],[{phone:true,width:844,dpr:2},'compact'],[{net:'3g'},'compact']]){
+  const t=scene(op); t.tick(); assert.equal(t.media.length,0);
+  t.stage('title'); assert.equal(t.media.length,0); t.tick();
+  assert.equal(t.shell.dataset.passageQuality,variant);assert.equal(t.media[0],'assets/passage/montage-'+variant+'.mp4');
+  const v=t.film();v.onplaying();assert.ok(v.classList.contains('playing'));
+  t.stage('joining'); t.stage('harbor'); assert.equal(t.media.length,1);
+  if(variant==='compact')assert.equal(t.film(),null,'compact decoder is released on enter');
+  else {assert.equal(t.film(),v,'same running film');t.stage('warp');assert.equal(t.film(),v);assert.ok(v.paused); assert.ok(v.classList.contains('playing'));}
+  t.stage('off');assert.equal(t.film(),null);
  }
 });
-test('3G plays compact, 2G, Save Data and reduced motion skip video',()=>{
- assert.deepEqual(scene({net:'3g'}).media,['assets/passage/harbor-compact.mp4']);
- for(const opt of [{net:'2g'},{saveData:true},{reduce:true}])assert.equal(scene(opt).media.length,0);
+test('instant Enter cancels pending film; 2G, Save Data, reduced motion and legacy phones stay poster-only',()=>{
+ const quick=scene();quick.stage('title');quick.stage('joining');quick.tick();assert.deepEqual(quick.media,[]);
+ for(const opt of [{net:'2g'},{saveData:true},{reduce:true},{posterOnly:true}]){
+  const x=scene(opt);x.stage('title');x.tick();assert.deepEqual(x.media,[]);
+ }
 });
-test('native codec failure attempts the compact WebM and disposes the video on final failure',()=>{
- const s=scene();const v=s.film();v.onerror();assert.equal(s.media.at(-1),'assets/passage/harbor-compact.webm');v.onerror();assert.equal(s.film(),null);
- const compat=scene({mp4:false});assert.deepEqual(compat.media,['assets/passage/harbor-compact.webm']);
+test('codec error or blocked autoplay falls back once then leaves the static poster',async()=>{
+ const t=scene();t.stage('title');t.tick();let v=t.film();v.onerror();
+ assert.equal(t.media.at(-1),'assets/passage/montage-compact.webm');v.onerror();assert.equal(t.film(),null);
+ const noH264=scene({mp4:false});noH264.stage('title');noH264.tick();assert.deepEqual(noH264.media,['assets/passage/montage-compact.webm']);
+ const denied=scene({denied:true});denied.stage('title');denied.tick();await new Promise(r=>setImmediate(r));
+ assert.deepEqual(denied.media,['assets/passage/montage-wide.mp4','assets/passage/montage-compact.webm']);assert.equal(denied.film(),null);
+ const blocked=scene({denied:'NotAllowedError'});blocked.stage('title');blocked.tick();await new Promise(r=>setImmediate(r));assert.equal(blocked.media.length,1);assert.equal(blocked.film(),null,'permission denial never retries codec');
+});
+test('hidden tabs release media; returning to title restarts only a single video',()=>{
+ const t=scene();t.stage('title');t.tick();t.hide();assert.equal(t.film(),null);
+ const returnTitle=scene();returnTitle.stage('title');returnTitle.tick();returnTitle.stage('off');returnTitle.stage('title');returnTitle.tick();
+ assert.equal(returnTitle.media.length,2);assert.ok(returnTitle.film());
 });

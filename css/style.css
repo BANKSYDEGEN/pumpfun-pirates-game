@@ -2234,10 +2234,10 @@ html.hud-hide #pv-sea,#pv-sea [hidden]{display:none!important}
   text-align: left;
   pointer-events: auto;
 }
-#loading.passage { z-index: 40; --art: url('../assets/passage/sails-wide.webp'); }
+#loading.passage { z-index: 40; --art:none; }
 #dk-cover.passage {
   z-index: 29;
-  --art: url('../assets/passage/harbor-wide.webp');
+  --art:none;
   background: radial-gradient(ellipse at 45% 40%,#388b92,#052333 58%,#020f1a 87%);
 }
 .passage-art {
@@ -2279,8 +2279,8 @@ html.hud-hide #pv-sea,#pv-sea [hidden]{display:none!important}
 }
 .passage-art video.playing { opacity: 1; }
 .passage-art video { position: relative; z-index: 1; }
-#loading.passage[data-passage-quality="wide"] { --art:url('../assets/passage/sails-wide.webp'); }
-#dk-cover.passage[data-passage-quality="wide"] { --art:url('../assets/passage/harbor-wide.webp'); }
+#loading.passage[data-passage-quality="wide"] { --art:none; }
+#dk-cover.passage[data-passage-quality="wide"] { --art:none; }
 /* Keep the loading cover alive until the first decoded video frame, even when
    autoplay, network conditions or a missing codec prevent the film. */
 @media (prefers-reduced-motion:no-preference) {
@@ -2402,8 +2402,8 @@ html.pfp-spawn-pending #rotate { display: none; }
   90%,to { opacity: 0; transform: translateX(272%); }
 }
 @media (max-width: 1100px), (pointer: coarse) {
-  #loading.passage { --art: url('../assets/passage/sails-compact.webp'); }
-  #dk-cover.passage { --art: url('../assets/passage/harbor-compact.webp'); }
+  #loading.passage { --art:none; }
+  #dk-cover.passage { --art:none; }
 }
 @media (max-aspect-ratio: 1/1) {
   #loading.passage, #dk-cover.passage {
@@ -2415,8 +2415,8 @@ html.pfp-spawn-pending #rotate { display: none; }
     padding-right: calc(var(--safe-r) + 10px);
     text-align: center;
   }
-  #loading.passage { --art: url('../assets/passage/sails-tall.webp'); }
-  #dk-cover.passage { --art: url('../assets/passage/harbor-tall.webp'); }
+  #loading.passage { --art:none; }
+  #dk-cover.passage { --art:none; }
   .passage-art {
     height: min(87%, 128vw);
     top: 42%;
@@ -2955,3 +2955,36 @@ html:is(.pfp-pad,.pfp-console,.pfp-desktop):is(.pfp-onfoot,.pfp-canoe) body #dk-
 #pv-return p:not([hidden]):not(:empty){margin:4px 0;padding:7px 12px;border:1px solid #997847;border-radius:8px;background:#101a26}
 #pv-return button:not([hidden]){margin:0;min-height:44px;pointer-events:auto;font:700 14px system-ui,sans-serif;color:#ffe5a4;background:#172637;border:1px solid #c09a5a}
 #pv-return button:focus-visible{outline:2px solid #ffe5a4;outline-offset:3px}
+
+/* Single commercial-backed title and entrance. The backdrop is decorative,
+   independent of the UI, and never receives input. One continuous reel from
+   the title through admission; no second video or rendered title ship. */
+#arrival-montage { position:fixed; inset:0; width:var(--app-w); height:var(--app-h);
+  z-index:27; isolation:isolate; overflow:hidden; pointer-events:none;
+  background:#0d2732 url('../assets/passage/montage-poster.webp') center / cover no-repeat; }
+#arrival-montage .arrival-reel { position:absolute; inset:0; transform-origin:50% 48%; overflow:hidden;
+  background:url('../assets/passage/montage-poster.webp') center / cover no-repeat; }
+#arrival-montage video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  opacity:0; pointer-events:none; transition:opacity .2s ease-out; }
+#arrival-montage video.playing { opacity:1; }
+#arrival-status { display:none; position:fixed; z-index:29; bottom:calc(var(--safe-b) + 7vh); left:50%;
+  transform:translateX(-50%); margin:0; max-width:90vw; color:#fff1cf; text-align:center;
+  font:600 clamp(16px,2.5vw,24px)/1.3 system-ui,sans-serif; text-shadow:0 2px 12px #000,0 1px 3px #000;
+  border-bottom:1px solid #efcf85; padding:12px 6px; pointer-events:none; }
+html[data-arrival="joining"] #arrival-status { display:block; }
+html[data-arrival="joining"] #title > .panel { visibility:hidden!important; pointer-events:none; }
+#title { z-index:28; background:radial-gradient(ellipse at center,rgba(7,13,20,.13),rgba(7,13,20,.54)); }
+#loading.passage, #dk-cover.passage { background:transparent; }
+#loading.passage:before, #dk-cover.passage:before { background:linear-gradient(0deg,rgba(2,8,13,.9),rgba(2,8,13,.2) 35%,transparent 70%); }
+html[data-arrival="off"] #arrival-montage { display:none; }
+html[data-arrival="warp"] #arrival-montage {
+  animation:arrival-dissolve 260ms ease-out both; }
+html[data-arrival="warp"] #arrival-montage .arrival-reel {
+  animation:arrival-zoom 260ms ease-in both; }
+@keyframes arrival-dissolve { from { opacity:1; } to { opacity:0; visibility:hidden; } }
+@keyframes arrival-zoom { from { transform:scale(1); } to { transform:scale(1.23); } }
+@media (prefers-reduced-motion:reduce) {
+  html[data-arrival="warp"] #arrival-montage { display:none; animation:none; }
+  html[data-arrival="warp"] #arrival-montage .arrival-reel { animation:none; }
+  #arrival-montage video { display:none; }
+}

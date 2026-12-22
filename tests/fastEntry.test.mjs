@@ -103,7 +103,7 @@ test('a different saved loadout or leaving the title retires staged work without
 });
 
 test('the real title awaits the selected kit and compiles the complete ship before revealing the menu',()=>{
-  const init=section(main,'// The title needs','// The first deck can use');
+  const init=section(main,'// Prepare the selected-tier','// The first deck can use');
   assert.ok(init.indexOf('await shipKitReady') < init.indexOf('compileShip(titleLevels, shipOpts())'));
   assert.match(init,/let player = makeTitlePlayer\(\)/);
   assert.doesNotMatch(init,/harborShipModel|remoteHullSpec|stageTitleShip/);
@@ -125,7 +125,7 @@ test('profile restore reuses matching hulls and never accepts a compact title mo
     assert.equal(mesh.userData.key,wanted);assert.ok(!mesh.userData.harborModel);
     assert.equal(builds,count);
   }
-  const fresh=vm.runInNewContext(section(main,'function freshPlayer(mesh)','// The title needs')+'\nfreshPlayer');
+  const fresh=vm.runInNewContext(section(main,'function freshPlayer(mesh)','// Prepare the selected-tier')+'\nfreshPlayer');
   const hull={},a=fresh(hull);a.cd.port=10;a.hp=0;a.anchor=true;a.yaw=2;a.speed=3;
   const b=fresh(hull);
   assert.equal(b.mesh,hull);
@@ -135,11 +135,11 @@ test('profile restore reuses matching hulls and never accepts a compact title mo
 test('Enter overlaps the two admitted paths but cannot start the game before the profile and detail kit are ready', async () => {
   const events = [];
   let completeKit, giveModule, admit;
-  const button = {setAttribute(){}, removeAttribute(){}};
+  const button = {childNodes:[],replaceChildren(){},setAttribute(){}, removeAttribute(){}};
   const profile = {id: 'ticket'};
   const api = {prepare: async ticket => events.push(ticket.id), spectate: watch => events.push(watch)};
   const ctx = {
-    $:()=>button, performance, window:{__pfpLoad:{titleMs:750}}, pvp:null, pvpCtx:{}, DOCK_ON:true, dock:null,
+    $:()=>button, performance, window:{__pfpLoad:{titleMs:750}}, pvp:null, pvpCtx:{}, DOCK_ON:true, dock:null, game:{state:'title'}, arrivalState(){}, joinEpoch:()=>1,
     warmDockEntry:()=>events.push('hints'), prepareHarborArt:()=>events.push('art'),
     prepareHarborLayout:()=>events.push('terrain'),
     requestJoin:()=>new Promise(r=>{admit=r;events.push('gate');}),

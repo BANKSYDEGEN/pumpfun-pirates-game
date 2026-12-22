@@ -21,7 +21,7 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
     safe = recovery && recovery.n >= 1 && Date.now() - recovery.ts < 300000;
   } catch (e) {}
   // The optional video decoder competes with ship and terrain uploads.
-  // Keep the existing animated poster during both loading screens on
+  // Use the static commercial poster throughout startup on
   // older iOS, phones with limited memory and a graphics recovery boot.
   var os = /(?:iPhone|iPad|iPod).*?OS (\d+)[_.]/i.exec(ua);
   var memory = navigator.deviceMemory;

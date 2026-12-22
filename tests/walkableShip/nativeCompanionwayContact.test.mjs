@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const gradient={addColorStop(){}};
 const ctx=new Proxy({}, {get:(_,k)=>k==='createLinearGradient'||k==='createRadialGradient'?()=>gradient:k==='getImageData'?()=>({data:new Uint8ClampedArray(64)}):k==='measureText'?()=>({width:4}):()=>{}});
-globalThis.document={createElement:()=>({getContext:()=>ctx}),documentElement:{classList:{contains:()=>false}}};
+const classes=new Set();
+globalThis.document={createElement:()=>({getContext:()=>ctx}),documentElement:{classList:{contains:k=>classes.has(k),add:(...xs)=>xs.forEach(x=>classes.add(x))}}};
 globalThis.location={hostname:'127.0.0.1',search:'',href:'http://127.0.0.1'};
 globalThis.localStorage={getItem:()=>null};globalThis.addEventListener=()=>{};
 globalThis.window=globalThis;globalThis.fetch=async()=>{throw Error('Local geometry fixture only.');};
@@ -32,7 +33,7 @@ const mountFrame=new Function('THREE','mountDeckSurface','walker','crewLodOf','d
 
 for(const quality of ['low','high'])
 for(const [level,skin] of [[0,'classic'],[1,'classic'],[2,'classic'],[3,'classic'],[4,'classic'],[5,'classic'],[6,'classic'],[6,'golden']])
-test(`native ${quality} ${TRAITS.hull[level].name} / ${skin}: down to hold and back up on the visible companionway`,()=>{
+test(`native ${quality} ${TRAITS.hull[level].name} / ${skin}: cabin storage or lower companionway according to hull class`,()=>{
   const ship=compilePreview({hull:level,cannons:level,sails:level},{quality,flagMap:new T.Texture(),skin:pvpSkin(skin),pvp:true});
   try {
     const yaw=.73;
@@ -52,6 +53,23 @@ test(`native ${quality} ${TRAITS.hull[level].name} / ${skin}: down to hold and b
     const camera=new T.PerspectiveCamera(), actor=new T.Group();
     walker=createWalker({camera,canvas:{addEventListener(){}},world,pirate:{object:actor,update(){}},low:quality==='low'});
     const W=walker.w, dt=quality==='low'?1/30:1/60;
+    if(level<3){
+      assert.equal(h,null);assert.equal(F,null);assert.ok(p.storage);
+      r.door.closed=false;
+      const tx=p.storage.x-.48,tz=p.storage.z;
+      const [ax,ay,az]=S.global(tx,p.floor,tz-.54);
+      W.y=ay;walker.enter(ax,az,yaw);
+      walker.onKey({code:'KeyW'},true);
+      let steps=0;
+      while(S.local(W.x,W.z)[1]<tz-.05&&steps++<100){
+        walker.update(dt);assert.ok(!W.air&&!W.swim&&!W.ride);
+      }
+      walker.onKey({code:'KeyW'},false);
+      assert.ok(steps<100,'walk to cabin chest on real continuous deck');
+      assert.ok(Math.abs(S.local(W.x,W.z)[1]-tz)<.16);
+      assert.equal(S.deck.at(...S.local(W.x,W.z),p.floor)?.stage,'room');
+      return;
+    }
     const [ax,ay,az]=S.global(F.x,F.top,h.near);
     W.y=ay;walker.enter(ax,az,yaw);
     const model=ship.getObjectByName('captain-quarters');

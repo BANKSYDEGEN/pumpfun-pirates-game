@@ -141,7 +141,7 @@ setShipDetail(quality === 'low' || isMobile); // [v97][opt] LOW / phones: lighte
 // renderer, sea and camera during those requests instead of waiting first.
 // The loading screen observes existing work; its media never gates startup.
 const bootStep = $('boot-stage');
-if (bootStep) bootStep.textContent = 'Outfitting the fleet';
+if (bootStep) bootStep.textContent = 'Preparing the game';
 const bootArt = Promise.all([loadImage('assets/skull_transparent.png'), document.fonts.load('40px "Just Another Hand"')]); bootArt.catch(() => {});
 const crewV4P = initCrewV4({ lod: pirateBodyLod({ low: quality === 'low' || isMobile, many: true, quality }) });
 const HIGH = quality === 'high' && !isMobile; // Phones never allocate shadow maps or the HDR/bloom pipeline, even with HIGH selected.
@@ -411,6 +411,20 @@ function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading
     .then(d => { dock = d; arrivalMark('worldMs'); }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); }).finally(() => { dockLoading = false; }); }
 // [v157] BANKSY "Start them at dock": while the harbor world is still loading, a dark cover hides the sea spawn (under the name card),
 // so the first ship frame you see is already moored at your berth (js/dock/index.js spawnNow)
+// Presentation state only. Admission and the spawn cover retain their existing authority.
+let arrivalTimer = 0;
+function arrivalState(state) {
+  if (document.documentElement.dataset.arrival === state) return;
+  clearTimeout(arrivalTimer);
+  document.documentElement.dataset.arrival = state;
+  if (state === 'warp') arrivalTimer = setTimeout(() => {
+    if (document.documentElement.dataset.arrival === 'warp') document.documentElement.dataset.arrival = 'off';
+  }, 270);
+}
+function arrivalFirstFrame() {
+  const stage = document.documentElement.dataset.arrival;
+  if (stage === 'joining' || stage === 'harbor') arrivalState('warp');
+}
 let dockCover = null, dockCoverStatus = null, dockRetry = null, dockRetryShown = false;
 let dockStep = null, dockStepText = 'Charting the coastline';
 function dockStage(text) {
@@ -419,13 +433,14 @@ function dockStage(text) {
 }
 function dockCoverTick() {
   const want = DOCK_ON && game.mode === 'pvp' && !!pvp && pvp.active && pvp.where === 'harbor' && !pvp.spectating && game.state !== 'title' && !dock?.on;
+  if (want) arrivalState(dockFailed ? 'failed' : 'harbor');
   if (want && !dockCover) {
     dockCover = document.createElement('div');
     dockCover.id = 'dk-cover';
     dockCover.className = 'passage';
     dockCoverStatus = document.createElement('span');
     dockCoverStatus.className = 'passage-title';
-    dockCoverStatus.textContent = 'Rowing into the Harbor';
+    dockCoverStatus.textContent = 'Entering the Harbor';
     dockCoverStatus.setAttribute('role', 'status');
     dockRetry = document.createElement('button');
     dockRetry.type = 'button';
@@ -464,7 +479,7 @@ function dockCoverTick() {
       dockRetryShown = failed;
       dockCover.style.pointerEvents = failed ? 'auto' : '';
       dockCover.style.zIndex = failed ? '31' : '29'; // above the name card only for retry
-      dockCoverStatus.textContent = failed ? 'THE HARBOR DID NOT LOAD' : 'Rowing into the Harbor';
+      dockCoverStatus.textContent = failed ? 'THE HARBOR DID NOT LOAD' : 'Entering the Harbor';
       dockRetry.hidden = !failed;
       if (failed) dockRetry.focus({ preventScroll: true });
     }
@@ -575,8 +590,8 @@ function makePlayer() {
 function freshPlayer(mesh) {
   return { mesh, x: 0, z: 0, yaw: 0, speed: 0, sail: 2, anchor: false, hp: 100, maxHp: 100, cd: { port: 0, star: 0 }, reload: 2.2, roll: 0, pitch: 0, y: 0, sinking: 0, alive: true, turn: 0 };
 }
-// The title needs the finished player hull, never the distant harbor proxy.
-// Keep the loading cover up while the existing selected-tier art kit completes.
+// Prepare the selected-tier player hull for the first playable frame.
+// The DOM title presents the commercial reel, never the 3D hull.
 // Downloads still start early and overlap sea, renderer and font setup.
 const titleLevels = readDevice().levels;
 await shipKitReady;
@@ -589,6 +604,7 @@ function makeTitlePlayer() {
   return freshPlayer(mesh);
 }
 let player = makeTitlePlayer();
+const titleHullBuiltAt = performance.now();
 // The first deck can use its normal procedural crew. Generic garments may
 // arrive long after the ship is ready. Refresh only decks still in the scene.
 if (!V4?.ready) crewV4P.then(crew => {
@@ -1743,8 +1759,9 @@ function startGame(mode = null) {
   game.mode = mode === 'pvp' ? 'pvp' : null; game.seed = null; game.lootRng = null; game.dropRng = null; // [pvp] PvP is its own mode
   if (game.mode === 'pvp') stepSeaWeather(0, null); // before allocation, spawning, buoyancy or joining a room
   initAudio(); setMusic(true); // [Raul] sound upgrades: shanty loop (Music slider in pause menu)
+  if (game.state === 'title') arrivalState('joining');
   clearWorld();
-  // Keep the title mesh through profile application. Fresh gameplay state
+  // Reuse the prepared mesh through profile application. Fresh gameplay state
   // prevents menu movement, health or cooldowns leaking into the room.
   if (game.mode === 'pvp' && game.state === 'title') {
     player = freshPlayer(player.mesh);
@@ -1804,6 +1821,7 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
   let checking=!!b;
   const restore=()=>{if(checking){checking=false;b.replaceChildren(...label);}};
   if(b){b.setAttribute('aria-busy','true');b.textContent='CHECKING HARBOR…';}
+  if (game.state === 'title') arrivalState('joining');
   try {
     // Start fetching code on the user's click and overlap it with admission;
     // world/account initialization still waits for the existing join gate.
@@ -1816,11 +1834,13 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
   } finally {
     restore();pvpJoinPending = false;
     b?.removeAttribute('aria-busy');
+    if (game.state === 'title') arrivalState('title');
   }
 }
 async function startPvpEnter(watch = false) {
   const generation=joinEpoch();
   const b = $(watch ? 'btn-spectate' : 'btn-pvp'); if (b?.disabled) return; const label = b ? Array.from(b.childNodes) : []; if (b) { b.disabled = true; b.textContent = 'LOADING…'; }
+  if (game.state === 'title') arrivalState('joining');
   try {
     if (!watch) { arrivalMark('admittedMs'); prepareHarborLayout(); }
     if (!pvp) {
@@ -1839,7 +1859,7 @@ async function startPvpEnter(watch = false) {
       else dockLoad();
     }
   } catch (e) { console.warn('[pvp] could not start', e); banner('PVP UNAVAILABLE', 'try again in a moment'); }
-  finally { if (b) { b.disabled = false; b.replaceChildren(...label); } }
+  finally { if (b) { b.disabled = false; b.replaceChildren(...label); } if (game.state === 'title') arrivalState('title'); }
 }
 
 function toTitle() {
@@ -1851,6 +1871,7 @@ function toTitle() {
   cancelJoin(); // [join-queue] drop a title-screen place or an in-world lease
   if (game.mode === 'pvp') { pvp?.leave(); closeShop(); $('shop')?.classList.add('hidden'); game.mode = null; } // [pvp]
   game.state = 'title';
+  arrivalState('title');
   setMusic(false); // [v102] audio: no shanty left running on the title screen (startGame turns it back on)
   clearWorld();
   $('hud').classList.add('hidden'); $('gameover').classList.add('hidden'); $('title').classList.remove('hidden');
@@ -2086,11 +2107,9 @@ function drawGameFrame() {
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   try { if(!dock?.voyageFilm)pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
-  // Keep controls live during admission; the title already has its detailed ship.
-  if (game.state === 'title' && graphicsFrameSeen && !renderer.xr.isPresenting) {
-    const interval = pvpJoinPending ? 100 : 0;
-    if (performance.now() - graphicsLastFrame < interval) return;
-  }
+  // The DOM reel is the entire title scene. Keep gamepad polling above,
+  // but avoid all hidden 3D title simulation, shader uploads, and drawing.
+  if (game.state === 'title' && !renderer.xr.isPresenting) return;
   playerView.begin(dt,renderer.xr.getFrame());
   gameplayHint.update(game.state);
   if(!playerView.presenting) adaptResolution();
@@ -2369,13 +2388,8 @@ function frame() {
     underwaterLook.draw(underView, camera, dt, drawGameFrame);
     if(!playerView.presenting) underwaterLook.warm(dock?.getUnderwaterWarmup?.(), camera);
     graphicsLastFrame = performance.now(); graphicsFrameSeen = true;
-    if (game.state === 'title' && !player.mesh.userData.harborModel && window.__pfpLoad.titleShipMs == null) {
-      window.__pfpLoad.titleMs = window.__pfpLoad.titleShipMs = Math.round(graphicsLastFrame);
-      // Reveal the title only after the finished hull has actually drawn.
-      document.documentElement.classList.add('pfp-booted');
-      $('loading').classList.add('hidden'); try { sessionStorage.removeItem('pfp_boot_retry'); } catch {}
-      setTimeout(() => harborResumeArm(), 0);
-    }
+    // Only a completed real world draw can start the short visual warp.
+    arrivalFirstFrame();
     const state = dock?.inHull ? 'hull' : dock?.onFoot ? 'ashore' : 'ship';
     if (state !== graphicsState) { graphicsState = state; graphicsSample(state); }
   } // [v339] no draws while the GPU context is lost
@@ -2489,8 +2503,8 @@ lastTarget.set(player.x, player.y + 4, player.z);
 renderBoard($('board-title'));
 initHomeBoard(); // [pvp]
 addEventListener('pfp-renamed', () => { if (!$('title').classList.contains('hidden')) renderBoard($('board-title')); }); // [v74] Waves board too
-// Ready is recorded on the first drawn frame, not merely at module startup.
-window.__pfpLoad = {};
+// Keep title-shell and prepared-hull timings separate from the first real Harbor frame.
+window.__pfpLoad = { titleShipMs: Math.round(titleHullBuiltAt) };
 // Desktop can evaluate the PvP module on idle. Its controller, profile and
 // room still wait for admission. ?prefetch=0 disables title prefetch.
 // Warm the harbor graph in small batches. Desktops start the actual town
@@ -2667,3 +2681,12 @@ async function harborResumeBoot() {
   } catch (e) { console.warn('[resume] failed', e); window.__pfpResume = { state: 'failed', r, err: String(e) }; harborResumeClear(); }
   finally { resumeBusy = false; }
 }
+
+// The title is a fully interactive DOM interface; its media is never awaited.
+// Registration and the real Harbor admission / mooring flow are unchanged.
+window.__pfpLoad.titleMs = Math.round(performance.now());
+document.documentElement.classList.add('pfp-booted');
+$('loading').classList.add('hidden');
+arrivalState('title');
+try { sessionStorage.removeItem('pfp_boot_retry'); } catch {}
+setTimeout(() => harborResumeArm(), 0);

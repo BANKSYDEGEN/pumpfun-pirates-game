@@ -1,15 +1,25 @@
-// Optional, silent loading films. No new WebGL context or dependency on the game loop.
+// One optional, silent montage for the DOM title and real arrival cover.
+// No video request on boot; media availability never controls game readiness.
 (() => {
-  const boot = document.getElementById('loading');
-  if (!boot || !window.matchMedia || !window.MutationObserver) return;
+  const root = document.documentElement;
+  const shell = document.getElementById('arrival-montage');
+  const art = shell?.querySelector('.arrival-reel');
+  if (!art || !window.matchMedia || !window.MutationObserver) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const handheld = matchMedia('(pointer: coarse), (orientation: portrait)');
   const connection = navigator.connection;
-  let film = null, owner = null, blocked = null;
-
+  let film = null, blocked = false, pending = 0, stage = '';
+  function compact() {
+    return handheld.matches || innerWidth * Math.min(devicePixelRatio || 1, 2) <= 1100 ||
+      connection?.effectiveType === '3g';
+  }
+  function cancelPending() {
+    if (pending) clearTimeout(pending);
+    pending = 0;
+  }
   function stop() {
-    const v = film;
-    film = owner = null;
+    cancelPending();
+    const v = film; film = null;
     if (!v) return;
     v.onplaying = v.onwaiting = v.onpause = v.onerror = v.onloadeddata = null;
     v.pause();
@@ -17,78 +27,68 @@
     v.load();
     v.remove();
   }
-  function sync() {
-    const dock = document.getElementById('dk-cover');
-    const shell = !boot.classList.contains('hidden') && !boot.querySelector('.panel:not(:empty)') ? boot
-      : dock && !dock.classList.contains('hidden') && dock.getAttribute('aria-hidden') === 'false' &&
-        !dock.querySelector('button:not([hidden])') ? dock : null;
-    if (blocked !== shell) blocked = null;
-    const compact = handheld.matches || innerWidth * Math.min(devicePixelRatio || 1, 2) <= 1100 ||
-      /^3g$/.test(connection?.effectiveType);
-    if (shell) shell.dataset.passageQuality = compact ? 'compact' : 'wide';
-    // Reduced-motion and data-saving preferences still win. 3G can play the
-    // compact film; a moving CSS poster remains even on 2G or failed autoplay.
-    if (!shell || document.hidden || globalThis.__pfpPosterOnly || reduced.matches || connection?.saveData ||
-        /^(slow-2g|2g)$/.test(connection?.effectiveType) || blocked) return stop();
-    if (owner === shell) return;
-    stop();
-    const art = shell.querySelector('.passage-art');
-    if (!art) return;
-    owner = shell;
+  const allowed = () => !document.hidden && !globalThis.__pfpPosterOnly &&
+    !reduced.matches && !connection?.saveData && !/^(slow-2g|2g)$/.test(connection?.effectiveType || '');
+  function start() {
+    if (stage !== 'title' || !allowed() || film || blocked) return;
     const v = film = document.createElement('video');
-    const scene = shell === boot ? 'sails' : 'harbor';
     const options = [];
-    if (v.canPlayType('video/mp4')) options.push('assets/passage/' + scene + (compact ? '-compact' : '-wide') + '.mp4');
-    if (v.canPlayType('video/webm; codecs="vp9"')) options.push('assets/passage/' + scene + '-compact.webm');
-    let candidate = 0, retried = false;
-    const active = () => film === v;
-    const fallback = () => {
-      if (!active()) return;
+    if (v.canPlayType('video/mp4')) options.push('assets/passage/montage-' + (compact() ? 'compact' : 'wide') + '.mp4');
+    if (v.canPlayType('video/webm; codecs="vp9"')) options.push('assets/passage/montage-compact.webm');
+    let candidate = 0, loadSeq = 0;
+    const active = () => film === v && stage !== 'warp';
+    const fallback = (seq, err) => {
+      if (!active() || seq !== loadSeq) return;
+      if (err?.name === 'NotAllowedError') { blocked = true; return stop(); }
       v.classList.remove('playing');
-      if (++candidate < options.length) return start();
-      blocked = shell; stop();
+      if (++candidate < options.length) return load();
+      blocked = true; stop();
     };
-    const play = () => {
+    function load() {
       if (!active()) return;
-      try {
-        const p = v.play();
-        p?.catch(() => {
-          if (!active()) return;
-          // A transient early play rejection may recover once media data arrives.
-          if (v.readyState >= 2 && !retried) {
-            retried = true;
-            setTimeout(play, 0);
-          } else if (retried || v.error) fallback();
-        });
-      } catch { fallback(); }
-    };
-    function start() {
-      if (!active()) return;
-      retried = false;
+      const seq = ++loadSeq;
+      v.onerror = () => fallback(seq);
       v.src = options[candidate];
-      play();
+      try { v.play()?.catch(err => fallback(seq, err)); } catch (err) { fallback(seq, err); }
     }
     try {
-      if (!options.length) { blocked = shell; return stop(); }
+      if (!options.length) { blocked = true; return stop(); }
       v.defaultMuted = v.muted = v.playsInline = v.loop = v.autoplay = true;
       v.setAttribute('muted', '');
       v.setAttribute('playsinline', '');
       v.setAttribute('aria-hidden', 'true');
+      v.setAttribute('fetchpriority', 'low');
       v.disablePictureInPicture = true;
-      v.preload = 'auto';
+      v.preload = 'metadata';
       v.onplaying = () => { if (active()) v.classList.add('playing'); };
       v.onwaiting = v.onpause = () => { if (active()) v.classList.remove('playing'); };
-      v.onloadeddata = () => { if (active() && v.paused && !retried) { retried = true; play(); } };
-      v.onerror = fallback;
       art.appendChild(v);
-      start();
-    } catch { fallback(); }
+      load();
+    } catch (err) { fallback(loadSeq, err); }
   }
-  const observer = new MutationObserver(sync);
-  observer.observe(boot, {attributes:true, attributeFilter:['class']});
-  const panel = boot.querySelector('.panel');
-  if (panel) observer.observe(panel, {childList:true});
-  document.addEventListener('pfp:passage', sync);
+  function sync() {
+    stage = root.dataset.arrival || 'off';
+    if (!allowed() || stage === 'off' || stage === 'boot' || stage === 'failed') return stop();
+    if (stage === 'warp') {
+      cancelPending();
+      // Freeze the last decoded frame through the 260 ms dissolve; 'off'
+      // removes the decoder and source immediately after. No restart here.
+      film?.pause();
+      return;
+    }
+    if (stage !== 'title') {
+      cancelPending();
+      // Compact/phone decoding must not compete with the initial world upload.
+      // Leave the same poster visible. Desktop may keep its one running reel.
+      if (compact()) stop();
+      return;
+    }
+    if (film || pending || blocked) return;
+    shell.dataset.passageQuality = compact() ? 'compact' : 'wide';
+    // Give immediate Enter clicks and the main document first priority.
+    pending = setTimeout(() => { pending = 0; start(); }, 450);
+  }
+  new MutationObserver(sync).observe(root, {attributes:true, attributeFilter:['data-arrival']});
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('pagehide', stop);
   window.addEventListener('pageshow', sync);

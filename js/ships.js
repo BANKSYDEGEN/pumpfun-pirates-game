@@ -307,7 +307,7 @@ export function placeCrew(ship, extra = []) {
     for (let v = 0; v < I.count; v++) if (I.getX(v) === 0) { const g = M.get(key(I.getY(v), Math.round(I.getW(v)))); if (g&&Math.abs(O.getY(v)-g.y)<.01) { O.setX(v, g.gx); O.setZ(v, g.gz); } }
     O.needsUpdate = true; }
   const obs = [...stat, ...G, ...S.map(g => [g.gx - 0.32, g.gx + 0.32, g.gz - 0.32, g.gz + 0.32])];
-  const lanes = walkLanes({ ...W, obs }); setWalkLanes(u.body, lanes);
+  const lanes = W.n===0 ? [] : walkLanes({ ...W, obs }); setWalkLanes(u.body, lanes);
   A.filter(a => a.role === 'deck' && a.index < 4).forEach(a => { const l = lanes[a.index]; if (l) { a.pos.set(l.x, W.deckY((l.a + l.b) / 2), (l.a + l.b) / 2); if (a.node) a.node.position.copy(a.pos); } });
   A.filter(a => a.role === 'deck' && a.index >= 4).forEach(a => { if (!hit(a.pos.x, a.pos.z, extra)) return; const sx = Math.sign(a.pos.x) || 1; // castle idle spots off the deck parts (bow chasers)
     for (const dz of [0, -0.4, 0.4, -0.8]) for (const dx of [0, 0.4, -0.4, 0.8, -0.8]) { const x = a.pos.x + sx * dx, z = a.pos.z + dz;
@@ -608,6 +608,9 @@ export function* buildShipSteps(opts, work) {
     len = 16, beam = 5.2, depth = 3, scheme = 'player', mainSailMap = null, flagMap, flagScale = 1,
     cannonsPerSide = 3, masts = 2, light = false, shadows = false, boss = false, stretch = 1,
   } = opts;
+  // Sloop, Cutter and Brig have narrow authored beams, even after length
+  // upgrades. Keep them single-deck, without roaming crew or a lower battery.
+  const compactDeck = !!opts.captainDeck && beam <= 6.6;
   const ZM = zMap(len, stretch), fullLen = ZM.L; // [v97] len = the design length (rig, cabin, flag); fullLen = the stretched hull
   const K = yield* kit(scheme, mainSailMap, !!opts.kitArt);
   yield;
@@ -728,7 +731,7 @@ export function* buildShipSteps(opts, work) {
   if (route) {
     buildCaptainDeck(parts, K, route, { body, shadows, lite: LITE, art: ART, deckY: z => floorAt(ZM.t(z)),
       holdWidth: (y,z) => {const t=ZM.t(z);return shellX(shape,t,shape.top(t)-y);},
-      holdShell:{...(opts.ownerGunDeck&&opts.ropeBoarding?{mast:lookoutZ,rope:boarding?.z,
+      holdShell:{singleDeck:compactDeck,...(!compactDeck&&opts.ownerGunDeck&&opts.ropeBoarding?{mast:lookoutZ,rope:boarding?.z,
         gunRadius:gR,plankApproach:plannedPlank,stations:GT.flatMap((t,i)=>i===ropeSlot||gone.has(i)?[]:[{i,z:zAt(t)}])}:{}),
         start:zAt(0),end:zAt(1),keel:z=>shape.keel(ZM.t(z))},
       wallAt: z => {
@@ -745,7 +748,7 @@ export function* buildShipSteps(opts, work) {
     }
     legacy.add(K.mast, cyl(0.06, 0.06, cabW, 5), [0, cabY0 + cabH + 0.62, cabZ - cabL / 2], [0, 0, Math.PI / 2]);
   }
-  const cut=g=>route?.plan ? cutDeck(g,route.plan.opening,route.plan.hold.stairs) : g;
+  const cut=g=>route?.plan?.opening ? cutDeck(g,route.plan.opening,route.plan.hold?.stairs) : g;
   parts.add(K.deck, cut(deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true)));
   // [Raul] solid deck: a hull-coloured sole 0.16 under the planks (below its own toon outline) reaches the hull walls (closes the waterway gap
   // between the deck edge and the side), so the interior is closed at any angle
@@ -1133,7 +1136,7 @@ export function* buildShipSteps(opts, work) {
     const a=g.x+g.sx*min.x,b=g.x+g.sx*max.x;
     return [Math.min(a,b),Math.max(a,b),g.z+(g.sx>0?min.z:-max.z),g.z+(g.sx>0?max.z:-min.z)];
   }).filter(q=>q[2]<boarding.plank.z+boarding.plank.hw+.25&&q[3]>boarding.plank.z-boarding.plank.hw-.25) : null;
-  const walkInfo = { aftMastFoot:aftMast?{z:zAt(aftMast[0]),y:route.lower.top,r:.54}:null, boardingBay:boarding, plankGunObstacles, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:spareZ}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
+  const walkInfo = { aftMastFoot:aftMast?{z:zAt(aftMast[0]),y:route.lower.top,r:.54}:null, boardingBay:boarding, plankGunObstacles, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:spareZ}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: compactDeck ? 0 : 3, deckY: (z) => deckAt(ZM.t(z)) };
   if(lookoutClearance)walkInfo.lookoutClearance=lookoutClearance;
   if(overboard)walkInfo.overboard=overboard;
   if(art){
@@ -1145,11 +1148,11 @@ export function* buildShipSteps(opts, work) {
   }
   const stairs=route?.plan?.hold?.stairs;
   if(stairs)walkInfo.obs.push([stairs.x-stairs.hx,stairs.x+stairs.hx,stairs.topZ-.28,stairs.bottomZ+.08]);
-  const lanes = walkLanes(walkInfo);
+  const lanes = compactDeck ? [] : walkLanes(walkInfo);
   const deckPts = route ? [] : [[0.75, deckAt(0.52), zAt(0.42)], [-0.75, deckAt(0.52), zAt(0.58)], [0.8, deckAt(0.7), zAt(0.7)], [-0.8, deckAt(0.36), zAt(0.36)]];
   lanes.forEach((l, i) => { if (i < 4) deckPts[i] = [l.x, deckAt(ZM.t((l.a + l.b) / 2)), (l.a + l.b) / 2]; }); // [Raul] idle deck spots on clear deck (one sat inside the stern room)
   // Keep both stairs and the helm landing clear of idle crew.
-  if (art) deckPts.push([1.0, art.Fc(0.852), zAt(0.852)], [-1.0, art.Fc(0.852), zAt(0.852)]); // forecastle spots aft of the bow chasers
+  if (art && !compactDeck) deckPts.push([1.0, art.Fc(0.852), zAt(0.852)], [-1.0, art.Fc(0.852), zAt(0.852)]); // forecastle spots aft of the bow chasers
   deckPts.forEach((p, i) => anchors.push({ role: 'deck', index: i, pos: new THREE.Vector3(...p), facing: 0 }));
   const deck = { zA: zAt(STRETCH_T0), zB: zAt(STRETCH_T1), lf: len * stretch, l: len, depth, drop: deckDrop }; // walkers follow the deck sheer (crew.js)
   { const cr = addCrew(ship, { mergedCrew: !!opts.mergedCrew, anchors, lower:route?.plan?.hold?.guns,

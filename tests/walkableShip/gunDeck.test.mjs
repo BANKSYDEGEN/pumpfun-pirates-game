@@ -18,14 +18,30 @@ const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
 const {disposeShip}=await import('../../js/ships.js');
 const {gunList}=await import('../../js/upgrades.js');
 
-const {crewLodOf,prepareLowerGunners,setLowerGunnersVisible}=await import('../../js/crew.js');
+const {crewLodOf,prepareLowerGunners,setLowerGunnersVisible,applyShipCrewRoster,setCrewQuality}=await import('../../js/crew.js');
+const {cleanRoster}=await import('../../js/shipCrewRoster.js');
 const options=(quality,skin='classic',pvp=true)=>({quality,ownerGunDeck:true,flagMap:new T.Texture(),skin:pvpSkin(skin),pvp});
 
 const {cargoControl,commandBulkhead,advanceBulkhead}=await import('../../js/gunDeck.js');
 const {cargoAt,cargoFloor}=await import('../../js/shipAccess.js');
 
 function inspect(ship,hull,cannons){
-  const u=ship.userData,p=u.captainRoute.plan,h=p.hold,F=p.stair,L=h.stairs,d=h.bulkhead;
+  const u=ship.userData,p=u.captainRoute.plan,h=p.hold,F=p.stair;
+  if(hull<3){
+    assert.equal(h,null);assert.equal(F,null);assert.equal(p.opening,null);assert.ok(p.storage);
+    const lod=crewLodOf(u.body),seats=lod.userData.seats;
+    assert.equal(seats.filter(c=>c.info[0]===1).length,0);
+    assert.equal(seats.filter(c=>c.info[0]===0).length,u.gunSlots.length);
+    assert.equal(lod.userData.lowerSeats,undefined);assert.equal(u.showLowerBattery,null);
+    assert.equal(prepareLowerGunners(u.body),false);assert.equal(setLowerGunnersVisible(u.body,true),false);
+    assert.equal(u.walkInfo.n,0);assert.deepEqual(u.walkLanes,[]);
+    for(const side of ['star','port']){
+      const volley=gunList({mesh:ship,cannons:u.fireGuns},side);
+      assert.equal(volley.length,u.fireGuns);
+    }
+    return;
+  }
+  const L=h.stairs,d=h.bulkhead;
   const key='hull '+hull+' cannons '+cannons;
   if(L)assert.ok(L.x<-.96&&L.topZ<u.lookoutRoute.mast&&L.bottomZ>u.lookoutRoute.mast,key+' starboard');
   else assert.ok(!u.walkInfo.boardingBay.plank,key+' old companionway only to preserve rope arrival');
@@ -188,4 +204,20 @@ test('cabin cache keeps lock, stair plan, and moving leaves private to each hull
     a.bulkhead.closed=false;advanceBulkhead(a.bulkhead,.42);
     assert.ok(b.bulkhead.closed&&b.bulkhead.slide===0&&b.bulkhead.leaves.every(t=>!t.mesh.position.x));
   }finally{ships.forEach(disposeShip)}
+});
+
+test('compact roster keeps saved deckhands for larger hulls without moving cannons or changing purchases',()=>{
+  setCrewQuality('high');
+  const ships=[0,3].map(hull=>compilePreview({hull},options('high','golden')));
+  const saved=cleanRoster({'deck:1':'mara','port:1':'rowan'});
+  try{
+    for(const ship of ships){
+      const body=ship.userData.body;assert.equal(applyShipCrewRoster(body,saved),true);
+      const seats=crewLodOf(body).userData.seats;
+      assert.equal(seats.find(s=>s.info[0]===0&&s.info[1]===1)?.lookV,38);
+      if(ship.userData.levels.hull<3)assert.ok(!seats.some(s=>s.info[0]===1));
+      else assert.equal(seats.find(s=>s.info[0]===1)?.lookV,34);
+    }
+    assert.deepEqual(saved,{'deck:1':'mara','port:1':'rowan'});
+  }finally{ships.forEach(disposeShip);}
 });

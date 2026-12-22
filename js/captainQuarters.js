@@ -24,7 +24,7 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,ho
   const base=deckY(aft), L=split-aft, H=route.lower.top-base;
   const B=wallAt(split)+.09,W=B-.20;
   const {door}=route;
-  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height,holdShell?.start,holdShell?.end,holdShell?.mast,holdShell?.rope,holdShell?.gunRadius,holdShell?.plankApproach?.z,holdShell?.plankApproach?.start,holdShell?.stations?.map(g=>g.z).join(",")].join('|');
+  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height,holdShell?.singleDeck,holdShell?.start,holdShell?.end,holdShell?.mast,holdShell?.rope,holdShell?.gunRadius,holdShell?.plankApproach?.z,holdShell?.plankApproach?.start,holdShell?.stations?.map(g=>g.z).join(",")].join('|');
   const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1, holdWidth, holdShell, deckY};
   route.plan=quartersPlan(route);
   let cabin=cabins.get(key);
@@ -130,9 +130,9 @@ function bakeCabin(room,B,door,lite,plan){
   const kit={box,add,lite,batch(i){batch=i;bins[i]??=[];}};
   // The floor covers the projecting wings of the gallery as well as the
   // regular hull planking. The ceiling follows the underside of the helm.
-  const o=plan.opening,hatch=o.z-aft;
+  const o=plan.opening,hatch=o?o.z-aft:L+.2;
   // Remove the top floor itself as well as the ship's already-cut deck.
-  const openingHalf=o.hx,hatchHalf=o.hz,edge=B+.1;
+  const openingHalf=o?.hx??0,hatchHalf=o?.hz??0,edge=B+.1;
   const front=Math.min(L+.105,hatch-hatchHalf),back=Math.max(-.105,hatch+hatchHalf);
   for(const [a,b] of [[-.105,front],[back,L+.105]])
     if(b>a)box('floor',0,-.052,(a+b)/2,2*edge,.13,b-a);
@@ -394,7 +394,7 @@ function bakeCabin(room,B,door,lite,plan){
     finally{for(const g of list)g.dispose();list.length=0;}
   };
   const cabin={geometries:bins.map(merge),windows,refs:1};
-  if(plan.hold.bulkhead){
+  if(plan.hold?.bulkhead){
     cabin.lateGeometry=[];cabin.decorReady=false;
     let iterator=null,finished=false,count=0;
     cabin.prepareDecor=()=>{

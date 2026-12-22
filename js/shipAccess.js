@@ -102,18 +102,22 @@ export function quartersPlan(r){
   // Small legacy cellars keep their old central chest. The fitted loft moves it.
   const hold={x:0,z:holdZ,aft,fore,chest:Math.max(holdZ-1.64,bottomZ+.86),side,turnEnd,
     nearX:x,near:topZ-.10,mouth:topZ,footX:x,foot:bottomZ+.29};
-  expandCargo(r.room,hold,low,stair);
+  const singleDeck=!!r.room.holdShell?.singleDeck;
+  if(!singleDeck)expandCargo(r.room,hold,low,stair);
 
 
   return {w,l,z,floor,end,head:z+head,bedX:w-.02-width/2,inside:w-.02-width,
     chestZ,front,deskZ,
     seat,seatTop:CHART_STOOL_TOP,closetX:-w+.43,closetZ:end-.45,
-    hatch:topZ,opening,low,stair,
+    hatch:singleDeck?null:topZ,opening:singleDeck?null:opening,low,stair:singleDeck?null:stair,
+    // The existing bedside sea chest becomes cargo storage on small hulls.
+    // Wardrobe remains at the closet, using the very same account storage ID.
+    storage:singleDeck?{x:inside,z:chestZ}:null,
     // Keep the bedside stand and stern crew clear of the stair opening.
-    wakeX:Math.min(.12,x-hx-.27),
+    wakeX:singleDeck ? .12 : Math.min(.12,x-hx-.27),
     // Crew greet the captain from the stern window, facing into the room.
-    crew:{x:z+.62>topZ-.19?Math.min(.04,x-hx-.24):.04,y:floor,z:z+.62,yaw:.15},
-    hold};
+    crew:{x:!singleDeck&&z+.62>topZ-.19?Math.min(.04,x-hx-.24):.04,y:floor,z:z+.62,yaw:.15},
+    hold:singleDeck?null:hold};
 }
 function buildCargoLoft({add,box,lite},p){
   const S=p.hold.loft.samples,F=p.stair,L=p.hold.stairs;
@@ -259,6 +263,7 @@ export function fitOut(kit,room,door,p=quartersPlan({room,door})){
   // The macaw faces out into the room; the bar runs across both feet.
   box('teak',cx,perch.y,cz,perch.thickness,perch.thickness,perch.span);
   add('brass',new T.CylinderGeometry(.063,.046,.08,8),[cx+.1,1.28,cz+.096]);
+  if(!p.hold)return; // single-deck cabin: no lower geometry or stair
   const low=p.low-p.floor;
   if(p.hold.loft)buildCargoLoft({add,box,lite},p);
   else{
@@ -358,8 +363,8 @@ export function cabinLayer(r,x,z){
     return {stage:'passage',y:p.floor+.015};
   }
   if(z<p.z+.35||z>p.end-.31||ax>p.w-.32)return null;
-  const f=p.stair,dx=Math.abs(x-f.x);
-  if(dx<f.hx&&z>f.topZ&&z<f.bottomZ)return null;
+  const f=p.stair;
+  if(f&&Math.abs(x-f.x)<f.hx&&z>f.topZ&&z<f.bottomZ)return null;
   if(x>p.inside-.27&&z>p.head-.28&&z<p.chestZ+.55)return null;
   if(x<p.front+.29&&z<p.deskZ+1.36)return null;
   if(Math.hypot(x-p.seat,z-p.deskZ)<.44)return null;

@@ -7,7 +7,7 @@ const yawSit=-Math.PI/2;
 
 const clear=(r,x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&[[0,0],[.18,0],[-.18,0],[0,.18],[0,-.18]].every(([dx,dz])=>{
   const p=r.plan,o=p.opening;
-  return Math.hypot(x+dx-p.crew.x,z+dz-p.crew.z)>.92&&!(Math.abs(x+dx-o.x)<o.hx+.12&&Math.abs(z+dz-o.z)<o.hz+.12)&&cabinLayer(r,x+dx,z+dz)?.stage==='room';
+  return Math.hypot(x+dx-p.crew.x,z+dz-p.crew.z)>.92&&!(o&&Math.abs(x+dx-o.x)<o.hx+.12&&Math.abs(z+dz-o.z)<o.hz+.12)&&cabinLayer(r,x+dx,z+dz)?.stage==='room';
 });
 
 export function quartersRestSpot(route,tag,nearX,nearZ,away=null){

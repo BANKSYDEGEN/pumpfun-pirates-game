@@ -554,7 +554,7 @@ export async function createDock(ctx) {
         d.locked?null:action('LOCK STORAGE',()=>useCargo(D,key,true),'Q'));
       if(key==='chest')return out(action('HULL STORAGE',()=>useCargo(D,key)));
       if(y<p.floor-1.0)return out(null);
-    }else if(Math.abs(y-p.low)<.42){
+    }else if(p.hold&&Math.abs(y-p.low)<.42){
       const nearChest=Math.hypot(x-p.hold.x,z-p.hold.chest)<1.02;
       return out(nearChest?action('HULL STORAGE',()=>{
         if(deckWalk===D&&!D.visit&&P()?.alive&&!P()?.sinking)houses?.openFor?.(SHIP_QUARTERS_ID);
@@ -575,7 +575,10 @@ export async function createDock(ctx) {
     const options=[
       [...reach.bed,'LIE IN BED',()=>restAt('bed',p)],
       [...reach.desk,'SIT AT DESK',()=>restAt('desk',p)],
-      [p.inside,p.chestZ,'CHANGE CLOTHES',()=>openWardrobe('hull')],
+      [p.inside,p.chestZ,p.storage?'HULL STORAGE':'CHANGE CLOTHES',()=>{
+        if(!p.storage)return openWardrobe('hull');
+        if(deckWalk===D&&!D.visit&&P()?.alive&&!P()?.sinking)houses?.openFor?.(SHIP_QUARTERS_ID);
+      }],
       [p.closetX+.4,p.closetZ,'CHANGE CLOTHES',()=>openWardrobe('hull')],
       [p.closetX+.39,p.closetZ-.76,'PARROT CAGE',()=>{
         if(deckWalk!==D||D.visit||!P()?.alive||P()?.sinking)return;
