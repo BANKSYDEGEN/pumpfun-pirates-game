@@ -915,7 +915,7 @@ function partSet(id, A, lv, ship, skin) {
   return tpl;
 }
 const normLevels = (levels = {}) => Object.fromEntries(TRAIT_IDS.map(id => [id, Math.max(0, Math.min(TRAITS[id].length - 1, levels[id] || 0))]));
-const shipKey = (lv, skin, q, shadows, pvp) => `${TRAIT_IDS.map(id => lv[id]).join('')}|${skin.id}|${q}|${shadows ? 1 : 0}${pvp ? '|pvp' : ''}`; // [pvp skins] PvP builds add skin parts
+const shipKey = (lv, skin, q, shadows, pvp, ownerGunDeck) => `${TRAIT_IDS.map(id => lv[id]).join('')}|${skin.id}|${q}|${shadows ? 1 : 0}${pvp ? '|pvp' : ''}${ownerGunDeck?'|owned-gun-deck':''}`; // [pvp skins] PvP builds add skin parts
 let BASE_RIG = 0, lastOpts = {}; const _streamMats = [];
 
 
@@ -1291,7 +1291,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   const rig = (ud.layout.flagPole.position.y + 2.5 + (ud.flag?.geometry?.parameters?.height || 4)) * s; // flag top
   if (!BASE_RIG && TRAIT_IDS.every(id => !lv[id])) BASE_RIG = rig;
   ud.rigTop = rig; ud.frameK = Math.max(1, rig / (BASE_RIG || rig)); // camera framing factor (fits the tallest mast)
-  ud.levels = lv; ud.hullName = H.name; ud.skinId = skin.id; ud.key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp);
+  ud.levels = lv; ud.hullName = H.name; ud.skinId = skin.id; ud.key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
   return ship;
 }
 
@@ -1300,7 +1300,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
 export function compileShip(levels = {}, opts = {}) {
   lastOpts = opts;
   const lv = normLevels(levels), skin = opts.skin || equippedSkin();
-  const key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp);
+  const key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
   if (_ready.has(key)) { const ship = _ready.get(key); _ready.delete(key); return ship; }
   _queue = _queue.filter(q => q.key !== key);
   const t0 = performance.now(), ship = buildCompiled(lv, opts, skin);
@@ -1311,11 +1311,11 @@ export function compileShip(levels = {}, opts = {}) {
 // The player can change direction midway through a build. Retain only its
 // detached, partially assembled mesh so the caller can clean it up on cancel.
 export function skinBuildKey(levels, opts) {
-  return shipKey(normLevels(levels), opts.skin, opts.quality, opts.shadows, opts.pvp);
+  return shipKey(normLevels(levels), opts.skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
 }
 export function* compileSkinSteps(levels, opts, work) {
   const lv = normLevels(levels), skin = opts.skin;
-  const key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp);
+  const key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
   _queue = _queue.filter(q => q.key !== key);
   if (_ready.has(key)) {
     work.mesh = _ready.get(key);
@@ -1400,7 +1400,7 @@ export function prebuildNext(levels = {}, { gold = Infinity } = {}) {
   _queue = []; // older candidates are one purchase stale now
   const want = new Set();
   for (const c of cands.slice(0, PREBUILD_N)) { // [shop-exit-crash] BANKSY "lags really hard when buy an upgrade": every buy pre-built a ship for EVERY next upgrade (~7 full builds on the main thread); now the likeliest few
-    const nl = { ...lv, [c.id]: lv[c.id] + 1 }, key = shipKey(nl, skin, lastOpts.quality, lastOpts.shadows, lastOpts.pvp);
+    const nl = { ...lv, [c.id]: lv[c.id] + 1 }, key = shipKey(nl, skin, lastOpts.quality, lastOpts.shadows, lastOpts.pvp, lastOpts.ownerGunDeck);
     want.add(key);
     if (!_ready.has(key)) _queue.push({ key, lv: nl, skin, opts: lastOpts });
   }
@@ -1411,7 +1411,7 @@ export function prebuildNext(levels = {}, { gold = Infinity } = {}) {
 // uses the baked cards and never queues a catalog of playable ships.
 const SKIN_PREWARM = !(typeof location !== 'undefined' && /[?&]skinwarm=0(&|$)/.test(location.search));
 export function prebuildSkin(levels, opts, skin) {
-  if (!SKIN_PREWARM || !skin) return false; const lv = normLevels(levels), key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp);
+  if (!SKIN_PREWARM || !skin) return false; const lv = normLevels(levels), key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
   if (_ready.has(key) || _queue.some(q => q.key === key)) return true;
   _queue = _queue.filter(q => !q.force);
   _queue.unshift({ key, lv, skin, opts, force: true }); pump(); return true;

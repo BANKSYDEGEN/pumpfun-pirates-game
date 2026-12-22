@@ -1,3 +1,4 @@
+import {planGunDeck,cargoBlocked,dressHold} from './gunDeck.js';
 import {forwardLadderWalk,ladderAxis,ladderDrive} from './ladderMotion.js';
 import { chartDeskLayout, CHART_STOOL_TOP } from './chartDesk.js';
 import { joineryMap } from './quartersFinish.js';
@@ -52,6 +53,7 @@ function expandCargo(room,hold,low,stair){
   if(samples.some(v=>!valid(v)))return;
   hold.loft={a,b,samples};
   hold.aft=a;hold.fore=b;
+  planGunDeck(hold,stair,room,z=>cargoAt(hold,z));
 }
 export function cargoAt(hold,z){
   const L=hold?.loft;if(!L||z<L.a||z>L.b)return null;
@@ -63,7 +65,7 @@ export function cargoFloor(p,x,z){
   const h=p?.hold,L=h?.loft,v=cargoAt(h,z);
   if(!v||z<L.a+.24||z>L.b-.24||Math.abs(x)>v.w-.26)return null;
   const F=p.stair;
-  if(Math.abs(x)<.59&&Math.abs(z-h.chest)<.34)return null;
+  if(cargoBlocked(h,x,z))return null;
   // The high part can be walked beneath; the last rising structure is
   // solid where head clearance falls below a standing pirate.
   const along=(z-F.topZ)/(F.bottomZ-F.topZ);
@@ -97,8 +99,7 @@ export function quartersPlan(r){
   // enough for a real landing and a side turn into the centre storage lane.
   const aft=Math.min(holdZ-2.22,topZ-.76),fore=holdZ+2.22,turnEnd=bottomZ+.41;
   const side={inner:1.285,outer:Math.max(1.285,x+hx+.09),halfZ:(turnEnd-aft)*.5,z:(turnEnd+aft)*.5};
-  // The same cargo chest remains in the centre; on small hulls, slide it
-  // forward enough that its solid front doesn't sit on the new landing.
+  // Small legacy cellars keep their old central chest. The fitted loft moves it.
   const hold={x:0,z:holdZ,aft,fore,chest:Math.max(holdZ-1.64,bottomZ+.86),side,turnEnd,
     nearX:x,near:topZ-.10,mouth:topZ,footX:x,foot:bottomZ+.29};
   expandCargo(r.room,hold,low,stair);
@@ -115,29 +116,51 @@ export function quartersPlan(r){
     hold};
 }
 function buildCargoLoft({add,box,lite},p){
-  const S=p.hold.loft.samples,F=p.stair;
+  const S=p.hold.loft.samples,F=p.stair,L=p.hold.stairs;
   // Board UVs measure metres, independent of hull tier. Keep flat normals
   // per span and reversed faces on both inward-facing lining walls.
-  const bins={floor:[],walnut:[],teak:[]};
+  const bins={floor:[],walnut:[],teak:[]},indices=[];
   const face=(m,a,b,c,d,map)=>{
-    const list=bins[m];for(const v of [a,b,c,a,c,d])list.push([v,map(v)]);
+    const list=bins[m],start=list.length;
+    for(const v of [a,b,c,a,c,d])list.push([v,map(v)]);
+    // Deckhead panels share the indexed floor batch.
+    if(L&&m==='floor')for(let i=0;i<6;i++)indices.push(start+i);
   };
   for(let i=1;i<S.length;i++){
     const [a,b]=[S[i-1],S[i]],az=a.z-p.z,bz=b.z-p.z,ay=a.y-p.floor,by=b.y-p.floor;
     const mapFloor=v=>[v[0]/.31,v[2]/2.5];
     // The shared cabin shader already draws physically scaled board seams,
     // grain and nails; a continuous sole avoids needless extra triangles.
-    face('floor',[-a.w,ay,az],[-b.w,by,bz],[b.w,by,bz],[a.w,ay,az],mapFloor);
+    if(!L)face('floor',[-a.w,ay,az],[-b.w,by,bz],[b.w,by,bz],[a.w,ay,az],mapFloor);
+    else{
+      // A short grid carries contact shading in the existing
+      // floor batch. Sample the same linear stations as the walking layer.
+      const nz=Math.ceil((b.z-a.z)/(lite?.58:.245)),nx=lite?10:24;
+      const gRow=(row,col)=>{
+        const t=row/nz,w=a.w+(b.w-a.w)*t;
+        return [w*(col*2/nx-1),ay+(by-ay)*t,az+(bz-az)*t];
+      };
+      // Share adjacent corners within each loft span.
+      const start=bins.floor.length;
+      for(let j=0;j<=nz;j++)for(let k=0;k<=nx;k++){
+        const point=gRow(j,k);
+        bins.floor.push([point,mapFloor(point)]);
+        if(j===nz||k===nx)continue;
+        const i=start+j*(nx+1)+k,next=i+nx+1;
+        indices.push(i,next,next+1,i,next+1,i+1);
+      }
+    }
     // Oak deckhead, split on the exact same fore/aft cut lines as the
     // real cabin hatch. There is no panel floating over the staircase.
-    const cuts=[a.z,...[F.topZ,F.bottomZ].filter(q=>q>a.z&&q<b.z),b.z];
+    const cuts=[a.z,...[F.topZ,F.bottomZ,...(L?[L.z-L.hz,L.z+L.hz]:[])].filter(q=>q>a.z&&q<b.z),b.z];
     const roofAt=(z,s)=>[s,z===a.z?a.roof-p.floor:z===b.z?b.roof-p.floor:
       a.roof-p.floor+(b.roof-a.roof)*(z-a.z)/(b.z-a.z),z-p.z];
     for(let k=1;k<cuts.length;k++){
       const u=cuts[k-1],v=cuts[k],av=cargoAt(p.hold,u),bv=cargoAt(p.hold,v);
-      const h=(u+v)*.5>F.topZ&&(u+v)*.5<F.bottomZ;
+      const middle=(u+v)*.5;
+      const h=middle>F.topZ&&middle<F.bottomZ?F:L&&Math.abs(middle-L.z)<L.hz?L:null;
       for(const part of h?[-1,1]:[0]){
-        const span=w=>part<0?[-w,Math.min(w,F.x-F.hx)]:part>0?[Math.min(w,F.x+F.hx),w]:[-w,w];
+        const span=w=>part<0?[-w,Math.min(w,h.x-h.hx)]:part>0?[Math.min(w,h.x+h.hx),w]:[-w,w];
         const [al,ar]=span(av.w),[bl,br]=span(bv.w);
         face('floor',roofAt(u,al),roofAt(u,ar),roofAt(v,br),roofAt(v,bl),mapFloor);
       }
@@ -159,9 +182,9 @@ function buildCargoLoft({add,box,lite},p){
         box('ebony',q*(a.w-.035),(ay+top)/2,az,.065,top-ay,.126);
         if(!lite)for(const y of [ay+.38,top-.19])box('iron',q*(a.w-.074),y,az,.019,.056,.065);
       }
-      if(a.z<F.topZ-.21||a.z>F.bottomZ+.21)
+      if((a.z<F.topZ-.21||a.z>F.bottomZ+.21)&&(!L||Math.abs(a.z-L.z)>L.hz+.16))
         box('teak',0,top-.04,az,a.w*2,.078,.16);
-      if(i%4===2){
+      if(i%4===2&&!p.hold.guns?.some(g=>Math.abs(g.z-a.z)<.55)&&(!L||Math.abs(a.z-L.z)>.7)){
         const q=(i%8===2?1:-1),x=q*(a.w-.11),y=top-.44;
         box('candle',x,y,az,.107,.245,.115);
         for(const side of [-1,1])box('brass',x,y+side*.132,az,.153,.044,.167);
@@ -177,14 +200,17 @@ function buildCargoLoft({add,box,lite},p){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(list.flatMap(v=>v[0]),3));
     g.setAttribute('uv',new T.Float32BufferAttribute(list.flatMap(v=>v[1]),2));
-    g.computeVertexNormals();add(m,g);
+    if(m==='floor'&&indices.length)g.setIndex(indices);
+    g.computeVertexNormals();
+    if(L)g.userData.hold=p.hold;
+    add(m,g);
   }
 }
 
 export const CAPTAIN_PARROT_PERCH=Object.freeze({x:.23,z:-.59,y:1.38,thickness:.032,span:.435});
 
-export function fitOut({box,add,lite},room,door){
-  const p=quartersPlan({room,door}),x=p.closetX,z=p.l-.45;
+export function fitOut(kit,room,door,p=quartersPlan({room,door})){
+  const {box,add,lite}=kit,x=p.closetX,z=p.l-.45;
   box('walnut',x,.96,z,.71,1.92,.49);
   for(const s of [-1,1]){
     box('teak',x+s*.171,.96,z-.26,.322,1.76,.044);
@@ -283,6 +309,7 @@ export function fitOut({box,add,lite},room,door){
     const x=F.x+side*(F.hx-.028);
     box('walnut',x,low*.5-.11,(A+B)/2,.054,.094,Math.hypot(sh,F.top-F.low),[Math.atan2(F.top-F.low,sh),0,0]);
   }
+  if(p.hold.bulkhead)return dressHold(kit,p,{deferProps:true});
   // Visible lower-hold cargo chest: the same real storage is opened here.
   const chest=p.hold.chest-p.z;
   box('ebony',0,low+.23,chest,.93,.46,.46);
@@ -295,14 +322,17 @@ export function fitOut({box,add,lite},room,door){
   box('brass',0,low+.37,chest+.26,.15,.16,.045);
 }
 // Split each crossing deck strip at both edges of the companion hatch.
-export function cutDeck(g,{x,z,hx,hz}){
+export function cutDeck(g,opening,stairs){
+  const holes=stairs?[opening,stairs]:[opening];
+  const edges=holes.flatMap(q=>[q.z-q.hz,q.z+q.hz]);
   const pos=[],uv=[],idx=[],a=g.attributes.position,t=g.attributes.uv;
   const mix=(x,y,k)=>x+(y-x)*k;
   for(let i=0;i<a.count-2;i+=2){
     const a0=a.getZ(i),a1=a.getZ(i+2);
-    const splits=[a0,...[z-hz,z+hz].filter(k=>k>a0&&k<a1),a1];
+    const splits=[a0,...edges.filter(k=>k>a0&&k<a1),a1];
     for(let j=1;j<splits.length;j++){
-      const l=splits[j-1],r=splits[j],hole=Math.abs((l+r)/2-z)<hz;
+      const l=splits[j-1],r=splits[j],hole=holes.find(q=>Math.abs((l+r)/2-q.z)<q.hz);
+      const {x,hx}=hole||opening;
       for(const side of hole?[1,-1]:[0]){
         const offset=pos.length/3;
         for(const b of [l,r]){
@@ -355,7 +385,9 @@ export function inHold(p,x,z){
 // Accommodate the walking capsule but don't add unwitnessed invisible floor
 // beyond the tread. A new level is chosen by the walker's actual feet.
 export function holdStairLayer(p,x,z){
-  const F=p?.stair;if(!F||Math.abs(x-F.x)>F.hx-.075||z<F.topZ||z>F.bottomZ+.008)return null;
+  const L=p?.hold?.stairs;
+  const F=L&&Math.abs(x-L.x)<=L.hx-.075&&z>=L.topZ&&z<L.bottomZ?L:p?.stair;
+  if(!F||Math.abs(x-F.x)>F.hx-.075||z<F.topZ||z>F.bottomZ+.008)return null;
   const t=Math.max(0,Math.min(.999999,(z-F.topZ)/(F.bottomZ-F.topZ)));
   return {stage:'holdStairs',y:F.top-(F.top-F.low)*(1+Math.floor(t*F.count))/F.count};
 }

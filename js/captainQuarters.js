@@ -1,3 +1,4 @@
+import {gunDeckArt} from './gunDeck.js';
 import { fitOut, quartersPlan } from './shipAccess.js';
 // A full-width cabin underneath the helm. Local +Z runs from the windows
 // towards the bow. The three glazed walls are part of the room itself.
@@ -13,19 +14,22 @@ import { cabinSurface, finishPiece } from './quartersFinish.js';
 // so an eviction never frees buffers still drawn by a player or a preview.
 const cabins=new Map();
 function releaseCabin(cabin){
-  if(--cabin.refs===0)for(const geometry of cabin.geometries)geometry.dispose();
+  if(--cabin.refs!==0)return;
+  for(const geometry of cabin.geometries)geometry.dispose();
+  cabin.cancelDecor?.();
+  for(const g of cabin.lateGeometry||[])g.dispose();
 }
 
 export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,holdShell,aft,split}){
   const base=deckY(aft), L=split-aft, H=route.lower.top-base;
   const B=wallAt(split)+.09,W=B-.20;
   const {door}=route;
-  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height,holdShell?.start,holdShell?.end].join('|');
+  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height,holdShell?.start,holdShell?.end,holdShell?.mast,holdShell?.rope,holdShell?.gunRadius,holdShell?.plankApproach?.z,holdShell?.plankApproach?.start,holdShell?.stations?.map(g=>g.z).join(",")].join('|');
   const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1, holdWidth, holdShell, deckY};
   route.plan=quartersPlan(route);
   let cabin=cabins.get(key);
   if(cabin)cabins.delete(key);
-  else cabin=bakeCabin(room,B,door,lite);
+  else cabin=bakeCabin(room,B,door,lite,route.plan);
   cabins.set(key,cabin);
   if(cabins.size>2){
     const [oldest,expired]=cabins.entries().next().value;
@@ -40,11 +44,31 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,ho
     delete this.dispose;
     releaseCabin(cabin);
   };
+  if(cabin.prepareDecor){
+    let details=null;
+    route.warmGunDeckDressing=()=>cabin.prepareDecor();
+    route.showGunDeckDressing=visible=>{
+      if(!details&&!visible)return false;
+      if(!details){
+        if(!cabin.decorReady)return false; // no synchronous generation inside the player's step
+        details=new THREE.Group();details.name='owned-lower-storage-and-station-decor';
+        for(const geometry of cabin.lateGeometry){
+          const mesh=new THREE.Mesh(geometry,cabinSurface(false,lite));
+          mesh.userData.cabinMaterial=mesh.material;
+          mesh.userData.sharedGeo=true;mesh.userData.noMerge=true;
+          mesh.receiveShadow=shadows;details.add(mesh);
+        }
+        group.add(details);
+      }
+      details.visible=visible;
+      return true;
+    };
+  }
   route.leaves=[];
-  for(let i=0;i<4;i++){
+  for(let i=0;i<cabin.geometries.length;i++){
     const material=cabinSurface(i===1,lite);
     const mesh=new THREE.Mesh(cabin.geometries[i],material);
-    mesh.name=['quarters.fittings','quarters.glass','portLeaf','starboardLeaf'][i];
+    mesh.name=['quarters.fittings','quarters.glass','portLeaf','starboardLeaf','store.left','store.right'][i];
     mesh.castShadow=!i&&shadows;mesh.receiveShadow=!i&&shadows;
     mesh.userData.cabinMaterial=material;
     mesh.userData.noMerge=true;
@@ -54,11 +78,14 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,ho
       hinge.position.set(sign*.635,door.y-base,door.z-aft);
       mesh.position.copy(hinge.position).multiplyScalar(-1);
       group.add(hinge);hinge.add(mesh);route.leaves.push({hinge,sign});
-    }else group.add(mesh);
+    }else{
+      if(i===4||i===5)route.plan.hold.bulkhead.leaves.push({mesh,sign:i===4?-1:1});
+      group.add(mesh);
+    }
   }
 }
 
-function bakeCabin(room,B,door,lite){
+function bakeCabin(room,B,door,lite,plan){
   const {z:aft,floor:base,length:L,half:W,height:H,windows}=room;
   const size=[W,L,H], zero=[0,0,0], unit=new THREE.BoxGeometry(1,1,1);
   const bins=[[],[],[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
@@ -71,16 +98,39 @@ function bakeCabin(room,B,door,lite){
     if(!g.attributes.normal)g.computeVertexNormals();
     if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i));
     finishPiece(g,key,size);
+    if(src.userData.hold){
+      const h=src.userData.hold,d=h.bulkhead,pos=g.attributes.position,rgb=g.attributes.color;
+      // These factors live in the cached vertex colors, costing no per-frame
+      // shadow lights. The local x/z coordinates travel with a rolling ship.
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),y=base+pos.getY(i),z=aft+pos.getZ(i);
+        const floor=key==='floor'&&y<d.y+.79;
+        let shade=key==='floor'?floor?.87:.52:.73;
+        if(floor){
+          let dist=Math.min(z-h.aft,h.fore-z,Math.abs(z-d.z));
+          for(const b of h.blocks){
+            const dz=Math.max(0,b[2]-z,z-b[3]);
+            if(dz>=.7)continue;
+            const dx=Math.max(0,b[0]-x,x-b[1]);
+            dist=Math.min(dist,Math.sqrt(dx*dx+dz*dz));
+          }
+          shade*=.28+.72*Math.min(1,dist*1.95);
+        }
+        const a=Math.abs(x)-1.03,b=z-d.z;
+        const glow=.9/(1+1.5*a*a+1.08*b*b);
+        rgb.setXYZ(i,rgb.getX(i)*(shade+glow),rgb.getY(i)*(shade+.51*glow),rgb.getZ(i)*(shade+.17*glow));
+      }
+    }
     bins[batch || +(key==='glass')].push(g);
   }
   function box(key,x,y,z,w,h,d,rotation=zero,bevel=0){
     if(!lite && bevel>0) add(key,new RoundedBoxGeometry(w,h,d,1,Math.min(bevel,w*.46,h*.46,d*.46)),[x,y,z],rotation);
     else add(key,unit,[x,y,z],rotation,[w,h,d]);
   }
-  const kit={box,add,lite};
+  const kit={box,add,lite,batch(i){batch=i;bins[i]??=[];}};
   // The floor covers the projecting wings of the gallery as well as the
   // regular hull planking. The ceiling follows the underside of the helm.
-  const o=quartersPlan({room,door}).opening,hatch=o.z-aft;
+  const o=plan.opening,hatch=o.z-aft;
   // Remove the top floor itself as well as the ship's already-cut deck.
   const openingHalf=o.hx,hatchHalf=o.hz,edge=B+.1;
   const front=Math.min(L+.105,hatch-hatchHalf),back=Math.max(-.105,hatch+hatchHalf);
@@ -332,12 +382,35 @@ function bakeCabin(room,B,door,lite){
       }
     }
   }
-  fitOut(kit,room,door);
+  fitOut(kit,room,door,plan);
   buildChartDesk(kit,room);
   buildBerth(kit,room);
   const runnerWidth=Math.min(1.48,2*(W-1.22));
   for(const [a,b] of [[.34,Math.min(L-.34,hatch-hatchHalf-.035)],[Math.max(.34,hatch+hatchHalf+.035),L-.34]]){
     if(b-a>.08)add('carpet',new THREE.PlaneGeometry(runnerWidth,b-a),[0,.019,(a+b)/2],[-Math.PI/2,0,0]);
   }
-  return {geometries:bins.map(list=>mergeGeometries(list,false)), windows, refs:1};
+  const merge=list=>{
+    try{return mergeGeometries(list,false);}
+    finally{for(const g of list)g.dispose();list.length=0;}
+  };
+  const cabin={geometries:bins.map(merge),windows,refs:1};
+  if(plan.hold.bulkhead){
+    cabin.lateGeometry=[];cabin.decorReady=false;
+    let iterator=null,finished=false,count=0;
+    cabin.prepareDecor=()=>{
+      if(cabin.decorReady)return true;
+      // At most one station/prop or one merge per frame. The cache entry owns
+      // intermediate pieces and can be safe to drop on mesh/cache eviction.
+      batch=0;
+      if(count>=4||finished&&bins[0].length){
+        cabin.lateGeometry.push(merge(bins[0]));count=0;
+        return cabin.decorReady=finished;
+      }
+      if(!iterator)iterator=gunDeckArt(kit,plan,{propsOnly:true});
+      finished=iterator.next().done;++count;
+      return cabin.decorReady=finished&&!bins[0].length;
+    };
+    cabin.cancelDecor=()=>{iterator?.return();for(const x of bins[0])x.dispose();bins[0].length=0;};
+  }
+  return cabin;
 }

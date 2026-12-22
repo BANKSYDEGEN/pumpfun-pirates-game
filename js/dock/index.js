@@ -1,3 +1,5 @@
+import {prepareLowerGunners,setLowerGunnersVisible} from '../crew.js';
+import {cargoControl,commandBulkhead,advanceBulkhead} from '../gunDeck.js';
 import { tr, label as localLabel, language } from '../i18n.js';
 import { DIVE_LOOK_LIMIT } from '../onfoot/freeSwim.js';
 import {createStory} from "./storyMissions.js";
@@ -519,6 +521,18 @@ export async function createDock(ctx) {
       return;
     }
   }
+  function useCargo(D,expected,lock=false){
+    const W=walker.w;
+    if(deckWalk!==D||D.visit||D.scope||D.dockJump||D.deckHop||W.ride||W.rest||W.body?.air||W.body?.swim||anyModalOpen()||!canDeckWalk())return;
+    const {surface:S,frame:F}=D,[x,z]=S.local(W.x,W.z),y=(W.y-F.y)/(F.scaleY??F.scale);
+    const h=S.deck.route.plan.hold;
+    if(cargoControl(h,x,y,z)!==expected)return;
+    if(expected==='door'){toast(commandBulkhead(h.bulkhead,lock,z));return;}
+    if(expected==='chest'){
+      if(P()?.alive&&!P()?.sinking)houses?.openFor?.(SHIP_QUARTERS_ID);
+      return;
+    }
+  }
   function shipActions(D,W,x,z){
     const {frame:F,surface:S}=D,r=S.deck.route,p=r.plan;
     const y=(W.y-F.y)/(F.scaleY??F.scale);
@@ -533,7 +547,14 @@ export async function createDock(ctx) {
     if(shipRest.posed)return out(action('GET UP',()=>shipRest.end()));
     if(!p)return false;
     if(S.deck.at?.(x,z,y)?.stage==='holdStairs')return out(null);
-    if(Math.abs(y-p.low)<.42){
+    if(p.hold?.bulkhead){
+      const key=cargoControl(p.hold,x,y,z),d=p.hold.bulkhead;
+      if(key==='door')return out(
+        action(d.locked?'UNLOCK STORAGE':d.closed?'OPEN STORAGE DOOR':'CLOSE STORAGE DOOR',()=>useCargo(D,key,d.locked)),
+        d.locked?null:action('LOCK STORAGE',()=>useCargo(D,key,true),'Q'));
+      if(key==='chest')return out(action('HULL STORAGE',()=>useCargo(D,key)));
+      if(y<p.floor-1.0)return out(null);
+    }else if(Math.abs(y-p.low)<.42){
       const nearChest=Math.hypot(x-p.hold.x,z-p.hold.chest)<1.02;
       return out(nearChest?action('HULL STORAGE',()=>{
         if(deckWalk===D&&!D.visit&&P()?.alive&&!P()?.sinking)houses?.openFor?.(SHIP_QUARTERS_ID);
@@ -583,9 +604,19 @@ export async function createDock(ctx) {
         const J=deckWalk.dockJump,W=walker.w;
         // Cabin invitations never opened the old cargo ladder. The new
         // walkable companionway retains that same captain-only boundary.
-        if(deckWalk.visit&&name==='blocked'){
+        if(name==='blocked'&&(deckWalk.visit||deckWalk.surface.deck.route.plan?.hold?.stairs&&game.t-lastHitT<HULL_COMBAT_LOCK_S)){
           const [x,z]=deckWalk.surface.local(args[0],args[1]), F=deckWalk.frame;
-          if(deckWalk.surface.deck.at(x,z,(W.y-F.y)/(F.scaleY??F.scale))?.stage==='holdStairs')return true;
+          const deck=deckWalk.surface.deck,y=(W.y-F.y)/(F.scaleY??F.scale);
+          if(deck.at(x,z,y)?.stage==='holdStairs'){
+            if(deckWalk.visit)return true;
+            // The cooldown bars only entry from the weather deck. Never
+            // strand a captain on the flight or stop an ascent mid-hit.
+            const stairs=deck.route.plan?.hold?.stairs;
+            if(stairs&&Math.abs(x-stairs.x)<=stairs.hx&&y>stairs.top-.15){
+              const [a,b]=deckWalk.surface.local(W.x,W.z);
+              if(deck.at(a,b,y)?.stage==='deck')return true;
+            }
+          }
         }
         if(J){
           if(name==='blocked'&&W.body.air){
@@ -1532,6 +1563,8 @@ export async function createDock(ctx) {
     deckWalk.wetRopeMount=deckWalk.wetRopeLast=null;
     clearHoldWater(ocean?.uniforms);
     walkableParrotPanel?.close();removeCabinCrew(deckWalk);
+    deckWalk.mesh.userData.showLowerBattery?.(false);
+    deckWalk.surface.deck.route.showGunDeckDressing?.(false);setLowerGunnersVisible(deckWalk.mesh.userData.body,false);deckWalk.lowerBatteryVisible=false;
     leaveDeckScope();deckWalk.cancelLadder?.();delete deckWalk.dockJump;delete deckWalk.dockJumpReady;delete deckWalk.deckHop;delete deckWalk.ropeContact;deckWalk.surface.freezeJump?.(null);deckWalk=null;
     document.documentElement.classList.remove('pfp-ondeck','dk-dock-jump','dk-deck-mobility');
     if(ashore){
@@ -2099,6 +2132,17 @@ export async function createDock(ctx) {
     updateTavern(dt);
     const r = docking.tick(s, dt);
     maintainPlank(s);
+    // The owner's first visible moored frames can warm a small amount of lower
+    // art before Q/first descent. Never prepare other players' rooms or title.
+    const U=s.mesh?.userData,ownedRoute=U?.captainRoute;
+    if(was&&s.alive&&!s.sinking&&!document.hidden&&game.state==='playing'&&
+       ownedRoute?.warmGunDeckDressing&&((!onFoot&&docking.mode==='docked')||(deckWalk&&!deckWalk.visit))){
+      const budget=performance.now(),ready=ownedRoute.warmGunDeckDressing();
+      if(ready||performance.now()-budget<2)prepareLowerGunners(U.body);
+      // An unusually cheap first slice can fit a second decoration step
+      // under the same time cap; never run an unbounded queue in gameplay.
+      if(!ready&&performance.now()-budget<2.1)ownedRoute.warmGunDeckDressing();
+    }
     // Refresh occupancy before optional player/world subsystems can interrupt this frame.
     signs.tick(dt, berthNameForSign);
     syncDockHud();
@@ -2173,6 +2217,17 @@ export async function createDock(ctx) {
             }
           }else W.jumpQ=false; // normal walking never bypasses deck collision
           const roomRoute=deckWalk.surface.deck.route;
+          advanceBulkhead(roomRoute.plan?.hold?.bulkhead,dt);
+          if(roomRoute.plan?.hold?.bulkhead&&!deckWalk.visit){
+            const D=deckWalk,U=D.mesh.userData,S=D.surface;
+            const [lx,lz]=S.local(W.x,W.z),y=(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale);
+            const floor=S.deck.at(lx,lz,y);
+            const below=!!floor&&(floor.stage==='hold'||floor.stage==='holdStairs')&&y<roomRoute.plan.floor-.36;
+            // Begin work as soon as this own deck is walked; cheap when cached.
+            roomRoute.showGunDeckDressing?.(below);
+            setLowerGunnersVisible(U.body,below);
+            if(below!==D.lowerBatteryVisible){D.lowerBatteryVisible=below;U.showLowerBattery?.(below);}
+          }
           if(roomRoute.swing!=null){
             const target=roomRoute.door.closed?0:1;
             const u=roomRoute.swing+=Math.sign(target-roomRoute.swing)*Math.min(Math.abs(target-roomRoute.swing),dt*3.8);
@@ -2650,7 +2705,15 @@ export async function createDock(ctx) {
     presentAura:(eye,first)=>nftAura.presentSelf(eye,first&&game.state==='playing'),
     // Private interiors replace the outdoor scene. Shops and the live casino stay in the
     // Harbor scene and are masked by their bounded roof prisms instead.
-    get indoorWeatherBlocked(){return privateRoomWeather(on,houses,shipHull);},
+    get indoorWeatherBlocked(){
+      if(privateRoomWeather(on,houses,shipHull))return true;
+      if(!on||!deckWalk||deckWalk.scope)return false;
+      const {surface,frame}=deckWalk,W=walker.w;
+      if(W.ride||W.body?.swim)return false;
+      const [x,z]=surface.local(W.x,W.z),y=(W.y-frame.y)/(frame.scaleY??frame.scale);
+      const floor=surface.deck.at(x,z,y);
+      return !!floor&&Math.abs(floor.y-y)<.56&&(floor.stage==='hold'||floor.stage==='holdStairs');
+    },
     weatherShelter:camera=>on?world.weatherShelter(camera):null,
     setSurfaceWeather:world.setSurfaceWeather,
     crewAttentionMode(){

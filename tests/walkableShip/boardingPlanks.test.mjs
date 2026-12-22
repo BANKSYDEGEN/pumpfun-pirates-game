@@ -19,8 +19,8 @@ const {disposeShip}=await import('../../js/ships.js');
 const {gunList}=await import('../../js/upgrades.js');
 
 
-for(const quality of ['low','high'])for(let tier=0;tier<7;tier++)test(quality+' hull '+tier+' keeps mirrored real rope exits outside the shell and any fitted plank independent',()=>{
- const ship=compilePreview({hull:tier,cannons:8,sails:6,range:6,armor:6,reload:6},{quality,flagMap:new T.Texture(),skin:pvpSkin('golden'),pvp:true});
+for(const quality of ['low','high'])for(let tier=0;tier<7;tier++)for(const max of [false,true])test(quality+' hull '+tier+(max?' max':' minimal')+' keeps mirrored real rope exits outside the shell and any fitted plank independent',()=>{
+ const ship=compilePreview(max?{hull:tier,cannons:8,sails:6,range:6,armor:6,reload:6}:{hull:tier},{quality,flagMap:new T.Texture(),skin:pvpSkin('golden'),pvp:true,ownerGunDeck:true});
  try{
   const U=ship.userData,I=U.walkInfo, b=I.boardingBay;
   assert.ok(b&&b.half>.55);
@@ -51,13 +51,14 @@ for(const quality of ['low','high'])for(let tier=0;tier<7;tier++)test(quality+' 
    assert.equal(J.outside(a,c),true,'departure is measured from the actual tip');
    D.atSea=true;const sea=shipRailJump(D,W,wet);assert.ok(sea&&!sea.jumpPace);D.atSea=false;
   }
-  if(tier===6)assert.ok(b.plank,'flagship has permanent mirrored planks '+JSON.stringify(b));
+  if(tier===6&&max)assert.ok(b.plank,'max fitted flagship has permanent mirrored planks '+JSON.stringify(b));
+  console.log('OWNED BOARDING',quality,tier,max,b.plank?'plank':'dry deck lip',JSON.stringify({half:b.half,ropeZ:b.z}));
   B.remove();
  }finally{disposeShip(ship);}
 });
 
 for(const quality of ['high','low'])test(quality+' Sun King has no urn, flame or outline over either boarding aperture',()=>{
- const ship=compilePreview({hull:6,cannons:8,sails:6,range:6,armor:6,reload:6},{quality,flagMap:new T.Texture(),skin:pvpSkin('sunking'),pvp:true});
+ const ship=compilePreview({hull:6,cannons:8,sails:6,range:6,armor:6,reload:6},{quality,flagMap:new T.Texture(),skin:pvpSkin('sunking'),pvp:true,ownerGunDeck:true});
  try {
   ship.updateMatrixWorld(true);
   const U=ship.userData,b=U.walkInfo.boardingBay,F=U.body.getObjectByName('pvpLift')||U.body;
@@ -88,11 +89,11 @@ test('wider plank uses the real dry-lip assist at a shorter measured gap without
 
 
 for(const quality of ['high','low'])
-test(quality+' modeled hulls 0–6: walk-speed ledge jump uses the real deck or plank on both sides',async()=>{
+test(quality+' modeled hulls 0–6 min/max: walk-speed ledge jump uses the real deck or plank on both sides',async()=>{
  const {newBody,jumpBody,stepBody}=await import('../../js/onfoot/physics.js');
- for(let tier=0;tier<=6;tier++){
-  const ship=compilePreview({hull:tier,cannons:8,sails:6,range:6,armor:6,reload:6},
-   {quality,flagMap:new T.Texture(),skin:pvpSkin('sunking'),pvp:true});
+ for(let tier=0;tier<=6;tier++)for(const max of [false,true]){
+  const ship=compilePreview(max?{hull:tier,cannons:8,sails:6,range:6,armor:6,reload:6}:{hull:tier},
+   {quality,flagMap:new T.Texture(),skin:pvpSkin('sunking'),pvp:true,ownerGunDeck:true});
   try{
    const U=ship.userData,info=U.walkInfo,bay=info.boardingBay,frame={x:7,y:1.15,z:-11,yaw:.77,scale:1.12};
    const W={body:newBody(),swim:false};
@@ -120,7 +121,7 @@ test(quality+' modeled hulls 0–6: walk-speed ledge jump uses the real deck or 
       stepBody(W.body,world,x,z0,dt,vel);
     }
     assert.ok(plan.entered&&!W.body.air&&!W.body.swim&&W.body.y>y,
-      JSON.stringify({tier,side,quality,rise,dist,y,b:W.body.y}));
+      JSON.stringify({tier,max,side,quality,rise,dist,y,b:W.body.y}));
    }
   }finally{disposeShip(ship);}
  }

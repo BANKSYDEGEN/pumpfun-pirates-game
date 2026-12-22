@@ -185,7 +185,7 @@ async function populate(state,gear=null,colors=null){const ticket=++state.ticket
  for(const seat of state.seats){const female=crewFemale(seat.lookV ?? seat.v),g=gear||GENERIC_CREW_STYLES[0],key=JSON.stringify([female,g]);if(!sets.has(key))sets.set(key,{female,g,seats:[]});sets.get(key).seats.push(seat);}
  const entries=await Promise.all([...sets.values()].map(async s=>({...s,T:await template(s.female,state.low,s.g,colors)})));if(state.disposed||ticket!==state.ticket)return;
  // The player may have switched ships, turned away, or hidden the tab.
- if(!state.wanted||!attached(state)||document.hidden){state.dirty=true;return;}
+ if(((!state.wanted||!attached(state))&&!(state.hiddenWarm&&attached(state,true)))||document.hidden){state.dirty=true;return;}
  clear(state);
  for(const entry of entries){const T=entry.T,actors=entry.seats.map(seat=>{const root=cloneRig(T.p.root),parts=T.meshes.map(part=>part.path.reduce((o,i)=>o.children[i],root)),body=parts.find(o=>o.isSkinnedMesh),mixer=new THREE.AnimationMixer(root);const head=body.skeleton.bones.find(b=>b.name.toLowerCase()==='head');
  return {seat,root,parts,mixer,skeleton:body.skeleton,motion:{},clip:'',action:null,
@@ -312,10 +312,10 @@ function showLongCrew(s){
 // Source skins are shared, but one full skeleton, palette and set of draws
 // per seat are expensive. Keep the animated merged crew until a visible
 // deck actually wins a native slot. Detached previews never request one.
-function attached(s) {
+function attached(s,allowHiddenLod=false) {
  let node=s.lod;
  while(node && node!==s.scene) {
-  if(!node.visible)return false;
+  if(!node.visible&&!(allowHiddenLod&&node===s.lod))return false;
   node=node.parent;
  }
  return !!node&&node.visible;
@@ -363,7 +363,7 @@ function register(scene){
    worldP.setFromMatrixPosition(s.group.matrixWorld);
    s.distance=worldP.distanceToSquared(cameraP);
    sphere.center.copy(worldP);
-   if(s.distance<(s.low?24:36)**2&&frustum.intersectsSphere(sphere))candidates.push(s);
+   if(!s.coveredBy?.visible&&s.distance<(s.low?24:36)**2&&frustum.intersectsSphere(sphere))candidates.push(s);
    s.group.visible=false;
    s.outer.visible=false;
    s.mesh.material.uniforms.uNativeCrew.value=0;
@@ -414,3 +414,16 @@ export function attachNativeCrew(lod,mesh,seats,low){if(typeof document==='undef
 }
 
 export const nativeCrewDiagnostics=()=>({templates:[...templates].map(([key,p])=>({key,phase:p.progress.phase})),states:[...states].map(s=>({error:s.error,ready:s.ready,ticket:s.ticket,disposed:s.disposed,batches:s.batches.length}))});
+
+// Optional owner-only hidden prep; visibility and native slot priority remain separate.
+export function prewarmHiddenNativeCrew(state,scene){
+ if(!state||!scene||state.disposed||state.ready||state.pending||!state.dirty||performance.now()/1000<(state.retryAfter||0)||!attached({...state,scene},true)||document.hidden)return false;
+ state.scene=scene;register(scene);state.pending=true;state.hiddenWarm=true;
+ const run=()=>{
+  if(state.disposed||document.hidden||!attached(state,true)){state.pending=false;state.hiddenWarm=false;return;}
+  state.dirty=false;
+  populate(state,state.gear,state.colors).catch(e=>{state.error=String(e.stack||e);state.dirty=true;state.retryAfter=performance.now()/1000+15;}).finally(()=>{state.pending=false;state.hiddenWarm=false;});
+ };
+ if(globalThis.requestIdleCallback)globalThis.requestIdleCallback(run,{timeout:180});else setTimeout(run,0);
+ return true;
+}

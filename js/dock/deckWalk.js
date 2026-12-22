@@ -93,7 +93,9 @@ export function deckSurfaces(meta) {
       out.push({stage:'forecastle',y:castle.deckY(z)});
     const foot=w.fourthMastFoot;
     const mastBlocks=foot&&Math.hypot(x-foot.x,z-foot.z)<foot.r+FOOT;
-    if(deck&&!mastBlocks&&!rampSide(lower,x,z,true)&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
+    const flight=r.plan?.hold?.stairs;
+    const opening=flight&&z>=flight.topZ&&z<flight.bottomZ+.04&&Math.abs(x-flight.x)<flight.hx+.174;
+    if(deck&&!opening&&!mastBlocks&&!rampSide(lower,x,z,true)&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
     // The cabin roof is rendered at this same level over the entire
     // stern, all the way to both gunwales; never add support outside it.
     const inPlinth=upper&&z>=rearWall-FOOT&&z<=upper.toZ+.04&&Math.abs(x)<innerWall+FOOT;
@@ -120,9 +122,11 @@ export function deckSurfaces(meta) {
   // Prompts, jump checks, physics and water masks often share exact local
   // coordinates. A new hull mounts a new surface. Doors can move in place.
   // Cache the support list privately and still resolve height on each query.
-  let lastX,lastZ,lastClosed,support;
+  let lastX,lastZ,lastClosed,lastPassable,support;
   function at(x,z,previous){
-    if(!support||lastX!==x||lastZ!==z||lastClosed!==door.closed){
+    const doorHold=r.plan?.hold?.bulkhead,passable=doorHold&&!doorHold.closed&&doorHold.slide>=.999;
+    if(!support||lastX!==x||lastZ!==z||lastClosed!==door.closed||lastPassable!==passable){
+      lastPassable=passable;
       support=layers(x,z);
       lastX=x;lastZ=z;lastClosed=door.closed;
     }
@@ -146,7 +150,7 @@ export function stationaryGunners(seats,lookout,half){
   // Compact hulls have narrower aisles beside these stations. Keep the
   // inner lookout approach open while blocking the gunner's body.
   const radius=clamp(.31+.25*((half?.(base.z)??3)-2.2),.31,.46);
-  const stations=(seats||[]).filter(c=>c?.info?.[0]===0&&c.o?.length===3&&c.o.every(Number.isFinite));
+  const stations=(seats||[]).filter(c=>!c?.lower&&c?.info?.[0]===0&&c.o?.length===3&&c.o.every(Number.isFinite));
   return [-1,1].flatMap(side=>{
     let best=null, nearest=Infinity;
     for(const {o} of stations)if(o[0]*side>0){
@@ -216,7 +220,8 @@ export function mountDeckSurface(meta,frame,w,seats){
     return {y:d<ROOF_FORWARD_LIP?top:frame.y+meta.walkInfo.deckY(b)*sy,d,top,settled};
   }
   function sample(x,z){
-    const [a,b]=local(x,z), actor=w(), F=deck.route.plan?.stair;
+    const [a,b]=local(x,z), actor=w(), plan=deck.route.plan;
+    const F=plan?.hold?.stairs&&Math.abs(a-plan.hold.stairs.x)<plan.hold.stairs.hx+.24?plan.hold.stairs:plan?.stair;
     let yy=jumpFloor??layer??actor?.y;
     // The walker eases the drawn feet between treads; at ordinary walking
     // pace that offset can put the visual Y nearer the floor above, or more
@@ -269,14 +274,14 @@ export function mountDeckSurface(meta,frame,w,seats){
   // foot-height easing on those treads and the real transitions off them.
   function stairContact(x,z,floor){
     if(jumpFloor!==null)return false;
-    const F=deck.route.plan?.stair;
+    const [a,b]=local(x,z),p=deck.route.plan,L=p?.hold?.stairs;
+    const F=L&&Math.abs(a-L.x)<L.hx?L:p?.stair;
     if(!F)return false;
-    const [a,b]=local(x,z);
     if(Math.abs(a-F.x)>F.hx-.075||b<F.topZ-.18||b>F.bottomZ+.18)return false;
     const q=deck.at(a,b,(floor-frame.y)/sy);
     if(!q||Math.abs(frame.y+q.y*sy-floor)>.002)return false;
     return q.stage==='holdStairs'||
-      (q.stage==='room'&&b<=F.topZ&&Math.abs(q.y-F.top)<.01)||
+      (q.stage===(F===L?'deck':'room')&&b<=F.topZ&&Math.abs(q.y-F.top)<.04)||
       (q.stage==='hold'&&b>=F.bottomZ&&Math.abs(q.y-F.low)<.01);
   }
   // The walker eases step elevation for movement. Render the local captain
@@ -343,6 +348,12 @@ export function mountDeckSurface(meta,frame,w,seats){
     const [a,b]=local(hx,hz),current=deck.at(a,b,(w().y-frame.y)/sy);
     if(!current)return;
     const route=deck.route,p=route.plan,upper=route.upper;
+    const flight=p?.hold?.stairs;
+    if(current.stage==='holdStairs'&&flight&&Math.abs(a-flight.x)<flight.hx){
+      const t=.46/Math.max(.46,Math.hypot(out.x-hx,out.y-hy,out.z-hz));
+      out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);
+      return;
+    }
     const low=p&&current.stage==='hold',stair=p&&current.stage==='holdStairs';
     if(p&&(low||stair||current.stage==='room'||current.stage==='passage')){
       out.y=Math.min(out.y,frame.y+sy*(low?(cargoAt(p.hold,b)?.roof??p.floor)-.25:deck.route.lower.top-.42));
@@ -355,7 +366,10 @@ export function mountDeckSurface(meta,frame,w,seats){
       const side=Math.sign(b-portal.z)||1;
       const behindDoor=!low&&!stair&&portal.closed&&(lz-portal.z)*side<.25;
       const inside=low||stair||current.stage==='room'||current.stage==='passage';
-      const blocked=inside&&!deck.layers(lx,lz).some(q=>Math.abs(q.y-current.y)<.46);
+      const bulk=low&&p.hold.bulkhead;
+      const crosses=bulk&&(b-bulk.z)*(lz-bulk.z)<=0&&b!==lz;
+      const throughDoor=crosses&&(bulk.closed||bulk.slide<.999||Math.abs(a+(lx-a)*(bulk.z-b)/(lz-b))>bulk.half-.04);
+      const blocked=throughDoor||inside&&!deck.layers(lx,lz).some(q=>Math.abs(q.y-current.y)<.46);
       const localY=(hy+(out.y-hy)*t-frame.y)/sy;
       const clipsPlinth=(current.stage==='quarter'||current.stage==='quarterBridge')&&upper&&
         lz>=(route.plinthAft??route.sternZ)-.10&&lz<=upper.toZ&&Math.abs(lx)<route.upperWidth*.5+.04&&

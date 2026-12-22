@@ -1,6 +1,6 @@
 import { rosterLookChanges } from './shipCrewRoster.js';
 import { PIRATE_STANDING_HEIGHT, deckInverseAxes, trackDeckFigure } from './crewScale.js';
-import { attachNativeCrew } from './crewNativeV7.js';
+import { attachNativeCrew, prewarmHiddenNativeCrew } from './crewNativeV7.js';
 import { attachAiPillyCrew } from './crewAiPilly.js';
 import { AI_PILLY_CREW } from './features.js';
 // [Raul] PUMPFUN PIRATES deck crew: small NFT-style pirates (big black / brown tricorn with the white skull, beards,
@@ -412,7 +412,7 @@ function captainGeo(lite = false) {
   return merged;
 }
 // ship: buildShip group. gunSlots: [{x, y, z, sx}] gun positions on the deck (body space). deck: {z0, z1, y, x}
-export function addCrew(ship, { guns = [], walk = null, boss = false, helm = null, anchors = null, aiPilly = false, helmKit = null } = {}) {
+export function addCrew(ship, { lower = [], guns = [], walk = null, boss = false, helm = null, anchors = null, aiPilly = false, helmKit = null } = {}) {
   if (anchors) { // [Timothy v2] placed from the ship's crew anchors (same spots as before: gunner 0.95 inboard + 0.42 aft of its gun, captain behind the wheel)
     const s0 = boss ? 1.6 : 1.35, cap = anchors.find(a => a.role === 'captain');
     guns = anchors.filter(a => a.role === 'gunner').map(a => { const sx = a.side === 'port' ? 1 : -1; return { x: a.pos.x + sx * 0.95, y: a.pos.y, z: a.pos.z - 0.42, sx, i: a.index }; });
@@ -429,6 +429,14 @@ export function addCrew(ship, { guns = [], walk = null, boss = false, helm = nul
     crew.push(L ? { v: k++, o: [L.x, walk.y, (L.a + L.b) / 2], info: [1, 0, hash(i * 5.1 + 2), L.b - L.a] }
       : { v: k++, o: [(i % 2 ? -0.75 : 0.75), walk.y, walk.z0 + (walk.z1 - walk.z0) * 0.5], info: [1, 0, hash(i * 5.1 + 2), Math.max(1, walk.z1 - walk.z0) * (0.85 - i * 0.12)] }); } }
   if (helm) crew.push({ v: 17, cap: true, o: [helm.x, helm.y, helm.z - 0.40 * (boss ? 1.6 : 1.35)], info: [3, 0, hash(helm.z * 3.7), 0] }); // [v95] captain at the wheel
+  // Share the deck crew's native V8 rig, outfits, broadside clip, light,
+  // and fallback batch. Append stations after the existing roster so
+  // upper gunners and walkers keep their appearance and replacement IDs.
+  const lowerSeats=[];
+  for(const g of lower)for(const sx of [1,-1]){
+    const v=64+g.i*2+(sx<0?1:0);
+    lowerSeats.push({v,lower:true,pose:'cannon',o:[sx*g.gx,g.y,g.z],info:[0,sx,hash(v*3.3),g.i]});
+  }
   if (!crew.length) return null;
   for (const c of crew) c.pose = c.info[0] === 0 ? 'cannon' : 'idle';
   const geo = crewGeo(crew, null, '');
@@ -445,6 +453,12 @@ export function addCrew(ship, { guns = [], walk = null, boss = false, helm = nul
   lod.userData.nativeV7 = (aiPilly && AI_PILLY_CREW) ? attachAiPillyCrew(lod,mesh,crew,crewLow()) : attachNativeCrew(lod,mesh,crew,crewLow());
   if(helmKit){helmKits.set(lod,helmKit);applyHelmFinish(lod);}
   ship.userData.crew = mat.uniforms;
+  if(lowerSeats.length){
+    lod.userData.lowerSeats=lowerSeats;
+    lod.userData.lowerPrep={pieces:[],cursor:0,tag:null};
+    // Prepared format borrows immutable cache entries; never dispose shared seat sources.
+    lod.userData.dispose=()=>{lod.userData.lowerPrep.pieces.length=0;};
+  }
   return lod;
 }
 // One V7 pirate, dressed through the same refitted gear pipeline as player pirates.
@@ -507,15 +521,15 @@ function repeatSeatRecord(out, record) {
   out.set(record);
   for (let end = record.length; end < out.length; end *= 2) out.copyWithin(end, 0, Math.min(end, out.length - end));
 }
-function crewGeo(seats, chunks, tag) {
+function crewGeo(seats, chunks, tag, prepared = null) {
   const owned = [];
   try {
     // Merge only the shared vertex streams with Three. Fill the final index,
     // origins and roles directly, avoiding per-seat copies and a growable
     // JS array of every triangle index at the peak of a ship rebuild.
     let vertices = 0, corners = 0;
-    const parts = seats.map(c => {
-      const g = seatGeo(c, chunks, tag);
+    const parts = seats.map((c,i) => {
+      const g = prepared?.[i] || seatGeo(c, chunks, tag);
       if (c.scope && g !== lookoutBase?.geometry) owned.push(g);
       vertices += g.attributes.position.count;
       corners += g.index.count;
@@ -752,3 +766,47 @@ export { crewU };
 export function crewSteer(mesh, turn, dt) { const U = crewU(mesh); if (!U?.uSteer) return; const t = Math.max(-1, Math.min(1, -(turn || 0)));
   U.uSteer.value += (t - U.uSteer.value) * Math.min(1, dt * 6); }
 export function crewFire(mesh, side) { const U = crewU(mesh); if (U) U[side === 'port' ? 'uFireP' : 'uFireS'].value = wind.uTime.value; }
+
+// One lower fallback station per call while the owner walks the weather deck.
+export function prepareLowerGunners(body) {
+  const lod=crewLodOf(body),pending=lod?.userData.lowerPrep,seats=lod?.userData.lowerSeats;
+  if(!pending||!seats)return false;
+  const upper=lod.userData.nativeV7,tag=lod.userData.gearTag||'',chunks=lod.userData.rosterChunks;
+  if(pending.tag!==tag||pending.chunks!==chunks){
+    pending.tag=tag;pending.chunks=chunks;
+    pending.pieces.length=0;pending.cursor=0;
+    if(pending.lower){const stage=pending.lower;stage.traverse(o=>{o.userData.dispose?.();if(o.geometry&&!o.userData.sharedGeo)o.geometry.dispose();});stage.removeFromParent();pending.lower=null;if(upper)upper.coveredBy=null;}
+  }
+  if(pending.lower){
+    prewarmHiddenNativeCrew(pending.lower.userData.nativeV7,upper?.scene);
+    return true;
+  }
+  if(pending.cursor<seats.length){
+    // Prepare one immutable source; don't copy a vertex/index stream per seat.
+    pending.pieces.push(seatGeo(seats[pending.cursor++],chunks,tag));return false;
+  }
+  // Use v1070's direct typed-index assembly also for the lower batch.
+  const geo=crewGeo(seats,chunks,tag,pending.pieces);pending.pieces.length=0;
+  geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,1,0),30);
+  const mat=crewMaterial(),upperMat=lod.children[0].material;
+  for(const key of ['uT','uFireP','uFireS','uHit','uHitK','uGap','uS'])mat.uniforms[key]=upperMat.uniforms[key];
+  const mesh=new THREE.Mesh(geo,mat);
+  mesh.name='owned-lower-gunners-fallback';
+  mesh.onBeforeRender=(r,sc,cam)=>{deckInverseAxes(mesh.matrixWorld,mat.uniforms.uHuman.value);updateCrewLight(mat.uniforms,sc,cam);};
+  const lower=new THREE.LOD();lower.name='owned-lower-gunners';lower.addLevel(mesh,0);lower.addLevel(new THREE.Object3D(),80);
+  lower.visible=false;pending.lower=lower;lod.parent.add(lower);
+  const state=attachNativeCrew(lower,mesh,seats,crewLow());lower.userData.nativeV7=state;
+  mesh.userData.dispose=()=>mat.dispose();
+  if(upper&&state){
+    upper.coveredBy=lower;
+    state.setGear(upper.gear,upper.colors);
+    prewarmHiddenNativeCrew(state,upper.scene);
+  }
+  return true;
+}
+export function setLowerGunnersVisible(body,visible) {
+  const lower=crewLodOf(body)?.userData.lowerPrep?.lower;
+  if(!lower)return false;
+  lower.visible=visible;
+  return true;
+}

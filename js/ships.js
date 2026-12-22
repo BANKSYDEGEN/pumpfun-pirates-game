@@ -1,3 +1,4 @@
+import {fitBattery} from './gunDeck.js';
 import { clearStandardShipPaint } from './shipPaintLocal.js';
 import {spareBoardingGunSlot} from './boardingGunSlot.js';
 import { cutDeck } from './shipAccess.js';
@@ -282,6 +283,8 @@ export function placeCrew(ship, extra = []) {
   const CR = 0.3, hit = (x, z, B, r = CR) => B.some(o => x > o[0] - r && x < o[1] + r && z > o[2] - r && z < o[3] + r);
   const G = S.map(g => { const a = g.inner, b = g.x + g.sx * 1.2; return [Math.min(a, b), Math.max(a, b), g.z - g.r, g.z + g.r]; });
   const stat = [...W.base, ...extra], bad = [];
+  const hatch=u.captainRoute?.plan?.hold?.stairs;
+  if(hatch)stat.push([hatch.x-hatch.hx-.04,hatch.x+hatch.hx+.04,hatch.topZ-.20,hatch.bottomZ+.06]);
   const cand = S.map(g => { const C = [], nb = S.filter(o => o.sx === g.sx && Math.abs(o.i - g.i) === 1).map(o => (o.z + g.z) / 2);
     for (const d of [0.38, 0.6, 0.85, 1.1]) C.push([g.inner - g.sx * d, g.z]);                                   // behind the breech
     for (const dz of [1, -1]) for (const d of [-0.25, 0.1, 0.4]) C.push([g.inner - g.sx * d, g.z + dz * (g.r + 0.34)]); // beside it
@@ -300,8 +303,8 @@ export function placeCrew(ship, extra = []) {
   const lod = crewLodOf(u.body); // (also inside a premium skin's pvpLift group)
   if (lod?.userData.seats) { const seats = lod.userData.seats, geo = lod.children[0].geometry, O = geo.attributes.aOrigin, I = geo.attributes.aInfo;
     const key = (sx, i) => `${sx > 0 ? 1 : -1}:${i}`, M = new Map(S.map(g => [key(g.sx, g.i), g]));
-    for (const c of seats) if (c.info[0] === 0) { const g = M.get(key(c.info[1], c.info[3])); if (g) c.o = [g.gx, c.o[1], g.gz]; }
-    for (let v = 0; v < I.count; v++) if (I.getX(v) === 0) { const g = M.get(key(I.getY(v), Math.round(I.getW(v)))); if (g) { O.setX(v, g.gx); O.setZ(v, g.gz); } }
+    for (const c of seats) if (c.info[0] === 0&&!c.lower) { const g = M.get(key(c.info[1], c.info[3])); if (g) c.o = [g.gx, c.o[1], g.gz]; }
+    for (let v = 0; v < I.count; v++) if (I.getX(v) === 0) { const g = M.get(key(I.getY(v), Math.round(I.getW(v)))); if (g&&Math.abs(O.getY(v)-g.y)<.01) { O.setX(v, g.gx); O.setZ(v, g.gz); } }
     O.needsUpdate = true; }
   const obs = [...stat, ...G, ...S.map(g => [g.gx - 0.32, g.gx + 0.32, g.gz - 0.32, g.gz + 0.32])];
   const lanes = walkLanes({ ...W, obs }); setWalkLanes(u.body, lanes);
@@ -671,65 +674,6 @@ export function* buildShipSteps(opts, work) {
     zAt, tAt: ZM.t, deckAt: floorAt, beam, roomTop: cabY0 + cabH + 0.15,
     upperRise: opts.captainDeck?.upperRise || 0, boss
   }) : null;
-  if (route) {
-    buildCaptainDeck(parts, K, route, { body, shadows, lite: LITE, art: ART, deckY: z => floorAt(ZM.t(z)),
-      holdWidth: (y,z) => {const t=ZM.t(z);return shellX(shape,t,shape.top(t)-y);},
-      holdShell:{start:zAt(0),end:zAt(1),keel:z=>shape.keel(ZM.t(z))},
-      wallAt: z => {
-        const t = ZM.t(z);
-        return shellX(shape, t, 0) - 0.06 * Math.max(0, route.lower.top - shape.top(t));
-      } });
-  } else {
-    legacy.add(K.cabin, new RoundedBoxGeometry(cabW, cabH, cabL, 3, 0.22), [0, cabY0 + cabH / 2, cabZ]);
-    legacy.add(K.gold, new RoundedBoxGeometry(cabW + 0.4, 0.22, cabL + 0.35, 2, 0.08), [0, cabY0 + cabH + 0.08, cabZ]);
-    const qp = cyl(0.06, 0.06, 0.55, 5);
-    for (const sx of [1, -1]) {
-      legacy.add(K.mast, cyl(0.06, 0.06, cabL, 5), [sx * cabW / 2, cabY0 + cabH + 0.62, cabZ], [Math.PI / 2, 0, 0]);
-      for (let i = 0; i <= 4; i++) legacy.add(K.mast, qp, [sx * cabW / 2, cabY0 + cabH + 0.36, cabZ - cabL / 2 + i * cabL / 4]);
-    }
-    legacy.add(K.mast, cyl(0.06, 0.06, cabW, 5), [0, cabY0 + cabH + 0.62, cabZ - cabL / 2], [0, 0, Math.PI / 2]);
-  }
-  const cut=g=>route?.plan ? cutDeck(g,route.plan.opening) : g;
-  parts.add(K.deck, cut(deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true)));
-  // [Raul] solid deck: a hull-coloured sole 0.16 under the planks (below its own toon outline) reaches the hull walls (closes the waterway gap
-  // between the deck edge and the side), so the interior is closed at any angle
-  parts.add(K.hull, cut(deckGeometry(len, shape, deckDrop + 0.16, 1.0, 0.975, ZM.z, stretch)));
-
-  if (!route) { // Simple distant enemy cabins only.
-  const winG = new THREE.PlaneGeometry(0.5, 0.62), frameG = new RoundedBoxGeometry(0.7, 0.82, 0.08, 1, 0.04);
-  const nW = boss ? 4 : 3;
-  for (let i = 0; i < nW; i++) {
-    const x = (i - (nW - 1) / 2) * cabW * 0.26, y = cabY0 + cabH * 0.55, z = cabZ - cabL / 2 - 0.04;
-    legacy.add(K.gold, frameG, [x, y, z + 0.02]);
-    legacy.add(K.window, winG, [x, y, z - 0.03], [0, Math.PI, 0]);
-  }
-  for (const sx of [1, -1]) for (let i = 0; i < 2; i++) {
-    const z = cabZ + (i - 0.5) * cabL * 0.45, y = cabY0 + cabH * 0.55, x = sx * (cabW / 2 + 0.04);
-    legacy.add(K.dark, frameG, [x - sx * 0.02, y, z], [0, Math.PI / 2, 0]);
-    legacy.add(K.window, winG, [x + sx * 0.03, y, z], [0, sx * Math.PI / 2, 0]);
-  }
-  if (ART && kg('stern_gold')) { // [Timothy] gilded scroll board across the transom, above the stern windows
-    const top = cabY0 + cabH * 0.55 + 0.43, hh = Math.max(0.3, cabY0 + cabH - 0.05 - top), sc = [cabW * 0.9, hh / 0.42, 1];
-    legacy.add(K.goldK, kg('stern_gold'), [0, top, cabZ - cabL / 2 - 0.01], [0, 0, 0], sc); legacy.add(K.woodK, kg('stern_wood'), [0, top, cabZ - cabL / 2 - 0.01], [0, 0, 0], sc);
-  }
-  }
-  yield;
-  // lanterns: stern pair, bow, crow's nest; brass cage + glowing core
-  const lanterns = [];
-  const lantern = (p, s = 1, P = parts) => {
-    if (ART && kg('lantern_gold')) P.add(K.goldK, kg('lantern_gold'), p, [0, 0, 0], s); // [Timothy] hex brass cage (kit)
-    else { P.add(K.gold, cyl(0.16 * s, 0.24 * s, 0.14 * s, 8), [p[0], p[1] + 0.32 * s, p[2]]);
-    P.add(K.gold, cyl(0.2 * s, 0.14 * s, 0.1 * s, 8), [p[0], p[1] - 0.28 * s, p[2]]); }
-    P.add(ART && P === dress ? K.lanArt : K.lantern, new THREE.SphereGeometry(0.22 * s, 10, 8), p, [0, 0, 0], [1, 1.25, 1]);
-    P.add(K.dark, cyl(0.03, 0.03, 0.5 * s, 4), [p[0], p[1] + 0.6 * s, p[2]]);
-    if (P !== legacy || !ART) lanterns.push(new THREE.Vector3(...p));
-  };
-  if (!route) for (const sx of [1, -1]) lantern([sx * cabW * 0.46, cabY0 + cabH + 0.95, cabZ - cabL / 2 - 0.15], boss ? 1.4 : 1.15, legacy);
-  lantern([0, bowY + 0.95, zAt(0.93)], 0.9, legacy);
-  if (light) { const pl = new THREE.PointLight(K.S.lantern, ART ? 6 : 14, 32, 1.6); // [Timothy v2] ART: over the quarterdeck, to port (away from the helm): lights the deck + captain, not the transom face (it keeps its dark paint)
-    if (ART) pl.position.set(cabW * 0.3, cabY0 + cabH + 1.6, cabZ - cabL * 0.1); else pl.position.set(0, cabY0 + cabH + 1.4, cabZ - cabL / 2 - 0.6); body.add(pl); }
-
-  yield;
   // Broadside stations, port +X and starboard -X.
   const muzzles = { port: [], star: [] }, guns = []; // guns: deck slots for the crew
   const { cs, bigS, gIn, gR, zs, ze, rowFit } = broadsideRow(opts, ZM, shape, route?.door.z,
@@ -776,7 +720,74 @@ export function* buildShipSteps(opts, work) {
   const half=boardZ==null?0:Math.min(grouped?1.61:1.44,...gunZ.map(z=>Math.abs(z-boardZ)-.47));
   const boarding=half>=.34?{slot:ropeSlot,z:boardZ,half,
     edges:[-.09,0,2*half,2*half+.09].map(u=>ZM.t(boardZ-half+u))}:null;
+  // Gun-deck stairs must not eat the inboard foot path to an existing plank.
+  const plannedPlank=opts.ownerGunDeck&&boarding?.half>=1.32?(()=>{
+    const hw=Math.min(.535,(boarding.half-.52)*.5),z=boarding.z+.435+hw;
+    return {z,start:shape.halfW(ZM.t(z))*.9-.49};
+  })():null;
+  if (route) {
+    buildCaptainDeck(parts, K, route, { body, shadows, lite: LITE, art: ART, deckY: z => floorAt(ZM.t(z)),
+      holdWidth: (y,z) => {const t=ZM.t(z);return shellX(shape,t,shape.top(t)-y);},
+      holdShell:{...(opts.ownerGunDeck&&opts.ropeBoarding?{mast:lookoutZ,rope:boarding?.z,
+        gunRadius:gR,plankApproach:plannedPlank,stations:GT.flatMap((t,i)=>i===ropeSlot||gone.has(i)?[]:[{i,z:zAt(t)}])}:{}),
+        start:zAt(0),end:zAt(1),keel:z=>shape.keel(ZM.t(z))},
+      wallAt: z => {
+        const t = ZM.t(z);
+        return shellX(shape, t, 0) - 0.06 * Math.max(0, route.lower.top - shape.top(t));
+      } });
+  } else {
+    legacy.add(K.cabin, new RoundedBoxGeometry(cabW, cabH, cabL, 3, 0.22), [0, cabY0 + cabH / 2, cabZ]);
+    legacy.add(K.gold, new RoundedBoxGeometry(cabW + 0.4, 0.22, cabL + 0.35, 2, 0.08), [0, cabY0 + cabH + 0.08, cabZ]);
+    const qp = cyl(0.06, 0.06, 0.55, 5);
+    for (const sx of [1, -1]) {
+      legacy.add(K.mast, cyl(0.06, 0.06, cabL, 5), [sx * cabW / 2, cabY0 + cabH + 0.62, cabZ], [Math.PI / 2, 0, 0]);
+      for (let i = 0; i <= 4; i++) legacy.add(K.mast, qp, [sx * cabW / 2, cabY0 + cabH + 0.36, cabZ - cabL / 2 + i * cabL / 4]);
+    }
+    legacy.add(K.mast, cyl(0.06, 0.06, cabW, 5), [0, cabY0 + cabH + 0.62, cabZ - cabL / 2], [0, 0, Math.PI / 2]);
+  }
+  const cut=g=>route?.plan ? cutDeck(g,route.plan.opening,route.plan.hold.stairs) : g;
+  parts.add(K.deck, cut(deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true)));
+  // [Raul] solid deck: a hull-coloured sole 0.16 under the planks (below its own toon outline) reaches the hull walls (closes the waterway gap
+  // between the deck edge and the side), so the interior is closed at any angle
+  parts.add(K.hull, cut(deckGeometry(len, shape, deckDrop + 0.16, 1.0, 0.975, ZM.z, stretch)));
+
+  if (!route) { // Simple distant enemy cabins only.
+  const winG = new THREE.PlaneGeometry(0.5, 0.62), frameG = new RoundedBoxGeometry(0.7, 0.82, 0.08, 1, 0.04);
+  const nW = boss ? 4 : 3;
+  for (let i = 0; i < nW; i++) {
+    const x = (i - (nW - 1) / 2) * cabW * 0.26, y = cabY0 + cabH * 0.55, z = cabZ - cabL / 2 - 0.04;
+    legacy.add(K.gold, frameG, [x, y, z + 0.02]);
+    legacy.add(K.window, winG, [x, y, z - 0.03], [0, Math.PI, 0]);
+  }
+  for (const sx of [1, -1]) for (let i = 0; i < 2; i++) {
+    const z = cabZ + (i - 0.5) * cabL * 0.45, y = cabY0 + cabH * 0.55, x = sx * (cabW / 2 + 0.04);
+    legacy.add(K.dark, frameG, [x - sx * 0.02, y, z], [0, Math.PI / 2, 0]);
+    legacy.add(K.window, winG, [x + sx * 0.03, y, z], [0, sx * Math.PI / 2, 0]);
+  }
+  if (ART && kg('stern_gold')) { // [Timothy] gilded scroll board across the transom, above the stern windows
+    const top = cabY0 + cabH * 0.55 + 0.43, hh = Math.max(0.3, cabY0 + cabH - 0.05 - top), sc = [cabW * 0.9, hh / 0.42, 1];
+    legacy.add(K.goldK, kg('stern_gold'), [0, top, cabZ - cabL / 2 - 0.01], [0, 0, 0], sc); legacy.add(K.woodK, kg('stern_wood'), [0, top, cabZ - cabL / 2 - 0.01], [0, 0, 0], sc);
+  }
+  }
+  yield;
+  // lanterns: stern pair, bow, crow's nest; brass cage + glowing core
+  const lanterns = [];
+  const lantern = (p, s = 1, P = parts) => {
+    if (ART && kg('lantern_gold')) P.add(K.goldK, kg('lantern_gold'), p, [0, 0, 0], s); // [Timothy] hex brass cage (kit)
+    else { P.add(K.gold, cyl(0.16 * s, 0.24 * s, 0.14 * s, 8), [p[0], p[1] + 0.32 * s, p[2]]);
+    P.add(K.gold, cyl(0.2 * s, 0.14 * s, 0.1 * s, 8), [p[0], p[1] - 0.28 * s, p[2]]); }
+    P.add(ART && P === dress ? K.lanArt : K.lantern, new THREE.SphereGeometry(0.22 * s, 10, 8), p, [0, 0, 0], [1, 1.25, 1]);
+    P.add(K.dark, cyl(0.03, 0.03, 0.5 * s, 4), [p[0], p[1] + 0.6 * s, p[2]]);
+    if (P !== legacy || !ART) lanterns.push(new THREE.Vector3(...p));
+  };
+  if (!route) for (const sx of [1, -1]) lantern([sx * cabW * 0.46, cabY0 + cabH + 0.95, cabZ - cabL / 2 - 0.15], boss ? 1.4 : 1.15, legacy);
+  lantern([0, bowY + 0.95, zAt(0.93)], 0.9, legacy);
+  if (light) { const pl = new THREE.PointLight(K.S.lantern, ART ? 6 : 14, 32, 1.6); // [Timothy v2] ART: over the quarterdeck, to port (away from the helm): lights the deck + captain, not the transom face (it keeps its dark paint)
+    if (ART) pl.position.set(cabW * 0.3, cabY0 + cabH + 1.6, cabZ - cabL * 0.1); else pl.position.set(0, cabY0 + cabH + 1.4, cabZ - cabL / 2 - 0.6); body.add(pl); }
+
+  yield;
   parts.add(K.hull,hullGeometry(len,beam,depth,ZM.z,stretch,ART,quarters,boarding).geo);
+  const showLowerBattery=fitBattery(body,route?.plan?.hold,LITE,!!opts.captainDeck?.giltGuns);
   const fitted = gunDimensions(cs, bigS, gIn, gR);
   const gun = deckGun(fitted, LITE, !!opts.captainDeck?.giltGuns);
   for (let i = 0; i < stationCount; i++) {
@@ -980,7 +991,7 @@ export function* buildShipSteps(opts, work) {
     // Its head, yards and sails stay where they were (rig, sails and upgrade layers all key off my / mh).
     const aboveCabin = route && mz < route.door.z;
     const fy = aboveCabin ? route.lower.top : my;
-    const tenon = aboveCabin ? 0.12 : 0.6;
+    const tenon = aboveCabin ? 0.12 : route?.plan?.hold?.stairs ? .18 : .6;
     parts.add(K.mast, cyl(0.17, 0.3, my + mh - fy + tenon, 10), [0, (fy + my + mh - tenon) / 2, mz]);
     // [Raul] mast footing: partner block, collar and four chocks, so every mast is seated on the deck
     parts.add(K.mast, new THREE.BoxGeometry(1.05, 0.16, 1.05), [0, fy + 0.08, mz]);
@@ -1132,6 +1143,8 @@ export function* buildShipSteps(opts, work) {
       ladders:[-.9,.9].map(x=>({x,z:start,foot:{x,y:y0,z:start-(y1-y0)*.55-.40},
         top:{x,y:y1,z:start+.48},lip:{x,y:y1+.015,z:start-.04}}))};
   }
+  const stairs=route?.plan?.hold?.stairs;
+  if(stairs)walkInfo.obs.push([stairs.x-stairs.hx,stairs.x+stairs.hx,stairs.topZ-.28,stairs.bottomZ+.08]);
   const lanes = walkLanes(walkInfo);
   const deckPts = route ? [] : [[0.75, deckAt(0.52), zAt(0.42)], [-0.75, deckAt(0.52), zAt(0.58)], [0.8, deckAt(0.7), zAt(0.7)], [-0.8, deckAt(0.36), zAt(0.36)]];
   lanes.forEach((l, i) => { if (i < 4) deckPts[i] = [l.x, deckAt(ZM.t((l.a + l.b) / 2)), (l.a + l.b) / 2]; }); // [Raul] idle deck spots on clear deck (one sat inside the stern room)
@@ -1139,7 +1152,7 @@ export function* buildShipSteps(opts, work) {
   if (art) deckPts.push([1.0, art.Fc(0.852), zAt(0.852)], [-1.0, art.Fc(0.852), zAt(0.852)]); // forecastle spots aft of the bow chasers
   deckPts.forEach((p, i) => anchors.push({ role: 'deck', index: i, pos: new THREE.Vector3(...p), facing: 0 }));
   const deck = { zA: zAt(STRETCH_T0), zB: zAt(STRETCH_T1), lf: len * stretch, l: len, depth, drop: deckDrop }; // walkers follow the deck sheer (crew.js)
-  { const cr = addCrew(ship, { mergedCrew: !!opts.mergedCrew, anchors,
+  { const cr = addCrew(ship, { mergedCrew: !!opts.mergedCrew, anchors, lower:route?.plan?.hold?.guns,
     helmKit: { deck: K.deck.map, gold: K.gold.map, wood: K.S.wood, trim: K.S.artTrim ?? K.S.trim }, walk: { z0: zAt(0.3), z1: zAt(0.74), y: deckAt(0.52), lanes, deck }, boss, aiPilly: !!opts.aiPilly }); if (cr) body.add(cr); } // [v95] + captain; AI-only Pilly (opts.aiPilly) — never skin_* player schemes
 
   yield;
@@ -1170,7 +1183,7 @@ export function* buildShipSteps(opts, work) {
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), K.gold); knob.position.y = fh + 1.0; flagPole.add(knob);
   const base = fGeo.attributes.position.array.slice();
 
-  ship.userData = { gunCs: cs, body, muzzles, sails, flag, flagBase: base, len: fullLen, baseLen: len, hitLen: opts.hitLen ?? fullLen, beam, depth, deckY, lanterns }; // [v97] hitLen: the hit box (stretch ≤ +10%, Waves none)
+  ship.userData = { gunCs: cs, body, muzzles, showLowerBattery, sails, flag, flagBase: base, len: fullLen, baseLen: len, hitLen: opts.hitLen ?? fullLen, beam, depth, deckY, lanterns }; // [v97] hitLen: the hit box (stretch ≤ +10%, Waves none)
   // [Raul] upgrade visuals: hull/mast/cabin layout so js/upgradeVisuals.js can attach upgrade layers (no visual change here)
   // [v97] enemy ships get the spyglass lookout like yours: a pirate with a telescope patrolling the main crow's nest
   // (merged into the same crew mesh, visual only; player ships add theirs from js/upgradeVisuals.js with SPYGLASS)

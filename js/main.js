@@ -561,7 +561,10 @@ let pvp = null; // [pvp] PvP ARENA controller (js/pvp.js), loaded on first PVP t
 // [t1716u] Waves/Daily wear whatever skin was chosen in Harbor (same partsOverride / look as BR). Never fall back to Waves-only pfp_skins_v1.
 const harborSkinObj = () => (pvp ? pvp.skinObj() : pvpSkin(harborEquippedSkinId()));
 function applyMyShipPaint(mesh) { return applyStandardShipPaint(mesh,walletSession()?.wallet,quality==='low'); }
-const shipOpts = () => ({ ...PLAYER_SHIP, skin: harborSkinObj(), pvp: true });
+const shipOpts = () => ({ ...PLAYER_SHIP, skin: harborSkinObj(), pvp: true,
+  // The same local hull is built before Enter, and retained through profile sync.
+  // Remote and shop-preview callers never receive the owned-interior flag.
+  ownerGunDeck: true });
 function makePlayer() {
   const mesh = compileShip({}, shipOpts());
   attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); // [Raul shop items 2]
