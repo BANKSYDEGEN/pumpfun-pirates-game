@@ -158,12 +158,16 @@ export function createStoragePanel(panel, callbacks) {
         categories.add(category(entry.s.info));return entry;
       });
       const used=side==='bag'?state.bagUsed:state.chest.length, max=side==='bag'?state.bagCap:state.slots;
-      const head=$('[data-open-side='+side+']');
+      const head=$('.hs-pane-head[data-open-side='+side+']');
       head.querySelector('span').textContent=title(side);
       head.querySelector('small').textContent=fmt(used)+' / '+(max==null?'∞':fmt(max));
       head.classList.toggle('full',max!=null&&used>=max);
       head.style.setProperty('--usage',(max?Math.min(100,used*100/max):0)+'%');
     }
+    // Only an empty backpack on first open can start on the other pane.
+    // Once a side is chosen, filtering and refreshes must never reverse the
+    // direction of the primary action (Store vs Withdraw).
+    if(fresh&&!rows.bag.length&&rows.chest.length)active='chest';
     const groups=GROUPS.filter(([k])=>['all','star','arms','loot','catch','goods'].includes(k)||categories.has(k));
     if(!groups.some(([key])=>key===group))group='all';
     $('[data-filters]').innerHTML=groups.map(([k,label])=>`<button type="button" role="tab" data-f="${k}" title="${label}">${icon(k)}<span>${label}</span></button>`).join('');
@@ -190,14 +194,18 @@ export function createStoragePanel(panel, callbacks) {
       b.classList.toggle('on',b.dataset.f===group);b.setAttribute('aria-selected',String(b.dataset.f===group));
     }
     for(const side of sides)filtered[side]=shownSlots(rows[side],{query:input.value,sort:sort.value,group,pins,guide:itemGuide}).map(x=>x.v);
-    if(!filtered[active].length&&filtered[dest(active)].length)active=dest(active);
     const list=filtered[active];
     selected=list.find(x=>x.identity===was)||list.find(x=>!reason(x,1))||list[0];
     for(const side of sides){
       const grid=$('[data-'+side+']'), pos=reset?0:grid.scrollTop;
       const browsing=!input.value&&group==='all', found=filtered[side];
       let html=found.map(x=>cell(x,x===selected,pins)).join('');
-      if(!found.length)html=`<div class="hs-empty">${browsing?`${icon(side==='bag'?'bag':'loot')}${title(side)} is empty`:`No matching items <button type="button" data-a="reset">Clear filters</button>`}</div>`;
+      if(!found.length){
+        const other=dest(side);
+        const switchSide=filtered[other].length?`<button type="button" data-open-side="${other}">Show ${browsing?'':'matching '}${title(other)} items</button>`:'';
+        const message=browsing?`${icon(side==='bag'?'bag':'loot')}${title(side)} is empty`:`No matching items <button type="button" data-a="reset">Clear filters</button>`;
+        html=`<div class="hs-empty">${message}${switchSide}</div>`;
+      }
       const available=side==='bag'?(state.bagCap??state.bagUsed)-state.bagUsed:state.slots-state.chest.length;
       if(browsing&&available>0)html+='<div class="hs-slot hs-empty-slot" aria-hidden="true" data-empty="1"></div>'.repeat(Math.min(available,12));
       grid.innerHTML=html;grid.scrollTop=pos;
@@ -213,7 +221,7 @@ export function createStoragePanel(panel, callbacks) {
   const limit=entry=>Math.min(999,entry.n,entry.row.limit??entry.n);
   function details() {
     box.dataset.side=active;
-    for(const h of panel.querySelectorAll('[data-open-side]'))h.setAttribute('aria-pressed',String(h.dataset.openSide===active));
+    for(const h of panel.querySelectorAll('.hs-pane-head[data-open-side]'))h.setAttribute('aria-pressed',String(h.dataset.openSide===active));
     for(const el of panel.querySelectorAll('.hs-slot.sel')){el.classList.remove('sel');el.setAttribute('aria-pressed','false');}
     if(!selected){
       foot.innerHTML=`<div class="hs-empty">${icon('stack')} Select an item to move it to ${title(dest(active)).toLowerCase()}.</div>`;
@@ -315,7 +323,10 @@ export function createStoragePanel(panel, callbacks) {
       return;
     }
     if(f){group=f;render(true);}
-    else if(openSide){active=openSide;selected=filtered[active][0];details();}
+    else if(openSide){
+      active=openSide;selected=filtered[active][0];details();
+      if(!target.classList.contains('hs-pane-head'))$(`.hs-pane-head[data-open-side="${active}"]`)?.focus({preventScroll:true});
+    }
     else if(a==='leave'&&!state.ship)callbacks.leave();
     else if(a==='upgrade')askUpgrade();
     else if(a==='reset'){group='all';input.value='';render(true);}

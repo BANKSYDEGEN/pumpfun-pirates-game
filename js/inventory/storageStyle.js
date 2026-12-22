@@ -67,7 +67,7 @@ export const storageStyle=`
 #hs-panel .hs-slot .hs-badge{left:3px;right:auto;padding:2px;color:var(--gold)}
 #hs-panel .hs-slot .hs-badge svg{width:13px;height:13px;fill:#664b22}
 #hs-panel .hs-slot .hs-accpip,#hs-panel .hs-slot .hs-lock{top:auto;bottom:33px;right:auto;font-size:9px;color:#d9fdf4}
-#hs-panel .hs-empty{display:flex;align-items:center;justify-content:center;gap:9px;grid-column:1/-1;color:var(--dim);text-align:center;padding:8px 0;width:100%}
+#hs-panel .hs-empty{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:9px;grid-column:1/-1;color:var(--dim);text-align:center;padding:8px 0;width:100%}
 #hs-panel .hs-empty button{color:var(--gold);text-decoration:underline;padding:8px}
 #hs-panel .hs-foot{display:flex;align-items:center;gap:18px;padding:14px var(--pad);border-top:1px solid #a48e5966;min-height:114px;background:linear-gradient(99deg,#192f35,#12222b)}
 #hs-panel .hs-focus{display:flex;align-items:center;gap:16px;min-width:0;flex:1}

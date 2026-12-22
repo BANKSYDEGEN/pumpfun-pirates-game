@@ -1100,6 +1100,7 @@ function chunkIsUrban(ci, cj) { const [a, b] = worldToTown(X0 + ci * CH * G, Z0 
 const FALLS_LIP = { x0:-292, x1:-244, z0:-228, z1:-184 };
 const FALLS_LIP_ON = COASTM && QS.get('roundedlip') !== '0';
 const SKULL_EXIT_LIP = { x0:100, x1:124, z0:180, z1:212 };
+const JUNGLE_TURN_LIP = { x0:4, x1:20, z0:-420, z1:-396 };
 // Exposing the old stair floor requires the 8 m mobile grid to resolve
 // the grade at native 4 m samples. Only tiles beside the first trail leg
 // are split; no new meshes, draw calls, or authoritative terrain writes.
@@ -1229,6 +1230,9 @@ export function chunkGeo(ci, cj, step) {
   // appear metres above the drawn trail. Stitch in 2 m samples without
   // moving the trail, modifying collision, or touching sea-view LODs.
   if (SKULL_EXIT && fine<=2 && overlaps(SKULL_EXIT_LIP)) lips.push(SKULL_EXIT_LIP);
+  // The 8 m near mesh skips the native grade at the Jungle Trail turn.
+  // Only stitch these six tiles; High, distant LODs and collision stay put.
+  if (COASTM && fine === 2 && overlaps(JUNGLE_TURN_LIP)) lips.push(JUNGLE_TURN_LIP);
   // Keep the outlet and the walkable rim on the same 2 m samples on Low
   // and High. Keep the existing grotto-floor correction below the lip.
   if (overlaps(summitRect)) lips.push(summitRect);

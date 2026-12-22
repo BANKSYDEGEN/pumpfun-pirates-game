@@ -259,7 +259,22 @@ export function gearFromWire(w) {
   return g;
 }
 // clean wire string (re-encoded from the decoded gear) or '' : what the receivers store / compare
-export const cleanWire = (w) => gearToWire(gearFromWire(w));
+const CLEAN_WIRE_MAX = 64;
+const cleanWires = new Map();
+export function cleanWire(w) {
+  // Room delta transport forwards the last outfit on motion packets too.
+  // Ship and shore readers can share this immutable string result. Retain
+  // only short, syntactically valid bytes; a distinct wire still goes
+  // through the same full slot/skin sanitizer on a miss.
+  const raw = typeof w === 'string' && w.length <= WIRE_LEN ? w : '';
+  const hit = cleanWires.get(raw);
+  if (hit !== undefined) return hit;
+  if (!/^[0-9a-z]*$/.test(raw)) return cleanWire('');
+  const wire = gearToWire(gearFromWire(raw));
+  if (cleanWires.size >= CLEAN_WIRE_MAX) cleanWires.delete(cleanWires.keys().next().value);
+  cleanWires.set(raw, wire);
+  return wire;
+}
 
 // ---------- local save: the creator's pfp_captain_v1 (hat / outfit / face / parrot / hook + hatColor). gearV marks a shop-written
 // save, so an old creator save (its defaults were tricorn + eyepatch + coat) never dresses a new pirate for free: shirtless. ----------
