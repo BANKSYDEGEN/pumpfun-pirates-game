@@ -219,6 +219,9 @@ export function openPadKeyboard(el) {
   if (!deps.padActive?.()) return false;
   if (typeof document === 'undefined') return false;
   if (!ensure()) return false;
+  // Focusing a field and activating it with the pad can both open this layer.
+  // Keep the original native-input snapshot until this session really closes.
+  if (target === el && isOpen()) return true;
   if (target && target !== el) lockNative(false);
   target = el;
   page = 'abc';
@@ -237,6 +240,8 @@ export function hidePadKeyboard(_why = '') {
   if (!root && !target) return;
   lockNative(false);
   root?.classList.remove('on');
+  // Never retain a revealed password in the inactive preview.
+  if (preview) preview.textContent = '';
   target = null;
   reveal = false;
   shift = false;

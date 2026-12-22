@@ -121,6 +121,9 @@ function stairBraziers(spots) {
         #include <colorspace_fragment>
       }`
   });
+  // The streamed area owns this flame geometry and its private shader.
+  const releaseFlame = () => { geo.removeEventListener('dispose', releaseFlame); mat.dispose(); };
+  geo.addEventListener('dispose', releaseFlame);
   const mesh = new THREE.Mesh(geo, mat); mesh.name = 'castle_stair_brazier_flames';
   return { mesh, tick(t) { time.value = t; } };
 }

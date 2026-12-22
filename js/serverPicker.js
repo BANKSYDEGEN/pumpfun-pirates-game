@@ -99,7 +99,7 @@ html.hb-hub-open #srv-modal.on{z-index:201}
  */
 export function createServerPicker(api) {
   let el = null, btn = null, styleEl = null, fr = null; // [v356 friends] fr = { rows() -> [{ n, label, ok, why }], join(name), open() } (set by js/dock/index.js)
-  let lastRefusal = '';
+  let lastRefusal = '', opener = null;
   function localizePrivateJoin() {
     const input = el?.querySelector('[data-code]'), join = el?.querySelector('[data-join]');
     if (input) { input.setAttribute('aria-label', tr('Server code')); input.placeholder = tr('CODE'); }
@@ -114,21 +114,41 @@ export function createServerPicker(api) {
   function ensure() {
     if (el || typeof document === 'undefined') return;
     ensureStyle();
-    el = document.createElement('div'); el.id = 'srv-modal'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Choose server');
+    el = document.createElement('div'); el.id = 'srv-modal'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Choose server'); el.setAttribute('aria-modal', 'true');
     document.body.appendChild(el);
     onLanguageChange(localizePrivateJoin);
     for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
     el.addEventListener('click', (e) => { if (e.target === el) close(); });
+    el.addEventListener('keydown', (e) => {
+      if (!el.classList.contains('on') || e.defaultPrevented) return;
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+      const items = [...el.querySelectorAll('button:not(:disabled), input:not(:disabled)')].filter(x => x.getClientRects().length);
+      const current = items.indexOf(document.activeElement);
+      const edge = e.shiftKey ? current <= 0 : current < 0 || current === items.length - 1;
+      if (edge) {
+        e.preventDefault();
+        items[e.shiftKey ? items.length - 1 : 0]?.focus();
+      }
+    });
   }
   function mountButton() {
     if (!SERVER_PICKER_ON || btn || typeof document === 'undefined') return;
     ensureStyle(); // [v328] style BEFORE first paint — never wait for open()
     const host = document.querySelector('#pvp-harbor .ph-btns') || document.getElementById('pvp-harbor'); if (!host) return;
     btn = document.createElement('button'); btn.id = 'srv-btn'; btn.type = 'button'; btn.className = 'ghost'; btn.textContent = 'Switch / private servers'; btn.title = 'Choose / create a server';
-    btn.addEventListener('click', (e) => { e.stopPropagation(); open(); }); host.appendChild(btn);
+    btn.addEventListener('click', (e) => { e.stopPropagation(); open(e.currentTarget); }); host.appendChild(btn);
   }
   function render() {
     ensure(); if (!el) return;
+    const visible = el.classList.contains('on'), oldBox = visible ? el.querySelector('.sv-box') : null;
+    const active = oldBox?.contains(document.activeElement) ? document.activeElement : null;
+    const focusKey = ['data-x','data-fjoin','data-fopen','data-pick','data-new','data-create','data-code','data-join','data-copy','data-auto']
+      .find(key => active?.hasAttribute(key));
+    const focusValue = focusKey ? active.getAttribute(focusKey) : null;
+    const draft = oldBox?.querySelector('[data-code]');
+    const previousCode = oldBox?.querySelector('[data-cur]')?.textContent;
+    const oldScroll = oldBox?.scrollTop || 0;
     const i = api.info(), rows = publicRows(i.copies, { cap: i.cap || 8, cur: codeOfPrefix(i.prefix) ? 0 : i.copy }), code = codeOfPrefix(i.prefix);
     el.innerHTML = `<div class="sv-box"><h2>⚓ CHOOSE SERVER <button type="button" data-x aria-label="Close">✕</button></h2>
       <p class="sv-feedback" role="status" aria-atomic="true"></p>
@@ -157,6 +177,23 @@ export function createServerPicker(api) {
     };
     el.querySelector('[data-auto]').onclick = () => go(planSwitch('auto'));
     el.querySelector('[data-copy]').onclick = async () => { const c = codeOfPrefix(api.info().prefix); if (!c) return; try { await navigator.clipboard?.writeText(c); } catch {} api.toast?.(`⚓ Code ${escHtml(c)} copied`); };
+    if (oldBox) {
+      const box = el.querySelector('.sv-box'), input = box.querySelector('[data-code]');
+      // Treat a roster redraw differently from an actual switch to another code.
+      const sameServer = previousCode === box.querySelector('[data-cur]').textContent;
+      if (draft && sameServer) input.value = draft.value;
+      box.scrollTop = oldScroll;
+      if (focusKey) {
+        const same = [...box.querySelectorAll('[' + focusKey + ']')].find(c => !c.disabled && c.getAttribute(focusKey) === focusValue);
+        const target = same || box.querySelector('[data-x]');
+        target.focus({ preventScroll: true });
+        if (target === input && draft && sameServer) input.setSelectionRange(draft.selectionStart, draft.selectionEnd, draft.selectionDirection);
+        const outer = box.getBoundingClientRect(), inner = target.getBoundingClientRect();
+        const top = outer.top + box.clientTop, bottom = top + box.clientHeight;
+        if (inner.top < top) box.scrollTop += inner.top - top;
+        else if (inner.bottom > bottom) box.scrollTop += inner.bottom - bottom;
+      }
+    }
   }
   function friendsHtml() { // [v356 friends] FRIENDS ONLINE: one-tap JOIN onto a friend's server (+ open the Friends panel)
     if (!fr) return '';
@@ -183,8 +220,20 @@ export function createServerPicker(api) {
     else refuse(r?.why);
     return r;
   }
-  function open() { ensure(); render(); el?.classList.add('on'); }
-  function close() { el?.classList.remove('on'); }
+  function open(trigger) {
+    ensure(); if (!el || el.classList.contains('on')) return;
+    const active = document.activeElement;
+    opener = trigger || (active && active !== document.body ? active : btn);
+    render(); el.classList.add('on');
+    el.querySelector('[data-x]')?.focus({ preventScroll: true });
+  }
+  function close() {
+    if (!el?.classList.contains('on')) return;
+    const active = document.activeElement, returnFocus = el.contains(active) || active === document.body;
+    el.classList.remove('on');
+    if (returnFocus && opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true });
+    opener = null;
+  }
   return {
     open, close, render, mountButton, go, setFriends: (h) => { fr = h || null; if (el?.classList.contains('on')) render(); },
     get isOpen() { return !!el?.classList.contains('on'); },

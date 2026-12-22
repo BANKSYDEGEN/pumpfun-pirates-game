@@ -206,6 +206,7 @@ export function createRumCounter({ui,api,who,balance,sell}) {
         if(failed){if(a==='retry')await load();return;}
         if(a.startsWith('pick:')){
           const pick=bottles.find(x=>x.id===a.slice(5));if(!pick)return;
+          if(pick===chosen&&!review)return; // reselecting the active card keeps the draft quote
           chosen=pick;amount='1';review=null;status='';redraw(a);return;
         }
         if(a==='edit'){review=null;redraw('review');return;}
