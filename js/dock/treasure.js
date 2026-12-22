@@ -109,7 +109,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
     return {me,target:t,others,nav,details,guided,landmark:details?.landmark,stage:huntStage(me,q,nav),label:q?spotName(sel.spot):null};
   }
   function renderUi() {
-    const iv = inventory(); btn.innerHTML = iv ? `🎒 INVENTORY<b>${Math.max(iv.count, maps.length)}</b>` : `🗺 MAPS<b>${maps.length}</b>`;
+    const iv = inventory(); btn.innerHTML = iv ? `INVENTORY<b>${Math.max(iv.count, maps.length)}</b>` : `MAPS<b>${maps.length}</b>`;
     const chips=maps.map(m=>{const d=describeTreasure(m),active=sel?.id===m.id;return `<button type="button" class="tm-chip${active?' sel':''}" aria-pressed="${active}" data-id="${escHtml(m.id)}"><span style="color:${d.color}">✕ ${d.tier}</span><small>${d.title} · ${d.code}</small></button>`;}).join('');
     const finds=recent.slice(0,3).map(r=>{const parts=[];if(r.gold>0)parts.push('+'+formatGoldAmount(r.gold|0)+' Booty');if(r.loot?.item&&!r.loot.dup)parts.push(chestItemInfo(r.loot.item,r.loot.crew).label);for(const i of r.items||[])parts.push(itemInfo(i.item)?.name||i.item);return parts.map(escHtml).join(' · ')||'Chest recovered';});
     const hint=(!sel?'No maps yet. Sink the Commodore or win battle kills to find one.':'The stamped X marks the actual dig site. Use the in-world DIG prompt when you reach it.')+(finds.length?'<br><b>Recent finds:</b><br>'+finds.join('<br>'):'');
@@ -217,7 +217,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
       } else { toast(WHY[r?.error] || 'THE DIG FAILED<br><small>check your connection and try again</small>', 2600); if (r?.error === 'already dug' || r?.error === 'not your map') refresh(); }
     } finally { busy = false; }
     return true; }
-  btn.innerHTML = inventory() ? '🎒 INVENTORY<b>0</b>' : '🗺 MAPS<b>0</b>';
+  btn.innerHTML = inventory() ? 'INVENTORY<b>0</b>' : 'MAPS<b>0</b>';
   const openMap = (id) => { pick(id); open(); }; // [inventory] OPEN MAP on a grid slot
   return { render: () => renderUi(), describeTreasure, openMap, btn, spotIds: () => [...spots.keys()], spotAt: (id) => { const q = spots.get(id); return q ? { x: q.x, z: q.z, r: q.r } : null; }, tick, refresh, soon, dig, label, target, get maps() { return maps; }, get sel() { return sel; }, get pending() { return pending; }, get isOpen() { return tmap.isOpen; }, get revealing() { return tmap.revealing; }, open, close, map: tmap , chest };
 }

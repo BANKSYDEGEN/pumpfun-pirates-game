@@ -121,7 +121,7 @@ const P_MUSKET = { uR: v3(-0.12, -0.5, 0.86), fR: v3(0.25, 0.12, 0.96), uL: v3(0
 const lerpDir = (a, b, t, out) => out.copy(a).lerp(b, t).normalize();
 const ease = (t) => t * t * (3 - 2 * t);
 
-export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, captureFlag = null, ships = null, patrol = null, prizeFightActive = () => false, swimSwordAllowed = () => false, sharkInReach = () => false, slashShark = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
+export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, captureFlag = null, ships = null, patrol = null, residents = null, prizeFightActive = () => false, swimSwordAllowed = () => false, sharkInReach = () => false, slashShark = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   const H = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz));            // town-local -> harbor (scene) x, z
   const toTown = (x, z) => CO.w2t(...layout.harborToFoot(x, z));
   const yawW = (ly) => CO.t2wYaw(ly);
@@ -281,7 +281,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       for (const p of rangeMen()) { const g = peerFeetY(p); cy.push([p.x, p.z, 0.5, g - 0.2, g + 1.95, 'pirate']); }
       // The camera crosshair must resolve the same Pilly body that the
       // musket tests, instead of pointing at terrain behind the NPC.
-      cy.push(...(globalThis.PFP_PVE?.aimables?.()||[]), ...(patrol?.()?.aimables?.()||[]));
+      cy.push(...(globalThis.PFP_PVE?.aimables?.()||[]), ...(patrol?.()?.aimables?.()||[]), ...(residents?.()?.aimables?.()||[]));
       for (const c of cover) { const g = world.ground(c.x, c.z); cy.push([c.x, c.z, c.r, g - 0.5, g + 1.4, 'cover']); } return { spheres: sp, cyls: cy }; },
     farAimables: ships?.aim ? () => ({ cyls: ships.aim() || [] }) : null, // [v347] ships / captains out over the water
     pointers: () => [...targets.filter(t => t.flip <= 0.2).map(t => [t.cx, t.cy, t.cz]), ...rangeMen().map(p => [p.x, peerFeetY(p) + 1.2 - peerDrop(p), p.z])] }) : null;
@@ -593,6 +593,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (sig === stanceSig) return; stanceSig = sig;
     stanceBar.classList.toggle('on', !!show); if (!show) return;
     stanceBar.classList.toggle('safe-locked', safeLock);
+    const weapon = hauling ? 'crate' : me.stance === Z_PIT ? 'sword' : me.stance === Z_RANGE ? 'musket' : 'unarmed';
+    stanceBar.dataset.weapon = weapon;
+    stanceBar.setAttribute('aria-label', hauling ? 'Carrying a crate' : 'Change weapon, ' + weapon + (safeLock ? ', safe zone' : ''));
     stanceBar.querySelector('.bt-ico').textContent = hauling ? '📦' : (STANCE_ICON[me.stance] || '🤚');
     { const b = stanceBar.querySelector('.bt-lv'); stanceBar.classList.toggle('lv', lv > 0); if (b && lv > 0) { const t = muskTierOf(lv); b.textContent = 'LV ' + lv; b.style.background = RARITY_COLOR[t] || '#c9c9c9'; b.title = `${t} musket · level ${lv}`; } }
     const tab = stanceBar.querySelector('.bt-tab');
@@ -668,14 +671,28 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const isMate = (id, r) => { const relation=captureFlag?.()?.relation(id); return relation==null ? ((!!me.team && r?.team === me.team) || !!isSquadMate?.(id)) : relation; };
   const mate = (r) => isMate(null, r); // legacy team-only callers (prefer isMate with id)
   let hudSig = '';
-  function drawHud() { const story = !!storyAt(walker.w.x, walker.w.z), z = me.zone, showH = STANCES_ON ? !!(me.arena || me.down > 0) : !!z; /* [t1724u] one HP bar: the captain card #player-hp; #bt-hud = a tiny arena / KO pill only */ document.documentElement.classList.toggle('bt-on', !!z); if (!showH) { if (hudSig || hud.style.display !== 'none') { hud.style.display = 'none'; hudSig = ''; } return; }
+  function drawHud() { const story = !!storyAt(walker.w.x, walker.w.z), z = me.zone, showH = STANCES_ON ? !!(me.arena || me.down > 0) : !!z; /* [t1724u] one HP bar: the captain card #player-hp; #bt-hud = a tiny arena / KO pill only */ document.documentElement.classList.toggle('bt-on', !!z);
+    // The arena scoreboard hides in the open world. Keep the action current
+    // even there, or switching weapons can leave a stale, disabled FIRE button.
+    if (touch && z) {
+      const loading = z === Z_RANGE && me.cool > 0;
+      const label = z === Z_PIT ? 'Swing' : loading ? (Math.ceil(me.cool * 10) / 10).toFixed(1) + 's' : 'Fire';
+      if (atk.textContent !== label) {
+        atk.textContent = label;
+        atk.dataset.attack = z === Z_PIT ? 'sword' : 'musket';
+        atk.setAttribute('aria-label', loading ? 'Reloading, ' + label : label);
+      }
+      const disabled = me.down > 0 || loading;
+      if (atk.disabled !== disabled) atk.disabled = disabled;
+    }
+    if (!showH) { if (hudSig || hud.style.display !== 'none') { hud.style.display = 'none'; hudSig = ''; } return; }
     const reload = z === Z_RANGE && me.cool > 0, teams = me.team || [...peerR.values()].some(r => r.ba[0] === z && r.team), pd = padActive(), sig = [z, me.arena, story, me.down > 0, me.kos, me.downs, reload ? Math.ceil(me.cool * 2) : 0, me.team, teams, pd && padGlyph('RT'), ...me.score].join('|'); if (sig === hudSig) return; hudSig = sig;
     hud.style.display = 'block'; hud.querySelector('b').textContent = story ? '⚔ STORY FIGHT · RAIDERS ONLY' : !STANCES_ON ? (z === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : rangeLabel) : me.arena === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : me.arena === Z_RANGE ? rangeLabel : STANCE_LABEL[z] + (z ? ' DRAWN' : '') + (isleSafe._isleSafe ? ' · 🛡️ SAFE' : ' · ⚔ OPEN PvP');
     tmBtn.hidden = story;
     tmBtn.textContent = (me.team ? 'TEAM ' : '') + TEAM[me.team] + (pd ? ' · ' + padGlyph('LB') : touch ? '' : ' · G'); tmBtn.className = 'tm t' + me.team;
     hud.querySelector('.sc').innerHTML = !story && teams ? `<i>RED ${me.score[1]}</i> · <u>BLUE ${me.score[2]}</u>` : '';
     hud.querySelector('small').textContent = me.down > 0 ? 'KNOCKED OUT · back up in a moment' : ''; // [t1724u] no KOs / DOWNS / hint clutter
-    atk.textContent = z === Z_PIT ? 'SWING' : reload ? '…' : 'FIRE'; atk.disabled = me.down > 0 || reload; }
+  }
   // desktop: R (unbound everywhere; F = fullscreen) or a left click (not a drag) attacks while you are in an area
   addEventListener('keydown', (e) => { if (!me.zone || document.querySelector('#sq-hall.on,#sq-note.open') || (e.code !== 'KeyR' && e.code !== 'KeyG') || e.repeat || e.target?.tagName === 'INPUT' || !walker.active) return; if (e.code === 'KeyG') setTeam(); else attack(); e.stopImmediatePropagation(); e.preventDefault(); }, true);
   let pd = null; canvas?.addEventListener('pointerdown', (e) => { if ((me.zone || swimBlade()) && !tps?.on && e.button === 0 && e.pointerType === 'mouse') pd = { x: e.clientX, y: e.clientY, t: performance.now() }; });
@@ -735,6 +752,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       d.wv += 6 * (((dx * f.z - dz * f.x) > 0) ? 1 : -1); localHit = true; spark(d.x, BA.PIT.y + 1.6, d.z); }
     try { if (globalThis.PFP_PVE?.sword?.(W, f, S)) localHit = true; } catch {} // [v349 money-makers] skeletons / stalkers
     if (me.pvpOk && patrol?.()?.sword(W, f, S)) localHit = true;
+    if (me.pvpOk && residents?.()?.sword(W, f, S)) localHit = true;
     if (localHit || peerContact) sfx?.hit?.(0.8);
     feedback.show(meleeFeedback({ localHit, peerContact }));
   }
@@ -776,13 +794,21 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const localPatrol = mine && me.pvpOk ? patrol?.() : null;
     localPatrol?.hearShot(x,z);
     const patrolHit = localPatrol?.trace(x,z,f,Math.min(best,S.range),vOk);
+    // Keep the first impact across ships, scenery, PvE, Pilly and freebooters.
+    // A remote replay or a safe-zone practice shot can never start a duel.
+    const freeboots = mine && me.pvpOk && !storyAt(x,z) ? residents?.() : null;
+    const neutralHit = freeboots?.trace(x,z,f,Math.min(best,S.range,patrolHit?.a??Infinity),vOk);
+    const firstNpc = neutralHit || patrolHit;
     let worldPveHit = null, localCheckOk = true;
     if (mine && !hit?.ship) {
-      try { worldPveHit = globalThis.PFP_PVE?.shot?.(x, z, f, Math.min(best,patrolHit?.a ?? Infinity), S.dmg, vOk); } catch { localCheckOk = false; }
+      try { worldPveHit = globalThis.PFP_PVE?.shot?.(x, z, f, Math.min(best,firstNpc?.a ?? Infinity), S.dmg, vOk); } catch { localCheckOk = false; }
     }
-    if (worldPveHit || patrolHit) {
-      if (!worldPveHit) localPatrol.hit(patrolHit,S.dmg);
-      best=(worldPveHit || patrolHit).a; hit={kind:'pve'}; sfx?.hit?.(.6);
+    if (worldPveHit || firstNpc) {
+      if (!worldPveHit && localCheckOk) {
+        if(neutralHit)freeboots.hit(neutralHit,S.dmg);
+        else localPatrol.hit(patrolHit,S.dmg);
+      }
+      best=(worldPveHit || firstNpc).a; hit={kind:'pve'}; sfx?.hit?.(.6);
     }
     const end = new THREE.Vector3(x + f.x * best, slope === null ? mz.y - 0.05 : mz.y + slope * best, z + f.z * best);
     // Reuse the ordinary tracer and five puffs on local and peer shots. A
@@ -908,7 +934,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     sfx?.cannon?.(Math.min(.25,vol(a)*.25));
   }
   // Ambient raiders can rout you, but never run the multiplayer KO/loot path.
-  function takePatrolHit(n) {
+  function takePatrolHit(n, attacker='PILLY PATROL') {
     const W=walker.w;
     if (ADM.god || !me.onFoot || me.down || me.guard>0 || inHouse?.() || !victimOpen(W)) return;
     me.hp=Math.max(0,me.hp-n); me.lastHitT=t; me.repT=0; me.repairing=false;
@@ -916,10 +942,10 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (me.hp>0) return;
     cancelAttack(); walker.cancelCrouch?.();
     me.hp=ARENA.hp; me.guard=3;
-    const ctf=captureFlag?.();if(ctf?.mine()){ctf.ko();if(ctf.respawn()){say('PILLY PATROL · BACK AT YOUR ROOK',2200);return;}}
+    const ctf=captureFlag?.();if(ctf?.mine()){ctf.ko();if(ctf.respawn()){say(attacker+' · BACK AT YOUR ROOK',2200);return;}}
     const [x,z,yaw]=harborRespawn();
     W.x=x; W.z=z; W.y=world.ground(x,z); W.yaw=W.camYaw=yaw; walker.snapCam?.();
-    say('THE PILLY PATROL DROVE YOU BACK<small>Harbor safe zone · no items or Booty lost</small>',2200);
+    say(attacker+' DROVE YOU BACK<small>Harbor safe zone · no items or Booty lost</small>',2200);
   }
   function nearRespawn() { // [v370] a dry, open spot 7-18 m from the KO, facing it, on the far side from whoever dropped you
     const [dx, dz] = me.downAt || []; if (!Number.isFinite(dx) || !Number.isFinite(dz)) return null;

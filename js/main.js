@@ -8,7 +8,7 @@ import { seaLife } from "./seaLife.js";
 import { breachSpray, waterSampler } from './breachSpray.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
 import { renderPixelRatio, sceneSamples, adaptiveDownThreshold } from './graphicsBudget.js';
-import { createGameplayHint } from './hudDeclutter.js';
+import { createGameplayHint, createVoyageHud } from './hudDeclutter.js';
 // PUMPFUN PIRATES · Storm Hunt — main game
 import { mergeIslandKits, installShadowProxies, trimSmallCasters } from './staticMerge.js';
 import { OPT_ON, freezeStaticWorlds } from './opt.js'; // [Emerly perf-v304] &opt=0 — only foot/hill_street/battle_areas
@@ -87,6 +87,7 @@ import { ADM } from './adminState.js'; // [admin-menu] owner GOD / NOCLIP at sea
 import { createEscorts, ESCORT, escortStep } from './escorts.js'; // [escorts] hired ally ships // [Raul] upgrade visuals: player ship compiled from upgrade traits + skin
 
 const $ = (id) => document.getElementById(id);
+const voyageHud = createVoyageHud($);
 let rand = Math.random; // [daily] swapped for a seeded stream while a DAILY wave spawns / drops chests
 const rnd = (a, b) => a + rand() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1134,8 +1135,8 @@ addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; held.left = held.right = false; });
 
 function holdButton(el, onDown, onUp) {
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture?.(e.pointerId); } catch { /* pointer already gone (iOS can cancel it mid-tap): still register the press */ } el.classList.add('on'); onDown(); });
-  const up = (e) => { el.classList.remove('on'); onUp && onUp(); };
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture?.(e.pointerId); } catch { /* pointer already gone (iOS can cancel it mid-tap): still register the press */ } el.classList.add('helm-pressed'); onDown(); });
+  const up = (e) => { el.classList.remove('helm-pressed'); onUp && onUp(); };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
 holdButton($('steer-left'), () => held.left = true, () => held.left = false);
@@ -1244,14 +1245,15 @@ function syncHpBar() {
   const bar = $('player-hp'); if (!bar) return; const f = footHp();
   const pct = f ? f.hp / f.maxHp : player.hp / Math.max(1, player.maxHp), w = `${Math.max(0, Math.min(100, pct * 100))}%`;
   if (bar.style.width !== w) bar.style.width = w;
-  bar.parentElement.classList.toggle('repairing', f ? !!f.repairing : !!player._repOn);
+  const repairing = f ? !!f.repairing : !!player._repOn;
+  bar.parentElement.classList.toggle('repairing', repairing);
+  voyageHud.health(f ? f.hp : player.hp, f ? f.maxHp : player.maxHp, !!f, repairing);
   document.documentElement.classList.toggle('pfp-foothp', !!f);
 }
 function updateHud() {
   $('score').textContent = game.score; $('wave').textContent = game.wave; setGoldText($('gold'), heldGold(game.gold)); $('sunk').textContent = game.sunk;
   syncHpBar(); // [t1724u] ship HP at sea, your pirate's HP on foot
-  $('sail-level').textContent = player.sail;
-  $('anchor').classList.toggle('on', player.anchor);
+  updateFireButtons();
   const alive = enemies.filter(e => e.alive).length;
   $('enemies-left').textContent = alive ? `${alive} rug ship${alive > 1 ? 's' : ''} left` : '';
   if (game.mode === 'pvp') pvp?.hud(); // [pvp] KILLS / DEATHS / GOLD / K/D
@@ -1363,12 +1365,7 @@ function drawRadar() {
   rctx.fillStyle = '#fff'; rctx.beginPath(); rctx.moveTo(R, R - 7); rctx.lineTo(R - 5, R + 5); rctx.lineTo(R + 5, R + 5); rctx.fill();
 }
 function updateFireButtons() {
-  for (const [side, id] of [['port', 'fire-port'], ['star', 'fire-star']]) {
-    const el = $(id), f = player.cd[side] / player.reload;
-    el.querySelector('.cd').style.width = `${clamp(f, 0, 1) * 100}%`;
-    el.classList.toggle('ready', f <= 0);
-  }
-  $('knots').textContent = `${(player.speed * 1.2).toFixed(1)} kn`;
+  voyageHud.helm(player, !player.alive || shipLocked() || !!dock?.gunsLocked?.(player));
 }
 
 // ---------- title / wallet ----------

@@ -1,5 +1,6 @@
 // Forty logical roaming Pilly across ten dry, contested camps. Only the nearest camp streams its four actors.
 import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot } from '../raiderMotion.js';
+import { pillyApproach } from '../npc/encounter.js';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { pointInPoly } from '../island/safeZones.js';
 import * as THREE from 'three';
@@ -110,13 +111,18 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         return { x:e.x, z:e.z, chase:false, hold:true };
       }
       if (e.swing > 0) return { x:e.x, z:e.z, chase:false, hold:true };
-      if (dd <= STIR && now >= (e.nextSee || 0)) { e.nextSee=now+.24; if (see(e,p)) alert(e); }
+      if (dd <= STIR && now >= (e.nextSee || 0)) { e.nextSee=now+.24; if (see(e,p)) {
+        // Pilly initiate fights. Only other Pilly in this camp answer the alarm.
+        alert(e);
+        for(const mate of pve.list)if(!mate.dead&&mate!==e&&distance(mate,e.x,e.z)<13)alert(mate);
+      } }
       if (valid && e.alertUntil > now) {
         if (e.marksman && dd>=PATROL_SHOT.min && dd<=PATROL_SHOT.max && now>=e.fireAfter && !e.hitT && see(e,p)) {
           aimMusket(e,p,dd);
           return { x:e.x, z:e.z, chase:false, hold:true };
         }
-        return { x:p.x, z:p.z, chase:true };
+        const aim=pillyApproach(e,p,dd,walk);
+        return { x:aim.x, z:aim.z, chase:true };
       }
       let q=stops[e.route];
       if (distance(e,...q)<1.1 || now >= e.turnAt || !walk(...q)) {

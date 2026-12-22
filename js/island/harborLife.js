@@ -1,5 +1,5 @@
-// Ambient residents are visual-only: use the existing native pirate rigs, live
-// sky clock and walkable harbor surface. No player interaction or authority.
+// Harbor residents follow the sky clock. Conversation can pause a route,
+// but these civilians never acquire a combat target.
 import * as T from 'three';
 import { skyPhase } from '../skyCycle.js';
 import { pirateFigure } from '../pirates.js';
@@ -61,6 +61,16 @@ export function makeResident(def,route,i,hour){
  return {def,route,offset,d,goal:endsAtFar(duty,def)?route.length:0,duty,wait:0,position:routePoint(route,d),moving:false,version:0,visible:false,fig:null,y:0,yaw:0,checkedAt:-Infinity};
 }
 export function stepResident(a,hour,dt){
+ if(a.talking){
+   a.active=true;a.moving=false;a.action='shop';
+   if(a.lookAt)a.yaw=Math.atan2(a.lookAt.x-a.position.x,a.lookAt.z-a.position.z);
+   return a;
+ }
+ if(a.shelter && (a.def.role==='fish'||a.def.role==='work')){
+   a.duty='shelter';a.goal=0;a.wait=0;
+   a.moving=a.d>.001;a.d=Math.max(0,a.d-dt*2.5);routePoint(a.route,a.d,a.position);
+   a.yaw=a.position.yaw+Math.PI;a.active=true;a.action=a.moving?'walk':'idle';return a;
+ }
  const duty=dutyFor(a.def.role,hour,a.offset),cycle=cycles(duty);
  if(duty!==a.duty){a.duty=duty;a.wait=0;a.goal=endsAtFar(duty,a.def)?a.route.length:0;}
  a.wait=Math.max(0,a.wait-dt);const delta=a.goal-a.d,speed=a.def.role==='work'?1.2:1.45;
@@ -123,7 +133,7 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
    for(const a of residents)stepResident(a,hour,dt);
    if(frame++%5===0){chosen.length=0;for(const a of residents){const d2=(a.position.x-cam.x)**2+(a.position.z-cam.z)**2;// Retain a resident across the distance threshold so adjacent actors do not
        // repeatedly evict and rebuild one another while the camera walks past.
-       const r=radius+(a.fig?8:0);if(a.active&&cam.y<(a.def.zone==='hill'?40:28)&&d2<r*r)chosen.push({a,d2:Math.max(0,Math.sqrt(d2)-(a.fig?6:0))});}
+       const r=radius+(a.fig?8:0);if(a.active&&cam.y<(a.def.zone==='hill'?40:28)&&d2<r*r)chosen.push({a,d2:a.talking?-1:Math.max(0,Math.sqrt(d2)-(a.fig?6:0))});}
      chosen.sort((a,b)=>a.d2-b.d2);chosen.length=Math.min(limit,chosen.length);const selected=new Set(chosen.map(q=>q.a));
      for(const a of residents)if(a.fig&&!selected.has(a))release(a);
      if(t-lastBuild>.24){const next=chosen.find(q=>!q.a.fig);if(next){build(next.a);lastBuild=t;}}

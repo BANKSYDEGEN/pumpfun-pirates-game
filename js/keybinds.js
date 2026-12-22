@@ -89,6 +89,7 @@ export function anyModalOpen({ allowTableView = false } = {}) {
   try {
     if (document.documentElement.dataset?.krakenGame === 'open' && !(allowTableView && document.documentElement.dataset.krakenWorldView === '1')) return true;
     const $ = (id) => document.getElementById(id);
+    if ($('npc-talk')) return true;
     if ($('harbor-tut')?.classList.contains('on')) return true;
     if ($('pumpfun-panel')?.classList.contains('on')) return true;
     if ($('pfp-admin-portal')?.classList.contains('on')) return true;
@@ -117,6 +118,7 @@ export function anyModalOpen({ allowTableView = false } = {}) {
 export function closeTopModal() {
   try {
     const $ = (id) => document.getElementById(id);
+    if ($('npc-talk')) { $('npc-talk').querySelector('[data-close]')?.click(); return true; }
     if ($('pumpfun-panel')?.classList.contains('on')) { $('pumpfun-panel').querySelector('.ph-x')?.click(); return true; }
     if ($('sq-hall')?.classList.contains('on')) { $('sq-hall').querySelector('.sq-x')?.click(); return true; }
     if ($('sq-note')?.classList.contains('open')) { const pill=$('sq-note').querySelector('.sq-pill'); pill?.click(); pill?.focus({preventScroll:true}); return true; }

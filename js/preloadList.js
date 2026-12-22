@@ -274,6 +274,7 @@ export const HARBOR_MODULES = [
   "js/mapWaypoint.js",
   "js/modeKills.js",
   "js/net.js",
+  "js/npc/encounter.js",
   "js/onfoot/battle.js",
   "js/onfoot/canoeSeat.js",
   "js/onfoot/coliseumSpectators.js",

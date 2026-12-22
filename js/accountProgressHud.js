@@ -24,8 +24,18 @@ export function progression(p) {
 }
 
 const requests = new WeakMap();
-function paintBadge(badge, level, prestige = 0) {
+function paintBadge(badge, level, prestige = 0, progress = null) {
   if (!badge) return;
+  const xpBar = badge.closest?.('#captain')?.querySelector('#captain-xp');
+  if (xpBar) {
+    xpBar.hidden = !progress?.goal;
+    if (progress?.goal) {
+      xpBar.max = progress.goal;
+      xpBar.value = progress.value;
+      xpBar.title = progress.max ? 'Maximum level' : fmt.format(progress.left) + ' XP to Level ' + (level + 1);
+      xpBar.setAttribute('aria-label', xpBar.title);
+    }
+  }
   const label = level === null ? ' · LVL —' : ' · LVL ' + level + (prestige > 0 ? ' · P' + prestige : '');
   if (badge.textContent !== label) badge.textContent = label;
   badge.title = level === null ? 'Account level not available' : 'Account level ' + level + (prestige > 0 ? ', Prestige ' + prestige : '');
@@ -50,7 +60,7 @@ async function refreshCaptainBadge(badge) {
   const ticket = {};
   requests.set(badge, ticket);
   const p = await readPlayerProgress();
-  if (requests.get(badge) === ticket && badge.isConnected) paintBadge(badge, accountLevel(p), progression(p)?.prestige ?? 0);
+  if (requests.get(badge) === ticket && badge.isConnected) paintBadge(badge, accountLevel(p), progression(p)?.prestige ?? 0, progression(p));
 }
 export async function refreshProfileProgress(section, { silent = false } = {}) {
   if (!section) return;

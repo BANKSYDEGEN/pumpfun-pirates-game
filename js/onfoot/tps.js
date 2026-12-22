@@ -69,6 +69,8 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
   const adsB = el('button', 'tps-ads', 'AIM'), swB = el('button', 'tps-sw', '⇄');
   const scopeOv = el('div', 'tps-scope', '<div class="xh"><i class="d"></i><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>');
   adsB.type = swB.type = 'button';
+  adsB.setAttribute('aria-label', 'Hold to aim');
+  swB.setAttribute('aria-label', 'Switch shoulder');
   { const [a, b, c, d] = hm.querySelectorAll('i'); a.style.transform = 'rotate(45deg) translateY(-17px)'; b.style.transform = 'rotate(135deg) translateY(-17px)'; c.style.transform = 'rotate(225deg) translateY(-17px)'; d.style.transform = 'rotate(315deg) translateY(-17px)'; }
   const parts = Object.fromEntries([...xh.querySelectorAll('i')].map(i => [i.className, i]));
   const swap = () => { st.side = -st.side; };
