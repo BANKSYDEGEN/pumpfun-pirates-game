@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import {chapterKey,createSideStoryStorage,SIDE_KEY} from '../js/dock/voyageStorage.js';
+import {receiveVoyage,reportVoyage,captureVoyage} from '../js/dock/voyageEvents.js';
+import {route,freshVoyage} from '../js/dock/voyageRules.js';
+const source = f=>fs.readFileSync(new URL('../'+f,import.meta.url),'utf8');
+test('cutover starts a new campaign, preserves old bytes, unrelated ledgers, and continues active side state',()=>{
+ const old=JSON.stringify({v:1,ch:{voyage:1,cur:'ch4_m2',done:['ch1_m1']},cave:{on:true,phase:'altar',forged:4},lq:{i:14,last:{id:'lastReq'},paid:7}});
+ const m=new Map([['pfp_story_voyage_v1',old],['pfp_story_v1','original'],['pfp_device_xp_v1','raw-xp'],['old-payout-ledger','raw-payout']]);
+ const io=()=>({getItem:key=>m.get(key),setItem:(k,v)=>m.set(k,v)});
+ const side=createSideStoryStorage(io);
+ assert.equal(side.read().cave.phase,'altar');
+ assert.equal(side.read().lq.paid,7);
+ assert.equal(m.has(chapterKey('wallet:old')),false);
+ assert.equal(route[freshVoyage().at][0],'shirt');
+ assert.equal(side.write({...side.read(),cave:{on:false,phase:'cave',forged:5}}),true);
+ assert.equal(JSON.parse(m.get(SIDE_KEY)).cave.forged,5);
+ assert.equal(m.get('pfp_story_voyage_v1'),old);
+ assert.equal(m.get('pfp_story_v1'),'original');
+ assert.equal(m.get('pfp_device_xp_v1'),'raw-xp');
+ assert.equal(m.get('old-payout-ledger'),'raw-payout');
+ assert.notEqual(chapterKey('wallet:old'),chapterKey('wallet:other'));
+});
+test('ordinary accepted gameplay observations can update only the connected local journal',()=>{
+ const got=[],gone=receiveVoyage((a,d)=>got.push([a,d.key]));
+ reportVoyage('patrol',{key:'pilly-1'});gone();reportVoyage('patrol',{key:'pilly-2'});
+ assert.deepEqual(got,[['patrol','pilly-1']]);
+});
+test('release uses default Harbor story, disables old campaign starts/givers and adds no immunity or XP grants',()=>{
+ const d=source('js/dock/index.js'), b=source('js/onfoot/battle.js'),s=source('js/dock/storyMissions.js'), c=source('js/dock/firstVoyage.js');
+ assert.match(d,/createStory\(\{ campaign:false/);
+ assert.match(d,/sideStory\?\.tick\(dt\); chapterTick\(dt\)/);
+ assert.match(d,/quiet:insideSafeZoneH\(walker.w.x,walker.w.z\)/);
+ assert.doesNotMatch(d,/firstVoyage=1|invuln:[^\n]*voyage/i);
+ assert.doesNotMatch(b,/voyagePlaying|parkForFilm/);
+ assert.match(s,/function startMission\(m\) \{ if\(!campaign\)return/);
+ assert.match(s,/function nextGiver\(\) \{ if \(!campaign/);
+ assert.doesNotMatch(c,/inv\.call|\.xp|award|payout/);
+});
+test('async voyage observation cannot cross account or receiver boundaries',()=>{
+ let owner='one';
+ const got=[],gone=receiveVoyage(a=>got.push(a),()=>owner);
+ const first=captureVoyage(); first('first');
+ owner='two'; first('wrong account');
+ const second=captureVoyage(); gone();
+ const end=receiveVoyage(a=>got.push(a),()=>owner);
+ second('wrong receiver'); end();
+ assert.deepEqual(got,['first']);
+});

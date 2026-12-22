@@ -1,3 +1,4 @@
+import {captureVoyage} from './voyageEvents.js';
 // Land patrol rewards never credit a local save. A request is tied to the
 // server encounter and retried only with its original idempotency key.
 const rid=()=>globalThis.crypto?.randomUUID?.()||('patrol_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2));
@@ -22,6 +23,7 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,no
     return refresh;
   }
   async function perform(e,s){
+    const voyage=captureVoyage();
     // Snapshot only the existing hit path, not UI or a client death event.
     if(e.o&&!e.o.parent)return {ok:false,error:'despawned'};
     if(!e.encounter){
@@ -39,7 +41,7 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,no
     const r=await request('isl_patrol_hit',{...s,encounter:e.encounter});
     if(r.ok){
       if(r.gold!=null&&Number.isFinite(+r.gold))credit?.(r);
-      if(r.dead&&Number(r.delta)===50&&!e.rewardShown){e.rewardShown=true;notify?.('+50 BOOTY · PILLY DEFEATED',2000);}
+      if(r.dead&&Number(r.delta)===50&&!e.rewardShown){e.rewardShown=true;if(!r.practice&&!r.retry&&e.encounter){ voyage('patrol',{key:String(e.encounter)}); }notify?.('+50 BOOTY · PILLY DEFEATED',2000);}
       return r;
     }
     if(/encounter|expired|not found/i.test(String(r.error||'')))e.encounter=null;

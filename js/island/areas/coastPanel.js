@@ -1,3 +1,4 @@
+import {reportVoyage} from '../../dock/voyageEvents.js';
 // Both games work with pointer, touch, keyboard or a standard gamepad.
 // Scoped native dialog, isolated styles and the dock's existing minigame lock.
 import {makeSignal,makeWinch,nextMove,seals} from './coastTrials.js';
@@ -101,6 +102,7 @@ export function openCoastPanel(id,book,hooks={}){
   if(finished)return;finished=true;
   const value=signal?Math.round(performance.now()-started):w.count;
   book.stamp(id,assist?undefined:value);log();
+  if (signal) { reportVoyage('signal',{station:id}); }
   if(signal){
    hooks.speak?.();
    el('#line').textContent='“Every flash came back clean. I’d trust you on the night watch.”';

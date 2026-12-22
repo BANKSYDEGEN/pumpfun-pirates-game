@@ -1,3 +1,4 @@
+import {captureVoyage} from '../dock/voyageEvents.js';
 import { createTradePanel } from './tradePanel.js';
 import { tradeStyle } from './tradeStyle.js';
 import { marketLimits, normalizeListings } from './trade.js';
@@ -711,8 +712,10 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         finally{if(player===who())await refresh();busy=false;showStatus();}
       }
       const shop=mode;
+      const voyage=captureVoyage();
       const commands={
         sell:['inv_sell',{item:s.key,qty:q.count,shop},r=>{
+          voyage('sale');
           window.dispatchEvent(new CustomEvent('pfp-sold',{detail:{item:s.key,shop,gold:r.gold|0}}));
           return `SOLD · +${formatGoldAmount(r.gold)} Booty${r.mult>1?`<br><small>pet bonus ×${(+r.mult).toFixed(2)}</small>`:''}`;
         }],

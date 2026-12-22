@@ -1692,6 +1692,10 @@ function arrivalMark(name) {
   if (enteredAt != null) window.__pfpLoad[name] = Math.round(performance.now() - enteredAt);
 }
 let pvpModulePromise = null, pvpJoinPending = false;
+// Only the disconnected title can replay arbitrary scenes.
+import('./dock/voyageCinema.js').then(({installTheater})=>installTheater(
+  ()=>game.state==='title'&&!pvpJoinPending&&enteredAt==null&&game.mode!=='pvp'&&!document.getElementById('title')?.classList.contains('hidden')
+)).catch(err=>console.warn('Chapter films unavailable',err));
 function loadPvpModule() {
   if (!pvpModulePromise) {
     pvpModulePromise = import('./pvp.js').catch(error => { pvpModulePromise = null; throw error; });
@@ -1967,7 +1971,7 @@ function drawGameFrame() {
 }
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  try { pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
+  try { if(!dock?.voyageFilm)pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
   // Keep controls live during admission; the title already has its detailed ship.
   if (game.state === 'title' && graphicsFrameSeen && !renderer.xr.isPresenting) {
     const interval = pvpJoinPending ? 100 : 0;

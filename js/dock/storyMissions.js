@@ -1,3 +1,4 @@
+import {createSideStoryStorage} from './voyageStorage.js';
 import {createMissionTracker} from './missionTracker.js';
 // [story-missions] BANKSY t388u/t389u (Nov 29): "How can we add more of a story line to pirate game? Missions like gta online" ->
 // "Start those, for now make the npc pirate characters". ONE module, flag: STORY_ON (?story=0 = off, nothing built, no prompts).
@@ -125,9 +126,9 @@ const CSS = `
 @media(max-width:480px){#story-card .sc-in{display:block}#story-card .sc-pf{float:left;width:52px;margin-right:10px}#story-card .sc-pf img{width:48px;height:48px}#story-card .sc-nft{display:none}#story-card .sc-n small{display:block}#story-card .sc-t{clear:both;padding-top:6px}#story-card .sc-bt{gap:4px}#story-card .sc-bt button{padding-inline:8px;min-height:44px}#story-card .sc-bt button:not(.sc-cancel){flex:1 1 auto}}
 `;
 
-export function createStory({ scene, camera = null, world, layout, walker, pirate, battle, toast, inventory = () => null, shards = () => null, pvp = () => null, sfx = null, low = false, now = () => performance.now() / 1000, ship = () => null, isOn = () => true, onFoot = () => true, treasure = null, isWinter = () => false }) {
+export function createStory({ scene, camera = null, world, layout, walker, pirate, battle, toast, inventory = () => null, shards = () => null, pvp = () => null, sfx = null, low = false, now = () => performance.now() / 1000, ship = () => null, isOn = () => true, onFoot = () => true, treasure = null, isWinter = () => false, campaign = true }) {
   if (!STORY_ON) return null;
-  const storage = createVoyageStorage();
+  const storage = campaign?createVoyageStorage():createSideStoryStorage();
   const st = load();
   let revision = 0, clueTimer = 0;
   // Invalidate old dig animations, choice callbacks and fight timers even if
@@ -200,7 +201,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     lod.update = (cam) => { upd(cam); if (!started && lod.getCurrentLevel() === 0) { started = true; build(c); } };
     const plate = nameplate(c); plate.position.y = 2.42; plate.visible = false; g.add(plate); c.plate = plate;
     const fx = Math.sin(c.rest), fz = Math.cos(c.rest);
-    c.q = { id: 'story_' + c.id, kind: 'story', story: c.id, x: c.x + fx * 1.05, z: c.z + fz * 1.05, r: 2.7, mapHidden: true, used: false, src: { hidden: () => !!cardOpen }, get label() { return talkLabel(c); } };
+    c.q = { id: 'story_' + c.id, kind: 'story', story: c.id, x: c.x + fx * 1.05, z: c.z + fz * 1.05, r: 2.7, mapHidden: true, used: false, src: { hidden: () => !!cardOpen||(!campaign&&!questHot(c)) }, get label() { return talkLabel(c); } };
     world.footInteract.push(c.q);
   }
   function build(c) {
@@ -314,6 +315,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     for (let i = 0; i < n; i++) { const [x0, z0] = RAIDERS[i % RAIDERS.length], j = Math.floor(i / RAIDERS.length) * 1.2; const e = pve.spawn('raider', x0 + j, z0 - j, { tag: 'story', home: [PIT.x, PIT.z], leash: PIT.r - 4, aggro: 30, hp: boss ? (s.boss.hp || 160) : (s.hp || 40) }); if (e) e.cool = 1.2 + Math.random() * 0.8; }
     if (w > 0) { banner(boss ? (s.boss.name || 'THE CAPTAIN') : `PHASE ${w + 1}`, boss ? 'he draws his cutlass' : 'more of them over the wall', 2000); pulse(); } }
   function startFight() {
+    if(!campaign)return;
     pve.clear('story'); st.ch.kills = 0; st.fight = true; st.fightT = performance.now();
     spawnWave(0);
     wrapPve(); save(); hudSig = ''; pulse(); toast('⚔️ BLACKWAKE RAIDERS IN THE PIT!<br><small>step inside the ropes · your blade comes out · ' + (matchMedia('(pointer:coarse)').matches ? 'tap SWING' : 'R or click to swing') + '</small>', 2600);
@@ -386,8 +388,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     else if (camHold.back) { const B = camHold.back; w.pitch += (B.pitch - w.pitch) * k; w.dist += (B.dist - w.dist) * k; if (Math.abs(B.dist - w.dist) < 0.05) { w.pitch = B.pitch; w.dist = B.dist; camHold = null; } } }
 
   // ---------------- the chapter engine (js/dock/chapters.js data) ----------------
-  const step = () => currentStep(st.ch);            // { m, s, i } | null
-  const missionOn = () => !!st.ch.cur;
+  const step = () => campaign?currentStep(st.ch):null;            // { m, s, i } | null
+  const missionOn = () => campaign&&!!st.ch.cur;
   const anyActive = () => missionOn() || !!curQuest() || !!st.cave.on;
   function mode() { if (missionOn()) return 'ch'; if (st.cave.on) return 'cave'; if (curQuest()) return 'lq'; if (nextGiver()) return 'ret'; return null; }
   const pay = createQuestPay({ pvp: () => pvp?.(), flush: () => flushSave(() => pvp?.()) });
@@ -425,7 +427,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       st.ch.hint = true; save(); hudSig = ''; toast('🧭 HINT ON YOUR MAP<br><small>a gold route now points the way</small>', 2400); } }; }
   function missionMenu() { if (cardOpen || mgBusy) return; clearTimeout(clueTimer); const h = hubCard(); if (h) openCard({ ...h, remote: true }); }
   function missionCard(m, extra = {}) { return { who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: m.brief, reward: rewardLine(), log: logHtml(), ...extra }; }
-  function startMission(m) { if (!m || anyActive() || st.ch.done.includes(m.id)) return; st.ch.cur = m.id; st.ch.s = firstStep(m, st.ch); st.ch.ret = false; st.ch.close = null; if (!st.ch.t0) st.ch.t0 = Date.now(); banner(`MISSION ${m.i + 1}`, esc(m.title), 2000); enterStep(true); }
+  function startMission(m) { if(!campaign)return; if (!m || anyActive() || st.ch.done.includes(m.id)) return; st.ch.cur = m.id; st.ch.s = firstStep(m, st.ch); st.ch.ret = false; st.ch.close = null; if (!st.ch.t0) st.ch.t0 = Date.now(); banner(`MISSION ${m.i + 1}`, esc(m.title), 2000); enterStep(true); }
   function enterStep(first = false, progress = true) { const S = step(); if (!S) return; const s = S.s;
     invalidateStep();
     Object.assign(st.ch, { gates: 0, since: Date.now(), hint: false, hinted: false, wager: 0, kills: 0, drop: null, carry: s.type === 'deliver' || s.type === 'cask', got: [], mg: 0, wave: 0 });
@@ -504,7 +506,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function giverPos(id) { const c = C[id]; if (!c) return null;
     if (!c.virtual && Number.isFinite(c.x) && Number.isFinite(c.z)) return { x: c.x, z: c.z };
     if (c.at) return anchorOf(c.at); return null; }
-  function nextGiver() { if (missionOn() || st.cave.on || curQuest()) return null;
+  function nextGiver() { if (!campaign || missionOn() || st.cave.on || curQuest()) return null;
     if (st.ch.close) { const ch = CHAPTERS.find(c => c.id === st.ch.close); const id = ch?.end?.who || ch?.missions?.at?.(-1)?.giver; const c = id && C[id]; const pos = c && giverPos(id);
       return c && pos ? { ...c, id, pos, close: true, mission: null } : null; }
     const nm = nextMission(st.ch); if (!nm) return null; const c = C[nm.giver], pos = c && giverPos(nm.giver);
@@ -599,6 +601,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     // Never use a world prompt captured before boarding, moving or changing jobs.
     if (q && (q.story || q.kind === 'story_giver' || label(q)) &&
         !(Math.hypot(walker.w.x - q.x, walker.w.z - q.z) < (q.r || 3))) return true;
+    if(q?.story&&!campaign&&!questHot(C[q.story]))return false;
     if (q?.story && C[q.story]) { if (!cardOpen && !digging && !st.fight) talk(C[q.story]); return true; }
     const S = step();
     if (S && S.s.type === 'dig' && q?.id === S.s.spot) { dig(q); return true; }
@@ -770,7 +773,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   let t0 = performance.now(), hudAcc = 0, wasOn = false;
   function tick(dt) {
     const on = !!isOn(), foot = on && onFoot(); const W = walker.w;
-    if (on && !wasOn && !st.greeted && foot) { st.greeted = true; save(false); setTimeout(() => toast('📜 NEW CONTACT<br><small>CAP\'N REDCOAT is waiting on Harbor Plaza · look for the <b style="color:#ffcd3c">R</b> on your map</small>', 3600), 2600); }
+    if (campaign && on && !wasOn && !st.greeted && foot) { st.greeted = true; save(false); setTimeout(() => toast('📜 NEW CONTACT<br><small>CAP\'N REDCOAT is waiting on Harbor Plaza · look for the <b style="color:#ffcd3c">R</b> on your map</small>', 3600), 2600); }
     wasOn = on && foot;
     camTick(dt);
     const winter = !!isWinter();
@@ -884,6 +887,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // this quest save was stamped with. The first time we learn a level, stamp it and do not reset (no retro wipe).
   function freshChapter() { return { done: [], cur: null, s: 0, since: 0, hint: false, carry: false, drop: null, wager: 0, kills: 0, t0: 0, hinted: false, flags: {}, got: [], mg: 0, ret: false, close: null, prestige: st.ch.prestige ?? null }; }
   function applyQuestPrestige(lv, accepted) {
+    if(!campaign)return;
     lv = Math.max(0, Math.min(100, lv | 0));
     const stored = st.ch.prestige;
     if (stored == null && !accepted) { st.ch.prestige = lv; save(false); return; }

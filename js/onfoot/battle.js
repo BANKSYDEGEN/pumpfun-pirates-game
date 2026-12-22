@@ -1,3 +1,4 @@
+import {reportVoyage} from '../dock/voyageEvents.js';
 import { GUILD_ON, GUILD_RANGE } from '../island/guildSwitch.js';
 import { newRangeTarget } from '../island/guildFinish.js';
 import { clearSwordPath, createSwordBuffer } from './melee.js';
@@ -853,7 +854,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     sfx?.cannon?.(Math.min(0.35, vol(mz) * 0.35)); R.st.recoil = S.recoil ?? 1;
     R.st.reloadLength = R.st.reloadTime = Math.max(.2,S.reload - ARENA.musket.delay); // [gunacc] stock = less kick
     let shipDamage = 0;
-    if (hit?.kind === 'target') { hit.t.flip = 1.4; hit.t.t = 2.2; spark(end.x, end.y, end.z); }
+    if (hit?.kind === 'target') { if (mine) { reportVoyage('target'); } hit.t.flip = 1.4; hit.t.t = 2.2; spark(end.x, end.y, end.z); }
     else if (hit?.kind === 'pirate') { const dm = S.dmg + (S.bayonet && best <= S.bayonet.reach ? S.bayonet.dmg : 0); /* [gunacc] bayonet point-blank */ addDmg(hit.id, hit.r.ba[2], dm); hit.r.hpShown = Math.max(0, (hit.r.hpShown ?? hit.r.ba[1]) - dm); spark(end.x, end.y, end.z); sfx?.hit?.(0.6); try { crewFight?.engage('me', 'gun', hit.id); } catch {} } // [backpack-pvp] you shot a pirate: your crew volley THEIR crew
     else if (hit?.ship) { shipDamage = me.pvpOk === false ? 0 : ships.hit(hit.ship, end, S.dmg); spark(end.x, end.y, end.z); // [v347] practice shots out of a Safe Zone: 0 damage
       if (hit.kind === 'captain') { for (let i = 0; i < 5; i++) puff(end, 0xb3121a, 0.3, 0.35, new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3)); sfx?.hit?.(0.6); }

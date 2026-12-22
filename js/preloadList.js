@@ -61,6 +61,8 @@ export const HARBOR_MODULES = [
   "js/dock/storyMissions.js",
   "js/dock/treasure.js",
   "js/dock/treasureMap.js",
+  "js/dock/voyageEvents.js",
+  "js/dock/voyageStorage.js",
   "js/dock/weatherShelter.js",
   "js/dock/world.js",
   "js/dock/zipline.js",

@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {freshVoyage,reduceVoyage,restoreVoyage,route} from '../js/dock/voyageRules.js'
+import * as lights from '../js/dock/lights.js'
+import * as watch from '../js/dock/watchRoute.js'
+import {sceneFor,arrivalCue} from '../js/dock/harborFilms.js'
+import {cuts} from '../js/dock/voyageCuts.js'
+import {lighthouseGallery} from '../js/dock/lighthouseClimb.js'
+let state=freshVoyage()
+assert.equal(arrivalCue(state,false),null)
+assert.equal(arrivalCue(state,true),'shirtA')
+const issued=new Set([arrivalCue(state,true)])
+function send(action,mustChange=true,extra={}){
+ const s=reduceVoyage(state,{stage:state.at,action,...extra})
+ assert.equal(s!==state,mustChange,action+' at '+route[state.at][0])
+ const film=sceneFor(state,s,route[state.at][0])
+ if(film){assert(cuts[film]);issued.add(film)}
+ state=restoreVoyage(JSON.parse(JSON.stringify(s)))
+}
+const close={near:true}
+send('loan',false);send('wear',true,close);send('sale');send('bottled');send('soldRum')
+assert.equal(state.at,4)
+assert.equal(arrivalCue(state,true),null)
+state=freshVoyage()
+send('loan',true,close);send('keep',false,close);send('send',true,close);send('keep',true,close)
+send('seal',false,close);send('drain',false,close);send('close',false,close)
+send('double',false);send('double',true,close);send('double',true,close)
+send('seal',false,close);send('double',true,close);send('fill',false,close)
+send('close',false,close);send('drain',true,close);send('drain',true,close)
+assert.equal(state.fill,4);send('close',true,close);send('blue',false,close)
+send('drain',false,close);send('fill',false,close);assert(state.tapped)
+send('seal',true,close);send('handoff',false);send('handoff',true,close)
+send('sword',true,close);send('wave');send('haul')
+send('receipt',false,close);send('receipt',true,{near:true,inside:true})
+send('target',false);send('draw',true,close);send('target')
+send('patrol',false,{key:'A'});send('scout',true,close);send('patrol',true,{key:'A'})
+send('patrol',false,{key:'A'});send('patrol',true,{key:'B'});send('patrol',true,{key:'C'})
+send('refitted',true,close);send('bearing',true,close)
+send('sunk',false,{boss:false});send('sunk',true,{boss:true})
+assert.equal(state.map,true)
+function task(){
+ const rows=watch.challenge(route[state.at][0])
+ assert(rows)
+ for(const [step,[,options,correct]] of rows.entries()){
+  const act='choice-'+correct
+  send(act,false,{near:false,step});send(act,false,{near:true,step:step-1})
+  for(let n=0;n<options.length;n++)if(n!==correct)send('choice-'+n,false,{near:true,step})
+  send(act,true,{near:true,step})
+ }
+}
+send('show',true,close);task();send('signal',false,{station:'bell_bone'});send('signal',true,{station:'cape_ember'})
+const afterSignal=state
+const rotate=[['left'],['right'],['right','right'],['right']]
+function permute(ids){return ids.length?ids.flatMap(i=>permute(ids.filter(x=>x!==i)).map(rest=>[i,...rest])):[[]]}
+for(const order of permute([0,1,2,3])){
+ state=afterSignal
+ send('report',false,close)
+ for(const [n,i] of order.entries()){
+ const loc={near:true,gallery:true,tower:lights.beacons[i].id}
+ send('in',false,loc);send('out',false,{...loc,gallery:false});send('out',false,{...loc,tower:'false'});send('out',false,{...loc,near:false})
+ send('out',true,loc);send('out',false,loc);send('in',true,loc);send('in',false,loc)
+ assert.equal(lights.bulbs(state.kit),3-n)
+ send('test',false,loc)
+ for(const turn of rotate[i])send(turn,true,loc)
+ send('test',true,loc);send('test',false,loc)
+ assert.equal(lights.lampCount(state.kit),n+1)
+ }
+ send('report',false);send('report',true,close)
+}
+assert.equal(route[state.at][0],'seal')
+while(state.at<route.length-1)task()
+assert.deepEqual([...issued].sort(),Object.keys(cuts).sort())
+assert.equal(route[restoreVoyage({at:15}).at][0],'lights')
+assert.equal(route[restoreVoyage({at:17,kit:{work:[3,3,3,3]}}).at][0],'seal')
+assert.equal(state.at,route.length-1)
+assert.deepEqual(restoreVoyage({at:-1}),freshVoyage())
+console.log('All objective transitions passed, including duplicate and wrong-source checks.')
+
+// Run the actual module against an isolated document, camera and game facade.
+const src=fs.readFileSync(new URL('../js/dock/firstVoyage.js',import.meta.url),'utf8')
+ .replace(/^import .*$/gm,'').replace('export function installVoyage','function installVoyage')
+const rules=await import('../js/dock/voyageRules.js')
+const stubs={...rules,Vector3:class{set(){return this}project(){this.x=.2;this.y=.3;this.z=0;return this}},getRunLevels:()=>({armor:1}),TOWERS:[{id:'red_rook',x:240,y:72.5,z:-432,entry:{x:237,z:-438}}],RISE:17.28}
+const values=new Map(),nodes=[];let actionReceiver=null
+function element(){return {style:{},hidden:true,children:[],append(...c){this.children.push(...c)},replaceChildren(){this.children=[]},setAttribute(){},addEventListener(){},remove(){}}}
+Object.assign(stubs,{document:{querySelector:()=>null,getElementById:()=>null,createElement:element,body:{append(...children){nodes.push(...children)}}},localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},receiveVoyage:fn=>{actionReceiver=fn;return ()=>actionReceiver=null},chapterKey:key=>'pfp.chapterOne.harbor.v1.'+key,innerWidth:375,innerHeight:667})
+Object.assign(stubs,lights,watch,{lighthouseGallery,sceneFor,arrivalCue})
+const factory=Function(...Object.keys(stubs),src+'; return installVoyage')(...Object.values(stubs))
+const w={x:10,z:12,y:1,active:true},spot=id=>({id,x:10,z:12,r:3})
+let who='test',active=true,busy=false,gear={},calls=0
+const battle={me:{},stance:0,targets:[spot('range')]}
+const settings={layout:{berths:[{ashore:spot('steps')}],interact:route.map(v=>spot(v[3])),footToHarbor:(x,z)=>[x,z]},
+world:{footInteract:[spot('skull_idol_altar')],ground:()=>1},battle,walker:{w},camera:{},scope:()=>who,live:()=>active,blocked:()=>busy,foot:()=>true,hero:()=>null,gear:()=>gear,crate:()=>null,toast:()=>calls++}
+const ui=factory(settings),[box,pin]=nodes
+const tick=()=>ui.tick(.11),read=()=>JSON.parse(values.get('pfp.chapterOne.harbor.v1.'+who)||'{"at":0}')
+function click(text){const b=box.children.find(x=>x.textContent===text);assert(b,text);b.onclick({stopPropagation(){}});tick()}
+const action=(action,extra={})=>{actionReceiver?.(action,extra);tick()}
+const bea={def:{id:'bea'},duty:'shop',active:true,visible:true,fig:{visible:true},position:{x:18,z:20},y:1}
+const barnaby={def:{id:'barnaby'},duty:'work',active:true,visible:true,fig:{visible:true},position:{x:38,z:20},y:1}
+settings.world.harborLife={residents:[bea,barnaby]}
+settings.layout.CO={t2w:(x,z)=>[x+76,z+10]}
+w.x=51;tick();assert.equal(ui.target().x,18)
+bea.duty='off';tick();assert.equal(ui.target().x,10)
+bea.duty='shop';w.x=19;w.z=20;bea.fig.visible=false;tick();assert.equal(ui.target().x,10)
+bea.fig.visible=true;tick();assert.equal(ui.target().x,18)
+click('Borrow practice shirt');assert.equal(ui.target().x,38)
+barnaby.position.x=39;tick();assert.equal(ui.target().x,39)
+barnaby.shelter=true;tick();assert.equal(ui.target().x,30)
+barnaby.shelter=false;w.x=39;tick();click('Pier');assert(!read().wage)
+click('Factory');click('Pier')
+w.x=10;w.z=12;tick()
+click('Fill +2');click('Close tap');assert(!read().tapped)
+click('Fill +2');click('Fill +1');click('Drain −1');click('Close tap')
+click('Blue wax');assert.equal(read().at,2)
+click('Red wax');assert.equal(read().at,3);assert.equal(ui.leg(),'delivery')
+for(const [x,z] of [[274,185.9],[280.4,188],[268.6,189],[275,189.4]]){
+ w.x=x;w.z=z;tick();assert(!box.children.some(x=>x.textContent==='Deliver practice cask'))
+}
+active=false;assert.equal(ui.leg(),null);active=true
+who='rival';w.x=85;tick();assert.equal(read().at,0);assert.equal(pin.hidden,false)
+who='test';w.x=268.7;w.z=186;tick();click('Deliver practice cask')
+w.x=10;w.z=12;battle.stance=1;tick();assert.equal(read().at,5)
+active=false;action('wave');assert.equal(read().at,5);assert(box.hidden)
+active=true;action('wave');action('haul');click('Read the receipt')
+battle.stance=2;tick();action('target');assert.equal(read().at,9)
+w.x=240;w.z=-432;w.y=72.5;tick();assert.equal(read().scouted,false)
+w.y+=17.28;w.z-=5.9;tick();click('Ask Pip to mark the patrols');assert.equal(read().scouted,true)
+for(const key of ['a','a','b','c'])action('patrol',{key})
+w.x=10;w.z=12;w.y=1;tick();tick();click('Read Goldie’s log')
+for(const boss of [false,true])action('sunk',{boss})
+tick();assert.equal(read().at,13);click('Show Gill the chart')
+click('Beyond stake 4');click('Reel it in');click('Lift the middle seat')
+action('signal',{station:'cape_ember'});assert.equal(read().at,16)
+const sites=settings.layout.FM={LIGHTHOUSES:lights.beacons.map((b,i)=>({id:b.id,x:80*i,z:200,y:2,opts:i?{height:14,base:'apron',sandWalk:{entryY:.035}}:{height:20,climbable:true}}))}
+tick();assert.equal(ui.target().name,'Causeway')
+click('Change tower');assert.equal(ui.target().name,'Sandbar')
+click('Choose a lighthouse');click('IV  Southstar · Southeast point');assert.equal(ui.target().name,'Southstar')
+for(const i of [3,1,2,0]){
+ const site=sites.LIGHTHOUSES[i]
+ w.x=site.x+(i?1.98:2.53);w.z=site.z;w.y=2;tick()
+ const missing=()=>assert(!box.children.some(x=>x.textContent==='Remove old bulb'))
+ missing()
+ w.y=site.y+(i?17.06:21.86)
+ for(const flag of ['swim','ride','air']){w[flag]=true;tick();missing();w[flag]=false}
+ w.x=site.x;tick();missing();w.x+=i?1.98:2.53;tick()
+ click('Remove old bulb');click('Fit new bulb')
+ click('Test light');assert.equal(read().kit.work[i],2)
+ for(const action of rotate[i])click(action==='left'?'Turn left':'Turn right')
+ click('Test light');tick();assert.equal(read().kit.work[i],3)
+}
+assert.equal(read().at,17);w.x=10;w.z=12;w.y=1;tick()
+settings.layout.berths.push({id:'B11',remote:true,ashore:{x:180,z:8,y:3}},{id:'B6',ashore:{x:50,z:7,y:2}})
+click('Show Silas the burnt bulbs');assert.equal(read().at,18)
+for(let n=18;n<route.length-1;n++){
+ const [id]=route[n]
+ const target={seal:[182,8,3],lookout:[239.64,-437.9,89.78],steps:[50,7,2],supper:[274.5,187.6,1],dispatch:[274.5,187.6,1],stage:[281.5,178,1]}[id]||[10,12,1]
+ ;[w.x,w.z,w.y]=target
+ tick()
+ for(const [,choices,good] of watch.challenge(id)){
+  click(choices[(good+1)%choices.length]);click(choices[good])
+ }
+ assert.equal(read().at,n+1)
+}
+busy=true;tick();assert(box.hidden)
+ui.dispose();assert.equal(ui.target(),null)
+console.log('HUD, native bindings, character switch, scene hiding, Red Rook elevation and cleanup passed.')

@@ -1,3 +1,4 @@
+import {captureVoyage} from '../../dock/voyageEvents.js';
 import { getPulse } from '../../pulse.js';
 import { GUILD_ON } from '../guildSwitch.js';
 import { guildEvents } from '../guildEvents.js';
@@ -338,9 +339,10 @@ export function createMoneyMakers(ctx) {
     return true;
   }
   async function payWave(n, fought) {
-    const run = horde.run, r = await api.call('isl_horde', { run, wave: n });
+    const voyage=captureVoyage(); const run = horde.run, r = await api.call('isl_horde', { run, wave: n });
     if (r?.ok) {
       const g = r.delta | 0; horde.paid += g;
+      if (fought && !r.practice && !r.retry && n>=1) voyage('wave');
       // Keep old payout untouched; only a fresh server receipt after the actual enemies fell earns local XP.
       const xp = fought && !r.practice && !r.retry && g > 0 ? deviceXp.completeHordeWave(run, n) : 0;
       say(`💀 WAVE ${n} CLEARED · +${gfmt(g)}${xp ? ` · +${xp} device XP` : ''}${n === 5 ? '<small>🏆 HORDE CHAMPION!</small>' : `<small>wave ${n + 1} in 12s</small>`}`, 2600);
@@ -384,7 +386,7 @@ export function createMoneyMakers(ctx) {
     const w = W(), site = SITES.buyers[to];
     if (!walkerOn() || houses?.inHouse || battle?.me?.down > 0 || Math.hypot(w.x-site.x,w.z-site.z)>C.CRATE.deliverR || Math.abs(w.y-(site.y ?? G(site.x,site.z)))>=2.5) { say('RETURN TO THE HARBOR FENCE COUNTER'); return; }
     const tier = carry.tier === 'cutthroat' && carry.pvpM < C.CRATE.tiers.cutthroat.pvpMeters ? 'standard' : carry.tier; const run = carry.run; stopCarry();
-    const r = await api.call('isl_crate', { tier, run }); if (r?.ok) { api.st.crates = (api.st.crates | 0) + (r.retry ? 0 : (r.practice ? 0 : 1)); api.save(); api.onKill('salvage'); say(`📦 DELIVERED · +${gfmt(r.delta || C.crateGold(tier))}`, 2400); } else say(why(r)); }
+    const voyage=captureVoyage(); const r = await api.call('isl_crate', { tier, run }); if (r?.ok) { if (!r.practice && !r.retry) { voyage('haul'); } api.st.crates = (api.st.crates | 0) + (r.retry ? 0 : (r.practice ? 0 : 1)); api.save(); api.onKill('salvage'); say(`📦 DELIVERED · +${gfmt(r.delta || C.crateGold(tier))}`, 2400); } else say(why(r)); }
   function tickCrate(dt) { if (!carry) return; const w = W(); const d = Math.hypot(w.x - carry.lx, w.z - carry.lz); if (d < 30 && !ctx.insideSafe?.(w.x, w.z)) carry.pvpM += d; carry.lx = w.x; carry.lz = w.z;
     if (w.ride || w.swim || w.body?.swim) { if (w.body?.swim) { dropCrate('water'); say('📦 THE CRATE SANK TO THE SHALLOWS<small>wade back and grab it</small>'); } } }
   // the crate others see: in your hands (1) or dropped (2) — netState mc: [state, x, z, tier 0/1, run]
@@ -534,8 +536,9 @@ export function createMoneyMakers(ctx) {
         if (homegrown && Object.entries(C.STILL.need).some(([id,n])=>api.qty(id)<n)) { ui.draw(); return; }
         stillBusy.add(cid); stillStatus.delete(cid); ui.draw();
         try {
-          const r=a==='collect' ? await api.call('isl_timer_finish',{kind:'still',slot:cid}) : await api.call('isl_timer_start',{kind:'still',slot:cid,homegrown});
+          const voyage=captureVoyage(); const r=a==='collect' ? await api.call('isl_timer_finish',{kind:'still',slot:cid}) : await api.call('isl_timer_start',{kind:'still',slot:cid,homegrown});
           if (r?.ok && a==='collect') {
+            if (!r.practice && !r.retry) voyage('bottled');
             if (!r.practice) delete api.st.timers[key];
             api.save(); say(`🥃 BOTTLED ${itemsTxt(r.items)}<small>sell at the Harbor Rum Imports</small>`,2600); refreshInv();
             stillStatus.set(cid,'Batch bottled. Check your bag, then visit Rum Imports.');
@@ -572,9 +575,11 @@ export function createMoneyMakers(ctx) {
         try { await getPulse()?.kick(); } catch {}
         if(inventoryName()!==name || !atTavernBar())return {ok:false,error:'return to the tavern bar'};
       }
-      const r = await api.call('isl_sell', { item, qty:n, shop });
+      const voyage=captureVoyage(); const r = await api.call('isl_sell', { item, qty:n, shop });
       if (inventoryName() !== name) return { ok:false, error:'pirate changed' };
       if (r?.ok) {
+        if (!r.practice && !r.retry && shop==='tavern' && /spiced_rum$/.test(id)) { voyage('soldRum'); }
+        else if (!r.practice && !r.retry) { voyage('sale'); }
         if (r.goods) api.takeGoods(r);
         else api.st.goods[id] = Math.max(0, api.qty(id) - n);
         api.save();

@@ -1,3 +1,4 @@
+import {reportVoyage} from './dock/voyageEvents.js';
 import {collectionItem,collectionEligible,parseCollection,sanitizeCollectionGear,collectionTrimWire,collectionTrimFromWire} from './collectionAuthority.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
 import { DEV } from './env.js';
@@ -1491,7 +1492,7 @@ export function createPvp(K) {
     if (by === myId && !e.fade) countBotKill(!!e.harborBoss);
   }
   function countBotKill(isBoss) { // [v98] unlock tracks: harbor AI kills / harbor boss kills (COMMODORE = 100 boss kills); the server caps their pace ([v99] shared harbor: the last hit)
-    profile.stats.botKills++; try { dispatchEvent(new CustomEvent('pfp-ship-sunk', { detail: { boss: !!isBoss } })); } catch {} // [ch2] story hook (counts only)
+    profile.stats.botKills++; if(isBoss&&where==='harbor')reportVoyage('sunk',{boss:true}); try { dispatchEvent(new CustomEvent('pfp-ship-sunk', { detail: { boss: !!isBoss } })); } catch {} // [ch2] story hook (counts only)
     const st = profile.stats; if (isBoss) st.bossKills = (st.bossKills | 0) + 1; else st.harborKills = (st.harborKills | 0) + 1;
     if (isBoss) goalToast({ ...st, bossKills: st.bossKills - 1 }, st);
     save(isBoss ? { now: true } : {});

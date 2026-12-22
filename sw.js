@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v964'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v965'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -235,6 +235,7 @@ const SHELL = [
   "./js/dock/world.js", "./js/dock/weatherShelter.js", "./js/island/harborLife.js",
   "./js/npc/encounter.js", "./js/npc/people.js", "./js/npc/islandPirates.js",
   "./js/dock/plaza.js", "./js/plazaBoardArt.js",
+  "./js/dock/firstVoyage.js", "./js/dock/voyageRules.js", "./js/dock/voyageCinema.js", "./js/dock/voyageCuts.js", "./js/dock/harborFilms.js", "./js/dock/watchCast.js", "./js/dock/watchRoute.js", "./js/dock/voyageEvents.js", "./js/dock/voyageStorage.js", "./js/dock/voyageMedia.js",
   "./js/dock/storyMissions.js", "./js/dock/missionTracker.js", // [story-missions] chapter 1 contacts + missions (local only)
   "./js/dock/chapters.js", "./js/dock/storyCourse.js", "./js/dock/storyJournal.js", "./js/dock/questPay.js",
   "./js/dock/questHub.js", "./js/dock/idolShards.js", "./js/island/shardSpawns.js", // [story-missions] quest hub rules, daily map shards
@@ -785,6 +786,7 @@ self.addEventListener('fetch', (e) => {
   // The browser owns byte ranges for optional loading movies. Let cancellation
   // reach the network, and never substitute the offline HTML shell for video.
   if (/\/assets\/passage\/(?:sails|harbor)-(?:compact|wide)\.(?:mp4|webm)$/.test(url.pathname)) return;
+  if (/\/assets\/first-voyage\/reel-0[0-4]\.mp4$/.test(url.pathname)) return; // Optional cinematic: browser owns range requests.
   // [perf v461] pages, sw.js and Range (media) requests: network-first as before (fresh when online), cache fallback offline
   let stored;
   const live = () => fetch(req, { cache: 'no-cache' }).then(res => { // revalidate (cheap 304s)
