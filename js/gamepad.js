@@ -446,6 +446,8 @@ export function initGamepad(opts = {}) {
         // Back exits only the active controls, without a spatial hit test.
         root.querySelector('[data-journal-focus="puzzle-close"]')?.click();
       }
+      // Controls owns Escape: first cancel rebind, then close the overlay.
+      else if(root.id==='ctl-ov')tap('Escape');
       else if(root.id==='mm-modal'&&root.querySelector('.rc-shop')){
         // Rum review uses Escape to edit the order, not dismiss the whole shop.
         // Scope Back to the active counter and skip the generic delayed close fallback.

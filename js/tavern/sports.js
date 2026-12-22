@@ -393,10 +393,10 @@ button:hover:not(:disabled){filter:brightness(1.13)}button:focus-visible{outline
 :host([data-world]) #aimField:active{cursor:grabbing}
 :host([data-world]) #aimField::after{content:'';position:absolute;left:50%;top:50%;width:8px;height:8px;transform:translate(-50%,-50%);border:1px solid #ffdb89;border-radius:50%;box-shadow:0 0 0 1px #071015;pointer-events:none}
 @media(pointer:coarse){
- :host([data-world]) #step{position:absolute;display:grid;place-items:center;pointer-events:auto;touch-action:none;left:max(9px,env(safe-area-inset-left));bottom:max(110px,calc(env(safe-area-inset-bottom) + 104px));width:94px;height:94px;border:1px solid #dfbf8597;border-radius:50%;background:#091c258f;color:#ffe7b1;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+ :host([data-world]) #step{position:absolute;display:grid;place-items:center;pointer-events:auto;touch-action:none;left:max(0px,env(safe-area-inset-left));bottom:calc(100% + 8px);width:94px;height:94px;border:1px solid #dfbf8597;border-radius:50%;background:#091c258f;color:#ffe7b1;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
  :host([data-world]) #step span{position:absolute;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid #d1b07ca0;background:#253d42dc;transform:translate(var(--sx,0px),var(--sy,0px))}
 }
-@media(pointer:coarse) and (max-height:490px){:host([data-world]) #step{bottom:55px;width:84px;height:84px}}
+@media(pointer:coarse) and (max-height:490px){:host([data-world]) #step{width:84px;height:84px}}
 
 .controls .row #help{flex:1}
 header,.controls{border-color:#cc9e5c;box-shadow:inset 0 0 0 3px #081d22,inset 0 0 0 4px #f8d48730,0 4px 18px #0008}
@@ -703,7 +703,15 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   }
   if(e.type==='keyup')return;
   if(e.key==='Escape'){e.preventDefault();close();return}
-  if(e.key==='Tab'||(shadow.activeElement?.id==='meter'&&e.key.startsWith('Arrow')))return;
+  if(e.key==='Tab'){
+   const controls=[...shadow.querySelectorAll('#aimField,button:not(:disabled),input:not(:disabled)')].filter(node=>node.getClientRects().length);
+   const i=controls.indexOf(shadow.activeElement);
+   if(i<0||i===(e.shiftKey?0:controls.length-1)){
+    e.preventDefault();controls[e.shiftKey?controls.length-1:0]?.focus({preventScroll:true});
+   }
+   return;
+  }
+  if(shadow.activeElement?.id==='meter'&&e.key.startsWith('Arrow'))return;
   if((e.key==='Enter'||e.code==='Space')&&shadow.activeElement?.tagName==='BUTTON')return;
   e.preventDefault();if(busy()||gesture)return;
   const dx=(e.key==='ArrowRight')-(e.key==='ArrowLeft'),dy=(e.key==='ArrowDown')-(e.key==='ArrowUp');
@@ -743,7 +751,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   }
   shadow=host.attachShadow({mode:'open'});signal=new AbortController();
   const scorePanel=i=>'<div class="side '+(i?'other':'')+'" id="seat'+i+'"><div><strong></strong><i></i></div><span></span></div>';
-  shadow.innerHTML='<style>'+css+'</style><div role="dialog" aria-label="'+(isPool()?'Pool':'Darts')+'" aria-modal="true"><div id="aimField" tabindex="0" aria-label="Aim on the real tavern '+(isPool()?'pool table':'dart board')+'"></div>'+(worldMode?'<div id="step" aria-label="Walk: drag to move"><span>Walk</span></div>':'')+'<header><div class="row"><div><small>The Gilded Kraken</small><h2>'+(isPool()?'Pocket Pool':'Pub Darts')+'</h2></div><div class="tabs"><button id="solo">vs CPU</button><button id="duo">2 players</button></div><button id="leave" aria-label="Exit game">×</button></div><div class="bar">'+scorePanel(0)+'<div id="rule"></div>'+scorePanel(1)+'</div></header><footer><div id="banner" role="status"></div><div class="controls">'+(isPool()?'<label class="meter">Power<input type="range" id="meter" min="5" max="100" aria-label="Shot power"><output id="power" for="meter"></output></label>':'')+'<div class="row"><div id="help"></div><button id="reset"></button><button id="action" class="action"></button></div></div></footer></div>';
+  shadow.innerHTML='<style>'+css+'</style><div role="dialog" aria-label="'+(isPool()?'Pool':'Darts')+'" aria-modal="true"><div id="aimField" tabindex="0" aria-label="Aim on the real tavern '+(isPool()?'pool table':'dart board')+'"></div>'+'<header><div class="row"><div><small>The Gilded Kraken</small><h2>'+(isPool()?'Pocket Pool':'Pub Darts')+'</h2></div><div class="tabs"><button id="solo">vs CPU</button><button id="duo">2 players</button></div><button id="leave" aria-label="Exit game">×</button></div><div class="bar">'+scorePanel(0)+'<div id="rule"></div>'+scorePanel(1)+'</div></header><footer>'+(worldMode?'<div id="step" aria-label="Walk: drag to move"><span>Walk</span></div>':'')+'<div id="banner" role="status"></div><div class="controls">'+(isPool()?'<label class="meter">Power<input type="range" id="meter" min="5" max="100" aria-label="Shot power"><output id="power" for="meter"></output></label>':'')+'<div class="row"><div id="help"></div><button id="reset"></button><button id="action" class="action"></button></div></div></footer></div>';
   document.body.append(host);field=$('aimField');
   try{
    $('leave').onclick=close;
