@@ -2236,9 +2236,38 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
     W(k,g,(_p,i)=>hex[i],brPlanks,M(),false);
   };
-  const dockPile=(llx,llz,px,pz,top,r)=> {
+  // Jointed, salt-worn boards on visible timber sills; reuse the existing
+  // planks shader and coast batch. The thin rims do not rise above the deck.
+  const workingDeck=(w,d,y,alongX)=>{
+    const A=alongX?w:d,B=alongX?d:w, rim=.21, n=Math.ceil(A/(low?.63:.46));
+    const pos=[],hex=[],edge=0x887054,dark=0x80674d;
+    const tint=[0xa28968,0xa79377,0xb19b7e,0xa18a71,0x9b8164,0xab9475,0xa99175];
+    const quad=(a,b,c,e,color)=>{
+      const order=alongX?[[a,c],[a,e],[b,c],[b,c],[a,e],[b,e]]:[[a,c],[b,c],[a,e],[b,c],[b,e],[a,e]];
+      for(const [u,v] of order){pos.push(alongX?u:v,y,alongX?v:u);hex.push(color);}
+    };
+    // Break the face only at a real seam; a darker outer bind keeps the
+    // edge readable against snow without painting a stripe across the path.
+    const ea=-B/2+rim, eb=B/2-rim, a0=-A/2, a1=A/2;
+    for(const s of [-1,1]){
+      const c=s<0?-B/2:eb+.008,e=s<0?ea-.008:B/2;
+      const m=Math.ceil(A/5.1);
+      for(let j=0;j<m;j++)quad(a0+j*A/m+(j?.006:0),a0+(j+1)*A/m-(j<m-1?.006:0),c,e,j%3===0?dark:edge);
+    }
+    for(let i=0;i<n;i++){
+      const a=a0+i*A/n+(i?.006:0),b=a0+(i+1)*A/n-(i<n-1?.006:0);
+      const j=Math.floor(hash(i,37)*tint.length), c=tint[j];
+      if(B>=7.8){
+        const s=(hash(i,12)-.5)*(B-2)*.43;
+        quad(a,b,ea,s-.008,c);quad(a,b,s+.008,eb,tint[(j+2+i%3)%tint.length]);
+      }else quad(a,b,ea,eb,c);
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
+    W(k,g,(_p,i)=>hex[i],brPlanks,M(),false);
+  };
+  const dockPile=(llx,llz,px,pz,top,r,sides=6)=> {
     const bottom=Math.min(top-.35,H(...T(llx+px,llz+pz))-.32);
-    W(k,cyl(r,r*1.21,top-bottom,6),p=>p.y+(top+bottom)/2<.80?brDark:brBeam,brPiling,M(px,(top+bottom)/2,pz),false);
+    W(k,cyl(r,r*1.21,top-bottom,sides),p=>p.y+(top+bottom)/2<.80?brDark:brBeam,brPiling,M(px,(top+bottom)/2,pz),false);
   };
   const deck = (lx, lz, w, d) => { const [x, z] = T(lx, lz); k.at(M(x, 0, z, yaw0), () => { // planks (kit modules) + stilts, local x = lx, z = lz
     if(beachBuild){
@@ -2246,16 +2275,17 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
       k.pn+=(Math.floor(w/5)+1)*2;
       k.detail('beach_deck_'+lx+'_'+lz,()=>{
         W(k,box(w,.27,d),brDark,2,M(0,PY+.007,0),false);
-        boardSurface(w,d,PY+.15,true);
+        workingDeck(w,d,PY+.15,true);
         for(const s of [-1,1]){
-          W(k,box(w,.22,.12),brFace,2,M(0,PY-.135,s*(d/2-.042)),false);
-          W(k,box(.16,.29,d),brBeam,2,M(s*(w/2-.062),PY-.141,0),false);
+          W(k,box(w,.23,.15),brFace,brTimber,M(0,PY-.109,s*(d/2-.075)),false);
+          W(k,box(.18,.27,d),brBeam,brTimber,M(s*(w/2-.09),PY-.137,0),false);
+          W(k,box(w,.29,.27),brBeam,brTimber,M(0,PY-.267,s*(d/2-.43)),false);
         }
         const n=Math.floor(w/5);
         for(let i=0;i<=n;i++){
           const px=-w/2+.3+i*(w-.6)/Math.max(1,n);
-          for(const s of [-1,1])dockPile(lx,lz,px,s*(d/2-.3),PY-.16,.24);
-          if(!low||i%2===0)W(k,box(.22,.20,d-.16),brBeam,2,M(px,PY-.326,0),false);
+          for(const s of [-1,1])dockPile(lx,lz,px,s*(d/2-.34),PY-.20,.27,low?6:8);
+          if(!low||i%2===0)W(k,box(.29,.24,d-.16),brBeam,brTimber,M(px,PY-.326,0),false);
         }
       });
       return;
@@ -2263,25 +2293,34 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     if (KP) { const nx = Math.max(1, Math.round(w / 6)), nz = Math.max(1, Math.round(d / 4)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) kp(k, 'pierHead', M(-w / 2 + (i + 0.5) * w / nx, PY, -d / 2 + (j + 0.5) * d / nz, 0, 0, 0, [w / nx / 6, 1, d / nz / 4])); }
     else W(k, box(w, 0.3, d), WOOD_L, 2, M(0, PY, 0));
     for (let i = 0; i <= Math.floor(w / 5); i++) for (const sz of [-d / 2 + 0.3, d / 2 - 0.3]) W(k, cyl(0.25, 0.3, 7, 6), WOOD_D, 2, M(-w / 2 + 0.3 + i * (w - 0.6) / Math.max(1, Math.floor(w / 5)), PY - 3.5, sz), false); }); };
-  const stem = (lx, lz0, lz1) => { const [x, z] = T(lx, lz0); k.at(M(x, 0, z, yaw0), () => { const L = lz1 - lz0, n = Math.ceil(L / 6);
+  const stem = (lx, lz0, lz1, rails = true) => { const [x, z] = T(lx, lz0); k.at(M(x, 0, z, yaw0), () => { const L = lz1 - lz0, n = Math.ceil(L / 6);
     if(beachBuild){
       if(!KP)k.pn++;
       for(let zz=3;zz<L;zz+=6)k.pn+=2;
       k.detail('beach_stem_'+lx,()=>{
-        k.at(M(0,0,L/2),()=>{
-          W(k,box(5,.27,L),brDark,2,M(0,PY+.007,0),false);
-          boardSurface(5,L,PY+.15,false);
+        // The boardwalk already covers the root out to lz=6. Do not
+        // stack two coplanar faces there; keep all deck supports in place.
+        const root=Math.max(0,Math.min(L,CO.BOARDWALK.lz1-lz0));
+        const span=L-root, mid=(L+root)/2;
+        k.at(M(0,0,mid),()=>{
+          W(k,box(5,.27,span),brDark,2,M(0,PY+.007,0),false);
+          workingDeck(5,span,PY+.15,false);
         });
-        for(const s of [-1,1])W(k,box(.16,.26,L),brFace,2,M(s*2.44,PY-.12,L/2),false);
+        for(const s of [-1,1]){
+          W(k,box(.16,.25,span),brFace,brTimber,M(s*2.42,PY-.109,mid),false);
+          W(k,box(.29,.27,L),brBeam,brTimber,M(s*2.28,PY-.264,L/2),false);
+        }
+        W(k,box(5,.29,.19),brFace,brTimber,M(0,PY-.13,L-.095),false);
         for(let zz=3;zz<L;zz+=6){
-          W(k,box(5.22,.19,.25),brBeam,2,M(0,PY-.32,zz),false);
-          for(const s of [-1,1])dockPile(lx,lz0,s*2.57,zz,PY-.20,.26);
+          W(k,box(5.22,.27,.34),brBeam,brTimber,M(0,PY-.328,zz),false);
+          for(const s of [-1,1])dockPile(lx,lz0,s*2.51,zz,PY-.20,.29,low?6:8);
         }
       });
     } else {
       if (KP) for (let i = 0; i < n; i++) kp(k, 'pierStem', M(0, PY, (i + 0.5) * L / n, 0, 0, 0, [1, 1, L / n / 6])); else W(k, box(5, 0.3, L), WOOD_L, 2, M(0, PY, L / 2));
       for (let zz = 3; zz < L; zz += 6) for (const sx of [-2.6, 2.6]) W(k, cyl(0.28, 0.32, 8, 6), WOOD_D, 2, M(sx, PY - 4, zz), false);
     }
+    if (!rails) { k.pn += 2 * (1 + Math.ceil(Math.max(0,L - 1) / 4)); return; } // keep Build Mode slots for two rails and their posts
     for (const sx of [-2.4, 2.4]) { W(k, box(0.12, 0.12, L - 1), 0xe7c08d, 12, M(sx, PY + 1.0, L / 2), false); for (let zz = 1; zz < L; zz += 4) W(k, cyl(0.08, 0.1, 1.1, 5), WOOD_D, 2, M(sx, PY + 0.55, zz), false); } }); };
   const hull = (lx, lz, len, c, sails = true) => at(lx, lz, Math.PI / 2, () => { // toy ship blockout (decor at the berths)
     W(k, box(len * 0.22, 2.2, len * 0.78), c, 2, M(0, 0.6, -len * 0.05)); W(k, new THREE.ConeGeometry(len * 0.12, len * 0.24, 4), c, 2, M(0, 0.6, len * 0.43, Math.PI / 4, Math.PI / 2), false);
@@ -2453,8 +2492,11 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     for (const t of [-12, 12]) for (const e of [-8.5, 8.5]) { const [x, z] = T(p.lx + t + e, p.head1 - 0.7); if (KP) kp(k, 'bollard', M(x, PY + 0.16, z)); }
     for (const sx of [-1, 1]) torchPost(k, F, ...(([x, z]) => [x, PY + 0.15, z])(T(p.lx + sx * (p.half - 1), (p.head0 + p.head1) / 2)));
     { const [x, z] = T(p.lx - 2.2, p.head0 + 1.6); crate(k, M(x, PY + 0.16, z, 0.3 + p.k)); } { const [x, z] = T(p.lx + 2.4, p.head0 + 1.5); barrel(k, M(x, PY + 0.16, z)); }
-    // small side jetty with a rowboat between piers
-    stem(p.lx - 30, 4, 22); at(p.lx - 26, 16, 0, () => { W(k, box(2.2, 0.8, 5.5), WOOD, 2, M(0, 0.2, 0)); W(k, box(1.8, 0.15, 5.0), WOOD_L, 2, M(0, 0.62, 0), false); }, 0); }
+    // Clear the two west beach side landings for canoe boarding.
+    const canoeJetty = p.k === 2 || p.k === 3;
+    stem(p.lx - 30, 4, 22, !canoeJetty);
+    if (canoeJetty) k.pn += 2; // retire the decorative boat box, reserve its two saved slots
+    else at(p.lx - 26, 16, 0, () => { W(k, box(2.2, 0.8, 5.5), WOOD, 2, M(0, 0.2, 0)); W(k, box(1.8, 0.15, 5.0), WOOD_L, 2, M(0, 0.62, 0), false); }, 0); }
   // decor ships on 7 berths (the 8th, P4R, gets a real baked game ship in main.js)
   if (!PV2) CO.COAST_BERTHS.forEach((b, i) => { if (decorHulls && b.id !== 'P4') hull(b.lx, b.lz, 20, [0x6b4527, 0x3d2a1c, 0x7b3b20, 0x2c3e50][i % 4], i % 3 !== 2); });
   if (PV2) {
@@ -2462,9 +2504,11 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     W(k,landing.stone,0xaca08b,10,M(0,0,0),false);
     W(k,landing.timber,WOOD_L,2,M(0,0,0),false);
   }
-  // shacks on stilts at the waterline + on the beach behind the boardwalk, barrels / crates / nets between them
+  // Shacks on stilts at the waterline and on the beach behind the clear boardwalk.
   for (let i = 0; i < 9; i++) { const lx = -70 - i * 26 - hash(i, 2) * 6, onW = i % 3 === 1; if (PV2 && lx > PV.BOARDWALK.lx0 - 14 && lx < PV.BOARDWALK.lx1) continue; shack(lx, onW ? 12 : -8 - hash(i, 5) * 8, onW ? Math.PI / 2 : 0, 5 + hash(i, 1) * 2, 4.5 + hash(i, 3) * 1.5, onW ? PY : H(...T(lx, -8)) + 1.6, [0xa86a3a, 0x8a5a2b, 0xb98a5a, 0x7a5232][i % 4]);
-    if (PV2 && lx + 12 > PV.DOCK.deckEnd) continue; const [x, z] = T(lx + 9, -1); barrel(k, M(x, PY + 0.16, z)); const [x2, z2] = T(lx + 11, 1.5); crate(k, M(x2, PY + 0.16, z2, i)); }
+    // The Blender props had no editor slots; reserve the old fallback barrel
+    // (three pieces) and crate (four) so other saved selections stay put.
+    if (!KP && (!PV2 || lx + 12 <= PV.DOCK.deckEnd)) k.pn += 7; }
   // plaza: the King of the Hill board facing the harbor, token exchange, harbor market, the tall stone harbor tower framing it
   const P = Object.fromEntries(CO.PLAZA_POIS.map(q => [q.id, q]));
   // The whole Ship Shop side is the display. The existing shop wall

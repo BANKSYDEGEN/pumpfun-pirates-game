@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {fakeDom} from './helpers/fakeDom.mjs';
+fakeDom({search:'?coast=1&plaza=2'});
+const {createCanoe,buildCanoeStations}=await import('../js/dock/canoe.js');
+const {coastLayout}=await import('../js/dock/layout.js');
+const {createCanoeHydro,createHarborDeckLookup}=await import('../js/dock/world.js');
+const F=await import('../js/island/foot.js');
+F.buildInland(new Proxy({}, {get:()=>[0,0,1,1]}),true,[]);
+const layout=await coastLayout(),toF=layout.harborToFoot,deckAt=createHarborDeckLookup(layout.decks);
+const foot={waterAt:F.waterAt,setLayer:F.setLayer,groundAt:(x,z)=>F.areaDeckAt(x,z)??F.H(x,z)};
+const ground=(x,z)=>Math.max(deckAt(x,z)??-Infinity,foot.groundAt(...toF(x,z)));
+const water=(x,z)=>deckAt(x,z)===null?F.waterAt(...toF(x,z)):null;
+const world={ground,water,deckAt,blocked:(x,z)=>F.hitCollider(...toF(x,z))};
+world.canoeHydro=createCanoeHydro({FM:F,toF,foot,water,deckAt});
+const stations=buildCanoeStations(layout);
+const west=stations.filter(s=>s.tag==='boardWestCanoe');
+test('both exact cleared box slips use the real finger decks and span navigable water',()=>{
+ assert.equal(west.length,2);
+ assert.ok(stations.some(s=>s.tag==='boardGilly'));
+ for(const [i,p] of west.entries()){
+   assert.ok(Math.hypot(p.x-234,p.z-[-176,-236][i])<1e-6);
+   assert.ok(Math.abs(p.yaw+Math.PI/2)<1e-6);
+   assert.equal(deckAt(...p.approach),p.deckY);
+   assert.ok([[-2.1,0],[2.1,0],[0,-.64],[0,.64],[-6,0]].every(([x,z])=>Number.isFinite(world.canoeHydro(p.x+x,p.z+z,true))));
+ }
+ assert.deepEqual(buildCanoeStations({...layout,decks:layout.decks.filter(d=>!d.id.startsWith('jetty'))}).filter(p=>p.tag==='boardWestCanoe'),[]);
+});
+test('both reserve boats use one working canoe, block duplicate ownership and preserve the moored ship',()=>{
+ const b=layout.berths[0],s={x:b.x,z:b.z,yaw:b.yaw,alive:true,_safe:true,anchor:true};
+ const mode={mode:'docked',berths:layout.berths};
+ const camera=new T.PerspectiveCamera(),scene=new T.Scene(),w={active:true};
+ const walker={w,freeSwim:{active:false}};
+ const place=(x,z)=>Object.assign(w,{active:true,x,z,y:deckAt(x,z)??water(x,z)-1.12,swim:deckAt(x,z)===null});
+ const p=west[0],q=west[1];place(...p.approach);
+ camera.position.set(w.x,w.y+3,w.z);
+ let busy=null;
+ const c=createCanoe({scene,world,layout,walker,pirate:{object:new T.Group()},low:true,gillyBusy:(x,z)=>busy?.x===x&&busy?.z===z});
+ const tick=(n=1)=>{for(let i=0;i<n;i++)c.tick(1/60,{s,camera});};
+ const prompt=()=>c.prompts({s,onFoot:w.active,W:w,docking:mode})?.a?.tag;
+ const ctx={s,walker,docking:mode,walkerExit:()=>{w.active=false;},goAshoreAt:place,goSwimAt:place};
+ tick(8);
+ const reserve=scene.getObjectByName(p.name),other=scene.getObjectByName(q.name);
+ assert.ok(reserve.visible&&other.visible);
+ assert.ok(reserve.children[0].geometry===other.children[0].geometry&&other.children[0].geometry===c.mesh.children[0].geometry);
+ busy=p;tick();assert.equal(reserve.visible,false);assert.notEqual(prompt(),p.tag);busy=null;tick(60);
+ assert.equal(prompt(),p.tag);assert.ok(c.act(p.tag,ctx));assert.equal(reserve.visible,false);assert.equal(c.act(p.tag,ctx),false);
+ assert.ok(c.act('landPier',ctx));assert.equal(prompt(),'boardPierCanoe');
+ place(...q.approach);assert.equal(c.act(q.tag,ctx),false);
+ assert.equal(c.mode,'beached');assert.deepEqual([s.x,s.z,s.yaw],[b.x,b.z,b.yaw]);assert.equal(mode.mode,'docked');
+ c.clearAll(s);
+ place(q.x,q.z);assert.ok(w.swim);w.y-=1.1;assert.equal(c.act(q.tag,ctx),false);
+ w.y+=1.1;assert.equal(prompt(),q.tag);assert.ok(c.act(q.tag,ctx));
+});

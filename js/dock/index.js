@@ -2313,9 +2313,9 @@ export async function createDock(ctx) {
         let cp = canoe?.prompts({ s, onFoot: true, W, docking });
         if(docking.mode==='docked'&&cp?.a?.tag==='boardShipSwim')cp=null;
         const runCanoe = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goSwimAt, goAboard: boardLocal, docking, walkerExit: () => { onFoot = false; mm?.cancelDive(); showFreeSwim(false); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
-        if(cp?.a&&['boardGilly','boardPierCanoe'].includes(cp.a.tag)&&best&&!skinAct)
+        if(cp?.a&&['boardGilly','boardWestCanoe','boardPierCanoe'].includes(cp.a.tag)&&best&&!skinAct)
           skinAct={label:cp.a.label,key:'Q',tag:cp.a.tag,fn:()=>runCanoe(cp.a.tag)};
-        if(cp?.a?.tag==='boardCanoeWater'||(W.swim&&['boardCanoeShore','boardShipSwim','boardGilly'].includes(cp?.a?.tag))){best={label:cp.a.label,fn:()=>runCanoe(cp.a.tag)};skinAct=null;}
+        if(cp?.a?.tag==='boardCanoeWater'||(W.swim&&['boardCanoeShore','boardShipSwim','boardGilly','boardWestCanoe'].includes(cp?.a?.tag))){best={label:cp.a.label,fn:()=>runCanoe(cp.a.tag)};skinAct=null;}
         // Quest Buoys, boat boarding and doors keep the primary prompt where present.
         if (!skinAct && !ADM.frozen && !ADM.noclip && free.canEnter() && !(battle?.me?.down>0)) {
           const fn=()=>{ if (battle?.stance) battle.setStance(0,true); if (!battle?.stance) free.enter(); };
