@@ -597,6 +597,7 @@ export async function createDock(ctx) {
     const dock=world.deckAt(x,z);
     return Number.isFinite(dock)&&dock>hit.y+.05?null:hit;
   }
+  let lastCargoCombatNotice=-Infinity;
   const walkWorld=Object.create(world);
   for (const name of ['ground','stand','blocked','water','current','surface','layer','camClamp']) {
     walkWorld[name]=(...args)=>{
@@ -614,7 +615,16 @@ export async function createDock(ctx) {
             const stairs=deck.route.plan?.hold?.stairs;
             if(stairs&&Math.abs(x-stairs.x)<=stairs.hx&&y>stairs.top-.15){
               const [a,b]=deckWalk.surface.local(W.x,W.z);
-              if(deck.at(a,b,y)?.stage==='deck')return true;
+              if(deck.at(a,b,y)?.stage==='deck'){
+                // Same hatch restriction as the cabin entrance: feedback
+                // once per attempted approach interval, not every physics substep.
+                const noticeAt=performance.now();
+                if(noticeAt-lastCargoCombatNotice>=1700){
+                  lastCargoCombatNotice=noticeAt;
+                  toast('HATCH LOCKED DURING COMBAT');
+                }
+                return true;
+              }
             }
           }
         }

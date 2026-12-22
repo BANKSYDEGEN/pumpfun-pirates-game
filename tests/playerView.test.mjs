@@ -405,7 +405,7 @@ test('controller cycles Near, Medium, Far, then first person with J retaining th
   view.begin(.016);assert.deepEqual(sea,[.71]);
 });
 
-test('first-person helm offers Walk deck even without cannon stations and does not capture the mouse on J',()=>{
+test('first-person helm offers Walk deck even without cannon stations and retains capture on deck transitions',()=>{
   const {ctx,d,p,key,doc,win}=shipSetup();ctx.padDeckGlyph=()=> '△';
   p.mesh.userData.gunSlots=[];
   const button=doc.getElementById('pv-deck'), events={};
@@ -425,18 +425,21 @@ test('first-person helm offers Walk deck even without cannon stations and does n
   };
   const view=createPlayerView(ctx),display=()=>{view.begin(.016);view.apply();view.restore();};
   assert.equal(view.padLeaveHelm(),false);
-  key('KeyJ');display();assert.equal(locks,0,'J leaves the pointer free for the overlay');
+  key('KeyJ');display();assert.equal(locks,1,'J captures the mouse on desktop');
   assert.ok(!doc.getElementById('pv-sea').hidden&&!button.hidden);
   assert.ok(doc.getElementById('pv-station').hidden);
   assert.equal(button.textContent,'Walk deck · △');
+  // Alt makes the overlay clickable without changing the selected camera.
+  for(const fn of win.ls.keydown||[])fn({key:'Alt',code:'AltLeft',target:{},preventDefault(){}});
+  assert.equal(unlocks,1);
   button.onclick();display();assert.equal(calls,1);assert.ok(w.eyeView);assert.ok(surface.nearHelm());
   assert.equal(view.padLeaveHelm(),false,'not consumed when already on deck');
   d.deckWalking=false;d.walker.exit();eligible=false;display();
   assert.equal(view.padLeaveHelm(),false);assert.ok(button.hidden||doc.getElementById('pv-sea').hidden);
   eligible=true;display();
   for(const fn of win.ls.pointerdown||[])fn({target:ctx.canvas,button:0,pointerType:'mouse',shiftKey:true,preventDefault(){},stopImmediatePropagation(){}});
-  assert.equal(locks,1);
-  assert.equal(view.padLeaveHelm(),true);assert.equal(unlocks,1,'locked mouse released on successful dismount');assert.equal(calls,2);
+  assert.equal(locks,2);
+  assert.equal(view.padLeaveHelm(),true);assert.equal(unlocks,1,'locked mouse stays captured on the deck');assert.equal(calls,2);
 });
 test('Triangle leaves only the active wheel, not a cannon station or a blocked panel',()=>{
   const {ctx,d,key}=shipSetup();let blocked=false,called=0;
@@ -602,4 +605,60 @@ test('flat inventory, island shop and map stop real simulated session once; only
   }finally{
     delete navigator.xr;delete globalThis.isSecureContext;
   }
+});
+
+test('desktop first-person mouse look works without a held button, releases and recaptures safely',()=>{
+ const {ctx,d,doc,win,key}=setup(), events={};let locks=0,unlocks=0,menu=false,desktop=true,table=false;
+ doc.addEventListener=(name,fn)=>{events[name]=fn;};
+ ctx.blocked=()=>menu;ctx.cursorBlocked=()=>table;ctx.desktopMouse=()=>desktop;
+ ctx.canvas.requestPointerLock=()=>{locks++;doc.pointerLockElement=ctx.canvas;events.pointerlockchange();};
+ doc.exitPointerLock=()=>{unlocks++;doc.pointerLockElement=null;events.pointerlockchange();};
+ const view=createPlayerView(ctx),w=d.walker.w,frame=()=>view.begin(.016);
+ const ev=(name,fields)=>{for(const fn of win.ls[name]||[])fn({target:ctx.canvas,preventDefault(){},stopImmediatePropagation(){},...fields});};
+ key('KeyJ');frame();assert.equal(locks,1);
+ const y=w.camYaw,p=w.pitch;ev('mousemove',{movementX:-450,movementY:-250,buttons:0});near(w.camYaw,y);near(w.pitch,p);ev('mousemove',{movementX:140,movementY:50,buttons:0});
+ near(w.camYaw,y-.308);near(w.pitch,p+.11);
+ // World eye reuses the first-person camera but a table needs a normal cursor.
+ table=true;frame();assert.equal(unlocks,1);assert.ok(view.firstPerson);
+ const prior=w.camYaw;ev('mousemove',{movementX:200,movementY:20,buttons:0});near(w.camYaw,prior);
+ ev('pointerdown',{pointerType:'mouse',button:0,clientX:10,clientY:10});assert.equal(locks,1);
+ table=false;frame();let consumed=0;
+ ev('pointerdown',{pointerType:'mouse',button:0,clientX:10,clientY:10,preventDefault(){consumed++}});
+ assert.equal(locks,2);assert.equal(consumed,1,'capture click must not become a gameplay click');
+ menu=true;frame();assert.equal(unlocks,2);assert.equal(view.firstPerson,false);
+ menu=false;frame();
+ doc.activeElement=doc.createElement('input');doc.activeElement.blur=()=>{doc.activeElement=null;};
+ ev('pointerdown',{pointerType:'mouse',button:0,clientX:10,clientY:10});assert.equal(locks,3,'one world click restores input after a closed search');
+ doc.pointerLockElement=null;events.pointerlockchange();
+ ev('pointermove',{pointerType:'mouse',buttons:0,clientX:50,clientY:20});
+ ev('pointermove',{pointerType:'mouse',buttons:0,clientX:100,clientY:40});near(w.camYaw,prior);
+ ev('pointerdown',{pointerType:'mouse',button:0,clientX:100,clientY:40});assert.equal(locks,4);
+ desktop=false;frame();assert.equal(unlocks,3);
+ key('KeyJ');frame();assert.equal(view.firstPerson,false);
+ key('KeyJ');frame();assert.ok(view.firstPerson);assert.equal(locks,4,'controller/touch never locks');
+});
+test('unavailable pointer lock falls back to mouse hover while preserving touch drag',()=>{
+ const {ctx,d,doc,win,key}=setup(),view=createPlayerView(ctx),w=d.walker.w;
+ const ev=(name,fields)=>{for(const fn of win.ls[name]||[])fn({target:ctx.canvas,preventDefault(){},stopImmediatePropagation(){},...fields});};
+ key('KeyJ');view.begin(.016);const y=w.camYaw,p=w.pitch;
+ ev('pointermove',{pointerType:'mouse',buttons:0,clientX:40,clientY:45});
+ ev('pointermove',{pointerType:'mouse',buttons:0,clientX:90,clientY:65});
+ near(w.camYaw,y-.11);near(w.pitch,p+.044);
+ ev('pointerdown',{pointerType:'touch',button:0,pointerId:3,clientX:40,clientY:50});
+ ev('pointermove',{pointerType:'touch',pointerId:3,clientX:90,clientY:60});
+ near(w.camYaw,y-.41);near(w.pitch,p+.104);
+ ev('keydown',{key:'Alt',code:'AltLeft'});const freed=w.camYaw;
+ ev('pointermove',{pointerType:'mouse',clientX:100,clientY:100});ev('pointermove',{pointerType:'mouse',clientX:160,clientY:120});
+ near(w.camYaw,freed);
+});
+
+test('a late browser capture after a menu opens is immediately released',()=>{
+ const {ctx,doc,key}=setup(), events={};let blocked=false,exits=0;
+ doc.addEventListener=(name,fn)=>{events[name]=fn;};
+ ctx.blocked=()=>blocked;ctx.canvas.requestPointerLock=()=>{};
+ doc.exitPointerLock=()=>{exits++;doc.pointerLockElement=null;events.pointerlockchange();};
+ const view=createPlayerView(ctx);key('KeyJ');view.begin(.016);
+ blocked=true;view.begin(.016);
+ doc.pointerLockElement=ctx.canvas;events.pointerlockchange();
+ assert.equal(exits,1);assert.equal(doc.pointerLockElement,null);assert.equal(view.firstPerson,false);
 });

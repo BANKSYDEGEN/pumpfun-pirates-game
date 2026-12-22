@@ -117,7 +117,7 @@ export function createPlayerView(ctx) {
     if(!active||mode!=='helm'||xr()||d?.viewSuspended||!canControl()||stations.boarding||
       (wheelOnly&&stations.side&&d?.docking?.mode!=='docked')||!d?.canViewDeck)return false;
     if(!d.viewWalkDeck?.())return false;
-    unlock();
+    // Stay captured during a physical helm-to-deck transition; menus release below.
     return true;
   }
   const leaveDockWheel=()=>deckAction(true);
@@ -146,13 +146,16 @@ export function createPlayerView(ctx) {
   }
   function save(){try{localStorage.setItem(storageKey,JSON.stringify({...opts,distance}));}catch{}}
   let vr=null, pending=false, active=false, mode='', lastW=null, lastBody=null, hands=null, drag=null;
-  let nextCoverCheck=0,offset=0, elevation=.09, ownLock=false, lookRequested=false;
+  let nextCoverCheck=0,offset=0, elevation=.09, ownLock=false, lookRequested=false, cursorFree=false, hover=null, lockSeq=0, captureAt=-Infinity, freshCapture=false;
   const pos=new THREE.Vector3(), ropeAim=new THREE.Vector3(), dir=new THREE.Vector3(), original=new THREE.Vector3(), rotation=new THREE.Quaternion();
   const eyeRay={ origin:[0,0,0], direction:[0,0,1] };
   const status=get('pv-status'), toggleBtn=get('pv-toggle'), enter=get('pv-vr'), reticle=get('pv-dot');
   const xr=()=>!!vr?.active;
   const play=()=>game.state==='playing' && player()?.alive && !spectating() && !ctx.disabled();
   const canControl=()=>play()&&!blocked()&&!editable(document.activeElement);
+  // World-eye casino/tavern tables may still render first person, but always need a free cursor.
+  const canMouseLook=()=>opts.first&&!xr()&&canControl()&&ctx.desktopMouse?.()!==false&&
+    !ctx.cursorBlocked?.()&&!dock()?.viewSuspended&&!dock()?.posed&&!dock()?.walker?.w?.down;
   onLanguageChange(() => labels());
   function labels(){
     const label=opts.first ? tr(first) : distance<0 ? tr(third) : tr(third)+' · '+tr(presets[distance]);
@@ -171,34 +174,48 @@ export function createPlayerView(ctx) {
     slider.addEventListener('input',()=>{ opts[key]=+slider.value/mul;save();labels(); });
   }
   labels();
-  function unlock(){
-    if(ownLock && document.pointerLockElement===canvas)document.exitPointerLock?.();
-    drag=null;lookRequested=false;
+  function unlock(manual=false){
+    if(manual)cursorFree=true;
+    ++lockSeq;lookRequested=false;drag=null;hover=null;
+    if(document.pointerLockElement===canvas)document.exitPointerLock?.();
+    ownLock=false;
   }
   function lock(){
-    if (!opts.first||xr()||!canvas.requestPointerLock||!canControl()||document.pointerLockElement) return;
-    lookRequested=true;
-    try { canvas.requestPointerLock()?.catch?.(()=>{lookRequested=false;}); } catch {lookRequested=false;}
+    if (!canMouseLook()||!canvas.requestPointerLock||lookRequested||document.pointerLockElement) return false;
+    cursorFree=false;hover=null;lookRequested=true;
+    const seq=++lockSeq, failed=()=>{if(lockSeq===seq&&!ownLock)lookRequested=false;};
+    try {
+      const result=canvas.requestPointerLock();
+      if(result?.catch)result.catch(failed);
+      else if(!ownLock)setTimeout(failed,1800); // older void-returning browsers can fail silently
+      return true;
+    } catch {failed();return false;}
   }
   document.addEventListener('pointerlockchange',()=>{
-    ownLock=document.pointerLockElement===canvas && lookRequested;
-    if(!ownLock)lookRequested=false;
-    if(ownLock && (!opts.first||xr()||!canControl()))unlock();
+    const was=ownLock;
+    ownLock=document.pointerLockElement===canvas;
+    hover=null;drag=null;
+    if(ownLock){captureAt=performance.now();freshCapture=true;}else freshCapture=false;
+    if(ownLock && (!lookRequested||!canMouseLook())){unlock();return;}
+    // Browser Escape may release without delivering a keydown; do not relock
+    // under the player's mouse until they choose to enter the world again.
+    if(!ownLock){if(was&&lookRequested)cursorFree=true;lookRequested=false;}
   });
-  document.addEventListener('pointerlockerror',()=>{lookRequested=false;});
-  function toggle(){
+  document.addEventListener('pointerlockerror',()=>{lookRequested=false;hover=null;});
+  function toggle(capture=false){
     if(xr()||pending)return;
     opts.first=!opts.first;save();labels();
     if(!opts.first) { unlock();clearWalker(); }
+    else {cursorFree=false;hover=null;if(capture)lock();}
     showPerspective();
   }
   function showPerspective(){
-    dock()?.toast?.(opts.first?'FIRST PERSON':distance<0?'THIRD PERSON':'THIRD PERSON · '+presets[distance].toUpperCase(),1100);
+    dock()?.toast?.(opts.first?(ctx.desktopMouse?.()?'FIRST PERSON · ALT TO FREE MOUSE':'FIRST PERSON'):distance<0?'THIRD PERSON':'THIRD PERSON · '+presets[distance].toUpperCase(),1100);
   }
   function cycleView(){
     if(xr()||pending||!canControl())return;
     if(opts.first){opts.first=false;distance=0;appliedDistance=-1;unlock();clearWalker();}
-    else if(distance===2)opts.first=true;
+    else if(distance===2){opts.first=true;cursorFree=false;hover=null;}
     else distance++;
     save();labels();showPerspective();
   }
@@ -220,14 +237,18 @@ export function createPlayerView(ctx) {
         stations.select(stations.side===side?'':side);e.preventDefault();return;
       }
     }
-    if(ctx.isToggle(e.code)&&canControl()){e.preventDefault();toggle();}
+    if(ctx.isToggle(e.code)&&canControl()){e.preventDefault();toggle(true);}
   });
-  addEventListener('keydown',e=>{if(e.key==='Alt' || e.key==='Escape')unlock();},true);
-  addEventListener('blur',unlock);
+  addEventListener('keydown',e=>{if(e.key==='Alt' || e.key==='Escape')unlock(true);},true);
+  addEventListener('blur',()=>unlock(true));
+  // Resume is a fresh user gesture after Settings. Controller/touch do not get captured.
+  get('btn-resume')?.addEventListener('click',e=>{
+    if(e.detail>0&&canMouseLook())lock();
+  });
   canvas.addEventListener('pointerdown',()=>{ if(ownLock)drag=null; });
   // The selected view is per voyage. Do not discard FOV, sensitivity or chase distance.
   function startAtHelm(){
-    opts.first=false;unlock();clearWalker();appliedDistance=-1;
+    opts.first=false;unlock();cursorFree=false;clearWalker();appliedDistance=-1;
     reset();labels();
   }
   function reset(){
@@ -246,23 +267,50 @@ export function createPlayerView(ctx) {
     }else if(w){w.camYaw-=dx*k;w.pitch=limit(w.pitch+dy*k,-1.35,1.35);w.look=performance.now();}
     return true;
   }
-  // Capture drag before OrbitControls and the separate touch aim handler.
-  // Click/up still reach existing weapon handlers, including their drag thresholds.
+  // Normal FPS mouse capture begins on J or a single world click. If a
+  // browser denies capture, moving the free pointer over the world still looks
+  // without dragging. Touch/stylus and table-view gestures keep their old path.
   addEventListener('pointerdown',e=>{
-    if(!active||xr()||e.target!==canvas||!canControl()||e.button!==0)return;
-    if(e.pointerType==='mouse'&&!ownLock&&!lookRequested&&e.shiftKey){e.preventDefault();lock();e.stopImmediatePropagation();return;}
+    if(!active||xr()||e.target!==canvas||e.button!==0)return;
+    // A closed inventory/chat search may still own text focus. Clicking the
+    // game world explicitly returns input to play; never blur a live modal.
+    if(e.pointerType==='mouse'&&opts.first&&play()&&!blocked()&&!ctx.cursorBlocked?.()&&editable(document.activeElement))document.activeElement.blur?.();
+    if(!canControl())return;
+    if(e.pointerType==='mouse'&&canMouseLook()&&!ownLock){
+      cursorFree=false;
+      // Acquiring capture is not a gameplay click (no synthetic mousedown).
+      if(lock()||lookRequested){e.preventDefault();e.stopImmediatePropagation();return;}
+      hover={x:e.clientX,y:e.clientY};return;
+    }
     if(!ownLock)drag={id:e.pointerId,x:e.clientX,y:e.clientY};
   },true);
   addEventListener('pointermove',e=>{
     if(!active||xr())return;
     if(ownLock){e.stopImmediatePropagation();return;}
+    if(e.pointerType==='mouse'&&canMouseLook()){
+      if(cursorFree||e.target!==canvas){hover=null;return;}
+      if(hover)look((e.clientX-hover.x)*.0022,(e.clientY-hover.y)*.0022);
+      hover={x:e.clientX,y:e.clientY};
+      // The separate orbit controller should never apply the same delta.
+      e.stopImmediatePropagation();return;
+    }
+    hover=null;
     if(!drag||drag.id!==e.pointerId)return;
     const k=e.pointerType==='mouse'?.004:.006;
     look((e.clientX-drag.x)*k,(e.clientY-drag.y)*k);
     drag.x=e.clientX;drag.y=e.clientY;e.stopImmediatePropagation();
   },true);
+  canvas.addEventListener('pointerleave',()=>{hover=null;});
   for(const type of ['pointercancel','pointerup'])addEventListener(type,e=>{if(drag?.id===e.pointerId)drag=null;},true);
-  addEventListener('mousemove',e=>{if(ownLock&&active)look(e.movementX*.0022,e.movementY*.0022);});
+  addEventListener('mousemove',e=>{
+    if(!ownLock||!active||!canMouseLook())return;
+    const x=e.movementX,y=e.movementY;
+    if(!x&&!y)return;
+    // Some browsers generate a recenter displacement immediately after
+    // capture; don't jerk the camera when returning from an inventory/menu.
+    if(freshCapture){freshCapture=false;if(performance.now()-captureAt<180&&Math.hypot(x,y)>220)return;}
+    look(x*.0022,y*.0022);
+  });
   function clearWalker(){
     if(lastW){lastW.eyeWall=0;eyeRay.barrel=null;}
     if(lastW){lastW.eyeView=false;lastW.eyeRay=null;lastW=null;}
@@ -358,13 +406,14 @@ export function createPlayerView(ctx) {
     const next=desired&&play()&&!blocked()&&!(xr()&&flat)&&!d?.viewSuspended&&(!d?.posed||cabinEye)&&!w?.down;
     returnUi(flat);
     active=!!next;
+    if((ownLock||lookRequested||hover)&&!canMouseLook())unlock();
     d?.viewSetDockHelm?.(active && !xr() && d.docking?.mode==='docked' && viewMode(d)==='helm' ? leaveDockWheel : null);
     if(!active){
       if(seaUI)seaUI.hidden=true;
       if(fade)fade.hidden=true;
       if(mode){motion.reset();stations.reset();}
       if(reticle.dataset.armed)delete reticle.dataset.armed;
-      if(ownLock||drag)unlock();
+      if(ownLock||lookRequested||drag||hover)unlock();
       clearWalker();mode='';lastBody=null;reticle.hidden=true;
       if(xr()&&!pending){
         if(flat&&!ctx.disabled()&&!spectating()&&player()?.alive&&!d?.viewSuspended&&!w?.down)returnArmed=true;

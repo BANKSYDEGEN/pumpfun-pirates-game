@@ -2026,7 +2026,11 @@ function viewSeaDistance(factor) {
 playerView=createPlayerView({
   scene, camera, canvas, game, renderer, player:()=>player, dock:()=>dock, seaDistance:viewSeaDistance,
   drawnSeaSurface:wildlifeWater,
-  blocked:()=>anyModalOpen({ allowTableView: true }), spectating:()=>!!pvp?.spectating,
+  blocked:()=>anyModalOpen({ allowTableView: true }), cursorBlocked:()=>!!document.querySelector('#seas-crowded:not(.hidden), #pfp-admin.on, #pfp-dom-confirm, #story-card.on, #first-voyage-journal[data-offer-open="1"], #first-voyage-journal[data-puzzle-pad="1"]')||
+    document.documentElement.dataset.krakenGame==='open'||
+    document.documentElement.classList.contains('pfp-chat-open')||
+    (!!$('emote-wheel')&&!$('emote-wheel').classList.contains('hidden'))||
+    ['casino-ui','live-roulette-ui','doubloon-table-ui'].some(id=>$(id)?.classList.contains('on')), desktopMouse:()=>!isMobile&&!CONSOLE&&!padActive(), spectating:()=>!!pvp?.spectating,
   disabled:()=>glLost || (SHOT && window.__pfpShot?.locked) || ADM.noclip || dockCover?.style.display==='flex',
   isToggle:code=>isKey('perspective',code), key:()=>binds('perspective').filter(Boolean).map(keyName).join(' / '),
   activity:()=>worldAfk.touch(), releasePad:()=>pad.release?.(), padDeckGlyph:()=>padActive()?padGlyph('Y'):'', resize:()=>queueResize(), resume:togglePause,
