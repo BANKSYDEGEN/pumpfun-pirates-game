@@ -42,7 +42,8 @@ export function recolor(source, result, colors) {
 export const shipPaintOpen=()=>!!active;
 export function closeShipPaint(){active?.close();}
 export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
-  if(active) return;
+  // Paint is exclusively available inside the owner’s berth workshop.
+  if(active || !berth || !work?.allowed?.()) return;
   if(!style){
     style=document.createElement('link');style.rel='stylesheet';
     style.href=new URL('../css/shipPaint.css',import.meta.url).href;

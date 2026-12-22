@@ -76,7 +76,7 @@ export function mockProvider(seed = {}) {
 }
 
 let provider = null, state = null, open = false, view = { vendor: 'shop', tab: 'skins', slot: 'hat', sel: null }, root = null, skinMod = null;
-let paintUI = null, confirmReturnFocus = null, shopReturnFocus = null;
+let confirmReturnFocus = null, shopReturnFocus = null;
 let previewStop = null, gridKey = '', filterText = '', filterMode = 'all', newPreview = null;
 const stopPreview = () => { previewStop?.(); previewStop = null; };
 let shopVisit = 0, petFailed = false, petBalance = null, petCounter = null;
@@ -228,7 +228,7 @@ function build() {
       <small role="status"></small>
     </div>
     <nav class="ishop-tabs" role="tablist"></nav><div class="ishop-chips" role="tablist" aria-label="Gear"></div><div class="ishop-subchips" role="tablist" aria-label="Accessories" hidden></div>
-    <div class="ishop-body"><aside class="ishop-detail" aria-live="polite"></aside><div class="ishop-browse"><div class="ishop-toolbar"><div class="ishop-count" role="status"></div><input class="ishop-search" type="search" placeholder="Find in category…" aria-label="Search this category"><select class="ishop-filter" aria-label="Show items"><option value="all">All</option><option value="owned">Owned</option><option value="available">Can buy</option><option value="locked">Locked</option></select><button type="button" class="ishop-paint ishop-act ghost" hidden>Design a skin</button><button type="button" class="ishop-new" hidden>NEW COLLECTION · PREVIEW</button></div><div class="ishop-grid"></div><p class="ishop-empty" role="status" hidden></p></div></div>
+    <div class="ishop-body"><aside class="ishop-detail" aria-live="polite"></aside><div class="ishop-browse"><div class="ishop-toolbar"><div class="ishop-count" role="status"></div><input class="ishop-search" type="search" placeholder="Find in category…" aria-label="Search this category"><select class="ishop-filter" aria-label="Show items"><option value="all">All</option><option value="owned">Owned</option><option value="available">Can buy</option><option value="locked">Locked</option></select><button type="button" class="ishop-new" hidden>NEW COLLECTION · PREVIEW</button></div><div class="ishop-grid"></div><p class="ishop-empty" role="status" hidden></p></div></div>
     <div class="ishop-actbar" aria-live="polite"></div>
     <footer class="ishop-foot"></footer>
     <div class="ishop-confirm hidden" role="alertdialog" aria-modal="true" aria-labelledby="ishop-confirm-title"><div class="ishop-cbox"></div></div></div>`;
@@ -261,14 +261,6 @@ function build() {
   $('.ishop-search', root).addEventListener('input', e => { filterText = e.target.value; filterCards(); });
   addEventListener('pfp-aura-proof',()=>{if(open)renderPersonalAura();});
   $('.ishop-filter', root).onchange = e => { filterMode = e.target.value; filterCards(); };
-  $('.ishop-paint', root).onclick = async (e) => {
-    const trigger=e.currentTarget, visit=shopVisit;
-    try {
-      const mod=await import('./shipPaintDialog.js');
-      if(!open||visit!==shopVisit||view.tab!=='skins')return;
-      paintUI=mod;mod.openShipPaint(trigger);
-    } catch { if(open&&visit===shopVisit)toast('The design bench could not open.'); }
-  };
   $('.ishop-new',root).onclick = async () => {
     const visit = shopVisit;
     try {
@@ -329,7 +321,6 @@ function render() {
   $('.ishop-purse', root).innerHTML = `<i class="coin"></i>${state ? (state.owner ? 'OWNER · ' : '') + fmtGold(state.gold) : '—'}`;
   for (const sel of ['.ishop-detail', '.ishop-actbar', '.ishop-foot']) $(sel, root).hidden = false;
   $('.ishop-toolbar',root).hidden = !!V.pets || view.tab === 'muskupg';
-  $('.ishop-paint',root).hidden=view.tab!=='skins';
   $('.ishop-empty',root).hidden = true;
   if (V.pets) return renderPetStore();
   disposePetCounter();
@@ -619,7 +610,7 @@ export async function openShop(opts = {}) {
   return true;
 }
 export function closeShop() {
-  if (!open) return; paintUI?.closeShipPaint(); shopVisit++; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(false); document.documentElement.classList.remove('shop-open');
+  if (!open) return; shopVisit++; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(false); document.documentElement.classList.remove('shop-open');
   releaseGearPreviews();
   if (skinMod) try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: false } })); } catch {}

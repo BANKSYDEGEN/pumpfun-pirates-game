@@ -27,21 +27,20 @@ export function skinList() {
   return sortShipSkins([...seen.values()].filter(s => canUse(s.id)));
 }
 
-export function createSkinPicker({ current, onClose, allowed=()=>true, hidePaint=false }) {
+export function createSkinPicker({ current, onClose, allowed=()=>true }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const root = document.createElement('div'); root.id = 'dk-skins';
-  root.innerHTML = '<div class="ds-box" role="dialog" aria-modal="true" aria-labelledby="ds-heading"><h3><span id="ds-heading">SHIPYARD · CHOOSE YOUR SKIN</span><button type="button" class="ds-x" aria-label="Close shipyard">✕</button></h3><button type="button" class="ds-paint">Design a skin</button><div class="ds-grid"></div><div class="ds-msg" role="status"></div></div>';
+  root.innerHTML = '<div class="ds-box" role="dialog" aria-modal="true" aria-labelledby="ds-heading"><h3><span id="ds-heading">SHIPYARD · CHOOSE YOUR SKIN</span><button type="button" class="ds-x" aria-label="Close shipyard">✕</button></h3><div class="ds-grid"></div><div class="ds-msg" role="status"></div></div>';
   document.body.appendChild(root);
   const grid = root.querySelector('.ds-grid'), msg = root.querySelector('.ds-msg'); let busy = false;
   // [dock-skin previews] BANKSY 8:49 PM: real rendered ships, not swatches. js/skinPreview.js (the Ship Shop's): one shared offscreen
   // renderer draws each skin once into a cached 2D bitmap (idle, one at a time); its GL context is released when the panel closes.
-  let paintUI=null, opener=null;
-  if (hidePaint && root.querySelector('.ds-paint')) root.querySelector('.ds-paint').hidden=true;
+  let opener=null;
   let prev = null; const loadPrev = () => prev || (prev = import('../skinPreview.js').catch(() => null));
   const close = () => {
     if (!root.classList.contains('on')) return;
     const returnTo = opener; opener = null;
-    paintUI?.closeShipPaint(); root.classList.remove('on');
+    root.classList.remove('on');
     document.documentElement.classList.remove('dk-skins-open'); grid.innerHTML = '';
     prev?.then(m => {
       if (!root.classList.contains('on')) m?.pausePreviews({ immediate: true });
@@ -67,14 +66,6 @@ export function createSkinPicker({ current, onClose, allowed=()=>true, hidePaint
     }
     return true;
   }
-  root.querySelector('.ds-paint').onclick=async(e)=>{
-    e.stopPropagation();const trigger=e.currentTarget;
-    try{
-      const mod=await import('../shipPaintDialog.js');
-      if(!root.classList.contains('on'))return;
-      paintUI=mod;mod.openShipPaint(trigger);
-    }catch{msg.textContent='The design bench could not open.';}
-  };
   root.querySelector('.ds-x').onclick = (e) => { e.stopPropagation(); close(); };
   root.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === root) close(); });
   function render() {
@@ -87,7 +78,7 @@ export function createSkinPicker({ current, onClose, allowed=()=>true, hidePaint
       c.onpointerenter = c.onfocus = () => getShopProvider()?.prewarm?.('skin', s.id); // [skin-swap-perf] hover / pad focus = likely pick
       grid.appendChild(c);
     }
-    const selected = grid.querySelector('.on') || grid.querySelector('.ds-card') || root.querySelector('.ds-paint');
+    const selected = grid.querySelector('.on') || grid.querySelector('.ds-card') || root.querySelector('.ds-x');
     selected.focus({preventScroll:true});
     if (grid.contains(selected)) selected.scrollIntoView({block:'nearest',inline:'nearest'});
     const list = [...grid.querySelectorAll('.ds-card')].map(c => ({ id: c.dataset.skin, skin: pvpSkin(c.dataset.skin) }));
@@ -106,5 +97,5 @@ export function createSkinPicker({ current, onClose, allowed=()=>true, hidePaint
     if (root.classList.contains('on') || !allowed()) return;
     opener = document.activeElement; msg.textContent = '';
     root.classList.add('on'); document.documentElement.classList.add('dk-skins-open'); render();
-  }, close, handleKeyDown, get designerOpen() { return !!paintUI?.shipPaintOpen(); }, get isOpen() { return root.classList.contains('on'); } };
+  }, close, handleKeyDown, get isOpen() { return root.classList.contains('on'); } };
 }

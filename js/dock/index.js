@@ -235,7 +235,7 @@ export async function createDock(ctx) {
   setParrotWorld(world);
   const zone = createSafeZone(layout.safe, layout.graceS);
   const myId = () => ctx.pvp()?.myId || 'me';
-  const skinPick = createSkinPicker({ current: () => ctx.pvp()?.profile?.skins?.equipped || 'classic', allowed:()=>!!nearbyPaintStand(docking.berth), hidePaint:true }); // [dock-skin]
+  const skinPick = createSkinPicker({ current: () => ctx.pvp()?.profile?.skins?.equipped || 'classic', allowed:()=>!!nearbyPaintStand(docking.berth) }); // [dock-skin]
   const docking = createDocking({ berths: layout.berths, myId }); // [v152] a getter: the room id can arrive later
   const pirate = pirate0;
   // Depth is local-only: ordinary shared foot snapshots carry no swim height.
@@ -1995,7 +1995,7 @@ export async function createDock(ctx) {
     if (houses?.storageOpen && e.target?.closest?.('#hs-panel')) return; // Storage owns its keys, including Escape.
     if (inventory?.isOpen && (e.target?.closest?.('#inv-panel, #pfp-dom-confirm, #iv-pick, #iv-pick-ok') || document.getElementById('pfp-dom-confirm')) &&
         !isKey('inventory', e.code)) return; // Inventory owns navigation, text input and Escape.
-    if (skinPick.designerOpen || document.querySelector('.ship-paint[open]')) return; // native paint dialog owns Tab/Escape and its buttons
+    if (document.querySelector('.ship-paint[open]')) return; // native paint dialog owns Tab/Escape and its buttons
     if (skinPick.handleKeyDown(e)) return; // the picker routes UI keys but still blocks gameplay
     if (imap.isOpen && (e.code === 'Escape' || isKey('map', e.code))) { imap.close(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (isKey('map', e.code) && !e.repeat && game.state === 'playing' && !document.documentElement.classList.contains('dk-board')) { openIsleMap(); e.stopImmediatePropagation(); e.preventDefault(); return; }

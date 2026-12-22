@@ -1273,12 +1273,6 @@ $('pause-sound').onclick = () => $('btn-sound').click();
 $('pause-camera').onclick = () => { $('btn-cam').click(); if (!$('pause').classList.contains('hidden')) togglePause(); };
 $('pause-fullscreen').onclick = () => $('btn-full').click();
 $('btn-pause').onclick = togglePause; $('btn-resume').onclick = togglePause;
-{const b=$('btn-standard-ship-paint');if(b&&!ON_PORTAL){b.hidden=false;b.onclick=async()=>{
-  try{
-    const m=await import('./shipPaintDialog.js');
-    if(!$('pause').classList.contains('hidden'))m.openShipPaint(b);
-  }catch{b.title='The design bench could not open.';}
-};}}
 let settingsFocus = null;
 function setSettingsOpen(open) {
   const pane = $('pause'); if (!pane || open === !pane.classList.contains('hidden')) return;
