@@ -727,7 +727,7 @@ export async function createDock(ctx) {
   addEventListener('pfp-xp-identity',()=>scuba.invalidate());
   const scubaSnapshot=()=>scuba.status==='ready'?scuba.state:null;
   const deepTreasure=createDeepTreasure({
-    sample:()=>{const w=walker.w;return {w,site:world.deepTreasure?.(w),water:world.water(w.x,w.z),oxygen:scubaSnapshot(),evidence:scuba.diveEvidence,instance:ctx.pvp()?.harborInstance,
+    sample:()=>{const w=walker.w;return {w,site:world.deepTreasure?.(w),water:world.waterAtHeight(w.x,w.z,w.y),oxygen:scubaSnapshot(),evidence:scuba.diveEvidence,instance:ctx.pvp()?.harborInstance,
       active:on&&onFoot&&inHarbor()&&walker.freeSwim.active&&game.state==='playing'&&!battle?.me?.down&&!ADM.frozen&&!ADM.noclip&&!anyModalOpen?.()};},
     call:(action,body)=>invApi(action,{...body,...(confirmedCollectionOwner()?{profile:{gear:{scuba:confirmedScuba()?'scuba_kit':'none'}}}:{})}),
     notify:(message)=>toast(message,2200),
@@ -758,7 +758,7 @@ export async function createDock(ctx) {
     }
     autoScuba.step({eligible:canEquip,owned:confirmedScubaOwned(),equipped:confirmedScuba()});
     syncScubaLook();
-    const water=free||salvage?world.water(W.x,W.z):null;
+    const water=free||salvage?world.waterAtHeight(W.x,W.z,W.y):null;
     const sample=scubaExposure({eligible,onFoot,free,salvage,water,y:W.y,
       menu:game.state!=='playing',canoe:canoe?.mode==='canoe'});
     if(eligible&&!sample.submerged){
@@ -2131,20 +2131,20 @@ export async function createDock(ctx) {
   const viewSample={depth:0,kind:'',freshWater,coveWater}, warmSample={kind:'',freshWater,coveWater};
   function getUnderwaterWarmup(){
     if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!walker.w.body.swim)return null;
-    if(!Number.isFinite(world.water(walker.w.x,walker.w.z)))return null;
+    if(!Number.isFinite(world.waterAtHeight(walker.w.x,walker.w.z,walker.w.y)))return null;
     warmSample.kind=layout.FM.WATER_KIND.k;
     return warmSample;
   }
   function isSurfaceSeaSwim(){
     const w=walker.w;
     if(!on||!onFoot||!w.body.swim||w.freeSwimming||walker.freeSwim.active||mm?.diveActions?.()||
-       houses?.inHouse||shipHull?.inHull||!Number.isFinite(world.water(w.x,w.z))||layout.FM.WATER_KIND.k!=='sea')return false;
+       houses?.inHouse||shipHull?.inHull||!Number.isFinite(world.waterAtHeight(w.x,w.z,w.y))||layout.FM.WATER_KIND.k!=='sea')return false;
     // Stay out of the river mouth's separate lifted mesh profile.
     return tidalWeight(...layout.harborToFoot(w.x,w.z))===1;
   }
   function getUnderwaterView(){
     if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!(walker.freeSwim.active||mm?.diveActions?.()))return null;
-    const {x,y,z}=camera.position,h=world.water(x,z);
+    const {x,y,z}=camera.position,h=world.waterAtHeight(x,z,y);
     if(!Number.isFinite(h))return null;
     viewSample.depth=h-y;viewSample.kind=layout.FM.WATER_KIND.k;
     viewSample.surface=h;viewSample.floor=viewSample.depth>.09&&viewSample.kind==='sea'?world.underwaterFloor?.(x,z):null;
@@ -2164,8 +2164,8 @@ export async function createDock(ctx) {
     if(!on||!onFoot||!inHarbor()||game.state!=='playing'||!W.active||!W.body?.swim||
        deckWalk||canoe?.mode==='canoe'||houses?.inHouse||shipHull?.inHull||battle.me.down||battle.me.guard>0||
        ADM.god||ADM.frozen||ADM.noclip||anyModalOpen?.()||isSharkSafe(W.x,W.z)||graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)>0)return null;
-    const water=world.water(W.x,W.z);
-    if(!Number.isFinite(water)||layout.FM.WATER_KIND.k!=='sea'||water-world.ground(W.x,W.z)<2.5)return null;
+    const water=world.waterAtHeight(W.x,W.z,W.y);
+    if(!Number.isFinite(water)||layout.FM.WATER_KIND.k!=='sea'||water-world.groundAtHeight(W.x,W.z,W.y)<2.5)return null;
     sharkTarget.x=W.x;sharkTarget.y=Math.min(water-.25,W.y+.8);sharkTarget.z=W.z;
     return sharkTarget;
   }

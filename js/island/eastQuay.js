@@ -1,6 +1,7 @@
 // East coast. Geometry uses the same foot-world metres as the four walkable
 // rectangles. The ship slots, signs, ladders and metal bollards are separate.
 import * as THREE from 'three';
+import {eastPileStations} from '../dock/eastPort.js';
 
 const Y=2.95,UP=[0,1,0],X=[1,0,0];
 const add=(a,b,k=1)=>[a[0]+k*b[0],a[1]+k*b[1],a[2]+k*b[2]];
@@ -128,9 +129,9 @@ export function eastQuay({low=false,texture=null,skull=null,distant=false}={}){
         pole(trim,x,z,Y-.005,Y+.014,.049,.043,IRON,5,1,true);
       }
     }
-    const spans=Math.ceil((len-2.2)/6.25);
+    const stations=eastPileStations(start,end), spans=stations.length-1;
     for(let j=0;j<=spans;j++){
-      const s=start+1.1+(len-2.2)*j/spans;
+      const s=stations[j];
       beam(oak,P(s,Y-.68,-edge+.06),P(s,Y-.68,edge-.06),.39,.41,timber,.58);
       for(const side of [-1,1]){
         const [x,,z]=P(s,0,side*(edge-.58));

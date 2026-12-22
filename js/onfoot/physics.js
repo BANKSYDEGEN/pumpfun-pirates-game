@@ -48,6 +48,7 @@ export function stepBody(b, world, x, z, dt, speed = 0) { // fixed <= 1/30 s sub
   }
   world.layer?.(null); b.ev = ev; return ev; } // [path-fix2] layer = this body's feet: a high bridge is the floor only for whoever is up on it
 function step1(b, world, x, z, dt, speed, fdt) { // fdt = the whole frame (the horizontal move it made: slope vs step)
+  const roof = b.hop ? world.swimCeiling?.(x,z,b.y) : null;
   const f = floorAt(world, x, z); b.ev = null; b.surf = f.surf;
   // [v348] t1833u: was !(b.swim && f.swim) — a receding sea swell that briefly drops chest-deep water into wading (b.swim, !f.swim) falsely cliff-fell.
   // Skip the ledge fall whenever we WERE swimming; cliffs into water still fall (b.swim is false on the rock). Hop landings use the air branch onto the live f.floor.
@@ -61,6 +62,7 @@ function step1(b, world, x, z, dt, speed, fdt) { // fdt = the whole frame (the h
     if (b.airT > FOOT_JUMP.ledgeGrace) b.ledge = false;
     b.y += (b.vy - .5 * PHYS.g * dt) * dt;
     b.vy -= PHYS.g * dt;
+    if (roof != null && b.hop && b.y+.94>roof && b.vy>0) { b.y=roof-.94; b.vy=0; }
     if (b.y <= f.floor) {
       // Resolve speed at contact, before the remainder of this substep. A raised floor
       // catching an ascending foot never produces a negative impact or upward splash.

@@ -186,20 +186,25 @@ export function createHarborDeckLookup(decks) {
       }
     }
   }
-  return function deckAt(x, z) {
+  return function deckAt(x, z, roof = false) {
     const nearby = cells.get(key(cell(x), cell(z)));
     if (!nearby) return null;
     let y = null;
     for (const d of nearby) {
+      if (roof && !d.timber) continue;
       const dx = x - d.x, dz = z - d.z;
+      const margin = roof ? 0 : .35;
       const along = dx * d.s + dz * d.c, across = dx * d.c - dz * d.s;
       if (d.section && Math.abs(along) <= d.hl + 1e-5) {
         // Trim only the outside edges, leaving no strip between the decks.
         const j = d.section, t = Math.max(0, Math.min(1, (along + d.hl) / (2 * d.hl)));
         const min = j.minA + t * (j.minB - j.minA), max = j.maxA + t * (j.maxB - j.maxA);
-        if (-across >= min + .35 && -across <= max - .35) y = Math.max(y ?? -1e9, j.ya + t * (j.yb - j.ya));
-      } else if (Math.abs(along) <= d.hl && Math.abs(across) <= d.hw - .35) {
-        y = Math.max(y ?? -1e9, d.y);
+        if (-across >= min + margin && -across <= max - margin) {
+          const top = j.ya + t * (j.yb - j.ya);
+          y = roof ? Math.min(y ?? Infinity, top - d.timber) : Math.max(y ?? -Infinity, top);
+        }
+      } else if (Math.abs(along) <= d.hl && Math.abs(across) <= d.hw - margin) {
+        y = roof ? Math.min(y ?? Infinity, d.y - d.timber) : Math.max(y ?? -Infinity, d.y);
       }
     }
     return y;
@@ -326,6 +331,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   if (layout.shopInteract) for (const q of layout.shopInteract()) if (!layout.interact.some(o => o.id === q.id)) layout.interact.push(q);
   // same NaN guard for foot.js's own foliage materials (trees / ferns carry a few zero normals): fix those geometries once
   repairHarborNormals(foot.root, MATS, shoreTerrain);
+  for(const p of layout.east?.piles||[]) foot.addDockPile(p.x,p.z,p.r,p.y0,p.y1);
   const eastUpdate = layout.east && createEastLanding(footGroup, FM.H, layout.east.ladders, LOW);
   // ---- berth hardware: gold step-ashore plates + fixed iron bollards ----
   const k = new Kit();
@@ -380,13 +386,27 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   }
   const stacks = createHarborStackWalk(stackSurface, FM.FOOT_SWIM, FM.WALK_RULES?.slope ?? 1.25,
     (x,z) => FM.FOOT_SWIM.seaY + (SEA_SWELL ? waveHeight(x,z,uTime?.value || 0) : 0));
-  function ground(x, z) { const stack = stacks.height(x, z); if (stack !== null) return stack; const stair = lighthouse?.surface(x, z, lhLayer); if (stair) return stair.y; const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz);
-    // Exact drawn timber tops are the local seabed for divers. Never change
+  // Unlayered callers (berths, boarding, layout probes) still see the deck top.
+  // Only a real wet actor below a suspended timber deck uses the channel bed.
+  function underRoof(x,z,y=lhLayer) {
+    if (!Number.isFinite(y) || y > 1.5) return null;
+    const roof=deckAt(x,z,true);
+    if (roof===null || y>=roof) return null;
+    const [fx,fz]=toF(x,z);
+    const pool=foot.waterAt?.(fx,fz);
+    return Number.isFinite(pool) && y<=pool+.48 && foot.groundAt(fx,fz)<pool-.06 ? roof : null;
+  }
+  function activeDeck(x,z) {
+    const top=deckAt(x,z);
+    return top!==null && underRoof(x,z)!==null ? null : top;
+  }
+  function ground(x, z) { const stack = stacks.height(x, z); if (stack !== null) return stack; const stair = lighthouse?.surface(x, z, lhLayer); if (stair) return stair.y; const d = activeDeck(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz);
+    // Authored wreck floors remain solid. Never change
     // the ocean wave or its sailing collisions/safe boundaries.
     return Math.max(d ?? -Infinity, g, wrecks?.floor(fx, fz) ?? -Infinity); }
   // Use the same diminishing swell across both sides of the river/sea tag.
   // Unbound legacy water retains its own fallback. Collision stays on the still bed.
-  function water(x, z) { const stack = stacks.water(x, z); if (stack !== undefined) return stack; if (lighthouse?.surface(x, z, lhLayer)) return null; if (deckAt(x, z) !== null || !foot.waterAt) return null; const [fx, fz] = toF(x, z), s = foot.waterAt(fx, fz);
+  function water(x, z) { const stack = stacks.water(x, z); if (stack !== undefined) return stack; if (lighthouse?.surface(x, z, lhLayer)) return null; if (activeDeck(x, z) !== null || !foot.waterAt) return null; const [fx, fz] = toF(x, z), s = foot.waterAt(fx, fz);
     if (s === null || !SEA_SWELL) return s; const W = FM.WATER_KIND, k = W?.k;
     if (joined) {
       if (k !== 'sea' && !(k === 'river' && W.mouth)) return s;
@@ -400,7 +420,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const riverCurrent = createRiverCurrent(FM.MAP_PATHS().river, FM.LAKE, FM.FOOT_SWIM.depth);
   function current(x, z, feetY, out) {
     out.x = out.z = 0;
-    if (!foot.waterAt || deckAt(x,z) !== null || lighthouse?.surface(x,z,feetY)) return out;
+    if (!foot.waterAt || (deckAt(x,z) !== null && underRoof(x,z,feetY) === null) || lighthouse?.surface(x,z,feetY)) return out;
     const [fx,fz]=toF(x,z), s=foot.waterAt(fx,fz), tag=FM.WATER_KIND;
     if (s === null || tag?.k !== 'river' || tag.mouth) return out;
     // Resolve deck/bridge height at the swimmer's layer without affecting later probes.
@@ -420,13 +440,22 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if (tavernRoot && tavernHit(z-178,274-x)) return true;
     const stack = stacks.blocked(x, z, px, pz); if (stack !== null) return stack;
     const rail = lighthouse?.blocked(x, z, px, pz, lhLayer); if (rail != null) return rail;
-    const d = deckAt(x, z);
+    const ceiling=underRoof(x,z);
+    const d = ceiling === null ? deckAt(x,z) : null;
+    if (ceiling!==null && px!==undefined) {
+      const [fx,fz]=toF(x,z), bed=foot.groundAt(fx,fz), surf=water(x,z);
+      const swimming=surf!==null && surf-bed>FM.FOOT_SWIM.depth;
+      // An incoming swimmer/wader must fit; this is a ceiling, not a floor
+      // or a pull-up. Free dives separately sweep their body against the roof.
+      if ((swimming ? Math.max(lhLayer,surf-FM.FOOT_SWIM.float)+.94 : Math.max(lhLayer,bed)+1.65)>ceiling)
+        return true;
+    }
     if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
     if (d !== null) { if (px === undefined) return false; const from = stand(px, pz); return d - from > 2.4; } // up a step / stairs ([Raul] from the water: where you float)
     const [fx, fz] = toF(x, z);
     if(openSeaOutsideTerrain(FM,x,z,fx,fz))return false;
     if (px === undefined) return foot.blocked(fx, fz);
-    const fromDeck = deckAt(px, pz);
+    const fromDeck = activeDeck(px, pz);
     if (fromDeck !== null) return foot.blocked(fx, fz) || foot.H(fx, fz) - fromDeck > 2.4; // stepping off a deck
     const [pfx, pfz] = toF(px, pz); return foot.blocked(fx, fz, pfx, pfz);
   }
@@ -477,6 +506,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // the hull / houses interiors clamp theirs. Called by js/onfoot/walker.js camPos (harbor coords; the foot frame is rigid, so the
   // boom fraction is the same in both).
   function camClamp(out, hx, hy, hz) {
+    // Keep the orbit boom on the same side of submerged dock boards as its
+    // player pivot. The normal above-deck camera has no new constraint.
+    const roof=hy<=2.3?underRoof(hx,hz,hy-1.5):null;
+    if(roof!==null && hy < roof-.12 && out.y>roof-.12) {
+      const t=(roof-.12-hy)/(out.y-hy);
+      out.set(hx+(out.x-hx)*t,roof-.12,hz+(out.z-hz)*t);
+    }
     if(tavernRoot)tavernBoom(out,hx,hy,hz);
     lighthouse?.camera(out, hx, hy, hz);
     const [fx, fz] = toF(hx, hz);
@@ -548,10 +584,25 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
 
+  // The cabin/housing wrappers deliberately substitute the active interior
+  // pocket. Height-aware ad hoc swimmer/camera probes must pass through them.
+  function heightProbe(api,key,x,z,y) {
+    const saved=lhLayer;
+    layer(y);
+    try { return api[key](x,z); }
+    finally { layer(saved); }
+  }
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
   return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor,
     get harborLife(){return harborLife;},
-    diveBlocked(x,y,z,cam=false){const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;},
+    waterAtHeight(x,z,y){return heightProbe(this,'water',x,z,y);},
+    groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},
+    swimCeiling(x,z,y){return underRoof(x,z,y);},
+    diveBlocked(x,y,z,cam=false){
+      const roof=deckAt(x,z,true), extent=cam ? .12 : .94;
+      if(roof!==null && y<roof+1 && y+extent>=roof) return true;
+      const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
+    },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
     deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
 }

@@ -207,13 +207,13 @@ export function harborParts(L, yawW) {
     const half=(BOARDWALK.lz1-BOARDWALK.lz0)/2;
     const [x,z]=L((a+b)/2,BOARDWALK.lz0+half);
     const section={minA:-half-.35,minB:-half-.35,maxA:half+.5,maxB:half+.5,ya:bwY(a),yb:bwY(b)};
-    return {id:'bw2_'+i,x,z,yaw:yawW(Math.PI/2),hl:(b-a)/2,hw:half+.5,y,section};
+    return {id:'bw2_'+i,x,z,yaw:yawW(Math.PI/2),hl:(b-a)/2,hw:half+.5,y,section,timber:.52};
   });
   for(const [i,j] of BOARDWALK_JOIN.entries()){
     const [x,z]=L((j.a+j.b)*.5,0);
-    decks.push({id:'bw_join_'+i,x,z,yaw:yawW(Math.PI/2),hl:(j.b-j.a)*.5,section:j});
+    decks.push({id:'bw_join_'+i,x,z,yaw:yawW(Math.PI/2),hl:(j.b-j.a)*.5,section:j,timber:.22});
   }
-  decks.push(...JETTIES.map(j => { const lz0 = j.lz0 - 1, [x, z] = L(j.lx, (lz0 + JETTY.lz1) / 2); return { id: 'jetty_' + j.id, x, z, yaw: yawW(0), hw: JETTY.w / 2, hl: (JETTY.lz1 - lz0) / 2, y: j.y }; })); // root overlaps the boardwalk by 1 m
+  decks.push(...JETTIES.map(j => { const lz0 = j.lz0 - 1, [x, z] = L(j.lx, (lz0 + JETTY.lz1) / 2); return { id: 'jetty_' + j.id, x, z, yaw: yawW(0), hw: JETTY.w / 2, hl: (JETTY.lz1 - lz0) / 2, y: j.y, timber:.48 }; })); // root overlaps the boardwalk by 1 m
   const circles = []; for (const j of JETTIES) for (let lz = 4; lz <= JETTY.lz1; lz += 4) { const [x, z] = L(j.lx, lz); circles.push({ x, z, r: JETTY.w / 2 + 0.2, h: j.y + 2, pier: true }); }
   { const [x, z] = L((SLAB.lx0 + SLAB.lx1) / 2, (SLAB.lz0 + SLAB.lz1) / 2); decks.push({ id: 'plaza_slab', x, z, yaw: yawW(0), hw: (SLAB.lx1 - SLAB.lx0) / 2 + 0.35, hl: (SLAB.lz1 - SLAB.lz0) / 2, y: STREET_Y }); }
   const [sx, sz] = L(SPAWN.lx, SPAWN.lz);
@@ -784,11 +784,43 @@ export function buildPlazaV2(h) {
   // [Timothy] Blender docks (plazaShops.js DOCKS_KIT): boardwalk, jetty decks, pilings, bollards, mooring posts, rope, ladders and the
   // B1-B10 plaques come from assets/island/docks*.glb (same decks / heights / bollard spots, colliders from the GLB); the torch posts stay
   DOCK_PLACES.length = 0;
-  if (DOCKS_KIT) DOCKS_KIT.chunks.forEach((c, i) => { const [x, z] = T(c.lx, c.lz); DOCK_PLACES.push({ i, m: M(x, 0, z, yaw0) }); for (const q of c.colliders) { if (q[0] === 'b') addBox(...T(q[1], q[2]), q[3], q[4], yaw0); else addCirc(...T(q[1], q[2]), q[3]); } });   // [collisions] 'b' = town-axis box (rails, plaques)
+  const topProp=(y)=>({y0:y-.05,y1:y+2.5});
+  const piling=(lx,lz,r,y0,y1)=>addCirc(...T(lx,lz),r,0,{y0,y1,dockPile:true});
+  if (DOCKS_KIT) {
+    DOCKS_KIT.chunks.forEach((c, i) => {
+      const [x, z] = T(c.lx, c.lz);
+      DOCK_PLACES.push({ i, m: M(x, 0, z, yaw0) });
+      const J=JETTIES.find(j=>'dock_'+j.id===c.name);
+      for (const q of c.colliders) {
+        const h=topProp(J?.y ?? bwY(q[1]));
+        if (q[0] === 'b') addBox(...T(q[1], q[2]), q[3], q[4], yaw0,h);
+        else addCirc(...T(q[1], q[2]), q[3],0,h);
+      }
+    });
+    // Baked support stations from tools/plaza_blender/docks_blender.py.
+    // Low uses the reduced near LOD's actual rows rather than invisible piles.
+    const B=BOARDWALK, segs=BW_SEGS.slice(0,12);
+    const flat=(B.lx1-B.lxS)/6;
+    for(let i=0;i<6;i++) segs.push([B.lxS+i*flat,B.lxS+(i+1)*flat,B.yE]);
+    for(const [a,b,y] of segs) {
+      const n=Math.max(1,Math.round((b-a)/5)), d=(b-a)/n;
+      for(let i=0;i<n;i+=low?2:1) {
+        const x=a+(i+.5)*d;
+        if(!low && x<=B.lxS) piling(x,.6,.20,-4,y-.32);
+        piling(x,7.6,.20,-4,y-.32);
+      }
+    }
+    for(const J of JETTIES) for(let z=J.lz0+2.5;z<JETTY.lz1+.15;z+=low?12:6)
+      for(const x of low?[-5.6,5.6]:[-5.6,0,5.6]) piling(J.lx+x,z,low?.26:.24,-4.5,J.y-.45);
+  }
   if (!DOCKS_KIT) { const B = BOARDWALK, D = B.lz1 - B.lz0, zc = (B.lz0 + B.lz1) / 2;
     const plank = (a, b, ya, yb) => { const L = b - a, ang = Math.atan2(ya - yb, L), len = Math.hypot(L, ya - yb);
       at((a + b) / 2, zc, 0, () => { W(k, box(len, 0.3, D), C.WOOD_L, 2, M(0, -0.15, 0, 0, 0, -ang));
-        for (let x = -L / 2 + 2; x < L / 2; x += 5) W(k, cyl(0.25, 0.3, 7, 6), C.WOOD_D, 2, M(x, -3.65 - x * Math.tan(ang), D / 2 - 0.3), false); }, (ya + yb) / 2); };
+        for (let x = -L / 2 + 2; x < L / 2; x += 5) {
+          W(k, cyl(0.25, 0.3, 7, 6), C.WOOD_D, 2, M(x, -3.65 - x * Math.tan(ang), D / 2 - 0.3), false);
+          const mid=(ya+yb)*.5-3.65-x*Math.tan(ang);
+          piling((a+b)*.5+x,B.lz1-.3,.30,mid-3.5,mid+3.5);
+        } }, (ya + yb) / 2); };
     // split into ~6 m bays: one long box stretches the wood atlas into sand-like streaks; bays keep the grain at pier scale
     for (const [a, b] of [[B.lx0, B.lxS], [B.lxS, B.lx1]]) { const n = Math.ceil((b - a) / 6), st = (b - a) / n;
       for (let i = 0; i < n; i++) { const xa = a + i * st, xb = xa + st; plank(xa, xb, bwY(xa), bwY(xb)); } }
@@ -797,7 +829,7 @@ export function buildPlazaV2(h) {
     for (const [a, b] of spans) { if (b - a < 1) continue; const L = b - a, ya = bwY(a), yb = bwY(b), ang = Math.atan2(ya - yb, L);
       at((a + b) / 2, B.lz1 - 0.2, 0, () => { W(k, box(Math.hypot(L, ya - yb), 0.14, 0.14), C.WOOD_D, 2, M(0, 0.95, 0, 0, 0, -ang), false);
         for (let x = -L / 2 + 0.3; x <= L / 2; x += 2.5) W(k, cyl(0.07, 0.08, 1.0, 5), C.WOOD_D, 2, M(x, 0.45 + x * Math.tan(-ang), 0), false); }, (ya + yb) / 2);
-      for (let x = a + 6; x < b - 3; x += 12) { const [bx, bz] = T(x, B.lz1 - 0.9); W(k, cyl(0.28, 0.34, 0.8, 8), C.IRON, 0, M(bx, bwY(x) + 0.4, bz), false); addCirc(bx, bz, 0.4); } } }
+      for (let x = a + 6; x < b - 3; x += 12) { const [bx, bz] = T(x, B.lz1 - 0.9); W(k, cyl(0.28, 0.34, 0.8, 8), C.IRON, 0, M(bx, bwY(x) + 0.4, bz), false); addCirc(bx, bz, 0.4,0,topProp(bwY(x))); } } }
   // Full-detail baked docks already contain their own ladders; neither the
   // mobile replacement nor the no-GLB fallback adds colliders or new prompts.
   buildDockRescueLadders({k,W,box,M,at,low,hasDockKit:!!DOCKS_KIT});
@@ -836,8 +868,8 @@ export function buildPlazaV2(h) {
       { const n = Math.ceil(L / 6), st = L / n; for (let i = 0; i < n; i++) for (const sx of [-1, 1]) W(k, box(JETTY.w / 2, 0.3, st), C.WOOD_L, 2, M(sx * JETTY.w / 4, j.y - 0.15, -L / 2 + (i + 0.5) * st)); } // 6 x 6 m bays (grain at pier scale) for (let zz = -L / 2 + 2; zz < L / 2; zz += 6) for (const sx of [-JETTY.w / 2 + 0.4, 0, JETTY.w / 2 - 0.4]) W(k, cyl(0.28, 0.32, 8, 6), C.WOOD_D, 2, M(sx, j.y - 4.3, zz), false);
       for (const sx of [-1, 1]) for (const zz of [-16, 0, 16]) W(k, cyl(0.28, 0.34, 0.8, 8), C.IRON, 0, M(sx * (JETTY.w / 2 - 0.5), j.y + 0.4, JETTY.shipLz - (j.lz0 + JETTY.lz1) / 2 + zz), false); // bollards
     }, 0);
-    if (!DOCKS_KIT) for (const sx of [-1, 1]) for (const zz of [-16, 0, 16]) addCirc(...T(j.lx + sx * (JETTY.w / 2 - 0.5), JETTY.shipLz + zz), 0.4);
-    for (const sx of [-1, 1]) { const [x, z] = T(j.lx + sx * (JETTY.w / 2 - 0.6), JETTY.lz1 - 1); torchPost(k, F, x, j.y, z); addCirc(x, z, 0.3); const [x0, z0] = T(j.lx + sx * (JETTY.w / 2 + 0.6), BOARDWALK.lz1 - 0.6); torchPost(k, F, x0, bwY(j.lx), z0); addCirc(x0, z0, 0.3); } }
+    if (!DOCKS_KIT) for (const sx of [-1, 1]) for (const zz of [-16, 0, 16]) addCirc(...T(j.lx + sx * (JETTY.w / 2 - 0.5), JETTY.shipLz + zz), 0.4,0,topProp(j.y));
+    for (const sx of [-1, 1]) { const [x, z] = T(j.lx + sx * (JETTY.w / 2 - 0.6), JETTY.lz1 - 1); torchPost(k, F, x, j.y, z); addCirc(x, z, 0.3,0,topProp(j.y)); const [x0, z0] = T(j.lx + sx * (JETTY.w / 2 + 0.6), BOARDWALK.lz1 - 0.6); torchPost(k, F, x0, bwY(j.lx), z0); addCirc(x0, z0, 0.3,0,topProp(bwY(j.lx))); } }
   if (!DOCKS_KIT) for (const b of BERTHS) { addCirc(...T(b.ashore.lx, b.lz - 18), 0.3); at(b.ashore.lx, BERTH_SIGN_LZ, 0, () => { W(k, box(0.2, 1.6, 0.2), C.WOOD_D, 2, M(0, 0.8, 0), false); W(k, box(0.14, 0.9, 1.7), C.WOOD_D, 2, M(0, 1.9, 0)); }, b.ashore.y);
     sign('berth_' + b.id, 1.5, 0.8, b.ashore.lx + b.side * 0.08, b.ashore.y + 1.9, BERTH_SIGN_LZ, b.side * Math.PI / 2); }
   return signs;

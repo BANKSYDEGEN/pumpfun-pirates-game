@@ -5,13 +5,22 @@ export const QUAY = Object.freeze({x:578, z:-156, y:2.95, fingers:Object.freeze(
   half:7, offset:23.5, start:535, tip:609, lead:96, width:40, aft:38, bow:46});
 export const WHARF_NAME='Crimson Wharf';
 export const remoteOn=()=>typeof location==='undefined'||!/[?&](sailall|eastport|coast)=0(?:&|$)/.test(location.search||'');
+// Same stations used by the rendered Crimson pile bents.
+export function eastPileStations(start,end){
+  const span=end-start-2.2,n=Math.ceil(span/6.25);
+  return Array.from({length:n+1},(_,i)=>start+1.1+span*i/n);
+}
 export function eastPort(toHarbor=(x,z)=>[x,z]){
   const {x,y,z,half,offset,start,tip,fingers,lead}=QUAY;
-  const berths=[],decks=[],circles=[],ladders=[],east=Math.PI/2;
+  const berths=[],decks=[],circles=[],ladders=[],piles=[],east=Math.PI/2;
   const point=(x,z)=>{const [a,b]=toHarbor(x,z);return {x:a,z:b}};
   function walk(id,left,right,cz,width,ns=false){
     const p=ns?point(cz,(left+right)/2):point((left+right)/2,cz);
-    decks.push({id:'east_'+id,...p,remote:true,yaw:ns?0:east,hw:width/2+(ns?.35:0),hl:(right-left)/2+.04,y});
+    decks.push({id:'east_'+id,...p,remote:true,yaw:ns?0:east,hw:width/2+(ns?.35:0),hl:(right-left)/2+.04,y,timber:1.05});
+    for(const t of eastPileStations(left,right)) for(const side of [-1,1]) {
+      const edge=side*(width*.5-.58);
+      piles.push({x:ns?cz-edge:t,z:ns?t:cz+edge,r:.38,y0:-18.8,y1:y-.52});
+    }
     const span=right-left, count=Math.ceil((span-width)/3.5);
     for(let i=0;i<=count;i++){
       const t=left+width/2+(span-width)*i/count;
@@ -38,7 +47,7 @@ export function eastPort(toHarbor=(x,z)=>[x,z]){
         bollards:[toHarbor(557,shoreZ),toHarbor(589,shoreZ)]});
     }
   });
-  return {berths,decks,circles,ladders};
+  return {berths,decks,circles,ladders,piles};
 }
 
 // Approach from open water. The closest stall always wins, including when
