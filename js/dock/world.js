@@ -393,11 +393,23 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     const top=deckAt(x,z);
     return top!==null && underRoof(x,z)!==null ? null : top;
   }
-  function ground(x, z) { const stack = stacks.height(x, z); if (stack !== null) return stack; const stair = lighthouse?.surface(x, z, lhLayer); if (stair) return stair.y; const d = activeDeck(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz);
+  let beaconFloor=null, beaconX, beaconZ, beaconLayer;
+  function ground(x, z) {
+    if(beaconFloor)beaconFloor=null;
+    const stack = stacks.height(x, z); if (stack !== null) return stack;
+    const stair = lighthouse?.surface(x, z, lhLayer);
+    if(stair){
+      // Physics asks for stair contact immediately after reading the floor.
+      // Reuse the selected winding without another global tower query.
+      if(stair.kind!=='approach'){beaconFloor=stair;beaconX=x;beaconZ=z;beaconLayer=lhLayer;}
+      return stair.y;
+    }
+    const d = activeDeck(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz);
     // Authored wreck floors remain solid. Never change
     // the ocean wave or its sailing collisions/safe boundaries.
     return Math.max(d ?? -Infinity, g, wrecks?.floor(fx, fz) ?? -Infinity); }
   function stairContact(x,z,floor) {
+    if(beaconFloor&&beaconX===x&&beaconZ===z&&beaconLayer===lhLayer&&Math.abs(floor-beaconFloor.y)<.001)return true;
     const tread=foot.batteryTreadAt(...toF(x,z));
     return tread !== null && Math.abs(tread-floor)<.001;
   }

@@ -423,7 +423,8 @@ export function initGamepad(opts = {}) {
   function hintBar(root) {
     if (!hintEl) { hintEl = document.createElement('div'); hintEl.id = 'pad-hint'; document.body.appendChild(hintEl); }
     const g = padGlyph; let t = `${g('A')} SELECT · ${g('B')} BACK`;
-    if (root?.id === 'pad-kb') t = padKbHint(g);
+    if (ring?.matches('select[data-pad-language]')) t = `← / → ${tr('LANGUAGE')} · ${g('B')} BACK`;
+    else if (root?.id === 'pad-kb') t = padKbHint(g);
     else if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;
     else if (root?.id === 'emote-wheel') t = `STICK PICK · ${g('A')} SEND · ${g('B')} CLOSE`;
     else { if (root?.id === 'inv-panel') t += ` · ${g('Y')} ACTIONS`; if (root?.querySelectorAll?.('[role=tab]').length > 1) t += ` · ${g('LB')} ${g('RB')} TABS`; if (root?.id === 'hs-panel') t += ` · ${g('Y')} MOVE ALL`; }

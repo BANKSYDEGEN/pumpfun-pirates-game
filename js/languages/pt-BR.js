@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl", "Opcional · A sétima tigela"],
   ["a blue ribbon · hill street", "Uma fita azul · Rua da Colina"],
   ["chapter complete · the false light", "Capítulo concluído · A falsa luz"],
+  ["{shown} of {total} items", "{shown} de {total} itens"],
+  ["no matching items. try a different search or filter.", "Nenhum resultado. Tente outra busca ou outro filtro."],
+  ["this gear is unavailable. try again when connected.", "Este equipamento está indisponível. Tente novamente quando estiver conectado."],
+  ["no items in this category yet.", "Ainda não há itens nesta categoria."],
 ];

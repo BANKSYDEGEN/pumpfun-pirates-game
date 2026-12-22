@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl", "Необязательно · Седьмая миска"],
   ["a blue ribbon · hill street", "Синяя лента · Холмовая улица"],
   ["chapter complete · the false light", "Глава завершена · Ложный огонь"],
+  ["{shown} of {total} items", "Предметы: {shown} из {total}"],
+  ["no matching items. try a different search or filter.", "Ничего не найдено. Попробуйте другой запрос или фильтр."],
+  ["this gear is unavailable. try again when connected.", "Это снаряжение недоступно. Повторите попытку после подключения."],
+  ["no items in this category yet.", "В этой категории пока нет предметов."],
 ];

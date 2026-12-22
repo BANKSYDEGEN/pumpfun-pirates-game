@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl", "Optional · Die siebte Schüssel"],
   ["a blue ribbon · hill street", "Ein blaues Band · Hügelstraße"],
   ["chapter complete · the false light", "Kapitel abgeschlossen · Das falsche Licht"],
+  ["{shown} of {total} items", "{shown} von {total} Artikeln"],
+  ["no matching items. try a different search or filter.", "Keine Treffer. Probiere eine andere Suche oder einen anderen Filter."],
+  ["this gear is unavailable. try again when connected.", "Diese Ausrüstung ist nicht verfügbar. Versuche es erneut, wenn du wieder online bist."],
+  ["no items in this category yet.", "In dieser Kategorie gibt es noch keine Artikel."],
 ];

@@ -77,13 +77,70 @@ const FRAME = {   // measured from the skinned item bounds in the idle pose (big
   // [Raul items redo 2] the ground pets stand by the captain's left foot (js/petRig.js anchors x 1.25 for the 1.75 m mannequin)
   'parrot:pet_cat': { c: [0.47, 0.2, 0.05], d: [0.75, 0.22, 1], r: 0.27 }, 'parrot:pet_cat_black': { c: [0.47, 0.2, 0.05], d: [0.75, 0.22, 1], r: 0.27 }, 'parrot:pet_monkey': { c: [0.56, 0.36, 0.05], d: [0.45, -0.05, 1], r: 0.46 },
   'parrot:pet_chimp': { c: [0.64, 0.4, 0.05], d: [0.45, -0.05, 1], r: 0.5 }, 'parrot:pet_gorilla': { c: [0.85, 0.5, 0.05], d: [0.75, 0.22, 1], r: 0.62 }, 'parrot:pet_gorilla_white': { c: [0.85, 0.5, 0.05], d: [0.75, 0.22, 1], r: 0.62 }, 'parrot:pet_tiger': { c: [0.62, 0.46, 0.05], d: [0.6, 0.0, 1], r: 0.64 },
-  'boots:boots_classic_v8': { c: [0, .132, .055], d: [.66, .24, .94], r: .205 },
   'hat:crown_imperial': { c: [0, 1.82, 0.05], d: [0.3, 0.22, 1], r: 0.5 },
   'hat:mask_luchador': { c: [0, 1.4, 0.05], d: [0.3, 0.12, 1], r: 0.36 },   // [Raul wrestler] the full-head mask: brow skull to the open chin   // [v143] the tall Imperial Crown (cross ~2.2 m) with the face under it
 };
 // the frame for this slot, mirrored to the pirate's LEFT (+x) for a left hook / peg
-function frameOf(slot, o, id) { if (o?.frame === 'full') return FRAME.full; const fitId = slot === 'boots' && id === 'boots_classic' && fig?.userData?.v4?.v8 ? id + '_v8' : id; const F = FRAME[slot + ':' + fitId] || FRAME[slot] || FRAME.outfit, side = slot === 'hook' ? o.hookSide : slot === 'leg' ? o.legSide : 'R';
+function frameOf(slot, o, id) { if (o?.frame === 'full') return FRAME.full; const F = FRAME[slot + ':' + id] || FRAME[slot] || FRAME.outfit, side = slot === 'hook' ? o.hookSide : slot === 'leg' ? o.legSide : 'R';
   return side === 'L' ? { c: [-F.c[0], F.c[1], F.c[2]], d: [-F.d[0], F.d[1], F.d[2]], r: F.r } : F; }
+// Fit the rendered footwear (including its cuffs and soles), not a fixed
+// ankle-height crop. Keep a stable frame across the live turn; the bounds
+// are sampled once per dressed mesh, never on every preview frame.
+const shoeFrames = new WeakMap();
+function shoeFrame(boot) {
+  const index = boot.geometry.index, P = boot.geometry.attributes.position;
+  let fit = shoeFrames.get(boot);
+  if (fit?.index === index && fit.P === P) return fit;
+  if (!P?.count || index?.count === 0) return null;
+  fig.updateMatrixWorld(true);
+  const transform = new THREE.Matrix4().copy(fig.matrixWorld).invert().multiply(boot.matrixWorld);
+  const box = new THREE.Box3(), p = new THREE.Vector3();
+  const used = index ? new Uint8Array(P.count) : null;
+  for (let j = 0, n = index?.count ?? P.count; j < n; j++) {
+    const i = index ? index.getX(j) : j;
+    if (used?.[i]) continue;
+    if (used) used[i] = 1;
+    boot.getVertexPosition(i, p);
+    box.expandByPoint(p.applyMatrix4(transform));
+  }
+  if (box.isEmpty()) return null;
+  fit = { index, P, box, center: box.getCenter(new THREE.Vector3()), ranges: new Map() };
+  shoeFrames.set(boot, fit);
+  return fit;
+}
+const shoeY = new THREE.Vector3(0, 1, 0);
+function aimPreview(slot, id, opts, w, h, turn=false) {
+  const F = frameOf(slot, opts, id), d = new THREE.Vector3(...F.d).normalize();
+  const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+  let dist = F.r / tan;
+  const boot = slot === 'boots' && opts.frame !== 'full' && fig.userData.v4?.items?.boots?.obj;
+  const fit = boot && shoeFrame(boot);
+  if (!fit) {
+    cam.position.set(...F.c).addScaledVector(d, dist);
+    cam.lookAt(...F.c);
+    return;
+  }
+  // Use both viewport axes: portrait details and a narrow card need more
+  // room for the pair. A fixed conservative fit covers the whole turn.
+  const aspect = w / h, key = aspect + ':' + turn;
+  let needed = fit.ranges.get(key);
+  if (needed === undefined) {
+    const right = new THREE.Vector3().crossVectors(shoeY, d).normalize();
+    const up = new THREE.Vector3().crossVectors(d, right);
+    const half = fit.box.getSize(new THREE.Vector3()).multiplyScalar(.5);
+    const p = new THREE.Vector3();
+    const angles = turn ? [-.7, -.525, -.35, -.175, 0, .175, .35, .525, .7] : [0];
+    needed = dist * .8;
+    for (const yaw of angles) for (const x of [-half.x, half.x]) for (const y of [-half.y, half.y]) for (const z of [-half.z, half.z]) {
+      p.set(x, y, z).add(fit.center).applyAxisAngle(shoeY, yaw).sub(fit.center);
+      needed = Math.max(needed, p.dot(d) + Math.max(Math.abs(p.dot(right)) / aspect, Math.abs(p.dot(up))) / (tan * (turn ? .88 : .91)));
+    }
+    fit.ranges.set(key, needed);
+  }
+  const target = fit.center;
+  cam.position.copy(target).addScaledVector(d, needed);
+  cam.lookAt(target);
+}
 const lookOf = (slot, o) => slot === 'map' ? '' : [slot === 'outfit' || o.wear?.outfit ? (o.skin || 'classic') + ':' + (o.outfitColor | 0) : '', slot === 'hat' ? (o.hatColor | 0) : '', slot === 'hook' ? (o.hookSide === 'L' ? 'L' : 'R') : '',
   slot === 'leg' ? (o.legSide === 'L' ? 'L' : 'R') : '', o.skinColor | 0, o.hairColor | 0, o.body | 0, o.eyeColor | 0, slot === 'cape' ? (o.capeColor | 0) : '', slot === 'pants' ? (o.pantsColor | 0) : '', slot === 'boots' ? (o.bootsColor | 0) : '', o.wear ? JSON.stringify(o.wear) + (o.skin || '') : ''].join('|');   // [Timothy] wear = other items worn under it (the Crew Shop's uniform)
 const keyOf = (slot, id, o) => `${slot}:${id}|${lookOf(slot, o)}|${o.w || TW}x${o.h || TH}|${assetKey(slot, id, o)}|${o.frame || ''}`;
@@ -155,8 +212,7 @@ async function renderOne(slot, id, o) {
     const td = performance.now(); await dressFor(slot, id, o); thumbStats.dressMs.push(Math.round((performance.now() - td) * 10) / 10);
     await new Promise((r) => requestAnimationFrame(r));   // dress and draw in separate frames (each stays short)
     (fig.userData.v4 || p).mixer?.setTime(0.35); updateFlyingParrot(fig.userData.v4 || p, 1/30, null, true); fig.updateMatrixWorld(true); // [v112] the body may have been swapped (BODY pick)
-    const F = frameOf(slot, o, id), d = new THREE.Vector3(...F.d).normalize(), dist = F.r / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-    cam.position.set(F.c[0], F.c[1], F.c[2]).addScaledVector(d, dist); cam.lookAt(F.c[0], F.c[1], F.c[2]);
+    aimPreview(slot, id, o, w, h);
   }
   cam.aspect = w / h; cam.updateProjectionMatrix();
   if (R.domElement.width !== w || R.domElement.height !== h) R.setSize(w, h, false);
@@ -229,8 +285,7 @@ export function gearLive(el, slot, id, opts = {}) {
     else {
       if (fig?.userData.thumbKey !== dk) { if (!queue.length && !redress) { redress = true; dressFor(slot, id, opts).finally(() => { redress = false; }); } return; }   // stills first
       if (scroll) scroll.visible = false; fig.visible = true; a += 0.03; fig.rotation.y = Math.sin(a) * 0.7;
-      const F = frameOf(slot, opts, id), d = new THREE.Vector3(...F.d).normalize(), dist = F.r / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-      cam.position.set(F.c[0], F.c[1], F.c[2]).addScaledVector(d, dist); cam.lookAt(F.c[0], F.c[1], F.c[2]);
+      aimPreview(slot, id, opts, w, h, true);
     }
     cam.aspect = w / h; cam.updateProjectionMatrix(); if (R.domElement.width !== w || R.domElement.height !== h) R.setSize(w, h, false);
     updateFlyingParrot(fig.userData.v4, 1/30, null, true); R.render(scene, cam); ctx.clearRect(0, 0, w, h); ctx.drawImage(R.domElement, 0, 0); fig.rotation.y = 0; idleT = performance.now(); turned = true; opts.onFrame?.();

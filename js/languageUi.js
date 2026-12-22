@@ -102,7 +102,16 @@ for (const host of document.querySelectorAll('.pfp-language')) {
     select.add(opt);
   }
   select.addEventListener('change', () => choose(select.value, true));
-  for (const event of ['keydown','pointerdown','touchstart','mousedown']) {
+  select.addEventListener('keydown', e => {
+    e.stopPropagation(); // Language controls must never steer or fire.
+    if (e.code !== 'Escape' || e.defaultPrevented || e.isComposing || select.id !== 'pfp-lang-settings') return;
+    try { if (select.matches(':open')) return; } catch {} // Let the browser dismiss its own option list first.
+    const pause = select.closest('#pause');
+    if (!pause || pause.classList.contains('hidden')) return;
+    e.preventDefault();
+    pause.querySelector('#btn-resume')?.click();
+  });
+  for (const event of ['pointerdown','touchstart','mousedown']) {
     select.addEventListener(event, e => e.stopPropagation(), { passive:true });
   }
   selectors.push(select);

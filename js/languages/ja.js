@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl","任意 · 七つ目の器"],
   ["a blue ribbon · hill street","青いリボン · 丘通り"],
   ["chapter complete · the false light","チャプター完了 · 偽りの灯り"],
+  ["{shown} of {total} items", "全{total}件中{shown}件"],
+  ["no matching items. try a different search or filter.", "一致するアイテムがありません。検索語や絞り込み条件を変えてください。"],
+  ["this gear is unavailable. try again when connected.", "この装備は現在利用できません。接続後にもう一度お試しください。"],
+  ["no items in this category yet.", "このカテゴリにはまだアイテムがありません。"],
 ];

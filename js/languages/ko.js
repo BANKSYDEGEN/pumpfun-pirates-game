@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl","선택 · 일곱 번째 그릇"],
   ["a blue ribbon · hill street","파란 리본 · 언덕길"],
   ["chapter complete · the false light","챕터 완료 · 거짓 불빛"],
+  ["{shown} of {total} items", "총 {total}개 중 {shown}개"],
+  ["no matching items. try a different search or filter.", "일치하는 아이템이 없습니다. 검색어나 필터를 바꿔 보세요."],
+  ["this gear is unavailable. try again when connected.", "이 장비는 사용할 수 없습니다. 연결 후 다시 시도하세요."],
+  ["no items in this category yet.", "이 카테고리에는 아직 아이템이 없습니다."],
 ];

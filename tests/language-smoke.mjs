@@ -42,6 +42,10 @@ for (const id of Object.keys(languages).slice(1)) {
   assert.equal(language(),id);
   assert.equal(tr('PUMPFUN PIRATES'),'PUMPFUN PIRATES');
   assert.equal(tr('101.125'),'101.125');
+  for (const status of ['{shown} of {total} items','No matching items. Try a different search or filter.',
+    'This gear is unavailable. Try again when connected.','No items in this category yet.']) {
+    assert.notEqual(tr(status), status, id + ' / ' + status);
+  }
   for (const key of ['talk to {name}','accept mission','a shirt for the voyage','chapter complete · the false light']) {
     assert.ok(map.has(key), id + ' / ' + key);
   }

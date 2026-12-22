@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl","可選 · 第七個碗"],
   ["a blue ribbon · hill street","藍色緞帶 · 山丘街"],
   ["chapter complete · the false light","章節完成 · 虛假燈火"],
+  ["{shown} of {total} items", "顯示 {shown} 件，共 {total} 件"],
+  ["no matching items. try a different search or filter.", "找不到符合的物品。請更換搜尋詞或篩選條件。"],
+  ["this gear is unavailable. try again when connected.", "此裝備目前無法使用。請在連線後重試。"],
+  ["no items in this category yet.", "這個分類目前沒有物品。"],
 ];

@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl","Facoltativo · La settima scodella"],
   ["a blue ribbon · hill street","Un nastro azzurro · Via della Collina"],
   ["chapter complete · the false light","Capitolo completato · La falsa luce"],
+  ["{shown} of {total} items", "{shown} oggetti su {total}"],
+  ["no matching items. try a different search or filter.", "Nessun risultato. Prova un’altra ricerca o un altro filtro."],
+  ["this gear is unavailable. try again when connected.", "Questo equipaggiamento non è disponibile. Riprova quando sei online."],
+  ["no items in this category yet.", "Non ci sono ancora oggetti in questa categoria."],
 ];

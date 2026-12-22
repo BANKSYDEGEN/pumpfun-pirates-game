@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl","İsteğe bağlı · Yedinci kâse"],
   ["a blue ribbon · hill street","Mavi kurdele · Tepe Sokağı"],
   ["chapter complete · the false light","Bölüm tamamlandı · Sahte Işık"],
+  ["{shown} of {total} items", "{total} eşyadan {shown} tanesi"],
+  ["no matching items. try a different search or filter.", "Eşleşen eşya yok. Başka bir arama veya filtre deneyin."],
+  ["this gear is unavailable. try again when connected.", "Bu ekipman kullanılamıyor. Bağlandığınızda tekrar deneyin."],
+  ["no items in this category yet.", "Bu kategoride henüz eşya yok."],
 ];

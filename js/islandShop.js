@@ -1,3 +1,4 @@
+import { tr, onLanguageChange } from './i18n.js';
 import {collectionRows,collectionItem,collectionEligible,parseCollection,canShowPersonalAura,AURA_COLORS,auraPreference,auraProof,setAuraPreference} from './collectionAuthority.js';
 import { walletSession } from './pvpSave.js';
 import { PILLY_ENABLED } from './features.js';
@@ -75,7 +76,7 @@ export function mockProvider(seed = {}) {
 }
 
 let provider = null, state = null, open = false, view = { vendor: 'shop', tab: 'skins', slot: 'hat', sel: null }, root = null, skinMod = null;
-let paintUI = null;
+let paintUI = null, confirmReturnFocus = null;
 let previewStop = null, gridKey = '', filterText = '', filterMode = 'all', newPreview = null;
 const stopPreview = () => { previewStop?.(); previewStop = null; };
 let shopVisit = 0, petFailed = false, petBalance = null, petCounter = null;
@@ -230,10 +231,21 @@ function build() {
     <div class="ishop-body"><aside class="ishop-detail" aria-live="polite"></aside><div class="ishop-browse"><div class="ishop-toolbar"><div class="ishop-count" role="status"></div><input class="ishop-search" type="search" placeholder="Find in category…" aria-label="Search this category"><select class="ishop-filter" aria-label="Show items"><option value="all">All</option><option value="owned">Owned</option><option value="available">Can buy</option><option value="locked">Locked</option></select><button type="button" class="ishop-paint ishop-act ghost" hidden>Design a skin</button><button type="button" class="ishop-new" hidden>NEW COLLECTION · PREVIEW</button></div><div class="ishop-grid"></div><p class="ishop-empty" role="status" hidden></p></div></div>
     <div class="ishop-actbar" aria-live="polite"></div>
     <footer class="ishop-foot"></footer>
-    <div class="ishop-confirm hidden" role="alertdialog" aria-modal="true"><div class="ishop-cbox"></div></div></div>`;
+    <div class="ishop-confirm hidden" role="alertdialog" aria-modal="true" aria-labelledby="ishop-confirm-title"><div class="ishop-cbox"></div></div></div>`;
   document.body.appendChild(root);
   root.addEventListener('pointerdown', (e) => { if (e.target === root) closeShop(); });
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }); // like #pvp-menu: taps on the shop never steer / fire
+  const confirm = $('.ishop-confirm', root);
+  confirm.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || e.defaultPrevented) return;
+    const buttons = [...confirm.querySelectorAll('button:not(:disabled)')];
+    const first = buttons[0], last = buttons.at(-1);
+    if (!first || document.activeElement === (e.shiftKey ? first : last)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first)?.focus({ preventScroll: true });
+    }
+    e.stopPropagation();
+  });
   $('.ishop-x', root).onclick = closeShop;
   $('.ishop-search', root).addEventListener('input', e => { filterText = e.target.value; filterCards(); });
   addEventListener('pfp-aura-proof',()=>{if(open)renderPersonalAura();});
@@ -287,6 +299,7 @@ function renderPersonalAura(){
    :'Checking your linked wallet for a Pirate NFT…';
 }
 function render() {
+  shopResults = null;
   const V = VENDORS[view.vendor] || VENDORS.shop;
   root.dataset.vendor = view.vendor; root.dataset.tab = view.tab;
   renderPersonalAura();
@@ -385,10 +398,23 @@ function filterCards(refreshDetail = true) {
     for (const c of cards) { c.classList.toggle('sel', c.dataset.id === view.sel); c.setAttribute('aria-pressed', String(c.dataset.id === view.sel)); }
     if (refreshDetail) detail(itemsFor().find(x=>x.key===view.sel));
   }
-  $('.ishop-count',root).textContent = `${n} of ${cards.length} items`;
-  const empty = $('.ishop-empty',root);
-  empty.hidden = n > 0; empty.textContent = cards.length ? 'No matching items. Try a different search or filter.' : view.vendor === 'gilly' ? 'This gear is unavailable. Try again when connected.' : 'No items in this category yet.';
+  shopResults = { shown: n, total: cards.length, vendor: view.vendor };
+  paintShopResults();
 }
+let shopResults = null;
+function paintShopResults() {
+  if (!open || !shopResults) return;
+  const { shown, total, vendor } = shopResults;
+  const count = $('.ishop-count',root), empty = $('.ishop-empty',root);
+  const countText = tr('{shown} of {total} items').replace('{shown}', String(shown)).replace('{total}', String(total));
+  if (count.textContent !== countText) count.textContent = countText;
+  const emptyText = tr(total ? 'No matching items. Try a different search or filter.'
+    : vendor === 'gilly' ? 'This gear is unavailable. Try again when connected.' : 'No items in this category yet.');
+  empty.hidden = shown > 0;
+  if (empty.textContent !== emptyText) empty.textContent = emptyText;
+}
+onLanguageChange(paintShopResults);
+
 // [Emerly musket-upgrades + gunacc] the WEAPON STORE's MUSKET UPGRADES tab: 3 tracks x 3 tiers (gold, in order), the GILDED skin once all 9
 // are bought, then the 4 GUN ACCESSORIES (bought into your inventory, fitted from the EQUIPPED musket there). Everything cheapest first.
 function renderMuskUpg() {
@@ -444,7 +470,7 @@ function detail(x) {
     ${utilityText?'<button type="button" class="ishop-act ghost" disabled>MANAGE IN INVENTORY</button>':btn}</div>`);
   if (x.it.slot!=='rod'&&view.tab === 'wardrobe' && s.k === 'equipped' && x.kind === 'gear' && x.it.slot!=='scuba') { const off = itemsFor().find(y => y.it.slot === x.it.slot && y.it.price === 0 && y.it.free && y.key !== x.key);   // [v6-store-clothes] take it off = the slot's free default
     if (off) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ishop-act ghost'; b.textContent = 'TAKE OFF'; b.onclick = () => doEquip(off); $('.ishop-info', d)?.append(b); } }
-  const a = $('[data-a]', d); if (a) a.onclick = () => a.dataset.a === 'goto' ? openShop({ vendor: gearStoreForSlot(x.it.base), tab: 'gear', slot: x.it.base, item: `${x.it.base}:${x.it.id}` }) : a.dataset.a === 'buy' ? confirmBuy(x) : doEquip(x);
+  const a = $('[data-a]', d); if (a) a.onclick = e => a.dataset.a === 'goto' ? openShop({ vendor: gearStoreForSlot(x.it.base), tab: 'gear', slot: x.it.base, item: `${x.it.base}:${x.it.id}` }) : a.dataset.a === 'buy' ? confirmBuy(x, e.currentTarget) : doEquip(x);
   { const bar = $('.ishop-actbar', root), main = $('.ishop-info > .ishop-act', d); bar.innerHTML = ''; // [Emerly] phones: the same EQUIP / BUY button pinned under the detail, always on screen (CSS shows it on phones only)
     if (main) { const c = main.cloneNode(true); c.insertAdjacentHTML('afterbegin', `<span class="ishop-actn">${esc(displayName(x.name))}</span>`); if (a) c.onclick = a.onclick; bar.append(c); }
     const off = [...d.querySelectorAll('.ishop-info > .ishop-act')].find(b => b.textContent === 'TAKE OFF');
@@ -493,20 +519,26 @@ function detail(x) {
 }
 // Equipped crew look for the full-body wardrobe preview.
 const eqState = () => { const g = { ...(state?.equipped?.gear || {}) }; for (const k of Object.keys(CREW_DEFAULT)) g[k] = eqGear(k); for (const k of ['crewcapeColor', 'crewpantsColor', 'crewbootsColor']) if (state?.equipped?.gear?.[k]) g[k] = state.equipped.gear[k]; return g; };
-function confirmBuy(x) {
+function confirmBuy(x, trigger) {
+  confirmReturnFocus = trigger;
   const box = $('.ishop-confirm', root), cb = $('.ishop-cbox', box);
   cb.innerHTML = ''; cb.append(x.kind === 'skin' ? realOr(x.key) : gearThumb(x.it));
-  cb.insertAdjacentHTML('beforeend', `<h4>BUY ${esc(displayName(x.name))}?</h4><p class="ishop-math"><span>${fmtGold(state.gold)}</span> − <b>${fmtGold(x.it.price)}</b> = <span>${fmtGold(state.gold - x.it.price)}</span></p>
+  cb.insertAdjacentHTML('beforeend', `<h4 id="ishop-confirm-title">BUY ${esc(displayName(x.name))}?</h4><p class="ishop-math"><span>${fmtGold(state.gold)}</span> − <b>${fmtGold(x.it.price)}</b> = <span>${fmtGold(state.gold - x.it.price)}</span></p>
     <p class="muted">Paid from your Battle Royale Booty. ${x.kind === 'skin' ? 'Cosmetic only.' : (x.it.crew ? 'For your crew (not your own pirate) on every device with this save.' : 'Yours on every device with this save.')}</p>
-    <div class="ishop-cbtns"><button type="button" class="ghost" data-c="no">CANCEL</button><button type="button" class="big" data-c="yes">CONFIRM</button></div><p class="ishop-err" aria-live="assertive"></p>`);
-  box.classList.remove('hidden'); $('[data-c="yes"]', cb).focus();
-  $('[data-c="no"]', cb).onclick = hideConfirm;
+    <div class="ishop-cbtns"><button type="button" class="ghost" data-c="no" autofocus>CANCEL</button><button type="button" class="big" data-c="yes">CONFIRM</button></div><p class="ishop-err" aria-live="assertive"></p>`);
+  box.classList.remove('hidden'); $('[data-c="no"]', cb).focus({ preventScroll: true });
+  $('[data-c="no"]', cb).onclick = () => hideConfirm();
   $('[data-c="yes"]', cb).onclick = async (e) => { e.target.disabled = true; e.target.textContent = '…';
     let r;try{r=await provider.buy(x.kind,x.key,{price:x.it.price});}catch(e){r={ok:false,error:e.message};}state=r.state||state;
     if (!r.ok) { $('.ishop-err', cb).textContent = String(r.error || 'could not buy').toUpperCase(); e.target.disabled = false; e.target.textContent = 'CONFIRM'; return; }
-    hideConfirm(); render(); toast(x.it?.crew ? `Your crew can wear ${x.name} (CREW ROOM)` : `${x.name} is yours`); };
+    hideConfirm(false); render(); toast(x.it?.crew ? `Your crew can wear ${x.name} (CREW ROOM)` : `${x.name} is yours`); };
 }
-const hideConfirm = () => $('.ishop-confirm', root).classList.add('hidden');
+function hideConfirm(restore = true) {
+  $('.ishop-confirm', root).classList.add('hidden');
+  const trigger = confirmReturnFocus;
+  confirmReturnFocus = null;
+  if (restore && trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true });
+}
 async function doEquip(x) {
   if(x.it?.slot==='rod'){toast('Equip or unequip your fishing pole in Inventory.');return;}
   const before=state; state = await provider.equip(x.kind, x.it?.winter ? 'hat:none' : x.key) || before;
@@ -552,7 +584,7 @@ export async function openShop(opts = {}) {
   return true;
 }
 export function closeShop() {
-  if (!open) return; paintUI?.closeShipPaint(); shopVisit++; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(); document.documentElement.classList.remove('shop-open');
+  if (!open) return; paintUI?.closeShipPaint(); shopVisit++; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(false); document.documentElement.classList.remove('shop-open');
   releaseGearPreviews();
   if (skinMod) try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: false } })); } catch {}

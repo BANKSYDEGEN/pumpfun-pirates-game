@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl", "Facultatif · Le septième bol"],
   ["a blue ribbon · hill street", "Un ruban bleu · Rue de la Colline"],
   ["chapter complete · the false light", "Chapitre terminé · La fausse lumière"],
+  ["{shown} of {total} items", "{shown} articles sur {total}"],
+  ["no matching items. try a different search or filter.", "Aucun résultat. Essayez une autre recherche ou un autre filtre."],
+  ["this gear is unavailable. try again when connected.", "Cet équipement est indisponible. Réessayez quand vous serez connecté."],
+  ["no items in this category yet.", "Aucun article dans cette catégorie pour le moment."],
 ];

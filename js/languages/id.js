@@ -584,4 +584,8 @@ export default [
   ["optional · the seventh bowl","Opsional · Mangkuk ketujuh"],
   ["a blue ribbon · hill street","Pita biru · Jalan Bukit"],
   ["chapter complete · the false light","Bab selesai · Cahaya Palsu"],
+  ["{shown} of {total} items", "{shown} dari {total} barang"],
+  ["no matching items. try a different search or filter.", "Tidak ada barang yang cocok. Coba pencarian atau filter lain."],
+  ["this gear is unavailable. try again when connected.", "Peralatan ini tidak tersedia. Coba lagi setelah terhubung."],
+  ["no items in this category yet.", "Belum ada barang dalam kategori ini."],
 ];
