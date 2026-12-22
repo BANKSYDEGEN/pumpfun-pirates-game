@@ -539,9 +539,9 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const harborLifeOn=typeof location==='undefined'||!/[?&]harborlife=0(?:&|$)/.test(location.search);
   function tickHarborLife(cam,t,fx,fz){
     if(harborLife){harborLife.update(cam,t);return;}
-    if(!harborLifeOn||harborLifeLoad||!FM.PV?.PLAZA_V2||cam.y>30)return;
+    if(!harborLifeOn||harborLifeLoad||!FM.PV?.PLAZA_V2||cam.y>=40)return;
     const [lx,lz]=layout.CO.w2t(fx,fz);
-    if(lx<-192||lx>115||lz<-70||lz>100)return;
+    if(!harborLifeNear(lx,lz,cam.y))return;
     harborLifeLoad=true;import('../island/harborLife.js').then(({createHarborLife})=>{harborLife=createHarborLife({parent:root,layout,quality:LOW?'low':quality,ground,water,blocked});}).catch(e=>console.warn('[harbor life]',e));
   }
   function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); eastUpdate?.(fx,fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); tickWinterLights(_cf,t); tickHarborLife(cam,t,fx,fz); }
@@ -553,6 +553,14 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     diveBlocked(x,y,z,cam=false){const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;},
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
     deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
+}
+
+// Extend the lazy bootstrap only around active neighborhoods, not across the island.
+export function harborLifeNear(lx,lz,y=0){
+ const hill=lx>=-28&&lx<=39&&lz>=-221&&lz< -70;
+ const plaza=lx>=-192&&lx<=115&&lz>=-70&&lz<=100;
+ const tavern=lx>=88&&lx<=140&&lz>=-44&&lz<=4;
+ return hill?y<40:y<=30&&(plaza||tavern);
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)

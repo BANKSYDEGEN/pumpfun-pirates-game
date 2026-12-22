@@ -14,7 +14,7 @@ const moneyLong=v=>v==null?'—':'$'+Number(v).toLocaleString('en-US',{maximumSi
 // phones: $2.49K / $1.91M so the ticker keeps its room
 const moneyShort=v=>{if(v==null||!Number.isFinite(+v))return '—';v=+v;const a=Math.abs(v);return '$'+(a>=1e9?(v/1e9).toFixed(2)+'B':a>=1e6?(v/1e6).toFixed(2)+'M':a>=1e3?(v/1e3).toFixed(1)+'K':a>=1?v.toFixed(2):v.toPrecision(3));};
 // Stream this shop along its own approach only; remote Harbor spawns do not load props or actors.
-export const PET_STREAM = Object.freeze({prepare:36, draw:22, actors:17});
+export const PET_STREAM = Object.freeze({prepare:36, draw:22, actors:17, keeperLow:24, keeperHigh:32});
 const localIdle=()=>new Promise(resolve=>typeof requestIdleCallback==='function'?requestIdleCallback(resolve,{timeout:240}):setTimeout(resolve,0));
 export function createPumpfun({world,layout,camera,canvas,low=false}) {
  const root=new THREE.Group();root.name='pumpfun_hq';root.position.set(t2w(0,0)[0],0,t2w(0,0)[1]);root.rotation.y=t2wYaw(0);(world.footGroup||world.root).add(root);
@@ -23,8 +23,9 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
 
  let preloadedHQ=false;
  let mod=null,loading=null,hq=null,petDress=null,petLoad=null,petTried=0,petRetryAt=0,birds=[],rev=-1,active=false,nearHQ=false,lastPet=0,nearPet=false,hqBoardAt=0;
+ const petKeeper=new THREE.Group();petKeeper.name='pet_store_keeper';petKeeper.visible=false;root.add(petKeeper);
  const petActors=new THREE.Group();petActors.name='pet_store_actors';petActors.visible=false;root.add(petActors);
- let actorsStarted=false,petDist=Infinity,petInView=true,petViewAt=0;const petViewSphere=new THREE.Sphere();
+ let actorsStarted=false,keeperStarted=false,petDist=Infinity,petInView=true,petViewAt=0;const petViewSphere=new THREE.Sphere();
  let approachHQ=false,panel=null,uiRev=-1,dex=null,dexRev=-1,dexAt=0,walls=[],wallRev=-1,wallAt=0,solo=null,lastPos=null,lastAge=0;
  const compact=compactBoards(); // phones / touch: big-type board canvases + tap-to-read 2D board
  const money=compact?moneyShort:moneyLong;
@@ -47,10 +48,10 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
  }
  async function loadPetKeeper(){
   const {lx,lz}=PET_SHOP.keeper;
-  if(low){const{addShopKeepers}=await import('../island/shopKeepers.js');addShopKeepers(petActors,[{x:lx,y:petFloor(),z:lz,yaw:Math.PI/2}],true,'pet_store_keeper_low');return;}
+  if(low){const{addShopKeepers}=await import('../island/shopKeepers.js');addShopKeepers(petKeeper,[{x:lx,y:petFloor(),z:lz,yaw:Math.PI/2}],true,'pet_store_keeper_low');return;}
   const [{PirateGLB},{applyGear}]=await Promise.all([import('../pirateGLB.js'),import('../pirateGear.js')]);
   const keeper=await PirateGLB.create({lod:'lo',v8Display:true});await applyGear(keeper,{outfit:'shirt',hat:'none',pants:'classic_pants',boots:'boots_classic'});
-  keeper.root.name='pet_store_keeper_desktop';keeper.root.position.set(lx,petFloor(),lz);keeper.root.rotation.y=Math.PI/2;keeper.root.scale.setScalar(1.1);keeper.mixer.setTime(.35);petActors.add(keeper.root);
+  keeper.root.name='pet_store_keeper_desktop';keeper.root.position.set(lx,petFloor(),lz);keeper.root.rotation.y=Math.PI/2;keeper.root.scale.setScalar(1.1);keeper.mixer.setTime(.35);petKeeper.add(keeper.root);
  }
  async function loadPetBirds(){
   const {createFlightParrot,animateParrot}=await import('../parrotFlight.js');
@@ -62,7 +63,6 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
  function preparePetActors(){
   if(actorsStarted)return;actorsStarted=true;
   // A slow or unavailable bird must not delay the keeper (and vice versa).
-  loadPetKeeper().catch(e=>console.warn('[pet store] keeper unavailable',e.message));
   loadPetBirds().catch(e=>console.warn('[pet store] birds unavailable',e.message));
  }
  function createPanel(){if(panel)return;panel=document.createElement('section');panel.id='pumpfun-panel';panel.className='gp-modal hidden';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','PUMPFUN PIRATES token boards');document.body.append(panel);
@@ -119,7 +119,7 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
   if(!solo)for(const daily of [false,true]){const c=col(daily?'DAILY LEADERBOARDS':'PUMPFUN SQUAD LEADERBOARD','LIVE RANKINGS ON PUMP.FUN · no ranking feed connected','ranks');const tabs=document.createElement('small');tabs.textContent='Traders  /  Perps  /  Squads  /  Rewards';c.append(tabs);button('View live '+(daily?'daily leaderboard':'squad standings'),()=>openLeaderboard(daily),c).className='ph-link';}
   uiRev=s.revision;lastAge=Math.floor(now/1000);if(focused){const b=[...panel.querySelectorAll('button')].find(b=>b.dataset.key===focused);b?.focus();}}
  function update(on,position,t){active=!!on&&!document.hidden;lastPos=position||null;const [lx,lz]=position?localPoint(position):[1e6,1e6];nearHQ=active&&hqDistance(lx,lz)<32;approachHQ=active&&hqDistance(lx,lz)<70;petDist=Math.hypot(lx-PET_SHOP.lx,lz-PET_SHOP.lz);nearPet=active&&petDist<PET_STREAM.actors;
-  if(!active){close();if(hq)hq.group.visible=false;if(petDress)petDress.visible=false;petActors.visible=false;return;}
+  if(!active){close();if(hq)hq.group.visible=false;if(petDress)petDress.visible=false;petActors.visible=false;petKeeper.visible=false;return;}
   if(nearHQ)preloadedHQ=false;
   const dist=hqDistance(lx,lz);if(hq&&dist>(preloadedHQ?180:70)){try{hq.dispose();}catch(e){}hq=null;rev=-1;dex=null;walls=[];}proxy.visible=dist>=40||!hq;if(dist<40&&!hq)loadRender().then(dress).catch(()=>{});if(hq){hq.group.visible=dist<40;
    const now=Date.now();if(nearHQ&&now-boardCheckAt>=250){boardCheckAt=now;camera.updateMatrixWorld();boardVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);boardFrustum.setFromProjectionMatrix(boardVP);const logos=mod?.logoRev?.()||0,revision=boardDataKey(marketFeed.state,'main',logos);
@@ -129,6 +129,12 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
    }}
   if(!GUILD_PET&&petDist<PET_STREAM.prepare)preparePetDress();
   if(petDress)petDress.visible=petDist<PET_STREAM.draw;
+  const showKeeper=petDist<(low?PET_STREAM.keeperLow:PET_STREAM.keeperHigh);
+  petKeeper.visible=showKeeper;
+  if(showKeeper&&!keeperStarted){
+    keeperStarted=true;
+    loadPetKeeper().catch(e=>console.warn('[pet store] keeper unavailable',e.message));
+  }
   if(nearPet)preparePetActors();
   petActors.visible=nearPet;
   if(nearPet){const now=performance.now();if(petDress&&now-petViewAt>=250){petViewAt=now;camera.updateMatrixWorld();boardVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);boardFrustum.setFromProjectionMatrix(boardVP);petInView=boardFrustum.intersectsSphere(petViewSphere);}if(petInView&&now-lastPet>(low?50:33)){lastPet=now;birds.forEach((b,i)=>{const a=t*.48+i*2.094;const bx=PET_SHOP.birds.lx+Math.cos(a)*(GUILD_PET?1.45:1.1),bz=(GUILD_PET?PET_SHOP.lz-.5:PET_SHOP.birds.lz)+Math.sin(a)*1.8;b.position.set(bx,petFloor(bz)+(GUILD_PET?3.15:2.35)+Math.sin(a*1.7+i)*.24,bz);b.rotation.set(.05,-a-Math.PI/2,-.16);b.userData.shopAnimate(b,t+i);b.visible=true;});}}

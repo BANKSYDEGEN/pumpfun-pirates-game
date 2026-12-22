@@ -5,19 +5,30 @@ import { skyPhase } from '../skyCycle.js';
 import { pirateFigure } from '../pirates.js';
 import { setBodyLook } from '../pirateGear.js';
 import { rig, arm, eul } from '../onfoot/swimPose.js';
+// Town-local lanes. Keep the shopkeepers and casino cast separate from
+// these passing customers: the new routes stay outside those interiors.
 export const HARBOR_RESIDENTS = [
- {id:'mara',role:'shop',female:true,look:['shirt','bandana',3,5],path:[[-49,-26],[-49,-33.6],[-47,-33.6],[-47,-42],[-49,-42.9]]},
- {id:'inez',role:'shop',female:true,look:['coat','none',7,1],path:[[-39,-26],[-39,-32],[-38.5,-42.4]]},
- {id:'tobias',role:'shop',look:['shirt','tricorn',5,4],path:[[19.5,-26],[19.5,-32],[20.5,-36.9]]},
- {id:'bea',role:'shop',female:true,look:['shirt','none',2,3],path:[[47,-26],[47,-34.2]]},
- {id:'otto',role:'shop',look:['coat','bicorne',4,2],path:[[73.2,-26],[73.2,-34.2]]},
- {id:'fin',role:'fish',look:['shirt','bandana',6,1],path:[[6,12],[6,25],[6,55.8]]},
- {id:'lena',role:'fish',female:true,look:['shirt','none',4,4],path:[[58,12],[58,25],[58,55.8]]},
- {id:'barnaby',role:'work',look:['tank','bandana',8,2],path:[[-46,10],[-46,25],[-46,48]]},
- {id:'ada',role:'work',female:true,look:['shirt','bandana',5,1],path:[[-98,10],[-98,25],[-98,48]]},
- {id:'eli',role:'walk',look:['coat','none',4,3],path:[[12,-26],[35,-26],[56,-26],[86,-26]]},
- {id:'rosa',role:'social',female:true,look:['coat','tricorn',7,4],path:[[20,-16],[20,-10],[43,-10],[43,-17]]},
- {id:'jack',role:'social',look:['shirt','bicorne',2,5],path:[[48,-12],[58,-12],[75,-12]]},
+ {id:'mara',role:'shop',zone:'plaza',female:true,look:['shirt','bandana',3,5],path:[[-49,-26],[-49,-33.6],[-47,-33.6],[-47,-42],[-49,-42.9]]},
+ {id:'inez',role:'shop',zone:'plaza',female:true,look:['coat','none',7,1],path:[[-39,-26],[-39,-32],[-38.5,-42.4]]},
+ {id:'tobias',role:'shop',zone:'plaza',look:['shirt','tricorn',5,4],path:[[19.5,-26],[19.5,-32],[20.5,-36.9]]},
+ {id:'bea',role:'shop',zone:'plaza',female:true,look:['shirt','none',2,3],path:[[47,-26],[47,-34.2]]},
+ {id:'otto',role:'shop',zone:'plaza',look:['coat','bicorne',4,2],path:[[73.2,-26],[73.2,-34.2]]},
+ {id:'fin',role:'fish',zone:'dock',look:['shirt','bandana',6,1],path:[[6,12],[6,25],[6,55.8]]},
+ {id:'lena',role:'fish',zone:'dock',female:true,look:['shirt','none',4,4],path:[[58,12],[58,25],[58,55.8]]},
+ {id:'barnaby',role:'work',zone:'dock',look:['tank','bandana',8,2],path:[[-46,10],[-46,25],[-46,48]]},
+ {id:'ada',role:'work',zone:'dock',female:true,look:['shirt','bandana',5,1],path:[[-98,10],[-98,25],[-98,48]]},
+ {id:'eli',role:'walk',zone:'plaza',look:['coat','none',4,3],path:[[12,-26],[35,-26],[56,-26],[86,-26]]},
+ {id:'rosa',role:'social',zone:'plaza',female:true,look:['coat','tricorn',7,4],path:[[20,-16],[20,-10],[43,-10],[43,-17]]},
+ {id:'jack',role:'social',zone:'plaza',look:['shirt','bicorne',2,5],path:[[48,-12],[58,-12],[75,-12]]},
+ {id:'mateo',role:'work',zone:'dock',look:['tank','none',6,3],path:[[-151,15],[-150,6],[-127,5],[-103,5]]},
+ {id:'nora',role:'walk',zone:'dock',female:true,look:['shirt','bandana',3,2],path:[[-40,5],[-15,5],[15,5],[44,5],[70,5]]},
+ {id:'lev',role:'courier',zone:'hill',look:['shirt','none',5,3],path:[[4,-71],[4,-85],[4,-102]]},
+ {id:'silas',role:'work',start:.66,zone:'hill',look:['shirt','tricorn',4,5],path:[[8,-65],[8,-83],[8,-97],[7,-118],[8,-139]]},
+ {id:'effie',role:'walk',start:.52,zone:'hill',female:true,look:['coat','bandana',5,2],path:[[3,-105],[3,-121],[3,-139],[4,-158],[4,-180],[5,-194]]},
+ {id:'tom',role:'watch',zone:'hill',look:['coat','bicorne',6,4],path:[[8,-157],[8,-175],[8,-198]]},
+ {id:'celia',role:'social',zone:'tavern',female:true,look:['shirt','bandana',3,3],path:[[84,-16],[89,-18],[93,-23],[99,-24.5],[102,-24.5]]},
+ {id:'owen',role:'tavern',zone:'tavern',look:['coat','tricorn',7,1],path:[[98,-21],[99,-22.9],[102,-22.9]]},
+ {id:'hazel',role:'watch',zone:'tavern',female:true,look:['coat','none',4,1],path:[[98,-26],[99,-25.1],[102,-25.1]]},
 ];
 const DAY=24;
 export function harborBudget(quality){return quality==='low'?3:quality==='ultra'?7:5;}
@@ -27,8 +38,13 @@ export function dutyFor(role,hour,offset=0){
  if(role==='shop') return h>=8&&h<18?'shop':h>=18&&h<21?'drink':h>=21||h<6.5?'off':'rest';
  if(role==='work') return h>=6&&h<18?'work':h>=18&&h<21?'drink':h>=23||h<5?'off':'rest';
  if(role==='social')return h>=17&&h<23?'drink':h>=8&&h<17?'walk':'off';
+ if(role==='tavern')return h>=16&&h<24||h<1?'drink':h>=10&&h<16?'walk':'off';
+ if(role==='courier')return h>=7&&h<23?'walk':'off';
+ if(role==='watch')return h>=20||h<5.5?'walk':'off';  // Late travelers, not combat guards.
  return h>=7&&h<22?'walk':'off';
 }
+const cycles=duty=>duty==='shop'||duty==='work'||duty==='walk';
+const endsAtFar=(duty,def)=>duty==='fish'||cycles(duty)||(duty==='drink'&&(def.role==='social'||def.role==='tavern'));
 export function routeFrom(path,convert=(x,z)=>[x,z]){
  const points=path.map(([x,z])=>convert(x,z)),cum=[0];
  for(let i=1;i<points.length;i++)cum.push(cum[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
@@ -40,13 +56,13 @@ export function routePoint(route,distance,out={}){
  out.x=a[0]+(b[0]-a[0])*f;out.z=a[1]+(b[1]-a[1])*f;out.yaw=Math.atan2(b[0]-a[0],b[1]-a[1]);return out;
 }
 export function makeResident(def,route,i,hour){
- const offset=((i*29)%9-4)*.14,duty=dutyFor(def.role,hour,offset),cycle=duty==='shop'||duty==='work'||duty==='walk';
- const d=duty==='fish'||(duty==='drink'&&def.role==='social')?route.length:cycle?route.length*((i*.37)%1):0;
- return {def,route,offset,d,goal:duty==='fish'||cycle||(duty==='drink'&&def.role==='social')?route.length:0,duty,wait:0,position:routePoint(route,d),moving:false,version:0,visible:false,fig:null,y:0,yaw:0,checkedAt:-Infinity};
+ const offset=((i*29)%9-4)*.14,duty=dutyFor(def.role,hour,offset),cycle=cycles(duty);
+ const d=endsAtFar(duty,def)&&!cycle?route.length:cycle?route.length*(def.start??((i*.37)%1)):0;
+ return {def,route,offset,d,goal:endsAtFar(duty,def)?route.length:0,duty,wait:0,position:routePoint(route,d),moving:false,version:0,visible:false,fig:null,y:0,yaw:0,checkedAt:-Infinity};
 }
 export function stepResident(a,hour,dt){
- const duty=dutyFor(a.def.role,hour,a.offset),cycle=duty==='shop'||duty==='work'||duty==='walk';
- if(duty!==a.duty){a.duty=duty;a.wait=0;a.goal=duty==='fish'||cycle||(duty==='drink'&&a.def.role==='social')?a.route.length:0;}
+ const duty=dutyFor(a.def.role,hour,a.offset),cycle=cycles(duty);
+ if(duty!==a.duty){a.duty=duty;a.wait=0;a.goal=endsAtFar(duty,a.def)?a.route.length:0;}
  a.wait=Math.max(0,a.wait-dt);const delta=a.goal-a.d,speed=a.def.role==='work'?1.2:1.45;
  const advance=Math.min(Math.abs(delta),dt*speed); a.moving=advance>1e-5;
  a.d+=Math.sign(delta)*advance;routePoint(a.route,a.d,a.position);
@@ -99,7 +115,7 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
  const chosen=[];
  function release(a){if(a.fig){a.fig.userData.dispose?.();a.fig.removeFromParent();a.props?.dispose();a.fig=a.props=null;}a.visible=false;}
  function build(a){props??=createProps();const [outfit,hat,skin,hair]=a.def.look;const prop=props();a.props=prop;
-  a.fig=makeFigure({low:true,v8Display:quality!=='low',female:!!a.def.female,height:1.7+(a.def.id.length%3)*.045,clip:'idle',gear:{outfit,hat,pants:'classic_pants',boots:'boots_classic',outfitColor:1+(a.def.id.charCodeAt(0)%12)},onReady:(p,dressed)=>{if(!a.fig)return;setBodyLook(p,{skinColor:skin,hairColor:hair,eyeColor:2});installActivity(p,a.fig,a,prop);const trim=()=>p.root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=false;});trim();Promise.resolve(dressed).then(trim).catch(()=>{});}});
+  a.fig=makeFigure({low:true,v8Display:quality!=='low',female:!!a.def.female,height:1.7+(a.def.id.length%3)*.045,clip:'idle',gear:{outfit,hat,pants:'classic_pants',boots:'boots_classic',outfitColor:1+(a.def.id.charCodeAt(0)%12)},onReady:(p,dressed)=>{if(!a.fig||a.props!==prop)return;setBodyLook(p,{skinColor:skin,hairColor:hair,eyeColor:2});installActivity(p,a.fig,a,prop);const trim=()=>p.root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=false;});trim();Promise.resolve(dressed).then(trim).catch(()=>{});}});
   a.fig.name='harbor_resident_'+a.def.id;a.fig.userData.harborResident=true;a.fig.add(prop.root);group.add(a.fig);a.fig.visible=false;
  }
  function update(cam,t){if(!cam||!Number.isFinite(t))return;const dt=last<0?0:Math.max(0,Math.min(.1,t-last));last=t;
@@ -107,7 +123,7 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
    for(const a of residents)stepResident(a,hour,dt);
    if(frame++%5===0){chosen.length=0;for(const a of residents){const d2=(a.position.x-cam.x)**2+(a.position.z-cam.z)**2;// Retain a resident across the distance threshold so adjacent actors do not
        // repeatedly evict and rebuild one another while the camera walks past.
-       const r=radius+(a.fig?8:0);if(a.active&&cam.y<28&&d2<r*r)chosen.push({a,d2:Math.max(0,Math.sqrt(d2)-(a.fig?6:0))});}
+       const r=radius+(a.fig?8:0);if(a.active&&cam.y<(a.def.zone==='hill'?40:28)&&d2<r*r)chosen.push({a,d2:Math.max(0,Math.sqrt(d2)-(a.fig?6:0))});}
      chosen.sort((a,b)=>a.d2-b.d2);chosen.length=Math.min(limit,chosen.length);const selected=new Set(chosen.map(q=>q.a));
      for(const a of residents)if(a.fig&&!selected.has(a))release(a);
      if(t-lastBuild>.24){const next=chosen.find(q=>!q.a.fig);if(next){build(next.a);lastBuild=t;}}

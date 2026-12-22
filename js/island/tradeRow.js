@@ -26,10 +26,11 @@ function locate(h,cam){
 // is actually built, and near rooms keep exactly the authored geometry.
 // Extend room visibility within the existing strict room/staff caps.
 export const TRADE_DETAIL_RANGE=Object.freeze({low:Object.freeze({near:22,warm:36}),high:Object.freeze({near:36,warm:56})});
+export const TRADE_STAFF_RANGE=Object.freeze({low:18,high:29});
 export function createTradeRow(root,low,streetY){
   const maxVisible=low?1:2,maxRooms=low?2:3,maxCrew=low?1:2;
   const {near:nearDistance,warm:warmDistance}=TRADE_DETAIL_RANGE[low?'low':'high'];
-  const roomGrace=low?5:9,crewGrace=low?2.5:5;
+  const roomGrace=low?5:9,crewGrace=low?2.5:5,staffDistance=TRADE_STAFF_RANGE[low?'low':'high'];
   const halls=TRADE_SITES.map(site=>{
     const anchor=new T.Group(),[x,z]=t2w(site.lx,TRADE_Z),yaw=t2wYaw(0);
     anchor.position.set(x,streetY,z);anchor.rotation.y=yaw;
@@ -100,7 +101,7 @@ export function createTradeRow(root,low,streetY){
     // The threshold must already have a room; a spawn/teleport straight
     // inside may bypass warm-up and is completed immediately rather than
     // showing an empty shell to the arriving player.
-    const readyStaff=close.some(a=>a.inside&&a.h.room&&!a.h.crew);
+    const readyStaff=close.some(a=>a.dist<=staffDistance&&a.h.room&&!a.h.crew);
     const target=readyStaff?null:(ranked.find(a=>a.inside&&!a.h.room)||ranked.find(a=>keep.has(a.h)&&!a.h.room));
     let didBuild=false;
     if(target){
@@ -128,7 +129,7 @@ export function createTradeRow(root,low,streetY){
     // One/two merchant sets are retained, independently of near geometry.
     // Their nested figure LOD and the room visibility stop animations and
     // draws outside the selected storefronts.
-    const staff=close.filter(a=>a.h.room&&a.dist<=(low?8:14)).slice(0,maxCrew);
+    const staff=close.filter(a=>a.h.room&&a.dist<=staffDistance+(a.h.crew?2:0)).slice(0,maxCrew);
     const active=new Set(staff.map(a=>a.h));
     const residentCrew=ranked.filter(a=>a.h.crew);
     for(const {h} of residentCrew){

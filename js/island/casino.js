@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildFelts, loadFeltFont } from './casinoFelt.js';
-import { casinoFootInside, lazyCasinoTables, CASINO_LAZY_ON } from './casinoLazy.js';   // [v659] the working 3D tables are built only when the player enters the casino
+import { casinoFootInside, casinoStaffApproach, lazyCasinoTables, CASINO_LAZY_ON } from './casinoLazy.js';   // [v659] the working 3D tables are built only when the player enters the casino
 import { stripDecorChips, stripDecorRegions, DECOR_REGIONS } from './decorChips.js';
 const TABLE3D_ON = !(typeof location !== 'undefined' && /[?&]table3d=0(?![^&])/.test(location.search));   // [v659] same flag as table3d.js, without loading that module at world load   // [Emerly casino3d] blackjack / dice / slots play on the real tables
 import { softRamp } from './look.js';
@@ -352,11 +352,9 @@ export function v7Dealers(g, list, low = false) {
   const dl = new THREE.LOD(); dl.name = 'casino_dealers_lod'; const near = new THREE.Group(); dl.addLevel(near, 0); dl.addLevel(new THREE.Group(), low ? 60 : 90); g.add(dl); // [t2010u/t2011u] dressed through the game's own pirate builder: every dealer + the bartender wear the SAME casino suit
   // [t2012u/t2013u] mixed skin tones, hair + eye colours (1-based SKIN / HAIR / EYE_SWATCHES in js/pirateGear.js, natural range only)
   const LOOKS = [[3, 2, 1], [8, 1, 4], [5, 4, 3], [9, 1, 1], [2, 6, 4], [7, 3, 2], [4, 5, 3], [6, 1, 6], [1, 7, 5], [8, 8, 1]];
-  // In live play, wait for the on-foot pirate to enter on ALL qualities.
-  // Keep the full set on desktop inside the hall, but stage one per update;
-  // compact clients keep the four nearest. Standalone art previews retain
-  // their existing camera-based display.
-  let started = false, mods=null, pending=null, last=-Infinity;
+  // Show at most two nearest front-hall cast members on approach. The
+  // interior limits and the standalone art-preview policy do not change.
+  let started = false, mods=null, pending=null, last=-Infinity, lastPose=-Infinity, wasInside=false, wasApproaching=false;
   const residents=new Map(), pool=[[],[]], parking=new THREE.Group();
   parking.name='casino_dealers_parked'; parking.visible=false; dl.add(parking);
   const female=([,,,,kind],i) => kind===3 || (kind===2 ? i===10||i===13 : kind!==1 && i%2===1);
@@ -374,8 +372,11 @@ export function v7Dealers(g, list, low = false) {
       return;
     }
     const inside=playerInside && dl.getCurrentLevel()===0;
-    near.visible=inside;
-    const now=performance.now();
+    const approaching=!inside && dl.getCurrentLevel()===0 && casinoStaffApproach(low);
+    near.visible=inside||approaching;
+    const now=performance.now(), dt=Math.min(.075,Math.max(0,(now-lastPose)*.001));
+    lastPose=now;
+    if(inside||approaching)for(const [i,w] of residents)moveEntrance(w,list[i],approaching,dt);
     if(inside)for(const [i,w] of residents){
       const kind=list[i][4];
       if(kind<2)continue;
@@ -388,24 +389,30 @@ export function v7Dealers(g, list, low = false) {
       w.rotation.y=list[i][3]+(kind===2?.19*Math.sin(phase*.885):0);
       w.updateMatrix();
     }
-    if(now-last<200) return;
-    last=now;
-    if(!inside){ const far=residents.keys().next().value; if(far!==undefined) unload(far); return; }
+    if(now-last<200&&inside===wasInside&&approaching===wasApproaching)return;
+    last=now;wasInside=inside;wasApproaching=approaching;
+    if(!inside&&!approaching){const far=residents.keys().next().value;if(far!==undefined)unload(far);return;}
     if(!mods){load();return;}
     cam.getWorldPosition(origin); near.worldToLocal(inverse.copy(origin));
     const slots=[0,0], keep=[];
-    for(const {i} of list.map(([x,y],i)=>({i,d:(x-inverse.x)**2+(-y-inverse.z)**2})).sort((a,b)=>a.d-b.d || a.i-b.i)){
+    for(const {i} of list.map(([x,y],i)=>({i,d:(x-inverse.x)**2+(-y-inverse.z)**2}))
+      .filter(({i})=>inside||(list[i][1]<=6&&list[i][4]<2)).sort((a,b)=>a.d-b.d || a.i-b.i)){
       const sex=+female(list[i],i);
       if(slots[sex]<(low?2:5)){slots[sex]++;keep.push(i);}
-      if(low&&keep.length===4)break;
+      if(keep.length===(approaching?2:low?4:10))break;
     }
     const far=[...residents.keys()].find(i=>!keep.includes(i));
-    if(far!==undefined) {unload(far);return;} // teardown and allocation never share a frame
+    // Cull non-entrance actors immediately on leaving, without allocating
+    // anything while moving the existing rigs to their hidden reuse pool.
+    if(approaching)for(const i of [...residents.keys()])if(!keep.includes(i))unload(i);
+    if(far!==undefined) {if(inside)unload(far);return;} // teardown and allocation never share a frame
     const next=keep.find(i=>!residents.has(i));
     if(next!==undefined){
       const row=list[next], w=pool[+female(row,next)].pop();
       if(w){placeDealer(w,row,next);paintDealer(w,w.children[0].userData.v4,mods[1].setBodyLook);}
-      residents.set(next,w||spawn(row,next,mods));
+      const actor=w||spawn(row,next,mods);
+      if(approaching)moveEntrance(actor,row,true,0,true);
+      residents.set(next,actor);
     }
   };
   // Park rather than create/dispose new skeletons on every visit. The parent
@@ -413,6 +420,24 @@ export function v7Dealers(g, list, low = false) {
   function unload(i) {
     const w=residents.get(i); if(!w)return;
     parking.add(w); pool[+female(list[i],i)].push(w); residents.delete(i);
+  }
+  // The authored dealer stations are tucked behind the solid façade.
+  // At the exterior LOD their actual rigs greet visitors from the two clear
+  // flanks of the entrance carpet, then walk back to their own stations.
+  function moveEntrance(w,row,approaching,dt,snap=false) {
+    const [x,y,,a,kind]=row;
+    if(kind!==0 || y>6 || !w.userData.entranceHome) return;
+    if(!approaching&&!w.userData.entranceMoving) return;
+    const [homeX,homeZ]=w.userData.entranceHome;
+    const tx=approaching?(x<0?-1.58:1.58):homeX, tz=approaching?5.14:homeZ;
+    const dx=tx-w.position.x,dz=tz-w.position.z, d=Math.hypot(dx,dz), step=snap?d:Math.min(d,dt*2.55);
+    if(d>1e-4) {w.position.x+=dx*step/d;w.position.z+=dz*step/d;}
+    const moving=!snap&&d>step+.025;
+    w.rotation.y=moving?Math.atan2(dx,dz):approaching?0:Math.atan2(Math.sin(a),-Math.cos(a));
+    w.userData.entranceMoving=approaching||moving;
+    if(w.userData.entranceWalk!==moving){
+      w.userData.entranceWalk=moving;w.children[0].userData.v4?.play(moving?'walk':'idle',{fade:.16});
+    }
   }
   function paintDealer(w,p,setBodyLook) {
     if(!p)return;
@@ -438,5 +463,8 @@ export function v7Dealers(g, list, low = false) {
     if (kind !== 1) {   // [v670] BANKSY: a dealer stood INSIDE the roulette table (head through the felt). Step every dealer 0.6 m straight back, behind its table's edge
       const back = new THREE.Vector3(0, 0, -1).transformDirection(w.matrixWorld); w.position.add(w.parent.worldToLocal(w.getWorldPosition(new THREE.Vector3()).addScaledVector(back, 0.6)).sub(w.parent.worldToLocal(w.getWorldPosition(new THREE.Vector3()))));
     }
+    w.userData.entranceHome=[w.position.x,w.position.z];
+    w.userData.entranceMoving=false;
+    if(w.userData.entranceWalk){w.userData.entranceWalk=false;w.children[0].userData.v4?.play('idle',{fade:.16});}
   }
 }

@@ -41,7 +41,7 @@ export function mountTradeFigures(parent, id, low = false) {
   lod.name = id + '_figures';
   near.name = id + '_LOD0';
   lod.addLevel(near, 0);
-  lod.addLevel(new THREE.Group(), low ? 24 : 38);
+  lod.addLevel(new THREE.Group(), low ? 31 : 48);
   parent.add(lod);
   let gone = false;
   const crew = [];

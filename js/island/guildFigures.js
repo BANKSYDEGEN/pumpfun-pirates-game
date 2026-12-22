@@ -37,6 +37,7 @@ const roster = {
   ],
 };
 
+export const hasGuildStaff=s=>!!s&&s.id!=='pet'&&Object.hasOwn(roster,s.id);
 const mounted=new WeakMap();
 const noop=()=>{};
 export function mountGuildFigures(parent,s,low=false,preview=false){
@@ -46,7 +47,7 @@ export function mountGuildFigures(parent,s,low=false,preview=false){
   const lod=new THREE.LOD(),near=new THREE.Group();
   lod.name=s.id+'_keepers';near.name=s.id+'_keepers_near';
   lod.addLevel(near,0);
-  lod.addLevel(new THREE.Group(),low?24:38);
+  lod.addLevel(new THREE.Group(),low?34:48);
   parent.add(lod);
   let gone=false;
   function dispose(){
@@ -58,6 +59,7 @@ export function mountGuildFigures(parent,s,low=false,preview=false){
     for(const child of near.children)child.userData.dispose?.();
     near.clear();
   }
+  dispose.setVisible=visible=>{lod.visible=visible;};
   mounted.set(parent,dispose);
   parent.addEventListener('removed',dispose);
   import('../pirates.js').then(async ({pirateFigure})=>{

@@ -30,6 +30,18 @@ export function casinoFootInside(margin = 0) {
     // The existing opening between the hall and wing spans this half-metre gap.
     (lx>CASINO_HALL.inner.lx1 && lx<CASINO_WING.inner.lx0 && Math.abs(lz-CASINO_HALL.lz)<2.2);
 }
+// Presentation-only porch corridor. The strict interior probe above still
+// exclusively gates the live tables/seat polling and gameplay interiors.
+export const CASINO_STAFF_APPROACH = Object.freeze({low:18,high:28});
+export function casinoStaffApproach(low = false) {
+  const p = footProbe?.();
+  if (!p || p.length < 3 || !p.every(Number.isFinite) || Math.abs(p[2]-CASINO_Y)>1.8) return false;
+  const [lx,lz] = w2t(p[0],p[1]), {lx:door, lz:center, open} = CASINO_HALL.arch;
+  const ahead = door-lx, radius = CASINO_STAFF_APPROACH[low?'low':'high'];
+  // A widening cone reaches people heading along Main Street, but excludes
+  // the back of the building, upper rooms, boats, free camera and rooftops.
+  return ahead >= -.9 && ahead <= radius && Math.abs(lz-center) <= open*.5+Math.max(0,ahead)*.55;
+}
 const inRect = (r, lx, lz, m) => lx >= r.lx0 - m && lx <= r.lx1 + m && lz >= r.lz0 - m && lz <= r.lz1 + m;
 export function casinoZone(x, z, inside) {
   const [lx, lz] = w2t(x, z), m = inside ? OUT_M : IN_M;   // hysteresis: a wider margin to count as "left"
