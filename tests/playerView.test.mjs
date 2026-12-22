@@ -373,3 +373,21 @@ test('VR handles both guns, a water stroke, grip ascent, lost tracking and relea
     assert.ok(p.alive);
   }finally{await vr.stop();delete navigator.xr;}
 });
+
+test('controller cycles Near, Medium, Far, then first person with J retaining the last distance',()=>{
+  const {ctx,d,key,doc}=setup(),w=d.walker.w,view=createPlayerView(ctx);
+  const label=()=>doc.getElementById('pv-toggle').textContent;
+  for(const [n,name] of [[3.8,'Near'],[7,'Medium'],[12.8,'Far']]){
+    view.cycleView();view.begin(.016);d.walker.update(.016);
+    assert.equal(label(),'Third person · '+name);assert.equal(w.dist,n);
+    assert.equal(view.firstPerson,false);
+  }
+  view.cycleView();view.begin(.016);assert.equal(label(),'First person');assert.ok(view.firstPerson);
+  key('KeyJ');view.begin(.016);assert.equal(label(),'Third person · Far');assert.equal(w.dist,12.8);
+  key('KeyJ');view.begin(.016);assert.ok(view.firstPerson);
+  view.cycleView();view.begin(.016);assert.equal(w.dist,3.8);assert.equal(label(),'Third person · Near');
+  w.dist=4.2;view.begin(.016);assert.equal(w.dist,4.2,'manual wheel zoom remains usable');
+  d.canoeing=true;d.canoe={cam:{dist:10.5}};view.begin(.016);assert.equal(d.canoe.cam.dist,6.2);
+  const sea=[];ctx.seaDistance=n=>sea.push(n);d.onFoot=false;d.canoeing=false;view.begin(.016);
+  view.begin(.016);assert.deepEqual(sea,[.71]);
+});

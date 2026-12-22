@@ -5,7 +5,7 @@
 // Bystanders: every table near you polls the read-only pvp casino_feed (feed.ts, live since v660) and replays other players' plays. Cheap: one onBeforeRender per table, canvases
 // drawn once, nothing runs off screen. ?table3d=0 = the old static tables.
 import * as THREE from 'three';
-import { readCard } from '../casino/engine.js';
+import { readCard, TABLE_CHIP_COLORS } from '../casino/engine.js';
 import { CASINO_TABLES, CASINO_WING_TABLES } from './casinoData.js';
 
 export const TABLE3D_ON = !(typeof location !== 'undefined' && /[?&]table3d=0(?![^&])/.test(location.search));
@@ -100,8 +100,8 @@ function signFor(T, low) {
 }
 
 // ---------- chips (your bet on the felt, in the chip colours you play with) ----------
-export const CHIP_VALUES = [500, 250, 100, 50, 25, 10];
-export const CHIP_COLORS = { 10: '#6b7580', 25: '#1f6b3a', 50: '#1f4e8a', 100: '#1c1c22', 250: '#6a1fa0', 500: '#c0262d' };   // the panel's chip colours
+export const CHIP_VALUES = [25000, 5000, 1000, 500, 250, 100, 50, 25, 10];
+export const CHIP_COLORS = TABLE_CHIP_COLORS;
 export const CHIP = { r: 0.04, t: 0.011, max: 18 };
 export function chipBreakdown(amount, max = CHIP.max) {   // biggest chips first; at most max chips (the rest rides on the top chips)
   let a = Math.max(0, Math.floor(Number(amount) || 0)); const out = [];
@@ -345,6 +345,11 @@ export function applyFeed(plays, now) {
 export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   try { globalThis.__ensureCasinoTables?.(); } catch {}   // [v659]
   const T = TABLES.get(id), cam = tableView?.camera, W = tableView?.walker?.w, canvas = tableView?.canvas; if (!T || !cam || !W || !canvas) return null;
+  // First person stays at the physical station. Only the HUD can submit a play.
+  if (tableView.worldEye) {
+    let active = true; tableView.lock?.(true); T.setView(true); document.body.classList.add('pfp-seated');
+    return { table: T, exit() { if (!active) return; active = false; T.setView(false); tableView.lock?.(false); document.body.classList.remove('pfp-seated'); } };
+  }
   const dummy = new THREE.PerspectiveCamera(), tgt = new THREE.Vector3(), pos = new THREE.Vector3(), ez = new THREE.Vector3(), ray = new THREE.Raycaster();
   const prev = W.camHook || null; let alive = true;
   const goal = () => {

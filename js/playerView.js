@@ -8,6 +8,9 @@ const storageKey = 'pfp_perspective_1';
 const get = id => document.getElementById(id);
 const editable = el => el?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName || '');
 const first = 'First person', third = 'Third person';
+const presets=['Near','Medium','Far'];
+const distances={foot:[3.8,7,12.8],deck:[3.8,7,12.8],canoe:[6.2,10.5,17.5],helm:[.71,1,1.49]};
+const presetIndex=n=>Number.isInteger(n)&&n>=0&&n<presets.length?n:-1;
 export function viewSettings(raw) {
   const num = (v,lo,hi,d) => Number.isFinite(v) ? limit(v,lo,hi) : d;
   return { first:raw?.first === true, fov:num(raw?.fov,60,100,78), sensitivity:num(raw?.sensitivity,.25,2.5,1) };
@@ -54,8 +57,11 @@ export function placeEye(out, d, player, mode) {
 }
 export function createPlayerView(ctx) {
   const {game, scene, camera, renderer, canvas, player, dock, blocked, spectating}=ctx;
-  let opts=viewSettings();
-  try { opts=viewSettings(JSON.parse(localStorage.getItem(storageKey))); } catch {}
+  let opts=viewSettings(), distance=-1, appliedDistance=-1, distanceMode='', distanceOwner=null;
+  try {
+    const raw=JSON.parse(localStorage.getItem(storageKey));
+    opts=viewSettings(raw);distance=presetIndex(raw?.distance);
+  } catch {}
   const motion=createMotion(),stations=createStations(ctx);
   const seaUI=get('pv-sea'),cycle=get('pv-station'),deckButton=get('pv-deck'),steady=get('pv-steady'),fade=get('pv-fade');
   let dtView=0;
@@ -76,7 +82,7 @@ export function createPlayerView(ctx) {
     if(cycle.textContent!==label)cycle.textContent=label;
     deckButton.hidden=stations.boarding||!d?.canViewDeck;
   }
-  function save(){try{localStorage.setItem(storageKey,JSON.stringify(opts));}catch{}}
+  function save(){try{localStorage.setItem(storageKey,JSON.stringify({...opts,distance}));}catch{}}
   let vr=null, pending=false, active=false, mode='', lastW=null, lastBody=null, hands=null, drag=null;
   let nextCoverCheck=0,offset=0, elevation=.09, ownLock=false, lookRequested=false;
   const pos=new THREE.Vector3(), dir=new THREE.Vector3(), original=new THREE.Vector3(), rotation=new THREE.Quaternion();
@@ -86,7 +92,7 @@ export function createPlayerView(ctx) {
   const play=()=>game.state==='playing' && player()?.alive && !spectating() && !ctx.disabled();
   const canControl=()=>play()&&!blocked()&&!editable(document.activeElement);
   function labels(){
-    const label=opts.first ? first : third;
+    const label=opts.first ? first : distance<0 ? third : third+' · '+presets[distance];
     toggleBtn.textContent=label;
     toggleBtn.setAttribute('aria-pressed',String(opts.first));
     get('pv-options').hidden=!opts.first;
@@ -119,7 +125,25 @@ export function createPlayerView(ctx) {
     opts.first=!opts.first;save();labels();
     if(!opts.first) { unlock();clearWalker(); }
     else if(mouse)lock();
-    dock()?.toast?.(opts.first?'FIRST PERSON':'THIRD PERSON',1100);
+    showPerspective();
+  }
+  function showPerspective(){
+    dock()?.toast?.(opts.first?'FIRST PERSON':distance<0?'THIRD PERSON':'THIRD PERSON · '+presets[distance].toUpperCase(),1100);
+  }
+  function cycleView(){
+    if(xr()||pending||!canControl())return;
+    if(opts.first){opts.first=false;distance=0;appliedDistance=-1;unlock();clearWalker();}
+    else if(distance===2)opts.first=true;
+    else distance++;
+    save();labels();showPerspective();
+  }
+  function useDistance(d,m){
+    if(distance<0)return;
+    const owner=m==='helm'?player()?.mesh:m==='canoe'?d?.canoe?.cam:d?.walker?.w;
+    if(!owner||(appliedDistance===distance&&distanceMode===m&&distanceOwner===owner))return;
+    if(m==='helm')ctx.seaDistance?.(distances.helm[distance]);
+    else owner.dist=distances[m][distance];
+    appliedDistance=distance;distanceMode=m;distanceOwner=owner;
   }
   toggleBtn.onclick=()=>toggle();
   addEventListener('keydown',e=>{
@@ -200,6 +224,7 @@ export function createPlayerView(ctx) {
     dtView=dt;
     const desired=opts.first||xr();
     if(!desired&&d?.deckAtSea)d.viewWalkDeck();
+    if(!desired&&play()&&!d?.viewSuspended)useDistance(d,viewMode(d));
     const next=desired&&play()&&!blocked()&&!d?.viewSuspended&&!d?.posed&&!w?.down;
     active=!!next;
     if(!active){
@@ -222,7 +247,7 @@ export function createPlayerView(ctx) {
     if(lastW && (lastW!==w||!isWalker))clearWalker();
     if(isWalker){
       lastW=w;w.eyeView=true;w.look=performance.now();
-      w.eyeRay=eyeRay;eyeRay.fov=opts.fov;
+      w.eyeRay=eyeRay;eyeRay.fov=opts.fov;eyeRay.immersive=xr();
       if(!xr()&&m==='foot'&&d.battle?.zone&&!w.ride&&!w.body?.swim&&d.world?.blocked){
         if(game.t>=nextCoverCheck||game.t<nextCoverCheck-.1){
           nextCoverCheck=game.t+.05;
@@ -304,7 +329,7 @@ export function createPlayerView(ctx) {
     oldActor=sea?player().mesh.userData.captainMesh:d?.pirate?.object;
     if(oldActor){wasVisible=oldActor.visible;oldActor.visible=false;}
     hands ||= createViewHands(scene);
-    hands.update(camera,mode==='foot'?d?.battle:null,d?.walker?.w,mode,game.t,xr()?vr:null,motion);
+    hands.update(camera,mode==='foot'?d?.battle:null,d?.walker?.w,mode,game.t,xr()?vr:null,motion,sea ? oldActor?.userData : d?.pirate?.viewLook || oldActor?.userData);
     if(xr())vr.hud(mode);
   }
   function restore(){
@@ -316,7 +341,7 @@ export function createPlayerView(ctx) {
     camera.fov=oldFov;camera.near=oldNear;camera.zoom=oldZoom;camera.view=oldView;
     camera.updateProjectionMatrix();camera.updateMatrixWorld();applied=false;
   }
-  return { begin,apply,beforeDraw,restore,reset,look,toggle,labels,
+  return { begin,apply,beforeDraw,restore,reset,look,toggle,cycleView,labels,
     shot(side){if(active&&mode==='helm'){stations.shot(side,xr()?vr:null);stationLabels(dock(),player(),true);}},
     get station(){return stations.side;},get movement(){return motion.kind;},
     get immersive(){return xr();},get xrCamera(){return vr?.camera;},

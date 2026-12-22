@@ -139,7 +139,7 @@ export function createNativeTavern({world,walker,pirate,fnet,battle,myId,low,cam
     lock = null;
   }
   function pose(kind) {
-    if (kind === 'idle' || kind === 'off' || !ready) { unlock(); return; }
+    if (kind === 'idle' || kind === 'off' || !ready || pub.worldSports) { unlock(); return; }
     if (!lock) {
       if (battle?.stance) battle.setStance(0,true);
       walker.cancelCrouch?.();
@@ -165,6 +165,7 @@ export function createNativeTavern({world,walker,pirate,fnet,battle,myId,low,cam
     const [x,z] = toLocal(w.x,w.z);
     const sound = audioState();
     pub.tick(dt,x,z,ready,sound.muted || !ready,sound.master*sound.music);
+    if (ready && pub.worldSports) { unlock(); pub.moveSportsWalker(); return; }
     if (!ready || !pub.posed) { unlock(); return; }
     pose(pub.kind);
     if (pub.modal) { halt(); return; }

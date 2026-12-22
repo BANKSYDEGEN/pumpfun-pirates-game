@@ -469,7 +469,7 @@ export function initGamepad(opts = {}) {
     if (!active) { if (lastMode) { leaveGame(); clearFocusRing(); lastMode = ''; } prev = s; return; } // a key / click / touch took over: let go of everything
     // Story minigames poll these buttons directly. Do not click their DOM
     // controls a second time or let a held exit/submit move the pirate.
-    const mini = doc.classList.contains('mg-on') && document.getElementById('pfp-mini');
+    const mini = (doc.classList.contains('mg-on') && document.getElementById('pfp-mini')) || doc.dataset?.krakenSports === '1';
     if (mini || (lastMode === 'mini' && anyInput(s))) {
       if (lastMode !== 'mini') { leaveGame(); clearFocusRing(); hintOff(); lastMode = 'mini'; }
       prev = s;

@@ -16,7 +16,7 @@ test('exact amount accepts legal Booty integers only, with no automatic rounding
 
 test('3D casino canvas does not wire a wager callback', () => {
   const ui = readFileSync(new URL('../js/casino/ui.js', import.meta.url), 'utf8');
-  assert.match(ui, /enterTable3dView\(\{ id, tableView, insetBottom: 0\.5 \}\)/);
+  assert.match(ui, /enterTable3dView\(\{ id, tableView: \{ \.\.\.tableView, worldEye: S\.worldEye \}, insetBottom: 0\.5 \}\)/);
   assert.match(ui, /input\.dispatchEvent\(new Event\('change'\)\)/);
   const dock = readFileSync(new URL('../js/dock/index.js', import.meta.url), 'utf8');
   assert.match(dock, /casinoUi\.onKey\(e\); e\.stopImmediatePropagation\(\); if \(used !== false\) e\.preventDefault\(\)/);

@@ -32,7 +32,8 @@ export function enterTableView({ tableView, onTap, onHover, insets = { top: 110,
     }
     dummy.position.copy(pos); dummy.up.copy(up); dummy.lookAt(tgt);
   };
-  W.camHook = (dt) => {
+  const worldEye = !!tableView.worldEye;
+  if (!worldEye) W.camHook = (dt) => {
     if (!alive) return; goal(); const k = 1 - Math.exp(-Math.min(0.1, dt || 0.016) * 5);
     cam.position.lerp(pos, k); cam.quaternion.slerp(dummy.quaternion, k); if (Math.abs(cam.near - near) > 0.01) { cam.near += (near - cam.near) * k; cam.updateProjectionMatrix(); }
     if (W.joy) { W.joy.on = false; W.joy.x = 0; W.joy.y = 0; } if (W.keys) for (const c in W.keys) W.keys[c] = false;
@@ -40,17 +41,42 @@ export function enterTableView({ tableView, onTap, onHover, insets = { top: 110,
   tableView.lock?.(true); T.setView(true); document.body.classList.add('pfp-seated');   // [v671] hide the E LIVE ROULETTE prompt while seated
   // taps: raycast onto the felt panel
   const rect = () => canvas.getBoundingClientRect();
-  const pick = (e) => { const r = rect(); if (!r.width) return null; ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -(((e.clientY - r.top) / r.height) * 2 - 1) }, cam);
+  const pick = (e) => { const r = rect(); if (!r.width || !r.height) return null; T.felt.updateWorldMatrix(true, false); ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -(((e.clientY - r.top) / r.height) * 2 - 1) }, cam);
     const hit = ray.intersectObject(T.felt, false)[0]; if (!hit) return null; const p = T.group.worldToLocal(hit.point.clone()), [fx, fy] = fromLocal(p.x, p.z); return hitSpot(fx, fy); };
   let down = null;
   const own = (e) => e.target === canvas;
-  const onDown = (e) => { if (!own(e)) return; e.stopImmediatePropagation(); down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; };
-  const onUp = (e) => { if (!own(e)) return; e.stopImmediatePropagation(); const d = down; down = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 700) onTap?.(pick(e)); };
-  const onMove = (e) => { if (!own(e)) return; if (e.pointerType === 'mouse') { e.stopImmediatePropagation(); onHover?.(pick(e)); } else if (down) e.stopImmediatePropagation(); };
+  const onDown = (e) => {
+    if (!own(e) || e.button !== 0 || e.isPrimary === false || e.shiftKey || document.pointerLockElement === canvas) return;
+    if (!worldEye) e.stopImmediatePropagation();
+    down = { x:e.clientX, y:e.clientY, t:performance.now(), id:e.pointerId };
+  };
+  const onUp = (e) => {
+    if (down?.id !== e.pointerId) return;
+    const d = down; down = null;
+    if (!own(e)) return;
+    if (!worldEye) e.stopImmediatePropagation();
+    if (!d.moved && Math.hypot(e.clientX-d.x,e.clientY-d.y) < 12 && performance.now()-d.t < 700) onTap?.(pick(e));
+  };
+  const onMove = (e) => {
+    if (down?.id === e.pointerId && Math.hypot(e.clientX-down.x,e.clientY-down.y) >= 6) down.moved = true;
+    if (!own(e)) return;
+    if (worldEye) return; // let the normal first-person drag look update the same camera as the felt ray
+    if (e.pointerType === 'mouse') { e.stopImmediatePropagation(); onHover?.(pick(e)); }
+    else if (down) e.stopImmediatePropagation();
+  };
+  const cancel = () => { down = null; };
   const stop = (e) => { if (own(e)) e.stopImmediatePropagation(); };
-  const ev = [['pointerdown', onDown], ['pointerup', onUp], ['pointermove', onMove], ['mousedown', stop], ['mouseup', stop], ['click', stop], ['touchstart', stop], ['touchend', stop], ['wheel', stop], ['contextmenu', stop]];
-  for (const [n, f] of ev) addEventListener(n, f, { capture: true, passive: false });
+  // In eye view, capture is observation only: a drag or cancel cannot place a chip.
+  const ev = [['pointerdown',onDown],['pointerup',onUp],['pointermove',onMove],['pointercancel',cancel],['blur',cancel]];
+  if (!worldEye) ev.push(['mousedown',stop],['mouseup',stop],['click',stop],['touchstart',stop],['touchend',stop],['wheel',stop],['contextmenu',stop]);
+  for (const [n,f] of ev) addEventListener(n,f,{capture:true,passive:false});
   return { exit() {
-    if (!alive) return; alive = false; for (const [n, f] of ev) removeEventListener(n, f, { capture: true });
-    if (W.camHook && !prev) W.camHook = null; else W.camHook = prev; if (cam.near !== prevNear) { cam.near = prevNear; cam.updateProjectionMatrix(); } document.body.classList.remove('pfp-seated'); T.setView(false); tableView.lock?.(false); } };
+    if (!alive) return; alive = false;
+    for (const [n,f] of ev) removeEventListener(n,f,{capture:true});
+    if (!worldEye) {
+      W.camHook = prev;
+      if (cam.near !== prevNear) { cam.near = prevNear; cam.updateProjectionMatrix(); }
+    }
+    document.body.classList.remove('pfp-seated'); T.setView(false); tableView.lock?.(false);
+  } };
 }

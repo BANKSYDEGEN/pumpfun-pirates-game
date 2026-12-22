@@ -1,65 +1,56 @@
-// PUMPFUN PIRATES · KING OF THE HILL leaderboard UI (ALL TIME / MONTH / DAY — same order as Storm Hunt).
-// Ranked by confirmed player-vs-player kills everywhere: Harbor/sea, open island (guns, swords, shore↔ship), Arena.
-// Periods use America/Indianapolis calendar days / months (server side, migration 006). Home: KOTH / Storm Hunt switch.
+// PUMPFUN PIRATES · KING OF THE HILL now ranks accounts by lifetime XP.
 import { IS_PROD_HOST, devHook } from './env.js'; // [security] ?pvproom only off the live domains; console hooks only on dev servers
-import { fetchKillsTop, kd, clearKillsTopCache } from './pvpSave.js';
+import { readPlayerProgress } from './pvpSave.js';
+import { captainBoard, CAPTAIN_BOARD_OFFLINE, CAPTAIN_BOARD_EMPTY, CAPTAIN_BOARD_SORT } from './captainBoard.js';
 import { PVP_ENABLED, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { BOARD_PERIODS } from './kothAttr.js';
 import { netGate } from './netGate.js'; // [cache-queue]
 import { HOME_LIVE_MS } from './pollScale.js'; // [scale] Fix 2: title head-count every 60 s
 import { TITLE_FIRST_MS, TITLE_BURST_MS, burstMs } from './joinBurst.js'; // [scale-burst] desync 5k first peeks
 
-export const KILL_PERIODS = BOARD_PERIODS.map(p => ({ ...p }));
-const PK_KEY = 'pfp_pk_period', MODE_KEY = 'pfp_lb_mode';
+const MODE_KEY = 'pfp_lb_mode';
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-let period = KILL_PERIODS.some(p => p.id === get(PK_KEY)) ? get(PK_KEY) : 'all';
 const boards = new Set(), tokens = new WeakMap();
-
-function syncPeriodTabs() {
-  document.querySelectorAll('.pk-tabs button').forEach(b => { const on = b.dataset.period === period; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+const visible = w => w.offsetParent !== null;
+// Keep exported names used by the PvP menu and combat refresh hooks; no kill logic lives here.
+export function mountKillsBoard(wrap) { if (wrap) boards.add(wrap); }
+setInterval(() => { if (document.visibilityState === 'visible') refreshKillsBoards(); }, 60000);
+for (const event of ['pfp-renamed', 'pfp-xp-identity', 'pfp-xp-refresh']) {
+  addEventListener(event, refreshKillsBoards);
 }
-// wrap: an element holding .pk-tabs, .pk-mode and an <ol class="board pk-board">
-export function mountKillsBoard(wrap) {
-  if (!wrap || boards.has(wrap)) return; boards.add(wrap);
-  const tabs = wrap.querySelector('.pk-tabs'); tabs.innerHTML = '';
-  for (const p of KILL_PERIODS) {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = p.label; b.dataset.period = p.id; b.title = `King of the Hill ${p.desc}`; b.setAttribute('role', 'tab');
-    b.onclick = () => { period = p.id; set(PK_KEY, p.id); set('pfp_lb_period', p.id); syncPeriodTabs(); refreshKillsBoards(); };
-    tabs.appendChild(b);
-  }
-  syncPeriodTabs();
-}
-// [board refresh] visible boards re-read the server every 30 s (home KING OF THE HILL tab, PvP menu); a recorded kill refreshes at once
-setInterval(() => { if (document.visibilityState === 'visible' && [...boards].some(w => w.offsetParent !== null)) { clearKillsTopCache(); refreshKillsBoards(); } }, 60000); // [cache-queue] 30 s -> 60 s (the server caches the board ~30 s anyway)
-addEventListener('pfp-renamed', () => { clearKillsTopCache(); refreshKillsBoards(); }); // [v74] board shows the new name right away
-export function refreshKillsBoards() { for (const w of boards) if (w.offsetParent !== null || w.closest('.lb-br:not(.hidden)')) renderKills(w); }
+export function refreshKillsBoards() { for (const w of boards) if (visible(w)) void renderKills(w); }
 export async function renderKills(wrap) {
-  const ol = wrap.querySelector('.pk-board'), mode = wrap.querySelector('.pk-mode'), token = {}; tokens.set(wrap, token);
-  const pd = KILL_PERIODS.find(p => p.id === period);
-  if (!ol.children.length) ol.innerHTML = '<li class="empty">Loading…</li>';
-  let rows = [], ok = true;
-  try { rows = await fetchKillsTop(period); } catch (e) { ok = false; console.warn('[pvp board]', e); }
+  const ol = wrap.querySelector('.pk-board'), mode = wrap.querySelector('.pk-mode'), token = {};
+  if (!ol) return;
+  tokens.set(wrap, token);
+  const empty = (message) => {
+    const li = document.createElement('li'); li.className = 'empty'; li.textContent = message;
+    ol.replaceChildren(li);
+  };
+  // Public rows are safe to retain on background refresh, but never substitute kill ranks for XP.
+  if (!ol.children.length) empty('Loading lifetime XP…');
+  const rows = captainBoard(await readPlayerProgress({ board: true }).catch(() => null));
   if (tokens.get(wrap) !== token) return;
-  if (mode) mode.textContent = ok ? `(${pd.desc})` : '(offline)';
-  ol.innerHTML = ''; ol.scrollTop = 0;
-  if (!rows.length) { ol.innerHTML = `<li class="empty">${ok ? `No King of the Hill kills ${period === 'all' ? 'yet' : pd.desc}. Sink pirates anywhere — Harbor, island, or Arena — and take the top spot!` : 'Board offline, try again soon.'}</li>`; return; }
-  rows.forEach((r, i) => {
-    const li = document.createElement('li');
-    const rk = document.createElement('i'); rk.textContent = `${i + 1}.`;
-    const nm = document.createElement('span'); nm.textContent = r.name || 'PIRATE';
-    if (r.wallet) { const w = document.createElement('span'); w.className = 'pk-wallet'; w.textContent = ` · ${r.wallet}`; nm.appendChild(w); } // [v75] short saved wallet, Waves style (never the full address)
-    else { const tag = document.createElement('small'); tag.className = 'pk-id'; tag.textContent = ` ${r.player || ''}`; nm.appendChild(tag); }
-    const kills = +r.kills || 0, deaths = +r.deaths || 0;
-    const b = document.createElement('b'); b.textContent = kills;
-    const k = document.createElement('small'); k.className = 'pk-kd';
-    k.textContent = ` ${deaths}D · K/D ${kd(kills, deaths)}`;
-    k.title = `${kills} kills · ${deaths} deaths (Harbor + island + Arena · players only)`;
-    li.append(rk, nm, b, k); ol.appendChild(li);
-  });
+  if (mode) mode.textContent = rows === null ? 'Unavailable' : CAPTAIN_BOARD_SORT;
+  const top = ol.scrollTop;
+  if (!rows?.length) empty(rows === null ? CAPTAIN_BOARD_OFFLINE : CAPTAIN_BOARD_EMPTY);
+  else ol.replaceChildren(...rows.map(r => {
+    const li = document.createElement('li'); li.className = 'pk-captain';
+    const rank = document.createElement('i'); rank.textContent = r.rank + '.';
+    const identity = document.createElement('span'); identity.className = 'pk-identity';
+    const name = document.createElement('span'); name.textContent = r.name; name.className = 'pk-name';
+    const level = document.createElement('small'); level.textContent = r.level;
+    identity.append(name, level);
+    const stats = document.createElement('span'); stats.className = 'pk-stats';
+    const xp = document.createElement('b'); xp.textContent = r.xp;
+    const combat = document.createElement('small'); combat.textContent = r.kills + ' · ' + r.kd;
+    if (r.deaths !== null) combat.title = r.deaths + ' deaths';
+    stats.append(xp, combat); li.append(rank, identity, stats); return li;
+  }));
+  ol.scrollTop = top;
 }
 
-// home screen: STORM HUNT (solo Top Pirates) / KING OF THE HILL (all PvP kills) switch — same ALL TIME / MONTH / DAY tabs
+// Home screen: independent Storm Hunt and lifetime XP standings.
 let homeApply = null;
 export function initHomeBoard() {
   if (homeApply) return homeApply(); // already wired: just refresh
@@ -76,7 +67,7 @@ export function initHomeBoard() {
   sw.querySelectorAll('button').forEach(b => b.onclick = () => { mode = b.dataset.mode; set(MODE_KEY, mode); apply(); });
   homeApply = apply; apply();
 }
-devHook('PFP_PVP_BOARD', { renderKills, refreshKillsBoards, initHomeBoard, get period() { return period; } });
+devHook('PFP_PVP_BOARD', { renderKills, refreshKillsBoards, initHomeBoard });
 
 // [v76] home: live '⚔ n/4 in arena · ⚓ q in queue' under SPECTATE BATTLE ROYALE (read-only lobby poll, holds no seat).
 // Every HOME_LIVE_MS (60 s) while the home screen is visible; any error hides the line. A tab-show still refreshes at once.

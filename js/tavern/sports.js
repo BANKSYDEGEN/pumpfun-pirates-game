@@ -97,6 +97,35 @@ export function dartPoints(x,y){
 export const TABLE_SCALE=3.672/(A-L),FELT_Y=1.027,BOARD_SCALE=1.35/640,FACE_X=-14.45,FACE_Y=1.72;
 const BR=R*TABLE_SCALE,up=new T.Vector3(0,1,0),Y=new T.Vector3(0,1,0);
 const DEFAULT_POWER=.62,STROKE=.095,FLIGHT=.35;
+export const THROW_LINE = FACE_X + 2.37;
+const WALK_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD']);
+// Eye ray uses the same coordinate frame as the physical table under a
+// rotated tavern root. Keeper of input/grounding remains the on-foot walker.
+export function tableAim(kind, position, direction, cue) {
+ const [x,y,z]=position,[dx,dy,dz]=direction;
+ if(!Number.isFinite(x+y+z+dx+dy+dz))return {hint:'Look toward the table'};
+ if(kind==='pool'){
+  if(!cue||cue.out)return {hint:'Wait for the cue ball'};
+  const [cx,cz]=poolCoords({x,z});
+  const t=(FELT_Y+BR-y)/dy;
+  if(dy>=-.001||t<=0||t>7)return {hint:'Look down at the felt'};
+  const [ax,az]=poolCoords({x:x+t*dx,z:z+t*dz});
+  if(ax<L-R||ax>A+R||az<U-R||az>B+R)return {hint:'Aim on the felt'};
+  const a=ax-cue.x,b=az-cue.y,g=len(a,b);
+  if(g<8)return {hint:'Aim past the cue ball'};
+  const u=cue.x-cx,v=cue.y-cz,d=len(u,v);
+  if(d*TABLE_SCALE>4.8)return {hint:'Step closer to the cue ball'};
+  if((a*u+b*v)<.33*g*d)return {hint:'Walk behind the shot line'};
+  return {angle:Math.atan2(b,a)};
+ }
+ if(x<THROW_LINE-.05||x>THROW_LINE+1.28||Math.abs(z-dart[1])>1.05)
+  return {hint:'Stand just behind the brass throw line'};
+ const t=(FACE_X-x)/dx;
+ if(dx>=-.001||t<=0||t>8)return {hint:'Face the dartboard'};
+ const [u,v]=boardCoords({y:y+t*dy,z:z+t*dz});
+ if(u<30||u>610||v<30||v>610)return {hint:'Aim at the dartboard'};
+ return {x:u,y:v,origin:[x+.19*dx+.13*dz,y-.26,z+.19*dz-.13*dx]};
+}
 export const poolPoint=(x,y,height=FELT_Y+BR)=>new T.Vector3(pool[0]+(x-W/2)*TABLE_SCALE,height,pool[1]+(y-H/2)*TABLE_SCALE);
 export const boardPoint=(x,y,depth=0)=>new T.Vector3(FACE_X+depth,FACE_Y+(MID-y)*BOARD_SCALE,dart[1]-(x-MID)*BOARD_SCALE);
 export function poolCoords(p){return [(p.x-pool[0])/TABLE_SCALE+W/2,(p.z-pool[1])/TABLE_SCALE+H/2]}
@@ -204,6 +233,12 @@ function createField(parent,low){
   d.userData.fin=finMat;
   return d;
  });
+ // Grounded oche is only shown while this sport is active in first person.
+ const lineMark=new T.Mesh(new T.PlaneGeometry(.065,2.11),new T.MeshBasicMaterial({
+  color:0xeab66c,transparent:true,opacity:.82,depthWrite:false
+ }));
+ lineMark.name='tavern-throw-line';lineMark.rotation.x=-PI/2;
+ lineMark.position.set(THROW_LINE,.012,dart[1]);lineMark.visible=false;dartsGroup.add(lineMark);
  const sight=new T.Mesh(new T.PlaneGeometry(.122,.122),new T.MeshBasicMaterial({
   map:sightMap(),transparent:true,depthWrite:false,depthTest:false,toneMapped:false
  }));
@@ -232,7 +267,7 @@ function createField(parent,low){
    dummy.position.set(p.x,FELT_Y+.002,p.z);dummy.scale.setScalar(m.visible&&!b.out?1:0);dummy.updateMatrix();shadows.setMatrixAt(b.id,dummy.matrix);
   }
   shadows.instanceMatrix.needsUpdate=true;
-  const show=playing&&!s.shot&&!over;
+  const show=playing&&!s.shot&&!over&&(!s.world||s.auto||s.ready||s.hold);
   aimLine.visible=ghost.visible=show&&!s.hold;cue.visible=show;arrow.visible=false;
   if(show){
    const a=aimTrace(s);
@@ -258,7 +293,8 @@ function createField(parent,low){
   }
  }
  function drawDarts(s,now,over,ret,cam){
-  sight.visible=!over&&!s.hold;
+  lineMark.visible=!!s.world;
+  sight.visible=!over&&!s.hold&&(!s.world||s.auto||s.ready);
   if(sight.visible)sight.position.copy(boardPoint(ret.x,ret.y,.006));
   for(let i=0;i<3;i++){
    const m=dartParts[i],b=s.darts[i];m.visible=!!b;if(!b)continue;
@@ -266,7 +302,8 @@ function createField(parent,low){
    const f=clamp((now-b.at)/FLIGHT,0,1);
    // Flight starts in front of the board (not on its art) and follows a
    // short ballistic arc down onto the exact scored segment.
-   start.copy(boardPoint(MID,MID,1.7));start.y-=.28;start.z+=.14;
+   if(b.origin)start.fromArray(b.origin);
+   else {start.copy(boardPoint(MID,MID,1.7));start.y-=.28;start.z+=.14;}
    travel.lerpVectors(start,end,f);travel.y+=.76*f*(1-f);
    m.position.copy(travel);
    const elapsed=Math.max(0,now-b.at-FLIGHT);
@@ -353,6 +390,17 @@ button:hover,button:focus-visible{outline:1px solid var(--gold)}button:disabled{
 #meter:disabled{opacity:.58;cursor:default}
 #power{min-width:36px;text-align:right}
 #aim{color:var(--mint)}
+#step{display:none}
+:host([data-world]) header,:host([data-world]) footer{width:min(490px,calc(100vw - 12px))}
+:host([data-world]) #aimField{cursor:grab}
+:host([data-world]) #aimField:active{cursor:grabbing}
+:host([data-world]) #aimField::after{content:'';position:absolute;left:50%;top:50%;width:8px;height:8px;transform:translate(-50%,-50%);border:1px solid #ffdb89;border-radius:50%;box-shadow:0 0 0 1px #071015;pointer-events:none}
+@media(pointer:coarse){
+ :host([data-world]) #step{position:absolute;display:grid;place-items:center;pointer-events:auto;touch-action:none;left:max(9px,env(safe-area-inset-left));bottom:max(110px,calc(env(safe-area-inset-bottom) + 104px));width:94px;height:94px;border:1px solid #dfbf8597;border-radius:50%;background:#091c258f;color:#ffe7b1;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+ :host([data-world]) #step span{position:absolute;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid #d1b07ca0;background:#253d42dc;transform:translate(var(--sx,0px),var(--sy,0px))}
+}
+@media(pointer:coarse) and (max-height:490px){:host([data-world]) #step{bottom:55px;width:84px;height:84px}}
+
 .controls .row #help{flex:1}
 header,.controls{border-color:#cc9e5c;box-shadow:inset 0 0 0 3px #081d22,inset 0 0 0 4px #f8d48730,0 4px 18px #0008}
 header{background:linear-gradient(110deg,#123f40f7,#081d24fb 64%)}
@@ -368,6 +416,34 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  const visual=parent?createField(parent,low):null;
  let kind=null,host,shadow,frame,prevFocus,signal,field,view,solo=true,side,score,over,s;
  let last=0,now=0,lastSound=-1,noticeEnd=0,pending=null,gesture=null,padPrev=null;
+ let worldMode=false,stepId=null,stepOrigin=null,touchX=0,touchY=0,padX=0,padY=0;
+ const walk=walker?.w;
+ const inv=new T.Matrix4(),rayO=new T.Vector3(),rayD=new T.Vector3();
+ const look=(dx,dy)=>{
+  walk.camYaw-=dx;walk.pitch=clamp(walk.pitch+dy,-1.18,1.30);
+  walk.look=performance.now();
+ };
+ function releaseWalk(){
+  stepId=stepOrigin=null;touchX=touchY=padX=padY=0;gesture=null;
+  for(const k of WALK_KEYS)walk.keys[k]=false;
+  walk.joy.on=false;walk.joy.x=walk.joy.y=0;walk.jumpQ=false;
+ }
+ function readWorldAim(){
+  const eye=walk.eyeRay;
+  if(!eye)return {hint:'Look toward the table'};
+  // world is rigid, so a normalized transformed direction keeps physical units.
+  parent.updateWorldMatrix(true,false);
+  inv.copy(parent.matrixWorld).invert();
+  rayO.fromArray(eye.origin).applyMatrix4(inv);
+  rayD.fromArray(eye.direction).transformDirection(inv);
+  return tableAim(kind,rayO.toArray(),rayD.toArray(),s.balls?.[0]);
+ }
+ function updateWorldAim(){
+  if(!worldMode||busy())return;
+  const a=readWorldAim();
+  s.ready=!a.hint;s.hint=a.hint;
+  if(s.ready){if(isPool())s.angle=a.angle;else s.target=a;}
+ }
  const $=id=>shadow.getElementById(id),isPool=()=>kind==='pool',rival=()=>side===1&&solo,
        person=j=>j===0?solo?'You':'Player 1':solo?'House':'Player 2';
  const tell=(text,sec=1.5)=>{$('banner').textContent=text;noticeEnd=now+sec};
@@ -390,8 +466,10 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   $('help').innerHTML=over?'<strong>Match over</strong> Start another round or close the table.':
    rival()?'<strong>House turn</strong> Watch the '+(a?'shot.':'throw.'):
    a?s.shot||s.hold?'<strong>Shot in play</strong> '+person(side):
+   worldMode?'<strong id="aim"></strong> Walk to line up the cue · Look to aim':
    '<strong>Tap to aim · <span id="aim"></span></strong> Pull and release or use Strike':
    s.hold?'<strong>Dart '+s.darts.length+'</strong> '+person(side):
+   worldMode?'<strong>Dart '+(s.darts.length+1)+' · <span id="aim"></span></strong> Look to aim from the throw line':
    '<strong>Dart '+(s.darts.length+1)+' · <span id="aim"></span></strong> Hold to aim, release to throw';
   if(a)$('meter').disabled=!!busy();
   $('reset').textContent=over?'Play again':a?'Re-rack':'Restart';
@@ -404,7 +482,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  }
  function turn(){
   scores();
-  if(!rival())return;
+  s.auto=rival();if(!s.auto)return;
   if(isPool()){
     const shot=computer(s);if(!shot)return;
     s.angle=shot.angle;power(shot.power);
@@ -420,8 +498,9 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   s=isPool()?{balls:rack(),angle:0,power:DEFAULT_POWER,shot:false,hold:false,contact:false,pots:[],knock:0,remain:0}:
    {round:1,darts:[],calls:[[],[]],target:{x:MID,y:MID},hold:false};
   for(const [id,val] of [['solo',solo],['duo',!solo]]){$(id).classList.toggle('on',val);$(id).setAttribute('aria-pressed',String(val))}
+  s.world=worldMode;s.auto=false;s.ready=false;
   if(isPool())power(DEFAULT_POWER);
-  tell('');scores();visual.reset(kind,s);
+  updateWorldAim();tell('');scores();visual.reset(kind,s);
  }
  function strike(){
   if(s.shot||s.hold||over)return;
@@ -451,7 +530,11 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  }
  function reticle(){
   const a=rival()?16:11;
-  return {x:s.target.x+a*Math.sin(now*2.26+.1)+4*Math.sin(now*4.1),y:s.target.y+a*Math.cos(now*3.6)+4*Math.sin(now*5.26)};
+  // Shoulder sway is subtle in the eye view; the marker and scored hit
+  // still use one sample. Keep the overhead/House challenge unchanged.
+  const k=worldMode && !rival() ? .48 : 1;
+  return {x:s.target.x+k*(a*Math.sin(now*2.26+.1)+4*Math.sin(now*4.1)),
+   y:s.target.y+k*(a*Math.cos(now*3.6)+4*Math.sin(now*5.26)),origin:s.target.origin};
  }
  function throwDart(q){
   if(over||s.hold)return;
@@ -475,14 +558,25 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  }
  function padTick(dt){
   const p=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);
-  if(!p){padPrev=null;return}
+  if(!p){padPrev=null;padX=padY=0;return}
   const flags=[!!p.buttons[0]?.pressed,!!p.buttons[1]?.pressed];
   if(!padPrev){padPrev=flags;return}
   const press=flags.map((v,i)=>v&&!padPrev[i]);padPrev=flags;
   if(press[1]){close();return}
-  if(busy()||gesture)return;
   const axis=(n,neg,pos)=>{const a=p.axes[n]||0;return (p.buttons[pos]?.pressed?1:0)-(p.buttons[neg]?.pressed?1:0)+(Math.abs(a)>.20?Math.sign(a)*(Math.abs(a)-.2)/.8:0)};
   const dx=clamp(axis(0,14,15),-1,1),dy=clamp(axis(1,12,13),-1,1);
+  if(worldMode){
+   padX=dx;padY=dy;
+   const axisLook=n=>{const a=p.axes[n]||0;return Math.abs(a)>.20?Math.sign(a)*(Math.abs(a)-.2)/.8:0};
+   look(axisLook(2)*dt*2.35,axisLook(3)*dt*1.65);
+   if(isPool()&&!busy()){
+    const k=(p.buttons[5]?.pressed?1:0)-(p.buttons[4]?.pressed?1:0);
+    if(k)power(clamp(s.power+k*dt*.64,.06,1));
+   }
+   if(press[0])act();
+   return;
+  }
+  if(busy()||gesture)return;
   if(isPool()){
    s.angle+=dx*dt*1.85;
    if(dy)power(clamp(s.power-dy*dt*.65,.06,1));
@@ -503,11 +597,17 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
     else if(s.knock>90&&now-lastSound>.17){cue('step');lastSound=now}
     s.knock=0;
   }
+  updateWorldAim();
+  const action=$('action');
+  const disabled=!!busy()||(worldMode&&!s.ready);
+  if(action.disabled!==disabled)action.disabled=disabled;
   const ret=isPool()?null:reticle();
   const target=visual.update(kind,s,now,over,ret,camera);
   const aim=$('aim');
   if(aim){
-   const hint=isPool()?(target?'Ball '+target:'No direct hit'):dartPoints(ret.x,ret.y)[1];
+   const hint=worldMode&&!s.ready?s.hint||'Look toward the table':
+    isPool()?(target?'Line on ball '+target:'Line to cushion'):
+    (()=>{const [value,label]=dartPoints(ret.x,ret.y);return label+(value?' · '+value+' pts':'')})();
    if(aim.textContent!==hint)aim.textContent=hint;
   }
   frame=requestAnimationFrame(draw);
@@ -515,7 +615,14 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  function spot(e){return rayPick(e,kind,parent,camera,canvas)}
  function busy(){return over||rival()||s.hold||s.shot}
  function move(e){
-  if(busy()||!gesture||e.pointerId!==gesture.id)return;
+  if(!gesture||e.pointerId!==gesture.id)return;
+  if(worldMode){
+   const k=e.pointerType==='mouse'?.004:.006;
+   look((e.clientX-gesture.x)*k,(e.clientY-gesture.y)*k);
+   gesture.x=e.clientX;gesture.y=e.clientY;
+   return;
+  }
+  if(busy())return;
   const point=spot(e);if(!point)return;const [x,y]=point;
   if(isPool()){
    const u=gesture.x-x,v=gesture.y-y;
@@ -525,7 +632,14 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   }else s.target={x:clamp(x,30,610),y:clamp(y,30,610)};
  }
  function down(e){
-  if(e.button!==0||busy()||gesture)return;
+  if(e.button!==0||gesture)return;
+  if(worldMode){
+   e.preventDefault();
+   try{field.setPointerCapture(e.pointerId)}catch{}
+   gesture={x:e.clientX,y:e.clientY,id:e.pointerId};
+   return;
+  }
+  if(busy())return;
   const p=spot(e);if(!p)return;
   e.preventDefault();try{field.setPointerCapture(e.pointerId)}catch{}
   const [x,y]=p;gesture={x,y,id:e.pointerId,power:s.power,angle:s.angle};move(e);
@@ -533,7 +647,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  function up(e){
   if(!gesture||e.pointerId!==gesture.id)return;
   move(e);const {pull,angle}=gesture;gesture=null;
-  if(busy())return;
+  if(worldMode||busy())return;
   if(!isPool()){throwDart(reticle());return}
   if(pull>=.053)strike();
   else{
@@ -545,15 +659,21 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  }
  function cancel(e){
   if(!gesture||e.pointerId!==gesture.id)return;
-  if(isPool()){s.angle=gesture.angle;power(gesture.power)}gesture=null;
+  if(isPool()&&!worldMode){s.angle=gesture.angle;power(gesture.power)}gesture=null;
  }
  function act(){
   if(busy()||gesture)return;
+  updateWorldAim();
+  if(worldMode&&!s.ready){tell(s.hint,1.25);return}
   if(isPool())strike();else throwDart(reticle());
  }
  function keys(e){
   if(e.altKey||e.metaKey||e.ctrlKey)return;
   e.stopImmediatePropagation();
+  if(worldMode&&WALK_KEYS.has(e.code)){
+   if(shadow.activeElement?.tagName!=='INPUT'||e.type==='keyup')walk.keys[e.code]=e.type==='keydown';
+   e.preventDefault();return;
+  }
   if(e.type==='keyup')return;
   if(e.key==='Escape'){e.preventDefault();close();return}
   if(e.key==='Tab'||(shadow.activeElement?.id==='meter'&&e.key.startsWith('Arrow')))return;
@@ -561,6 +681,13 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   e.preventDefault();if(busy()||gesture)return;
   const dx=(e.key==='ArrowRight')-(e.key==='ArrowLeft'),dy=(e.key==='ArrowDown')-(e.key==='ArrowUp');
   const trigger=!e.repeat&&(e.key==='Enter'||e.code==='Space');
+  if(worldMode){
+   if(dx||dy){const k=e.shiftKey?.012:.046;look(-dx*k,dy*k)}
+   if(isPool()&&(e.code==='BracketLeft'||e.code==='BracketRight'))
+    power(clamp(s.power+(e.code==='BracketRight'?.06:-.06),.06,1));
+   if(trigger)act();
+   return;
+  }
   if(isPool()){
    s.angle+=dx*(e.shiftKey?.005:.04);
    if(dy)power(clamp(s.power-dy*.06,.06,1));
@@ -572,17 +699,23 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  function close(){
   if(!host)return;
   const before=kind;
-  signal.abort();cancelAnimationFrame(frame);host.remove();visual.close();view?.exit();view=null;
+  signal.abort();cancelAnimationFrame(frame);if(worldMode)releaseWalk();worldMode=false;host.remove();visual.close();view?.exit();view=null;
   host=kind=shadow=field=pending=gesture=s=null;
   if(prevFocus?.isConnected)prevFocus.focus?.({preventScroll:true});prevFocus=null;
   onClose(before);
  }
  function open(type){
-  if(!visual||!camera||!walker?.w||!canvas||!['pool','darts'].includes(type))return false;
-  if(host)close();kind=type;padPrev=null;prevFocus=document.activeElement;host=document.createElement('div');host.dataset.tavernSports=kind;
+  if(!visual||!camera||!walk||walk.eyeRay?.immersive||!canvas||!['pool','darts'].includes(type))return false;
+  if(host)close();kind=type;padPrev=null;prevFocus=document.activeElement;
+  worldMode=!!walk.eyeView;
+  host=document.createElement('div');host.dataset.tavernSports=kind;
+  if(worldMode){
+   host.dataset.world='1';releaseWalk();
+   if(document.pointerLockElement===canvas)document.exitPointerLock?.();
+  }
   shadow=host.attachShadow({mode:'open'});signal=new AbortController();
   const scorePanel=i=>'<div class="side '+(i?'other':'')+'" id="seat'+i+'"><div><strong></strong><i></i></div><span></span></div>';
-  shadow.innerHTML='<style>'+css+'</style><div role="dialog" aria-label="'+(isPool()?'Pool':'Darts')+'" aria-modal="true"><div id="aimField" tabindex="0" aria-label="Aim on the real tavern '+(isPool()?'pool table':'dart board')+'"></div><header><div class="row"><div><small>The Gilded Kraken</small><h2>'+(isPool()?'Pocket Pool':'Pub Darts')+'</h2></div><div class="tabs"><button id="solo">vs CPU</button><button id="duo">2 players</button></div><button id="leave" aria-label="Exit game">×</button></div><div class="bar">'+scorePanel(0)+'<div id="rule"></div>'+scorePanel(1)+'</div></header><footer><div id="banner" role="status"></div><div class="controls">'+(isPool()?'<label class="meter">Power<input type="range" id="meter" min="5" max="100" aria-label="Shot power"><output id="power" for="meter"></output></label>':'')+'<div class="row"><div id="help"></div><button id="reset"></button><button id="action" class="action"></button></div></div></footer></div>';
+  shadow.innerHTML='<style>'+css+'</style><div role="dialog" aria-label="'+(isPool()?'Pool':'Darts')+'" aria-modal="true"><div id="aimField" tabindex="0" aria-label="Aim on the real tavern '+(isPool()?'pool table':'dart board')+'"></div>'+(worldMode?'<div id="step" aria-label="Walk: drag to move"><span>Walk</span></div>':'')+'<header><div class="row"><div><small>The Gilded Kraken</small><h2>'+(isPool()?'Pocket Pool':'Pub Darts')+'</h2></div><div class="tabs"><button id="solo">vs CPU</button><button id="duo">2 players</button></div><button id="leave" aria-label="Exit game">×</button></div><div class="bar">'+scorePanel(0)+'<div id="rule"></div>'+scorePanel(1)+'</div></header><footer><div id="banner" role="status"></div><div class="controls">'+(isPool()?'<label class="meter">Power<input type="range" id="meter" min="5" max="100" aria-label="Shot power"><output id="power" for="meter"></output></label>':'')+'<div class="row"><div id="help"></div><button id="reset"></button><button id="action" class="action"></button></div></div></footer></div>';
   document.body.append(host);field=$('aimField');
   try{
    $('leave').onclick=close;
@@ -598,12 +731,51 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
    host.oncontextmenu=e=>e.preventDefault();
    for(const ev of ['pointerdown','pointerup','pointermove','touchstart','touchmove','touchend','mousedown','mouseup','click','wheel','contextmenu'])host.addEventListener(ev,e=>e.stopPropagation(),{signal:signal.signal});
    for(const ev of ['keydown','keyup'])window.addEventListener(ev,keys,{capture:true,signal:signal.signal});
-   onOpen(type);visual.open(type);reset();
+   onOpen(type,worldMode);visual.open(type);reset();
+   if(worldMode){
+    const step=$('step'),knob=step.firstElementChild;
+    const moveTouch=e=>{
+     if(e.pointerId!==stepId)return;
+     const x=(e.clientX-stepOrigin[0])/33,y=(e.clientY-stepOrigin[1])/33,m=Math.max(1,len(x,y));
+     touchX=x/m;touchY=y/m;
+     knob.style.setProperty('--sx',touchX*25+'px');knob.style.setProperty('--sy',touchY*25+'px');
+    };
+    const resetTouch=e=>{
+     if(e.pointerId!==stepId)return;
+     stepId=stepOrigin=null;touchX=touchY=0;
+     knob.style.setProperty('--sx','0px');knob.style.setProperty('--sy','0px');
+    };
+    step.onpointerdown=e=>{
+     if(stepId!==null)return;
+     e.preventDefault();stepId=e.pointerId;stepOrigin=[e.clientX,e.clientY];
+     try{step.setPointerCapture(e.pointerId)}catch{}
+    };
+    step.onpointermove=moveTouch;
+    step.onpointerup=step.onpointercancel=step.onlostpointercapture=resetTouch;
+    window.addEventListener('blur',()=>{
+     resetTouch({pointerId:stepId});releaseWalk();
+    },{signal:signal.signal});
+    field.focus({preventScroll:true});frame=requestAnimationFrame(draw);return true;
+   }
    view=tableView({parent,camera,walker,pirate,kind,insets:()=>[shadow.querySelector('header').getBoundingClientRect().bottom+3,innerHeight-shadow.querySelector('.controls').getBoundingClientRect().top+3]});
    if(!view){close();return false}
    window.addEventListener('resize',view.goal,{signal:signal.signal});
    field.focus({preventScroll:true});frame=requestAnimationFrame(draw);return true;
   }catch(error){close();console.warn('[tavern sports]',error);return false}
  }
- return {open,close,updateVisibility:d=>visual?.visibility(d),dispose(){close();visual?.dispose()},get active(){return !!host},get kind(){return kind}};
+ function moveWalker(){
+  if(!worldMode)return;
+  const k=walk.keys;
+  const kx=Number(!!k.KeyD)-Number(!!k.KeyA),ky=Number(!!k.KeyS)-Number(!!k.KeyW);
+  const x=stepId!==null?touchX:kx||ky?kx:padX,y=stepId!==null?touchY:kx||ky?ky:padY;
+  const h=len(x,y),speed=.60/Math.max(1,h);
+  walk.joy.on=h>.19;walk.joy.x=speed*x;walk.joy.y=speed*y;
+  walk.jumpQ=false;
+ }
+ function checkDistance(x,z){
+  if(!worldMode)return;
+  const p=isPool()?pool:dart;
+  if(len(x-p[0],z-p[1])>(isPool()?5.6:5.9))close();
+ }
+ return {open,close,moveWalker,checkDistance,updateVisibility:d=>visual?.visibility(d),dispose(){close();visual?.dispose()},get active(){return !!host},get worldMode(){return worldMode},get kind(){return kind}};
 }

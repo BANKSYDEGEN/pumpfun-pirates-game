@@ -614,6 +614,17 @@ html.pvp .wave-next, html.pvp #next-wave { display: none !important; }
 @media (max-width: 420px), (max-height: 520px) and (orientation: landscape) { .lb-modes button { font-size: 15px; padding: 4px 8px 3px; } .board li .pk-id { display: none; } }
 @media (max-height: 400px) and (orientation: landscape) { .lb-modes { margin-bottom: 2px; } .lb-modes button { font-size: 14px; padding: 3px 7px 2px; } }
 .board.pk-board { columns: 1 !important; }
+.pk-mode { margin: 2px 0 4px; font-size: .78em; }
+.board.pk-board li.pk-captain { display: grid; grid-template-columns: 1.5em minmax(0, 1fr) auto; gap: .22em .4em; padding-block: .18em; line-height: .98; align-items: start; }
+.board.pk-board :is(.pk-identity, .pk-stats) { display: grid; gap: .16em; min-width: 0; margin: 0; }
+.pk-board .pk-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pk-board .pk-stats { text-align: right; white-space: nowrap; }
+.pk-board .pk-captain small { color: rgba(255,255,255,.72); font-size: .75em; }
+.pz-list li.pz-captain { grid-template-columns: minmax(1.4em,auto) minmax(0,1fr) auto; }
+.pz-captain > span { min-width: 0; overflow-wrap: anywhere; }
+.pz-captain > span:last-child { text-align: right; white-space: nowrap; }
+.pz-captain > span > small { display: block; }
+
 
 /* ============ [pvp] SPECTATE: clean, stream-friendly viewer HUD ============ */
 .spec-row { margin-top: 2px; }

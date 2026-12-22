@@ -22,8 +22,14 @@ export function createPub({parent,low=false,myId,deliver,place,pose,camera,canva
   if(kind!==k||index!==seat){kind=k;seat=index;pose?.(k)}
   return true;
  }
- function onOpen(){modal=true;document.documentElement.dataset.krakenGame='open';change('play')}
- function onClose(){modal=false;delete document.documentElement.dataset.krakenGame;change(seat>=0?'sit':'idle')}
+ function onOpen(_type,worldView=false){
+  modal=true;const data=document.documentElement.dataset;
+  data.krakenGame='open';
+  if(_type==='pool'||_type==='darts')data.krakenSports='1';
+  if(worldView)data.krakenWorldView='1';
+  change('play');
+ }
+ function onClose(){modal=false;const data=document.documentElement.dataset;delete data.krakenGame;delete data.krakenWorldView;delete data.krakenSports;change(seat>=0?'sit':'idle')}
  const handlers={cue:music.cue,onOpen,onClose};
  const sports=createSports({...handlers,parent,low,camera,canvas,walker,pirate});
  const games=createGames({...handlers,myId:social.myId,peers:social.peers,send:social.send});
@@ -90,14 +96,16 @@ export function createPub({parent,low=false,myId,deliver,place,pose,camera,canva
   else{
    if(kind==='off')change('idle');
    if(kind==='drink'&&t>=deadline)change(seat>=0?'sit':'idle');
-   social.tick();
+   sports.checkDistance(x,z);social.tick();
   }
   sports.updateVisibility(d);
   hall.update(t,music.playing?music.beat:t*1.77,music,d,x,z);
  }
  return {tick,stand,reset,prompt,cast:hall.cast,music,social,
   use(i=0){const a=prompt()[i];if(a){a.fn?.();return true}return false},
+  moveSportsWalker:sports.moveWalker,
   get modal(){return modal},get kind(){return kind},get seat(){return seat},
-  get posed(){return kind!=='off'&&kind!=='idle'},
+  get worldSports(){return sports.worldMode},
+  get posed(){return kind!=='off'&&kind!=='idle'&&!sports.worldMode},
   dispose(){reset();games.dispose();sports.dispose();music.dispose();hall.dispose()}};
 }

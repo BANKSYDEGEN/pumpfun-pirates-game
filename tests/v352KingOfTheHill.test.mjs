@@ -8,18 +8,18 @@ import { createKdTally } from '../js/kdCounter.js';
 
 const R = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
-test('rename: plaza / interact / home tab / panel say KING OF THE HILL; JOIN BATTLE + BATTLE ROYALE mode name stay', () => {
+test('Captain Rankings replaces kill standings; JOIN BATTLE and BATTLE ROYALE stay', () => {
   const plaza = R('js/dock/plaza.js'), layout = R('js/dock/layout.js'), html = R('index.html');
-  assert.match(plaza, /KING OF THE HILL · TOP KILLS/);
+  assert.match(plaza, /CAPTAIN RANKINGS · LIFETIME XP/);
   assert.doesNotMatch(plaza, /BATTLE ROYALE · TOP KILLS/);
-  assert.match(plaza, /confirmed kills · Harbor \+ island \+ Arena · players only/);
+  assert.match(plaza, /confirmed PvP kills shown/);
   assert.match(plaza, /⚔ JOIN BATTLE \/ SPECTATE/); // CTA unchanged
-  assert.match(layout, /KING OF THE HILL LEADERBOARD · JOIN BATTLE/);
+  assert.match(layout, /CAPTAIN RANKINGS · JOIN BATTLE/);
   assert.doesNotMatch(layout, /BATTLE ROYALE LEADERBOARD/);
-  assert.match(html, />KING OF THE HILL</); // lb-modes tab
+  assert.match(html, />CAPTAIN RANKINGS</); // lb-modes tab
   assert.match(html, />BATTLE ROYALE</); // mode button unchanged
   assert.match(html, />JOIN BATTLE</);
-  assert.match(R('js/pvpBoard.js'), /KING OF THE HILL/);
+  assert.match(R('js/pvpBoard.js'), /readPlayerProgress/);
   const version = /^const VERSION = 'pfp-v(\d+)'/m.exec(R('sw.js'));
   assert.ok(version && +version[1] >= 352, 'KotH ships in v352 and must survive later cache-version bumps');
 });

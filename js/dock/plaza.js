@@ -11,19 +11,20 @@ import * as CO from '../island/coast.js';
 import { PLAZA_BOARD } from '../island/foot.js';
 import { ISLAND_TOKENS } from '../config.js';
 import { leaderboard } from '../leaderboard.js';
-import { fetchKillsTop } from '../pvpSave.js';
+import { readPlayerProgress } from '../pvpSave.js';
+import { captainBoard, CAPTAIN_BOARD_SORT, CAPTAIN_BOARD_EMPTY, CAPTAIN_BOARD_OFFLINE } from '../captainBoard.js';
 import { copyText } from '../tokenChip.js';
 import { isBase58 } from '../safe.js'; // [security] third-party (DexScreener) values are validated before they reach a link
 
 const CW = 768, CH = 564, FONT = (px) => `${px}px "Just Another Hand", cursive`;
-const BOARDS = [{ id: 'waves', title: 'STORM HUNT · TOP PIRATES', col: '#fa0d0d', unit: 'score' }, { id: 'arena', title: 'KING OF THE HILL · TOP KILLS', col: '#2a6df4', unit: 'kills' }];
+const BOARDS = [{ id: 'waves', title: 'STORM HUNT · TOP PIRATES', col: '#fa0d0d', unit: 'score' }, { id: 'arena', title: 'CAPTAIN RANKINGS · LIFETIME XP', col: '#2a6df4', unit: 'xp' }];
 const short = (w) => w && w.length > 10 ? `${w.slice(0, 4)}…${w.slice(-4)}` : (w || '');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => (+n || 0).toLocaleString('en-US');
 
 async function rowsFor(id, n) {
   if (id === 'waves') return (await leaderboard.getTop(n, 'all')).map(r => ({ name: r.name || short(r.wallet) || 'PIRATE', sub: r.name && r.wallet ? short(r.wallet) : '', v: fmt(r.score) }));
-  return (await fetchKillsTop('all')).slice(0, n).map(r => ({ name: r.name || 'PIRATE', sub: r.wallet ? short(r.wallet) : '', v: fmt(r.kills), kd: `${+r.deaths || 0}D · K/D ${((+r.kills || 0) / Math.max(1, +r.deaths || 0)).toFixed(2)}` }));
+  return captainBoard(await readPlayerProgress({ board: true }), n);
 }
 
 export function createPlaza({ world, ctx = {} }) {
@@ -44,20 +45,25 @@ export function createPlaza({ world, ctx = {} }) {
   const draw = (i, b, rows, err) => {
     const y0 = i * CH; g.fillStyle = '#161616'; g.fillRect(0, y0, CW, CH); g.strokeStyle = '#ffcd77'; g.lineWidth = 8; g.strokeRect(4, y0 + 4, CW - 8, CH - 8);
     g.fillStyle = b.col; g.fillRect(12, y0 + 12, CW - 24, 66);
-    g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = FONT(60); g.fillStyle = '#fff'; g.fillText(b.title, CW / 2, y0 + 47);
-    if (err || !rows.length) { g.font = FONT(46); g.fillStyle = '#ffcd77'; g.fillText(err ? 'board offline · back soon' : 'no scores yet · be the first!', CW / 2, y0 + CH / 2); }
-    rows.slice(0, 10).forEach((r, k) => { const y = y0 + 112 + k * 44;
+    g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = FONT(60); g.fillStyle = '#fff'; g.fillText(b.title, CW / 2, y0 + 47, CW - 36);
+    if (err || !rows?.length) { g.font = FONT(46); g.fillStyle = '#ffcd77'; g.fillText(err ? 'board unavailable · try again soon' : b.unit === 'xp' ? CAPTAIN_BOARD_EMPTY : 'no scores yet · be the first!', CW / 2, y0 + CH / 2); }
+    (rows || []).slice(0, 10).forEach((r, k) => { const y = y0 + 112 + k * 44;
       if (k % 2) { g.fillStyle = 'rgba(255,205,119,0.07)'; g.fillRect(14, y - 21, CW - 28, 42); }
-      g.textAlign = 'left'; g.font = FONT(42); g.fillStyle = k < 3 ? ['#ffd700', '#e0e0e0', '#cd7f32'][k] : '#ffcd77'; g.fillText(`${k + 1}.`, 28, y);
-      g.fillStyle = '#fff'; let nm = r.name; g.font = FONT(42); while (g.measureText(nm).width > 380 && nm.length > 3) nm = nm.slice(0, -2) + '…'; g.fillText(nm, 84, y);
-      if (r.sub) { const w = g.measureText(nm).width; g.font = FONT(28); g.fillStyle = 'rgba(255,255,255,0.55)'; if (84 + w + 12 + g.measureText(r.sub).width < 560) g.fillText(r.sub, 84 + w + 12, y + 3); }
-      g.textAlign = 'right'; g.font = FONT(44); g.fillStyle = '#ffcd77'; g.fillText(r.v, r.kd ? CW - 150 : CW - 28, y);
-      if (r.kd) { g.font = FONT(30); g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillText(r.kd, CW - 28, y + 2); } });
+      g.textAlign = 'left'; g.font = FONT(42); g.fillStyle = k < 3 ? ['#ffd700', '#e0e0e0', '#cd7f32'][k] : '#ffcd77'; g.fillText(`${r.rank ?? k + 1}.`, 28, y);
+      g.fillStyle = '#fff'; g.font = FONT(42); g.fillText(r.name, 93, b.unit === 'xp' ? y - 8 : y, b.unit === 'xp' ? 362 : 380);
+      if (b.unit === 'xp') {
+        g.font = FONT(27); g.fillStyle = 'rgba(255,255,255,0.78)'; g.fillText(r.level, 93, y + 15, 355);
+        g.textAlign = 'right'; g.font = FONT(39); g.fillStyle = '#ffcd77'; g.fillText(r.xp, CW - 26, y - 8, 256);
+        g.font = FONT(27); g.fillStyle = 'rgba(255,255,255,0.78)'; g.fillText(r.kills + ' · ' + r.kd, CW - 26, y + 15, 255);
+      } else {
+        if (r.sub) { const w = g.measureText(r.name).width; g.font = FONT(28); g.fillStyle = 'rgba(255,255,255,0.55)'; if (93 + w + 12 + g.measureText(r.sub).width < 560) g.fillText(r.sub, 93 + w + 12, y + 3); }
+        g.textAlign = 'right'; g.font = FONT(44); g.fillStyle = '#ffcd77'; g.fillText(r.v, CW - 28, y);
+      } });
     g.textAlign = 'center'; g.font = FONT(30); g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText('press E for the full board', CW / 2, y0 + CH - 26);
   };
   let lastBoards = 0, busyB = false;
   async function refreshBoards() { if (busyB) return; busyB = true; lastBoards = performance.now();
-    await Promise.all(BOARDS.map(async (b, i) => { let rows = [], err = false; try { rows = await rowsFor(b.id, 10); } catch (e) { err = true; console.warn('[plaza board]', b.id, e.message); } draw(i, b, rows, err); }));
+    await Promise.all(BOARDS.map(async (b, i) => { let rows = [], err = false; try { rows = await rowsFor(b.id, 10); err = rows === null; } catch (e) { err = true; console.warn('[plaza board]', b.id, e.message); } draw(i, b, rows, err); }));
     tex.needsUpdate = true; busyB = false; }
   BOARDS.forEach((b, i) => draw(i, b, [], false)); tex.needsUpdate = true;
   // [v240] the hidden $HQ / $RETARDIO hall posters (coast.js hallTokenHidden, &hallboards=1 = back) are not fetched
@@ -82,18 +88,21 @@ export function createPlaza({ world, ctx = {} }) {
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && !panel.classList.contains('hidden')) { e.stopPropagation(); close(); } }, true);
   panel.addEventListener('pointerdown', (e) => e.stopPropagation());
   const head = (title, col) => `<div class="pz-head" style="--pz:${col}"><b>${title}</b><button type="button" class="pz-x" aria-label="Close">✕</button></div>`;
+  let boardTicket = 0;
   async function openBoard(id) {
-    const b = BOARDS.find(x => x.id === id); if (!b) return; panel.dataset.board = id; panel.dataset.sym = '';
+    const b = BOARDS.find(x => x.id === id); if (!b) return; const ticket = ++boardTicket; panel.dataset.board = id; panel.dataset.sym = '';
     const act = id === 'waves' ? { t: '▶ START STORM HUNT', f: ctx.startWaves } : { t: '⚔ JOIN BATTLE / SPECTATE', f: ctx.openArena };
-    panel.innerHTML = `${head(b.title, b.col)}<ol class="pz-list"><li class="empty">Loading…</li></ol><div class="pz-row">${act.f ? `<button type="button" class="pz-go">${act.t}</button>` : ''}</div><small class="pz-foot">${id === 'waves' ? 'best Waves score per pirate · all time' : 'confirmed kills · Harbor + island + Arena · players only · all time'}</small>`;
+    panel.innerHTML = `${head(b.title, b.col)}<ol class="pz-list"><li class="empty">Loading…</li></ol><div class="pz-row">${act.f ? `<button type="button" class="pz-go">${act.t}</button>` : ''}</div><small class="pz-foot">${id === 'waves' ? 'best Waves score per pirate · all time' : CAPTAIN_BOARD_SORT + ' · confirmed PvP kills shown'}</small>`;
     panel.querySelector('.pz-x').onclick = close; const go = panel.querySelector('.pz-go'); if (go) go.onclick = () => { close(); act.f(); };
     panel.classList.remove('hidden');
-    let rows = [], err = false; try { rows = await rowsFor(id, 50); } catch { err = true; }
-    if (panel.dataset.board !== id) return;
-    const F = id === 'arena' ? window.PFP_FRIENDS : null, meN = String(F?.me || '').toLowerCase(); // [v356 friends] "+👥" add a King of the Hill pirate as a friend
+    let rows = [], err = false; try { rows = await rowsFor(id, 50); err = rows === null; } catch { err = true; }
+    if (panel.dataset.board !== id || ticket !== boardTicket) return;
+    const F = id === 'arena' ? window.PFP_FRIENDS : null, meN = String(F?.me || '').toLowerCase(); // [v356 friends] "+👥" add a ranked captain as a friend
     const frB = (n) => { if (!F || !n || n === 'PIRATE' || n.toLowerCase() === meN) return ''; const st = F.relationOf?.(n) || ''; return st === 'friend' ? '<small class="pz-fr-ok" title="Friend">👥</small>' : `<button type="button" class="pz-fr" data-fr="${esc(n)}" title="Add friend" aria-label="Add ${esc(n)} as a friend"${st === 'sent' ? ' disabled' : ''}>${st === 'sent' ? '…' : '+👥'}</button>`; };
-    panel.querySelector('.pz-list').innerHTML = rows.length ? rows.map((r, k) => `<li><i>${k + 1}.</i><span>${esc(r.name)}${r.sub ? ` <small>${esc(r.sub)}</small>` : ''}${frB(r.name)}</span><b>${esc(r.v)}</b>${r.kd ? `<small class="pz-kd">${esc(r.kd)}</small>` : ''}</li>`).join('')
-      : `<li class="empty">${err ? 'Board offline, try again soon.' : 'No scores yet. Take the top spot!'}</li>`;
+    panel.querySelector('.pz-list').innerHTML = rows?.length ? rows.map((r, k) => id === 'arena'
+      ? `<li class="pz-captain"><i>${r.rank}.</i><span>${esc(r.name)}${frB(r.name)}<small>${esc(r.level)}</small></span><span><b>${esc(r.xp)}</b><small class="pz-kd">${esc(r.kills + ' · ' + r.kd)}</small></span></li>`
+      : `<li><i>${k + 1}.</i><span>${esc(r.name)}${r.sub ? ` <small>${esc(r.sub)}</small>` : ''}</span><b>${esc(r.v)}</b></li>`).join('')
+      : `<li class="empty">${id === 'arena' ? err ? CAPTAIN_BOARD_OFFLINE : CAPTAIN_BOARD_EMPTY : err ? 'Board offline, try again soon.' : 'No scores yet. Take the top spot!'}</li>`;
     panel.querySelectorAll('.pz-fr').forEach((b) => { b.onclick = async (e) => { e.stopPropagation(); b.disabled = true; b.textContent = '…'; await F?.request?.(b.dataset.fr); }; });
   }
   function showToken(sym) {

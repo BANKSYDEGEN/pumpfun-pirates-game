@@ -1071,6 +1071,7 @@ export async function createDock(ctx) {
   // [Timothy] THE GOLDEN DOUBLOON CASINO (#47): the four tables inside the hall open the casino UI (js/casino/ui.js, loaded on first use).
   // Live: the server plays every hand (pvp.inv.call('casino_play')) and its gold is the gold; ?casinoqa=1 / no server casino = the practice table.
   function openCasino(gameId) {
+    if (walker.w.eyeRay?.immersive) { toast('CASINO TABLES REQUIRE FLAT-SCREEN VIEW', 2600); return; }
     // [v666] a phone that picked up a half-updated cache (or lost the connection for a moment) could fail to load the casino: try once more with a fresh copy before giving up, and say why
     const load = () => import('../casino/ui.js').catch(() => import('../casino/ui.js?r=' + Date.now()));
     load().then(m => {
@@ -1118,7 +1119,7 @@ export async function createDock(ctx) {
   const onKeyDown = (e) => {
     if (tavern?.modal) return;
     if (story?.cardOpen || document.documentElement.classList.contains('mg-on')) return;
-    if (!on || e.target?.tagName === 'INPUT' || treasure.isOpen || ADM.frozen) return; // [admin-menu] frozen: no E / Q // [v145] the treasure map closes on its own keys (Esc / M)
+    if (!on || (!casinoUi?.isOpen && e.target?.tagName === 'INPUT') || treasure.isOpen || ADM.frozen) return; // [admin-menu] frozen: no E / Q // [v145] the treasure map closes on its own keys (Esc / M)
     if ((document.getElementById('crew-room')?.classList.contains('on') || window.PFP_PETS?.isOpen)) return; // dressing owns gameplay keys
     if (casinoUi?.isOpen) { const used = casinoUi.onKey(e); e.stopImmediatePropagation(); if (used !== false) e.preventDefault(); return; } // [Timothy] the casino table has the keys (Esc closes)
     if (e.target?.id === 'px-mic' && (e.code === 'Space' || e.code === 'Enter')) return; // native focused mic activation
@@ -1517,7 +1518,7 @@ export async function createDock(ctx) {
     viewWalkDeck(){return deckWalk?.atSea?stopDeckWalk():startDeckWalk(true);},
     get viewSuspended(){
       return !!(deckWalk?.scope || imap.isOpen || treasure.isOpen || skinPick.isOpen ||
-        story?.cardOpen || casinoUi?.isOpen || houses?.storageOpen || window.PFP_PETS?.isOpen ||
+        story?.cardOpen || (casinoUi?.isOpen && !casinoUi.worldEye) || houses?.storageOpen || window.PFP_PETS?.isOpen ||
         document.documentElement.classList.contains('mg-on') || document.documentElement.classList.contains('pfp-tedit'));
     },
     viewAction(i,{ambient=false}={}) {

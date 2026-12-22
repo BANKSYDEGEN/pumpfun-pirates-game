@@ -8,6 +8,8 @@ import { formatGoldAmount } from '../goldFormat.js';
 // Amounts are Booty only (100 Booty).
 
 export const CHIPS = [10, 100, 500, 1000, 5000, 25000];   // [v672] same chips as live roulette
+// Shared screen/felt colours; decorative 25, 50 and 250 chips make small exact stakes legible.
+export const TABLE_CHIP_COLORS = Object.freeze({10:'#6b7b8c',25:'#a27549',50:'#394a62',100:'#2e7d32',250:'#979095',500:'#6a1b9a',1000:'#c62828',5000:'#1565c0',25000:'#b8860b'});
 export const MIN_BET = 10, MAX_BET = 10000000;   // [v673] BANKSY 'take off cap': only the player's Booty balance limits a bet (10M balance cap)
 export const GAMES = ['blackjack', 'roulette', 'dice', 'slots'];
 export const SLOT_SYMBOLS = ['doubloon', 'anchor', 'skull', 'crown', 'ruby', 'chest', 'seven'];

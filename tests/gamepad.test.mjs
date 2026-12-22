@@ -121,14 +121,14 @@ test('repeater: press, then the first delay, then the fast repeat; release reset
 function fakeDom() {
   const win = new EventTarget(), body = new EventTarget(), cls = new Set(), sent = [];
   const el = () => ({ classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: {}, appendChild() {}, querySelector: () => null, querySelectorAll: () => [], set textContent(v) {}, set innerHTML(v) {}, set id(v) {} });
-  body.tagName = 'BODY'; body.closest = () => null;
+  body.tagName = 'BODY'; body.querySelectorAll = () => []; body.appendChild = () => {}; body.closest = () => null;
   const document = { documentElement: { classList: { add: (...c) => c.forEach(x => cls.add(x)), remove: (...c) => c.forEach(x => cls.delete(x)), toggle: (c, v) => { v = v === undefined ? !cls.has(c) : v; v ? cls.add(c) : cls.delete(c); return v; }, contains: (c) => cls.has(c) } },
     head: el(), body, createElement: el, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, get activeElement() { return body; } };
   class KE extends Event { constructor(t, o = {}) { super(t, o); this.code = o.code; this.key = o.key; } }
   body.addEventListener('keydown', (e) => sent.push('+' + e.code)); body.addEventListener('keyup', (e) => sent.push('-' + e.code));
   return { win, body, cls, sent, document, KE };
 }
-async function withDriver(fn) {
+async function withDriver(fn, opts = {}) {
   const D = fakeDom(), pads = [null, null, null, null], keep = {};
   const set = (k, v) => { keep[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }); };
   set('window', D.win); set('document', D.document); set('navigator', { userAgent: UA.chrome, getGamepads: () => pads }); set('location', { search: '' });
@@ -136,7 +136,7 @@ async function withDriver(fn) {
   try {
     const G = await import('../js/gamepad.js?driver=' + Math.random());
     const calls = []; const game = { state: 'playing', mode: 'pvp' };
-    const drv = G.initGamepad({ game: () => game, binds, controls: null, camera: null, spectating: () => false });
+    const drv = G.initGamepad({ game: () => game, binds, controls: null, camera: null, spectating: () => false, ...opts });
     await fn({ G, D, pads, drv, game, calls, mk: mkPad, plug: (p) => { const fresh = !pads[p.index]; pads[p.index] = p; if (fresh) D.win.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: p })); }, unplug: (i) => { pads[i] = null; D.win.dispatchEvent(new Event('gamepaddisconnected')); } });
   } finally { for (const k in keep) { if (keep[k]) Object.defineProperty(globalThis, k, keep[k]); else delete globalThis[k]; } }
 }
@@ -298,4 +298,16 @@ test('R3 edges crouch on foot, RB keeps both camera actions, riding falls back t
     assert.equal(MAP.ui[BTN.RB], 'tabNext');
     assert.match(padHelpHtml('ps'), /slide while sprinting/);
   });
+});
+
+test('camera chord delivers one cycle per L3 and R3 press, never on hold or in UI', async () => {
+  let count=0;
+  await withDriver(async ({drv,plug,mk,game})=>{
+    const both=[BTN.L3,BTN.R3];
+    const set=(press)=>{plug(mk({press}));drv.tick(.016);};
+    set([]);set(both);assert.equal(count,1);
+    set(both);set(both);assert.equal(count,1);
+    set([]);set(both);assert.equal(count,2);
+    set([]);game.state='paused';set(both);assert.equal(count,2);
+  },{toggleView:()=>count++});
 });

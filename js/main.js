@@ -1050,7 +1050,7 @@ function setSaveUi() {
 const _bsp = $('btn-set-pvpmenu'); if (_bsp) _bsp.onclick = () => { togglePause(); if (!$('pause').classList.contains('hidden')) $('pause').classList.add('hidden'); pvp?.toggleMenu(true); };
 const _bsh = $('btn-set-harbor'); if (_bsh) _bsh.onclick = () => { if (_bsh.disabled) return; togglePause(); $('pause').classList.add('hidden'); $('pvp-menu-return')?.click(); };
 installModalKeyIsolation(); installMouseBinds({ canvas, inGame: () => game.state === 'playing' || !!pvp?.spectating });
-const pad = initGamepad({ suspended:()=>playerView?.immersive, toggleView:()=>playerView?.toggle(), viewLook:(x,y)=>playerView?.look(x,y), game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating, onActivity: () => worldAfk.touch() }); // [Emerly gamepad] js/gamepad.js
+const pad = initGamepad({ suspended:()=>playerView?.immersive, toggleView:()=>playerView?.cycleView(), viewLook:(x,y)=>playerView?.look(x,y), game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating, onActivity: () => worldAfk.touch() }); // [Emerly gamepad] js/gamepad.js
 { const b = $('btn-ctl-title'); if (b) b.onclick = () => openControls(); }
 { const b = $('btn-ctl-pause'); if (b) b.onclick = () => openControls(); }
 $('btn-quit').onclick = () => { $('pause').classList.add('hidden'); if (WAVES_HOME && game.mode !== 'pvp') { wavesBank(); return returnToHarbor(); } toTitle(); }; // [v330] t1753u: quitting Storm Hunt banks 10% of the score so far and sails home
@@ -1704,9 +1704,19 @@ function adaptResolution() {
   if (up) { const [w, h] = viewSize(); up = renderPixelRatio(w, h, up, ULTRA); }
   if (up > renderer.getPixelRatio() + 0.01 && ADAPT.fast >= ADAPT.upWindows && now - ADAPT.downAt > ADAPT.upWaitMs) { ADAPT.fast = 0; renderer.setPixelRatio(up); onResize(); console.info('[gfx] smooth', fps.toFixed(1), 'fps -> pixel ratio', up); } // [sharp] back up after ~6 s of 55+ fps (was 20 s of 57+)
 }
+const viewSeaOffset=new THREE.Vector3();
+function viewSeaDistance(factor) {
+  const k=camScale(player.mesh.userData),portrait=camera.aspect<1;
+  const neutral=Math.hypot(portrait?46:34,(portrait?24:16)-4)*k;
+  controls.maxDistance=(portrait?120:95)*k;
+  camShipK=k;
+  viewSeaOffset.copy(camera.position).sub(controls.target);
+  if(viewSeaOffset.lengthSq()<1e-6)viewSeaOffset.set(-Math.sin(player.yaw),.44,-Math.cos(player.yaw));
+  camera.position.copy(controls.target).add(viewSeaOffset.setLength(clamp(neutral*factor,controls.minDistance,controls.maxDistance)));
+}
 playerView=createPlayerView({
-  scene, camera, canvas, game, renderer, player:()=>player, dock:()=>dock,
-  blocked:anyModalOpen, spectating:()=>!!pvp?.spectating,
+  scene, camera, canvas, game, renderer, player:()=>player, dock:()=>dock, seaDistance:viewSeaDistance,
+  blocked:()=>anyModalOpen({ allowTableView: true }), spectating:()=>!!pvp?.spectating,
   disabled:()=>glLost || (SHOT && window.__pfpShot?.locked) || ADM.noclip || dockCover?.style.display==='flex',
   isToggle:code=>isKey('perspective',code), key:()=>binds('perspective').filter(Boolean).map(keyName).join(' / '),
   activity:()=>worldAfk.touch(), releasePad:()=>pad.release?.(), resize:()=>queueResize(), resume:togglePause,

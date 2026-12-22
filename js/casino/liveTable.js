@@ -41,16 +41,16 @@ let inst = null;
 export function openLiveTable(opts) { (inst ||= createLiveTable(opts)).open(opts); return inst; }
 
 function createLiveTable() {
-  let waitT = 0; let o = {}, open = false, chip = 100, hover = null, view = null, hud = false, sendT = 0, sending = false, raf = 0, lastResultRound = -1, msgT = 0;
+  let waitT = 0; let o = {}, open = false, chip = 100, hover = null, view = null, hud = false, sendT = 0, sending = false, raf = 0, chosen = null, lastResultRound = -1, msgT = 0;
   const placed = L.S.placed, pending = L.S.pending;   // round -> Map(spot -> amount) (mine, confirmed) / this batch not sent yet; shared with the 3D table
-  const st = document.createElement('style'); st.textContent = CSS + "body.pfp-seated #dk-acts{display:none!important}.lr-ov.hud .lr-g{display:none!important}.lr-ov.hud [data-k=game],.lr-ov.hud .lr-top,.lr-ov.hud .lr-ph{background:none!important}.lr-ov.hud .lr-t,.lr-ov.hud .lr-ph,.lr-ov.hud [data-k=game]{text-shadow:0 1px 3px #000,0 0 6px #000}@media (max-aspect-ratio:1/1){.lr-ov.hud .lr-p{padding-top:92px!important}}.lr-pop.hudpop{position:fixed!important;left:92px!important;top:46px!important;right:auto!important;z-index:2147483000!important;pointer-events:none}.lr-ov.wait3d{background:none!important;pointer-events:none}.lr-ov.wait3d .lr-p{display:none!important}.lr-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;white-space:nowrap}"; document.head.appendChild(st);   // [v668] no 2D: a label while the 3D table is set up
-  const ov = document.createElement('div'); ov.className = 'lr-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Live roulette');
+  const st = document.createElement('style'); st.textContent = CSS + "body.pfp-seated #dk-acts{display:none!important}.lr-ov.hud .lr-g{display:none!important}.lr-ov.hud [data-k=game],.lr-ov.hud .lr-top,.lr-ov.hud .lr-ph{background:none!important}.lr-ov.hud .lr-t,.lr-ov.hud .lr-ph,.lr-ov.hud [data-k=game]{text-shadow:0 1px 3px #000,0 0 6px #000}@media (max-aspect-ratio:1/1){.lr-ov.hud .lr-p{padding-top:92px!important}}.lr-pop.hudpop{position:fixed!important;left:92px!important;top:46px!important;right:auto!important;z-index:2147483000!important;pointer-events:none}.lr-ov.wait3d{background:none!important;pointer-events:none}.lr-ov.wait3d .lr-p{display:none!important}.lr-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;white-space:nowrap}"; st.textContent += '.lr-ov.world-eye.hud [data-k=game]{background:linear-gradient(#271b12f0,#150e09fa)!important;border:1px solid #a27e4c;border-radius:14px 14px 0 0;padding:8px;color:#f8e0ae}.lr-ov.world-eye.hud .lr-info{min-height:0}.lr-ov.world-eye.hud .lr-pl{max-height:58px;overflow:auto}.lr-ov.world-eye.hud .lr-p{padding-top:max(8px,env(safe-area-inset-top))!important}.lr-ov.world-eye .lr-x{min-width:44px;min-height:44px}'; document.head.appendChild(st);   // [v668] no 2D: a label while the 3D table is set up
+  const ov = document.createElement('div'); ov.className = 'lr-ov'; ov.id = 'live-roulette-ui'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Live roulette');
   ov.innerHTML = '<div class="lr-p"><div class="lr-top"><div class="lr-t">LIVE ROULETTE</div><div class="lr-g" data-k="gold"></div><button class="lr-x" data-k="x" aria-label="Close">✕</button></div>'
     + '<div class="lr-ph" data-k="ph"><span data-k="pht">Connecting to the table…</span><i data-k="bar"></i></div>'
     + '<div class="lr-mid">' + wheelSvg() + '<div><div style="font-size:11px;opacity:.75;margin-bottom:3px">LAST NUMBERS</div><div class="lr-hs" data-k="hist"></div></div></div>'
     + '<div data-k="soon" class="lr-soon" hidden>The dealer is still setting up the live wheel. It opens soon!<br><button class="lr-b" data-k="classic" style="margin-top:8px">PLAY BUCCANEER ROULETTE</button></div>'
     + '<div data-k="game"><div class="lr-fw"><canvas data-k="felt"></canvas></div><div class="lr-info" data-k="info">Tap the felt to place a chip. Edges and corners bet splits, streets and corners.</div>'
-    + '<div class="lr-chips" data-k="chips"></div><div class="lr-row" style="margin-top:6px"><button class="lr-b" data-k="clear">CLEAR BETS</button></div>'
+    + '<div class="lr-chips" data-k="chips"></div><div class="lr-row" style="margin-top:6px"><button class="lr-b" data-k="clear">CLEAR BETS</button><button class="lr-b" data-k="place" hidden disabled>PLACE CHIP</button></div>'
     + '<div class="lr-msg" data-k="msg"></div><div class="lr-pl" data-k="pl"></div></div></div>';
   document.body.appendChild(ov);
   const q = (k) => ov.querySelector('[data-k="' + k + '"]'), cv = q('felt'), g = cv.getContext('2d');
@@ -69,7 +69,7 @@ function createLiveTable() {
   let popEl = null;
   const pop = (txt, good) => { if (!popEl) { popEl = document.createElement('div'); popEl.className = 'lr-pop'; document.body.appendChild(popEl); }   // [v669] next to the top-left HUD Booty
     popEl.textContent = txt; popEl.className = 'lr-pop hudpop ' + (good ? 'up' : 'dn'); void popEl.offsetWidth; popEl.classList.add('go'); clearTimeout(popEl._t); popEl._t = setTimeout(() => popEl.classList.remove('go'), 1900); };
-  function paintChips() { q('chips').querySelectorAll('.lr-chip').forEach(b => b.classList.toggle('on', +b.dataset.v === chip)); }
+  function paintChips() { q('chips').querySelectorAll('.lr-chip').forEach(b => b.classList.toggle('on', +b.dataset.v === chip)); placeControl(); }
 
   // ---- felt ----
   let cell = 30, W = 0, H = 0, PAD = 4;
@@ -109,10 +109,32 @@ function createLiveTable() {
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   const spotAt = (e) => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (H / r.height); return hitSpot((x - PAD) / cell + X0, (y - PAD) / cell); };
-  const showInfo = (s) => { L.S.hover = s || null; L.touch(); q('info').textContent = s ? spotLabel(s) + ' · pays ' + oddsLabel(s) + (s.length > 4 && covers(s).length <= 6 ? ' · ' + covers(s).join(', ') : '') : 'Tap the felt to place a chip.'; };
+  const eyeHint = 'Drag to look · tap the felt to select a spot.';
+  const showInfo = (s) => { L.S.hover = s || null; L.touch(); q('info').textContent = s ? spotLabel(s) + ' · pays ' + oddsLabel(s) + (s.length > 4 && covers(s).length <= 6 ? ' · ' + covers(s).join(', ') : '') : o.tableView?.worldEye ? eyeHint : 'Tap the felt to place a chip.'; };
   cv.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const s = spotAt(e); if (s !== hover) { hover = s; showInfo(s); draw(); } });
   cv.addEventListener('pointerleave', () => { hover = null; draw(); });
-  cv.addEventListener('click', (e) => { const s = spotAt(e); if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw(); });
+  cv.addEventListener('click', e => feltTap(spotAt(e)));
+
+  function placeControl(reset = false) {
+    if (reset) { chosen = null; hover = null; showInfo(null); }
+    const b = q('place'), wantsEye = !!o.tableView?.worldEye;
+    b.hidden = !wantsEye;
+    b.disabled = !wantsEye || !chosen || clock(L.serverNow()).phase !== 'bets';
+    b.textContent = chosen ? 'Place ' + fmtGold(chip) : 'Select a spot';
+  }
+  q('place').onclick = () => {
+    if (!open || q('place').disabled || !chosen) return;
+    if (addChip(chosen, chip)) schedule();
+    draw();
+  };
+  const feltTap = (s) => {
+    if (o.tableView?.worldEye) {
+      chosen = s || null; hover = chosen; showInfo(chosen); placeControl(); draw();
+      return;
+    }
+    if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw();
+  };
+  const feltHover = (s) => { if (!o.tableView?.worldEye && s !== hover) { hover = s; showInfo(s); } };
 
   function addChip(s, amt, quiet) {
     const c = clock(L.serverNow());
@@ -161,7 +183,7 @@ function createLiveTable() {
     const P = L.wheelPose(now);
     q('rotor').setAttribute('transform', 'rotate(' + (P.rotor * 180 / Math.PI).toFixed(2) + ' 56 56)');
     const ball = q('ball'); if (P.ball == null) ball.style.display = 'none'; else { const rr = P.rr != null ? P.rr / 0.52 * 48 : 51 * P.ballR - (P.ballR < 1 ? 7 : 3); ball.style.display = ''; ball.setAttribute('cx', (56 + rr * Math.cos(P.ball - Math.PI / 2)).toFixed(2)); ball.setAttribute('cy', (56 + rr * Math.sin(P.ball - Math.PI / 2)).toFixed(2)); }
-    if (c.phase !== lastPhase) { lastPhase = c.phase; if (c.phase === 'rolling') { flush(); o.sfx?.('spin'); } if (c.phase === 'bets') { pending.clear(); L.S.pendingD.clear(); L.touch(); } draw(); paintHist(); }
+    if (c.phase !== lastPhase) { lastPhase = c.phase; if (o.tableView?.worldEye) placeControl(true); if (c.phase === 'rolling') { flush(); o.sfx?.('spin'); } if (c.phase === 'bets') { pending.clear(); L.S.pendingD.clear(); L.touch(); } draw(); paintHist(); }
     // my result for this round
     // my result for this round: only once the ball has settled, and only once the server's result rows are in (retry on later frames)
     if (S.settledRound === c.round && lastResultRound !== c.round && placed.has(c.round) && L.ballSettled()) {
@@ -181,14 +203,15 @@ function createLiveTable() {
   const unsub = L.onChange(() => { if (open) { draw(); paintHist(); } });
   const onResize = () => { if (open) { size(); draw(); } };
   addEventListener('resize', onResize);
-  function close() { if (!open) return; open = false; clearTimeout(waitT); ov.classList.remove('wait3d'); globalThis.__pfpGoldHold = 0; try { setGoldText(document.getElementById('gold'), Math.floor(Number(o.getGold?.()) || 0)); } catch {} try { view?.exit(); } catch {} view = null; hud = false; ov.classList.remove('hud'); L.S.hover = null; L.touch(); cancelAnimationFrame(raf); ov.classList.remove('on'); L.setPanel(false); o.onClose?.(); }
+  function close() { if (!open) return; open = false; clearTimeout(waitT); ov.classList.remove('wait3d', 'world-eye'); globalThis.__pfpGoldHold = 0; try { setGoldText(document.getElementById('gold'), Math.floor(Number(o.getGold?.()) || 0)); } catch {} try { view?.exit(); } catch {} view = null; hud = false; ov.classList.remove('hud'); L.S.hover = null; L.touch(); cancelAnimationFrame(raf); ov.classList.remove('on'); L.setPanel(false); o.onClose?.(); }
   return {
     open(opts) { o = opts || {}; if (o.pvp && typeof o.pvp()?.inv?.call === 'function') L.setCaller((a, b) => o.pvp().inv.call(a, b));
-      if (!o.pvp) L.markOff(); open = true; ov.classList.add('on'); hud = false; ov.classList.remove('hud');
+      if (!o.pvp) L.markOff(); open = true; ov.classList.add('on'); ov.classList.toggle('world-eye', !!o.tableView?.worldEye); hud = false; ov.classList.remove('hud');
       clearTimeout(waitT); ov.classList.remove('wait3d');
-      if (o.tableView && !/[?&]livepopup=1(&|$)/.test(location.search)) { try { view = enterTableView({ tableView: o.tableView, onTap: (s) => { if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw(); }, onHover: (s) => { if (s !== hover) { hover = s; showInfo(s); } } }); } catch (e) { console.warn('[casino] table view', e); view = null; } if (view) { hud = true; ov.classList.add('hud'); }
-        else { ov.classList.add('wait3d'); const t0 = performance.now(), again = () => { if (!open || view) return; try { globalThis.__ensureCasinoTablesAsync?.(); view = enterTableView({ tableView: o.tableView, onTap: (s) => { if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw(); }, onHover: (s) => { if (s !== hover) { hover = s; showInfo(s); } } }); } catch (e) { view = null; }
+      if (o.tableView && !/[?&]livepopup=1(&|$)/.test(location.search)) { try { view = enterTableView({ tableView: o.tableView, onTap: feltTap, onHover: feltHover }); } catch (e) { console.warn('[casino] table view', e); view = null; } if (view) { hud = true; ov.classList.add('hud'); }
+        else { ov.classList.add('wait3d'); const t0 = performance.now(), again = () => { if (!open || view) return; try { globalThis.__ensureCasinoTablesAsync?.(); view = enterTableView({ tableView: o.tableView, onTap: feltTap, onHover: feltHover }); } catch (e) { view = null; }
           if (view) { hud = true; ov.classList.add('hud'); ov.classList.remove('wait3d'); size(); draw(); } else if (performance.now() - t0 < 30000) waitT = setTimeout(again, 1000); else close(); }; waitT = setTimeout(again, 600); } }   // [v668] never the 2D pop-up: retry the 3D table
+       placeControl(true);
        try { document.exitPointerLock?.(); } catch {} paintChips(); size(); draw(); L.setPanel(true); lastPhase = ''; raf = requestAnimationFrame(frame); q('x').focus({ preventScroll: true }); },
     close, get isOpen() { return open; },
   };

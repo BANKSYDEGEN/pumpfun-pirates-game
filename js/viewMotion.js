@@ -29,11 +29,11 @@ export function swimPose(h,i,m) {
 }
 // Presentation only. The walker owns the floor, slide steering, air time and speed.
 export function createMotion(){
-  const m={time:0,stride:0,stroke:0,drive:0,run:0,air:0,slide:0,vertical:0,land:0,impact:0,
+  const m={time:0,stride:0,stroke:0,drive:0,run:0,walk:0,air:0,slide:0,vertical:0,land:0,impact:0,knee:0,
     recoil:0,fireSide:'',step:0,eyes:0,water:null,waterOffset:0,wasAir:false,reach:[v(),v()],
     contacts:[false,false],rungs:[{},{}],kind:'',heading:0,lean:0,grip:0,station:'',exit:0};
   m.reset=()=>{
-    m.water=null;m.wasAir=false;m.impact=m.recoil=m.run=m.air=m.slide=m.eyes=m.grip=0;
+    m.water=null;m.wasAir=false;m.impact=m.recoil=m.run=m.walk=m.air=m.slide=m.eyes=m.grip=0;
     m.waterOffset=m.lean=m.vertical=m.drive=0;m.kind='';m.station='';m.lastKind='';
   };
   m.tick=(dt,t,w,data,mode,vr,quiet)=>{
@@ -56,6 +56,7 @@ export function createMotion(){
     m.air=damp(m.air,air?clamp((w.vy||0)/7,-1,1):0,dt,16);
     m.slide=damp(m.slide,foot&&w?.slide?1:0,dt,16);
     m.run=damp(m.run,m.kind==='ground'&&!air&&!w?.slide?s(speed,3.6,9.4):0,dt);
+    m.walk=damp(m.walk,m.kind==='ground'&&!air&&!w?.slide?s(speed,.12,4.2):0,dt);
     m.stride=(m.stride+dt*(air?1:speed*1.69))%tau;
     m.drive=damp(m.drive,swim?clamp(speed/6.4,0,1):0,dt);
     m.vertical=damp(m.vertical,swim?clamp((data?.diveVy||0)/2.45,-1,1):0,dt);
@@ -95,8 +96,8 @@ export function createMotion(){
 }
 export function groundPose(root,i,m){
   const side=i?1:-1;
-  const a=Math.sin(m.stride)*side*m.run, brace=.09*m.knee;
-  root.position.set(side*(.252-.055*m.run+.061*m.slide),-.295+.094*m.run+.071*a+.055*m.air-brace+.077*m.slide,
-    -.46-.135*a-.062*m.run-.09*m.slide-.043*m.air);
-  root.rotation.set(.12+.38*m.run+.21*a-.36*m.slide+.33*m.air,-side*(.16+.42*m.run),side*(.29+.58*m.slide),'YXZ');
+  const wave=Math.sin(m.stride)*side, a=wave*m.run, walk=wave*(m.walk||0)*(1-m.run), brace=.09*m.knee;
+  root.position.set(side*(.252-.055*m.run+.061*m.slide),-.311+.096*m.run+.071*a+.03*walk+.055*m.air-brace+.077*m.slide,
+    -.465-.135*a-.069*walk-.062*m.run-.09*m.slide-.043*m.air);
+  root.rotation.set(.12+.38*m.run+.21*a+.10*walk-.36*m.slide+.33*m.air,-side*(.16+.42*m.run),side*(.29+.58*m.slide),'YXZ');
 }

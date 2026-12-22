@@ -84,6 +84,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   // [v100] Raul's v4 GLB body: swaps in when loaded (hides the placeholder), clips idle / walk / run by speed
   let scuba=null,scubaPending=false,scubaFailed=false,salvageScuba=false,scubaOutfit=false;
   let v4 = null, costume = null, sharkPunchPose=null, groundContact = null, groundedRig = null, fig = null, disposed = false;
+  const viewLook={gear:null,gearColors:null,scubaVisual:false,pirateSkin:null};
   function prepare() {
     if (fig || disposed) return;
     fig = pirateFigure({ look, low, height: 1.75, gear: deferredGear ? deferredGear() : gear,
@@ -139,5 +140,12 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
     groundContact.sample(world, w);
   }
-  return { object: root, update, prepare, groundFrame,punchShark(){sharkPunchPose?.();}, setScuba(on){salvageScuba=!!on;}, setScubaOutfit(on){scubaOutfit=!!on;if(!scubaOutfit&&!salvageScuba)scuba?.set(false);}, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
+  return { object: root, update, prepare, groundFrame,
+    get viewLook(){
+      viewLook.gear=fig?.userData.gear||gear;
+      viewLook.gearColors=fig?.userData.gearColors||null;
+      viewLook.scubaVisual=!!scuba&&!root.userData.canoeSeat&&local&&confirmedScuba()&&(scubaOutfit||salvageScuba);
+      viewLook.pirateSkin=local?currentFootSkin():root.userData.footSkin;
+      return viewLook;
+    },punchShark(){sharkPunchPose?.();}, setScuba(on){salvageScuba=!!on;}, setScubaOutfit(on){scubaOutfit=!!on;if(!scubaOutfit&&!salvageScuba)scuba?.set(false);}, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
 }
