@@ -48,11 +48,31 @@ for(const body of ['male','female'])for(const lod of ['hi','lo'])test('actual '+
     a.hands.update(a.camera,null,a.w,'helm',2,null,a.motion,data);
     assert.equal(r.children[0].geometry,set.rim);
     assert.ok(r.position.equals(a.motion.reach[i]));
+    a.motion.helmFrame=new T.Quaternion();a.motion.helmEye=new T.Vector3();
+    a.motion.rimLift[i]=.73;
+    a.hands.update(a.camera,null,null,'helm',2.25,null,a.motion,data);
+    const hand=r.children[0],sleeve=r.children[1],joint=r.userData.style.joint;
+    assert.equal(hand.geometry,set.rim);
+    assert.equal(hand.morphTargetInfluences[0],.73);
+    assert.equal(set.rim.morphAttributes.position[0],set.open.attributes.position);
+    assert.equal(sleeve.geometry,set.bare);
+    assert.equal(sleeve.material,joint.material);
+    assert.equal(joint.source.userData.armUniforms.armAtlas.value,tex);
+    assert.ok(hand.position.distanceTo(sleeve.position)<.00001);
+    assert.ok(Math.abs(joint.wrist.distanceTo(joint.elbow)-.278)<1e-6);
+    assert.ok(set.rim.attributes.position.array.every(Number.isFinite));
+    const shader={uniforms:{},vertexShader:'#include <beginnormal_vertex>\n#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+    sleeve.material.onBeforeCompile(shader);
+    assert.ok(shader.vertexShader.includes('elbowTurn')&&shader.vertexShader.includes('aNativeUv'));
+    assert.equal(shader.uniforms.armAtlas.value,tex);
     const track={tracked:true,position:new T.Vector3(.2,-.24,-.5),quaternion:new T.Quaternion(),b:[false,false]};
     a.motion.contacts=[false,false];a.motion.kind='ground';
     a.hands.update(a.camera,null,a.w,'foot',3,{left:track,right:track},a.motion,data);
     assert.equal(r.children[2].geometry,set.open);
     assert.ok(r.children[2].visible);
+    assert.equal(sleeve.material,joint.source);
+    assert.equal(sleeve.position.length(),0);
+    assert.equal(hand.position.length(),0);
   }
 });
 test('equipped hook is the actual source on each side, with the actual material; a pending finish is never substituted',async()=>{

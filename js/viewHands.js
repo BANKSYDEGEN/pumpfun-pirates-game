@@ -194,23 +194,47 @@ function gunGrip(side){
 // the hub and Z faces the sailor. The thumb wraps under the inner lip.
 function rimGrip(side){
   const {loft,bead,cord,finish}=handwork(),s=-side;
-  loft(skin,[[.002,.025,.031,0,-.003,.0,.7],[.009,.051,.044,0,.002],
-    [.022,.053,.044,0,.004],[.035,.05,.04,0,.002],[.055,.041,.036,0,-.004],
-    [.069,.033,.033,0,-.005],[.08,.022,.021,0,0]]);
+  // The metacarpals fan out from the wrist. Their broad face is towards
+  // the sailor, with the heel of the hand on the aft edge of the timber.
+  loft([0,.96],[[.002,.029,.03,0,.001,0,.67],[.012,.048,.038,0,.001,0,.86],
+    [.023,.05,.04,0,.004],[.034,.049,.039,0,.005],[.046,.043,.033,-s*.003,.003],
+    [.059,.036,.029,-s*.003,-.001],[.072,.031,.025,0,-.002],[.079,.014,.014]],22);
   for(let i=0;i<4;i++){
-    const x=s*(.0365-.024*i),l=[1,1.07,1,.86][i],r=[.013,.013,.0125,.0115][i];
-    const h=.049-(i===3?.003:0);
-    cord([0,.97-i*.028],[[x*.83,.007,.021,r*1.1,.87],[x,.03,.018,r*1.07],
-      [x,h,.005,r],[x,h+.004,-.012,r*.97],[x,h+.003,-.038*l,r*.89,.79],
-      [x*.99,h+.002,-.05*l,r*.95],[x*.99,.044,-.069*l,r*.87],[x*.97,.031,-.076*l,r*.82,.82],
-      [x*.95,.009,-.076*l,r*.76],[x*.95,.003,-.075*l,.002]],10);
-    bead(knuckle,x,.026,.025,r*.92,.014,r*.92);
+    const x=s*(.035-.023*i),r=[.0117,.012,.0112,.0101][i],y=[.054,.056,.053,.049][i];
+    const z=-[.080,.085,.081,.072][i],shade=[1,.979,.956,.91][i];
+    const crease=[0,.68*shade];
+    // Shallow tendons connect a raised knuckle to the dorsal wrist.
+    cord([0,1.01*shade],[[x*.51,.003,.056,.002],[x*.72,.016,.047,.0045],
+      [x*.94,.029,.034,.009],[x,.037,.026,r,.93],[x,.036,.015,.008]],10);
+    cord([0,shade],[[x*.89,.014,.025,r*1.22,.91],[x,.033,.025,r*1.1],
+      [x,y-.006,.018,r,1.04],[x,y,.006,r,1.07],[x,y+.001,-.006,r*.94,.98],
+      [x,y,-.021,r*.91,.91],[x,y,-.030,r*.86,.8],[x,y,-.034,r*.95,1.04],
+      [x,y,-.041,r*.94],[x,y-.002,z+.023,r*.88,.92],
+      [x,y-.009,z+.01,r*.83,.83],[x*.98,.031,z,r*.8,.97],
+      [x*.96,.011,z-.001,r*.75,.92],[x*.956,.006,z,r*.62],[x*.95,.002,z+.002,.001]],12);
+    cord(crease,[[x-.006,y+.007,-.029,.00055],[x,y+.01,-.028,.00074],[x+.006,y+.007,-.029,.0005]],5);
+    bead(nail,x,.013,z-.009,.0063,.0083,.0018);
   }
-  cord(skin,[[s*.02,-.004,.039,.022],[s*.041,-.018,.03,.021],
-    [s*.051,-.036,.017,.018],[s*.05,-.045,-.001,.017,.82],
-    [s*.04,-.049,-.019,.015],[s*.029,-.051,-.032,.013],[s*.022,-.052,-.039,.002]],10);
-  bead(nail,s*.052,-.048,-.019,.003,.007,.01);
-  return finish();
+  // Opposed thumb, thenar pad and thumbnail under the inner rim.
+  bead([0,.91],s*.026,-.014,.025,.026,.022,.022,14);
+  cord([0,.97],[[s*.016,-.005,.035,.019,.86],[s*.037,-.016,.03,.020],
+    [s*.048,-.031,.023,.018,1.04],[s*.052,-.043,.011,.016],
+    [s*.052,-.05,-.002,.015,.93],[s*.048,-.054,-.014,.015,.84],
+    [s*.042,-.056,-.022,.014,1.04],[s*.03,-.055,-.034,.013],
+    [s*.022,-.054,-.038,.01],[s*.017,-.052,-.039,.002]],14);
+  bead(nail,s*.045,-.061,-.028,.0071,.0031,.009,12);
+  // A second pose relaxes the distal joints as the wrist lifts. The
+  // same hand remains attached to the forearm across the entire handoff.
+  const g=finish(),p=g.attributes.position,open=p.clone();
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const d=T.MathUtils.smoothstep(-z,-.007,.083);
+    if(y>0){
+      open.setXYZ(i,x*(1+.16*d),y+(.056-Math.min(.055,y))*.94*d+.026*d,z-.021*d);
+    }else open.setXYZ(i,x+s*.038*d,y-.024*d,z-.01*d);
+  }
+  g.morphAttributes.position=[open];g.morphTargetsRelative=false;
+  return g;
 }
 // Relaxed fingers curl inward on the return stroke. Wrist at the origin.
 function runningGrip(side){
@@ -472,7 +496,77 @@ export function reloadPhase(st){
   if(!(st?.reloadLength>0)||!(st.reloadTime>0))return 1;
   return clamp(1-st.reloadTime/st.reloadLength,0,1);
 }
+// Bend a copy of the active sleeve material. The body atlas, suit and
+// wardrobe keep their original colour shaders and arm geometry.
+function helmMaterial(source,u){
+  // Do not serialize the live body texture when copying material userData.
+  const mat=source.userData.armUniforms?new T.MeshStandardMaterial({
+    vertexColors:true,roughness:source.roughness,side:source.side
+  }):source.clone(),compile=source.onBeforeCompile;
+  mat.customProgramCacheKey=()=>'helm-bend-2/'+source.customProgramCacheKey();
+  mat.onBeforeCompile=(shader,renderer)=>{
+    compile.call(source,shader,renderer);
+    shader.uniforms.elbowTurn=u.elbowTurn;
+    shader.vertexShader='uniform mat3 elbowTurn;\n'+shader.vertexShader
+      .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+        float bend=smoothstep(.215,.335,position.z);
+        objectNormal=normalize(mix(objectNormal,elbowTurn*objectNormal,bend));`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vec3 pivot=vec3(0.,0.,.278);
+        transformed=mix(position,pivot+elbowTurn*(position-pivot),bend);`);
+  };
+  return mat;
+}
+function helmPose(){
+  const v=()=>new T.Vector3(),q=()=>new T.Quaternion();
+  const wrist=v(),shoulder=v(),direction=v(),pole=v(),elbow=v(),upper=v(),forward=v().set(0,0,1);
+  const lower=q(),relative=q(),hinge=q(),rot=new T.Matrix4();
+  return function pose(root,side,m,hook){
+    const sleeve=root.children[1],style=root.userData.style;
+    if(style.joint?.source!==sleeve.material){
+      style.joint?.material.dispose();
+      const uniforms={elbowTurn:{value:new T.Matrix3()}},source=sleeve.material;
+      style.joint={source,uniforms,material:helmMaterial(source,uniforms),wrist:v(),elbow:v(),shoulder:v()};
+    }
+    const link=style.joint,u=link.uniforms;
+    sleeve.material=link.material;sleeve.frustumCulled=false;
+    const size=m.rimSize,base=m.helmFrame;
+    if(style.native&&!hook)sleeve.position.copy(root.children[0].position);
+    else {
+      sleeve.position.set(0,-.01,hook?.012:.051).multiplyScalar(size);
+      if(!hook)sleeve.position.applyQuaternion(root.children[0].quaternion);
+    }
+    wrist.copy(sleeve.position).applyQuaternion(root.quaternion).add(root.position);
+    shoulder.set(.196*side,-.23,.039).multiplyScalar(size).applyQuaternion(base).add(m.helmEye);
+    direction.subVectors(shoulder,wrist);
+    let distance=direction.length()/size;
+    direction.normalize();
+    // Roll the shoulder forward on the long reach. Keep both bone lengths
+    // fixed, and let the elbow fall down and out on the short reach.
+    if(distance>.578){
+      shoulder.addScaledVector(direction,-(distance-.578)*size);
+      distance=.578;
+    }
+    pole.set(.56*side,-1,.09).applyQuaternion(base);
+    pole.addScaledVector(direction,-pole.dot(direction)).normalize();
+    const along=(distance*distance+.278*.278-.316*.316)/(2*Math.max(.1,distance));
+    const drop=Math.sqrt(Math.max(0,.278*.278-along*along));
+    elbow.copy(wrist).addScaledVector(direction,along*size).addScaledVector(pole,drop*size);
+    direction.subVectors(elbow,wrist).normalize();
+    lower.copy(base);
+    relative.setFromUnitVectors(upper.copy(forward).applyQuaternion(base),direction);
+    lower.premultiply(relative);
+    sleeve.quaternion.copy(relative.copy(root.quaternion).invert()).multiply(lower);
+    sleeve.scale.setScalar(size);
+    upper.subVectors(shoulder,elbow).normalize().applyQuaternion(lower.invert());
+    hinge.setFromUnitVectors(forward,upper);
+    u.elbowTurn.value.setFromMatrix4(rot.makeRotationFromQuaternion(hinge));
+    link.elbow.copy(elbow);link.shoulder.copy(shoulder);link.wrist.copy(wrist);
+  };
+}
+
 export function createViewHands(scene) {
+  const solveWheel=helmPose();
   const group=new T.Group(),mat=viewFinish();
   let profileAttr=null,slices=null,atlasMesh=null,atlasMat=null,diveMat=null;
   const toEye=new T.Matrix4();
@@ -556,6 +650,12 @@ export function createViewHands(scene) {
   const shoulder=new T.Vector3(),q=new T.Quaternion(),face=new T.Quaternion();
   const normal=new T.Vector3(0,1,0),supportSocket=new T.Vector3();
   function update(camera,battle,w,mode,t,vr,m,appearance) {
+    for(const root of hands){
+      const hand=root.children[0],sleeve=root.children[1],style=root.userData.style;
+      if(style.joint&&sleeve.material===style.joint.material)sleeve.material=style.joint.source;
+      sleeve.position.set(0,0,0);hand.position.set(0,0,0);
+      if(hand.morphTargetInfluences)hand.morphTargetInfluences[0]=0;
+    }
     wardrobe(appearance);
     group.visible=true;
     const rig=battle?.rig, st=rig?.st;
@@ -746,14 +846,24 @@ export function createViewHands(scene) {
           root.position.copy(m.reach[i]);
           root.rotation.set(m.kind==='wheel'?-.13:.08,-side*.12,side*(m.kind==='wheel'?.92:1.33),'YXZ');
           root.quaternion.premultiply(face);
-          if(m.kind==='wheel'&&m.rimQ&&hook!==i){
+          const hooked=hook===i&&!lastDiving&&!appearance?.v4?.footMesh;
+          if(m.kind==='wheel'&&m.rimQ&&!hooked){
             const hand=root.children[0];
             root.quaternion.copy(m.rimQ[i]);
             hand.geometry=root.userData.style.native?.rim||root.userData.style.rim;
             hand.scale.setScalar(m.rimSize);
-            hand.rotation.set(-.24*m.rimLift[i],0,0);
+            if(!hand.morphTargetInfluences)hand.updateMorphTargets();
+            hand.morphTargetInfluences[0]=m.rimLift[i];
+            if(root.userData.style.native){
+              hand.position.set(0,-.009,.064).multiplyScalar(m.rimSize);
+              hand.rotation.set(.10-.11*m.rimLift[i],0,0);
+            }else hand.rotation.set(-.11*m.rimLift[i],0,0);
           }else root.children[0].rotation.x=.10;
-          if(vr&&(hook!==i||lastDiving||appearance?.v4?.footMesh)){root.children[0].visible=true;root.children[2].visible=false;}
+          if(vr&&!hooked){root.children[0].visible=true;root.children[2].visible=false;}
+          if(m.kind==='wheel'&&m.helmFrame){
+            solveWheel(root,side,m,hooked);
+            continue;
+          }
         }
         if(hold||vr){
           // Aim from the wrist toward an elbow below the shoulder. Avoid the

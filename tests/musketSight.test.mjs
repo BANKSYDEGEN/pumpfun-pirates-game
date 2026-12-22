@@ -337,3 +337,80 @@ test('original forearm colour is sampled once, ignores ink and yields to explici
     assert.equal(samples,4);
   }finally{if(saved===undefined)delete globalThis.document;else globalThis.document=saved;}
 });
+import {wheelFov} from '../js/viewStations.js';
+function helmRig(){
+  const a=arena(),m=createMotion(),mesh=new T.Group(),body=new T.Group(),lift=new T.Group();
+  mesh.add(body);body.add(lift);lift.name='pvpLift';lift.position.set(0,1.7,0);
+  body.rotation.set(.15,.53,-.12);mesh.position.set(-7,4,-3);
+  const wheel=new T.Vector3(.32,1.2825,-2.46),u={value:0},p={mesh,hp:100,yaw:.53};
+  Object.assign(mesh.userData,{body,anchors:[{role:'captain',wheel}],crew:{uSteer:u,uS:{value:1.35}}});
+  const game={t:0},s=createStations({player:()=>p,scene:a.scene,game,dock:()=>null});
+  const pose=(turn,appearance,vr)=>{
+    u.value=turn;game.t+=1/90;
+    s.update(m,a.camera.position,null,p,'helm',vr);
+    a.hands.update(a.camera,null,null,'helm',game.t,vr,m,appearance);
+  };
+  return {a,m,wheel,body,lift,pose,s};
+}
+test('wheel distance comes from the physical pivot, with unchanged grip reach on narrow screens and free look',()=>{
+  const {a,m,wheel,lift,pose}=helmRig();
+  const eq=(x,y)=>assert.ok(Math.abs(x-y)<.00001);
+  let ref;
+  for(const aspect of [2.3,1.6,1,.72,.54,.45]){
+    a.camera.aspect=aspect;a.camera.fov=wheelFov(78,aspect);
+    a.camera.rotation.set(.21,.85+aspect,-.31);pose(0);
+    const eye=lift.worldToLocal(a.camera.position.clone()).sub(wheel);
+    eq(eye.z,-.575);eq(eye.y,.706);eq(eye.x,0);
+    assert.ok(Math.tan(a.camera.fov*Math.PI/360)*aspect>.79);
+    const h=a.scene.getObjectByName('Left glove').userData.style.joint;
+    if(ref)eq(h.elbow.distanceTo(ref),0);
+    ref=h.elbow.clone();
+  }
+  assert.equal(wheelFov(78,16/9),78);
+  assert.equal(wheelFov(100,16/9),100);
+  const vr={left:{tracked:false},right:{tracked:false}};
+  pose(0,null,vr);
+  eq(lift.worldToLocal(a.camera.position.clone()).z-wheel.z,-.555);
+  const initial=m.reach[0].clone();
+  a.camera.position.z+=.18;
+  assert.deepEqual(m.reach[0],initial);
+});
+test('both elbows bend through a continuous sweep with fixed forearms and upper arms on pitched ships',()=>{
+  const {a,m,body,pose}=helmRig();
+  for(const size of [1,1.24]){
+    body.scale.setScalar(size);
+    const prev=[];
+    for(let k=-200;k<=200;k++){
+      pose(k/200);
+      const span=m.reach[0].distanceTo(m.reach[1]);
+      assert.ok(span>.19*size);
+      for(const [i,side] of ['Left','Right'].entries()){
+        const h=a.scene.getObjectByName(side+' glove'),j=h.userData.style.joint;
+        assert.ok(Math.abs(j.wrist.distanceTo(j.elbow)-.278*size)<1e-6);
+        assert.ok(Math.abs(j.shoulder.distanceTo(j.elbow)-.316*size)<1e-6);
+        if(prev[i])assert.ok(prev[i].distanceTo(j.elbow)<.045*size);
+        prev[i]=j.elbow.clone();
+        assert.ok(j.uniforms.elbowTurn.value.elements.every(Number.isFinite));
+        assert.equal(h.children[1].material,j.material);
+      }
+    }
+  }
+});
+test('grip fingers relax on the lift and settle back on the rim without switching meshes',()=>{
+  const {a,m,pose}=helmRig();
+  const hand=a.scene.getObjectByName('Left glove').children[0];
+  pose(0);
+  const grip=hand.geometry;
+  const relaxed=grip.morphAttributes.position[0],closed=grip.attributes.position;
+  assert.equal(relaxed.count,closed.count);
+  assert.notDeepEqual(relaxed.array,closed.array);
+  let peak=0;
+  for(let i=-90;i<=90;i++){
+    pose(i/90);
+    assert.equal(hand.geometry,grip);
+    assert.equal(hand.morphTargetInfluences[0],m.rimLift[0]);
+    peak=Math.max(peak,hand.morphTargetInfluences[0]);
+  }
+  assert.ok(peak>.99);
+  pose(0);assert.ok(hand.morphTargetInfluences[0]<.0001);
+});

@@ -109,6 +109,17 @@ function part(mesh,side,female){
   if(faces.hand.length<90||faces.arm.length<90||faces.hand.length+faces.arm.length>9000)return null;
   const out={source:mesh,map:nativeMap,bare:geometry(faces.arm,false,0)};
   for(const [name,flex] of Object.entries(kinds))out[name]=geometry(faces.hand,true,flex);
+  // The two grip poses use the same source triangles, UVs and wrist.
+  // Arc the distal hand around the rim. Extend it again between grips.
+  const hand=out.rim,raw=out.open.attributes.position,grip=hand.attributes.position;
+  for(let i=0;i<grip.count;i++){
+    const d=-raw.getZ(i),y=raw.getY(i),k=smooth(d,.004,.138);
+    const a=.99-1.79*k;
+    const lift=.065*smooth(d,.002,.091)-.025*smooth(d,.101,.153);
+    grip.setXYZ(i,raw.getX(i),lift+y*Math.cos(a),-.86*d+y*Math.sin(a)*smooth(d,0,.035));
+  }
+  hand.computeVertexNormals();
+  hand.morphAttributes.position=[raw];hand.morphAttributes.normal=[out.open.attributes.normal];
   return out;
 }
 export function nativeViewArms(mesh,side,female){

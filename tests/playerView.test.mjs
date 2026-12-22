@@ -7,6 +7,7 @@ import {createHeadset,snapDirection,stick} from '../js/headset.js';
 import {fakeDom,El} from './helpers/fakeDom.mjs';
 import {createTps} from '../js/onfoot/tps.js';
 import {createWalker} from '../js/onfoot/walker.js';
+import {lighthouseGallery,lighthouseWalk} from '../js/dock/lighthouseClimb.js';
 import {swordGeo,musketGeo} from '../js/onfoot/swords.js';
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,a+' vs '+b);
@@ -434,4 +435,73 @@ test('Triangle leaves only the active wheel, not a cannon station, docked ship o
   blocked=false;d.viewSuspended=true;assert.equal(view.padLeaveHelm(),false);
   d.viewSuspended=false;d.canViewDeck=false;assert.equal(view.padLeaveHelm(),false);
   assert.equal(called,0);d.canViewDeck=true;key('KeyZ');assert.equal(called,1);
+});
+
+test('near orbit stops before a real lighthouse wall and never draws the pirate face through the lens',()=>{
+  const {ctx,d}=setup(),{camera}=ctx,w=d.walker.w,view=createPlayerView(ctx);
+  const tower=new T.Group(), gallery=tower.userData.gallery=lighthouseGallery();
+  const light=lighthouseWalk(tower), g=light.top.y;
+  d.world.ground=()=>g;
+  d.world.camClamp=light.camera;
+  // Above the upper gallery, look out from the room-facing edge of the spiral.
+  const wallR=gallery.lanternR+.16, x=wallR+.13;
+  d.walker.enter(x,0,Math.PI/2);
+  w.dist=3.2;
+  const peer=new T.Group();ctx.scene.add(peer);
+  const frame=()=>{view.begin(.016);d.walker.update(.016);view.apply();};
+  const q=camera.quaternion.clone();frame();
+  assert.ok(camera.position.x>=wallR+.08 && camera.position.x<=x+.001);
+  const pos=camera.position.clone(), aim=camera.quaternion.clone(), nearValue=camera.near;
+  assert.equal(d.pirate.object.visible,true);
+  view.beforeDraw();assert.equal(d.pirate.object.visible,false);
+  assert.equal(peer.visible,true);assert.equal(view.firstPerson,false);
+  assert.ok(camera.position.equals(pos));assert.ok(camera.quaternion.equals(aim));near(camera.near,nearValue);
+  view.restore();assert.equal(d.pirate.object.visible,true);
+  w.camYaw=-Math.PI/2;
+  for(let i=0;i<40;i++)frame();
+  view.beforeDraw();assert.equal(d.pirate.object.visible,true);
+  assert.ok(camera.position.x>x+2.5);assert.ok(!camera.quaternion.equals(q));
+  view.restore();
+});
+
+test('shoulder ADS keeps its position, zoom and aim while a tight clamp excludes only the local draw',()=>{
+  const {ctx,d}=setup(), {camera,canvas}=ctx;
+  const tps=createTps({walker:d.walker,camera,canvas,touch:true,world:d.world,attack(){},pointers:()=>[],
+    aimables:()=>({spheres:[],cyls:[]})});
+  d.battle.tps=tps;
+  let tight=false;
+  d.world.camClamp=(out,x,y,z)=>{if(tight)out.set(x+(out.x-x)*.04,y+(out.y-y)*.04,z+(out.z-z)*.04);};
+  const view=createPlayerView(ctx);
+  const frame=()=>{view.begin(.016);tps.tick(.016,true);d.walker.update(.016);view.apply();};
+  frame();tps.st.adsHeld=true;
+  for(let i=0;i<80;i++)frame();
+  assert.ok(Math.abs(camera.zoom-1.5)<1e-4);
+  view.beforeDraw();assert.equal(d.pirate.object.visible,true);view.restore();
+  tight=true;frame();
+  const pos=camera.position.clone(),aim=tps.aimPoint(false),proj=camera.projectionMatrix.clone();
+  view.beforeDraw();assert.equal(d.pirate.object.visible,false);
+  assert.deepEqual(tps.aimPoint(false),aim);assert.ok(camera.position.equals(pos));
+  assert.ok(camera.projectionMatrix.equals(proj));view.restore();
+  assert.equal(d.pirate.object.visible,true);
+  tight=false;for(let i=0;i<40;i++)frame();
+  view.beforeDraw();assert.equal(d.pirate.object.visible,true);view.restore();
+});
+
+test('PC ADS view offsets survive a zero-length orbit boom and clear exactly on return to open space',()=>{
+  const {ctx,d}=setup(),{camera}=ctx,tps=d.battle.tps,view=createPlayerView(ctx);
+  let cut=1;
+  d.world.camClamp=(out,x,y,z)=>out.set(x+(out.x-x)*cut,y+(out.y-y)*cut,z+(out.z-z)*cut);
+  const frame=()=>{view.begin(.016);d.walker.update(.016);tps.tick(.016,true);view.apply();};
+  frame();tps.st.adsHeld=true;tps.st.anchor=[620,260];
+  for(let i=0;i<55;i++)frame();
+  assert.ok(camera.view?.enabled);
+  assert.notEqual(camera.view.offsetX,0);
+  view.beforeDraw();assert.equal(d.pirate.object.visible,true);view.restore();
+  cut=0;frame();
+  const offset={...camera.view}, pos=camera.position.clone(), aim=tps.aimPoint(false);
+  view.beforeDraw();assert.equal(d.pirate.object.visible,false);
+  assert.ok(camera.position.equals(pos));assert.deepEqual(camera.view,offset);assert.deepEqual(tps.aimPoint(false),aim);
+  view.restore();
+  cut=1;for(let i=0;i<44;i++)frame();
+  view.beforeDraw();assert.equal(d.pirate.object.visible,true);view.restore();
 });

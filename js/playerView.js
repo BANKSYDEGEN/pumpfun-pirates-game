@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {createMotion,broadsideTime} from './viewMotion.js';
-import {createStations} from './viewStations.js';
+import {createStations,wheelFov} from './viewStations.js';
 import { createViewHands } from './viewHands.js';
 
 const limit = THREE.MathUtils.clamp;
@@ -54,6 +54,38 @@ export function placeEye(out, d, player, mode) {
     ud.captainMesh.getWorldPosition(out);out.y+=2.04;return out;
   }
   return mesh.localToWorld(out.set(0,5,-(ud.len||24)*.32));
+}
+// The 3P lens normally sits meters back. A fort wall, tower room, water bank
+// or interpolated boom can legitimately stop at the pirate's head instead.
+// Never extend the boom through the wall; mask only the local render in the
+// collision case. Keep the projection, physical body and aim ray untouched.
+function createAvatarLensGuard(camera) {
+  const eye = new THREE.Vector3(), plane = new THREE.Vector3(), inverse = new THREE.Matrix4();
+  let close = false, prior = null;
+  function within(p, pad) {
+    const r2 = p.x*p.x + p.z*p.z;
+    const head = p.y - limit(p.y,1.29,1.96), chest = p.y - limit(p.y,.45,1.25);
+    return r2 + head*head < (.54+pad)**2 || r2 + chest*chest < (.44+pad)**2;
+  }
+  return actor => {
+    if (actor !== prior || !actor?.visible) { prior = actor; close = false; }
+    if (!actor?.visible) return false;
+    // Quick reject of the normal, unobstructed boom. Parent transforms matter
+    // aboard a ship and the pirate root can tilt or lower during swim/slide.
+    actor.getWorldPosition(eye);
+    if (camera.position.distanceToSquared(eye) > 16) { close = false; return false; }
+    const proj = camera.projectionMatrix.elements, near = camera.near;
+    const halfW = near / Math.abs(proj[0]), halfH = near / Math.abs(proj[5]);
+    const margin = close ? .15 : .025; // hysteresis prevents flicker at the boundary
+    plane.set(proj[8]*halfW,proj[9]*halfH,-near)
+      .applyQuaternion(camera.quaternion).add(camera.position);
+    inverse.copy(actor.matrixWorld).invert();
+    plane.applyMatrix4(inverse);
+    eye.copy(camera.position).applyMatrix4(inverse);
+    close = within(eye,margin) ||
+      within(plane,margin + Math.min(.45,Math.hypot(halfW,halfH)));
+    return close;
+  };
 }
 export function createPlayerView(ctx) {
   const {game, scene, camera, renderer, canvas, player, dock, blocked, spectating}=ctx;
@@ -288,6 +320,7 @@ export function createPlayerView(ctx) {
     if(xr())vr.aim(dir);
     dir.toArray(eyeRay.direction);
   }
+  const lensGuard=createAvatarLensGuard(camera);
   let applied=false, oldNear, oldFov, oldZoom, oldView, oldActor, wasVisible;
   function apply(){
     const d=dock(), p=player();
@@ -324,7 +357,9 @@ export function createPlayerView(ctx) {
     if(!Number.isFinite(pos.x+pos.y+pos.z+yaw+pitch))return;
     oldNear=camera.near;oldFov=camera.fov;oldZoom=camera.zoom;oldView=camera.view;
     original.copy(camera.position);rotation.copy(camera.quaternion);applied=true;
-    camera.near=.085;camera.fov=opts.fov;camera.view=null;
+    camera.near=.085;
+    camera.fov=motion.kind==='wheel'&&!vrNow?wheelFov(opts.fov,camera.aspect):opts.fov;
+    camera.view=null;
     camera.zoom=tps?.on?(tps.st.eyeZoom||1):1;
     camera.position.copy(pos);camera.rotation.set(-pitch,Math.PI+yaw,motion.lean,'YXZ');
     if(xr())vr.place(pos,camera,mode,station.fade);
@@ -341,8 +376,17 @@ export function createPlayerView(ctx) {
     }
   }
   function beforeDraw(){
-    if(!applied)return;
-    const d=dock(), sea=mode==='helm';
+    const d=dock();
+    if(!applied){
+      const thirdActor=viewMode(d)!=='helm' && !ctx.disabled?.() && !spectating?.()
+        ? d?.pirate?.object : null;
+      if(lensGuard(thirdActor)){
+        oldActor=thirdActor;wasVisible=oldActor.visible;oldActor.visible=false;
+      }
+      return;
+    }
+    lensGuard(null);
+    const sea=mode==='helm';
     oldActor=sea?player().mesh.userData.captainMesh:d?.pirate?.object;
     if(oldActor){wasVisible=oldActor.visible;oldActor.visible=false;}
     hands ||= createViewHands(scene);
@@ -350,10 +394,10 @@ export function createPlayerView(ctx) {
     if(xr())vr.hud(mode);
   }
   function restore(){
-    if(!applied)return;
-    stations.hide();
     if(oldActor)oldActor.visible=wasVisible;
-    oldActor=null;hands?.hide();
+    oldActor=null;
+    if(!applied)return;
+    stations.hide();hands?.hide();
     camera.position.copy(original);camera.quaternion.copy(rotation);
     camera.fov=oldFov;camera.near=oldNear;camera.zoom=oldZoom;camera.view=oldView;
     camera.updateProjectionMatrix();camera.updateMatrixWorld();applied=false;

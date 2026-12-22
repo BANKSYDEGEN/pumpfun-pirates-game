@@ -22,14 +22,19 @@ function clearGun(p,side){
   }
   return best;
 }
+// Keep the same physical distance on phones. If necessary show more of
+// the vertical field instead of stretching the reach or altering XR optics.
+export function wheelFov(degrees,aspect){
+  return Math.max(degrees,Math.min(126,Math.atan(.82/Math.max(.25,aspect))*360/Math.PI));
+}
 export function wheelPoint(anchor,scale,turn,i,out){
   // Same pivot, uniform, scale and radius as crew.js. Regrip at successive
   // spokes so a hard turn does not force one wrist across the other.
   const twist=-turn*2.4, gap=pi/4;
-  const phase=twist/gap+(i?.23:-.23);
+  const phase=twist/gap+(i?.145:-.145);
   const index=Math.floor(phase+.5), f=phase+.5-index;
-  const handover=step(f,.65,1);
-  const a=(i?pi*.736:pi*.264)+twist-gap*(index+handover);
+  const handover=step(f,.675,1);
+  const a=(i?pi*.691:pi*.309)+twist-gap*(index+handover);
   const lift=Math.sin(pi*handover);
   return out.set(anchor.x+scale*.419*Math.cos(a),anchor.y+scale*.419*Math.sin(a),
     anchor.z-scale*(.022+.063*lift));
@@ -185,15 +190,25 @@ export function createStations(ctx){
     m.kind='wheel';m.heading=p.yaw;
     const steer=ud.crew?.uSteer?.value??-(p.turn||0),size=ud.crew?.uS?.value||1.35;
     const recoil=vr||quiet?0:kick;
-    // Lean back a little so the helm stays in view on narrow displays.
-    tmp.set(0,0,-1).transformDirection(frame.matrixWorld);
-    pos.addScaledVector(tmp,.21+.051*recoil);
-    // Rotate the hands with the actual rim, including pitch and roll.
-    // The head remains level. Use the same angular phase as the handoff.
+    // Resolve the pose from the visible spindle, independent of the
+    // third-person walk route and free-look yaw. Tracking is applied later.
+    frame.updateWorldMatrix(true,false);
+    frame.getWorldQuaternion(frameQ);
+    const unit=size/1.35;
+    const scale=frame.getWorldScale(tmp).z;
+    m.rimSize=unit*scale;
+    m.helmFrame ||= new T.Quaternion();
+    m.helmFrame.copy(frameQ).multiply(aft);
+    m.helmEye ||= v();
+    const depth=vr?.555/scale:unit*(.575+.022*recoil);
+    pos.copy(cap.wheel);
+    pos.y+=.706*unit;
+    pos.z-=depth;
+    frame.localToWorld(pos);
+    m.helmEye.copy(pos);
+    if(!vr)bind.pitch=.095;
     m.rimQ ||= [new T.Quaternion(),new T.Quaternion()];
     m.rimLift ||= [0,0];
-    frame.getWorldQuaternion(frameQ);
-    m.rimSize=clamp(size/1.35,1,1.2);
     for(let i=0;i<2;i++){
       const localHand=wheelPoint(cap.wheel,size,steer,i,m.reach[i]);
       const a=Math.atan2(localHand.y-cap.wheel.y,localHand.x-cap.wheel.x);
