@@ -29,6 +29,13 @@ export function createWakes(quality, wavesUniform) {
   const geo = new THREE.BufferGeometry();
   const mk = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
   const atPos = mk(aPos, 2), atSide = mk(aSide, 2), atInfo = mk(aInfo, 4);
+  const wakeUploads = [atPos, atSide, atInfo].map(attr => {
+    const range = { start: 0, count: 0 };
+    // Initial allocation/recreation uploads the whole array. Subsequent
+    // uploads also consume this pending span, even when rendering skips frames.
+    attr.onUpload(() => attr.clearUpdateRanges());
+    return { attr, range, stride: K * X * attr.itemSize };
+  });
   geo.setAttribute('aPos', atPos); geo.setAttribute('aSide', atSide); geo.setAttribute('aInfo', atInfo);
   geo.setAttribute('aLat', new THREE.BufferAttribute(aLat, 1));
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NV * 3), 3)); // unused, keeps three happy
@@ -162,16 +169,24 @@ export function createWakes(quality, wavesUniform) {
     if (player) feed(player, t);
     let n = 1;
     for (let i = 0; i < others.length && n < SLOTS; i++) { if (others[i].sinking > 4) continue; feed(others[i], t); n++; }
-    let dirty = false;
+    let first = SLOTS, last = -1;
     for (let i = 0; i < SLOTS; i++) {
       const sl = slots[i];
       if (sl.owner && t - sl.last > 8) sl.owner = null;
       // An un-fed slot's stored samples do not move; its visible age and
       // wave displacement continue evolving in the existing time uniform.
       if (!sl.dirty) continue;
-      write(i); sl.dirty = false; dirty = true;
+      write(i); sl.dirty = false; first = Math.min(first, i); last = i;
     }
-    if (dirty) atPos.needsUpdate = atSide.needsUpdate = atInfo.needsUpdate = true;
+    if (last >= first) for (const { attr, range, stride } of wakeUploads) {
+      let start = first * stride, end = (last + 1) * stride;
+      if (attr.updateRanges.length) {
+        start = Math.min(start, range.start);
+        end = Math.max(end, range.start + range.count);
+      } else attr.updateRanges.push(range);
+      range.start = start; range.count = end - start;
+      attr.needsUpdate = true;
+    }
   }
   function clear() {
     for (let i = 0; i < SLOTS; i++) { slots[i].owner = null; slots[i].dirty = true; birth.fill(-1e4, i * K, i * K + K); }

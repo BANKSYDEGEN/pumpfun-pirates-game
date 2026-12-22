@@ -131,8 +131,19 @@ export function createSocial(ctx) {
       const controls = [...L.querySelectorAll('button[data-a]')];
       const same = controls.find(b => b.dataset.id === focused.id && b.dataset.a === focused.a && !b.disabled);
       const peer = controls.find(b => b.dataset.id === focused.id && !b.disabled);
-      const back=panel.querySelector('.sp-fold');
-      if(!restorePadFocus(active,same||back))(same || peer || back)?.focus({ preventScroll: true });
+      const back=panel.querySelector('.sp-fold'), next=same||peer||back;
+      if(!restorePadFocus(active,next)){
+        next?.focus({ preventScroll: true });
+        // Refreshing the roster can move the selected pirate to another
+        // section. Preserve the old viewport unless the focused row moved
+        // outside it; never pan or scroll the parent chart.
+        if(next&&L.contains(next)){
+          const a=next.getBoundingClientRect(), b=L.getBoundingClientRect();
+          const top=b.top+L.clientTop, bottom=top+L.clientHeight;
+          if(a.top<top)L.scrollTop+=a.top-top;
+          else if(a.bottom>bottom)L.scrollTop+=a.bottom-bottom;
+        }
+      }
     }
   }
 

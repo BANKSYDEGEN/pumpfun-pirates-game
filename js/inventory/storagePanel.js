@@ -324,6 +324,8 @@ export function createStoragePanel(panel, callbacks) {
     }
     if(f){group=f;render(true);}
     else if(openSide){
+      // Opening the pane already on screen is navigation, not a new move draft.
+      if(openSide===active)return;
       active=openSide;selected=filtered[active][0];details();
       if(!target.classList.contains('hs-pane-head'))$(`.hs-pane-head[data-open-side="${active}"]`)?.focus({preventScroll:true});
     }
