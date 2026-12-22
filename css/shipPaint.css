@@ -46,3 +46,17 @@
 .paint-tracks article strong{color:#f4dca8;font-size:12px}
 .paint-tracks article p{margin:5px 0 0}
 @media(max-width:520px){.paint-views{padding:6px 13px}.paint-tracks{grid-template-columns:1fr}.paint-upgrades{padding-inline:13px}}
+
+/* On portrait phones the tools scroll, not the live ship. Give the planner
+   its own scroll area when the Paint tab and command row are hidden. */
+@media (max-width:640px) and (min-height:430px) and (orientation:portrait){
+  .ship-paint[open]{display:flex;flex-direction:column;overflow:hidden}
+  .ship-paint header,.ship-paint .paint-views,.ship-paint footer{flex:none}
+  .ship-paint .paint-layout{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);flex:1 1 auto;min-height:0}
+  .ship-paint .paint-stage{min-height:0;padding-block:0 5px}
+  .ship-paint .paint-stage canvas{max-height:min(172px,23dvh)}
+  .ship-paint .paint-commands{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ship-paint .paint-commands button{min-height:44px;padding-inline:4px;overflow-wrap:anywhere}
+  .ship-paint .paint-loading{padding:20px 8px}
+  .ship-paint .paint-tools,.ship-paint .paint-upgrades{min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:8px}
+}

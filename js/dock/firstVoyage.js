@@ -23,6 +23,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  panel.style.overflowY='auto';panel.style.overscrollBehavior='contain'
  panel.hidden=true;document.body.append(panel)
  let state=freshVoyage(),owner='',last='',collapsed=true,lastNear=null,clock=0,destination=null,stopped=false,book=false
+ let returnToTalk=false
  let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null,shirtOptions=null,shirtSelected=null,shirtWork=null,shirtError='',shirtNeedsOrder=false,puzzlePad=false,puzzleFocus=false
  const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return (available?.mode==='pickup'?'TALK TO BEA':available?.mode==='turnin'?'REPORT TO CAP’N REDCOAT':tr('TALK TO {NAME}').replace('{NAME}',()=>String(available?.name||'MISSION GIVER').toUpperCase()))}}
  world.footInteract.push(offerQ)
@@ -47,7 +48,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  function account(){
  const next=chapterKey(scope())
  if(next===owner)return
- clearSignal();closePuzzle();owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
+ clearSignal();closePuzzle();returnToTalk=false;owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
  films?.account(owner);cast?.clear()
  try{state=restoreVoyage(JSON.parse(localStorage.getItem(owner)))}catch{}
  }
@@ -234,7 +235,10 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    'Good. You’re ready to work. Barnaby is waiting at Jetty 3. Tell him I sent you for the cargo shift.'}
  }
  const conversation=()=>starterAt()||offerAt()
- function dismissOffer(){offerOpen=false;panel.setAttribute('data-offer-open','0');last=''}
+ function dismissOffer(restoreTalk=false){
+  returnToTalk=restoreTalk&&panel.contains(document.activeElement)
+  offerOpen=false;panel.setAttribute('data-offer-open','0');last=''
+ }
  async function starterRequest(o){
   if(shirtWork||!o?.near||o.mode!=='pickup'||!offerOpen)return
   const initialOwner=owner,item=shirtSelected
@@ -268,7 +272,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  if(at!==state.at||owner!==expectedOwner||!o?.near)return false
  offerOpen=true;last='';if(o.mode==='turnin')shirtError='';cast?.speak();renderOffer(o)
  if(o.mode==='pickup'&&!shirtOptions&&!shirtWork)starterRequest(o)
- panel.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
+ ;(panel.querySelector('[data-offer-focus=busy]')||panel.querySelector('button:not(:disabled)'))?.focus({preventScroll:true})
  return true
  }
  async function confirmRedcoatOrder(o,at,expectedOwner){
@@ -297,12 +301,21 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  function renderOffer(o){
  const sig=[language(),o.mode,owner,state.at,o.name,o.dialogue,o.near,offerOpen,shirtOptions,shirtSelected,!!shirtWork,shirtError,films?.pending,films?.loading].join('/')
  if(last===sig)return
+ const prior=panel.contains(document.activeElement)?document.activeElement.dataset.offerFocus:''
+ const restore=returnToTalk&&!offerOpen&&(panel.contains(document.activeElement)||document.activeElement===document.body)
+ returnToTalk=false
  last=sig;panel.replaceChildren();panel.style.pointerEvents='auto';panel.setAttribute('data-offer-open',offerOpen?'1':'0')
  const title=document.createElement('strong');title.textContent=(o.mode==='offer'?'! ':'')+o.name
  title.style.cssText='display:block;color:#ffe29c;font:700 16px system-ui;margin:2px 0 6px';panel.append(title)
  const at=state.at,expectedOwner=owner
  const info=document.createElement('div');info.textContent=tr(offerOpen?o.dialogue:o.mode==='offer'?'Mission available':o.mode==='pickup'?'Choose your one free shirt':o.mode==='reissue'?'Confirm your shirt order':'Bring Bea’s receipt to Redcoat');panel.append(info)
  if(offerOpen){
+  if(shirtWork){
+   const status=document.createElement('div');status.dataset.offerFocus='busy'
+   status.setAttribute('role','status');status.tabIndex=-1
+   status.textContent=tr(o.mode==='turnin'?'Checking receipt…':o.mode==='pickup'?'Checking with the shop…':'Checking order…')
+   panel.append(status)
+  }
   if(o.mode==='offer'||o.mode==='reissue'){
    if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=shirtError;panel.append(err)}
    const accept=button(shirtWork?'Checking order…':o.mode==='offer'?'Accept mission':'Confirm my shirt order',async()=>{
@@ -325,12 +338,11 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
     art.addEventListener('error',()=>{tile.hidden=true;tile.style.display='none'})
     tile.append(art);pick.append(tile)
     pick.style.cssText+=';display:inline-grid;vertical-align:top;width:31%;min-width:0;min-height:65px;margin:5px 2px 4px 0;box-sizing:border-box;justify-items:center;align-content:start;gap:3px;text-align:center;font-size:11px;line-height:12px;padding:3px 1px'
-    pick.setAttribute('aria-pressed',String(key===shirtSelected));pick.disabled=!!shirtWork
+    pick.dataset.offerFocus=key;pick.setAttribute('aria-pressed',String(key===shirtSelected));pick.disabled=!!shirtWork
     if(key===shirtSelected)pick.style.borderColor='#ffcf65'
    }
-   if(shirtWork)button('Checking with the shop…',()=>{}).disabled=true
-   else if(shirtSelected)button('Claim & wear · 0 Booty',()=>starterRequest(pickup())).setAttribute('data-ok','yes')
-   else if(!shirtOptions?.length)button('Retry the shirt counter',()=>{shirtSelected=null;starterRequest(pickup())}).setAttribute('data-ok','yes')
+   if(!shirtWork&&shirtSelected)button('Claim & wear · 0 Booty',()=>starterRequest(pickup())).setAttribute('data-ok','yes')
+   else if(!shirtWork&&!shirtOptions?.length)button('Retry the shirt counter',()=>{shirtSelected=null;starterRequest(pickup())}).setAttribute('data-ok','yes')
   }
   if(o.mode==='turnin'){
    if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=shirtError;panel.append(err)}
@@ -348,9 +360,21 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    })
    handIn.disabled=!!shirtWork;handIn.setAttribute('data-ok','yes')
   }
-  button(o.mode==='offer'?'Not now':'Close conversation',dismissOffer).setAttribute('data-ok','no')
- }else button(o.mode==='turnin'?'Report to Cap’n Redcoat':tr('Talk to {name}').replace('{name}',()=>o.name),()=>openOffer(at,expectedOwner))
- if(!offerOpen)addSceneButton()
+  button(o.mode==='offer'?'Not now':'Close conversation',()=>dismissOffer(true)).setAttribute('data-ok','no')
+  const primary=panel.querySelector('[data-ok=yes]');if(primary)primary.dataset.offerFocus='primary'
+  panel.querySelector('[data-ok=no]').dataset.offerFocus='close'
+ }else{
+  const talk=button(o.mode==='turnin'?'Report to Cap’n Redcoat':tr('Talk to {name}').replace('{name}',()=>o.name),()=>openOffer(at,expectedOwner))
+  talk.dataset.offerFocus='talk'
+  if(restore)talk.focus({preventScroll:true})
+  addSceneButton()
+ }
+ if(offerOpen&&prior){
+  const controls=[...panel.querySelectorAll('[data-offer-focus]')]
+  const same=controls.find(el=>el.dataset.offerFocus===prior&&!el.disabled)
+  const fallback=controls.find(el=>el.dataset.offerFocus==='busy')||controls.find(el=>el.dataset.offerFocus!=='close'&&!el.disabled)||controls.find(el=>!el.disabled)
+  ;(same||fallback)?.focus({preventScroll:true})
+ }
  }
  function earnedScenes(){
   const id=route[state.at][0],after=key=>state.at>route.findIndex(row=>row[0]===key)
@@ -506,12 +530,13 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  function render(near,i,options,shift,guide){
  const sig=[language(),state.bearing,state.caseStep,state.castMark,state.pull,state.leadMark,puzzlePad,state.orderRead,guide?.camp,guide?.inside,guide?.title,guide?.desc,owner,state.at,state.step,near,i,state.kit.work,state.kit.lens,state.fill,state.tapped,shift,state.wage,state.scouted,state.visited,state.encounters.length,collapsed,book,reading,films?.pending,films?.loading,films?.disabled].join('/')
  if(last===sig)return
- const priorChoice=document.activeElement?.getAttribute?.('data-puzzle-action')
+ const activeWithin=panel.contains(document.activeElement)?document.activeElement:null
+ const priorChoice=activeWithin?.dataset.puzzleAction,priorJournal=activeWithin?.dataset.journalFocus
  last=sig;panel.replaceChildren();panel.style.pointerEvents=near||book||!collapsed?'auto':'none';panel.setAttribute('data-puzzle-pad',puzzlePad?'1':'0')
  const [name,desc]=shirtNeedsOrder?['Confirm your shirt order','Return to Cap’n Redcoat to confirm your order before visiting the clothes shop.']:guide?[guide.title,guide.desc]:prompt(state),at=state.at
  const top=button('',()=>{collapsed=!collapsed;reading=false;if(collapsed){book=false;closePuzzle()}last=''})
  top.style.cssText='display:grid;width:100%;box-sizing:border-box;text-align:left;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;background:transparent;border:0;color:#ffe29c;min-height:38px;padding:0 2px;margin:0;pointer-events:auto;cursor:pointer'
- top.setAttribute('aria-expanded',String(!collapsed));top.setAttribute('aria-label',(collapsed?'Expand':'Collapse')+' mission '+name)
+ top.dataset.journalFocus='header';top.setAttribute('aria-expanded',String(!collapsed));top.setAttribute('aria-label',(collapsed?'Expand':'Collapse')+' mission '+name)
  const kicker=document.createElement('span');kicker.textContent=tr('MISSION')+' · '+(at===route.length-1?'COMPLETE':String(at+1)+'/'+(route.length-1));kicker.style.cssText='font:750 10px system-ui;letter-spacing:.08em;color:#f3cf88;grid-column:1'
  const title=document.createElement('span');title.textContent=tr(name);title.style.cssText='font:750 13px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:1'
  const chev=document.createElement('span');chev.textContent=collapsed?'⌄':'⌃';chev.style.cssText='grid-column:2;grid-row:1/3;font:750 15px system-ui;color:#e5c687'
@@ -644,7 +669,12 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  if(puzzleFocus&&firstChoice){puzzleFocus=false;firstChoice.setAttribute('data-ok','yes');firstChoice.focus?.({preventScroll:true})}
  else if(priorChoice)(priorButton||firstChoice)?.focus?.({preventScroll:true})
  if(puzzlePad)button('Close puzzle controls',closePuzzle).setAttribute('data-ok','no')
- button(book?'Close notes':state.map?'Chart':'Notes',()=>{book=!book;last=''})
+ const notes=button(book?'Close notes':state.map?'Chart':'Notes',()=>{book=!book;last=''})
+ notes.dataset.journalFocus='notes';notes.setAttribute('aria-expanded',String(book))
+ }
+ if(priorJournal&&document.activeElement===document.body){
+  const target=priorJournal==='notes'&&panel.querySelector('[data-journal-focus=notes]')||top
+  target.focus({preventScroll:true})
  }
  }
  function tick(dt){
@@ -706,7 +736,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  function dispose(){clearSignal();stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
  return {tick,dispose,active:()=>live()&&(missionAccepted(state)||casePending(state)||offerNear),showing:()=>!!films?.guard(),
   padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(dockPuzzle(state)&&locate().near&&!blocked()){collapsed=false;puzzlePad=puzzleFocus=true;last='';return}if(!missionAccepted(state)&&!casePending(state))return;collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
-  talk:()=>openOffer(state.at,owner),dismissOffer,get offerOpen(){return offerOpen&&offerNear},
+  talk:()=>openOffer(state.at,owner),dismissOffer:()=>dismissOffer(true),get offerOpen(){return offerOpen&&offerNear},
   get cardOpen(){return films?.guard()||false},get mission(){return missionAccepted(state)?route[state.at][0]:null},
   suspend:()=>{clearSignal();closePuzzle();films?.finish();cast?.clear();offerNear=false;dismissOffer();available=null;destination=null},target:()=>live()?destination:null,
   questStart:()=>live()&&!missionAccepted(state)&&available?{x:available.goal.x,z:available.goal.z,letter:'!',name:available.name}:null,blips:()=>null,leg:()=>!stopped&&live()&&owner===chapterKey(scope())&&missionAccepted(state)?route[state.at][0]:null}
