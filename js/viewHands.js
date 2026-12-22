@@ -51,21 +51,414 @@ function buildArm(side,shape) {
   g.userData.roles=Uint8Array.from(roles);g.userData.tones=Float32Array.from(tones);
   return g;
 }
-function shade(mesh,palette){
-  const g=mesh.geometry,{roles,tones}=g.userData,col=g.getAttribute('color');
+function shade(g,palette){
+  const {roles,tones}=g.userData,col=g.getAttribute('color');
   for(let i=0;i<roles.length;i++){
+    if(roles[i]===255)continue; // fixed metal, leather or stitching
     const c=palette[roles[i]],t=tones[i];
     col.setXYZ(i,c.r*t,c.g*t,c.b*t);
   }
   col.needsUpdate=true;
 }
 const holdSize=.61;
-// Copy render nodes only. No gameplay state, rig callbacks, or ownership of the
-// original geometry/materials. Shared weapon finishes can change while equipped.
-function model(source,root=true) {
-  const mesh=source.isMesh?new T.Mesh(source.geometry,source.material):new T.Group();
-  if(!root){mesh.position.copy(source.position);mesh.quaternion.copy(source.quaternion);mesh.scale.copy(source.scale);mesh.visible=source.visible;}
-  for(const child of source.children)if(child.isMesh||child.isGroup)mesh.add(model(child,false));
+// Local geometry is indexed, smooth-shaded and batched by moving part. The
+// wrist stays round as the sleeve swings independently of the grip.
+function handwork(){
+  const pos=[],rgb=[],idx=[],roles=[],tones=[],paint=new T.Color(),tau=2*Math.PI;
+  let slot=255,value=1;
+  function tint(c){
+    slot=Array.isArray(c)?c[0]:255;value=slot===255?1:c[1];
+    paint.setHex(slot===255?c:0xffffff);
+  }
+  const vertex=(x,y,z,shade=1)=>{pos.push(x,y,z);roles.push(slot);tones.push(shade*value);rgb.push(paint.r*shade,paint.g*shade,paint.b*shade);};
+  function bridge(n){
+    const a=pos.length/3-2*n;
+    for(let j=0;j<n;j++){
+      const i=a+j,b=a+(j+1)%n;
+      idx.push(i,b,b+n,i,b+n,i+n);
+    }
+  }
+  // Each section holds z, width, depth, centre x/y, gathered cloth and
+  // darkening at folded edges. Sharing a ring softens the rolled hems.
+  function loft(color,sections,n=16){
+    tint(color);
+    let row=0;
+    for(const [z,w,h=w,x=0,y=0,ripple=0,gain=1] of sections){
+      for(let i=0;i<n;i++){
+        const a=i*tau/n,f=1+ripple*(.68*Math.cos(a*6+z*5)+.32*Math.sin(4*a-z*7));
+        vertex(x+w*f*Math.cos(a),y+h*f*Math.sin(a),z,gain*(1+(f-1)*1.75));
+      }
+      if(row++)bridge(n);
+    }
+  }
+  function bead(color,x,y,z,w,h,d,n=10){
+    loft(color,[[-1,.001],[-.78,.625],[-.36,.932],[0,1],[.36,.932],[.78,.625],[1,.001]]
+      .map(([t,k])=>[z+d*t,w*k,h*k,x,y]),n);
+  }
+  // Rounded segmented digits, thumb webbing, piping and topstitching.
+  const tangent=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3();
+  function cord(color,points,n=8){
+    tint(color);u.set(0,0,0);
+    for(let j=0;j<points.length;j++){
+      const [x,y,z,r,k=1]=points[j];
+      const a=points[Math.max(0,j-1)],b=points[Math.min(points.length-1,j+1)];
+      tangent.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();
+      if(j===0)Math.abs(tangent.y)>.85?u.set(1,0,0):u.set(0,1,0);
+      v.crossVectors(tangent,u).normalize();u.crossVectors(v,tangent);
+      for(let i=0;i<n;i++){
+        const c=Math.cos(i*tau/n)*r,s=Math.sin(i*tau/n)*r;
+        vertex(x+u.x*c+v.x*s,y+u.y*c+v.y*s,z+u.z*c+v.z*s,k);
+      }
+      if(j)bridge(n);
+    }
+  }
+  function finish(){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    g.userData.roles=Uint8Array.from(roles);g.userData.tones=Float32Array.from(tones);
+    g.setIndex(idx);g.computeVertexNormals();return g;
+  }
+  return {loft,bead,cord,finish};
+}
+const gold=0xd7a454,sun=0xffda87,seam=0x45271e;
+const skin=[0,.89],knuckle=[0,1.01],nail=[0,1.16],trim=[2,.96];
+function coat(side){
+  const {loft,bead,cord,finish}=handwork();
+  function band(c,z,h,r,lip=.0016){
+    loft(c,[[z-h/2,r-lip],[z-h/2+lip,r],[z+h/2-lip,r],[z+h/2,r-lip]],24);
+  }
+  loft([1,.94],[[.149,.062,.056,0,0,0,.5],[.175,.069,.062,0,0,.02,.6],
+    [.188,.075,.071,0,0,.047,.89],[.203,.078,.073,0,0,.062,1.17],
+    [.222,.074,.071,0,0,.035,.87],[.235,.077,.072,0,0,.023,1.05],
+    [.282,.081,.078,0,0,.037],[.38,.091,.085,0,0,.028],[.49,.098,.093,0,0,.041],
+    [.551,.102,.094,0,0,.04],[.61,.091,.087,0,0,.021,.69]],24);
+  // Gathered cream undershirt, oxblood leather vambrace and flared double welt.
+  loft(skin,[[-.013,.03],[.023,.04],[.048,.045]]);
+  loft(0xeed4a0,[[.024,.035],[.035,.047,.046,0,0,.08,.68],[.047,.053,.052,0,0,.087],
+    [.056,.055,.054,0,0,.07],[.068,.049,.05,0,0,.048,.64],[.083,.045]],24);
+  loft(0x743b27,[[.055,.048],[.061,.056],[.081,.057],[.091,.056],
+    [.128,.062],[.161,.07],[.171,.074],[.181,.07]],24);
+  band(seam,.067,.015,.057);band(trim,.068,.005,.058);
+  band(0x492720,.158,.056,.074);band(0x8c4930,.158,.049,.075);
+  band(trim,.136,.007,.076);band(trim,.181,.008,.077);
+  band(sun,.173,.003,.076,.0009);
+  // Bias-cut cuff strap. Buttons and stitched edges face the player.
+  const a=side*-.49,x=Math.sin(a),y=Math.cos(a);
+  for(const sign of [-1,1]){
+    const b=a+sign*.21;
+    cord(0x3c201a,[[.056*Math.sin(b),.056*Math.cos(b),.074,.0018],
+      [.063*Math.sin(b),.063*Math.cos(b),.128,.0018]],6);
+  }
+  for(const [z,r] of [[.096,.058],[.119,.061],[.154,.075]]){
+    bead(seam,x*r,y*r,z,.010,.005,.010);
+    bead(gold,x*(r+.003),y*(r+.003),z,.0074,.005,.0074);
+  }
+  for(let j=0;j<16;j++){
+    const a=j*.19+.12;
+    cord(0xc79861,[[.0753*Math.cos(a),.0753*Math.sin(a),.146,.00093],
+      [.0753*Math.cos(a+.099),.0753*Math.sin(a+.099),.146,.00093]],4);
+  }
+  return finish();
+}
+function gunGrip(side){
+  const {loft,bead,cord,finish}=handwork(),support=side<0,back=side*.033;
+  loft(skin,[[-.062,.006,.021,back,-.01],[-.046,.021,.043,back,-.006],
+  [-.017,.025,.048,back,-.003],[.014,.029,.046,back*.92,-.002],
+  [.037,.036,.04,back*.52,-.004],[.056,.038,.036,0,-.003],[.075,.035,.03]]);
+  // A separate trigger finger and four staggered front-hand knuckles.
+  for(let i=0;i<4;i++){
+    const z=(support?-.039:-.022)+i*.021, r=i===3?.0102:.0114;
+    if(!support&&i===0){
+      cord(knuckle,[[.037,.008,-.009,.016],[.036,.009,-.042,.014],
+        [.03,.009,-.058,.012],[.019,.008,-.066,.011],[.005,.004,-.065,.008],[0,.004,-.065,.001]]);
+      continue;
+    }
+    const low=support?-.012:-.037,top=support?.039:-.006;
+    cord(i%2?skin:knuckle,[[side*.037,-.006,z,r*1.16],[side*.029,low,z,r*1.08],
+      [.006*side,low-.006,z,r,.84],[-.017*side,low-.004,z,r],[-.028*side,low+.003,z,r*.96],
+      [-.031*side,(low+top)*.5,z-.002,r*.94,.82],[-.029*side,top,z-.006,r*.8],
+      [-.028*side,top+.003,z-.006,.001]]);
+  }
+  cord(knuckle,[[side*.017,.018,.039,.021],[side*.031,.028,.015,.018],
+    [side*.035,.035,-.009,.016],[side*.034,.038,-.034,.014,.88],
+    [side*.031,.039,-.053,.012],[side*.029,.038,-.059,.001]]);
+  bead(nail,side*.032,.049,-.041,.007,.0028,.011);
+  bead(skin,0,0,.04,.035,.036,.039,12);
+  return finish();
+}
+// Palm faces the hub. Local X runs along the timber, Y points out from
+// the hub and Z faces the sailor. The thumb wraps under the inner lip.
+function rimGrip(side){
+  const {loft,bead,cord,finish}=handwork(),s=-side;
+  loft(skin,[[.002,.025,.031,0,-.003,.0,.7],[.009,.051,.044,0,.002],
+    [.022,.053,.044,0,.004],[.035,.05,.04,0,.002],[.055,.041,.036,0,-.004],
+    [.069,.033,.033,0,-.005],[.08,.022,.021,0,0]]);
+  for(let i=0;i<4;i++){
+    const x=s*(.0365-.024*i),l=[1,1.07,1,.86][i],r=[.013,.013,.0125,.0115][i];
+    const h=.049-(i===3?.003:0);
+    cord([0,.97-i*.028],[[x*.83,.007,.021,r*1.1,.87],[x,.03,.018,r*1.07],
+      [x,h,.005,r],[x,h+.004,-.012,r*.97],[x,h+.003,-.038*l,r*.89,.79],
+      [x*.99,h+.002,-.05*l,r*.95],[x*.99,.044,-.069*l,r*.87],[x*.97,.031,-.076*l,r*.82,.82],
+      [x*.95,.009,-.076*l,r*.76],[x*.95,.003,-.075*l,.002]],10);
+    bead(knuckle,x,.026,.025,r*.92,.014,r*.92);
+  }
+  cord(skin,[[s*.02,-.004,.039,.022],[s*.041,-.018,.03,.021],
+    [s*.051,-.036,.017,.018],[s*.05,-.045,-.001,.017,.82],
+    [s*.04,-.049,-.019,.015],[s*.029,-.051,-.032,.013],[s*.022,-.052,-.039,.002]],10);
+  bead(nail,s*.052,-.048,-.019,.003,.007,.01);
+  return finish();
+}
+// Relaxed fingers curl inward on the return stroke. Wrist at the origin.
+function runningGrip(side){
+  const {loft,bead,cord,finish}=handwork();
+  loft(skin,[[-.09,.006,.021,side*.008],[-.077,.023,.043,side*.011],
+    [-.048,.028,.05,side*.009],[-.015,.03,.042,side*.005],
+    [.014,.033,.038],[.04,.035,.038],[.063,.031,.031]],16);
+  for(let i=0;i<4;i++){
+    const y=.034-i*.022,r=.0129-i*.00068,z=-[.088,.095,.089,.078][i];
+    cord([0,.93-.024*i],[[side*.018,y*.8,-.048,r*1.22],[side*.018,y,-.067,r*1.14],
+      [side*.011,y,z,r],[-side*.009,y,z-.008,r*.97,.88],
+      [-side*.028,y,z-.003,r*.96],[-side*.036,y,z+.016,r*.90,.80],
+      [-side*.034,y,z+.031,r*.84],[-side*.029,y,z+.036,.001]],9);
+    bead(knuckle,side*.017,y,-.068,r*1.03,r*1.01,r*1.2);
+  }
+  cord(knuckle,[[side*.009,.019,-.015,.02],[-side*.008,.038,-.036,.018],
+    [-side*.026,.041,-.056,.016],[-side*.037,.032,-.074,.014],
+    [-side*.041,.018,-.08,.012],[-side*.041,.011,-.08,.001]],10);
+  bead(nail,-side*.048,.024,-.072,.004,.012,.007);
+  return finish();
+}
+// When the player keeps the original painted skin, sample the exposed part
+// of the body in bind space. Use only 32 pixels, once per body map. Medians
+// discard tattoos, highlights and creases without copying a full-size atlas.
+const skinSamples=new WeakMap();
+function paintedTone(avatar){
+  if(!avatar?.v7||typeof document==='undefined')return null;
+  for(const o of avatar.atlasMeshes||[]){
+    const map=o.material?.map,img=map?.image;
+    const w=img?.width,h=img?.height;
+    if(!w||!h)continue;
+    if(skinSamples.has(img))return skinSamples.get(img);
+    const {position:p,uv,_tint:tag}=o.geometry.attributes;
+    if(!p||!uv||!tag)continue;
+    const points=[];
+    for(let i=0;i<p.count;i++){
+      const x=Math.abs(p.getX(i)),y=p.getY(i);
+      if(Math.round(tag.getX(i))===0&&x>.218&&x<.378&&y>.623&&y<.875)points.push(i);
+    }
+    if(!points.length)continue;
+    try{
+      const cv=document.createElement('canvas');
+      cv.width=Math.min(32,points.length);cv.height=1;
+      const ctx=cv.getContext('2d',{willReadFrequently:true});
+      if(!ctx)return null;
+      ctx.imageSmoothingEnabled=false;
+      for(let j=0;j<cv.width;j++){
+        const i=points[Math.floor((j+.5)*points.length/cv.width)];
+        const u=uv.getX(i),v=uv.getY(i);
+        const x=Math.floor(w*(u-Math.floor(u))),y=Math.floor(h*(v-Math.floor(v)));
+        ctx.drawImage(img,x,map.flipY?h-1-y:y,1,1,j,0,1,1);
+      }
+      const src=ctx.getImageData(0,0,cv.width,1).data,r=[],g=[],b=[];
+      for(let j=0;j<src.length;j+=4){
+        if(src[j+3]<128)continue;
+        r.push(src[j]);g.push(src[j+1]);b.push(src[j+2]);
+      }
+      if(!r.length)continue;
+      const mid=a=>a.sort((a,b)=>a-b)[a.length>>1];
+      const tone=(mid(r)<<16)|(mid(g)<<8)|mid(b);
+      skinSamples.set(img,tone);return tone;
+    }catch{skinSamples.set(img,null);}
+  }
+  return null;
+}
+
+// Refit the actual worn top from bind space. Forearm panels, cuff edges,
+// studs, dyes and privateer trim are copied together. Never parent, skin,
+// recolour or dispose the world pirate's mesh. The player keeps ownership of the source.
+function wornSleeve(item,side,female,base){
+  const src=item?.obj?.geometry,bones=item?.obj?.skeleton?.bones;
+  const id=item?.id||'';
+  const tee=id==='cloth_tshirt',linen=id==='shirt';
+  if(!item?.nativeCut||!src?.index||!bones||
+     !(tee||linen||id==='suit'||id==='cloth_coat'||id.startsWith('privateer_')))return null;
+  const bone=bones.findIndex(b=>b.name.replace(/\W/g,'')===(side<0?'forearmL':'forearmR'));
+  const {position:p,color:c,normal:n,skinIndex:j}=src.attributes;
+  if(bone<0||!p||!c||!n||!j)return null;
+  const cuff=female?(tee?.227:linen?.327:.358):(tee?.258:linen?.315:.346);
+  const start=tee?.445:linen?.149:.070;
+  const shoulder=female?.090:.106;
+  const zScale=(.68-start)/(cuff-(female?.172:.178));
+  const pos=Array.from(base.attributes.position.array),norm=Array.from(base.attributes.normal.array);
+  const rgb=Array.from(base.attributes.color.array),idx=Array.from(base.index.array);
+  const roles=Array.from(base.userData.roles),tones=Array.from(base.userData.tones);
+  // Only the exposed arm keeps its full radius. A covered forearm can
+  // otherwise poke through the narrower linen panels as the elbow bends.
+  for(let a=0;a<pos.length;a+=3){
+    const z=pos[a+2],r=Math.hypot(pos[a],pos[a+1]);
+    if(z<start-.052||r===0)continue;
+    const room=(tee?.073:.042)-.014*T.MathUtils.smoothstep(z,start,start+.105);
+    const k=Math.min(1,room/r);
+    pos[a]*=k;pos[a+1]*=k;
+  }
+  const map=new Map();
+  function add(i){
+    if(map.has(i))return map.get(i);
+    const index=pos.length/3;
+    const x=-side*p.getX(i),t=(x-shoulder)/(cuff-shoulder);
+    const height=(female?.795-.010*t:.736-.018*t);
+    const z=start+(cuff-x)*zScale;
+    const k=(female?.93:.87)+.55*z+(tee?(female?.36:.14):0);
+    pos.push(-side*(p.getZ(i)+(female?.010:.006))*k,(p.getY(i)-height)*k,z);
+    const nx=-side*n.getZ(i)/k,ny=n.getY(i)/k,nz=side*n.getX(i)/zScale;
+    const len=Math.hypot(nx,ny,nz)||1;
+    norm.push(nx/len,ny/len,nz/len);
+    rgb.push(c.getX(i),c.getY(i),c.getZ(i));roles.push(255);tones.push(1);
+    map.set(i,index);return index;
+  }
+  const keep=i=>(j.getY(i)===bone||j.getX(i)===bone)&&-side*p.getX(i)>.145&&p.getY(i)>.53;
+  const triangles=src.userData.baseIndex||src.index;
+  for(let f=0;f<triangles.count;f+=3){
+    const a=triangles.getX(f),b=triangles.getX(f+1),d=triangles.getX(f+2);
+    if(keep(a)&&keep(b)&&keep(d))idx.push(add(a),add(b),add(d));
+  }
+  if(map.size<12)return null;
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  g.setIndex(idx);g.userData.roles=Uint8Array.from(roles);g.userData.tones=Float32Array.from(tones);
+  g.name='Worn sleeve / '+id;
+  return g;
+}
+function forearm(){
+  const {loft,finish}=handwork();
+  loft([0,.98],[[-.012,.03,.027],[.004,.037,.032],[.036,.042,.035],[.073,.045,.039],
+    [.126,.048,.043],[.214,.056,.051],[.32,.07,.061],[.42,.078,.071],[.54,.081,.074],[.61,.072,.071]],20);
+  return finish();
+}
+// A little reflected skylight keeps fingers readable on dark decks. Detail is
+// in model coordinates so grain does not slide during aiming or head movement.
+// No screen-space pass, textures, dynamic lights or changes to shared materials.
+function viewFinish(firearm=false){
+  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:firearm?.45:.77});
+  m.customProgramCacheKey=()=>firearm?'view-steel-2':'view-leather-2';
+  m.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 vCraft;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvCraft=position;');
+    shader.fragmentShader='varying vec3 vCraft;\n'+shader.fragmentShader
+    .replace('#include <color_fragment>',`#include <color_fragment>
+     vec3 base=diffuseColor.rgb;
+     vec2 craftUV=vec2(vCraft.x*.68+vCraft.y,vCraft.z);
+     float detail=1.-smoothstep(.001,.004,length(fwidth(vCraft)));
+     float fibers=sin(940.*craftUV.x+3.*sin(27.*craftUV.y+sin(110.*craftUV.x)));
+     vec3 seed=fract(floor(vCraft*970.)*vec3(.11369,.13787,.1651));
+     seed+=dot(seed,seed.yzx+19.19);
+     float wear=fract((seed.x+seed.y)*seed.z)-.5;
+     ${firearm?`
+     float wood=step(.018,base.r-base.g)*step(base.g,.19)*step(base.b,.105);
+     float shine=1.-wood*.89;
+     base*=1.+wood*(fibers*.098*detail+.058*sin(215.*craftUV.x+3.*sin(craftUV.y*11.)));
+     `:`
+     float shine=smoothstep(.47,.59,base.r)*(1.-smoothstep(.079,.126,base.b))*smoothstep(.19,.27,base.g);
+     float stitches=sin(1360.*vCraft.z)*sin(1130.*craftUV.x);
+     base*=1.+.052*detail*stitches;
+     `}
+     diffuseColor.rgb=base*(1.+.131*wear*detail);`)
+    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      roughnessFactor=mix(.79,.34,shine);`)
+    .replace('#include <opaque_fragment>',`
+     vec3 viewEye=normalize(vViewPosition);
+     vec3 refl=reflect(-viewEye,normal);
+     float glaze=pow(1.-max(0.,dot(normal,viewEye)),3.);
+     float bandNoise=.87*refl.y+.17*refl.x+.03*fibers*detail;
+     float gleam=smoothstep(-.16,.06,bandNoise)*(1.-smoothstep(.09,.31,bandNoise))
+         +.75*smoothstep(.39,.54,bandNoise)*(1.-smoothstep(.57,.67,bandNoise));
+     float fill=.37+.29*max(0.,dot(normal,vec3(-.54,.76,.36)));
+     outgoingLight=outgoingLight*.73+diffuseColor.rgb*fill
+        +(.016+.052*shine)*glaze
+        +shine*gleam*(.045+.49*sqrt(diffuseColor.rgb));
+     #include <opaque_fragment>`);
+  };
+  return m;
+}
+// Preserve the gemstone. Replace the large rectangular rear ornament with
+// two beveled shoulders and a recessed saddle for the near-camera view.
+function breech(){
+  const {loft,bead,cord,finish}=handwork();
+  loft(0x523220,[[-.04,.023,.012],[-.033,.03,.017],[.026,.03,.016],[.044,.023,.012]]);
+  for(const s of [-1,1]){
+    const x=s*.021;
+    loft(gold,[[-.037,.005,.005,x],[-.033,.008,.012,x],[.026,.007,.011,x],[.036,.004,.006,x]],12);
+    bead(sun,x,.008,-.028,.004,.004,.004);
+    cord(0x271e19,[[x,.01,-.029,.002],[x,.012,.026,.002]],6);
+  }
+  bead(gold,0,.014,.019,.017,.006,.017);
+  return finish();
+}
+// Cache the profile once per equipped model. A streamed GLB swaps the base
+// position buffer in place, so remeasure on that change as well. Project the
+// whole row of attachments, including tall fitted scopes and muzzle blades.
+function profile(item){
+  const slices=new Map(),pt=new T.Vector3();
+  item.updateWorldMatrix(true,true);
+  const inv=item.matrixWorld.clone().invert(),rel=new T.Matrix4();
+  item.traverseVisible(node=>{
+    if(!node.isMesh||!node.layers.mask)return;
+    rel.multiplyMatrices(inv,node.matrixWorld);
+    const a=node.geometry.attributes.position;
+    for(let i=0;i<a.count;i++){
+      pt.fromBufferAttribute(a,i).applyMatrix4(rel);
+      const k=Math.floor(pt.z*16);
+      let box=slices.get(k);
+      if(!box)slices.set(k,box=new T.Box3());
+      box.expandByPoint(pt);
+    }
+  });
+  return Array.from(slices.values());
+}
+// Positive optical clearance measured as a fraction of the half screen.
+// Solve the support plane of each slice instead of testing just the muzzle.
+function dropBelow(slices,mat,bottom,gap){
+  const e=mat.elements;
+  let delta=0;
+  for(const {min:a,max:b} of slices){
+    const k=a.z<.096?bottom:gap;
+    const x=e[1]-k*e[2], y=e[5]-k*e[6], z=e[9]-k*e[10];
+    const excess=e[13]-k*e[14]+x*(x>0?b.x:a.x)+y*(y>0?b.y:a.y)+z*(z>0?b.z:a.z);
+    delta=Math.max(delta,excess);
+  }
+  return delta;
+}
+
+// Share only the geometry with the world weapon. Its silhouette shell reads
+// well at a distance but becomes a thick black rail at eye level.
+function model(source,finish,crest,root=true) {
+  let geo=source.geometry;
+  const jewel=crest&&source.userData.legendary;
+  const saddle=jewel&&geo?.type==='BoxGeometry'&&geo.parameters.width===.05;
+  if(saddle&&crest)geo=crest;
+  const mesh=source.isMesh?new T.Mesh(geo,root&&finish?finish:source.material):new T.Group();
+  mesh.name=source.name;
+  mesh.layers.mask=source.layers.mask; // A forged relic replaces the base.
+  if(!root){
+    mesh.position.copy(source.position);mesh.quaternion.copy(source.quaternion);
+    mesh.scale.copy(source.scale);mesh.visible=source.visible;
+    if(saddle)mesh.material=finish;
+    // Seat the ruby in its bezel and turn the three ornamental rings around
+    // the barrel instead of drawing them lengthwise through the sight line.
+    if(jewel&&geo?.type==='OctahedronGeometry'){
+      mesh.scale.multiplyScalar(.60);mesh.position.y-=.008;
+    }
+    if(jewel&&geo?.type==='TorusGeometry'&&geo.parameters.radius===.036){
+      mesh.rotation.x=0;mesh.scale.setScalar(.77);
+    }
+  }
+  for(const child of source.children){
+    if(child.userData.outline&&finish)continue;
+    if(child.isMesh||child.isGroup)mesh.add(model(child,finish,crest,false));
+  }
   return mesh;
 }
 const clamp=T.MathUtils.clamp;
@@ -100,7 +493,12 @@ export function reloadPhase(st){
   return clamp(1-st.reloadTime/st.reloadLength,0,1);
 }
 export function createViewHands(scene) {
-  const group=new T.Group(),mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.79});
+  const group=new T.Group(),mat=viewFinish(),steel=viewFinish(true);
+  let crest=null,profileAttr=null,slices=null;
+  const toEye=new T.Matrix4();
+  const scale=.645, trigger=.31*scale;
+  const lengths={rusty:.786,navy:.804,dragoon:.75,bone:.777,blunder:.669,blunder_gold:.687};
+  let gripDistance=.3;
   group.name='Local view hands';group.visible=false;scene.add(group);
   const hands=[-1,1].map(side=>{
     const root=new T.Group();
@@ -109,22 +507,49 @@ export function createViewHands(scene) {
       const mesh=new T.Mesh(buildArm(side,shape),mat);
       mesh.name=shape;root.add(mesh);
     }
+    // Swap geometry on the original four nodes. No new draws per arm.
+    const [grip,sleeve]=root.children;
+    root.userData.style={plain:grip.geometry,gun:gunGrip(side),stride:runningGrip(side),rim:rimGrip(side),coat:coat(side),bare:forearm(),dive:sleeve.geometry};
     group.add(root);return root;
   });
   const palette=Array.from({length:4},()=>new T.Color());
-  let lastGear,lastColors,lastDiving,lastSkin,styled=false;
+  let lastAvatar,lastTint,lastRed,lastGreen,lastBlue,lastGear,lastColors,lastDiving,lastSkin,lastCut,lastVersion,lastSkinIndex,lastDye,lastTop,lastBody,styled=false;
   function wardrobe(data){
     const gear=data?.gear, colors=data?.gearColors, diving=!!data?.scubaVisual;
-    if(!styled||gear!==lastGear||colors!==lastColors||diving!==lastDiving||data?.pirateSkin!==lastSkin){
+    const avatar=data?.v4, item=avatar?.items?.outfit;
+    const cut=item?.nativeCut?item.obj?.geometry:null, version=cut?.attributes?.color?.version;
+    const female=!!(avatar?.female??gear?.body);
+    const active=avatar?._v7Tint;
+    const tint=active?.v7On?.value?.x?active.v7Skin?.value:null;
+    const refit=lastCut!==cut||lastVersion!==version||lastBody!==female||lastTop!==gear?.outfit;
+    if(!styled||refit||avatar!==lastAvatar||tint!==lastTint||tint?.r!==lastRed||tint?.g!==lastGreen||tint?.b!==lastBlue||
+       gear!==lastGear||colors!==lastColors||diving!==lastDiving||data?.pirateSkin!==lastSkin||
+       lastSkinIndex!==gear?.skinColor||lastDye!==gear?.outfitColor){
+      lastCut=cut;lastVersion=version;lastBody=female;lastTop=gear?.outfit;
+      lastSkinIndex=gear?.skinColor;lastDye=gear?.outfitColor;
       styled=true;lastGear=gear;lastColors=colors;lastDiving=diving;lastSkin=data?.pirateSkin;
       const cloth=outfitColors(gear?.outfit,clothColors(gear,colors));
-      const skin=lastSkin==='skeleton'?'#e5dfcd':lastSkin==='pilly'?'#57a64e':SKIN_SWATCHES[(gear?.skinColor||0)-1]?.[1]||'#e8b48a';
+      lastAvatar=avatar;lastTint=tint;
+      lastRed=tint?.r;lastGreen=tint?.g;lastBlue=tint?.b;
+      const picked=SKIN_SWATCHES[(gear?.skinColor||0)-1]?.[1];
+      const tone=picked??tint??(lastSkin==='skeleton'||lastSkin==='pilly'||diving?null:paintedTone(avatar))??(female?'#e8b48a':'#d99b6c');
+      const skin=lastSkin==='skeleton'?'#e5dfcd':lastSkin==='pilly'?'#57a64e':tone;
       const bare=!gear?.outfit||/^(shirtless|tank|singlet|tshirt)$/.test(gear.outfit);
       palette[0].set(diving?'#1c282a':skin);
       palette[1].set(diving?'#263c42':bare?skin:cloth.cloth);
       palette[2].set(diving?'#5daab0':bare?skin:cloth.trim);
       palette[3].set('#92959b');
-      for(const h of hands)for(const part of h.children.slice(0,4))shade(part,palette);
+      for(let i=0;i<2;i++){
+        const h=hands[i],style=h.userData.style;
+        if(refit){
+          style.fitted?.dispose();
+          style.fitted=cut?wornSleeve(item,i?1:-1,female,style.bare):null;
+        }
+        h.children[1].geometry=diving?style.dive:style.fitted||(bare?style.bare:style.coat);
+        for(let i=1;i<4;i++)shade(h.children[i].geometry,palette);
+        shade(style.plain,palette);shade(style.gun,palette);
+        shade(style.rim,palette);shade(style.stride,palette);
+      }
     }
   }
   const [,right]=hands, swing=new Float32Array(6);
@@ -132,7 +557,7 @@ export function createViewHands(scene) {
   const elbow=new T.Vector3(),orient=new T.Quaternion();
   let source=null,held=null,heldHand=1,drawTime=0,lastTime=0,wall=0,lag=0,priorYaw=null;
   const shoulder=new T.Vector3(),q=new T.Quaternion(),face=new T.Quaternion();
-  const normal=new T.Vector3(0,1,0);
+  const normal=new T.Vector3(0,1,0),white=new T.Color(0xffffff),black=new T.Color(0);
   function update(camera,battle,w,mode,t,vr,m,appearance) {
     wardrobe(appearance);
     group.visible=true;
@@ -145,20 +570,38 @@ export function createViewHands(scene) {
     const gripSide=arm?1:-1;
     for(let i=0;i<2;i++){
       const h=hands[i],hasHook=i===hook&&!gun;
-      const open=!hasHook&&(vr?!(i?vr.right:vr.left).b?.[1]:!gun&&!blade&&
+      const onGun=gun&&(i===1||(!vr&&!m?.contacts?.[0]));
+      const jogging=!vr&&!blade&&!gun&&m?.kind==='ground';
+      const style=h.userData.style;
+      h.children[0].geometry=onGun?style.gun:jogging?style.stride:style.plain;
+      h.children[0].scale.setScalar(1);
+      const open=!hasHook&&!onGun&&(vr?!(i?vr.right:vr.left).b?.[1]:!gun&&!blade&&
         (m?.kind==='swim'||m?.kind==='mantle'||(m?.slide>.2&&i===0)||((m?.kind==='ladder'||m?.kind==='boarding')&&!m.rungs[i].closed)));
       h.children[0].visible=!open&&!hasHook;h.children[2].visible=open;h.children[3].visible=hasHook;
-      h.children[0].rotation.set(0,(i?1:-1)*.085,0);
-      h.children[1].scale.set(1,1,1);
+      h.children[0].rotation.set(0,onGun?0:(i?1:-1)*.085,0);
+      const width=lastBody?.91:1;
+      h.children[1].scale.set(width,width,1);
     }
     const item=gun?rig?.musket:blade?rig?.sword:null;
     const dt=clamp(t-lastTime,0,.06);lastTime=t;
     if(source!==item||(item&&heldHand!==arm)) {
       held?.removeFromParent();held=null;source=item;heldHand=arm;drawTime=t;
       if(item) {
-        held=model(item);hands[arm].add(held);
-        if(gun){held.scale.setScalar(.76);held.rotation.y=Math.PI;held.position.set(0,.029,.266);}
-        else {held.scale.setScalar(.83);held.position.y=.062;}
+        if(gun){
+          const finish=item.material;
+          steel.color.copy(finish?.color||white);
+          // Tint without washing out dark walnut, polished steel or blueing.
+          steel.emissive.copy(finish?.emissive||black);
+          steel.emissiveIntensity=(finish?.emissiveIntensity||0)*.28;
+          steel.vertexColors=!!item.geometry?.attributes?.color;
+          const base=(rig.musketId||'navy').replace(/^relic_/,'');
+          gripDistance=((lengths[base]||.78)-.31)*scale;
+          held=model(item,steel,crest ||= breech());profileAttr=null;slices=null;
+          held.name='View musket';held.scale.setScalar(scale);
+          held.rotation.y=Math.PI;held.position.set(0,.012,trigger);
+        }else held=model(item);
+        hands[arm].add(held);
+        if(!gun){held.scale.setScalar(.83);held.position.y=.062;}
       }
     }
     const recoil=clamp(st?.recoil||0,0,1), phase=reloadPhase(st);
@@ -174,9 +617,20 @@ export function createViewHands(scene) {
         sleeve.quaternion.copy(root.children[0].quaternion);sleeve.scale.z=.48;
         if(h.tracked){root.position.copy(h.position);root.quaternion.copy(h.quaternion);}
       }
-      if(gun&&held){held.rotation.x=-.08*kick;held.position.z=.266+.028*kick;}
+      if(gun&&held){
+        // Grip remains tracked in metres. Tuck the heel when raising the gun
+        // close to the eye. Neither head transform nor controller ray moves.
+        const near=1-ease(.20,.40,right.position.distanceTo(camera.position));
+        held.rotation.x=.08*kick+.09*near;
+        held.position.z=trigger+.012*kick-.045*near;
+        held.position.y=.012-.023*near;
+      }
     }else{
-      if(gun&&held){held.rotation.x=0;held.position.z=.266;}
+      if(gun&&held){
+        held.rotation.x=0;held.position.set(0,.012,trigger);
+        const attr=item.geometry?.attributes?.position;
+        if(!slices||profileAttr!==attr){slices=profile(held);profileAttr=attr;}
+      }
       // Quick draw. A turn lags the wrists a little but never changes the aim ray.
       const draw=1-ease(0,.21,t-drawTime);
       const turn=(w?.camYaw||0)-(priorYaw??w?.camYaw??0);priorYaw=w?.camYaw??null;
@@ -193,30 +647,47 @@ export function createViewHands(scene) {
           const sight=ads*(1-service);
           const relaxed=(1-sight)*(1-service)*(1-recoil);
           const sprint=(m?.run||0)*relaxed,slide=(m?.slide||0)*relaxed;
-          const flare=/blunder/.test(rig?.musketId||'')?.026:0;
-          const rest=1-sight, tuck=wall*.46+draw*.36;
-          // Keep barrel, lock and flared mouths below the optical center.
-          root.position.set(.192*rest*frameWidth+lag*rest+.035*service,
-            -.211+(.078-flare)*sight+bob*rest-.052*service-.20*draw-.06*wall-.059*sprint+.035*slide-.067*(m?.knee||0)*relaxed,
-            -.487+.025*sight+.058*kick+.05*service+.065*wall);
-          root.rotation.set(.106*rest+.105*kick-.33*service-tuck-.19*sprint,.166*rest+.25*service+.39*sprint,-.38*service-.04*rest-.31*slide,'YXZ');
+          const rest=1-sight, tuck=wall*.32+draw*.36;
+          const slim=1-ease(.52,1.25,camera.aspect);
+          const tangent=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
+          const scope=ease(1.57,2.92,camera.zoom);
+          const carry=.192-.091*slim;
+          const pump=sprint*(m?.quiet?.5:1),stride=m?.stride||0;
+          const swayX=.023*pump*Math.sin(stride);
+          const swayY=.012*pump*Math.sin(2*stride-.62);
+          // Shoulder the butt below the eye, slide the trigger hand in and
+          // align the bore. Aim is independent of breath, stride and turn lag.
+          root.position.set(carry*rest+lag*rest+.052*service+swayX,
+            -.224+.065*sight+bob*rest*(1-sprint)+swayY-.052*service-.20*draw-.050*wall-.059*sprint+.028*slide-.067*(m?.knee||0)*relaxed,
+            -.438+.136*sight+.028*kick+.032*service+.036*wall-.020*slim);
+          root.rotation.set(.084*rest+.022*sight+.072*kick-.24*service-tuck-.17*sprint,
+            (.193-.092*slim)*rest+.28*service+.31*sprint+.50*swayX,
+            -.46*service-.052*rest-.28*slide,'YXZ');
+          if(held){
+            // Keep the rear plate completely below the frame at full aim.
+            // At 3× the optical overlay takes over the whole field of view.
+            root.updateMatrix();held.updateMatrix();
+            toEye.multiplyMatrices(root.matrix,held.matrix);
+            const gap=tangent*(.128+.054*sight+.95*scope);
+            const bottom=Math.max(gap,tangent*1.04*ease(.43,.97,sight));
+            root.position.y-=dropBelow(slices,toEye,bottom,gap);
+          }
         }else if(gun){
-          // Support the fore-end, travel to the lock, then return before the
-          // weapon is ready. All phases follow the equipped gun's reload speed.
-          const reach=ease(.29,.5,phase)*(1-ease(.63,.86,phase));
-          handPosition.set(-.017,-.012,-.31);
-          target.set(-.069,.057+.021*Math.sin(phase*41),-.026);
+          const reach=ease(.23,.48,phase)*(1-ease(.63,.89,phase));
+          handPosition.set(-.004,-.004,-gripDistance);
+          target.set(-.077,.036+.016*Math.sin(phase*41),-.044);
           handPosition.lerp(target,reach);
-          handPosition.x-=.085*Math.sin(Math.PI*reach);
+          handPosition.x-=.079*Math.sin(Math.PI*reach);
           root.position.copy(handPosition).applyQuaternion(right.quaternion).add(right.position);
-          root.rotation.set(.21+.45*reach,-.43-.56*reach,.65+.54*reach,'YXZ');
+          root.rotation.set(.39*reach,-.57*reach,.74*reach,'YXZ');
+          root.quaternion.premultiply(right.quaternion);
         }else if(blade&&i===arm){
           const a=st?.act?swing:guard;
           const resting=st?.act?0:1;
           root.position.set(gripSide*a[0]*frameWidth+lag*resting,a[1]+(bob-.21*draw-.087*wall)*resting,a[2]+.062*wall*resting);
           root.rotation.set(a[3]-(draw*.55+wall*.42)*resting,gripSide*a[4],gripSide*a[5],'YXZ');
           if(resting&&m){
-            root.position.y+=.051*m.run*Math.sin(m.stride)-.075*m.knee-.045*m.slide;
+            root.position.y+=.028*m.run*Math.sin(m.stride)-.075*m.knee-.045*m.slide;
             root.rotation.z-=gripSide*.36*m.slide;root.rotation.x-=.17*m.run;
           }
         }else if(m?.kind==='mantle'){
@@ -242,7 +713,12 @@ export function createViewHands(scene) {
       for(let i=0;i<2;i++){
         const root=hands[i],sleeve=root.children[1];
         if(!gun&&!(blade&&i===arm))root.position.x*=frameWidth;
-        elbow.set((i?.345:-.345)*frameWidth,-.60,.02).sub(root.position);
+        if(gun)elbow.set((i?.386:-.322)*(.52+.48*frameWidth),-.51,-.053);
+        else if(!blade&&m?.kind==='ground'){
+          const side=i?1:-1,pump=m.run*side*Math.sin(m.stride-.43);
+          elbow.set(side*(.322-.037*pump)*frameWidth,-.574+.04*pump,.008-.102*pump);
+        }else elbow.set((i?.345:-.345)*frameWidth,-.60,.02);
+        elbow.sub(root.position);
         sleeve.scale.z=clamp(elbow.length()/holdSize,.24,1.74);
         orient.setFromUnitVectors(axis,elbow.normalize());
         sleeve.quaternion.copy(root.quaternion).invert().multiply(orient);
@@ -264,7 +740,13 @@ export function createViewHands(scene) {
           root.position.copy(m.reach[i]);
           root.rotation.set(m.kind==='wheel'?-.13:.08,-side*.12,side*(m.kind==='wheel'?.92:1.33),'YXZ');
           root.quaternion.premultiply(face);
-          root.children[0].rotation.x=.10;
+          if(m.kind==='wheel'&&m.rimQ&&hook!==i){
+            const hand=root.children[0];
+            root.quaternion.copy(m.rimQ[i]);
+            hand.geometry=root.userData.style.rim;
+            hand.scale.setScalar(m.rimSize);
+            hand.rotation.set(-.24*m.rimLift[i],0,0);
+          }else root.children[0].rotation.x=.10;
           if(vr&&hook!==i){root.children[0].visible=true;root.children[2].visible=false;}
         }
         if(hold||vr){

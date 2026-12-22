@@ -59,13 +59,17 @@ export function createMotion(){
     m.slide=damp(m.slide,foot&&w?.slide?1:0,dt,16);
     m.run=damp(m.run,m.kind==='ground'&&!air&&!w?.slide?s(speed,3.6,9.4):0,dt);
     m.walk=damp(m.walk,m.kind==='ground'&&!air&&!w?.slide?s(speed,.12,4.2):0,dt);
-    m.stride=(m.stride+dt*(air?1:speed*1.69))%tau;
+    // One cycle spans two footfalls. Top speed used to produce five
+    // arm pumps per second and made the camera bounce faster than a stride.
+    const cadence=lerp(5.78,10.95,s(speed,3.8,9.6))*s(speed,0,1.7);
+    m.stride=(m.stride+dt*(air?1:cadence))%tau;
+    m.quiet=!!quiet;
     m.drive=damp(m.drive,swim?clamp(speed/6.4,0,1):0,dt);
     m.vertical=damp(m.vertical,swim?clamp((data?.diveVy||0)/2.45,-1,1):0,dt);
     m.stroke=(m.stroke+dt*(1.45+3.2*m.drive+1.08*Math.abs(m.vertical)))%tau;
     m.recoil=Math.max(0,m.recoil-dt*2.9);
     const move=vr||quiet?0:1;
-    m.eyes=move*(.017*m.run*Math.sin(m.stride*2)-.085*m.knee-.018*m.slide);
+    m.eyes=move*(.009*m.run*Math.sin(m.stride*2-.35)-.085*m.knee-.018*m.slide);
     m.lean=move*.008*m.slide;
     if(foot&&m.water!==null&&m.water!==m.dive&&swim){
       m.waterOffset=m.dive?.49:-.49;
@@ -96,10 +100,17 @@ export function createMotion(){
   };
   return m;
 }
+// Follow an arc from the elbow. The lead hand comes in a little before
+// reaching its highest point. The trailing hand drops past the lower corner.
 export function groundPose(root,i,m){
-  const side=i?1:-1;
-  const wave=Math.sin(m.stride)*side, a=wave*m.run, walk=wave*(m.walk||0)*(1-m.run), brace=.09*m.knee;
-  root.position.set(side*(.252-.055*m.run+.061*m.slide),-.311+.096*m.run+.071*a+.03*walk+.055*m.air-brace+.077*m.slide,
-    -.465-.135*a-.069*walk-.062*m.run-.09*m.slide-.043*m.air);
-  root.rotation.set(.12+.38*m.run+.21*a+.10*walk-.36*m.slide+.33*m.air,-side*(.16+.42*m.run),side*(.29+.58*m.slide),'YXZ');
+  const side=i?1:-1, run=m.run, walk=m.walk*(1-run), step=m.stride;
+  const reach=side*Math.sin(step), lift=side*Math.sin(step-.38);
+  const forward=side*Math.sin(step+.22);
+  const swing=(m.quiet?.56:1)*(.038*walk+.104*run);
+  const brace=.072*m.knee;
+  root.position.set(side*(.285-.035*run-swing*.68*forward+.054*m.slide),
+    -.425+.022*walk+.089*run+lift*swing+.048*m.air-brace+.138*m.slide,
+    -.351-.033*walk-.048*run-swing*1.21*reach-.157*m.slide-.055*m.air);
+  root.rotation.set(.03+.23*run+lift*swing*1.56-.21*m.slide+.22*m.air,
+    side*(-.091-.162*run-.116*reach*run),side*(.12+.17*run+.54*m.slide-.096*forward*run),'YXZ');
 }

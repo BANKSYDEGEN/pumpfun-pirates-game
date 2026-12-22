@@ -90,7 +90,8 @@ void main(){
   vec3 o = aOrigin; float yaw, leg = 0.0, arm = 0.0, lean = 0.0, bob = 0.0, look = 0.0, armB = 0.0;
   if (aPart > 5.5) { // [v95] the ship's wheel (6) + its pedestal (7), in the captain's frame: no lean / bob; the wheel turns with the helm
     // Surface and grain coordinates stay in the wood's own frame as it turns.
-    vK = uv.x; vUv = vec2(uv.y, p.y + 0.27 * p.x);
+    vK = uv.x;
+    vUv = vK < -2.5 ? vec2(p.x, p.y-.95) : vec2(uv.y, p.y+.27*p.x+.6*p.z);
     if (aPart < 6.5) { float wa = -uSteer * 2.4; vec3 pv = vec3(0.0, 0.95, 0.40); p = pv + rotZ(p - pv, wa); n = rotZ(n, wa); }
     p *= uS; vec4 mvPosition = modelViewMatrix * vec4(p + o, 1.0); vC = color; vN = normalize(normalMatrix * n); vV = -mvPosition.xyz; gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -161,23 +162,60 @@ void main(){
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
-// The helm shares the crew draw, but uses continuous, view-dependent light.
-// The first coordinate runs across the grain of each individual timber.
-const HELM_LIGHTING = `vec3 helmLighting(vec3 albedo, vec3 N, vec3 V, vec3 L, vec2 grain, float surface) {
-  float metal = surface < -2.5 ? 1.0 : 0.0;
-  float t = grain.x * 570.0 + 1.1 * sin(grain.y * 12.0 + grain.x * 90.0);
-  float grainWeight = (1.0 - metal) * (1.0 - smoothstep(1.1, 2.7, fwidth(t)));
-  albedo *= 1.0 + grainWeight * (0.092 * sin(t) + 0.066 * sin(t * 1.93));
-  float edge = 1.0 - max(0.0, dot(N, V));
-  vec3 R = reflect(-V, N);
-  float sky = smoothstep(-0.32, 0.38, dot(R, viewMatrix[1].xyz));
-  vec3 env = mix(vec3(0.20, 0.14, 0.105), vec3(0.84, 0.95, 1.1), sky);
-  float direct = max(dot(N, L), 0.0);
-  float shine = pow(max(dot(R, L), 0.0), mix(26.0, 76.0, metal)) * direct;
-  vec3 gloss = mix(vec3(0.042), albedo, metal);
-  vec3 fresnel = mix(gloss, vec3(1.0), edge * edge * edge * edge * edge);
-  return albedo * (0.36 + direct * 0.79) * (1.0 - 0.78 * metal)
-       + env * fresnel * (0.57 + 0.53 * metal) + shine * gloss * 2.4;
+// Timber coordinates are captured in bind space so the pores and inlays
+// turn with the wheel. All surfaces still share the existing crew draw.
+const HELM_LIGHTING = `float helmDapple(vec2 uv) {
+  vec3 p = fract(uv.xyx * vec3(.1031,.11369,.13787));
+  p += dot(p,p.yzx + 19.19);
+  return fract((p.x+p.y)*p.z);
+}
+vec3 helmLighting(vec3 albedo, vec3 N, vec3 V, vec3 L, vec2 grain, float surface) {
+  bool metal = surface < -2.5;
+  float coarse = length(fwidth(grain));
+  float closeUp = 1.0 - smoothstep(.0018,.006,coarse);
+  vec3 R=reflect(-V,N);
+  float up=dot(R,viewMatrix[1].xyz);
+  float sky=smoothstep(-.27,.35,up);
+  float d=max(0.,dot(N,L)), nv=clamp(dot(N,V),0.,1.);
+  float edge=pow(1.-nv,4.);
+  float highlight=max(0.,dot(R,L));
+  float glint=smoothstep(.14,.23,up)*(1.-smoothstep(.25,.42,up));
+  vec3 horizon=mix(vec3(.32,.19,.11),vec3(.89,.95,1.03),sky);
+  if(metal){
+    // Brushed brass and aged iron. Etch eight compass points around the
+    // boss in the wheel's unrotated frame, away from the recessed axle.
+    float r=length(grain);
+    float scratches=sin(1760.*r+sin(grain.x*84.)*.82);
+    float mottling=helmDapple(floor(grain*205.));
+    float old=closeUp*(.12*scratches+.19*(mottling-.5));
+    float cut=0.;
+    if(r<.07 && r>.022 && closeUp>0.){
+      float a=atan(grain.y,grain.x);
+      float star=abs(sin(4.*a));
+      float w=max(.00065,coarse*.65);
+      float groove=min(abs(r-.0595),abs(r-.029));
+      cut=closeUp*(.69*(1.-smoothstep(.0006,.0006+w,groove))+
+         .65*(1.-smoothstep(.051,.051+w,r+.031*star))*smoothstep(.030,.033,r));
+    }
+    vec3 brass=albedo*(1.+old)*(1.-cut);
+    float shine=pow(highlight,68.)*d;
+    return brass*(.34+.41*d)+brass*horizon*(.81+.47*glint)
+      + (.05+.30*edge+.19*glint+1.5*shine)*mix(brass,vec3(1.),.48);
+  }
+  // Curved annual rings, open pores, tiny splits and hand-burnished ridges.
+  float u=grain.x,v=grain.y;
+  float warp=sin(9.8*v+u*5.)+.31*sin(33.*v+1.4*sin(11.*v));
+  float t=534.*u+warp*2.32+.49*sin(71.*u+22.*v);
+  float lines=1.-smoothstep(.95,2.7,fwidth(t));
+  float early=sin(t*.31+warp*.63);
+  float veins=smoothstep(.70,.99,sin(t+.42*sin(1.97*t)));
+  float pores=helmDapple(floor(vec2(1330.*u+3.7*warp,61.*v)));
+  float fleck=helmDapple(floor(grain*1040.));
+  float value=1.+.145*early*lines+.052*lines*sin(t*1.9)
+        +closeUp*(.15*(fleck-.5)+.20*(pores-.5)-.26*veins);
+  vec3 wood=albedo*value*mix(vec3(1.0,.93,.84),vec3(1.07,1.12,1.16),early*.5+.5);
+  float oil=.017+.022*sky+.017*glint+.08*edge+.065*pow(highlight,34.)*d;
+  return wood*(.48+.79*d)+oil*horizon*(.94+.1*lines*sin(t));
 }`;
 const FRAG = `uniform vec3 uSunV;
 uniform float uDeckLight;
@@ -268,7 +306,7 @@ function captainGeo(lite = false) {
   // Radial dimensions are in the captain's frame. Keep the aft face at
   // z >= 0.35 and the handle tips within 0.54 of the existing steering pivot.
   const wy = 0.95, wz = 0.40, hub = [0, wy, wz], axle = [Math.PI/2, 0, 0];
-  const oak = C(0x613521), grip = C(0x995e38), rim = C(0x804427);
+  const oak = C(0x60311d), grip = C(0x8e502c), rim = C(0x783917);
   const bronze = C(0xbe914b), iron = C(0x68645a), heart = C(0x482718);
   const turn = (profile, n) => new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)), n);
   function fit(g, tint, part, p, rot, grain) {
@@ -287,11 +325,17 @@ function captainGeo(lite = false) {
     }
   }
   // Chamfered hardwood felloe, let-in brass fillet and through pins.
-  const n = lite ? 24 : 48, sides = lite ? 5 : 8;
+  const n = lite ? 28 : 64, sides = lite ? 6 : 12;
   const hoop = [[.39,-.018],[.398,-.026],[.442,-.026],[.45,-.018],
     [.45,.018],[.442,.026],[.398,.026],[.39,.018],[.39,-.018]];
   fit(turn(hoop,n), rim, 6, hub, axle, (x,y,z) => Math.hypot(x,y) + .38*z);
   if (!lite) fit(turn([[.428,-.025],[.431,-.028],[.436,-.028],[.438,-.025]],n), bronze, 6, hub, axle);
+  // Recessed inner edge and a second thin band inside the brass fillet.
+  // Insets sit above the wood, keeping the adjacent surfaces from flickering.
+  if(!lite){
+    fit(turn([[.396,-.024],[.398,-.0272],[.401,-.0272],[.403,-.025]],n), heart,6,hub,axle,(x,y)=>Math.hypot(x,y));
+    fit(turn([[.403,-.025],[.404,-.0271],[.406,-.0271],[.407,-.025]],n), bronze,6,hub,axle);
+  }
   // A single turned spindle per spoke, with a narrow waist below each grip.
   // The top handle's bright ferrule marks the midships position by touch.
   const spoke = lite ? [[.026,.06],[.016,.2],[.022,.39]] :
@@ -307,11 +351,17 @@ function captainGeo(lite = false) {
       const band = i ? [[.023,.446],[.022,.458],[.016,.46]] : [[.024,.446],[.024,.474],[.016,.477]];
       fit(turn(band,sides), i ? bronze : BRASS, 6, hub, rot);
     }
+    if(!lite){
+      const shoulder=[[.020,.316],[.022,.319],[.022,.323],[.020,.324]];
+      fit(turn(shoulder,sides),bronze,6,hub,rot);
+      fit(turn([[.018,.466],[.018,.470],[.015,.472]],sides),heart,6,hub,rot,grain);
+      if(!i)fit(turn([[.022,.494],[.023,.502],[.022,.509]],sides),C(0x6f2517),6,hub,rot,grain);
+    }
     fit(new THREE.CylinderGeometry(.009,.007,.058,6), bronze, 6, [-.414*s, wy+.414*c, wz], axle);
   }
   // Hub, recessed iron nut and the shaft into the fixed bearing. No rotating
   // part shares the support's depth outside the spindle.
-  const facets = lite ? 10 : 20;
+  const facets = lite ? 10 : 28;
   fit(turn([[.001,-.039],[.074,-.039],[.086,-.03],[.086,.031],[.075,.04],[.001,.04]],facets),
       oak, 6, hub, axle, (x,y) => x + y*.3);
   fit(turn([[.018,-.042],[.023,-.045],[.063,-.045],[.071,-.038]],facets), bronze, 6, hub, axle);

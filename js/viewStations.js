@@ -47,6 +47,8 @@ function ropeLadder(){
 }
 export function createStations(ctx){
   const {scene,player,dock,game}=ctx;
+  const frameQ=new T.Quaternion(),axisZ=new T.Vector3(0,0,1);
+  const aft=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),pi);
   const inv=new T.Matrix4(),local=v(),eye=v(),tmp=v();
   const ropeMatrix=new T.Matrix4(),rot=new T.Matrix4(),hit=new T.Matrix4();
   let station='',boarding=null,lastBoard=null,ladder=null,mesh=null,cord=null;
@@ -186,8 +188,17 @@ export function createStations(ctx){
     // Lean back a little so the helm stays in view on narrow displays.
     tmp.set(0,0,-1).transformDirection(frame.matrixWorld);
     pos.addScaledVector(tmp,.21+.051*recoil);
+    // Rotate the hands with the actual rim, including pitch and roll.
+    // The head remains level. Use the same angular phase as the handoff.
+    m.rimQ ||= [new T.Quaternion(),new T.Quaternion()];
+    m.rimLift ||= [0,0];
+    frame.getWorldQuaternion(frameQ);
+    m.rimSize=clamp(size/1.35,1,1.2);
     for(let i=0;i<2;i++){
-      wheelPoint(cap.wheel,size,steer,i,m.reach[i]);
+      const localHand=wheelPoint(cap.wheel,size,steer,i,m.reach[i]);
+      const a=Math.atan2(localHand.y-cap.wheel.y,localHand.x-cap.wheel.x);
+      m.rimLift[i]=clamp(((cap.wheel.z-localHand.z)/size-.022)/.063,0,1);
+      m.rimQ[i].setFromAxisAngle(axisZ,a-pi/2).multiply(aft).premultiply(frameQ);
       frame.localToWorld(m.reach[i]);m.contacts[i]=true;
     }
     return bind;
