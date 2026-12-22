@@ -1,15 +1,16 @@
-// Preserve all five decoded v966 reels byte-for-byte. Three Green Coats
-// has its own 5.15 MB supplied keyframed mobile clip; no duplicate Fight Night media.
-const layout=[[0,'reel-00',0],[626,'reel-01',0],[1119,'three-green-coats',0],
- [1647,'reel-01',493],[1970,'reel-02',0],[2653,'reel-03',0],[3338,'reel-04',0]]
-export const REEL_FRAMES=Object.freeze([...layout.map(row=>row[0]),3770])
+// Native mobile media loads only on an explicit theater/cue play request.
+// Preserve the old reels and Three Green Coats; the new ranges replace
+// only the flagship, chart, and Gilly/Cape Ember media in the timeline.
+const layout=[[0,'fight-night/reel-00'],[626,'fight-night/reel-01'],[1119,'fight-night/three-green-coats'],
+ [1647,'bell-on-the-chart'],[2223,'two-knocks'],[3192,'fight-night/reel-03'],[3877,'fight-night/reel-04']]
+export const REEL_FRAMES=Object.freeze([...layout.map(row=>row[0]),4309])
 export function movieParts(first,last){
  const out=[]
- for(const [i,[base,file,trim]] of layout.entries()){
+ for(const [i,[base,file]] of layout.entries()){
   const lo=Math.max(first,base),hi=Math.min(last,REEL_FRAMES[i+1])
   if(lo>=hi)continue
-  out.push({src:new URL('../../assets/first-voyage/fight-night/'+file+'.mp4',import.meta.url).href,
-   start:(lo-base+trim)/24,end:(hi-base+trim)/24,duration:(hi-lo)/24})
+  out.push({src:new URL('../../assets/first-voyage/'+file+'.mp4',import.meta.url).href,
+   start:(lo-base)/24,end:(hi-base)/24,duration:(hi-lo)/24})
  }
  return out
 }

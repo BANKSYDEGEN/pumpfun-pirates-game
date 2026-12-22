@@ -63,7 +63,7 @@ import { makeTeams, partyTag, newPartyCode, cleanCode, teamPaint, mateRing, hexC
 import { bumpModeKill } from './modeKills.js'; // [Timothy] shop goals: BR kills by mode, this device (display only)
 import { UPGRADES, BALL_DMG, shipStats, modeStats, maxRun, gunList, SAIL_SPEED } from './upgrades.js';
 import { setBoostSource, setBoostZone, goldFindBonus, MAX_BOOST } from './boosts.js'; // [Emerly] ITEM SKILL BOOSTS
-import { compilePreview } from './upgradeVisuals.js';
+import { compilePreview, compileRemoteSteps } from './upgradeVisuals.js';
 import { applyShipGear } from './shipGear.js'; // [Raul shop items 2] their shop flag + figurehead (from 'gr')
 import { attachCaptain, detachCaptain, localCaptain, setLocalCaptain, captainAnchor } from './captainSlot.js';
 import * as SC from './shoreCombat.js'; // [v347] t1821u-t1823u shore <-> sea combat
@@ -908,17 +908,48 @@ export function createPvp(K) {
   }
   function buildPeer(p) {
     if (peers.get(p.id) !== p || !p.heard || performance.now() - p.heard >= PEER_TIMEOUT) return;
-    const st = p.st, key = p.want;
+    const key = p.want;
     if (p.ship && p.key === key) { dressPeer(p, p.ship.mesh); return; }
-    const old = p.ship?.mesh;
-    const mesh = compilePreview(p.lv, shipOptsFor(p.sk));
+    const old = p.ship?.mesh, opts = shipOptsFor(p.sk), token = ++p.buildToken;
+    if (!SHIP_WARM || typeof requestAnimationFrame !== 'function') {
+      return finishPeer(p, key, old, token, compilePreview(p.lv, opts));
+    }
+    return stagePeer(p, key, old, token, opts);
+  }
+  // Stage geometry off-scene using the isolated remote compiler. Packets
+  // still advance gameplay and appearance while this iterator is paused.
+  function* stagePeer(p, key, old, token, opts) {
+    const work = { mesh: null }, steps = compileRemoteSteps(p.lv, opts, work);
+    let published = false;
+    p.building = key;
+    try {
+      while (peers.get(p.id) === p && p.buildToken === token && p.want === key &&
+             p.ship?.mesh === old && performance.now() - p.heard < PEER_TIMEOUT) {
+        const step = steps.next();
+        if (step.done) {
+          const result = finishPeer(p, key, old, token, step.value);
+          published = true;
+          return result;
+        }
+        yield;
+      }
+    } finally {
+      steps.return();
+      if (!published) {
+        if (p.buildToken === token) p.building = '';
+        if (work.mesh) K.disposeShip(work.mesh);
+      }
+    }
+  }
+  function finishPeer(p, key, old, token, mesh) {
+    const st = p.st;
     mesh.position.set(st.x, 0, st.z);
     if (old) { mesh.position.copy(old.position); mesh.quaternion.copy(old.quaternion); }
     scene.add(mesh);
     applyShipGear(mesh, p.captain?.gear);
     if (p.captain) attachCaptain(mesh, p.captain);
     dressPeer(p, mesh);
-    const token = ++p.buildToken, builtGear = p.gk;
+    const builtGear = p.gk;
     if (!old) {
       const obj = { mesh, x:st.x, z:st.z, yaw:st.y, speed:0, turn:0, hp:st.h, maxHp:st.m,
         alive:st.a, roll:0, pitch:0, y:0, sinking:st.a ? 0 : 99, state:'roam',

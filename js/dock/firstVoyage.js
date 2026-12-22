@@ -4,14 +4,14 @@ import {chapterKey} from './voyageStorage.js';
 import {watchCast} from './watchCast.js'
 import {challenge,guideClue} from './watchRoute.js'
 import {Vector3} from 'three'
-import {sceneFor,makeHarborFilms,fitToWatch,clearWalk} from './harborFilms.js'
+import {sceneFor,makeHarborFilms,fitToWatch,clearWalk,filmText} from './harborFilms.js'
 import {lighthouseGallery} from './lighthouseClimb.js'
 import {beacons, lampActions, instructions, lampCount} from './lights.js'
 import {getRunLevels} from '../shop.js'
 import {TOWERS,RISE} from '../island/areas/roostSite.js'
-import {route,freshVoyage,restoreVoyage,prompt,controls,reduceVoyage,missionGivers,missionAccepted,STARTER_SHIRTS,hasStarterShirtReceipt} from './voyageRules.js'
+import {route,freshVoyage,restoreVoyage,prompt,controls,reduceVoyage,missionGivers,missionAccepted,casePending,caseClues,dockPuzzle,towPrompt,STARTER_SHIRTS,hasStarterShirtReceipt} from './voyageRules.js'
 
-export function installVoyage({layout,world,battle,walker,camera,scope,live,blocked,foot,hero,starterShirt,shirtFit,crate,activity=()=>({}),toast,watchState,anchors}){
+export function installVoyage({layout,world,battle,walker,camera,scope,live,blocked,foot,hero,starterShirt,shirtFit,crate,activity=()=>({}),mooredBerth=()=>null,toast,watchState,anchors}){
  const panel=document.createElement('section'),pin=document.createElement('span')
  panel.style.cssText='position:fixed;z-index:24;top:calc(135px + env(safe-area-inset-top));left:12px;color:#fff4d8;font:14px/1.35 system-ui;width:min(var(--vh-rail,252px),63vw);box-sizing:border-box;max-width:calc(100vw - 24px);border-radius:12px;border:1px solid #b69a63aa;box-shadow:0 4px 14px #0006;background:#091d29f5;padding:8px;pointer-events:none'
  panel.id='first-voyage-journal';panel.setAttribute('aria-label','Chapter One · First Voyage')
@@ -21,7 +21,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  panel.hidden=pin.hidden=true;document.body.append(panel,pin)
  let state=freshVoyage(),owner='',last='',collapsed=true,lastNear=null,clock=0,destination=null,stopped=false,book=false
  const projected=new Vector3()
- let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null,shirtOptions=null,shirtSelected=null,shirtWork=null,shirtError='',shirtNeedsOrder=false
+ let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null,shirtOptions=null,shirtSelected=null,shirtWork=null,shirtError='',shirtNeedsOrder=false,puzzlePad=false,puzzleFocus=false
  const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return (available?.mode==='pickup'?'TALK TO BEA':available?.mode==='turnin'?'REPORT TO CAP’N REDCOAT':'TALK TO '+(available?.name||'MISSION GIVER').toUpperCase())}}
  world.footInteract.push(offerQ)
  const cast=anchors?watchCast(anchors,(x,z)=>world.ground(x,z)):null
@@ -30,10 +30,11 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   reset:()=>{clearWalk(walker.w)},
   position:()=>walker.w,notify:toast
  }):null
+ function closePuzzle(){puzzlePad=puzzleFocus=false;panel.setAttribute('data-puzzle-pad','0');last=''}
  function account(){
  const next=chapterKey(scope())
  if(next===owner)return
- owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
+ closePuzzle();owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
  films?.account(owner);cast?.clear()
  try{state=restoreVoyage(JSON.parse(localStorage.getItem(owner)))}catch{}
  }
@@ -87,6 +88,15 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  function locate(){
  const w=walker.w,[id,,,anchor]=route[state.at]
  if(id==='lights')return lighthouse()
+ if(casePending(state)){
+  const own=mooredBerth(),person=foot()?w:hero()||w
+  const goal=own?.ashore||layout.berths.reduce((best,b)=>b.ashore&&(!best||d(person,b.ashore)<d(person,best))?b.ashore:best,null)
+  const surface=goal?.y??(goal?world.ground(goal.x,goal.z):NaN)
+  const near=!!(own?.ashore&&foot()&&w.active&&!w.air&&!w.body?.air&&!w.swim&&!w.body?.swim&&!w.ride&&!w.rest&&!w.down&&!w.carryK&&!battle.me.down&&
+    d(w,goal)<4.1&&Math.abs(w.y-surface)<1.2)
+  const desc=near?caseClues[state.caseStep]+' Check Notes for Goldie’s count.':'Moor at a berth. Step onto its pier to open the recovered case.'
+  return {goal,near,guide:{title:'The brass case · '+state.caseStep+'/3',place:own?.id?'Berth '+own.id:'Berth',desc}}
+ }
  let goal=anchor?spot(anchor):null,inside=false,climbed=false,actor=null
  if(anchor==='remote'){
   const berth=layout.berths.find(b=>b.id==='B11'&&b.remote)||layout.berths.find(b=>b.remote)
@@ -172,7 +182,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  }
  function offerAt(loc=locate()){
  const [id]=route[state.at],giver=missionGivers[id]
- if(!giver||missionAccepted(state))return null
+ if(!giver||missionAccepted(state)||casePending(state))return null
  let [name,anchor,dialogue]=giver
  let goal=loc.goal,actor=loc.actor,shift=loc.shift,castId=id
  if(anchor){
@@ -319,12 +329,36 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  }else button(o.mode==='turnin'?'Report to Cap’n Redcoat':'Talk to '+o.name,()=>openOffer(at,expectedOwner))
  if(!offerOpen)addSceneButton()
  }
+ function earnedScenes(){
+  const id=route[state.at][0],after=key=>state.at>route.findIndex(row=>row[0]===key)
+  return [
+   ...(state.map?['caseB']:[]),
+   ...(after('bell')||id==='bell'&&missionAccepted(state)?['gillA']:[]),
+   ...(after('bell')?['gillB']:[]),
+   ...(after('signal')?['wickB']:[]),
+   ...beacons.filter((_,i)=>state.kit.work[i]===3).map(b=>b.key+'B'),
+   ...(after('report')?['lampsB']:[])
+  ]
+ }
+ function replayScenes(ids){
+  if(!films||!ids.length)return
+  const text=document.createElement('div')
+  text.textContent='Earned scenes · Play in Safe Harbor with your ship moored.'
+  text.style.cssText='border-top:1px solid #a78247;margin-top:8px;padding-top:6px;color:#a8e5d6';panel.append(text)
+  const at=state.at,key=owner
+  for(const id of ids)button('Replay · '+filmText[id][0],()=>{
+   account();if(owner!==key||state.at!==at||!live()||blocked()||!earnedScenes().includes(id))return
+   closePuzzle()
+   if(films.offer(id,at))films.watch()
+   else if(films.disabled)toast('Enable films in Notes to replay a scene.',2250)
+  })
+ }
  function addSceneButton(){
   if(!films?.pending)return
   const text=films.loading?'Cancel loading scene':'Watch scene · '+films.title
   const next=button(text,()=>{
    if(films.loading)films.finish()
-   else films.watch()
+   else {closePuzzle();films.watch()}
    last=''
   })
   next.setAttribute('data-scene-watch','1')
@@ -340,15 +374,29 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  const film=sceneFor(prev,state,route[prev.at][0],action)
  if(film)films?.offer(film,state.at,{immediate:action==='accept'&&!offerOpen})
  if(action==='patrol')toast(state.encounters.length===3?'OUTER CHANNEL · 04:00 · Take the order to Otto':'Order strip '+state.encounters.length+'/3 · '+['OUTER','CHANNEL'][state.encounters.length-1],2800)
+ else if(casePending(prev)&&state.map){closePuzzle();toast('CASE OPEN · Take the chart to Grandpa Gill',2600)}
  else if(prev.at!==state.at)toast('FIRST VOYAGE · '+route[state.at][1],2300)
- if(prev.at!==state.at){book=reading=false;destination=null;offerOpen=offerNear=false;available=null;collapsed=true;lastNear=null}
+ if(prev.at!==state.at){closePuzzle();book=reading=false;destination=null;offerOpen=offerNear=false;available=null;collapsed=true;lastNear=null}
  last=''
  }
- function press(action,at,tower,expectedStep){
+ function press(action,at,tower,expectedStep,puzzle){
  if(!live()||blocked()||films?.guard())return
- account();if(at!==state.at||!missionAccepted(state))return
+ account();if(at!==state.at||!missionAccepted(state)&&!casePending(state))return
  const {near,inside,i}=locate()
  if(!near)return
+ if(puzzle){
+  if(puzzle.owner!==owner||puzzle.caseStep!==state.caseStep||puzzle.castMark!==state.castMark||puzzle.pull!==state.pull||puzzle.step!==state.step)return
+  const before=state
+  emit(action,{near,caseStep:puzzle.caseStep,castMark:puzzle.castMark,pull:puzzle.pull,step:puzzle.step})
+  if(before===state){
+   const guide=casePending(state)?'Check Goldie’s Notes and try that dial again.':
+    action==='tow-cast'?'Aim beyond the fourth stake. The hook stayed where it was.':
+    action.includes('seat')?'Look for blue thread on the rail of the seat.':
+    action==='tow-ease'||action==='tow-reel'?'Watch the line: ease it on a tight pull; reel when slack.':'You reached the end of the casting marks.'
+   toast(guide,1950)
+  }else{clock=0;tick(0)} // A rapid second click uses the newly rendered dial/line phase.
+  return
+ }
  const task=challenge(route[at][0])?.[state.step]
  if(task){
   if(state.step!==expectedStep)return
@@ -392,12 +440,37 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  for(const evt of ['pointerdown','mousedown','touchstart','touchend','pointerup'])b.addEventListener(evt,e=>e.stopPropagation())
  b.onclick=e=>{e.stopPropagation();fn()};panel.append(b);return b
  }
+ function puzzleGauge(id){
+  const bar=document.createElement('div')
+  bar.style.cssText='display:flex;gap:4px;margin:8px 0 3px;align-items:center'
+  const tag=(text,color,lit=false)=>{
+   const c=document.createElement('span');c.textContent=text;c.style.cssText='flex:1;text-align:center;border-radius:6px;min-height:21px;padding:4px 0;background:'+color+';border:1px solid '+(lit?'#f8d186':'#60828a')+';font-weight:'+(lit?'800':'500')
+   bar.append(c)
+  }
+  if(casePending(state)){
+   bar.setAttribute('aria-label','Brass case: '+state.caseStep+' of three dials opened')
+   for(let j=0;j<3;j++)tag(['Masts','Guns','Bells'][j],j<state.caseStep?'#235a56':j===state.caseStep?'#715027':'#163343',j===state.caseStep)
+  }else if(id==='bell'){
+   if(state.step===0){
+    bar.setAttribute('aria-label','Outer pier casting marks: hook at '+state.castMark)
+    for(let mark=1;mark<=6;mark++)tag(String(mark),state.castMark===mark?'#805926':mark===4?'#36474b':'#163343',state.castMark===mark)
+   }else if(state.step===1){
+    bar.setAttribute('aria-label',state.pull+' of six pulls completed')
+    for(let j=0;j<6;j++)tag(j<state.pull?'✓':String(j+1),j<state.pull?'#235a56':'#163343',j===state.pull)
+   }else{
+    bar.setAttribute('aria-label','Canoe from bow to stern. A blue binding is visible on seat 2.')
+    for(let i=1;i<=4;i++)tag(String(i),i===2?'#234f7e':'#654827',false)
+   }
+  }
+  panel.append(bar)
+ }
  function render(near,i,options,shift,guide){
- const sig=[state.orderRead,guide?.camp,guide?.inside,guide?.title,guide?.desc,owner,state.at,state.step,near,i,state.kit.work,state.kit.lens,state.fill,state.tapped,shift,state.wage,state.scouted,state.visited,state.encounters.length,collapsed,book,reading,films?.pending,films?.loading,films?.disabled].join('/')
+ const sig=[state.caseStep,state.castMark,state.pull,puzzlePad,state.orderRead,guide?.camp,guide?.inside,guide?.title,guide?.desc,owner,state.at,state.step,near,i,state.kit.work,state.kit.lens,state.fill,state.tapped,shift,state.wage,state.scouted,state.visited,state.encounters.length,collapsed,book,reading,films?.pending,films?.loading,films?.disabled].join('/')
  if(last===sig)return
- last=sig;panel.replaceChildren();panel.style.pointerEvents=near||book||!collapsed?'auto':'none'
+ const priorChoice=document.activeElement?.getAttribute?.('data-puzzle-action')
+ last=sig;panel.replaceChildren();panel.style.pointerEvents=near||book||!collapsed?'auto':'none';panel.setAttribute('data-puzzle-pad',puzzlePad?'1':'0')
  const [name,desc]=shirtNeedsOrder?['Confirm your shirt order','Return to Cap’n Redcoat to confirm your order before visiting the clothes shop.']:guide?[guide.title,guide.desc]:prompt(state),at=state.at
- const top=button('',()=>{collapsed=!collapsed;reading=false;if(collapsed)book=false;last=''})
+ const top=button('',()=>{collapsed=!collapsed;reading=false;if(collapsed){book=false;closePuzzle()}last=''})
  top.style.cssText='display:grid;width:100%;box-sizing:border-box;text-align:left;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;background:transparent;border:0;color:#ffe29c;min-height:38px;padding:0 2px;margin:0;pointer-events:auto;cursor:pointer'
  top.setAttribute('aria-expanded',String(!collapsed));top.setAttribute('aria-label',(collapsed?'Expand':'Collapse')+' mission '+name)
  const kicker=document.createElement('span');kicker.textContent='MISSION · '+(at===route.length-1?'COMPLETE':String(at+1)+'/'+(route.length-1));kicker.style.cssText='font:750 10px system-ui;letter-spacing:.08em;color:#f3cf88;grid-column:1'
@@ -407,14 +480,15 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  if(!collapsed){const track=document.createElement('div');track.style.cssText='background:#36525b;height:3px;margin:7px 0 9px;border-radius:3px'
  const progress=document.createElement('div');progress.style.cssText='background:#86e0bf;height:3px;width:'+Math.min(100,100*at/route.findIndex(x=>x[0]==='dispatch'))+'%';track.append(progress);panel.append(track)}
  if(!collapsed){
- const step=state.step,task=challenge(route[at][0])
+ const step=state.step,id=route[at][0],task=id==='bell'?null:challenge(id)
  if(shift){
   const point=document.createElement('div')
   point.style.cssText='color:#99e4d8;font-weight:650;margin:3px 0 5px'
   point.textContent=shift==='desk'?(at?'Barnaby’s cargo station · Jetty 3':'Bea’s counter · Clothes Shop'):(at?'Find Barnaby on Jetty 3':'Meet Bea by the clothes shop')
   panel.append(point)
  }
- const info=document.createElement('div');info.textContent=near&&task?'Step '+(step+1)+'/'+task.length+' · '+task[step][0]:desc;panel.append(info)
+ const info=document.createElement('div');info.textContent=near&&id==='bell'?towPrompt(state):near&&task?'Step '+(step+1)+'/'+task.length+' · '+task[step][0]:desc;panel.append(info)
+ if(near&&dockPuzzle(state))puzzleGauge(id)
  if(near&&route[at][0]==='brew'){
   const gauge=document.createElement('div')
   gauge.style.cssText='display:flex;gap:3px;align-items:center;margin:10px 0;color:#ffde95'
@@ -452,7 +526,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
    }else{
     const done=document.createElement('div')
     done.style.cssText='padding:8px 4px;color:#9ae1d4'
-    done.textContent=label+(state.kit.work[idx]===3?' · Lit':' · No stairs')
+    done.textContent=label+(state.kit.work[idx]===3?' · Signal clear':' · No stairs')
     panel.append(done)
    }
   }
@@ -463,6 +537,9 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  record.style.cssText='border-top:1px solid #a78247;margin-top:6px;padding-top:5px;color:#a8e5d6'
  record.textContent=state.map?'✕  Fishing pier · Outer piling. The chart shows an empty canoe and a nick in a brass bell. Two taps and one long ring.':(at?'Last stop · '+route[at-1][1]:'No stops completed yet.')+' Practice items only count toward this voyage.'
  panel.append(record)
+ if(casePending(state)){
+  const count=document.createElement('div');count.textContent='Goldie’s log · Three masts. Five guns per side. Four bells from the flagship.';count.style.cssText='color:#ffdd97;padding-top:6px';panel.append(count)
+ }
  if(at>=1)for(const clue of ['Nell stitched the blue binding on the crew shirts.','The rush order at Jetty 3 bore Nell’s name.','The order specified red wax. Nell used blue.','Nell never came to the Kraken. Someone left a swordsmith’s chit in her place.','Three blades went missing from the order.','The Pilly carried steel from Gallows.','The crate for the Fence bore the same red wax.','Tallow marked three Pilly scouts on the receipt.'].slice(0,at)){
   const note=document.createElement('div');note.textContent=clue;note.style.cssText='color:#ffdb91;padding-top:5px';panel.append(note)
  }
@@ -478,10 +555,11 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
    const line=document.createElement('div');line.textContent=clue;line.style.cssText='padding:5px 0;border-bottom:1px solid #527074;color:#ffdb91';panel.append(line)
   }
  }
+ replayScenes(earnedScenes())
  if(films)button(films.disabled?'Enable films':'Skip all films',()=>{films.setSkip(!films.disabled);last=''})
  if(options)for(const [idx,b] of beacons.entries()){
  const line=document.createElement('div')
- line.textContent=b.title+' · '+['Unvisited','Socket empty','Test pending','Lit'][state.kit.work[idx]]
+ line.textContent=b.title+' · '+['Unvisited','Socket empty','Test pending','Signal clear'][state.kit.work[idx]]
  panel.append(line)
  }
  }
@@ -495,29 +573,44 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   button('Two',()=>press('miscount',at));button('Three',()=>press('inspect-blade',at));button('Four',()=>press('miscount',at))
  }
  if(near&&route[at][0]==='gun'&&!state.visited)button('Inspect equipped musket',()=>press('inspect-gun',at))
- if(near)for(const [a,t] of controls(state))button(t,()=>press(a,at,i,step))
+ const puzzle=near&&dockPuzzle(state)?{owner,caseStep:state.caseStep,castMark:state.castMark,pull:state.pull,step}:null
+ let firstChoice=null,priorButton=null
+ if(near)for(const [a,t] of controls(state)){
+  const b=button(t,()=>press(a,at,i,step,puzzle))
+  if(puzzle){b.setAttribute('data-puzzle-action',a);firstChoice??=b;if(a===priorChoice)priorButton=b}
+ }
+ if(puzzleFocus&&firstChoice){puzzleFocus=false;firstChoice.setAttribute('data-ok','yes');firstChoice.focus?.({preventScroll:true})}
+ else if(priorChoice)(priorButton||firstChoice)?.focus?.({preventScroll:true})
+ if(puzzlePad)button('Close puzzle controls',closePuzzle).setAttribute('data-ok','no')
  button(book?'Close notes':state.map?'Chart':'Notes',()=>{book=!book;last=''})
  }
  }
  function tick(dt){
  if(stopped)return
- if(!live()){films?.finish();cast?.clear();panel.hidden=pin.hidden=true;destination=null;available=null;dismissOffer();offerNear=false;return}
+ if(!live()){closePuzzle();films?.finish();cast?.clear();panel.hidden=pin.hidden=true;destination=null;available=null;dismissOffer();offerNear=false;return}
   if(films&&(films.pending||films.guard())){account();films.tick(state.at);if(films.guard()){panel.hidden=pin.hidden=true;return}}
-  if(films&&(films.pending||films.guard())){account();films.tick();if(films.guard()){panel.hidden=pin.hidden=true;return}}
  clock-=dt;if(clock>0)return;clock=.09
  account()
  const loc=locate(),{goal,near,inside,climbed,i,options,actor,shift,guide}=loc,[id,title]=route[state.at]
- if(!missionAccepted(state)&&id!=='end'){
+ if(puzzlePad&&(!near||blocked()||!dockPuzzle(state)))closePuzzle()
+ if(!missionAccepted(state)&&!casePending(state)&&id!=='end'){
   const o=offerAt(loc);available=o;destination=null
   offerNear=!!(o?.near&&!blocked());if(!offerNear&&offerOpen)dismissOffer()
   if(o){offerQ.x=o.goal.x;offerQ.z=o.goal.z}
   cast?.tick(o?.castId||id,o?.actor,walker.w)
   panel.hidden=!offerNear;pin.hidden=true
   if(offerNear)renderOffer(o)
-  else if(films?.pending&&foot()&&!blocked()){
-   panel.hidden=false
-   const signature=['scene',owner,state.at,films.pending,films.loading].join('/')
-   if(last!==signature){last=signature;panel.replaceChildren();panel.style.pointerEvents='auto';addSceneButton()}
+  else if(films&&foot()&&!blocked()){
+   const replays=earnedScenes()
+   if(films.pending||replays.length){
+    panel.hidden=false
+    const signature=['scene',owner,state.at,films.pending,films.loading,films.disabled,book].join('/')
+    if(last!==signature){
+     last=signature;panel.replaceChildren();panel.style.pointerEvents='auto';addSceneButton()
+     if(replays.length)button(book?'Close scene replays':'Scene replays',()=>{book=!book;last=''})
+     if(book){replayScenes(replays);button(films.disabled?'Enable films':'Skip all films',()=>{films.setSkip(!films.disabled);last=''})}
+    }
+   }
   }
   if(!offerNear&&o&&foot()&&!blocked()&&d(walker.w,o.goal)<48){
    projected.set(o.goal.x,(o.goal.y??world.ground(o.goal.x,o.goal.z))+2.65,o.goal.z).project(camera)
@@ -564,12 +657,12 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  pin.textContent=(back||Math.abs(dx)>1?(dx<0?'◀ ':'▶ '):'◆ ')+(place?place+' · ':'')+Math.round(distance)+' m'+(distance<12&&Math.abs(rise)>.7?' · '+(rise>0?'↑ ':'↓ ')+Math.ceil(Math.abs(rise))+' m':'')
  pin.hidden=false
  }
- const unsubscribe=receiveVoyage((action,extra)=>{if(action!=='accept'&&action!=='shirt-pickup'&&action!=='shirt-turnin')emit(action,extra)},()=>chapterKey(scope()))
+ const unsubscribe=receiveVoyage((action,extra)=>{if(typeof action==='string'&&!/^(accept$|shirt-|case-|tow-)/.test(action))emit(action,extra)},()=>chapterKey(scope()))
  function dispose(){stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();pin.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
- return {tick,dispose,active:()=>live()&&(missionAccepted(state)||offerNear),showing:()=>!!films?.guard(),
-  padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(!missionAccepted(state))return;collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
+ return {tick,dispose,active:()=>live()&&(missionAccepted(state)||casePending(state)||offerNear),showing:()=>!!films?.guard(),
+  padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(dockPuzzle(state)&&locate().near&&!blocked()){collapsed=false;puzzlePad=puzzleFocus=true;last='';return}if(!missionAccepted(state)&&!casePending(state))return;collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
   talk:()=>openOffer(state.at,owner),dismissOffer,get offerOpen(){return offerOpen&&offerNear},
   get cardOpen(){return films?.guard()||false},get mission(){return missionAccepted(state)?route[state.at][0]:null},
-  suspend:()=>{films?.finish();cast?.clear();offerNear=false;dismissOffer();available=null;destination=null},target:()=>live()?destination:null,
+  suspend:()=>{closePuzzle();films?.finish();cast?.clear();offerNear=false;dismissOffer();available=null;destination=null},target:()=>live()?destination:null,
   questStart:()=>live()&&!missionAccepted(state)&&available?{x:available.goal.x,z:available.goal.z,letter:'!',name:available.name}:null,blips:()=>null,leg:()=>!stopped&&live()&&owner===chapterKey(scope())&&missionAccepted(state)?route[state.at][0]:null}
 }

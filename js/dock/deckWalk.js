@@ -9,7 +9,14 @@ const OPEN_JUMP_DECK=new Set(['deck','stairs','quarter','quarterBridge','upperSt
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Round the shoulders at corners instead of inflating a square around
 // every cannon. Stay outside the part while keeping real narrow passages.
-const hits=(r,x,z,p=FOOT)=>Math.hypot(Math.max(r[0]-x,0,x-r[1]),Math.max(r[2]-z,0,z-r[3]))<p;
+function hits(r,x,z,p=FOOT){
+  const dx=Math.max(r[0]-x,0,x-r[1]);
+  if(!(dx<p))return false;
+  const dz=Math.max(r[2]-z,0,z-r[3]);
+  if(!(dz<p))return false;
+  // Only rounded corners need a distance calculation.
+  return dx===0||dz===0||Math.hypot(dx,dz)<p;
+}
 
 export function deckSurfaces(meta) {
   const r=meta?.captainRoute,w=meta?.walkInfo;
@@ -35,9 +42,10 @@ export function deckSurfaces(meta) {
     const [a,b]=stairBounds(f,z),s=both?Math.abs(x):x;
     return s>a-.09&&s<b+.09;
   };
+  const stairs=[[lower,'stairs'],[upper,'upperStairs']];
   function flights(x,z){
     const out=[];
-    for(const [f,n] of [[lower,'stairs'],[upper,'upperStairs']]){
+    for(const [f,n] of stairs){
       if(!f||z<f.toZ-.10||z>f.fromZ+.10)continue;
       const sx=n==='stairs'?Math.abs(x):x;
       const [a,b]=stairBounds(f,z);
@@ -103,13 +111,21 @@ export function deckSurfaces(meta) {
              !hits([r.helm.x+.50,r.helm.x+.85,r.helm.z+.19,r.helm.z+.54],x,z,.20);
     });
   }
+  // Prompts, jump checks, physics and water masks often share exact local
+  // coordinates. A new hull mounts a new surface. Doors can move in place.
+  // Cache the support list privately and still resolve height on each query.
+  let lastX,lastZ,lastClosed,support;
   function at(x,z,previous){
+    if(!support||lastX!==x||lastZ!==z||lastClosed!==door.closed){
+      support=layers(x,z);
+      lastX=x;lastZ=z;lastClosed=door.closed;
+    }
     let best=null,d=Infinity;
-    for(const q of layers(x,z)){
+    for(const q of support){
       const a=Number.isFinite(previous)?Math.abs(q.y-previous):Math.abs(q.y-start.y);
       if(a<d){d=a;best=q;}
     }
-    return best;
+    return best&&{stage:best.stage,y:best.y};
   }
   const helm=(x,y,z)=>Math.hypot(x-r.stand.x,z-r.stand.z)<1.03&&Math.abs(y-r.stand.y)<.36;
   const api={start,helm,at,layers,route:r,lookout,castle};return api;

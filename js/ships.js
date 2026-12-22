@@ -1150,7 +1150,7 @@ export function* buildShipSteps(opts, work) {
   placeCrew(ship); // [Raul] gunners by their guns + walker lanes round everything (upgrade builds re-run it with their deck parts)
   // Immutable authored shell profile for exterior swim movement; build/skin
   // transform is read from the live scene node, not the combat hit box.
-  ship.userData.swimHull={shape,tAt:ZM.t,z0:zAt(0),z1:zAt(1),maxReach:Math.hypot(fullLen*.5,beam*.5,depth)*1.36,
+  ship.userData.swimHull={shape,tAt:ZM.t,z0:zAt(0),z1:zAt(1),maxHalfWidth:Math.max(.06,beam*.5),maxReach:Math.hypot(fullLen*.5,beam*.5,depth)*1.36,
     rim:(t,z)=>shape.top(t)-(boarding&&Math.abs(z-boarding.z)<=boarding.half+1e-6?.516:quarters?sillDrop(t):0)};
   ship.userData.layout = { shape, deckDrop, mastDefs, cab: { z: cabZ, l: cabL, w: cabW, h: cabH, y0: cabY0 }, bowY, bsL, flagPole, zAt, stretch };
   yield;

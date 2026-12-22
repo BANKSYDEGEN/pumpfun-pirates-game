@@ -28,35 +28,57 @@ export function horizonSites(spots,rules,chunkFor){
     .filter(e=>e.chunk).sort((a,b)=>a.rank-b.rank||a.t[0]-b.t[0]||a.t[2]-b.t[2]);
 }
 
-// Build a lightweight XY spatial lookup only for a resident ground mesh
-// actually used by a horizon tree. Ignore vertical skirts; cache belongs to
-// the exact BufferGeometry and is naturally invalidated on LOD/terrain swap.
-const surfaces=new WeakMap(),BIN=16;
+// Index the native tile triangles as they are emitted. This avoids rebuilding
+// bins from the entire mesh when a streamed LOD first acquires a distant tree.
+// Entries die with the chunk, including after terrain edits.
+const grids=new WeakMap();
+export function registerTerrainTiles(geo,x0,z0,pitch,cols,rows,offsets){
+  grids.set(geo,{x0,z0,pitch,cols,rows,offsets,index:geo.index,position:geo.attributes.position});
+}
+function tileRange(geo,x,z){
+  const grid=grids.get(geo);
+  if(!grid||grid.index!==geo.index||grid.position!==geo.attributes.position)return null;
+  const {x0,z0,pitch,cols,rows,offsets}=grid;
+  // Include both sides of boundaries for vertical rays and for the existing
+  // barycentric tolerance. A span crossing rows may include extra triangles.
+  const u=(x-x0)/pitch,v=(z-z0)/pitch,pad=.00003;
+  const a=Math.max(0,Math.floor(u-pad)),b=Math.max(0,Math.floor(v-pad));
+  const c=Math.min(cols-1,Math.floor(u+pad)),d=Math.min(rows-1,Math.floor(v+pad));
+  grid.start=a>c||b>d?0:offsets[b*cols+a];
+  grid.end=a>c||b>d?0:offsets[d*cols+c+1];
+  return grid;
+}
+
+// The scratch geometry shares the original attributes. Never touch a live
+// terrain draw range or change the rendered mesh to accelerate a probe.
+export function terrainProbeGeometry(geo,x,z,scratch){
+  const range=tileRange(geo,x,z);
+  if(!range||geo.drawRange.start!==0||geo.drawRange.count!==Infinity)return geo;
+  scratch.setAttribute('position',geo.attributes.position);
+  scratch.setIndex(geo.index);
+  scratch.boundingSphere=geo.boundingSphere;
+  scratch.setDrawRange(range.start,range.end-range.start);
+  return scratch;
+}
+
 export function renderedTreeGround(geo,x,z){
   if(!geo?.attributes.position || !geo.index)return null;
-  let bins=surfaces.get(geo);
+  const range=tileRange(geo,x,z);
   const P=geo.attributes.position.array,I=geo.index.array;
-  if(!bins){
-    bins=new Map();
-    for(let i=0;i<I.length;i+=3){
-      const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;
-      const ax=P[a],az=P[a+2],ux=P[b]-ax,uz=P[b+2]-az,vx=P[c]-ax,vz=P[c+2]-az;
-      if(Math.abs(ux*vz-uz*vx)<1e-8)continue;
-      const x0=Math.floor(Math.min(ax,P[b],P[c])/BIN),x1=Math.floor(Math.max(ax,P[b],P[c])/BIN);
-      const z0=Math.floor(Math.min(az,P[b+2],P[c+2])/BIN),z1=Math.floor(Math.max(az,P[b+2],P[c+2])/BIN);
-      for(let j=z0;j<=z1;j++)for(let k=x0;k<=x1;k++){
-        const id=key(k,j);let list=bins.get(id);if(!list)bins.set(id,list=[]);list.push(i);
-      }
-    }
-    surfaces.set(geo,bins);
-  }
+  const end=range?range.end:I.length;
+  // Preserve the original 16m bin boundaries for points within the edge
+  // tolerance. Synthetic or cloned meshes can use the same exact full scan.
+  const bx=Math.floor(x/16)*16,bz=Math.floor(z/16)*16;
   let highest=null;
-  for(const i of bins.get(key(Math.floor(x/BIN),Math.floor(z/BIN)))||[]){
+  for(let i=range?range.start:0;i<end;i+=3){
     const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;
     const ax=P[a],az=P[a+2],ux=P[b]-ax,uz=P[b+2]-az,vx=P[c]-ax,vz=P[c+2]-az;
     const det=ux*vz-uz*vx,dx=x-ax,dz=z-az;
+    if(Math.abs(det)<1e-8)continue;
     const u=(dx*vz-dz*vx)/det,v=(ux*dz-uz*dx)/det;
     if(u< -1e-5||v< -1e-5||u+v>1+1e-5)continue;
+    if(Math.max(ax,P[b],P[c])<bx||Math.min(ax,P[b],P[c])>=bx+16||
+       Math.max(az,P[b+2],P[c+2])<bz||Math.min(az,P[b+2],P[c+2])>=bz+16)continue;
     const y=P[a+1]+u*(P[b+1]-P[a+1])+v*(P[c+1]-P[a+1]);
     if(highest===null||y>highest)highest=y;
   }

@@ -13,6 +13,28 @@ export function optCamPos(now = performance.now()) {
   return _camPos;
 }
 
+// Three r165 normally dirties every child when an ancestor recomposes
+// even an unchanged transform. Recheck only the three coordinate frames
+// above the frozen harbor. No change to object traversal or LOD updates.
+// Preserve explicit dirty flags, camera rigs, parent motion and forced updates.
+function dirtyWorld() { this.matrixWorldNeedsUpdate = true; }
+const frameMatrix = new THREE.Matrix4();
+function updateFrameMatrix() {
+  frameMatrix.compose(this.position, this.quaternion, this.scale);
+  if (this.matrix.equals(frameMatrix)) return;
+  this.matrix.copy(frameMatrix);
+  this.matrixWorldNeedsUpdate = true;
+}
+export function retainHarborTransforms(scene, harbor, footGroup) {
+  if (!OPT_ON || !scene?.isScene || harbor?.parent !== scene || footGroup?.parent !== harbor) return;
+  for (const frame of [scene, harbor, footGroup]) {
+    if (frame.updateMatrix !== THREE.Object3D.prototype.updateMatrix) continue;
+    frame.updateMatrix = updateFrameMatrix;
+    frame.matrixWorldNeedsUpdate = true;
+    frame.addEventListener('added', dirtyWorld);
+  }
+}
+
 // Same static on-foot roots as js/staticMerge.js STATIC_ROOT — NEVER freeze the whole scene (ocean/sky/sun/fx stay live).
 export const STATIC_ROOT = /^(foot|hill_street|battle_areas)$/;
 const LIVE_NAME = /pirate|crew|pet|ship|sail|flag|flame|wake|ball|fx|handle|trolley|zip-handle|lantern_flame|sway/i;
@@ -34,6 +56,8 @@ export function freezeStatic(root, { force = false } = {}) {
       if (p.userData?.live || p.userData?.isShip || p.userData?.tedit || LIVE_NAME.test(p.name || '')) return;
     }
     if (o.matrixAutoUpdate) { o.updateMatrix(); o.matrixAutoUpdate = false; n++; }
+    // Streamed groups and edited props may be moved to a different parent.
+    o.addEventListener('added', dirtyWorld);
   });
   return n;
 }

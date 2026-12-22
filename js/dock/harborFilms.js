@@ -17,7 +17,8 @@ export const filmText=Object.freeze({
  huntB:['The completed sailing order','Read the sailing time before asking Otto to prepare your ship.'],
  refitB:['Ready to sail','The ship is prepared. Goldie has the next bearing.'],
  bossA:['The Commodore’s bearing','Goldie’s log points to the outer channel.'],
- bossB:['The Commodore’s chart','The chart recovered at sea has a bell drawn near a pier.'],
+ bossB:['The flagship’s brass case','Recover the locked case at your berth. Goldie’s log is the key.'],
+ caseB:['Chart from the brass case','The Commodore’s chart marks Gilly’s outer piling with a bell.'],
  gillA:['Gill and the towline','Gill remembers two knocks at the fishing pier.'],
  gillB:['Nell’s bell','The chip identifies the bell. Take its call to Cape Ember.'],
  wickB:['Four lights to answer','Silas gives you the bearings and the spare bulbs.'],
@@ -37,14 +38,15 @@ export const filmText=Object.freeze({
  mealB:['A ribbon for Nell’s bell','The ribbon identifies which bell to follow.'],
 })
 const finished=Object.freeze({wages:'wagesB',brew:'brewB',delivery:'deliveryB',pit:'pitB',
- cave:'runB',hunt:'huntB',refit:'refitB',brief:'bossA',boss:'bossB',map:'gillA',bell:'gillB',
+ cave:'runB',hunt:'huntB',refit:'refitB',brief:'bossA',boss:'bossB',bell:'gillB',
  signal:'wickB',report:'lampsB',seal:'berthB',echo:'caveB',splice:'shipB',steps:'cookA',supper:'cookB',reverse:'hillB',ribbon:'mealB'})
 export function sceneFor(before,after,id,action){
  if(before===after||!before||!after)return null
  if(action==='accept'){
   if(before.acceptedAt===before.at||after.acceptedAt!==after.at||before.at!==after.at)return null
-  return ({run:'runA',stage:'musicA',dispatch:'mealA'})[id]||null
+  return ({run:'runA',bell:'gillA',stage:'musicA',dispatch:'mealA'})[id]||null
  }
+ if(id==='map'&&/^case-/.test(action)&&!before.map&&after.map)return 'caseB'
  if(before.acceptedAt!==before.at)return null
  if(id==='shirt'){
   // Only Bea actually handing out a shirt or a confirmed fitting counts;

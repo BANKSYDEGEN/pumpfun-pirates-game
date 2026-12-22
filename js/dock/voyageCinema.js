@@ -1,7 +1,7 @@
 // The theater exists on the disconnected title screen. Never begin a film in a live harbor.
 import {cuts} from './voyageCuts.js'
 import {movieParts,unloadMovie} from './voyageMedia.js'
-const labels=['A shirt on credit','Blue binding','The rush order','The wrong wax','The first tip','Three missing blades','Gallows steel','No lanterns','A cracked seal','The Commodore','The chart','Two knocks','A maker’s mark','Four corners','Causeway','Sandbar','Crimson Light','Southstar','The wax seal','Boone’s press','Tallow’s thread','Pip and the splice','Berth six','Six suppers','Under the plates','The missing beat','Hill Street','One more','The ribbon']
+const labels=['','Blue binding','The rush order','The wrong wax','The first tip','Three missing blades','Gallows steel','No lanterns','A cracked seal','The Commodore','The chart','Two knocks','A maker’s mark','Four corners','Causeway','Sandbar','Crimson Light','Southstar','The wax seal','Boone’s press','Tallow’s thread','Pip and the splice','Berth six','Six suppers','Under the plates','The missing beat','Hill Street','One more','The ribbon']
 export function installTheater(safe){
  const parent=document.querySelector('#title .col-a')
  if(!parent||!window.HTMLDialogElement)return
@@ -87,7 +87,7 @@ export function installTheater(safe){
   if(!safe())return close()
   stop()
   warn.textContent='';active=true;stage.hidden=false;selection.hidden=true
-  const bounds=id==='shift'?[0,cuts.deliveryB[1]]:id==='wax'?[cuts.berthB[0],cuts.shipA[1]]:id==='night'?[cuts.bladeB[0],cuts.runB[1]]:id==='coats'?[cuts.gunB[0],cuts.refitB[1]]:cuts[id]||[0,Math.max(...Object.values(cuts).map(c=>c[1]))]
+  const bounds=id==='knocks'?[cuts.gillA[0],cuts.lampsB[1]]:id==='shift'?[cuts.shirtB[0],cuts.deliveryB[1]]:id==='wax'?[cuts.berthB[0],cuts.shipA[1]]:id==='night'?[cuts.bladeB[0],cuts.runB[1]]:id==='coats'?[cuts.gunB[0],cuts.refitB[1]]:cuts[id]||[cuts.shirtB[0],Math.max(...Object.values(cuts).map(c=>c[1]))]
   parts=movieParts(...bounds);v=videos[0];
   if(!parts.length)return fail()
   start(0)
@@ -95,16 +95,19 @@ export function installTheater(safe){
  const audio=button('Mute',stage,()=>{muted=!muted;syncAudio()})
  button('Skip · Esc / B',stage,stop)
  button('Full reel',selection,()=>play('reel'))
- button('First Shift · 0:26',selection,()=>play('shift'))
+ button('First Shift · 0:20',selection,()=>play('shift'))
  button('Red Wax · 0:16',selection,()=>play('wax'))
  button('Fight Night · 0:21',selection,()=>play('night'))
  button('Three Green Coats · 0:22',selection,()=>play('coats'))
+ button('Two Knocks and Four Lights · 0:40',selection,()=>play('knocks'))
  button('Close',selection,close)
  const list=make('div',selection,'display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));padding:8px 0')
- const sections={shirtA:'First Shift',bladeB:'Fight Night',gunB:'Three Green Coats',gillA:'Nell’s bell and the four towers',berthB:'Red Wax',shipB:'The missing watch'}
+ const sections={shirtB:'First Shift',bladeB:'Fight Night',gunB:'Three Green Coats',gillA:'Nell’s bell and the four towers',berthB:'Red Wax',shipB:'The missing watch'}
  Object.keys(cuts).forEach((id,i)=>{
+  // Old opener describes credit rather than the real 0 Booty voucher.
+  if(id==='shirtA')return
   if(sections[id])make('h3',list,'grid-column:1/-1;margin:14px 0 6px;color:#c0e2db;font:600 17px Georgia').textContent=sections[id]
-  button(({gunB:'The gunsmith’s test',huntA:'Pip’s lookout',huntB:'The sailing order',refitB:'Otto’s test'})[id]||labels[i-(i>=13?4:0)],list,()=>play(id))
+  button(({gunB:'The gunsmith’s test',huntA:'Pip’s lookout',huntB:'The sailing order',refitB:'Otto’s test',bossB:'The flagship’s brass case',caseB:'Open the brass case'})[id]||labels[i-(i>=13?4:0)-(i>=16?1:0)],list,()=>play(id))
  })
  modal.oncancel=e=>{e.preventDefault();if(active)stop();else close()}
  modal.addEventListener('keydown',e=>e.stopPropagation())

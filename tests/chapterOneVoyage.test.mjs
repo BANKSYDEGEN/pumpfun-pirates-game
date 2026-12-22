@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {freshVoyage,reduceVoyage,restoreVoyage,route,missionAccepted,missionGivers} from '../js/dock/voyageRules.js'
+import {freshVoyage,reduceVoyage,restoreVoyage,route,missionAccepted,missionGivers,casePending} from '../js/dock/voyageRules.js'
 import * as lights from '../js/dock/lights.js'
 import * as watch from '../js/dock/watchRoute.js'
 import {sceneFor} from '../js/dock/harborFilms.js'
@@ -12,10 +12,12 @@ assert.equal(reduceVoyage(state,{stage:0,action:'accept',near:false}),state)
 state=reduceVoyage(state,{stage:0,action:'accept',near:true})
 const issued=new Set()
 function send(action,mustChange=true,extra={}){
- if(!missionAccepted(state)&&route[state.at][0]!=='end'){
+ if(!missionAccepted(state)&&!casePending(state)&&route[state.at][0]!=='end'){
   assert(missionGivers[route[state.at][0]])
   assert.equal(reduceVoyage(state,{stage:state.at,action,...extra}),state)
+  const prior=state
   state=reduceVoyage(state,{stage:state.at,action:'accept',near:true})
+  const acceptFilm=sceneFor(prior,state,route[state.at][0],'accept');if(acceptFilm)issued.add(acceptFilm)
  }
  const s=reduceVoyage(state,{stage:state.at,action,...extra})
  assert.equal(s!==state,mustChange,action+' at '+route[state.at][0])
@@ -48,7 +50,18 @@ send('patrol',false,{key:'A'});send('scout',true,close);send('patrol',true,{key:
 send('patrol',false,{key:'A'});send('patrol',true,{key:'B'});send('patrol',true,{key:'C'})
 send('refitted',false,close);assert.equal(state.at,10);send('watch',true,close);send('refitted',true,close);send('bearing',true,close)
 send('sunk',false,{boss:false});send('sunk',true,{boss:true})
-assert.equal(state.map,true)
+assert.equal(state.map,false)
+assert(casePending(state))
+assert.equal(restoreVoyage({version:2,at:13,map:true}).map,true)
+assert.equal(restoreVoyage({version:2,at:13}).map,true)
+send('accept',false,close)
+for(const [caseStep,n] of [3,5,4].entries()){
+ send('case-'+n,false,{near:false,caseStep})
+ send('case-'+n,false,{near:true,caseStep:caseStep+1})
+ send('case-999',false,{near:true,caseStep})
+ send('case-'+n,true,{near:true,caseStep})
+}
+assert(state.map);assert(!missionAccepted(state))
 function task(){
  const rows=watch.challenge(route[state.at][0])
  assert(rows)
@@ -59,7 +72,17 @@ function task(){
   send(act,true,{near:true,step})
  }
 }
-send('show',true,close);task();send('signal',false,{station:'bell_bone'});send('signal',true,{station:'cape_ember'})
+send('show',true,close)
+const tow=(a,ok=true,extra={})=>send(a,ok,{near:true,step:state.step,castMark:state.castMark,pull:state.pull,...extra})
+tow('tow-cast',false)
+for(let i=0;i<4;i++)tow('tow-right')
+tow('tow-cast',false,{near:false});tow('tow-cast')
+for(const a of ['reel','ease','reel','reel','ease','reel']){
+ tow(a==='reel'?'tow-ease':'tow-reel',false)
+ tow('tow-'+a)
+}
+tow('tow-seat-2',false,{step:1});tow('tow-seat-3',false);tow('tow-seat-2')
+send('signal',false,{station:'bell_bone'});send('signal',true,{station:'cape_ember'})
 const afterSignal=state
 const rotate=[['left'],['right'],['right','right'],['right']]
 function permute(ids){return ids.length?ids.flatMap(i=>permute(ids.filter(x=>x!==i)).map(rest=>[i,...rest])):[[]]}
@@ -80,7 +103,7 @@ for(const order of permute([0,1,2,3])){
 }
 assert.equal(route[state.at][0],'seal')
 while(state.at<route.length-1)task()
-assert(issued.has('bossB'));assert(issued.has('gillB'));assert(!issued.has('shirtA'))
+assert(issued.has('bossB'));assert(issued.has('caseB'));assert(issued.has('gillA'));assert(issued.has('gillB'));assert(!issued.has('shirtA'))
 assert.equal(route[restoreVoyage({at:15}).at][0],'lights')
 assert.equal(route[restoreVoyage({at:17,kit:{work:[3,3,3,3]}}).at][0],'seal')
 assert.equal(state.at,route.length-1)
@@ -99,11 +122,11 @@ Object.assign(stubs,{document:{querySelector:()=>null,getElementById:()=>null,cr
 Object.assign(stubs,lights,watch,{lighthouseGallery,sceneFor})
 const factory=Function(...Object.keys(stubs),src+'; return installVoyage')(...Object.values(stubs))
 const w={x:10,z:12,y:1,active:true},spot=id=>({id,x:10,z:12,r:3})
-let who='test',active=true,busy=false,gear={},calls=0
+let who='test',active=true,busy=false,moored=false,gear={},calls=0
 const battle={me:{},stance:0,targets:[spot('range')]}
 const settings={layout:{berths:[{ashore:spot('steps')}],interact:[...route.map(v=>spot(v[3])),spot('story_redcoat'),spot('story_ned'),spot('story_goldie')],footToHarbor:(x,z)=>[x,z]},
 world:{footInteract:[spot('skull_idol_altar')],ground:()=>1},battle,walker:{w},camera:{},scope:()=>who,live:()=>active,blocked:()=>busy,foot:()=>true,hero:()=>null,
-starterShirt:async (item,op)=>item?{...receipt,outfit:'tshirt'}:op==='return'?returned:op==='accept'?{ok:true,receipt:'first_voyage_redcoat_accepted_v1'}:{ok:true,accepted:true,choices:[receipt.item]},crate:()=>null,toast:()=>calls++}
+starterShirt:async (item,op)=>item?{...receipt,outfit:'tshirt'}:op==='return'?returned:op==='accept'?{ok:true,receipt:'first_voyage_redcoat_accepted_v1'}:{ok:true,accepted:true,choices:[receipt.item]},crate:()=>null,mooredBerth:()=>moored?{id:'B1',ashore:spot('berth')}:null,toast:()=>calls++}
 const ui=factory(settings),[box,pin]=nodes
 const tick=()=>ui.tick(.11),read=()=>JSON.parse(values.get('pfp.chapterOne.harbor.v1.'+who)||'{"at":0}')
 function click(text){const b=box.children.find(x=>x.textContent===text);assert(b,text);b.onclick({stopPropagation(){}});tick()}
@@ -153,8 +176,18 @@ assert.equal(restoreVoyage({version:2,at:11}).orderRead,true)
 for(const key of ['a','a','b','c'])action('patrol',{key})
 w.x=10;w.z=12;w.y=1;tick();click('Talk to Otto');click('Accept mission');click('02:00');assert.equal(read().at,10);click('04:00');tick();tick();click('Talk to Goldie');click('Accept mission');click('Read Goldie’s log');click('Talk to Goldie');click('Accept mission')
 for(const boss of [false,true])action('sunk',{boss})
-tick();assert.equal(read().at,13);click('Talk to Grandpa Gill');click('Accept mission');click('Show Gill the chart');click('Talk to Grandpa Gill');click('Accept mission')
-click('Beyond stake 4');click('Reel it in');click('Lift the middle seat')
+tick();assert.equal(read().at,13);assert(!read().map);assert.equal(ui.questStart(),null)
+assert(!box.children.some(x=>x.textContent==='3'))
+action('case-3',{near:true,caseStep:0});assert.equal(read().caseStep,0)
+moored=true;tick();ui.padTracker();tick();assert.equal(box.attrs['data-puzzle-pad'],'1')
+click('2');assert.equal(read().caseStep,0)
+click('3');click('5');click('4');assert(read().map);assert.equal(box.attrs['data-puzzle-pad'],'0')
+click('Talk to Grandpa Gill');click('Accept mission');click('Show Gill the chart');click('Talk to Grandpa Gill');click('Accept mission')
+click('Cast line');assert.equal(read().step,0)
+for(let j=0;j<4;j++)click('Hook right')
+click('Cast line');click('Ease line');assert.equal(read().pull,0)
+for(const cue of ['Reel in','Ease line','Reel in','Reel in','Ease line','Reel in'])click(cue)
+click('Seat 1');assert.equal(read().at,14);click('Seat 2 · blue binding')
 click('Talk to Silas Wick');click('Accept mission');action('signal',{station:'cape_ember'});assert.equal(read().at,16);click('Talk to Silas Wick');click('Accept mission')
 const sites=settings.layout.FM={LIGHTHOUSES:lights.beacons.map((b,i)=>({id:b.id,x:80*i,z:200,y:2,opts:i?{height:14,base:'apron',sandWalk:{entryY:.035}}:{height:20,climbable:true}}))}
 tick();assert.equal(ui.target().name,'Causeway');expand()

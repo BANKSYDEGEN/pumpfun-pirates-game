@@ -14,7 +14,7 @@ export function hullSection(u,z){
 }
 
 export function createShipSwimHull(){
-  const cache=new WeakMap(),sample=new Vector3(),head=new Vector3(),near=[];
+  const cache=new WeakMap(),sample=new Vector3(),head=new Vector3(),near=[],cameraHulls=[];
   function capture(s,x,z){
     const mesh=s?.mesh,p=mesh?.userData?.swimHull;
     if(!s?.alive||s.sinking||!mesh?.visible||!mesh.parent||!p)return;
@@ -25,17 +25,17 @@ export function createShipSwimHull(){
       c={frame:body.getObjectByName('pvpLift')||body,inv:new Matrix4(),p};
       cache.set(mesh,c);
     }
+    if(near.includes(c))return;
     c.frame.updateWorldMatrix(true,false);
     const m=c.frame.matrixWorld.elements;
     // maxReach bounds the vertical extent and the length; culling only affects
     // ships too far away to touch, not wide bows or a premium hull's extra scale.
     c.scale=Math.max(.1,Math.min(Math.hypot(m[0],m[1],m[2]),Math.hypot(m[8],m[9],m[10])));
     c.inv.copy(c.frame.matrixWorld).invert();
-    if(near.includes(c))return;
     near.push(c);
   }
   function prepare(own,peers,x,z,bots){
-    near.length=0;
+    near.length=cameraHulls.length=0;
     capture(own,x,z);
     if(peers?.values)for(const peer of peers.values())capture(peer.ship,x,z);
     // Host-local and replicated Harbor AI both use actual ship meshes.
@@ -46,10 +46,14 @@ export function createShipSwimHull(){
     sample.set(x,y,z).applyMatrix4(c.inv);
     const pad=(body?BODY_PAD:CAMERA_PAD)/c.scale,p=c.p;
     if(sample.z<p.z0-pad||sample.z>p.z1+pad)return 0;
-    const z0=clamp(sample.z,p.z0,p.z1),t=clamp(p.tAt(z0),0,1);
-    const rim=p.rim(t,z0),keel=p.shape.keel(t);
     if(body)head.set(x,y+HEAD,z).applyMatrix4(c.inv);
     else head.copy(sample);
+    // The curved hull only narrows from its maximum beam. On a rolled hull
+    // the shoulder can be inside even when the swimmer's foot is outside.
+    const offset=Math.min(Math.abs(sample.x),Math.abs(head.x));
+    if(p.maxHalfWidth!=null&&offset>p.maxHalfWidth+pad)return 0;
+    const z0=clamp(sample.z,p.z0,p.z1),t=clamp(p.tAt(z0),0,1);
+    const rim=p.rim(t,z0),keel=p.shape.keel(t);
     // Test feet to shoulder, even when the foot is just below the keel.
     // The small horizontal radius stops the visible torso passing planks.
     const lo=Math.min(sample.y,head.y),hi=Math.max(sample.y,head.y);
@@ -61,12 +65,12 @@ export function createShipSwimHull(){
     const width=p.shape.halfW(t)*Math.pow(Math.max(0,1-u*u),.21)*(1-.08*(1-u)**3);
     const distZ=Math.max(p.z0-sample.z,sample.z-p.z1,0);
     const hpad=Math.sqrt(Math.max(0,pad*pad-distZ*distZ));
-    return Math.max(0,Math.min(width+hpad-Math.min(Math.abs(sample.x),Math.abs(head.x)),maxY-keel+pad));
+    return Math.max(0,Math.min(width+hpad-offset,maxY-keel+pad));
   }
-  function depth(x,y,z,body=true){
-    let d=0;for(const c of near)d=Math.max(d,localDepth(c,x,y,z,body));return d;
+  function blocked(x,y,z,body=true){
+    for(const c of near)if(localDepth(c,x,y,z,body)>1e-6)return true;
+    return false;
   }
-  function blocked(x,y,z,body=true){return depth(x,y,z,body)>1e-6;}
   function blocksMove(x,y,z,px,pz){
     for(const c of near){
       const next=localDepth(c,x,y,z,true);
@@ -88,13 +92,28 @@ export function createShipSwimHull(){
     return false;
   }
   function clampCamera(out,x,y,z){
-    if(!near.length||blocked(x,y,z,false))return;
+    if(!near.length)return;
+    cameraHulls.length=0;
+    for(const c of near){
+      // A straight camera segment remains straight in ship space. If both
+      // ends lie beyond the same side of the hull, skip every sample on it.
+      sample.set(x,y,z).applyMatrix4(c.inv);
+      head.copy(out).applyMatrix4(c.inv);
+      const p=c.p,pad=CAMERA_PAD/c.scale+1e-6;
+      if(Math.max(sample.z,head.z)<p.z0-pad||Math.min(sample.z,head.z)>p.z1+pad)continue;
+      const bound=(p.maxHalfWidth??Infinity)+pad;
+      if(Math.max(sample.x,head.x)<-bound||Math.min(sample.x,head.x)>bound)continue;
+      if(localDepth(c,x,y,z,false)>1e-6)return;
+      cameraHulls.push(c);
+    }
+    if(!cameraHulls.length)return;
     const dx=out.x-x,dy=out.y-y,dz=out.z-z;
     const n=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/.16));
     for(let i=1;i<=n;i++){
       const q=i/n;
-      if(!blocked(x+dx*q,y+dy*q,z+dz*q,false))continue;
-      const r=(i-1)/n;out.set(x+dx*r,y+dy*r,z+dz*r);return;
+      for(const c of cameraHulls)if(localDepth(c,x+dx*q,y+dy*q,z+dz*q,false)>1e-6){
+        const r=(i-1)/n;out.set(x+dx*r,y+dy*r,z+dz*r);return;
+      }
     }
   }
   return {prepare,blocked,blocksMove,recover,clampCamera,get count(){return near.length;}};

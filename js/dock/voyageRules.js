@@ -16,10 +16,10 @@ export const route=[
  ['refit','Otto · Shipwright','Visit ship upgrades and fit armor or cannons. Existing levels count.','shop_upgrades'],
  ['brief','Goldie · Cannon Hill','Meet Goldie at the lookout for the Commodore’s bearing.','story_goldie'],
  ['boss','Outer channel','Take the helm. Sink a Commodore in the harbor world. Ordinary ships do not count.',null],
- ['map','The Commodore’s chart','Your map shows a bell scratched beside a pier. Find Grandpa Gill at the fishing dock.','lagoon_gill'],
- ['bell','Nell’s canoe · Casting head','Gill heard two knocks at the outer piling. Reach the far end of the fishing pier and recover the line.','lagoon_fish'],
+ ['map','The Commodore’s chart','The chart shows a bell scratched beside a pier. Find Grandpa Gill at the fishing dock.','lagoon_gill'],
+ ['bell','Nell’s canoe · Casting head','Two knocks, no ring. Work the towline from the far end of Gilly’s fishing pier.','lagoon_fish'],
  ['signal','Silas Wick · Cape Ember','Gill recognizes the chipped bell. Complete Silas Wick’s signal drill to identify its call.','cape_ember'],
- ['lights','Four Lights','Silas packed four bulbs. Reach the upper gallery at each corner. Use the test mirror to call Cape Ember.',null],
+ ['lights','Four Lights','Restore the four reply signals without shutting down the navigation lamps. Reach the upper galleries and test each mirror.',null],
  ['report','Silas Wick · Cape Ember','All four lights answer. Return to Silas with the burnt bulbs.','cape_ember'],
  ...watchRoute
 ]
@@ -41,10 +41,10 @@ export const missionGivers={
  brief:["Goldie",null,"I've been watching the outer channel. Come read my log and find the Commodore."],
  boss:["Goldie","story_goldie","Take your ship into the outer channel and defeat the Commodore."],
  map:["Grandpa Gill",null,"Let me see the chart you recovered. There is something familiar about that bell."],
- bell:["Grandpa Gill","lagoon_gill","Follow the towline at the end of my fishing pier and find what it leads to."],
+ bell:["Grandpa Gill","lagoon_gill","Two knocks, no ring. Cast past the fourth stake. Nell bound one seat in blue, just like Bea’s shirts."],
  signal:["Silas Wick",null,"Bring that bell's call to my signal station. We'll identify the pattern."],
- lights:["Silas Wick","cape_ember","Four lighthouses need new bulbs. Carry these spares to their galleries and test each light."],
- report:["Silas Wick",null,"Come back with the burnt bulbs. We need to compare the marks."],
+ lights:["Silas Wick","cape_ember","The navigation lamps still guide ships, but the four reply signals have gone quiet. Fit these spares in the test sockets and call Cape Ember."],
+ report:["Silas Wick",null,"Bring back the old test bulbs. Something is plugging those sockets; let’s compare the marks."],
  seal:["Boone",null,"I've seen that red wax before. Inspect these seals with me."],
  echo:["Tallow","cave","The bell answers from inside the cave. Help me trace the echo."],
  lookout:["Pip",null,"I spotted a torn pennant from up here. Help me read the signal."],
@@ -64,7 +64,7 @@ export function hasStarterShirtReceipt(r){
  return r?.ok===true&&Object.hasOwn(STARTER_SHIRTS,r.item)&&r.price===0&&r.receipt===STARTER_SHIRT_RECEIPT&&r.owned===true
 }
 const isCamp=id=>Number.isInteger(id)&&PATROL_SITES.some(site=>site.firstId===id)
-export const freshVoyage=()=>({version:2,at:0,acceptedAt:-1,step:0,wage:0,fill:0,tapped:false,shirtPickedUp:false,loan:false,practice:false,visited:false,scouted:false,camp:null,orderRead:false,encounters:[],map:false,kit:lampKit()})
+export const freshVoyage=()=>({version:2,at:0,acceptedAt:-1,step:0,wage:0,fill:0,tapped:false,shirtPickedUp:false,loan:false,practice:false,visited:false,scouted:false,camp:null,orderRead:false,encounters:[],map:false,caseStep:null,castMark:1,pull:0,kit:lampKit()})
 export function restoreVoyage(raw){
  const s=freshVoyage()
  if(!raw||!Number.isInteger(raw.at)||!route[raw.at])return s
@@ -80,17 +80,57 @@ export function restoreVoyage(raw){
  s.camp=isCamp(raw.camp)?raw.camp:null
  s.orderRead=s.at>10||s.at===10&&raw.orderRead===true
  s.encounters=[...new Set((Array.isArray(raw.encounters)?raw.encounters:[]).filter(v=>typeof v==='string'&&v.length>0&&v.length<=128))].slice(0,3)
- s.map=s.at>=13
+ // Already recovered charts stay recovered; only a newly credited boss locks a case.
+ const locked=route[s.at][0]==='map'&&raw.map===false&&[0,1,2].includes(raw.caseStep)
+ s.caseStep=locked?raw.caseStep:null
+ s.map=s.at>=route.findIndex(x=>x[0]==='map')&&!locked
+ if(locked)s.acceptedAt=-1
  if(s.at>=16){
  s.kit=checkKit(raw.kit)
  if(lampCount(s.kit)<4)s.at=16
  else if(s.at===16)s.at=17
  }
- if(Number.isInteger(raw.step)&&raw.step>=0&&challenge(route[s.at][0])?.[raw.step])s.step=raw.step
+ if(route[s.at][0]==='bell'){
+  // A legacy player who had already cast/reled keeps that completed phase.
+  s.step=[0,1,2].includes(raw.step)?raw.step:0
+  if(!s.step&&[1,2,3,4,5,6].includes(raw.castMark))s.castMark=raw.castMark
+  if(s.step===1&&Number.isInteger(raw.pull)&&raw.pull>=0&&raw.pull<6)s.pull=raw.pull
+ }else if(Number.isInteger(raw.step)&&raw.step>=0&&challenge(route[s.at][0])?.[raw.step])s.step=raw.step
  return s
+}
+export const casePending=s=>route[s.at][0]==='map'&&[0,1,2].includes(s.caseStep)&&!s.map
+export const caseClues=Object.freeze(['Masts · How many stood above the flagship?','Guns · How many faced one side?','Bells · How many did Goldie hear?'])
+const answer=[3,5,4], dialOptions=[[2,3,4],[4,5,6],[2,4,6]]
+const stroke=['reel','ease','reel','reel','ease','reel']
+export function towPrompt(s){
+ if(s.step===0)return 'Hook at mark '+s.castMark+' of 6. Cast one mark past the fourth stake.'
+ if(s.step===1)return 'Pull '+(s.pull+1)+' of 6 · '+(stroke[s.pull]==='reel'?'The line is slack.':'The rope is tight.')
+ return 'Count from the bow. Look for the blue binding Nell used on the crew shirts.'
+}
+export function dockPuzzle(s){return casePending(s)||route[s.at][0]==='bell'&&missionAccepted(s)}
+function towControls(s){
+ if(s.step===0)return [['tow-left','Hook left'],['tow-right','Hook right'],['tow-cast','Cast line']]
+ if(s.step===1)return [['tow-ease','Ease line'],['tow-reel','Reel in']]
+ return [['tow-seat-1','Seat 1'],['tow-seat-2','Seat 2 · blue binding'],['tow-seat-3','Seat 3'],['tow-seat-4','Seat 4']]
+}
+function towMove(s,a){
+ if(s.step===0){
+  if(a==='tow-left'||a==='tow-right'){
+   const mark=Math.max(1,Math.min(6,s.castMark+(a==='tow-right'?1:-1)))
+   return mark===s.castMark?s:{...s,castMark:mark}
+  }
+  return a==='tow-cast'&&s.castMark===5?{...s,step:1,castMark:1}:s
+ }
+ if(s.step===1){
+  if(a!=='tow-'+stroke[s.pull])return s
+  return s.pull===5?{...s,step:2,pull:0}:{...s,pull:s.pull+1}
+ }
+ return a==='tow-seat-2'?{...s,at:s.at+1,step:0,castMark:1,pull:0}:s
 }
 export function prompt(s){
  const [id,title,desc]=route[s.at]
+ if(casePending(s))return ['The brass case · '+s.caseStep+'/3','Moor your ship and open the recovered case at your berth.']
+ if(id==='bell'&&missionAccepted(s))return [title,towPrompt(s)]
  if(id==='shirt'&&s.shirtPickedUp)return ['Return to Cap’n Redcoat','Bea issued your chosen shirt. Return to Harbor Plaza and show Redcoat the receipt.']
  if(id==='lights')return [title+' · '+lampCount(s.kit)+'/4',bulbs(s.kit)+' spares. Climb the outside stairs to each lantern in any order.']
  if(id==='wages')return [title,s.wage?'Coiled rope · keep it on the pier.':'Cane sugar · send it to the factory.']
@@ -102,7 +142,9 @@ export function prompt(s){
  return [title,desc]
 }
 export function controls(s){
+ if(casePending(s))return dialOptions[s.caseStep].map(n=>['case-'+n,String(n)])
  if(!missionAccepted(s))return []
+ if(route[s.at][0]==='bell')return towControls(s)
  const task=challenge(route[s.at][0])?.[s.step]
  if(task)return task[1].map((label,i)=>['choice-'+i,label])
  switch(route[s.at][0]){
@@ -122,11 +164,16 @@ export function controls(s){
 export function reduceVoyage(s,e){
  if(!e||e.stage!==s.at)return s
  const [id]=route[s.at],a=e.action
+ if(casePending(s)){
+  if(e.near!==true||e.caseStep!==s.caseStep||a!=='case-'+answer[s.caseStep])return s
+  return s.caseStep===2?{...s,caseStep:null,map:true}:{...s,caseStep:s.caseStep+1}
+ }
  if(!missionAccepted(s)){
   return a==='accept'&&e.near===true&&id!=='end'?{...s,acceptedAt:s.at}:s
  }
  const next=(extra={})=>({...s,...extra,at:s.at+1})
  const near=e.near===true
+ if(id==='bell')return near&&e.step===s.step&&e.castMark===s.castMark&&e.pull===s.pull?towMove(s,a):s
  if(challenge(id))return near&&e.step===s.step?attempt(s,id,a):s
  switch(id){
  case 'lights':{
@@ -172,7 +219,7 @@ export function reduceVoyage(s,e){
  if(near&&!s.orderRead&&a==='watch')return {...s,orderRead:true}
  if(near&&s.orderRead&&a==='refitted')return next();break
  case 'brief':if(near&&a==='bearing')return next();break
- case 'boss':if(a==='sunk'&&e.boss===true)return next({map:true});break
+ case 'boss':if(a==='sunk'&&e.boss===true)return next({map:false,caseStep:0});break
  case 'map':if(near&&s.map&&a==='show')return next();break
  case 'signal':if(a==='signal'&&e.station==='cape_ember')return next();break
  }

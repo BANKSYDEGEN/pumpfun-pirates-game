@@ -131,7 +131,10 @@ function clear(state){state.mesh.visible=true;if(state.props){state.props.geomet
 function cloneRig(root){const saved=[];root.traverse(o=>{saved.push([o,o.userData]);o.userData={};});try{return SkeletonUtils.clone(root);}finally{for(const [o,data]of saved)o.userData=data;}}
 async function populate(state,gear=null,colors=null){const ticket=++state.ticket;state.error=null;const sets=new Map();
  for(const seat of state.seats){const female=crewFemale(seat.lookV ?? seat.v),g=gear||GENERIC_CREW_STYLES[0],key=JSON.stringify([female,g]);if(!sets.has(key))sets.set(key,{female,g,seats:[]});sets.get(key).seats.push(seat);}
- const entries=await Promise.all([...sets.values()].map(async s=>({...s,T:await template(s.female,state.low,s.g,colors)})));if(state.disposed||ticket!==state.ticket)return;clear(state);
+ const entries=await Promise.all([...sets.values()].map(async s=>({...s,T:await template(s.female,state.low,s.g,colors)})));if(state.disposed||ticket!==state.ticket)return;
+ // The player may have switched ships, turned away, or hidden the tab.
+ if(!state.wanted||!attached(state)||document.hidden){state.dirty=true;return;}
+ clear(state);
  for(const entry of entries){const T=entry.T,actors=entry.seats.map(seat=>{const root=cloneRig(T.p.root),parts=T.meshes.map(part=>part.path.reduce((o,i)=>o.children[i],root)),body=parts.find(o=>o.isSkinnedMesh),mixer=new THREE.AnimationMixer(root);const head=body.skeleton.bones.find(b=>b.name.toLowerCase()==='head');
  return {seat,root,parts,mixer,skeleton:body.skeleton,motion:{},clip:'',action:null,
   head,baseHead:head?.quaternion.clone(),look:{yaw:0,pitch:0,roll:0},lookY:0,lookX:0,lookR:0,
@@ -254,22 +257,104 @@ function showLongCrew(s){
  else s.long.sync();
  s.outer.material=s.mesh.material;s.outer.visible=true;s.mesh.visible=false;
 }
-function register(scene){if(scenes.has(scene))return;scenes.add(scene);const previous=scene.onBeforeRender;let last=0;
- scene.onBeforeRender=function(renderer,sc,camera,...args){previous?.call(this,renderer,sc,camera,...args);camera.getWorldPosition(cameraP);frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));candidates.length=0;let bakedLong=false;
- for(const s of states){if(s.disposed||s.scene!==scene)continue;let root=s.lod,seen=true,owned=false;for(;root.parent;root=root.parent){if(!root.visible)seen=false;if(root.userData.pfpLocalShip)owned=true;}if(root!==scene||!seen)continue;s.owned=owned;s.lod.update(camera);s.group.getWorldPosition(worldP);s.distance=worldP.distanceToSquared(cameraP);sphere.center.copy(worldP);if(s.ready&&s.distance<(s.low?24:36)**2&&frustum.intersectsSphere(sphere))candidates.push(s);s.group.visible=false;s.outer.visible=false;s.mesh.material.uniforms.uNativeCrew.value=0;if(s.mesh.visible&&s.distance>=(s.originalRange*camera.zoom)**2&&frustum.intersectsSphere(sphere)){
-  const needsBake=s.long?.source!==s.mesh.geometry;
-  // Avoid rebuilding every remote wardrobe in one frame. Prioritise frame
-  // time over a one-frame wait for the newly visible far crew.
-  if(!needsBake||!bakedLong){showLongCrew(s);bakedLong ||= needsBake;}else s.mesh.visible=false;
- }}
- candidates.sort((a,b)=>a.distance-b.distance);const now=performance.now()/1000,dt=Math.min(.05,Math.max(0,now-last));last=now;
- for(let i=0;i<Math.min(candidates.length,candidates[0]?.low?1:2);i++){const s=candidates[i];s.group.visible=true;s.mesh.material.uniforms.uNativeCrew.value=1;showProps(s);updateNativeCrew(s,s.mesh.material.uniforms.uT.value,dt,renderer.info.render.frame);s.group.updateMatrixWorld(true);}};
+// Source skins are shared, but one full skeleton, palette and set of draws
+// per seat are expensive. Keep the animated merged crew until a visible
+// deck actually wins a native slot. Detached previews never request one.
+function attached(s) {
+ let node=s.lod;
+ while(node && node!==s.scene) {
+  if(!node.visible)return false;
+  node=node.parent;
+ }
+ return !!node&&node.visible;
+}
+function requestDetail(s) {
+ s.pending=true;
+ const start=()=>{
+  if(s.disposed||!s.wanted||!attached(s)||document.hidden){s.pending=false;return;}
+  s.dirty=false;
+  populate(s,s.gear,s.colors).catch(e=>{
+   if(!s.disposed&&!s.dirty){
+    s.error=String(e.stack||e);
+    // A transient failure should not permanently strand a crew on the merged LOD.
+    s.dirty=true;
+    s.retryAfter=performance.now()/1000+15;
+    console.warn('[crew] merged crew retained',e);
+   }
+  }).finally(()=>{s.pending=false;});
+ };
+ if(globalThis.requestIdleCallback)globalThis.requestIdleCallback(start,{timeout:180});
+ else setTimeout(start,0);
+}
+function register(scene){
+ if(scenes.has(scene))return;
+ scenes.add(scene);
+ const previous=scene.onBeforeRender;
+ let last=0;
+ scene.onBeforeRender=function(renderer,sc,camera,...args){
+  previous?.call(this,renderer,sc,camera,...args);
+  camera.getWorldPosition(cameraP);
+  frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  candidates.length=0;
+  let bakedLong=false;
+  for(const s of states){
+   if(s.disposed||s.scene!==scene)continue;
+   s.wanted=false;
+   let root=s.lod,seen=true,owned=false;
+   for(;root.parent;root=root.parent){
+    if(!root.visible)seen=false;
+    if(root.userData.pfpLocalShip)owned=true;
+   }
+   if(root!==scene||!seen)continue;
+   s.owned=owned;
+   s.lod.update(camera);
+   worldP.setFromMatrixPosition(s.group.matrixWorld);
+   s.distance=worldP.distanceToSquared(cameraP);
+   sphere.center.copy(worldP);
+   if(s.distance<(s.low?24:36)**2&&frustum.intersectsSphere(sphere))candidates.push(s);
+   s.group.visible=false;
+   s.outer.visible=false;
+   s.mesh.material.uniforms.uNativeCrew.value=0;
+   if(s.mesh.visible&&s.distance>=(s.originalRange*camera.zoom)**2&&frustum.intersectsSphere(sphere)){
+    const needsBake=s.long?.source!==s.mesh.geometry;
+    if(!needsBake||!bakedLong){showLongCrew(s);bakedLong ||= needsBake;}else s.mesh.visible=false;
+   }
+  }
+  candidates.sort((a,b)=>a.distance-b.distance);
+  const now=performance.now()/1000,dt=Math.min(.05,Math.max(0,now-last));last=now;
+  let requested=false;
+  for(let i=0;i<Math.min(candidates.length,candidates[0]?.low?1:2);i++){
+   const s=candidates[i];
+   s.wanted=true;
+   if(s.dirty&&!s.pending&&!requested&&now>=(s.retryAfter||0)){requestDetail(s);requested=true;}
+   if(!s.ready)continue;
+   s.group.visible=true;
+   s.mesh.material.uniforms.uNativeCrew.value=1;
+   showProps(s);
+   updateNativeCrew(s,s.mesh.material.uniforms.uT.value,dt,renderer.info.render.frame);
+   s.group.updateMatrixWorld(true);
+  }
+ };
 }
 export function attachNativeCrew(lod,mesh,seats,low){if(typeof document==='undefined')return null;const group=new THREE.Group();group.name='canonical-v7-deck-crew';group.visible=false;lod.add(group);
  const outer=new THREE.Mesh(new THREE.BufferGeometry(),mesh.material);outer.name='native-pirate-long-crew';outer.visible=false;outer.frustumCulled=false;outer.userData.sharedGeo=true;lod.add(outer);
  const originalRange=lod.levels[1].distance;lod.levels[1].distance=pillyDeckRange(originalRange);
  const state={group,outer,originalRange,mesh,seats,low,batches:[],ticket:0,ready:false,disposed:false,scene:null};state.lod=lod;lod.autoUpdate=false;states.add(state);group.userData.nativeV7State=state;group.userData.sharedGeo=true;
  group.userData.dispose=()=>{state.disposed=true;state.ticket++;clear(state);state.outer.geometry.dispose();state.outer.visible=false;state.long=null;states.delete(state);};const old=mesh.onBeforeRender;mesh.onBeforeRender=function(r,s,c,...args){old?.call(this,r,s,c,...args);state.scene=s;register(s);};outer.onBeforeRender=(...args)=>mesh.onBeforeRender.apply(mesh,args);
- state.setGear=(gear,colors)=>{state.gear=gear;state.colors=colors;return populate(state,gear,colors).catch(e=>{state.error=String(e.stack||e);throw e;});};state.setGear().catch(e=>console.warn('[crew] canonical V7 preload failed',e));return state;}
+ // Gear changes and new lookout seats invalidate any in-flight rig. Only
+ // the latest gear is read when the deck receives its next render slot.
+ state.dirty=true;
+ state.setGear=(gear,colors)=>{
+  if(!state.disposed){
+   state.ticket++;
+   state.gear=gear;state.colors=colors;
+   state.ready=false;state.dirty=true;state.retryAfter=0;
+   group.visible=false;mesh.visible=true;
+   mesh.material.uniforms.uNativeCrew.value=0;
+  }
+  return Promise.resolve();
+ };
+ return state;
+}
 
 export const nativeCrewDiagnostics=()=>({templates:[...templates].map(([key,p])=>({key,phase:p.progress.phase})),states:[...states].map(s=>({error:s.error,ready:s.ready,ticket:s.ticket,disposed:s.disposed,batches:s.batches.length}))});

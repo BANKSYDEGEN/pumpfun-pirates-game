@@ -18,7 +18,7 @@ export function checkKit(input){
 export function lampCount(k){return k.work.filter(x=>x===3).length}
 export function bulbs(k){return k.work.filter(x=>x<2).length}
 export function instructions(k,i){
- return ['Take out the dead bulb.','Seat a spare in the empty socket.',
+ return ['Remove the fouled bulb from the test socket.','Seat a spare in the empty socket.',
  'Set the test mirror to '+beacons[i].bearing+'. Facing '+compass[k.lens[i]]+'.','Signal received.'][k.work[i]]
 }
 export function lampActions(k,i){

@@ -11,12 +11,23 @@ test('Harbor cover skips only invisible drawing and resumes drawing as soon as i
   assert.ok(start >= 0 && end > start);
   assert.match(main, /dock\?\.ship\(dt\);[^\n]*\n\s*dockCoverTick\(\)/, 'the cover should use the current frame mooring state');
   let draws = 0, warmups = 0, viewPreparations = 0;
-  const context = { glLost: false, dockCover: null, dock: null, camera: {}, dt: 0.02, underView: null,
+  const revealed = [], loading = [], resume = [];
+  const context = {
+    game:{state:'title'}, player:{mesh:{userData:{}}}, window:{__pfpLoad:{}},
+    document:{documentElement:{classList:{add:key=>revealed.push(key)}}},
+    $: id=>({classList:{add:key=>loading.push([id,key])}}),
+    sessionStorage:{removeItem(){}}, setTimeout:fn=>resume.push(fn),
+    glLost: false, dockCover: null, dock: null, camera: {}, dt: 0.02, underView: null,
     playerView: { beforeDraw() { viewPreparations++; }, presenting: false },
     underwaterLook: { draw: (_view, _camera, _dt, next) => next(), warm: () => warmups++ }, drawGameFrame: () => draws++,
     graphicsFrameSeen: false, graphicsState: 'ship', performance, graphicsLastFrame: 0 };
   const draw = () => vm.runInNewContext(main.slice(start, end), context);
-  draw(); // title and legacy Harbor have no cover
+  draw();
+  assert.deepEqual(revealed,['pfp-booted']);
+  assert.deepEqual(loading,[['loading','hidden']]);
+  assert.equal(resume.length,1);
+  assert.ok(Number.isFinite(context.window.__pfpLoad.titleShipMs));
+  context.game.state='playing';
   context.dockCover = { style: { display: 'flex' } }; draw();
   assert.equal(draws, 1);
   context.dockCover.style.display = 'none'; draw();
@@ -28,6 +39,7 @@ test('Harbor cover skips only invisible drawing and resumes drawing as soon as i
   context.playerView.presenting = true;
   draw();
   assert.equal(draws, 3);
+  assert.equal(resume.length,1);
   assert.equal(warmups, 2, 'no flat-screen warm-up while presenting in XR');
 });
 

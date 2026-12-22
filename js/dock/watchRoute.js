@@ -14,11 +14,6 @@ export const watchRoute=[
 ]
 // Prompt, options, index of accepted option, retry feedback.
 const tasks={
- bell:[
- ['From the casting head, follow the towline past the fourth stake. Where should the hook land?',['At stake 3','Beyond stake 4','On the rope'],1,'Cast past the line so the hook can slide under it.'],
- ['The rope goes slack as the wave falls.',['Pay out','Cut the line','Reel it in'],2,'Pull while there is no strain.'],
- ['One board rings against brass. Bow is nailed down. Stern is packed with rope.',['Lift the middle seat','Search the bow','Search the stern'],0,'There is an open space between the nails and the rope.']
- ],
  seal:[
  ['Boone holds up three seals. Two close cuts, a gap, then a third. Which press made Silas’s mark?',['I   |  ||','II   ||  |','III   | | |'],1,'Look for two close teeth on the left.'],
  ['The nick starts at twelve. Nell’s wax has the nick at nine.',['Quarter turn right','Half turn','Quarter turn left'],2,'Turn toward the left side of the dial.']
@@ -61,5 +56,5 @@ export function attempt(s,id,action){
  return s.step+1===tasks[id].length?{...s,at:s.at+1,step:0}:{...s,step:s.step+1}
 }
 export function guideClue(id){
- return ({bell:'Nell cut that nick in the brass. Take the call to Silas Wick.',report:'Four housings. Four wax plugs. No filament broken.',seal:'The matching crate went inside Skull Cave.',echo:'A thread from the Red Rook caught in the upper shaft.',lookout:'Otto’s tarred splice is tied backwards.',splice:'The tag says B6.',steps:'Six men walked to the Kraken.',supper:'Two dots and a long stroke under a tower.',stage:'The tower replied twice. Ask Goldie where the third flash came from.',reverse:'The third flash came from a shutter on Hill Street.',dispatch:'The last supper belongs to a family on Hill Street.',ribbon:'A blue ribbon marks Nell’s bell.'})[id]
+ return ({bell:'Gill cut the nick in Nell’s bell himself. His test code was two knocks and one ring.',report:'Four housings. Four wax plugs. No filament broken.',seal:'The matching crate went inside Skull Cave.',echo:'A thread from the Red Rook caught in the upper shaft.',lookout:'Otto’s tarred splice is tied backwards.',splice:'The tag says B6.',steps:'Six men walked to the Kraken.',supper:'Two dots and a long stroke under a tower.',stage:'The tower replied twice. Ask Goldie where the third flash came from.',reverse:'The third flash came from a shutter on Hill Street, not a navigation tower. Someone used Nell’s signal to guide the missing watch ashore.',dispatch:'The last supper belongs to a family on Hill Street.',ribbon:'A blue ribbon marks Nell’s bell.'})[id]
 }

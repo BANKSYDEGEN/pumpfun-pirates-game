@@ -4,7 +4,7 @@ import { southHit } from './areas/southCoast.js';
 import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
 import { LANDING_ON, GILLY_BOUNDS, gradeShore, FISH_PATHS } from './areas/gillySite.js';
 import { islandForest } from './forestCanopy.js';
-import { createHorizonForest, createCanopyShade } from './forestHorizon.js';
+import { createHorizonForest, createCanopyShade, registerTerrainTiles, terrainProbeGeometry } from './forestHorizon.js';
 import {remoteOn} from '../dock/eastPort.js';
 import { eastTrail } from './eastTrail.js';
 import { crimsonField, openVerge, pennantSites } from './crimsonSurface.js';
@@ -164,7 +164,17 @@ const apronX = CO.APRON.map(p => p[0]), apronZ = CO.APRON.map(p => p[1]);
 const apronX0 = Math.min(...apronX), apronX1 = Math.max(...apronX);
 const apronZ0 = Math.min(...apronZ), apronZ1 = Math.max(...apronZ);
 const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+// A streamed tile reuses the same integer corners at every detail level.
+// Preserve the exact double-precision samples and the off-map fallback.
+const NOISE_RADIUS = 64, NOISE_STRIDE = NOISE_RADIUS * 2 + 1;
+const noiseCorners = new Float64Array(NOISE_STRIDE * NOISE_STRIDE);
+for (let j = -NOISE_RADIUS, q = 0; j <= NOISE_RADIUS; j++)
+  for (let i = -NOISE_RADIUS; i <= NOISE_RADIUS; i++) noiseCorners[q++] = hash(i, j);
 function vnoise(x, z) { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  if (i >= -NOISE_RADIUS && i < NOISE_RADIUS && j >= -NOISE_RADIUS && j < NOISE_RADIUS) {
+    const a = (j + NOISE_RADIUS) * NOISE_STRIDE + i + NOISE_RADIUS, b = a + NOISE_STRIDE;
+    return (noiseCorners[a] * (1 - u) + noiseCorners[a+1] * u) * (1 - v) + (noiseCorners[b] * (1 - u) + noiseCorners[b+1] * u) * v;
+  }
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; }
 const fbm = (x, z, o = 4) => { let s = 0, a = 0.5, f = 1; for (let k = 0; k < o; k++) { s += a * vnoise(x * f, z * f); f *= 2.03; a *= 0.5; } return s / (1 - Math.pow(0.5, o)); };
 function catmull(pts, closed, step = 3) {
@@ -1274,8 +1284,12 @@ export function chunkGeo(ci, cj, step) {
     if(Math.abs(x)>=7.16||z<=-6.8||z>=5.9)return false;
     return Math.max(A,B,C)>.13&&Math.min(A,B,C)<7.76;
   };
+  // Save each tile's actual contiguous triangle list, including local
+  // subdivisions and holes. Exclude the vertical skirts appended below.
+  const tileOffsets = new Uint32Array((nx - 1) * (nz - 1) + 1);
   for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) {
     const p = b * nx + a;
+    tileOffsets[b * (nx - 1) + a] = idx.length;
     if (refineGrotto && j0 + 2*b === GROTTO_REAR_J - 1 && i0 + 2*a >= GROTTO_MIN_I && i0 + 2*a <= GROTTO_MAX_I) {
       // Low's 8 m mesh skips the corrected row. Subdivide only two tiles here; match unchanged
       // neighbours with edge midpoints on their straight edges, no extra draw or chunk-wide LOD raise.
@@ -1386,7 +1400,10 @@ export function chunkGeo(ci, cj, step) {
     }
   }
   for (let k = 0; k < skirt.length; k += 2) { const d = skirt[k] * 3, sr = skirt[k + 1] * 3; N[d] = N[sr]; N[d + 1] = N[sr + 1]; N[d + 2] = N[sr + 2]; }
-  g.setIndex(idx); safeNormals(g); g.computeBoundingSphere(); return g;
+  g.setIndex(idx); safeNormals(g); g.computeBoundingSphere();
+  tileOffsets[tileOffsets.length - 1] = surf;
+  registerTerrainTiles(g, X0+i0*G, Z0+j0*G, fine*G, nx-1, nz-1, tileOffsets);
+  return g;
 }
 
 // ---------- shoreline: turquoise shallows + breaking foam over the whole coast (1 call, rides the ocean swell) ----------
@@ -3287,7 +3304,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // Keep these cliff-side markers on their actual visible terrain triangles.
   // Bind both toolkit LODs, or the baked procedural body/outline vertex ranges.
   const trailMesh=groups.find(g=>g.name==='foot_townkit_trail');
-  const torchProbe=new THREE.Mesh();
+  const torchProbe=new THREE.Mesh(), torchTile=torchProbe.geometry;
   const torchRay=new THREE.Raycaster(), torchOrigin=new THREE.Vector3(), torchDown=new THREE.Vector3(0,-1,0), dirtyTorches=new Set();
   for(const q of terrainTorches){
     q.chunk=chunks.find(c=>c.ci===Math.floor((q.x-X0)/(G*CH))&&c.cj===Math.floor((q.z-Z0)/(G*CH)));
@@ -3311,10 +3328,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       q.terrainGeo=geo;
       let floor=Infinity;
       if(geo){
-        torchProbe.geometry=geo;
         // A post has a footprint, not just a pin at its centre. On the
         // steeper verge bury the base against its lowest supporting corner.
         for(const [dx,dz] of [[0,0],[-.12,-.12],[.12,-.12],[-.12,.12],[.12,.12]]){
+          torchProbe.geometry=terrainProbeGeometry(geo,q.x+dx,q.z+dz,torchTile);
           torchRay.set(torchOrigin.set(q.x+dx,1000,q.z+dz),torchDown);
           const hit=torchRay.intersectObject(torchProbe,false)[0];
           if(hit)floor=Math.min(floor,hit.point.y);

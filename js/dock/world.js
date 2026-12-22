@@ -22,7 +22,7 @@ import * as ShoreLook from '../island/look.js';
 import { addPaintStands, paintStandBlocked } from './paintStand.js';
 import { Kit, M, outlineMaterial } from '../island/kit.js';
 import { loadTownKit, loadNatureKit } from '../island/townkit.js';
-import { freezeStatic } from '../opt.js'; // [Emerly perf-v304]
+import { freezeStatic, retainHarborTransforms } from '../opt.js'; // [Emerly perf-v304]
 import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
 import { createRiverCurrent } from '../island/riverCurrent.js';
 import * as LH_CLIMB from './lighthouseClimb.js';
@@ -346,6 +346,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     footGroup.add(tavernRoot);
   }
   freezeStatic(quay);
+  retainHarborTransforms(scene, root, footGroup);
   // ---- walk API (harbor coords) ----
   const deckAt = createHarborDeckLookup(layout.decks);
   const SEA_SWELL = !(typeof location !== 'undefined' && /[?&]seaswell=0(&|$)/.test(location.search));

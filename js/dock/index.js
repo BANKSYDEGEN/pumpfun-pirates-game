@@ -890,7 +890,7 @@ export async function createDock(ctx) {
             offLimits:!!(ctf?.mine?.()||ladders?.climbing||zip?.riding||restPosed()||walker.w.body?.swim||walker.w.wade>.15||
               ADM.noclip||ADM.frozen||seaPend||mm?.voyageBusy?.()||canoe?.mode==='canoe'||tavern?.modal||casinoUi?.isOpen||squadHall?.isOpen||squadHall?.noteOpen)}),
           anchors:{scene,low:LOW},foot:()=>onFoot&&!deckWalk&&!shipHull?.inHull&&!houses?.inHouse,hero:P,starterShirt:(item,op)=>ctx.pvp()?.starterShirt?.(item,op),shirtFit:()=>getLocalGear()?.body,
-          crate:()=>mm?.crateTarget?.(),activity:()=>mm?.voyageActivity?.()||{},
+          crate:()=>mm?.crateTarget?.(),activity:()=>mm?.voyageActivity?.()||{},mooredBerth:()=>docking.mode==='docked'?docking.berth:null,
           scope:()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';},
           blocked:()=>anyModalOpen()||sideStory?.cardOpen||imap.isOpen||skinPick.isOpen||treasure.isOpen||islandPirates?.open||battle.me.down>0||
             document.documentElement.classList.contains('hud-hide')||document.documentElement.classList.contains('mg-on')});
