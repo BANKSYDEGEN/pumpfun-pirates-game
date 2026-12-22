@@ -18,7 +18,7 @@ export function createWakes(quality, wavesUniform) {
   const NV = SLOTS * K * X;
   const px = new Float32Array(SLOTS * K), pz = new Float32Array(SLOTS * K), birth = new Float32Array(SLOTS * K).fill(-1e4);
   const spd = new Float32Array(SLOTS * K), dist = new Float32Array(SLOTS * K);
-  const slots = Array.from({ length: SLOTS }, () => ({ owner: null, beam: 1, last: -1e4, sx: 1, sz: 0 }));
+  const slots = Array.from({ length: SLOTS }, () => ({ owner: null, beam: 1, last: -1e4, sx: 1, sz: 0, dirty: true }));
   const aPos = new Float32Array(NV * 2), aSide = new Float32Array(NV * 2), aInfo = new Float32Array(NV * 4), aLat = new Float32Array(NV);
   for (let v = 0; v < NV; v++) aLat[v] = (v % X) / (X - 1) * 2 - 1;
   const idx = new Uint16Array(SLOTS * (K - 1) * (X - 1) * 6); let q = 0;
@@ -135,7 +135,7 @@ export function createWakes(quality, wavesUniform) {
     const ud = sh.mesh.userData, n = Math.sin(sh.yaw), c = Math.cos(sh.yaw), back = ud.len * 0.42;
     const sx = sh.x - n * back, sz = sh.z - c * back;
     if (si < 0) { si = free >= 0 ? free : oldest; if (si < 0) return; slots[si].owner = sh; resetSlot(si, sx, sz); }
-    const sl = slots[si]; sl.last = t; sl.beam = (ud.beam || ud.len * 0.3) * 0.5; sl.sx = c; sl.sz = -n;
+    const sl = slots[si]; sl.dirty = true; sl.last = t; sl.beam = (ud.beam || ud.len * 0.3) * 0.5; sl.sx = c; sl.sz = -n;
     const b = si * K, v = sh.alive && !(sh.sinking > 0) ? Math.max(0, sh.speed) : 0;
     if (t - birth[b + 1] >= DT || birth[b + 1] > t) {
       px.copyWithin(b + 1, b, b + K - 1); pz.copyWithin(b + 1, b, b + K - 1); birth.copyWithin(b + 1, b, b + K - 1);
@@ -162,9 +162,19 @@ export function createWakes(quality, wavesUniform) {
     if (player) feed(player, t);
     let n = 1;
     for (let i = 0; i < others.length && n < SLOTS; i++) { if (others[i].sinking > 4) continue; feed(others[i], t); n++; }
-    for (let i = 0; i < SLOTS; i++) { const sl = slots[i]; if (sl.owner && t - sl.last > 8) sl.owner = null; write(i); }
-    atPos.needsUpdate = atSide.needsUpdate = atInfo.needsUpdate = true;
+    let dirty = false;
+    for (let i = 0; i < SLOTS; i++) {
+      const sl = slots[i];
+      if (sl.owner && t - sl.last > 8) sl.owner = null;
+      // An un-fed slot's stored samples do not move; its visible age and
+      // wave displacement continue evolving in the existing time uniform.
+      if (!sl.dirty) continue;
+      write(i); sl.dirty = false; dirty = true;
+    }
+    if (dirty) atPos.needsUpdate = atSide.needsUpdate = atInfo.needsUpdate = true;
   }
-  function clear() { for (let i = 0; i < SLOTS; i++) { slots[i].owner = null; birth.fill(-1e4, i * K, i * K + K); } }
+  function clear() {
+    for (let i = 0; i < SLOTS; i++) { slots[i].owner = null; slots[i].dirty = true; birth.fill(-1e4, i * K, i * K + K); }
+  }
   return { mesh, uniforms, update, clear };
 }

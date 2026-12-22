@@ -138,8 +138,14 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
      for(const a of residents)if(a.fig&&!selected.has(a))release(a);
      if(t-lastBuild>.24){const next=chosen.find(q=>!q.a.fig);if(next){build(next.a);lastBuild=t;}}
    }
-   for(const {a} of chosen){const f=a.fig;if(!f)continue;if(t-a.checkedAt>.2||t<a.checkedAt){a.checkedAt=t;const {x,z}=a.position,y=ground(x,z),w=water(x,z);a.visible=Number.isFinite(y)&&(w==null||w<y-.15)&&!blocked(x,z);a.y=y;}
-     if(!a.visible||!a.active||!Number.isFinite(a.y)){f.visible=false;continue;}f.visible=true;f.position.set(a.position.x,a.y+.012,a.position.z);const angle=Math.atan2(Math.sin(a.yaw-f.rotation.y),Math.cos(a.yaw-f.rotation.y));f.rotation.y+=angle*Math.min(1,dt*9);f.userData.harborAction=a.action;const p=f.userData.v4;if(p)p.play(a.moving?'walk':'idle',{timeScale:a.def.role==='work'?.8:1,fade:.18});
+   for(const {a} of chosen){const f=a.fig;if(!f)continue;
+     const {x,z}=a.position,check=t-a.checkedAt>.2||t<a.checkedAt;
+     // Keep slower water/obstacle probes and idle costs unchanged. A moving
+     // drawn pirate on sloped Hill Street needs the floor at its current
+     // X/Z, not the last probe's. Flat plaza/dock routes retain their cadence.
+     if(check||(a.def.zone==='hill'&&a.visible&&(f.position.x!==x||f.position.z!==z)))a.y=ground(x,z);
+     if(check){a.checkedAt=t;const w=water(x,z);a.visible=Number.isFinite(a.y)&&(w==null||w<a.y-.15)&&!blocked(x,z);}
+     if(!a.visible||!a.active||!Number.isFinite(a.y)){f.visible=false;continue;}f.visible=true;f.position.set(x,a.y+.012,z);const angle=Math.atan2(Math.sin(a.yaw-f.rotation.y),Math.cos(a.yaw-f.rotation.y));f.rotation.y+=angle*Math.min(1,dt*9);f.userData.harborAction=a.action;const p=f.userData.v4;if(p)p.play(a.moving?'walk':'idle',{timeScale:a.def.role==='work'?.8:1,fade:.18});
    }
  }
  return {update,residents,group,limit,dispose(){for(const a of residents)release(a);group.removeFromParent();}};

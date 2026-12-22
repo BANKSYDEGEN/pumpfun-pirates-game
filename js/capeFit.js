@@ -1,6 +1,7 @@
 // Native capes share the wardrobe's bind space. One skinned draw contains
 // the pleats, shoulder bands, cord, clasps and edging. No cloth simulation.
 import * as THREE from 'three';
+import {collectionItem} from './collectionAuthority.js';
 
 const cuts = new Map();
 const { cos, sin, PI, abs } = Math;
@@ -171,7 +172,8 @@ function pattern(id, female, low, layers, bones) {
 export function fitCape(p,id,mesh,body) {
   if (!p.v7 || p.forCrew || !body?.skeleton || !mesh) return;
   const top=p.items?.outfit?.id;
-  const layers = top === 'suit' || top === 'cloth_coat' ? 2 : top ? 1 : 0;
+  const coat=top==='suit'||top==='cloth_coat'||collectionItem(top)?.slot==='outfit';
+  const layers = coat ? 2 : top ? 1 : 0;
   if (mesh.userData.capeFit === layers && mesh.userData.capeStyle === id) return;
   const names=body.skeleton.bones.map(b=>b.name.replace(/\W/g,''));
   const required=['spine','thighL','thighR'];

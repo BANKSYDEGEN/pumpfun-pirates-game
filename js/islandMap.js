@@ -158,7 +158,34 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
   const footProject = T => (x, z) => T(...toH(x, z));
   const buildingLayer = (ctx, T, th, dpr = 1) => drawBuildingFootprints(ctx, buildings, footProject(T), { theme: th, dpr });
   const publicLayer = (ctx,T,th,k,dpr=1) => drawPublicCartography(ctx,publicMap,flow,footProject(T),{scale:k,dpr,theme:th});
-  const buildingBadges = (ctx,T,th,dpr=1) => drawBuildingEmblems(ctx, buildings.filter(b=>!b.chart&&!atlasIds.has(b.id)&&!(P||[]).some(p=>p.id===b.id&&p.icon)),footProject(T),{theme:th,maxRadius:9*dpr,minRadius:3*dpr});
+  let badgeSource=null, badgeAtlas=null, badgePois=null, mapBadges=[];
+  function badges(){
+    if(badgeSource!==buildings||badgeAtlas!==atlasIds||badgePois!==P){
+      const icons=new Set((P||[]).filter(p=>p.icon).map(p=>p.id));
+      mapBadges=buildings.filter(b=>!b.chart&&!atlasIds.has(b.id)&&!icons.has(b.id));
+      badgeSource=buildings; badgeAtlas=atlasIds; badgePois=P;
+    }
+    return mapBadges;
+  }
+  const buildingBadges = (ctx,T,th,dpr=1) => drawBuildingEmblems(ctx,badges(),footProject(T),{theme:th,maxRadius:9*dpr,minRadius:3*dpr});
+  const bboxCache=new WeakMap(), localBuildings=[], localBadges=[];
+  function localSubset(list, out, x,z,r){
+    out.length=0;
+    for(const b of list){
+      let box=bboxCache.get(b);
+      if(!box){
+        let x0=b.x,x1=b.x,z0=b.z,z1=b.z;
+        for(const polygon of b.polygons)for(const [px,pz] of polygon){
+          x0=Math.min(px,x0); x1=Math.max(px,x1);
+          z0=Math.min(pz,z0); z1=Math.max(pz,z1);
+        }
+        box={x0,x1,z0,z1}; bboxCache.set(b,box);
+      }
+      const dx=Math.max(box.x0-x,0,x-box.x1), dz=Math.max(box.z0-z,0,z-box.z1);
+      if(!(dx*dx+dz*dz>r*r))out.push(b);
+    }
+    return out;
+  }
   function placeLayer(ctx,T,th,k,mode,width,height,dpr=1,boxes=[]){
     return drawAtlasPlaces(ctx,plan.places,footProject(T),chartStyle(th),{k,dpr,mode,width,height,boxes});
   }
@@ -384,7 +411,12 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     ctx.fillStyle = SH ? SEA_P : th.sea; ctx.fillRect(0, 0, W, W);
     ctx.save(); ctx.translate(R, R); ctx.rotate(rot); ctx.scale(k, k); ctx.translate(-mx, -mz); ctx.imageSmoothingEnabled = true;
     if (SH) ctx.drawImage(SH.cv, SH.x0, SH.z0, SH.w / SH.k, SH.h / SH.k); else ctx.drawImage(base(th), B.x0, B.z0, N * mpp, NZ * mpp); ctx.restore();
-    publicLayer(ctx,T,th,k); buildingLayer(ctx, T, th); buildingBadges(ctx, T, th);
+    publicLayer(ctx,T,th,k);
+    // The existing circular clip already excludes these buildings. Project
+    // only candidates, with extra room for strokes, badges and icon outlines.
+    const reach=(R+24)/k, project=footProject(T);
+    drawBuildingFootprints(ctx,localSubset(buildings,localBuildings,mx,mz,reach),project,{theme:th});
+    drawBuildingEmblems(ctx,localSubset(badges(),localBadges,mx,mz,reach),project,{theme:th,maxRadius:9,minRadius:3});
     const szHere = SAFEZONES_ON && insideSafeZone(mx, mz); drawSafeZoneRings(ctx, T, k, 1, { labels: false }); // [backpack-pvp] t1710u the sanctuary boundary, turning with you
     if (th.burn) { const gr = ctx.createRadialGradient(R, R, R * 0.55, R, R, R); gr.addColorStop(0, 'rgba(90,45,12,0)'); gr.addColorStop(0.75, 'rgba(110,60,20,.28)'); gr.addColorStop(1, 'rgba(60,28,8,.75)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, W); } // [minimap-themes] TREASURE MAP: burnt parchment edge
     const sz = Math.max(6, W / 13), ir = Math.max(7, W / 15);

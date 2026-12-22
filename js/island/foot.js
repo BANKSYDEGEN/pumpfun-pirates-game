@@ -1701,6 +1701,49 @@ function foliageSpots() {
   return { trees:trees.filter(t=>clear(t,5.5)), palms:palms.filter(t=>clear(t,5.5)),
     ferns:ferns.filter(t=>clear(t,3.8)), rocks: [], removedRocks: rocks, cliffs: [] };
 }
+// Runtime refills move with the camera. Query only cells which meet the
+// existing radial bounds, then sort with the original source-order tie
+// breaker. Exact placement, radii, collision, and caps remain untouched.
+export function makeFoliageIndex() {
+  const index = new WeakMap(), cell = 64, tile = x => Math.floor(x / cell);
+  const key = (x,z) => x * 65536 + z;
+  return { collect(spots,cx,cz,r,out,pair,all=false) {
+    if (!(r > 0) || !spots.length) return;
+    const r2 = r * r;
+    const add = i => {
+      const t = spots[i], d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2;
+      if (d < r2) out.push(pair(Math.sqrt(d), t, i));
+    };
+    // Complete-map debug/capture and small sets are cheaper as full scans.
+    if (all || spots.length < 128) {
+      for (let i=0;i<spots.length;i++) add(i);
+    } else {
+      let record = index.get(spots);
+      if (!record || record.length !== spots.length) {
+        const cells = new Map();
+        for (let i=0;i<spots.length;i++) {
+          const t=spots[i], k=key(tile(t[0]),tile(t[2]));
+          let bin=cells.get(k);
+          if (!bin) cells.set(k,bin=[]);
+          bin.push(i);
+        }
+        record={length:spots.length,cells}; index.set(spots,record);
+      }
+      const xmax=tile(cx+r), zmin=tile(cz-r), zmax=tile(cz+r);
+      for (let x=tile(cx-r);x<=xmax;x++) {
+        const dx=Math.max(x*cell-cx,0,cx-(x+1)*cell);
+        for (let z=zmin;z<=zmax;z++) {
+          const dz=Math.max(z*cell-cz,0,cz-(z+1)*cell);
+          // Strict boundary, final per-point test still uses original math.
+          if (dx*dx+dz*dz>=r2) continue;
+          const bin=record.cells.get(key(x,z));
+          if (bin) for (const i of bin) add(i);
+        }
+      }
+    }
+    out.sort((a,b)=>a[0]-b[0]||a[2]-b[2]);
+  } };
+}
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
   if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),.5)) return 0;
@@ -3251,7 +3294,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const KINDS = ['trees', 'palms', 'ferns', 'rocks', 'cliffs'], RMAX = Object.fromEntries(KINDS.map(k => [k, Math.max(0, ...BUCKETS.filter(b => b.kinds.includes(k)).map(b => b.r1))]));
   const FARTREE = !(typeof location !== 'undefined' && /[?&]fartree=0(&|$)/.test(location.search));
   const FILL_NEAR = {}, FILL_POOL = []; let fillPi = 0; // [dock-lag] scratch for fill()
-  const FILL_PAIR = (d, t) => { let q = FILL_POOL[fillPi]; if (!q) q = FILL_POOL[fillPi] = [0, null]; fillPi++; q[0] = d; q[1] = t; return q; };
+  const FILL_PAIR = (d, t, i) => { let q = FILL_POOL[fillPi]; if (!q) q = FILL_POOL[fillPi] = [0, null, 0]; fillPi++; q[0] = d; q[1] = t; q[2] = i; return q; };
+  const foliageIndex = makeFoliageIndex();
   const TILE_RULES = low ? TREE_TILE.low : TREE_TILE.high;
   const BUCKETS_BY_KIND = Object.fromEntries(KINDS.map(k => [k, BUCKETS.filter(b => b.kinds.includes(k))]));
   const FAR_BUCKET = BUCKETS_BY_KIND.trees[BUCKETS_BY_KIND.trees.length - 1];
@@ -3327,11 +3371,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     for (const b of BUCKETS) b.n = 0;
     for (const k of KINDS) {
       const R = all ? 5000 : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;
-      for (const t of spots[k]) {
-        const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2;
-        if (d < R * R) near.push(FILL_PAIR(Math.sqrt(d), t));
-      }
-      near.sort((a,b) => a[0] - b[0]);
+      foliageIndex.collect(spots[k], cx, cz, R, near, FILL_PAIR, all);
       const bl = BUCKETS_BY_KIND[k];
       for (const [d,t] of near) {
         const v=Math.floor(t[3]*37)%3;

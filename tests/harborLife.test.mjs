@@ -37,3 +37,23 @@ test('entering Hill Street or the tavern first can lazily wake the outdoor cast'
 test('clock selects dawn fishing, daytime shopping and work, evening drinking, nighttime rest',()=>{assert.equal(dutyFor('fish',5),'fish');assert.equal(dutyFor('shop',12),'shop');assert.equal(dutyFor('work',12),'work');assert.equal(dutyFor('walk',12),'walk');assert.equal(dutyFor('social',19),'drink');assert.equal(dutyFor('shop',2),'off');assert.equal(dutyFor('tavern',23),'drink');assert.equal(dutyFor('watch',2),'walk');assert.equal(dutyFor('watch',12),'off');});
 test('residents walk continuously rather than teleporting when schedules change',()=>{for(const [i,def] of HARBOR_RESIDENTS.entries()){const a=makeResident(def,routeFrom(def.path,convert),i,4);let seen=new Set();for(let s=0;s<1200;s+=.05){const prev=a.d;stepResident(a,(s/1200)*24,.05);assert.ok(Math.abs(a.d-prev)<=.073);assert.ok(a.d>=0&&a.d<=a.route.length);seen.add(a.action);} assert.ok(seen.has('walk')||seen.has('carry'),def.id);if(def.role==='fish')assert.ok(seen.has('fish'));if(def.role==='shop')assert.ok(seen.has('shop'));if(def.role==='social'||def.role==='tavern')assert.ok(seen.has('drink'));}});
 test('visible native rigs are capped, created gradually, released on approach change; obstruction hides actors',()=>{for(const quality of ['low','high','ultra']){const parent=new T.Group();let made=0,disposed=0,blocked=false;const fake=opts=>{assert.equal(opts.worldLitWardrobe,true);made++;const g=new T.Group();g.userData.dispose=()=>disposed++;return g;};const life=createHarborLife({parent,layout:L,quality,ground:()=>2.73,water:()=>null,blocked:()=>blocked,makeFigure:fake,clock:()=>.5});const [x,z]=convert(22,-22),cam={x,y:4,z};for(let t=0;t<5;t+=.05)life.update(cam,t);assert.ok(made>0);assert.ok(life.group.children.length<=harborBudget(quality));assert.ok(life.group.children.some(q=>q.visible));blocked=true;for(let t=5;t<5.5;t+=.05)life.update(cam,t);assert.ok(life.group.children.every(q=>!q.visible));for(let t=6;t<7;t+=.05)life.update({x:10000,y:4,z:10000},t);assert.equal(life.group.children.length,0);assert.equal(disposed,made);life.dispose();assert.equal(parent.children.length,0);}});
+
+test('visible Hill Street residents track moving footholds without raising the obstruction cadence',()=>{
+ const parent=new T.Group();let floors=0,waters=0,blocks=0;
+ const body=createHarborLife({parent,layout:L,quality:'high',clock:()=>2/24,makeFigure:()=>new T.Group(),
+   ground(x,z){floors++;return height(x,z);},water(){waters++;return null;},blocked(){blocks++;return false;}});
+ try{
+  const watch=body.residents.find(a=>a.def.id==='tom');
+  let max=0,steps=0;const n=2100;
+  for(let i=0;i<n;i++){
+   const {x,z}=watch.position;body.update({x,y:height(x,z)+1.6,z},i/60);
+   if(!watch.fig?.visible||!watch.moving||watch.d<30||watch.d>40)continue;
+   const {x:a,y,z:b}=watch.fig.position;
+   max=Math.max(max,Math.abs(y-height(a,b)-.012));steps++;
+  }
+  assert.ok(steps>280,'walked the steep last segment with the resident active');
+  assert.ok(max<.001,`resident root lagged real walk height by ${max.toFixed(4)} m`);
+  assert.equal(blocks,waters,'original paired safety samples remain in sync');
+  assert.ok(blocks<.45*n&&floors<=blocks+n*4,'keep height-only work bounded to four Hill Street rigs');
+ }finally{body.dispose();}
+});

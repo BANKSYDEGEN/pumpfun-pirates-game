@@ -109,7 +109,7 @@ function build() {
 #profile .pf-xp-score strong{font:700 24px/1.05 system-ui,sans-serif;color:#fff0ca}
 #profile .pf-xp-score small,#profile .pf-xp-detail{font:400 12px/1.35 system-ui,sans-serif;color:#e3cda3}
  #profile .pf-progress{width:100%;height:7px;border:0;border-radius:9px;overflow:hidden;appearance:none;-webkit-appearance:none;background:#3d3427;accent-color:#ffd17a}
-#profile [data-xp-board] summary{padding:8px 0;min-height:28px;font:600 12px/1.4 system-ui,sans-serif;cursor:pointer}
+#profile [data-xp-board] summary{box-sizing:border-box;padding:13px 0;min-height:44px;font:600 12px/1.4 system-ui,sans-serif;cursor:pointer}
 #profile [data-xp-board] p,#profile [data-xp-board] li{font:400 12px/1.4 system-ui,sans-serif;margin:4px 0;overflow-wrap:anywhere}
 #profile [data-xp-board] ol{list-style:none;padding:0;margin:0}
 #profile .pf-progress[hidden]{display:none} #profile .pf-progress::-webkit-progress-bar{background:#3d3427} #profile .pf-progress::-webkit-progress-value{background:#ffd17a} #profile .pf-progress::-moz-progress-bar{background:#ffd17a}`;
