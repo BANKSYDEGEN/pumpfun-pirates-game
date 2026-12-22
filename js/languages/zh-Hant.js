@@ -710,4 +710,6 @@ export default [
   ["squad voice chat unavailable", "小隊語音聊天無法使用"],
   ["squad voice requires browser voice and microphone support.", "小隊語音聊天需要瀏覽器支援語音聊天和麥克風。"],
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "極高：細節最多，圖形負載也較高。如果遊戲不順暢，請試試高或低畫質。"],
+  ["ship parts aren’t for sale yet.", "船隻零件尚未販售。"],
+  ["in your inventory · sell at the fish stand", "已存入背包 · 可在魚攤出售"],
 ];

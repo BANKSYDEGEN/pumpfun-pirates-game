@@ -710,4 +710,6 @@ export default [
   ["squad voice chat unavailable", "Obrolan suara regu tidak tersedia"],
   ["squad voice requires browser voice and microphone support.", "Obrolan suara regu memerlukan browser yang mendukung obrolan suara dan mikrofon."],
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "Ultra: detail tertinggi dan beban grafis lebih besar. Jika permainan tersendat, coba Tinggi atau Rendah."],
+  ["ship parts aren’t for sale yet.", "Suku cadang kapal belum dijual."],
+  ["in your inventory · sell at the fish stand", "Ada di inventaris · Jual di kios ikan"],
 ];

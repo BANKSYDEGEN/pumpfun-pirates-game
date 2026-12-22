@@ -50,7 +50,7 @@ export function createPortableFishingHud({press=()=>{},key=()=> 'F'}={}){
   btn.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();});
   // The pointer has already acted. A keyboard or assistive click still reels.
   btn.addEventListener('click',e=>{e.stopPropagation();if(!btn.hidden&&e.detail===0)press();});
-  document.body.append(root);card=document.createElement('aside');card.id='portable-fish-catch';card.hidden=true;card.setAttribute('role','status');card.innerHTML='<div class="pfc-rarity"></div><img alt=""><div class="pfc-name"></div><div class="pfc-size"></div><small>IN YOUR INVENTORY · SELL AT THE FISH STAND</small>';document.body.append(card);catchNodes={rarity:card.querySelector('.pfc-rarity'),img:card.querySelector('img'),name:card.querySelector('.pfc-name'),size:card.querySelector('.pfc-size')};
+  document.body.append(root);card=document.createElement('aside');card.id='portable-fish-catch';card.hidden=true;card.setAttribute('role','status');card.innerHTML='<div class="pfc-rarity"></div><img alt=""><div class="pfc-name"></div><div class="pfc-size"></div><small>IN YOUR INVENTORY · SELL AT THE FISH STAND</small>';document.body.append(card);catchNodes={rarity:card.querySelector('.pfc-rarity'),img:card.querySelector('img'),name:card.querySelector('.pfc-name'),size:card.querySelector('.pfc-size'),note:card.querySelector('small')};
  }
  function show(s){
   if(typeof document==='undefined')return;ensure();if(root.hidden)root.hidden=false;const n=nodes,f=s.fight;
@@ -63,5 +63,5 @@ export function createPortableFishingHud({press=()=>{},key=()=> 'F'}={}){
   const cue=s.feedback||(fight?'Pull only while the marker is green.':bite?'Press quickly before the bite ends.':s.phase==='landing'?'Confirming your catch…':'Stay still; the fish will bite.');
   put(n.cue,tr(cue));const bad=String(cue==='LINE STRAIN');if(n.cue.dataset.bad!==bad)n.cue.dataset.bad=bad;
  }
- return {show,clear(){if(root)root.hidden=true;},catch(c){if(typeof document==='undefined')return;ensure();clearTimeout(hideTimer);card.style.setProperty('--fish-rarity',RARITY[c.rarity]||'#e4c18e');put(catchNodes.rarity,c.rarity);catchNodes.img.src=new URL('../../assets/items/fish_'+c.id+'.webp',import.meta.url).href;put(catchNodes.name,c.name);put(catchNodes.size,c.cm+' cm · '+fmtKg(fishKg(c.id,c.cm)));card.hidden=false;hideTimer=setTimeout(()=>{card.hidden=true;},4300);}};
+ return {show,clear(){if(root)root.hidden=true;},catch(c){if(typeof document==='undefined')return;ensure();clearTimeout(hideTimer);card.style.setProperty('--fish-rarity',RARITY[c.rarity]||'#e4c18e');put(catchNodes.rarity,tr(c.rarity));put(catchNodes.note,tr('IN YOUR INVENTORY · SELL AT THE FISH STAND'));catchNodes.img.src=new URL('../../assets/items/fish_'+c.id+'.webp',import.meta.url).href;put(catchNodes.name,c.name);put(catchNodes.size,c.cm+' cm · '+fmtKg(fishKg(c.id,c.cm)));card.hidden=false;hideTimer=setTimeout(()=>{card.hidden=true;},4300);}};
 }

@@ -710,4 +710,6 @@ export default [
   ["squad voice chat unavailable", "Chat vocale di squadra non disponibile"],
   ["squad voice requires browser voice and microphone support.", "La chat vocale di squadra richiede un browser con supporto per la chat vocale e il microfono."],
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "Ultra: dettaglio massimo e carico grafico maggiore. Se il gioco va a scatti, prova Alta o Bassa."],
+  ["ship parts aren’t for sale yet.", "I ricambi navali non sono ancora in vendita."],
+  ["in your inventory · sell at the fish stand", "Nel tuo inventario · Vendilo al banco del pesce"],
 ];

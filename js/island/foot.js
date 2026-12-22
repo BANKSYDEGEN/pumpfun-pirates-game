@@ -1290,6 +1290,10 @@ export function chunkGeo(ci, cj, step) {
   const eastFar=EAST_SPUR.length && fine>=4 && overlaps(eastLanding);
   const farTile=(x,z,r)=>x+fine*G>r.x0&&x<r.x1&&z+fine*G>r.z0&&z<r.z1;
   const wfTrace = fine===2 && overlaps({x0:-388,x1:-218,z0:-224,z1:-50});
+  // Support the visible waterfall ridge profile on the Low 16 m approach.
+  // The coarse diagonals otherwise collapse 5 m of the surveyed slope.
+  const fallsRidge={x0:-300,x1:-264,z0:-212,z1:-182};
+  const ridgeFar=COASTM&&fine===4&&overlaps(fallsRidge);
   // Use the native 4 m grade for the whole Crimson corridor on Low,
   // supplemented by the first-leg retirement tile set. Existing other
   // high-resolution shoulder refinements retain their original resolution.
@@ -1304,7 +1308,7 @@ export function chunkGeo(ci, cj, step) {
   const landingTiles=LANDING_ON&&fine>=2&&overlaps(GILLY_BOUNDS);
   const hillTiles=COASTM && fine>=2 && overlaps(BT.HILL_BOUNDS);
   const tavernTiles=PV2 && fine>=2 && overlaps(TAVERN_LOT);
-  const lipN = summitFar || skullFar || eastFar || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const lipN = summitFar || skullFar || eastFar || ridgeFar || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   // Include the adjoining stitched tiles just outside the 9 m plank lip.
   // Otherwise an 8 m shoulder chord can lift one corner off the sand.
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
@@ -1318,6 +1322,7 @@ export function chunkGeo(ci, cj, step) {
     if(landingTiles && farTile(x,z,GILLY_BOUNDS))return true;
     if(tavernTiles && farTile(x,z,TAVERN_LOT))return true;
     if(eastFar)return farTile(x,z,eastLanding);
+    if(ridgeFar&&farTile(x,z,fallsRidge))return true;
     if(summitFar||skullFar)return (summitFar&&farTile(x,z,summitRect))||
       (skullFar&&farTile(x,z,skullSupportRect));
     if (lips.some(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1)) return true;

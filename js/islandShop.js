@@ -221,7 +221,7 @@ function build() {
   root = document.createElement('div'); root.id = 'island-shop'; root.className = 'ishop hidden'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Shop'); root.setAttribute('aria-modal', 'true');
   root.innerHTML = `<div class="ishop-panel">
     <div class="ishop-awning" aria-hidden="true"></div>
-    <header class="ishop-head"><div class="ishop-title"><b></b><small></small></div><div class="ishop-purse" aria-live="polite"></div><button class="ishop-x faq-x" type="button" aria-label="Close shop">✕</button></header>
+    <header class="ishop-head"><div class="ishop-title"><b></b><small id="ishop-counter-info"></small></div><div class="ishop-purse" aria-live="polite"></div><button class="ishop-x faq-x" type="button" aria-label="Close shop">✕</button></header>
     <div class="ishop-self-aura" hidden>
       <button type="button" class="ishop-act ghost" aria-pressed="true">MY AURA: ON</button>
       <label class="ishop-aura-color" hidden>AURA COLOR <select aria-label="Aura color"></select></label>
@@ -315,6 +315,8 @@ function render() {
   shopResults = null;
   const V = VENDORS[view.vendor] || VENDORS.shop;
   root.dataset.vendor = view.vendor; root.dataset.tab = view.tab;
+  if (view.vendor === 'shipwright') root.setAttribute('aria-describedby','ishop-counter-info');
+  else root.removeAttribute('aria-describedby');
   renderPersonalAura();
   root.style.setProperty('--ishop-awning', V.awning || 'transparent'); root.classList.toggle('stall', !!V.awning);
   $('.ishop-title b', root).textContent = view.title || V.name; $('.ishop-title small', root).textContent = V.pets ? 'Parrot companions · manage your birds in the ship hull' : V.sub;

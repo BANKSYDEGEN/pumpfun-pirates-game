@@ -493,7 +493,7 @@ export function compactCrewSeat(source) {
 function seatGeo(c, chunks, tag) {
   const v=c.lookV ?? c.v;
   const body = c.cap ? captainGeo(crewLow()) : chunks && V4 ? crewPirateV4Dressed(v, c.pose, chunks, tag) : seat(v, c.pose);
-  if (c.scope) { const merged = mergeGeometries([body, scopeGeo()], false), g = mergeVertices(merged, 1e-6); merged.dispose(); return g; }
+  if (c.scope) return compactLookout(body, !chunks && defaultLookout(c));
   return compactCrewSeat(body);
 }
 function crewGeo(seats, chunks, tag) {
@@ -501,7 +501,7 @@ function crewGeo(seats, chunks, tag) {
   try {
     const parts = seats.map(c => {
       const g = seatGeo(c, chunks, tag), n = g.attributes.position.count;
-      if (c.scope) owned.push(g);
+      if (c.scope && g !== lookoutBase?.geometry) owned.push(g);
       const O = new Float32Array(n * 3), I = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) { O.set(c.o, i * 3); I.set(c.info, i * 4); }
       // mergeGeometries only reads this view and allocates its own output
@@ -560,7 +560,7 @@ export function rebakeCrewV4(root) {
   if (!V4 || !root) return 0; const lods = [];
   root.traverse((o) => { if (o.isLOD && o.userData.seats && !o.userData.v4) lods.push(o); });
   if (!lods.length) return 0;
-  _scope = null;
+  _scope = null; lookoutBase = null;
   // A ship can exist before V7 finishes loading. Do not retain its cached procedural helm pirate.
   _cap?.dispose(); _cap = null;
   _capLite?.dispose(); _capLite = null;
@@ -599,15 +599,32 @@ function scopeGeo() {
   add(new THREE.CylinderGeometry(0.07, 0.07, 0.05, seg), DARK, [x, y, 0.7]);     // objective ring
   _scope = mergeGeometries(out, false); out.forEach(o => o.dispose()); return _scope;
 }
+// Default lookouts share an immutable body/scope pair, not their mounted mesh.
+let lookoutBase = null;
+function defaultLookout(c) { return c.v === 5 && c.lookV === undefined && c.pose === 'idle'; }
+function compactLookout(body, reuse) {
+  const scope = scopeGeo();
+  if(reuse && lookoutBase?.body===body && lookoutBase.scope===scope) return lookoutBase.geometry;
+  const raw=mergeGeometries([body,scope],false), geometry=mergeVertices(raw,1e-6);
+  raw.dispose();
+  if(reuse)lookoutBase={body,scope,geometry};
+  return geometry;
+}
 export function addLookout(ship, body, { at, r = 0.8, size = 0.9, v = 5, aiPilly = false } = {}) {
   let lod = crewLodOf(body);
-  const raw = mergeGeometries([seat(v), scopeGeo()], false), g = mergeVertices(raw, 1e-6), n = g.attributes.position.count; raw.dispose();
+  const base=compactLookout(seat(v),v===5), n=base.attributes.position.count;
+  const shared=base===lookoutBase?.geometry;
+  const g=shared && !lod ? base.clone() : base;
   const O = new Float32Array(n * 3), I = new Float32Array(n * 4), info = [2, r, hash(v * 9.7 + at.z), size / (lod ? lod.children[0].material.uniforms.uS.value : 1.35)];
-  for (let i = 0; i < n; i++) { O.set([at.x, at.y, at.z], i * 3); I.set(info, i * 4); }
-  g.setAttribute('aOrigin', new THREE.BufferAttribute(O, 3)); g.setAttribute('aInfo', new THREE.BufferAttribute(I, 4));
-  const reach = Math.hypot(at.y, at.z) + 3, seatRec = { v, pose: 'idle', scope: true, o: [at.x, at.y, at.z], info };
+  const origin=[at.x,at.y,at.z];
+  for (let i = 0; i < n; i++) { O.set(origin, i * 3); I.set(info, i * 4); }
+  const aOrigin=new THREE.BufferAttribute(O,3), aInfo=new THREE.BufferAttribute(I,4);
+  const seatGeom=shared && lod
+    ? {index:g.index,morphAttributes:g.morphAttributes,morphTargetsRelative:g.morphTargetsRelative,attributes:{...g.attributes,aOrigin,aInfo}}
+    : g.setAttribute('aOrigin',aOrigin).setAttribute('aInfo',aInfo);
+  const reach = Math.hypot(at.y, at.z) + 3, seatRec = { v, pose: 'idle', scope: true, o: origin, info };
   if (lod) { lod.userData.seats?.push(seatRec); lod.userData.nativeV7?.setGear(lod.userData.nativeV7.gear,lod.userData.nativeV7.colors).catch(e=>console.warn('[crew] native lookout',e));
-    const mesh = lod.children[0], old = mesh.geometry, geo = mergeGeometries([old, g], false); g.dispose();
+    const mesh = lod.children[0], old = mesh.geometry, geo = mergeGeometries([old, seatGeom], false); if(!shared)g.dispose();
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(old.boundingSphere?.radius || 30, reach));
     mesh.geometry = geo; old.dispose(); return lod;
   }

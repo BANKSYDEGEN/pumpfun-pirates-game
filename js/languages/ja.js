@@ -710,4 +710,6 @@ export default [
   ["squad voice chat unavailable", "チームボイスチャットは利用できません"],
   ["squad voice requires browser voice and microphone support.", "チームボイスチャットには、音声通話とマイクに対応したブラウザーが必要です。"],
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "ウルトラ：最も細かく描画するため、グラフィック負荷が高くなります。動きがカクつく場合は「高」または「低」をお試しください。"],
+  ["ship parts aren’t for sale yet.", "船の部品はまだ販売していません。"],
+  ["in your inventory · sell at the fish stand", "インベントリに追加済み · 魚の売店で売却"],
 ];

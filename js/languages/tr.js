@@ -710,4 +710,6 @@ export default [
   ["squad voice chat unavailable", "Takım sesli sohbeti kullanılamıyor"],
   ["squad voice requires browser voice and microphone support.", "Takım sesli sohbeti için sesli sohbeti ve mikrofonu destekleyen bir tarayıcı gerekir."],
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "Ultra: en yüksek ayrıntı, daha fazla grafik yükü. Oyun takılıyorsa Yüksek veya Düşük ayarı dene."],
+  ["ship parts aren’t for sale yet.", "Gemi parçaları henüz satışta değil."],
+  ["in your inventory · sell at the fish stand", "Envanterinde · Balık tezgâhında sat"],
 ];
