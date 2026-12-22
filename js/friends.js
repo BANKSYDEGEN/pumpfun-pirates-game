@@ -77,6 +77,7 @@ const CSS = `
 #fr-panel .fr-tabs button.on{border-color:#ffcd77;background:#4a2e12;color:#ffcd77}
 #fr-panel .fr-badge{display:inline-block;min-width:1.3em;margin-left:6px;padding:0 5px;border-radius:999px;background:#fa0d0d;color:#fff;font:bold 13px system-ui,sans-serif;line-height:18px;vertical-align:2px}
 #fr-panel .fr-list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px 12px 10px;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
+#fr-panel .fr-results{display:contents}
 #fr-panel .fr-sec{font-size:19px;color:#ffcd77;letter-spacing:.08em;padding:6px 2px 0;flex:none}
 #fr-panel .fr-row{display:flex;align-items:center;gap:8px;min-height:56px;padding:4px 8px 2px;border-radius:12px;border:2px solid #6b4a24;background:#1a1008;flex:none}
 #fr-panel .fr-row.on{border-color:#34d399}
@@ -114,7 +115,7 @@ html.pfp-padc #fr-panel .fr-gly{display:inline}
  */
 export function createFriends(api) {
   let el = null, tab = 'friends', data = { me: '', friends: [], incoming: [], outgoing: [] }, loaded = false, busy = '', lastPoll = 0, polling = false;
-  let search = { q: '', rows: null }, online = null, sureRemove = '', autoDone = false, seenIncoming = new Set(), firstList = true, dot = null;
+  let search = { q: '', rows: null }, searchRevision = 0, online = null, sureRemove = '', autoDone = false, seenIncoming = new Set(), firstList = true, dot = null;
   const auto = () => { try { return localStorage.getItem(FR_AUTO_KEY) === '1'; } catch { return false; } };
   const setAuto = (v) => { try { localStorage.setItem(FR_AUTO_KEY, v ? '1' : '0'); } catch {} };
   const toast = (m, ms = 2200) => { try { api.toast?.(m, ms); } catch {} };
@@ -129,7 +130,7 @@ export function createFriends(api) {
       <div class="fr-tabs" role="tablist"></div><div class="fr-list"></div><div class="fr-foot"></div></div>`;
     document.body.appendChild(el);
     for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target?.matches?.('input[data-q]')) { e.preventDefault(); doSearch(); } e.stopPropagation(); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('input[data-q]')) { e.preventDefault(); doSearch(); } e.stopPropagation(); });
     el.addEventListener('click', (e) => { if (e.target === el) close(); });
     el.querySelector('[data-x]').onclick = () => close();
     addEventListener('keydown', (e) => { if ((e.key === 'Escape' || e.code === 'Escape') && isOpen()) { e.preventDefault(); e.stopImmediatePropagation(); if (document.activeElement?.matches?.('#fr-panel input')) document.activeElement.blur(); else close(); } }, true);
@@ -164,7 +165,7 @@ export function createFriends(api) {
   const relation = (n) => { const k = n.toLowerCase(); if (data.friends.some((f) => f.n.toLowerCase() === k)) return 'friend'; if (data.outgoing.some((x) => x.toLowerCase() === k)) return 'sent'; if (data.incoming.some((x) => x.toLowerCase() === k)) return 'incoming'; return ''; };
   const addBtn = (n, s) => s === 'friend' ? btn('x', n, 'FRIENDS ✓', 'no', true) : s === 'sent' ? btn('x', n, 'SENT', 'no', true) : s === 'incoming' ? btn('accept', n, 'ACCEPT', 'go') : btn('add', n, '+ ADD', 'go');
   function drawAdd() {
-    let h = `<div class="fr-add"><input data-q maxlength="20" placeholder="Pirate name" autocomplete="off" spellcheck="false" aria-label="Pirate name" value="${esc(search.q)}"><button type="button" class="fr-b" data-a="search" data-n=""${busy ? ' disabled' : ''}>SEARCH</button></div>`;
+    let h = '';
     if (search.rows) h += `<div class="fr-sec">RESULTS</div>` + (search.rows.length ? search.rows.map((p) => row(p.n, 'pirate', addBtn(p.n, relation(p.n) || p.s))).join('') : '<div class="fr-empty">No pirate with that name</div>');
     const me = (data.me || '').toLowerCase(), list = (online || []).filter((p) => p.n && p.n.toLowerCase() !== me).slice(0, 40);
     h += `<div class="fr-sec">PIRATES ONLINE NOW</div>` + (online == null ? '<div class="fr-empty">Checking every harbor + arena…</div>' : list.length ? list.map((p) => row(p.n, p.w === 'harbor' ? (p.copy ? `HARBOR #${p.copy}` : 'HARBOR') : p.w === 'arena' ? 'ARENA' : p.w === 'queue' ? 'QUEUE' : 'SPECTATING', addBtn(p.n, relation(p.n)))).join('') : '<div class="fr-empty">No other pirates online</div>');
@@ -178,10 +179,24 @@ export function createFriends(api) {
   function draw() {
     ensure(); if (!el) return;
     const focusKey = document.activeElement && el.contains(document.activeElement) ? (document.activeElement.dataset?.a || '') + '|' + (document.activeElement.dataset?.n || document.activeElement.dataset?.tab || '') : '';
-    const qv = el.querySelector('input[data-q]'); if (qv) search.q = qv.value;
     drawTabs();
     const list = el.querySelector('.fr-list'), st = list.scrollTop;
-    list.innerHTML = tab === 'requests' ? drawRequests() : tab === 'add' ? drawAdd() : drawFriends();
+    if (tab === 'add') {
+      // Keep the text field mounted across presence refreshes: replacing it dismisses
+      // the mobile keyboard and loses focus, selection and in-progress composition.
+      let results = list.querySelector('.fr-results');
+      if (!results) {
+        list.innerHTML = `<div class="fr-add"><input data-q maxlength="20" placeholder="Pirate name" autocomplete="off" spellcheck="false" aria-label="Pirate name" value="${esc(search.q)}"><button type="button" class="fr-b" data-a="search" data-n="">SEARCH</button></div><div class="fr-results"></div>`;
+        results = list.querySelector('.fr-results');
+        list.querySelector('[data-q]').oninput = ({ target }) => {
+          search.q = target.value;
+          ++searchRevision;
+          if (search.rows !== null) { search.rows = null; draw(); }
+        };
+      }
+      list.querySelector('[data-a="search"]').disabled = !!busy;
+      results.innerHTML = drawAdd();
+    } else list.innerHTML = tab === 'requests' ? drawRequests() : drawFriends();
     list.scrollTop = st;
     list.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => act(b.dataset.a, b.dataset.n); });
     drawFoot(); badge();
@@ -227,9 +242,16 @@ export function createFriends(api) {
   async function doSearch() {
     const q = cleanName(el?.querySelector('input[data-q]')?.value ?? search.q); search.q = q;
     if (q.length < 2) { toast('type at least 2 letters'); return; }
-    const r = await api.call('fr_search', { name: q }); search.rows = r?.ok ? (r.players || []).map((p) => ({ n: cleanName(p.n), s: p.s || '' })).filter((p) => p.n) : [];
-    if (r && !r.ok) toast(esc(r.why || r.error || 'search failed'));
-    draw();
+    const revision = ++searchRevision;
+    let r;
+    try { r = await api.call('fr_search', { name: q }); }
+    catch { r = { ok: false }; }
+    if (revision !== searchRevision) return;
+    search.rows = r?.ok ? (r.players || []).map((p) => ({ n: cleanName(p.n), s: p.s || '' })).filter((p) => p.n) : null;
+    if (isOpen() && tab === 'add') {
+      if (!r?.ok) toast(esc(r?.why || r?.error || 'search failed'));
+      draw();
+    }
   }
   async function write(action, name, extra = {}) {
     busy = name || action; draw();
@@ -282,5 +304,5 @@ export function createFriends(api) {
   async function request(name) { name = cleanName(name); if (!name) return { ok: false }; const r = await api.call('fr_request', { name }); await poll(true);
     toast(r?.ok ? (r.state === 'friends' ? `👥 You and <b>${esc(r.name)}</b> are friends!` : `👥 Request sent to <b>${esc(r.name)}</b>`) : esc(r?.why || r?.error || 'try again'), 2400); return r; }
   const relationOf = (name) => relation(cleanName(name));
-  return { open, close, tick, poll, request, joinFriend, relationOf, badge, get isOpen() { return isOpen(); }, get data() { return data; }, onlineFriends: () => data.friends.filter((f) => f.on), _draw: draw, _set(d) { data = { me: '', friends: [], incoming: [], outgoing: [], ...d }; loaded = true; if (isOpen()) draw(); else badge(); }, _setOnline(o) { online = o; if (isOpen()) draw(); }, _search(rows, q = '') { search = { q, rows }; draw(); } };
+  return { open, close, tick, poll, request, joinFriend, relationOf, badge, get isOpen() { return isOpen(); }, get data() { return data; }, onlineFriends: () => data.friends.filter((f) => f.on), _draw: draw, _set(d) { data = { me: '', friends: [], incoming: [], outgoing: [], ...d }; loaded = true; if (isOpen()) draw(); else badge(); }, _setOnline(o) { online = o; if (isOpen()) draw(); }, _search(rows, q = '') { ++searchRevision; search = { q, rows }; const field = el?.querySelector('[data-q]'); if (field) field.value = q; draw(); } };
 }

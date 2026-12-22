@@ -4,7 +4,7 @@ import { southHit } from './areas/southCoast.js';
 import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
 import { LANDING_ON, GILLY_BOUNDS, gradeShore, FISH_PATHS } from './areas/gillySite.js';
 import { islandForest } from './forestCanopy.js';
-import { createHorizonForest, createCanopyShade, registerTerrainTiles, terrainProbeGeometry } from './forestHorizon.js';
+import { createHorizonForest, createCanopyShade, registerTerrainTiles, terrainProbeGeometry, renderedTreeGround } from './forestHorizon.js';
 import {remoteOn} from '../dock/eastPort.js';
 import { eastTrail } from './eastTrail.js';
 import { crimsonField, openVerge, pennantSites } from './crimsonSurface.js';
@@ -3247,11 +3247,52 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   let horizonReady=false;
   const fillHorizon=(x,z)=>horizon?.fill(spots.trees,chunkForTree,renderedTrees,x,z);
 
-  function putFoliage(b,k,t,scale=1) {
+  // Ferns are scenery-only. Unlike the bilinear gameplay height, the
+  // shown triangle can drop substantially on an 8/16 m hillside tile.
+  // Seat the bottom of the authored card/model instead of its origin.
+  const fernBatches=BUCKETS_BY_KIND.ferns;
+  const fernGround=new WeakMap();
+  for(const b of fernBatches){
+    b.m.geometry.computeBoundingBox();
+    b.fernBase=b.m.geometry.boundingBox.min.y;
+    b.fernSlots=[];
+  }
+  function fernY(t,base){
+    let cache=fernGround.get(t);
+    if(!cache){
+      cache={tile:chunkForTree(t[0],t[2]),id:-1,y:null};
+      fernGround.set(t,cache);
+    }
+    const mesh=cache.tile?.mesh,geo=mesh?.visible?mesh.geometry:null;
+    if(!geo?.index||!geo.attributes.position)return -1000;
+    // Only an id is retained, so Low terrain and edited buffers still free.
+    if(cache.id!==geo.id){
+      cache.y=renderedTreeGround(geo,t[0],t[2]);cache.id=geo.id;
+    }
+    return cache.y===null?-1000:cache.y-base-.078;
+  }
+  function refreshFernGround(){
+    for(const b of fernBatches){
+      const matrix=b.m.instanceMatrix;let dirty=false;
+      for(let i=0;i<b.n;i++){
+        const slot=b.fernSlots[i];if(!slot)continue;
+        const y=Math.fround(fernY(slot.t,slot.base)),index=i*16+13;
+        if(matrix.array[index]!==y){matrix.array[index]=y;dirty=true;}
+      }
+      if(dirty)matrix.needsUpdate=true;
+    }
+  }
+
+  function putFoliage(b,k,t,scale=1,groundFern=false) {
     const s = (SC[k][0] + t[3] * SC[k][1]) * scale;
     const tall = k === 'cliffs' ? 1.0 + t[3] * 0.6 : k === 'trees' ? 0.9 + t[3] * 0.3 : 0.9 + t[3] * 0.4;
     _q.setFromAxisAngle(_up, t[3] * 40); _s.set(s, s * tall, s);
-    _p.set(t[0], H(t[0], t[2]) - (k === 'rocks' ? 0.45 * s : k === 'cliffs' ? 0.9 * s : 0.3), t[2]);
+    let y;
+    if(groundFern){
+      const base=b.fernBase*s*tall,slot=b.fernSlots[b.n] ||= {t:null,base:0};
+      slot.t=t;slot.base=base;y=fernY(t,base);
+    }else y=H(t[0],t[2]) - (k === 'rocks' ? 0.45 * s : k === 'cliffs' ? 0.9 * s : 0.3);
+    _p.set(t[0],y,t[2]);
     _m.compose(_p, _q, _s); b.m.setMatrixAt(b.n++, _m);
   }
   function fill(cx, cz, all = false) {
@@ -3285,7 +3326,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         if (thin && Math.floor(t[3] * 9973) % 2) continue;
         // The horizon cards now fill sparse stands. Keep the planted scale
         // at both boundaries instead of inflating then shrinking by 20%.
-        putFoliage(b,k,t,thin && !horizon?.ready() ? 1.2 : 1);
+        putFoliage(b,k,t,thin && !horizon?.ready() ? 1.2 : 1,k==='ferns'&&!all);
         if(k==='trees')renderedTrees.add(t);
       }
       if (k === 'trees' && !horizon?.ready()) for (const t of outer) {
@@ -3295,7 +3336,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         renderedTrees.add(t);
       }
     }
-    for (const b of BUCKETS) { b.m.count = b.n; b.m.instanceMatrix.needsUpdate = true; }
+    for (const b of BUCKETS) { b.m.count = b.n; b.m.instanceMatrix.needsUpdate = true; if(b.fernSlots)b.fernSlots.length=b.n; }
     if(all){if(horizon)horizon.mesh.visible=false;}else fillHorizon(cx,cz);
   }
   // Keep the original High wildflowers; the tall triangular grass layer is gone.
@@ -3421,9 +3462,11 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     else { allDone = false;
       const ready=!!horizon?.ready(), changed=ready!==horizonReady;
       horizonReady=ready;
-      if (cam.distanceTo(lastP) > 6 || changed) { fill(cam.x, cam.z); lastP.copy(cam); }
+      const refill=cam.distanceTo(lastP)>6||changed;
+      if (refill) { fill(cam.x, cam.z); lastP.copy(cam); }
       // Cold terrain can finish streaming under a stationary ship.
       else if(foliageChunksChanged&&ready)fillHorizon(cam.x,cam.z);
+      if(foliageChunksChanged&&!refill)refreshFernGround();
       if (imFlow && cam.distanceTo(lastG) > 4) { fillFlowers(cam.x, cam.z); lastG.copy(cam); } }
     for (const b of BUCKETS) b.m.visible = b.m.count > 0; if (imFlow) imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;

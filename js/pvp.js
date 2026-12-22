@@ -1978,9 +1978,20 @@ export function createPvp(K) {
       : me.afkDeath ? `You were idle: you dropped ${formatGoldAmount(me.dropped)} Booty (no bonus) and it does not count for K/D. You kept ${game.gold | 0} Booty. ${isSq() ? 'Watching your teammate.' : 'Back to the harbor.'}` : `You dropped ${formatGoldAmount(me.dropped)} Booty (${me.lostGold | 0} + ${PVP_DEATH_BONUS} bonus${me.lostBounty ? ` + ${me.lostBounty} bounty` : ''}). You kept ${game.gold | 0} Booty. ${isSq() ? 'Watching your teammate.' : 'Back to the harbor.'}`;
     el.querySelector('.pd-kd').innerHTML = `K/D <b>${kd(profile.stats.kills, profile.stats.deaths)}</b> · ${profile.stats.kills} kills · ${profile.stats.deaths} deaths<br><span class="muted">this session: ${me.kills} kills · ${me.deaths} deaths · ${formatGoldAmount(me.gold)} Booty</span>`;
   }
+  let boardSnapshot;
   function renderBoard() {
-    const rows = [{ id: myId, name, k: me.kills, d: me.deaths, g: me.gold, K: boardK(), D: boardD() }, ...livePeers().map(p => ({ id: p.id, name: p.name, k: p.k, d: p.d, g: p.g, K: p.bK ?? p.K, D: p.bD ?? p.D }))].sort((a, b) => b.k - a.k || a.d - b.d);
-    $('pvp-board').innerHTML = `<tr><th>PIRATE</th><th>K</th><th>D</th><th>BOOTY</th><th>K/D</th></tr>` + rows.map(r => `<tr class="${r.id === myId ? 'me' : ''}"><td>${esc(r.name)}${r.id === hostId ? ' <i class="muted">host</i>' : ''}</td><td>${r.k}</td><td>${r.d}</td><td>${formatGoldAmount(r.g)}</td><td title="lifetime ${r.K} kills / ${r.D} deaths">${kd(r.K, r.D)}</td></tr>`).join('');
+    const table = $('pvp-board');
+    const live = livePeers();
+    // Freeze only the primitive fields the board displays; ship movement
+    // and uniform updates do not invalidate its DOM. Preserve ingress order
+    // here because it is also the tie-break via stable sort.
+    const data = [myId, hostId, name, me.kills, me.deaths, me.gold, boardK(), boardD()];
+    for (const p of live) data.push(p.id, p.name, p.k, p.d, p.g, p.bK ?? p.K, p.bD ?? p.D);
+    if (boardSnapshot?.table === table && boardSnapshot.header === table.firstElementChild &&
+        data.length === boardSnapshot.data.length && data.every((v, i) => Object.is(v, boardSnapshot.data[i]))) return;
+    const rows = [{ id: myId, name, k: me.kills, d: me.deaths, g: me.gold, K: data[6], D: data[7] }, ...live.map(p => ({ id: p.id, name: p.name, k: p.k, d: p.d, g: p.g, K: p.bK ?? p.K, D: p.bD ?? p.D }))].sort((a, b) => b.k - a.k || a.d - b.d);
+    table.innerHTML = `<tr><th>PIRATE</th><th>K</th><th>D</th><th>BOOTY</th><th>K/D</th></tr>` + rows.map(r => `<tr class="${r.id === myId ? 'me' : ''}"><td>${esc(r.name)}${r.id === hostId ? ' <i class="muted">host</i>' : ''}</td><td>${r.k}</td><td>${r.d}</td><td>${formatGoldAmount(r.g)}</td><td title="lifetime ${r.K} kills / ${r.D} deaths">${kd(r.K, r.D)}</td></tr>`).join('');
+    boardSnapshot = { table, header: table.firstElementChild, data };
   }
   function renderMenu() {
     const m = $('pvp-menu'); if (!m) return;
