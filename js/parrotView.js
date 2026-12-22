@@ -139,11 +139,17 @@ export function createPetCounter(root, {close,retry,purchase}) {
     if(busy){ui.body.querySelectorAll('button').forEach(b=>b.disabled=true);ui.q('[data-buy]').textContent='Buying…';}
     ui.status(failed?'Could not load your Booty balance.':short?'You need '+money(short)+' more Booty.':confirm?'Adds one green macaw to your inventory.':'');
   }
+  function cancelReview(){
+    if(!confirm||busy||dead)return false;
+    confirm=false;draw();
+    (ui.q('[data-buy]:not(:disabled)')||ui.q('.av-close'))?.focus({preventScroll:true});
+    return true;
+  }
   ui.body.onclick=async e=>{
     const b=e.target.closest('button');if(!b||b.disabled||busy)return;
     if(b.dataset.paint){confirm=false;color=b.dataset.paint;draw();ui.q('[data-paint="'+color+'"]').focus({preventScroll:true});}
     else if(b.hasAttribute('data-retry'))retry();
-    else if(b.hasAttribute('data-cancel')){confirm=false;draw();}
+    else if(b.hasAttribute('data-cancel'))cancelReview();
     else if(b.hasAttribute('data-buy')&&state){
       if(!confirm){confirm=true;draw();ui.q('[data-cancel]').focus({preventScroll:true});return;}
       busy=true;draw();
@@ -157,5 +163,5 @@ export function createPetCounter(root, {close,retry,purchase}) {
       if(!state)retry();
     }
   };
-  return {update(st,err,cost){if(!busy){state=st;failed=err;price=cost;draw();}},remove(){dead=true;ui.remove();}};
+  return {cancelReview,update(st,err,cost){if(!busy){state=st;failed=err;price=cost;draw();}},remove(){dead=true;ui.remove();}};
 }

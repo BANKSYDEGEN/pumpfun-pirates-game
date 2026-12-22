@@ -413,6 +413,10 @@ export function initGamepad(opts = {}) {
         root.dispatchEvent(new Event('pfp-dismiss-item-menu'));
         if(!root.isConnected)setRing(document.activeElement);
       }
+      else if(root.matches('#island-shop[data-vendor="pets"]')&&root.querySelector('.av-cta [data-cancel]:not(:disabled)')){
+        activate(root.querySelector('.av-cta [data-cancel]'));
+        setRing(document.activeElement);
+      }
       else if(root.id==='mm-modal'&&root.querySelector('.rc-shop')){
         // Rum review uses Escape to edit the order, not dismiss the whole shop.
         // Scope Back to the active counter and skip the generic delayed close fallback.

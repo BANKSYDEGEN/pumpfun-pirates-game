@@ -268,7 +268,9 @@ function build() {
     } catch { if (open && visit === shopVisit) toast('Collection previews are not ready yet'); }
   };
   addEventListener('keydown', (e) => { if (open && e.key === 'Escape' && !document.querySelector('.pfp-hatcolor, #new-wardrobe-preview, .ship-paint[open]')) { // [Timothy] a colour picker on top closes itself first
-    e.stopPropagation(); if (!$('.ishop-confirm', root).classList.contains('hidden')) hideConfirm(); else closeShop(); } }, true);
+    e.stopPropagation();
+    if (view.vendor==='pets' && petCounter?.cancelReview()){ e.preventDefault(); return; }
+    if (!$('.ishop-confirm', root).classList.contains('hidden')) hideConfirm(); else closeShop(); } }, true);
 }
 // Personal visual opt-out only, independent of the global admin World panel.
 function renderPersonalAura(){

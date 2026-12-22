@@ -55,7 +55,11 @@ function ageBeard(p) {
 
 export function createMossbeard(context,MB){return createKeeper(context,MB);}
 export function createKeeper({H,low},MB,uniformSpec=null) {
-  const heading=uniformSpec?.yaw??rest;
+  const heading=uniformSpec?.yaw??rest, gear=uniformSpec?.gear??LOOK;
+  // The lookout can have the V8 body's own face without a detachable beard.
+  // Keep demanding every authored outfit piece before hiding the dressed proxy.
+  const required=['head','outfit','base','boots'];
+  if(gear.beard&&gear.beard!=='none')required.push('beard');
   const near = new THREE.Group(), proxy = lookout(uniformSpec);
   near.name=uniformSpec?.id||'mossbeard_keeper';
   near.userData.live=near.userData.noMerge=true;
@@ -96,7 +100,7 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
       const [{pirateFigure},pose,items]=await Promise.all([import('../../pirates.js'),import('../../onfoot/swimPose.js'),import('../../pirateItems.js')]);
       if (disposed||ticket!==attempts) return;
       unequip=items.unequip;
-      figure=pirateFigure({ worldLitWardrobe:true, low:compact, v8Display:true, height:1.84, female:false, clip:'idle', gear:uniformSpec?.gear??LOOK, gearColors:uniformSpec?.colors??uniform,
+      figure=pirateFigure({ worldLitWardrobe:true, low:compact, v8Display:true, height:1.84, female:false, clip:'idle', gear, gearColors:uniformSpec?.colors??uniform,
         onReady(p,dressed) {
           waiting=true;
           Promise.resolve(dressed).then(() => {
@@ -104,7 +108,7 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
             if (disposed) return;
             // Keep the dressed proxy during partial downloads, never show a
             // bare character or a T-pose if any essential asset failed.
-            if (!['head','outfit','base','boots','beard'].every(k=>p.items?.[k]?.obj)) {
+            if (!required.every(k=>p.items?.[k]?.obj)) {
               releaseFigure(); return;
             }
             if(!uniformSpec)ageBeard(p);
