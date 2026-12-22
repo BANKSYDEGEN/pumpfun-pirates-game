@@ -63,8 +63,9 @@ export function thornwatch(P,{low=false,far=false}={}){
   Q(kind,c,p(-w/2,-h/2),p(w/2,-h/2),p(w/2,h/2),p(-w/2,h/2));
  }
  function lantern(x,y,z){
-  if(far)return;
-  const n=low?5:8;
+  // The entrance beacons use the same emissive lens at every distance.
+  // Far keeps just the silhouette in the masonry batch, without lamp sprites.
+  const n=low||far?5:8;
   R('iron',iron,[x,y-.29,z],[x,y-.21,z],.23,n);
   R('light',0xffba53,[x,y-.217,z],[x,y+.191,z],.152,n,.168);
   R('copper',brass,[x,y+.185,z],[x,y+.37,z],.262,n,.075);
@@ -72,7 +73,7 @@ export function thornwatch(P,{low=false,far=false}={}){
    const u=x+sin(j*PI/2)*.163,v=z+cos(j*PI/2)*.163;
    B('iron',iron,u,y,v,.027,.42,.027);
   }
-  P.lamp(x,y,z,.54);
+  if(!far)P.lamp(x,y,z,.54);
  }
  function crate(x,y,z,a,w,h,d){
   const p=(u,v,t)=>point(x,y,z,a,u,v,t);
@@ -231,8 +232,8 @@ export function thornwatch(P,{low=false,far=false}={}){
   if(!far){
    for(const y of [.17,.496,2.91,3.581])B('brass',brass,x,Y+y,-.32,.472,.122,.476);
    R('wood',wood,[x,Y+2.371,-.312],[x-s*.915,Y+3.394,-.312],.108,6);
-   lantern(x,Y+2.124,.018);
   }
+  lantern(x,Y+2.124,.018);
  }
  B('wood',tar,gate,Y+3.567,-.32,4.583,.367,.58);
  B('copper',copper,gate,Y+3.816,-.32,4.739,.145,.698);

@@ -1,3 +1,17 @@
-import test from'node:test';import assert from'node:assert/strict';import{readFileSync}from'node:fs';const s=readFileSync(new URL('../js/pumpfun/render.js',import.meta.url),'utf8');
-test('floor and rugs stay brightly lit through their own albedo, not an untextured orange wash',()=>{assert.equal((s.match(/emissiveMap:t,emissiveIntensity:\.4/g)||[]).length,2);assert.ok(s.includes('color:0xe7ecf2'));assert.ok(!s.includes('color:0xffc58a'));assert.ok(!s.includes('q(X1-X0,Z1-Z0,(X0+X1)/2,Y+.07'));});
-test('HQ pools are soft neutral, single layer and above runners; no extra realtime lights',()=>{const g=s.slice(s.indexOf('function glow('),s.indexOf('// BANKSY t303u'));assert.ok(g.includes('rgba(248,241,225,0.12)'));assert.ok(!g.includes('0.62'));assert.ok(g.includes('Y+.085'));assert.ok(!g.includes('pool(5,-18.5'));assert.ok(!/new THREE\.(Point|Spot|Ambient|Hemisphere)Light/.test(s));});
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const src=(f)=>readFileSync(new URL(f,import.meta.url),'utf8');
+const hall=src('../js/pumpfun/render.js'),weather=src('../js/island/surfaceWeather.js');
+test('floor and rugs retain their albedo light and no pale additive wall sheets',()=>{
+  assert.equal((hall.match(/emissiveMap:t,emissiveIntensity:\.4/g)||[]).length,2);
+  assert.doesNotMatch(hall,/color:0xffc58a|hq_night_fill|function nightFill/);
+  assert.match(weather,/vec3 warm=diffuseColor\.rgb/);
+});
+test('HQ pools are soft neutral, single layer and above runners; no extra realtime lights',()=>{
+  const glow=hall.slice(hall.indexOf('function glow('),hall.indexOf('export const hqNightAmount='));
+  assert.match(glow,/rgba\(248,241,225,0\.12\)/);
+  assert.doesNotMatch(glow,/0\.62|pool\(5,-18\.5/);
+  assert.match(glow,/Y\+\.085/);
+  assert.doesNotMatch(hall,/new THREE\.(Point|Spot|Ambient|Hemisphere)Light/);
+});

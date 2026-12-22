@@ -5,6 +5,7 @@ import { CLUB_ROOMS,TOP } from '../island/casinoClub.js';
 import { CLUB_ON,CASINO_ON,CASINO_HALL,CASINO_WING,CASINO_Y } from '../island/casinoData.js';
 import { MAIN_ST_SHOPS, RENTABLE_SHOPS } from '../island/hillShops.js';
 import { makeRoofSelection, nearbyRoofs } from '../weatherRoofs.js';
+import { HQ, HQ_COVER } from '../pumpfun/site.js';
 export function townWeatherRoom(id,r,y0,ceil,footToHarbor){
  const lx=(r.lx0+r.lx1)*.5,lz=(r.lz0+r.lz1)*.5;
  const [x,z]=footToHarbor(...t2w(lx,lz)),[ex,ez]=footToHarbor(...t2w(lx+1,lz));
@@ -13,8 +14,13 @@ export function townWeatherRoom(id,r,y0,ceil,footToHarbor){
 export function createHarborShelter({footToHarbor,camRooms,hillPlaces,hall}){
  let revision='',rooms=[];
  const selection=makeRoofSelection();
+ const hq=COAST_ON && plazaTown.PLAZA_V2
+   ? townWeatherRoom(HQ.id,HQ_COVER,HQ_COVER.y0,HQ_COVER.ceil,footToHarbor) : null;
  const refresh=()=>{
    rooms=camRooms.map(r=>{
+     // Cover the whole timber ceiling and the inside faces of the walls
+     // without using another one of the four nearby rain/snow slots.
+     if(hq && r.id===HQ.id)return hq;
      const [x,z]=footToHarbor(r.x,r.z),[xx,zz]=footToHarbor(r.x+r.ux,r.z+r.uz);
      return {...r,x,z,ux:xx-x,uz:zz-z,y0:r.y0-.12};
    });
@@ -46,5 +52,6 @@ export function createHarborShelter({footToHarbor,camRooms,hillPlaces,hall}){
  };
  const nearby=camera=>nearbyRoofs(camera,all(),selection);
  nearby.rooms=all;
+ nearby.hq=hq;
  return nearby;
 }

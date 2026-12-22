@@ -6,6 +6,25 @@ import { RENTABLE_SHOPS } from '../island/hillShops.js';
 export const HQ = Object.freeze({ id: 'pumpfun_hq', lx0: -33, lx1: -4, lz0: -65, lz1: -30, floor: 2.73, ceil: 11.4, wallTop: 13.6,
   door: { lx: -18.5, lz: -30, w: 6 }, hillDoor: { lx: -4.5, lz: -44, w: 4.4, h: 4.0 }, prompt: { lx: -18.5, lz: -62, r: 1.6 },
   dais: { lz0: -64.4, lz1: -59.6, rise: .4 }, board: { lx: -18.5, lz: -64.2, y: 8.53, w: 24, h: 6.2 } });
+// The roof slab sits below the parapet. Keep this separate from the ordinary
+// floor list so ground queries in the hall never select an overhead deck.
+export const HQ_ROOF = Object.freeze({
+  y: HQ.floor + HQ.wallTop - .4, inset: .5,
+  lx: (HQ.lx0 + HQ.lx1) / 2, lz: (HQ.lz0 + HQ.lz1) / 2,
+});
+// Hill Street, in the clear bay between the two arrow slits and the arch.
+const ladderZ = -37.25;
+export const HQ_LADDER = Object.freeze({
+  id: 'hq_roof', kind: 'hq_roof', frame: 'town', climbable: true,
+  rung: [HQ.lx1 + .89, ladderZ], out: [1, 0], land: [HQ.lx1 - 1.65, ladderZ],
+  yBase: HQ.floor, yTop: HQ_ROOF.y, spacing: .32, halfWidth: .56, opening: .94,
+});
+// Extend shelter into the masonry, stopping inside both exterior faces.
+// The inset camera box is intentionally smaller than the actual room.
+export const HQ_COVER = Object.freeze({
+  lx0: HQ.lx0 + .24, lx1: HQ.lx1 - .4, lz0: HQ.lz0 + .24, lz1: HQ.lz1 - .24,
+  y0: HQ.floor - .14, ceil: HQ.floor + HQ.ceil + .2,
+});
 // Visible top surfaces, not box centres: keep boots above planks / cloth / dais.
 export const HQ_WALK_DECKS = Object.freeze([
  {id:'hq_floor',lx:-18.5,lz:-47.5,hw:14.4,hl:17.2,top:.034},

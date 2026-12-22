@@ -4,7 +4,8 @@ import { berthLabel } from '../dock/berthLabels.js';
 import { ladderCatalog } from '../dock/ladders.js';
 import { BOARDWALK as BEACH_BOARDWALK, FOOT_SWIM } from './coast.js';
 import { VILLAGE_ON } from './village.js';
-import { hqParts, petShellParts, gableVertices } from '../pumpfun/model.js';
+import { hqParts, hqLadderParts, petShellParts, gableVertices } from '../pumpfun/model.js';
+import { HQ_ROOF, HQ_LADDER, HQ_TOWERS } from '../pumpfun/site.js';
 import { HQ, HQ_WALLS, HQ_OUTWORKS, HQ_TRENCH, TOKEN_BOARD_SPOTS, PET_SHOP, PET_LOT, PET_STORE, PET_WALLS, PET_PROPS, petFloor, HQ_WALK_DECKS } from '../pumpfun/site.js';
 import { TRADE_ROW_ON, registerTradeRow } from './tradeConfig.js';
 import { SHIP_STORE, buildShipStore } from './shipStore.js';
@@ -688,16 +689,31 @@ export function buildPlazaV2(h) {
   }
   SHOP_PLACES.length = 0; CAM_ROOMS.length = 0;
   // Use the EXACT shared W/box/M stone kit and masonry/trim/tile library layers as stoneHouse.
-  for(const p of [...hqParts(),...(PET_REWORK&&!GUILD_PET?petShellParts():[])]) { if((low&&p.detail)||p.glow)continue; // glow flames: render.js buildHQ (unlit, near only)
+  for(const p of [...hqParts(),...hqLadderParts(),...(PET_REWORK&&!GUILD_PET?petShellParts():[])]) { if((low&&p.detail)||p.glow)continue; // glow flames: render.js buildHQ (unlit, near only)
     const [x,z]=T(p.x,p.z); let geo;
     if(p.kind==='gable'){geo=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(gableVertices(p),3));geo.computeVertexNormals();}
     else if(p.kind==='cyl'){const n=low?Math.max(8,p.n>>1):p.n;geo=p.half?new THREE.CylinderGeometry(p.r,p.r1,p.h,Math.max(4,n>>1),1,false,-Math.PI/2,Math.PI):cyl(p.r,p.r1,p.h,n);}else geo=box(p.w,p.h,p.d);   // half: exterior half-drum (towers)
-    W(k,geo,Number(p.c.replace('#','0x')),p.mat||0,M(x,p.y,z,yaw0+(p.ry||0),p.rx||0,p.rz||0),false); }
+    const add=()=>W(k,geo,Number(p.c.replace('#','0x')),p.mat||0,M(x,p.y,z,yaw0+(p.ry||0),p.rx||0,p.rz||0),false);
+    if(p.ladder) k.detail('hq_roof_ladder',add); else add();
+  }
   // [post-hq-castle] one floor over the WHOLE footprint (the old rear mass is gone), the back dais (0.4 m: a step), and the
   // Hill Street door threshold, which meets the street flush (street H at lz -48 is ~2.7 = HQ.floor)
   for(const D of HQ_WALK_DECKS){const c=T(D.lx,D.lz);h.addDeck?.({id:D.id,x:c[0],z:c[1],hw:D.hw,hl:D.hl,yaw:yaw0+(D.ry||0),y:HQ.floor+D.top});}
   // Collision exists even before the interactive canvases load.
-  for (const [lx,lz,w,d] of HQ_WALLS) addBox(...T(lx,lz),w,d,yaw0);
+  const roof=HQ_ROOF, spanX=HQ.lx1-HQ.lx0, spanZ=HQ.lz1-HQ.lz0;
+  const [roofX,roofZ]=T(roof.lx,roof.lz);
+  h.addDeck?.({id:HQ_LADDER.id,x:roofX,z:roofZ,yaw:yaw0,y:roof.y,
+    hw:spanX/2-roof.inset,hl:spanZ/2-roof.inset,minLayer:roof.y-.6});
+  const hallBand={y0:HQ.floor-1,y1:roof.y-.6};
+  for (const [lx,lz,w,d] of HQ_WALLS) addBox(...T(lx,lz),w,d,yaw0,hallBand);
+  // Stop walking at the parapet, even over either arch. The reversible
+  // ladder ride alone crosses the lip, so a cooldown cannot drop you in.
+  const upper={y0:roof.y-.5,y1:roof.y+4.5};
+  for(const x of [HQ.lx0+.3,HQ.lx1-.3]) addBox(...T(x,roof.lz),.6,spanZ,yaw0,upper);
+  for(const z of [HQ.lz0+.3,HQ.lz1-.3]) addBox(...T(roof.lx,z),spanX,.6,yaw0,upper);
+  for(const t of HQ_TOWERS) addCirc(...T(t.lx,t.lz),t.r+.35,0,upper);
+  for(const x of [HQ.lx0+.4,HQ.lx1-.4]) addCirc(...T(x,HQ.lz0+.4),1.55,0,upper);
+  addBox(...T(...HQ_LADDER.rung),.16,HQ_LADDER.halfWidth*2+.13,yaw0,hallBand);
   for (const [lx,lz,w,d] of HQ_OUTWORKS) addBox(...T(lx,lz),w,d,yaw0);   // p3 trench retaining walls
   addBox(...T(VILLAGE_ON?-39.3:-41.05,-57.2),VILLAGE_ON?10.6:14.1,1.2,yaw0);   // [post-village v3] trimmed 3.5 m for rental #24   // p9 yard retaining kerb
   camRoom({ id: HQ.id, lx0: HQ.lx0+.8, lx1: HQ.lx1-.8, lz0: HQ.lz0+.8, lz1: HQ.lz1-.5 }, HQ.ceil-.4, HQ.floor);

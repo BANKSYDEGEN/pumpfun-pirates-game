@@ -129,21 +129,47 @@ if(wxWet>.001){
 #include <opaque_fragment>
 `;
 
+// The surface mask intentionally drops partially covered texels. Use the
+// exact particle prism for the merged hall so no wet/snowy fringe remains
+// on the inner stonework. The warm minimum follows the material's albedo.
+// Compile the fixed room bounds only into the harbor building shader.
+function hallShading(r){
+  const f=v=>v.toFixed(5);
+  return `
+vec2 hqOffset=vWxPoint.xz-vec2(${f(r.x)},${f(r.z)});
+vec2 hqAxis=vec2(${f(r.ux)},${f(r.uz)});
+bool inHall=vWxPoint.y>=${f(r.y0)} && vWxPoint.y<=${f(r.ceil)}
+  && abs(dot(hqOffset,hqAxis))<${f(r.hw)}
+  && abs(dot(hqOffset,vec2(-hqAxis.y,hqAxis.x)))<${f(r.hd)};
+`;
+}
+const HALL_LIGHT=`
+if(inHall){
+  vec3 warm=diffuseColor.rgb*vec3(.27,.20,.135);
+  outgoingLight=clamp(outgoingLight,warm,diffuseColor.rgb*vec3(.86,.78,.68));
+}
+`;
+
 // Chain after existing toon, trim-atlas and shore shader work.
 // No mesh, collision, shadow, particle or light is added.
-export function surfaceWeatherMaterial(mat,weather,{low=false,copy=false}={}){
+export function surfaceWeatherMaterial(mat,weather,{low=false,copy=false,hq=null}={}){
   const upstream=mat.onBeforeCompile, cache=mat.customProgramCacheKey();
   const out=copy?mat.clone():mat;
+  const hall=hq?hallShading(hq):'';
+  // At grazing angles a multisampled edge can interpolate the pixel centre
+  // beyond the wall. Sample the covered part of the pixel for shelter.
+  const vary=hq?VARY.replace('varying vec3 vWxPoint','centroid varying vec3 vWxPoint'):VARY;
   out.onBeforeCompile=(s,r)=>{
     upstream?.call(out,s,r);
     Object.assign(s.uniforms,weather.uniforms);
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>'+VARY)
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>'+vary)
       .replace('#include <project_vertex>',VERT);
-    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>'+VARY+DECL)
-      .replace('#include <normal_fragment_begin>',COLOR.replace('WX_DETAIL',low?'':DETAIL).replace('WX_INTERIOR',mat.userData.armoryRoomFill?'if(vArmoryRoomFill>.15)exposed=0.0;':''))
-      .replace('#include <opaque_fragment>',FILM_LIGHT);
+    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>'+vary+DECL)
+      .replace('#include <normal_fragment_begin>',hall+COLOR.replace('WX_DETAIL',low?'':DETAIL)
+        .replace('WX_INTERIOR',hq?'if(inHall)exposed=0.0;':mat.userData.armoryRoomFill?'if(vArmoryRoomFill>.15)exposed=0.0;':''))
+      .replace('#include <opaque_fragment>',(hq?HALL_LIGHT:'')+FILM_LIGHT);
   };
-  out.customProgramCacheKey=()=>cache+'|outdoor_weather_2'+(low?'l':'h');
+  out.customProgramCacheKey=()=>cache+'|outdoor_weather_2'+(low?'l':'h')+hall;
   out.needsUpdate=true;
   return out;
 }

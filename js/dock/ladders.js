@@ -14,6 +14,7 @@
 import { ladderDrive,ladderLook } from '../ladderMotion.js';
 import { ADM } from '../adminState.js';
 import { placeBody } from '../onfoot/physics.js';
+import { HQ_LADDER } from '../pumpfun/site.js';
 
 export const LADDERS_ON = !(typeof location !== 'undefined' && /[?&]ladders=0(&|$)/.test(location.search || ''));
 export const LADDER = {
@@ -111,7 +112,7 @@ export function nearestLadder(list, x, z, r = LADDER.nearR) { let best = null, b
   for (const L of list) { if (!L.climbable || L.yTop == null) continue; const d = Math.hypot(x - L.grabX, z - L.grabZ); if (d < bd) { bd = d; best = L; } }
   return best ? { L: best, d: bd } : null; }
 /** in the water at this ladder: swimming, or wading with the deck well above you (never when standing on the deck / in the air) */
-export function inWaterAt(L, b, y, surf) { if (b.air) return false; if (y >= L.yTop - LADDER.dryK) return false; return !!b.swim || (surf != null && L.yTop - y > LADDER.wadeK); }
+export function inWaterAt(L, b, y, surf) { if (b.air || L.yBase!=null) return false; if (y >= L.yTop - LADDER.dryK) return false; return !!b.swim || (surf != null && L.yTop - y > LADDER.wadeK); }
 // Bottom auto-mount requires live input toward the ladder. Contact, drift
 // and jumping near it never grab the rungs on their own.
 export function climbWanted({ d, dot, cool, inWater }) {
@@ -126,10 +127,12 @@ export function ladderAxis(w) {
   return (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0);
 }
 export const rideTime = (rise) => Math.min(LADDER.Tmax, Math.max(LADDER.T, rise / 1.68 + .34));
+// The full-height street ladder needs a steady cadence and a short walk-over.
+const upShare = L => L.yBase==null ? LADDER.upK : .84;
 /** where you are k (0..1) into the climb from (x0, y0, z0): onto the rung face, straight up the rungs, then over the top onto the deck */
 export function climbPath(L, x0, y0, z0, k, out = {}) {
-  const U = LADDER.upK, top = L.yTop + 0.05;
-  if (k < U) { const u = k / U, h = sm(0, 0.3, u), e = u * u * (3 - 2 * u);
+  const U = upShare(L), top = L.yTop + 0.05;
+  if (k < U) { const u = k / U, h = sm(0, L.yBase==null ? .3 : .075, u), e = L.yBase==null ? u*u*(3-2*u) : u;
     out.x = lerp(x0, L.faceX, h); out.z = lerp(z0, L.faceZ, h); out.y = lerp(y0, top, e); out.phase = 'up'; }
   else { const v = Math.min(1, (k - U) / (1 - U)), e = v * v * (3 - 2 * v);
     out.x = lerp(L.faceX, L.landX, e); out.z = lerp(L.faceZ, L.landZ, e); out.y = v >= 1 ? L.yTop : top + 0.14 * Math.sin(Math.PI * v) - 0.05 * v; out.phase = 'over'; }
@@ -155,30 +158,48 @@ export function deckSpots(L, n, free) {
 export function createLadders({ world, layout, walker, pirate, crewF = null, petF = null, lagoon = null, sfx = null }) {
   const CO = layout.CO, FM = layout.FM, PV = FM?.PV || null, v2 = layout.decks.some(d => d.id === 'jetty_J1');
   const town = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz)), foot = (x, z) => layout.footToHarbor(x, z);
-  const list = mapLadders(ladderCatalog({ PV, CO, lagoon, plazaV2: v2 }).concat(layout.east?.ladders||[], layout.berthRescue||[]), { town, foot });
-  const free = (x, z, yTop) => !world.blocked(x, z) && Math.abs(world.ground(x, z) - yTop) < 0.15;
+  const catalog = ladderCatalog({ PV, CO, lagoon, plazaV2: v2 });
+  if(v2 && PV?.PLAZA_V2) catalog.push(HQ_LADDER);
+  const list = mapLadders(catalog.concat(layout.east?.ladders||[], layout.berthRescue||[]), { town, foot });
+  const free = (x,z,L) => {
+    if(L.yBase!=null)world.layer?.(L.yTop);
+    try { return !world.blocked(x,z) && Math.abs(world.ground(x,z)-L.yTop)<.15; }
+    finally { if(L.yBase!=null)world.layer?.(null); }
+  };
   // resolve against the live walk world once (lagoon dock height, a landing nudged off a prop; a ladder whose top is not walkable is off)
   for (const L of list) {
     if (L.yTop == null) L.yTop = world.ground(L.landX, L.landZ);
-    if (!free(L.landX, L.landZ, L.yTop)) { const ix = -L.outX, iz = -L.outZ, sx = -iz, sz = ix; let ok = false;
+    if (!free(L.landX, L.landZ, L)) { const ix = -L.outX, iz = -L.outZ, sx = -iz, sz = ix; let ok = false;
       for (const [a, b] of [[0, 0.4], [0, -0.4], [0.4, 0], [0, 0.8], [0, -0.8], [0.8, 0], [0.4, 0.8], [0.4, -0.8], [1.2, 0], [0, 1.2], [0, -1.2]]) {
-        const x = L.landX + ix * a + sx * b, z = L.landZ + iz * a + sz * b; if (free(x, z, L.yTop)) { L.landX = x; L.landZ = z; ok = true; break; } }
+        const x = L.landX + ix * a + sx * b, z = L.landZ + iz * a + sz * b; if (free(x, z, L)) { L.landX = x; L.landZ = z; ok = true; break; } }
       if (!ok) L.climbable = false; } }
   const st = { cool: 0, prevAir: false, ride: null, last: null, climbs: 0 };
   const W = () => walker.w;
   function near() { const w = W(); if (!w.active || w.ride) return null; const n = nearestLadder(list, w.x, w.z, LADDER.nearR); if (!n) return null;
     const surf = world.water ? world.water(w.x, w.z) : null; if (!inWaterAt(n.L, w.body, w.y, surf)) return null; return n; }
-  function finish(L) {
+  function finish(L, descending=false) {
     const w = W(); st.cool = LADDER.cool; st.ride = null; st.last = L.id; st.climbs++;
-    // the crew + pet: anyone still in the water (or stranded below the deck) comes up with you
-    const fr = (x, z) => free(x, z, L.yTop);
-    const crew = (crewF?.active ? crewF.list : []).filter(c => !c.zip && Math.hypot(c.x - w.x, c.z - w.z) < 30 && (c.body.swim || c.y < L.yTop - 1));
-    const pet = petF?.active && petF.state && Math.hypot(petF.state.x - w.x, petF.state.z - w.z) < 30 && (petF.state.body.swim || petF.state.y < L.yTop - 1) ? petF.state : null;
-    const spots = deckSpots(L, crew.length + (pet ? 1 : 0), fr);
-    crew.forEach((c, i) => { [c.x, c.z] = spots[i]; c.speed = 0; c.stuck = 0; placeBody0(c.body, c.x, c.z, L.yTop); c.y = c.body.y; c.yaw = L.climbYaw; });
-    if (pet) { [pet.x, pet.z] = spots[crew.length]; pet.speed = 0; pet.stuck = 0; placeBody0(pet.body, pet.x, pet.z, L.yTop); pet.y = pet.body.y; pet.yaw = L.climbYaw; }
+    // On the way down pick up only followers still on the roof. Check
+    // spots out toward the street, clear of the wall behind the ladder.
+    const onOtherLevel=c=>descending ? c.y>=L.yTop-.6 : c.body.swim || c.y<L.yTop-1;
+    const crew = (crewF?.active ? crewF.list : []).filter(c => !c.zip && Math.hypot(c.x-w.x,c.z-w.z)<30 && onOtherLevel(c));
+    const pet = petF?.active && petF.state && Math.hypot(petF.state.x-w.x,petF.state.z-w.z)<30 && onOtherLevel(petF.state) ? petF.state : null;
+    if(!crew.length&&!pet)return;
+    const target=descending ? {...L,landX:w.x,landZ:w.z,yTop:w.y,outX:-L.outX,outZ:-L.outZ} : L;
+    const spots=deckSpots(target,crew.length+(pet?1:0),(x,z)=>free(x,z,target));
+    if(pet)crew.push(pet);
+    crew.forEach((c,i)=>{
+      [c.x,c.z]=spots[i]; c.speed=0; c.stuck=0;
+      placeBody0(c.body,c.x,c.z,target.yTop); c.y=c.body.y; c.yaw=L.climbYaw;
+    });
   }
   const placeBody0 = (b, x, z, y) => placeBody(b, world, x, z, y);
+  function streetLanding(L) {
+    const x=L.grabX+L.outX*.32, z=L.grabZ+L.outZ*.32;
+    const y=world.ground(x,z);
+    if(!Number.isFinite(y)||Math.abs(y-L.yBase)>.4||world.blocked(x,z))return null;
+    return {x,y,z};
+  }
   function waterLanding(L, start = null) {
     // Prefer an authored grab point with water/ground below it; never release
     // a descending swimmer inside the posts or back onto the upper deck.
@@ -194,17 +215,18 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
   function climb(L, fromTop = false) {
     const w = W();
     if (!L || !L.climbable || w.ride || !w.active) return false;
-    const bottom=fromTop?waterLanding(L):{x:w.x,y:w.y,z:w.z};
+    const dry=L.yBase!=null;
+    const bottom=fromTop?(dry?streetLanding(L):waterLanding(L)):{x:w.x,y:w.y,z:w.z};
     if(!bottom)return false;
     const path=fromTop?{...L,landX:w.x,landZ:w.z}:L;
-    const T = rideTime(L.yTop - bottom.y); const p = {};
+    const U=upShare(L), T=dry?(L.yTop-bottom.y)/(2.5*U):rideTime(L.yTop-bottom.y); const p = {};
     let k=fromTop?1:0;
     // Continuing to walk over the lip only seats you on the highest rung.
     // Once there, Down descends. Releasing and pressing Up backs out to deck.
     let topEntry=fromTop;
     const drive=ladderDrive({axis:ladderAxis,trackingThreshold:.18});
     const ud=pirate.object.userData, prior=ud.swimK;
-    const spacing = L.kind === 'cove' ? .4 : L.kind === 'lagoon' ? .45 : L.kind === 'mole' ? .355 : .32;
+    const spacing = L.spacing ?? (L.kind === 'cove' ? .4 : L.kind === 'lagoon' ? .45 : L.kind === 'mole' ? .355 : .32);
     const datum = L.kind === 'cove' ? CO.SWIM_COVE.y-1.2 : L.kind === 'lagoon' ? L.yTop-.4 :
       L.kind === 'mole' ? CO.FOOT_SWIM.seaY-1.05 : L.kind === 'berth_recovery' ? FM.FOOT_SWIM.seaY-1.0 : L.yTop;
     w.jumpQ = false; w.speed = 0; w.ridePose='ladder'; st.ride = { L, t: k*T, T };
@@ -216,10 +238,10 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     }
     const ride = (dt) => {
       if(w.down||ADM.frozen||ADM.noclip){cancel();return 'done';}
-      const axis=drive(w,k>0&&k<LADDER.upK);
+      const axis=drive(w,k>0&&k<U);
       const rate = Math.min(Math.max(0,dt), .1)/T;
       if(topEntry){
-        if(axis>0)k=Math.max(LADDER.upK,k-rate*axis);
+        if(axis>0)k=Math.max(U,k-rate*axis);
         else {topEntry=false;k=Math.max(0,k+rate*axis);}
       }else k=Math.max(0,Math.min(1,k+rate*axis));
       st.ride.t=k*T;
@@ -227,15 +249,17 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
       w.x=p.x;w.y=p.y;w.z=p.z;w.yaw=L.climbYaw;w.ridePose='ladder';w.jumpQ=false;
       ud.swimK=k;ud.ladderSpacing=spacing;
       ud.ladderStep=(Math.min(p.y,L.yTop)-datum)/spacing;
-      ud.ladderOver=Math.max(0,(k-LADDER.upK)/(1-LADDER.upK));
+      ud.ladderOver=Math.max(0,(k-U)/(1-U));
       let c=L.climbYaw-w.camYaw;c=Math.atan2(Math.sin(c),Math.cos(c));
       if(!w.drags?.size)w.camYaw+=c*Math.min(1,dt*2.5);
       if(k>=1&&axis>0&&!topEntry){
         cancel();w.x=path.landX;w.z=path.landZ;w.y=L.yTop;finish(L);return 'done';
       }
       if(k<=0&&axis<0){
-        const landing=waterLanding(L,bottom)||bottom;
-        cancel();w.x=landing.x;w.z=landing.z;w.y=landing.y;st.last=L.id;return 'done';
+        const landing=dry?(streetLanding(L)||bottom):(waterLanding(L,bottom)||bottom);
+        cancel();w.x=landing.x;w.z=landing.z;w.y=landing.y;st.last=L.id;
+        if(dry&&fromTop)finish(L,true);
+        return 'done';
       }
       return 'active';
     };
@@ -253,10 +277,18 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     if (B.swim || B.wade > .10) return;
     let best=null, bd=LADDER.topR;
     for(const L of list){
+      if(L.climbable && L.yBase!=null && Math.abs(w.y-L.yBase)<.4){
+        const dx=w.x-L.x,dz=w.z-L.z,dist=dx*L.outX+dz*L.outZ;
+        if(dist>.12 && dist<1.05 && Math.abs(dx*L.outZ-dz*L.outX)<L.halfWidth &&
+           -m[0]*L.outX-m[1]*L.outZ>.55 && ladderAxis(w)>.22 && ladderLook(w)>=0){
+          climb(L);return;
+        }
+      }
       if(!L.climbable||L.yTop==null||Math.abs(w.y-L.yTop)>.20)continue;
       if(m[0]*L.outX+m[1]*L.outZ <= LADDER.outwardDot)continue;
+      if(L.yBase!=null && Math.abs((w.x-L.landX)*L.outZ-(w.z-L.landZ)*L.outX)>.46)continue;
       const d=Math.hypot(w.x-L.landX,w.z-L.landZ);
-      if(d<bd&&free(w.x,w.z,L.yTop)){best=L;bd=d;}
+      if(d<bd&&free(w.x,w.z,L)){best=L;bd=d;}
     }
     if(best)climb(best,true);
   }

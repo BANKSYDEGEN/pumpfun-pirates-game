@@ -3,14 +3,25 @@
 // the same wall-sliding / prop-deflecting mover, the same arena keep-out (wait at the gate), stuck recovery and "lost: regroup behind
 // you" teleport. PURE (no three.js): tests/pets.test.mjs runs it against a fake world.
 export function makeTrail(step = 0.8, n = 64) {
-  const trail = [], _pt = [0, 0];
+  const trail = [], _pt = [0, 0], lengths = [];
   return {
     trail,
-    push(x, z) { const h = trail[0]; if (!h || Math.hypot(x - h[0], z - h[1]) >= step) { trail.unshift([x, z]); if (trail.length > n) trail.pop(); } },
-    clear() { trail.length = 0; },
+    push(x, z) {
+      const h = trail[0], distance = h ? Math.hypot(x - h[0], z - h[1]) : 0;
+      if (!h || distance >= step) {
+        trail.unshift([x, z]);
+        // Segment i goes from crumb i to crumb i+1. Math.hypot is
+        // sign-independent, so the push threshold is already its exact value.
+        lengths.unshift(distance);
+        if (trail.length > n) { trail.pop(); lengths.pop(); }
+      }
+    },
+    clear() { trail.length = lengths.length = 0; },
     // point on the trail `d` metres behind (ox, oz) = you
     at(d, ox, oz) { let px = ox, pz = oz, acc = 0;
-      for (const q of trail) { const s = Math.hypot(q[0] - px, q[1] - pz); if (acc + s >= d) { const f = (d - acc) / Math.max(1e-3, s); _pt[0] = px + (q[0] - px) * f; _pt[1] = pz + (q[1] - pz) * f; return _pt; } acc += s; px = q[0]; pz = q[1]; }
+      for (let i = 0; i < trail.length; i++) {
+        const q = trail[i], s = i === 0 ? Math.hypot(q[0] - px, q[1] - pz) : lengths[i - 1];
+        if (acc + s >= d) { const f = (d - acc) / Math.max(1e-3, s); _pt[0] = px + (q[0] - px) * f; _pt[1] = pz + (q[1] - pz) * f; return _pt; } acc += s; px = q[0]; pz = q[1]; }
       _pt[0] = px; _pt[1] = pz; return _pt; },
     // the crumb just ahead of the one nearest (x, z): walk round a prop corner the way you did
     ahead(x, z) { let m = 0, md = 1e9; for (let q = 0; q < trail.length; q++) { const e = (trail[q][0] - x) ** 2 + (trail[q][1] - z) ** 2; if (e < md) { md = e; m = q; } } return trail[Math.max(0, m - 1)]; },

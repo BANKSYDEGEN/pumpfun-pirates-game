@@ -277,7 +277,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const MATS = { toon: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, road: FM.roadMask(LOW), plazaLamps }), sway: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, sway: true }),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), atlas: toon(0xffffff, atlas.tex, { side: THREE.DoubleSide }) };
   for (const m of [MATS.toon, MATS.sway]) nanSafe(m);
-  surfaceWeatherMaterial(MATS.toon,weather,{low:LOW});
+  surfaceWeatherMaterial(MATS.toon,weather,{low:LOW,hq:roofShelter.hq});
   const swashPilot = !LOW && FM.CO?.COAST_ON && new URLSearchParams(bootSearch).get('shorepilot') === '1'
     ? ShoreLook.beachSwashUniforms?.(ocean, FM.CO, layout.footToHarbor) : null;
   const shoreTerrain = swashPilot

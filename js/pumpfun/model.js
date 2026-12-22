@@ -1,8 +1,39 @@
 import { VILLAGE_ON } from '../island/village.js';
 // Shared low-poly geometry description: runtime + Blender approval renders use these exact parts.
-import { HQ, HQ_OUTWORKS, HQ_TOWERS, HQ_PILLARS, HQ_PROPS, HQ_PANELS, HQ_SQUAD_BOARDS, HQ_BOARD_BAND, PET_LOT, petFloor, PET_STORE, PET_DZ, PET_PROPS } from './site.js';
+import { HQ, HQ_LADDER, HQ_ROOF, HQ_OUTWORKS, HQ_TOWERS, HQ_PILLARS, HQ_PROPS, HQ_PANELS, HQ_SQUAD_BOARDS, HQ_BOARD_BAND, PET_LOT, petFloor, PET_STORE, PET_DZ, PET_PROPS } from './site.js';
 const stone = '#c9bfae', darkStone = '#8a837a', wood = '#4a3023', green = '#54d08a', roof = '#c8552e', gold = '#ffcd77', iron = '#2b2a28', flame = '#ffb347', candle = '#f3e6c4', bone = '#e8e0cc', mahog = '#5a2a1a', crimson = '#7a1d22';
 export const HQ_TRENCH_LAMPS=[];
+// Static hardware lives in the coast batch on both quality tiers. Keep it
+// out of the second hqParts() pass used only to collect the lamp flames.
+export function hqLadderParts() {
+  const {rung:[x,z], yBase, yTop, halfWidth, spacing, opening} = HQ_LADDER;
+  const parts = [];
+  const oak='#b58955', bronze='#b08a4f', strap='#414344';
+  const box = (x,y,z,w,h,d,c,detail=false) =>
+    parts.push({kind:'box',x,y,z,w,h,d,c,detail,mat:c===wood||c===oak?26:0,ladder:true});
+  // The uppermost rung meets a flush landing between the cut stones.
+  const lip=HQ.lx1-HQ_ROOF.inset;
+  box((x+lip)/2,yTop-.095,z,x-lip,.19,opening*2,wood);
+  for(let i=1;yTop-i*spacing>yBase+.12;i++)
+    box(x,yTop-i*spacing,z,.13,.082,halfWidth*2,oak);
+  for(const side of [-1,1]){
+    const rail=z+side*halfWidth, end=yTop+1.02;
+    box(x,(end+yBase)/2,rail,.14,end-yBase,.13,wood);
+    for(let i=0;i<6;i++){
+      const y=yBase+.45+i*spacing*7;
+      box((HQ.lx1+x)/2,y,rail,x-HQ.lx1,.11,.11,strap);
+      box(x,y,rail,.17,.17,.155,strap);
+      box(x+.09,y,rail,.03,.07,.07,bronze,true);
+      box(HQ.lx1+.04,y,rail,.12,.31,.22,iron,true);
+    }
+    box(x,yBase+.14,rail,.18,.28,.17,strap);
+    box(x,end,rail,.18,.1,.17,bronze);
+    box((x+lip)/2,end-.08,rail,x-lip,.105,.105,strap);
+    box(lip,yTop+.46,rail,.105,.92,.105,strap);
+    box(lip,yTop+.06,rail,.18,.12,.17,bronze);
+  }
+  return parts;
+}
 export function hqParts() {
   // [post-hq-castle] BANKSY t261u: ONE hall over the whole footprint (lx -33..-4, lz -65..-30), pirate-fortress stone outside,
   // casino-style warm interior (mahogany wainscot, gilded beamed ceiling, iron chandeliers, painted light pools in render.js).
@@ -15,7 +46,18 @@ export function hqParts() {
   // ---- outer walls, full height (no rear mass: the back half is part of the hall) ----
   const WH=TOP-(Y-.6), WY=(TOP+Y-.6)/2;
   B(X0+.3,WY,CZ,.6,WH,D,stone); B(CX,WY,Z0+.3,X1-X0,WH,.6,stone);
-  B(X1-.5,WY,(Z1+hz1)/2,1.0,WH,Z1-hz1,stone); B(X1-.5,WY,(hz0+Z0)/2,1.0,WH,hz0-Z0,stone);   // east wall 1 m: inner face on the terrain grid line
+  // Cut the parapet and its trim only above the ladder. The masonry below
+  // the sill is continuous down to the footing, including on low detail.
+  const mouth=HQ_LADDER.rung[1], a=mouth-HQ_LADDER.opening, b=mouth+HQ_LADDER.opening;
+  const splitRim=(x,y,z,w,h,d,c,detail=false)=>{
+    const start=z-d/2,end=z+d/2;
+    B(x,y,(start+a)/2,w,h,a-start,c,detail);
+    B(x,y,(b+end)/2,w,h,end-b,c,detail,{ladder:true});
+  };
+  splitRim(X1-.5,WY,(Z1+hz1)/2,1,WH,Z1-hz1,stone);
+  const sill=HQ_ROOF.y-.19;
+  B(X1-.5,(sill+Y-.6)/2,mouth,1,sill-Y+.6,b-a,stone,false,{ladder:true});
+  B(X1-.5,WY,(hz0+Z0)/2,1,WH,hz0-Z0,stone);
   { const R=HD.w/2; for(let i=0;i<11;i++){const z0=-R+i*HD.w/11+HD.w/22, yy=Y+HD.h+Math.sqrt(Math.max(0,R*R-z0*z0)); B(X1-.5,(yy+TOP)/2,HD.lz+z0,1.0,TOP-yy,HD.w/11+.01,stone);} }   // round-arched Hill Street door
   for (const x of [-27.25,-9.75]) B(x,WY,Z1-.3,11.5,WH,.6,stone);
   // ---- dock plaza gate: 6 m opening, round stone arch (voussoirs), iron portcullis raised in the arch ----
@@ -46,9 +88,21 @@ export function hqParts() {
   // ---- fortress exterior: plinth, string course, crenellated parapet on all four walls, flat lead-and-stone roof ----
   for(const [a,b] of [[X0-.15,HQ.door.lx-HQ.door.w/2-.9],[HQ.door.lx+HQ.door.w/2+.9,X1+.15]]) B((a+b)/2,Y+.6,Z1+.12,b-a,1.4,.3,darkStone);   // plinth stops at the gate: open to the floor
   B(HQ.door.lx,Y+.03,Z1-.3,HQ.door.w-.04,.03,1.6,darkStone,true);   // flush threshold B(X0-.1,Y+.6,CZ,.3,1.4,D,darkStone);
-  for(const [x,z,w,d] of [[CX,Z1+.1,X1-X0+.4,.4],[CX,Z0-.1,X1-X0+.4,.4],[X0-.1,CZ,.4,D+.4],[X1+.1,CZ,.4,D+.4]]) { B(x,TOP-1.6,z,w,.35,d,darkStone); B(x,TOP+.1,z,w,.4,d,darkStone); }
-  B(CX,TOP-.6,CZ,X1-X0-1,.4,D-1,darkStone);
-  const mer=(x0,z0,x1,z1)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.floor(L/1.8);for(let i=0;i<n;i++){const t=(i+.5)/n;B(x0+(x1-x0)*t,TOP+.95,z0+(z1-z0)*t,Math.abs(x1-x0)>1?.95:.75,1.3,Math.abs(x1-x0)>1?.75:.95,stone);}};
+  for(const [x,z,w,d] of [[CX,Z1+.1,X1-X0+.4,.4],[CX,Z0-.1,X1-X0+.4,.4],[X0-.1,CZ,.4,D+.4],[X1+.1,CZ,.4,D+.4]]) { B(x,TOP-1.6,z,w,.35,d,darkStone); (x>X1?splitRim:B)(x,TOP+.1,z,w,.4,d,darkStone); }
+  B(CX,HQ_ROOF.y-.2,CZ,X1-X0-2*HQ_ROOF.inset,.4,D-2*HQ_ROOF.inset,darkStone);
+  const mer=(x0,z0,x1,z1)=>{
+    const n=Math.floor(Math.hypot(x1-x0,z1-z0)/1.8);
+    // Space the original set of stones either side of the exit. This also
+    // keeps the downstream Build Mode piece numbers stable.
+    const east=x0===x1 && x0>CX;
+    const before=east?Math.round(n*(a-z0)/(a-z0+z1-b)):0;
+    for(let i=0;i<n;i++){
+      const t=(i+.5)/n;
+      const z=!east ? z0+(z1-z0)*t : i<before ?
+        z0+(a-z0)*(i+.5)/before : b+(z1-b)*(i-before+.5)/(n-before);
+      B(x0+(x1-x0)*t,TOP+.95,z,x0===x1 ? .75 : .95,1.3,x0===x1 ? .95 : .75,stone);
+    }
+  };
   mer(X0+.4,Z1-.1,X1-.4,Z1-.1); mer(X0+.4,Z0+.1,X1-.4,Z0+.1); mer(X0+.1,Z0+.5,X0+.1,Z1-.5); mer(X1-.1,Z0+.5,X1-.1,Z1-.5);
   // front corner gun towers (round, battered base, crenellated crown, no fairy-tale cones) + rear corner bartizans
   // BANKSY 12:48 AM "remove the corner pillars on inside of building, keep exterior": below the ceiling the towers are half-drums on the
@@ -75,8 +129,11 @@ export function hqParts() {
     B((l+r)/2,Y+.75,IZ1-.06,r-l,1.5,.12,mahog,true);
     B((l+r)/2,Y+1.55,IZ1-.06,r-l,.1,.18,gold,true);
   }
-  B(CX,CEIL+.18,CZ,IX1-IX0,.35,IZ1-IZ0,wood); // timber ceiling
-  for(let z=IZ1-2.2;z>IZ0+1;z-=4.2){ B(CX,CEIL-.35,z,IX1-IX0,.8,.6,wood); B(CX,CEIL-.77,z,IX1-IX0,.06,.65,gold,true);
+  // The east wall is thicker. Centre on the clear span and bury the
+  // perimeter 8 cm into each wall to seal the old west-side light strip.
+  const centre=(IX0+IX1)/2;
+  B(centre,CEIL+.18,CZ,IX1-IX0+.16,.35,IZ1-IZ0+.16,wood);
+  for(let z=IZ1-2.2;z>IZ0+1;z-=4.2){ B(centre,CEIL-.35,z,IX1-IX0+.08,.8,.6,wood); B(centre,CEIL-.77,z,IX1-IX0+.08,.06,.65,gold,true);
     for(const s of [-1,1]) { B(CX+s*(IX1-IX0)/2-s*.25,CEIL-1.0,z,.5,.8,.5,darkStone,true); B(CX+s*((IX1-IX0)/2-.9),CEIL-1.3,z,.22,2.0,.22,wood,true,{rz:s*.75}); } }
   for(let z=IZ1-2.2;z>IZ0+1;z-=4.2){ B(CX,CEIL-1.15,z,IX1-IX0-1.2,.35,.4,wood,true); for(const s of [-1,1]) B(CX+s*6.2,CEIL-.8,z,.25,.8,.3,wood,true); B(CX,CEIL-.75,z,.3,.9,.32,wood,true); }   // tie-beam trusses span wall to wall (no columns)
   for(const x of [-24.5,-12.5]) { B(x,CEIL-.9,CZ,.5,.5,IZ1-IZ0,wood); B(x,CEIL-1.17,CZ,.56,.05,IZ1-IZ0,gold,true); }
@@ -131,7 +188,7 @@ export function hqParts() {
   { const sides=[[X0+.3,Z1+.1,X1-.3,Z1+.1,0,1],[X1+.1,Z1-.3,X1+.1,Z0+.3,1,0],[X0-.1,Z1-.3,X0-.1,Z0+.3,-1,0],[X0+.3,Z0-.1,X1-.3,Z0-.1,0,-1]];
     for(const [x0,z0,x1,z1,nx,nz] of sides){ const L=Math.hypot(x1-x0,z1-z0),n=Math.floor(L/1.25),front=nz===1;
       for(let i=0;i<n;i++){const t=(i+.5)/n,x=x0+(x1-x0)*t+nx*.3,z=z0+(z1-z0)*t+nz*.3; B(x,TOP-1.05,z,nx?.6:.45,.75,nx?.45:.6,darkStone,!front); B(x+nx*.05,TOP-1.5,z+nz*.05,nx?.4:.35,.25,nx?.35:.4,darkStone,true); }
-      const cx=(x0+x1)/2+nx*.42, cz=(z0+z1)/2+nz*.42; B(cx,TOP-.45,cz,nx?.3:L,.5,nx?L:.3,stone,!front);   // parapet face carried forward on the corbels
+      const cx=(x0+x1)/2+nx*.42, cz=(z0+z1)/2+nz*.42; (nx===1?splitRim:B)(cx,TOP-.45,cz,nx?.3:L,.5,nx?L:.3,stone,!front);
       { const cut=nz===1?[HQ.door.lx-GR-1.3,HQ.door.lx+GR+1.3]:nx===1?[HD.lz-HD.w/2-.9,HD.lz+HD.w/2+.9]:null, a0=nx?Math.min(z0,z1):Math.min(x0,x1), a1=nx?Math.max(z0,z1):Math.max(x0,x1);
         for(const [u0,u1] of cut?[[a0,cut[0]],[cut[1],a1]]:[[a0,a1]]){ const c=(u0+u1)/2, l=u1-u0; B(nx?x0+nx*.15:c,Y+5.6,nx?c:z0+nz*.15,nx?.3:l,.28,nx?l:.3,darkStone,!front); } } }   // mid string course, broken by the archways
   }

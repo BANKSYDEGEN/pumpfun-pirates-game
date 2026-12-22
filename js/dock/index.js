@@ -32,6 +32,7 @@ import { createPrivateBuildingMarker } from './buildingWaypoint.js';
 import { PILLY_ENABLED } from '../features.js';
 import { installPillyInventory } from '../pillyEntries.js';
 import { createPumpfun } from './pumpfun.js';
+import { HQ } from '../pumpfun/site.js';
 import { openReferral } from '../pumpfun/links.js';
 import { setParrotWorld } from '../parrotFlight.js';
 import {createAboardParrot} from './aboardParrot.js';
@@ -2646,6 +2647,7 @@ function nearestHarborPrompt(W, dock, foot, spots, hasRod) {
       const r = q.r || 3, dx = q.x - W.x, dz = q.z - W.z;
       if (Math.abs(dx) >= r || Math.abs(dz) >= r) continue;
       if (q.used || (!hasRod&&q.src?.id==='lagoon_fish')) continue;
+      if ((q.kind === 'pumpfun' || q.kind === 'referral') && W.y > HQ.floor + HQ.ceil) continue;
       const distance = Math.hypot(dx, dz);
       const step = q.kind === 'story_step'||q.kind === 'voyage_offer';
       if (!(distance < r && (distance < bestDistance || step))) continue;
