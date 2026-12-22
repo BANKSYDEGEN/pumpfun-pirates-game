@@ -1625,6 +1625,25 @@ function foliageSpots() {
   const views = FOOT_POIS.filter(p => p.view).map(p => { const dx = p.x - p.view[0], dz = p.z - p.view[2], L = Math.hypot(dx, dz); return { x: p.view[0], z: p.view[2], ux: dx / L, uz: dz / L, L }; });
   const inView = (x, z) => views.some(v => { const ax = x - v.x, az = z - v.z, al = ax * v.ux + az * v.uz, lat = Math.abs(ax * v.uz - az * v.ux);
     return al > -8 && al < v.L + 10 && (lat < 14 || (al < 60 && lat < 8 + al * 0.8)); });
+  // Look only at POI clearances intersecting this tile. Keep each original
+  // circular distance test and order, including the strict edge condition.
+  const poiTile = v => Math.floor(v / 64), poiTileKey = (x,z) => x * 1024 + z;
+  const poiClear = new Map();
+  for (const p of FOOT_POIS) {
+    const r = p.clear || 22;
+    for (let ix = poiTile(p.x - r); ix <= poiTile(p.x + r); ix++)
+      for (let iz = poiTile(p.z - r); iz <= poiTile(p.z + r); iz++) {
+        const key = poiTileKey(ix, iz);
+        if (!poiClear.has(key)) poiClear.set(key, []);
+        poiClear.get(key).push(p);
+      }
+  }
+  const nearPoi = (x,z) => {
+    const points = poiClear.get(poiTileKey(poiTile(x), poiTile(z)));
+    if (points) for (const p of points)
+      if (Math.hypot(p.x - x, p.z - z) < (p.clear || 22)) return true;
+    return false;
+  };
   for (let j = 1; j < NZ; j += 2) for (let i = 1; i < NX; i += 2) {
     const x = X0 + i * G + (hash(i, j) - 0.5) * 7, z = Z0 + j * G + (hash(j, i) - 0.5) * 7, h = H(x, z), q = IDX(i, j), r = hash(i * 3.1, j * 1.7);
     // Skip the old trunk and any saved move of its collider together.
@@ -1644,7 +1663,7 @@ function foliageSpots() {
     if (STg[q] < 26 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 4 || RVg[q] < 13.5 || gridAt(RVg, x, z) < 12.5) continue;
     if (inSummit(x,z) && summitDistance(x,z)<4) continue;
     const sl = slopeAt(i, j);
-    if (FOOT_POIS.some(p => Math.hypot(p.x - x, p.z - z) < (p.clear || 22))) continue;
+    if (nearPoi(x, z)) continue;
     const clr = COASTM ? BT.clearAt(lx, lz) : 0; if (clr > 1) continue; // [Timothy] battery: ramp + gun deck clear, no trees round the guns
     if (COASTM && (BA.clearAt(lx, lz) || (COLI.COLISEUM_ON && COLI.clearAt(lx, lz)))) continue; // [Timothy]/[Emerly] battle pads + colosseum
     if (COTTAGES_ON && cottageClearAt(x, z)) continue; // [post/cottages] no trees/palms/rocks/cliffs in cottages / porches / well

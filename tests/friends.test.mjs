@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { topLayer } from '../js/gamepad.js';
 import { myAt, whereLabel, joinPlan, pickAutoJoin, cleanName, FR_POLL_BG_MS, FR_POLL_OPEN_MS } from '../js/friends.js';
 
 const src = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -57,15 +58,37 @@ test('cleanName strips markup + caps at 20', () => {
   assert.ok(FR_POLL_BG_MS >= 20000 && FR_POLL_OPEN_MS >= 5000); // Free-tier friendly heartbeat
 });
 
-test('wiring: settings FRIENDS button, picker FRIENDS ONLINE, Squad Hall + KotH add, pad layer, pvp joinFriend', () => {
-  const html = src('index.html'), dock = src('js/dock/index.js'), sp = src('js/serverPicker.js'), pvp = src('js/pvp.js'), pad = src('js/gamepad.js'), sq = src('js/dock/squadHall.js'), pz = src('js/dock/plaza.js');
+test('wiring: settings FRIENDS button, picker FRIENDS ONLINE, Squad Hall + KotH add, pvp joinFriend', () => {
+  const html = src('index.html'), dock = src('js/dock/index.js'), sp = src('js/serverPicker.js'), pvp = src('js/pvp.js'), sq = src('js/dock/squadHall.js'), pz = src('js/dock/plaza.js');
   assert.match(html, /id="btn-friends"[^>]*data-fr-open[^>]*hidden/);
   assert.match(dock, /createFriends\(/); assert.match(dock, /friends\.tick\(/); assert.match(dock, /setFriends\(/); assert.match(dock, /window\.PFP_FRIENDS = Object\.freeze/);
   assert.match(sp, /FRIENDS ONLINE/); assert.match(sp, /data-fjoin/); assert.match(sp, /setFriends:/);
   assert.match(pvp, /async function joinFriend\(p\)/); assert.match(pvp, /joinWorld, joinFriend,/); assert.match(pvp, /return switchServer\(plan\)/);
-  assert.match(pad, /LAYERS = \['#ctl-ov', '#fr-panel'/);
   assert.match(sq, /\+ FRIEND/); assert.match(pz, /pz-fr/);
   assert.match(src('js/preloadList.js'), /"js\/friends\.js"/);
+});
+
+test('gamepad picks visible Friends above settings, but yields to the controls overlay', (t) => {
+  const element = () => ({ hidden: false, isConnected: true, classList: { contains: () => false },
+    getBoundingClientRect: () => ({ width: 240, height: 320, left: 0, top: 0, right: 240, bottom: 320 }) });
+  const pause = element(), friends = element(), controls = { ...element(), hidden: true };
+  const nodes = { '#pause': pause, '#fr-panel': friends, '#ctl-ov': controls };
+  const globals = {
+    document: { querySelectorAll: (selector) => nodes[selector] ? [nodes[selector]] : [] },
+    getComputedStyle: () => ({ opacity: '1', display: 'block', visibility: 'visible' }),
+    innerWidth: 390, innerHeight: 720,
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+  assert.equal(topLayer(), friends, 'Friends receives controller navigation over settings');
+  controls.hidden = false;
+  assert.equal(topLayer(), controls, 'higher controls overlay receives navigation first');
+  controls.hidden = true;
+  friends.hidden = true;
+  assert.equal(topLayer(), pause, 'background settings can receive navigation after Friends closes');
 });
 
 test('friends panel: names escaped, B/Esc closes, controller hints, safe areas + short landscape', () => {

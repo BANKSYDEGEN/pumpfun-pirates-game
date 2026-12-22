@@ -199,6 +199,20 @@ export function mountDeckSurface(meta,frame,w,seats){
     if(landing)return frame.y+landing.y*s;
     const {candidate,ref}=sample(x,z);return candidate&&Math.abs(candidate.y-ref)<STEP?frame.y+candidate.y*s:frame.y+ref*s;
   };
+  // The visible companionway has solid treads, not a ramp. Only cancel
+  // foot-height easing on those treads and the real transitions off them.
+  function stairContact(x,z,floor){
+    if(jumpFloor!==null)return false;
+    const F=deck.route.plan?.stair;
+    if(!F)return false;
+    const [a,b]=local(x,z);
+    if(Math.abs(a-F.x)>F.hx-.075||b<F.topZ-.18||b>F.bottomZ+.18)return false;
+    const q=deck.at(a,b,(floor-frame.y)/s);
+    if(!q||Math.abs(frame.y+q.y*s-floor)>.002)return false;
+    return q.stage==='holdStairs'||
+      (q.stage==='room'&&b<=F.topZ&&Math.abs(q.y-F.top)<.01)||
+      (q.stage==='hold'&&b>=F.bottomZ&&Math.abs(q.y-F.low)<.01);
+  }
   const crewBlocked=(x,z,px,pz)=>{
     if(!gunners.length||!Number.isFinite(px)||!Number.isFinite(pz))return false;
     const [a,b]=local(x,z),[pa,pb]=local(px,pz),ref=(w()?.body?.y??w()?.y)-frame.y;
@@ -341,7 +355,7 @@ export function mountDeckSurface(meta,frame,w,seats){
     return cancel;
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);
-  return {start,ground,stand:ground,blocked,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
+  return {start,ground,stand:ground,blocked,stairContact,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
     layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/s,z);},deck,local,global};
 }
 

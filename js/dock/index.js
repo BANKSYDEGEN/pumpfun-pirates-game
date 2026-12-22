@@ -564,6 +564,9 @@ export async function createDock(ctx) {
       return world[name]?.(...args);
     };
   }
+  walkWorld.stairContact=(x,z,floor)=>deckWalk
+    ? !deckWalk.visit&&!deckWalk.dockJump&&deckWalk.surface.stairContact(x,z,floor)
+    : world.stairContact(x,z,floor);
   const shipSwimHull=createShipSwimHull(), blockedOnLand=walkWorld.blocked, clampOutsideCamera=walkWorld.camClamp;
   // The own/guest deck and both kinds of cabin resolve their own layers.
   const hullExterior=()=>onFoot&&!deckWalk&&!shipHull?.inHull&&!houses?.inHouse&&!ADM.noclip&&!ADM.frozen&&!walker.w.ride;
