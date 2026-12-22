@@ -1,4 +1,4 @@
-import {ladderStep} from './ladderMotion.js';
+import {ladderAxis,ladderStep} from './ladderMotion.js';
 import { joineryMap } from './quartersFinish.js';
 function weatheredBoards(m){
   m.customProgramCacheKey=()=> 'boarding-rungs-teak-v1';
@@ -258,7 +258,27 @@ export function dockBoardLanding(D,W){
   return options.sort((a,b)=>a.distance-b.distance)[0]||null;
 }
 
-export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort}={}){
+// Check the actual boarding mouth and travel intent. The standard generic
+// ladder radius alone would also catch somebody walking past an adjacent rail.
+export function ropeMouthReach(D,W,ladder,{dpad=false}={}){
+  if(W.jumpQ||D.dockJump||D.deckHop||W.crouch||W.slide||W.down)return false;
+  const {surface:S,frame:F}=D,{side,L}=ladder,[x,z]=S.local(W.x,W.z);
+  const mouth=D.mesh?.userData.walkInfo?.boardingBay;
+  const lane=mouth?Math.min(.28,mouth.half-.15):.25;
+  const inset=(L.x-x)*side;
+  if(Math.abs(z-L.z)>lane||inset<-.17||inset>.34||Math.abs(W.y-(F.y+L.y*F.scale))>.33*F.scale)return false;
+  const theta=(W.camYaw??W.yaw??0)-F.yaw;
+  if(Math.sin(theta)*side<.63)return false;
+  const f=dpad?1:ladderAxis(W);
+  if(f<.22)return false;
+  const k=W.keys||{},j=W.joy;
+  const lateral=dpad?0:j?.on&&Math.hypot(j.x||0,j.y||0)>.12?j.x||0:+!!(k.KeyD||k.ArrowRight)-+!!(k.KeyA||k.ArrowLeft);
+  return (Math.sin(theta)*f-Math.cos(theta)*lateral)*side/Math.hypot(f,lateral)>=.65;
+}
+
+const easeRopeTurn=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+const yawDifference=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false}={}){
   if(W.ride)return;
   const S=D.surface,F=D.frame,[x,z]=S.local(W.x,W.z);
   const path=[new T.Vector3(x,(W.y-F.y)/F.scale,z),...points.map(p=>new T.Vector3(p.x,p.y,p.z))];
@@ -266,6 +286,8 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort}={}
   const total=lengths.reduce((t,n)=>t+n,0);
   let pos=0;
   const ud=obj.userData;
+  const targetYaw=F.yaw+yaw, startYaw=W.yaw??targetYaw, startCam=W.camYaw??startYaw, lookAtMount=W.look;
+  const dir=down&&!rope?-1:1;
   function clear(){
     W.ride=W.ridePose=null;W.pose='idle';
     delete ud.ladderStep;delete ud.ladderSpacing;delete ud.ladderOver;
@@ -273,13 +295,20 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort}={}
   }
   D.climbOff=clear;W.ridePose='ladder';W.speed=0;W.jumpQ=false;
   W.ride=dt=>{
-    const dir=down?-1:1,motion=manual?ladderStep(W,dir)*dir:1;
+    const motion=manual?ladderStep(W,dir)*dir:1;
     pos=Math.max(0,Math.min(total,pos+Math.min(.08,Math.max(0,dt))*1.75*motion));
     let i=0,remaining=pos;
     while(i<lengths.length-1&&remaining>lengths[i])remaining-=lengths[i++];
     const q=path[i].clone().lerp(path[i+1],remaining/lengths[i]);
     [W.x,W.y,W.z]=S.global(q.x,q.y,q.z);
-    W.yaw=F.yaw+yaw;ud.ladderStep=q.y/.305;ud.ladderSpacing=.305*F.scale;ud.ladderOver=0;
+    if(rope){
+      // Turn to the hull before passing the lip, with the camera only if
+      // the player hasn't moved their look input. Reversing restores entry.
+      const blend=easeRopeTurn(pos/(down?.66:.39));
+      W.yaw=startYaw+yawDifference(startYaw,targetYaw)*blend;
+      if(faceCamera&&W.look===lookAtMount)W.camYaw=startCam+yawDifference(startCam,targetYaw)*blend;
+    }else W.yaw=targetYaw;
+    ud.ladderStep=q.y/.305;ud.ladderSpacing=.305*F.scale;ud.ladderOver=0;
     S.layer(W.y);
     if(motion>0&&pos===total){clear();done?.();return 'done';}
     if(motion<0&&pos===0){clear();abort?.();return 'done';}
@@ -310,11 +339,18 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
   const open=(u,v)=>{const b=U.walkInfo.boardingBay;return !!b&&Math.abs(v-b.z)<b.half-.13;};
   for(const [axis,sign] of dirs){
     const isSide=axis==='side', end=sign===1?P.bow:P.stern;
+    if(P.apertureOnly&&(!isSide||!open(x,z)))continue;
     if(!isSide&&(sign===1?deck.stage!=='forecastle':!['quarter','helm'].includes(deck.stage)))continue;
     const point=(u,v)=>isSide?u:v;
     const raw=(u,v)=>isSide?sign*u-(open(u,v)?U.walkInfo.boardingBay.rim:sample(u,v).x):sign*(v-end);
+    const bay=U.walkInfo.boardingBay;
+    const outward=(dx-x)*sign, toMouth=bay?bay.rim-sign*x:Infinity;
+    const projectedZ=outward>.15?z+(dz-z)*toMouth/outward:z;
+    // Let a running jump begin several steps inboard of the real opening.
+    // A lateral jump toward uncut rail keeps the old edge-only window.
+    const runway=isSide&&deck.stage==='deck'&&open(x,z)&&open(x,projectedZ)&&outward>.4&&(W.speed||0)>4.5;
     const gap=-raw(x,z)*s;
-    if(gap<-.04||gap>1.16)continue;
+    if(gap<-.04||gap>(runway?2.72:1.16))continue;
     if(!preview&&((point(dx,dz)-point(x,z))*sign*s<.42))continue;
     if(preview)return true;
     // The jumping player still collides with deck props on the way to the
@@ -327,7 +363,11 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     };
     const pad=(u,v)=>{
       if(isSide&&Math.abs(v-z)>drift || !isSide&&Math.abs(u-x)>drift)return false;
-      const p=isSide?sample(u,v).x-edgeInset:end*sign-edgeInset;
+      // At a real rope cutout, the deck collision capsule stops inboard
+      // of the visible sill. Sample on its actual deck side, not an
+      // arbitrary offset from the (much wider on big hulls) outer plank.
+      const p=isSide?open(u,v)?U.walkInfo.half?.(v)-.30:sample(u,v).x-edgeInset:end*sign-edgeInset;
+      if(isSide&&open(u,v)&&!Number.isFinite(p))return !!validDeck(sign*(bay.rim-.48/s),v)||!!validDeck(sign*(bay.rim-.74/s),v);
       return !!(isSide?validDeck(sign*p,v):validDeck(u,sign*p)) ||
         !!(isSide?validDeck(sign*(p-.26/s),v):validDeck(u,sign*(p-.26/s)));
     };
@@ -347,7 +387,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
       const floor=Number.isFinite(deckY)?deckY:(world.water?.(a,b)==null?world.ground(a,b):null);
       return !Number.isFinite(floor)||feet+.08>=floor;
     };
-    const [outX,,outZ]=S.global(isSide?sign*(sample(x,z).x+1.0/s):x,deck.y,isSide?z:end+sign*1.0/s);
+    const [outX,,outZ]=S.global(isSide?sign*((open(x,z)?bay.rim:sample(x,z).x)+1.0/s):x,deck.y,isSide?z:end+sign*1.0/s);
     return {crossed:false,outX,outZ,
       jumpHeight:Math.max(1.10,h0-launchY+.40),
       outside,
@@ -357,7 +397,8 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
         if(outside(pa,pb))jumpedOutside=true;
         if(jumpedOutside)return outside(a,b)&&clear(a,b);
         const [u,v]=S.local(a,b),[pu,pv]=S.local(pa,pb);
-        if(!pad(u,v)||raw(u,v)<-edgeInset)return false;
+        const sillSpan=isSide&&open(u,v)?Math.max(edgeInset,Math.min(1.05/s,bay.rim-(U.walkInfo.half?.(v)??bay.rim)+.34)):edgeInset;
+        if(!pad(u,v)||raw(u,v)<-sillSpan)return false;
         const cleartop=height(u,v),feet=W.body?.y??W.y;
         if((raw(u,v)>-landingRadius||raw(pu,pv)>-landingRadius)&&feet<cleartop+.025)return false;
         return !outside(a,b)||clear(a,b);

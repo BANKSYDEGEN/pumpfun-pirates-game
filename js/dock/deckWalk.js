@@ -225,3 +225,32 @@ export function mountDeckSurface(meta,frame,w){
   return {start,ground,stand:ground,blocked,lookoutNear,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
     layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/s,z);},deck,local,global};
 }
+
+// The depth-only gunwale lid is a useful interior safeguard, but from a
+// walking camera above deck it can project past the hull and hide adjacent
+// ocean through the open gunports / boarding bay. Keep the vertex water cap
+// (it reads the same lid's geometry even while it isn't drawn).
+const OPEN_DECK_WATER = new Set(['deck','quarter','quarterBridge','helm','forecastle']);
+export function createDeckWaterOcclusion(){
+  const lids=new WeakMap();
+  let active=null;
+  const restore=()=>{if(active){active.visible=true;active=null;}};
+  function update(D,W,enabled=true){
+    if(!enabled||!D?.mesh||D.visit||D.scope||!W||W.rest||W.ride){restore();return;}
+    const [x,z]=D.surface.local(W.x,W.z);
+    const y=(W.y-D.frame.y)/D.frame.scale;
+    const stage=D.surface.deck.at(x,z,y)?.stage;
+    if(!OPEN_DECK_WATER.has(stage)){restore();return;}
+    let lid=lids.get(D.mesh);
+    if(lid===undefined){
+      lid=D.mesh.userData.capLid||null;
+      if(!lid)D.mesh.traverse(o=>{if(!lid&&o.userData.waterMask&&o.geometry)lid=o;});
+      lids.set(D.mesh,lid);
+    }
+    if(lid===active)return;
+    restore();
+    // Preview skins and other modes may already own this visibility.
+    if(lid?.visible){active=lid;lid.visible=false;}
+  }
+  return {update,restore};
+}

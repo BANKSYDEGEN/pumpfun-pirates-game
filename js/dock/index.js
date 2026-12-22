@@ -1,6 +1,6 @@
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,shipRailJump,dockBoardLanding } from '../shipAccess.js';
+import { makeBoarding,climb,shipRailJump,dockBoardLanding,ropeMouthReach } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats } from '../shipCrewRoster.js';
@@ -83,7 +83,7 @@ import { ADM } from '../adminState.js'; // [admin-menu] frozen = no interact
 import { boardReach } from '../hullReach.js'; // [board-anywhere] BOARD SHIP from anywhere round your docked hull
 import { createShipHull, SHIP_QUARTERS_ID, HULL_COMBAT_LOCK_S } from './shipHull.js'; // [v333] Captain's Quarters ENTER HULL
 import { initHarborTutorial, harborTutCamera, tickHarborTutorialStart } from '../harborTutorial.js';
-import { mountDeckSurface } from './deckWalk.js';
+import { mountDeckSurface, createDeckWaterOcclusion } from './deckWalk.js';
 import { createLadders, LADDERS_ON } from './ladders.js'; // [dock-ladders] swim back up the jetty / boardwalk / cove / lagoon ladders (&ladders=0 = off)
 import { LAGOON_LADDER, LAGOON_DOCK, lagoonDockY } from '../island/areas/lagoon.js';
 import { gillyCastingPierContains, gillyCastPresentation } from '../island/areas/gillySite.js';
@@ -233,6 +233,7 @@ export async function createDock(ctx) {
     return where==='harbor'&&!pv.spectating;
   };
   let deckWalk=null, deckReturn=false, walkableParrotPanel=null;
+  const deckWaterOcclusion=createDeckWaterOcclusion();
   const aboardParrot=createAboardParrot();
   let rosterPanel=null, rosterBody=null, rosterKey='', roster={};
   function readCrewRoster(){
@@ -319,20 +320,17 @@ export async function createDock(ctx) {
     D.surface.layer(W.y);
     const a=ladder.R.clone();a.x+=ladder.side*.27;
     climb(D,W,pirate.object,[new THREE.Vector3(a.x,(W.y-D.frame.y)/D.frame.scale,a.z),a,ladder.R,ladder.L],-ladder.side*Math.PI/2,null,{
-      manual:true,abort:()=>finishShipLadderToWater(D,W)
+      manual:true,rope:true,faceCamera:!renderer.xr?.isPresenting,abort:()=>finishShipLadderToWater(D,W)
     });
   }
-  function finishShipLadderToWater(D,W){
+  function finishShipLadderToWater(D,W,yaw=W.yaw){
     if(deckWalk!==D)return;
-    const {x,z,yaw}=W;stopDeckWalk();goSwimAt(x,z,yaw);
+    const {x,z}=W;stopDeckWalk();goSwimAt(x,z,yaw);
   }
   function ropeFromAbove(D,pad=false){
     const W=walker.w,B=D?.bridge;
     if(!LADDERS_ON||deckWalk!==D||!B||D.visit||D.scope||W.ride||W.rest||W.air||W.body?.air||W.body?.swim||!canDeckWalk()||anyModalOpen())return null;
-    return B.ladders?.find(L=>{
-      const [x,y,z]=D.surface.global(L.L.x,L.L.y,L.L.z),reach=.77*D.frame.scale;
-      return Math.abs(W.y-y)<.48*D.frame.scale&&(pad?ladderReach(W,x,z,reach):ladderGrab(W,x,z,reach,true));
-    });
+    return B.ladders?.find(L=>ropeMouthReach(D,W,L,{dpad:pad}));
   }
   function descendShipLadder(D){
     const W=walker.w,ladder=ropeFromAbove(D);
@@ -345,7 +343,7 @@ export async function createDock(ctx) {
     const wet=world.water(x,z);
     const floor=Number.isFinite(dry)?dry:(Number.isFinite(wet)?wet-.56:-.56);
     exit.y=Math.min(clear.y-.26,(floor-D.frame.y)/D.frame.scale);
-    climb(D,W,pirate.object,[ladder.L,clear,exit],ladderYaw,()=>finishShipLadderToWater(D,W),{manual:true,down:true});
+    climb(D,W,pirate.object,[ladder.L,clear,exit],ladderYaw,()=>finishShipLadderToWater(D,W,D.frame.yaw-ladderYaw),{manual:true,down:true,rope:true,faceCamera:!renderer.xr?.isPresenting});
   }
   // Only the local captain edits this flag. A fresh explicit invitation from
   // the moored ship's own peer is required on the receiving client.
@@ -1163,7 +1161,7 @@ export async function createDock(ctx) {
         if(!on||game.state!=='playing'||anyModalOpen()||W.rest)return false;
         if(W.ride?.manualLadder)return true;
         if(W.ride)return false;
-        return dy<0?!!ropeFromAbove(deckWalk,true):dy>0?!!ropeFromBelow(!!W.swim,true):false;
+        return dy>0&&(!!ropeFromAbove(deckWalk,true)||!!ropeFromBelow(!!W.swim,true));
       },
       riding: () => !!(zip?.riding || (deckWalk?.cancelLadder && walker.w.ride)), zipTurn: () => { if (zip?.riding) zip.reverse?.(); else reverseDeckLadder(); }, // [pad-parity] zipline TURN BACK = Y / △ (its own button; X stays the weapon switch)
       islandMap: imap }); } // [map-zoom] [invite-discreet] VIEW → invite pill; islandMap = pad pan/zoom/close
@@ -1320,6 +1318,7 @@ export async function createDock(ctx) {
   function stopDeckWalk() { return endDeckWalk(false); }
   function endDeckWalk(ashore) {
     if(!deckWalk)return false;
+    deckWaterOcclusion.restore();
     shipRest.end('leave');deckWalk.climbOff?.();deckWalk.offset.set(0,0,0);
     const r=deckWalk.surface.deck.route;if(r.cover)r.cover.visible=true;
     holdMask(null);
@@ -2038,14 +2037,15 @@ export async function createDock(ctx) {
     const shown = on && !shipHull?.inHull && !houses?.inHouse;
     if (pfOk) try { pumpfun.update(shown, pos, game.t); } catch (e) { pfErr(e); }
     try { plaza.update(shown, {position:pos, nearHQ:pfOk&&(pumpfun.approach??pumpfun.near), hqOpen:pfOk&&pumpfun.openNow, worldOn:on}); } catch (e) { console.warn('[plaza] update', e); }
-    if (!on) return !!tut;
+    if (!on){deckWaterOcclusion.restore();return !!tut;}
     const captain=P();
     aboardParrot.step({ship:captain?.mesh,walker:pirate.object,slot:getLocalGear()?.parrot,
       aboard:!!(captain?.alive&&!captain.sinking&&!onFoot&&!deckWalk?.visit&&!shipHull?.inHull&&canoe?.mode!=='canoe'),
       t:game.t,camera});
     if (!shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera); } catch (e) { console.warn('[world] update', e); }
-    if(tut&&!(P()?._wakeInQuarters||deckWalk?.deathWake))return true;
+    if(tut&&!(P()?._wakeInQuarters||deckWalk?.deathWake)){deckWaterOcclusion.restore();return true;}
     showQuartersWake(P()); // The ship's final mooring/buoyancy transform is ready now.
+    deckWaterOcclusion.update(deckWalk,walker.w,!tut);
     if(deckWalk) {
       const W=walker.w, D=deckWalk, [x,z]=D.surface.local(W.x,W.z);
       const y=(W.y-D.frame.y)/D.frame.scale;
