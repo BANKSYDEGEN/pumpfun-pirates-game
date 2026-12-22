@@ -24,27 +24,49 @@ export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wa
   function steps(f, side) {
     const x = f.x * side;
     const { count, tread, riser, width, fromZ, toZ } = f;
-    // A boarded riser under every step, with a narrow brass nosing.
+    // Lower treads are cut to the curve of the bulwark. The top, riser
+    // and nosing share the same station widths, with a grain running across
+    // the vessel rather than a stretched UV on the outer wing.
+    function board(mat,y,z,h,d) {
+      if (!f.stairBounds) { box(mat,x,y,z,width,h,d); return; }
+      const g=unit.clone(), pos=g.attributes.position, uv=g.attributes.uv;
+      for(let j=0;j<pos.count;j++) {
+        const zz=z+pos.getZ(j)*d;
+        const [inside,outside]=f.stairBounds(zz);
+        const xx=side*(side*pos.getX(j)<0 ? inside : outside);
+        pos.setXYZ(j,xx,y+pos.getY(j)*h,zz);
+        if(Math.abs(g.attributes.normal.getX(j))>.9) uv.setXY(j,zz/.9,pos.getY(j)*h/.32);
+        else uv.setXY(j,xx/1.25,Math.abs(g.attributes.normal.getY(j))>.9 ? zz/.84 : (y+pos.getY(j)*h)/.74);
+      }
+      g.computeVertexNormals();
+      parts.add(mat,g);
+    }
     for (let i = 0; i < count; i++) {
       const y = f.y + riser * (i + 1), z = fromZ - tread * i;
-      box(K.deck, x,y-0.043,z-tread/2, width,0.086,tread+0.006);
-      box(plank, x,y-riser/2-0.044,z-0.037, width,riser,0.064);
-      if (!lite || !(i % 2)) box(brass, x,y-0.033,z+0.004, width,0.035,0.016);
+      board(K.deck,y-0.043,z-tread/2,0.086,tread+0.006);
+      board(plank,y-riser/2-0.044,z-0.037,riser,0.064);
+      if (!lite || !(i % 2)) board(brass,y-0.033,z+0.004,0.035,0.016);
     }
     for (const s of [-1, 1]) {
-      const edge = x + s * width / 2;
-      rail(oak,[edge,f.y-0.05,fromZ],[edge,f.top-0.05,toZ],0.097);
-      rail(brass,[edge,f.y+0.88,fromZ],[edge,f.top+0.88,toZ],0.055);
+      const edge = z => f.stairBounds ? side*f.stairBounds(z)[s===side ? 1 : 0] : x+s*width/2;
       const n = Math.ceil(count / (lite ? 5 : 3));
+      // The outboard stringer is let into the hull and the existing sheer
+      // rail guards that side. Keep the inner handrail beside the passage.
+      if (f.stairBounds && s===side) continue;
+      rail(oak,[edge(fromZ),f.y-0.05,fromZ],[edge(toZ),f.top-0.05,toZ],0.097);
+      rail(brass,[edge(fromZ),f.y+0.88,fromZ],[edge(toZ),f.top+0.88,toZ],0.055);
       for (let i = 0; i <= n; i++) {
-        const u = i / n;
-        post(edge,f.y+(f.top-f.y)*u,fromZ+(toZ-fromZ)*u);
+        const u = i / n, z=fromZ+(toZ-fromZ)*u;
+        post(edge(z),f.y+(f.top-f.y)*u,z);
       }
     }
   }
 
   const inner = lower.x - lower.width/2;
   const Q = lower.top, zB = door.z, split = lower.toZ;
+  // Also read by deckWalk: all of the new timber is a real tread.
+  lower.stairBounds = z => [inner, Math.max(lower.x+lower.width/2,
+    wallAt(Math.max(split,Math.min(lower.fromZ,z)))-0.055)];
   // Only the centre bridge reaches the forward wall. Leave both stair
   // wells and their outboard sides open to the lower deck.
   function roof(z0,z1,left,right) {

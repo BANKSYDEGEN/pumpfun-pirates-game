@@ -17,7 +17,7 @@ const fract=x=>x-Math.floor(x), smooth=(a,b,v)=>{const t=THREE.MathUtils.clamp((
 // Stable free colour choices only. Hair/tattoo/eye SHAPES remain the stock V7 geometry/paint.
 export {crewAppearance};
 const tint=new THREE.Color();
-function writeAppearance(data,offset,seat){const look=crewAppearance(seat.v, seat.cap);for(const [i,list,key]of [[0,SKIN_SWATCHES,'skinColor'],[1,HAIR_SWATCHES,'hairColor'],[2,EYE_SWATCHES,'eyeColor']]){tint.set(list[look[key]-1][1]);data.set([tint.r,tint.g,tint.b,1],offset+i*4);}}
+function writeAppearance(data,offset,seat){const look=crewAppearance(seat.lookV ?? seat.v, seat.cap);for(const [i,list,key]of [[0,SKIN_SWATCHES,'skinColor'],[1,HAIR_SWATCHES,'hairColor'],[2,EYE_SWATCHES,'eyeColor']]){tint.set(list[look[key]-1][1]);data.set([tint.r,tint.g,tint.b,1],offset+i*4);}}
 async function template(female,low,gear,colors){
  const nativeGear=normalizeGear({...gear,skinColor:0,hairColor:0,eyeColor:0,body:female?1:0});const key=JSON.stringify([female,low,nativeGear,colors]);if(templates.has(key))return templates.get(key);
  const progress={phase:'body'}; const promise=(async()=>{const p=await PirateGLB.create({female,lod:low?'lo':'hi'}); // canonical player URLs, no crew derivatives
@@ -76,7 +76,7 @@ function nativeMaterial(source,palette,width,height,bind,inverse,skinned=true,de
 function clear(state){state.mesh.visible=true;if(state.props){state.props.geometry.dispose();state.props=null;}for(const b of state.batches){b.palette.dispose();for(const o of b.draws){for(const m of [].concat(o.material))m.dispose();o.dispose();}for(const a of b.actors){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);a.skeleton.dispose();}}state.group.clear();state.batches=[];state.ready=false;}
 function cloneRig(root){const saved=[];root.traverse(o=>{saved.push([o,o.userData]);o.userData={};});try{return SkeletonUtils.clone(root);}finally{for(const [o,data]of saved)o.userData=data;}}
 async function populate(state,gear=null,colors=null){const ticket=++state.ticket;state.error=null;const sets=new Map();
- for(const seat of state.seats){const female=crewFemale(seat.v),g=gear||GENERIC_CREW_STYLES[0],key=JSON.stringify([female,g]);if(!sets.has(key))sets.set(key,{female,g,seats:[]});sets.get(key).seats.push(seat);}
+ for(const seat of state.seats){const female=crewFemale(seat.lookV ?? seat.v),g=gear||GENERIC_CREW_STYLES[0],key=JSON.stringify([female,g]);if(!sets.has(key))sets.set(key,{female,g,seats:[]});sets.get(key).seats.push(seat);}
  const entries=await Promise.all([...sets.values()].map(async s=>({...s,T:await template(s.female,state.low,s.g,colors)})));if(state.disposed||ticket!==state.ticket)return;clear(state);
  for(const entry of entries){const T=entry.T,actors=entry.seats.map(seat=>{const root=cloneRig(T.p.root),parts=T.meshes.map(part=>part.path.reduce((o,i)=>o.children[i],root)),body=parts.find(o=>o.isSkinnedMesh),mixer=new THREE.AnimationMixer(root);return {seat,root,parts,mixer,skeleton:body.skeleton,motion:{},clip:'',action:null};});
   const width=actors[0].skeleton.bones.length*4+3,height=actors.length,data=new Float32Array(width*height*4),palette=new THREE.DataTexture(data,width,height,THREE.RGBAFormat,THREE.FloatType);palette.needsUpdate=true;for(let i=0;i<actors.length;i++)writeAppearance(data,i*width*4+width*4-12,actors[i].seat);

@@ -1,3 +1,4 @@
+import {ladderGrab,ladderStep} from '../ladderMotion.js';
 import { addParrotCage, CAGE_SPOT } from './parrotCage.js';
 // [v333+] Walk-in Ship Captain's Quarters (ship_quarters): sculpted 14-kit naval cabin + storage + dock/sea return.
 // Modular: room + enter/leave live here; storage reuses houses.js with cottage_id = 'ship_quarters'.
@@ -1429,19 +1430,15 @@ export function createShipHull({
     }
     if (hatchCooldown>0) return;
     if (!lower) {
-      // Unlike the dock's water grab, merely walking past a dry hatch must not drop you.
-      if (Math.abs(dx)<.60 && z>HOLD.z+HOLD.hd+.19 && z<=3.84 && move?.[1]<-.58) climbHatch(true,'face');
+      // A dry hatch is entered deliberately in the down direction.
+      if (Math.abs(dx)<.60 && z>HOLD.z+HOLD.hd+.19 && z<=3.84 &&
+          ladderGrab(w,roomOrigin.x+HOLD.x,roomOrigin.z+HOLD.z+.14,1.72,true)) climbHatch(true,'face');
       return;
     }
     const approach=holdApproach(w.x-roomOrigin.x,z);
     if (!approach) return;
-    if (approach==='back') {
-      if (w.jumpQ || move?.[1]>.36) climbHatch(false,approach);
-      return;
-    }
-    const dz=HOLD.footZ-z, distance=Math.hypot(dx,dz);
-    const toward=move && distance>0 && (-dx*move[0]+dz*move[1])/distance;
-    if (w.jumpQ || (move && distance<=1.20 && (toward>.25 || distance<.32))) climbHatch(false,approach);
+    const targetZ=approach==='back'?HOLD.z:HOLD.footZ;
+    if (ladderGrab(w,roomOrigin.x+HOLD.x,roomOrigin.z+targetZ,1.20)) climbHatch(false,approach);
   }
 
   function releaseHatchPose(w) {
@@ -1477,10 +1474,16 @@ export function createShipHull({
     w.jumpQ=false; w.speed=0; w.zipVx=w.zipVz=null;
     w.ridePose=null; hatchKBefore=pirate.object.userData.swimK; hatchKLast=undefined;
     w.ride=hatchRide=(dt)=>{
-      dt=Math.min(Math.max(0,dt),.1);t=Math.min(total,t+dt);
+      const dir=down?-1:1,motion=ladderStep(w,dir)*dir;
+      dt=Math.min(Math.max(0,dt),.1);t=Math.max(0,Math.min(total,t+dt*motion));
       hatchedFrame(t,dt);
       w.jumpQ=false;
-      if (t<total) return 'active';
+      if(motion<0&&t===0){
+        hatchRide=null;hatchInShaft=false;hatchCooldown=.35;hatchWait=true;
+        w.ride=null;releaseHatchPose(w);
+        return 'done';
+      }
+      if(t<total||motion===0)return 'active';
       lower=down;
       hatchRide=null; hatchInShaft=false; hatchCooldown=.8; hatchWait=true;
       w.ride=null; releaseHatchPose(w);
@@ -1488,6 +1491,7 @@ export function createShipHull({
       toast(down ? '⚓ LOWER CARGO HOLD' : "⚓ CAPTAIN'S QUARTERS",1500);
       return 'done';
     };
+    hatchRide.manualLadder=true;
     function hatchedFrame(t,dt) {
       const k=(t-approachTime)/lift; let pose=null;
       hatchInShaft=k>=0 && k<=1 || down && t<approachTime && w.z-O.z <3.4;
@@ -1532,8 +1536,6 @@ export function createShipHull({
     if (hatchRide) return { a: null, b: null };
     if (lower) {
       const w=walker.w;
-      const close=hatchReach(w.x-roomOrigin.x,w.z-roomOrigin.z) || holdApproach(w.x-roomOrigin.x,w.z-roomOrigin.z);
-      if (close) return { a: { tag:'cargo_up',label:'CLIMB UP · CAPTAIN’S QUARTERS',key:'E',primary:true }, b:null };
       const dx = w.x - roomOrigin.x - HOLD_STORAGE_SPOT.x;
       const dz = w.z - roomOrigin.z - HOLD_STORAGE_SPOT.z;
       return { a: Math.hypot(dx, dz) < HOLD_STORAGE_SPOT.r
@@ -1545,13 +1547,12 @@ export function createShipHull({
     const spots = interior.userData.spots || {};
     let best = null, bd = 1e9; // bd = distance / radius, so a big zone (the door, r 2.5) never swallows a small one next to it (bed r 1.75, wardrobe r 1.4)  [shore-pad]
     for (const [tag, sp] of Object.entries(spots)) {
-      if (tag==='cargo_down' && !hatchReach(lx,lz)) continue;
+      if (tag==='cargo_down') continue;
       const r = sp.r || 2.3, d = Math.hypot(lx - sp.x, lz - sp.z) / r;
       if (d < 1 && d < bd) { bd = d; best = { tag, label: sp.label, primary: true, key: 'E' }; }
     }
     { const rp0 = restPrompt(interior.userData.rest, lx, lz), rr = rp0 && interior.userData.rest?.[rp0.tag]?.r; // [shore-pad] bed / desk / wardrobe compete with the same ratio
       if (rp0 && rr && rp0.dist / rr < bd) return restActions(rp0); }
-    if (best?.tag === 'cargo_down') return { a: best, b: null };
     if (best?.tag === 'pilly_companion') return { a: best, b: null };
     if (best?.tag === 'parrot_cage') return { a: best, b: null };
     if (best?.tag?.startsWith('crew_')) return { a: best, b: null };
@@ -1565,7 +1566,7 @@ export function createShipHull({
   }
 
   function act(tag) {
-    if (tag === 'cargo_down' || tag === 'cargo_up') return prompts()?.a?.tag === tag && climbHatch(tag==='cargo_down');
+    if (tag === 'cargo_down' || tag === 'cargo_up') return false; // No prompt-based ladder path.
     // Revalidate the live floor and distance before opening the original chest.
     if (tag === 'chest') {
       if (!lower || hatchRide || prompts()?.a?.tag !== tag) return false;

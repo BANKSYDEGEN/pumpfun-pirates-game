@@ -1,3 +1,4 @@
+import { fitOut, quartersPlan } from './shipAccess.js';
 // A full-width cabin underneath the helm. Local +Z runs from the windows
 // towards the bow. The three glazed walls are part of the room itself.
 import * as THREE from 'three';
@@ -21,6 +22,7 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,aft,split}){
   const {door}=route;
   const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height].join('|');
   const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1};
+  route.plan=quartersPlan(route);
   let cabin=cabins.get(key);
   if(cabin)cabins.delete(key);
   else cabin=bakeCabin(room,B,door,lite);
@@ -38,22 +40,30 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,aft,split}){
     delete this.dispose;
     releaseCabin(cabin);
   };
-  for(let i=0;i<2;i++){
+  route.leaves=[];
+  for(let i=0;i<5;i++){
     const material=cabinSurface(i===1,lite);
     const mesh=new THREE.Mesh(cabin.geometries[i],material);
-    mesh.name=i?'quarters.glass':'quarters.fittings';
+    mesh.name=['quarters.fittings','quarters.glass','portLeaf','starboardLeaf','holdCover'][i];
     mesh.castShadow=!i&&shadows;mesh.receiveShadow=!i&&shadows;
     mesh.userData.cabinMaterial=material;
     mesh.userData.noMerge=true;
     mesh.userData.sharedGeo=true;
-    group.add(mesh);
+    if(i===2||i===3){
+      const sign=i===2?-1:1,hinge=new THREE.Group();
+      hinge.position.set(sign*.635,door.y-base,door.z-aft);
+      mesh.position.copy(hinge.position).multiplyScalar(-1);
+      group.add(hinge);hinge.add(mesh);route.leaves.push({hinge,sign});
+    }else group.add(mesh);
+    if(i===4)route.cover=mesh;
   }
 }
 
 function bakeCabin(room,B,door,lite){
   const {z:aft,floor:base,length:L,half:W,height:H,windows}=room;
   const size=[W,L,H], zero=[0,0,0], unit=new THREE.BoxGeometry(1,1,1);
-  const bins=[[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
+  const bins=[[],[],[],[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
+  let batch=0;
   // Bake positions, normals and finish selectors into two indexed batches.
   function add(key,src,pos=zero,rot=zero,scale=[1,1,1]){
     const g=src.clone();
@@ -62,7 +72,7 @@ function bakeCabin(room,B,door,lite){
     if(!g.attributes.normal)g.computeVertexNormals();
     if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i));
     finishPiece(g,key,size);
-    bins[+(key==='glass')].push(g);
+    bins[batch || +(key==='glass')].push(g);
   }
   function box(key,x,y,z,w,h,d,rotation=zero,bevel=0){
     if(!lite && bevel>0) add(key,new RoundedBoxGeometry(w,h,d,1,Math.min(bevel,w*.46,h*.46,d*.46)),[x,y,z],rotation);
@@ -227,11 +237,11 @@ function bakeCabin(room,B,door,lite){
     add(i%2?'teak':'gilding',new THREE.OctahedronGeometry(1),[r*.5*Math.sin(a),sy+r*.5*Math.cos(a),-.324],[0,0,-a],[.044,r*.52,.051]);
   }
   add('brass',new THREE.SphereGeometry(.095,10,6),[0,sy,-.351]);
-  // Closed teak companionway between the stairs. It is a portal to the
-  // existing quarters interior, with a landing on the main-deck side.
+  // Separate, cached door leaves pivot on their outer stiles.
   const dz=door.z-aft, dy=door.y-base, dh=door.height;
-  box('ebony',0,dy+dh/2,dz,1.29,dh+.045,.10);
+
   for(const s of [-1,1]){
+    batch=s<0?2:3; box('ebony',s*.317,dy+dh/2,dz,.634,dh+.01,.10);
     const x=s*.314;
     box('walnut',x,dy+dh/2,dz+.052,.612,dh-.044,.056);
     for(const [cy,h] of [[.533,.705],[1.604,1.055]]){
@@ -248,6 +258,7 @@ function bakeCabin(room,B,door,lite){
     box('iron',s*.099,dy+1.082,dz+.145,.086,.241,.038);
     add('brass',new THREE.SphereGeometry(.036,10,6),[s*.099,dy+1.134,dz+.186]);
     add('brass',new THREE.TorusGeometry(.062,.013,6,16),[s*.099,dy+1.077,dz+.207]);
+    batch=0;
     box('brass',s*.71,dy+.129,dz+.096,.139,.222,.053);
     box('teak',s*.706,dy+dh-.072,dz+.097,.177,.156,.064);
   }
@@ -314,6 +325,11 @@ function bakeCabin(room,B,door,lite){
       }
     }
   }
+  fitOut(kit,room,door);
+  batch=4;
+  box('walnut',0,dy-.033,dz-1.20,1.018,.092,1.18);
+  for(const s of [-1,1])box('brass',0,dy+.019,dz-1.2+s*.43,1.01,.012,.05);
+  batch=0;
   buildChartDesk(kit,room);
   buildBerth(kit,room);
   const runnerWidth=Math.min(1.48,2*(W-1.22));

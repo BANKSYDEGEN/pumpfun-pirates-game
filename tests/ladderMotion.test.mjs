@@ -59,7 +59,7 @@ test('reversing on the mast retraces the same phase and releases pose data',()=>
 
 test('lagoon climb uses its .45m rungs, steps onto the deck and restores the previous pose',async()=>{
   const {createLadders}=await import('../js/dock/ladders.js');
-  const w={x:4,y:0,z:1,camYaw:0,active:true,body:{swim:true}};
+  const w={x:4,y:0,z:1,camYaw:0,active:true,keys:{KeyW:true},body:{swim:true}};
   const userData={swimK:.1}, walker={w}, pirate={object:{userData}};
   const layout={CO:{},decks:[],footToHarbor:(x,z)=>[x,z]};
   const lagoon={x:4,z:1,y:2,dock:{x:2}};

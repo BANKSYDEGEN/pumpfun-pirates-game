@@ -94,7 +94,7 @@ export function anyModalOpen({ allowTableView = false } = {}) {
     if ($('pumpfun-panel')?.classList.contains('on')) return true;
     if ($('pfp-admin-portal')?.classList.contains('on')) return true;
     if ($('inv-panel')?.classList.contains('on')) return true;
-    if ($('crew-room')?.classList.contains('on')) return true;
+    if ($('crew-room')?.classList.contains('on') || $('ship-crew-roster')?.open) return true;
     if ($('sq-hall')?.classList.contains('on') || $('sq-note')?.classList.contains('open')) return true;
     const casino = $('casino-ui'), roulette = $('live-roulette-ui');
     for (const table of [casino, roulette, $('doubloon-table-ui')]) if (table?.classList.contains('on') && !(allowTableView && table.classList.contains('world-eye'))) return true;

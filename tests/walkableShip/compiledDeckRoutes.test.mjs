@@ -1,0 +1,146 @@
+import '../helpers/threeRegister.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+const gradient={addColorStop(){}};
+const ctx=new Proxy({}, {get:(_,k)=>k==='createLinearGradient'||k==='createRadialGradient'?()=>gradient:k==='getImageData'?()=>({data:new Uint8ClampedArray(64)}):k==='measureText'?()=>({width:4}):()=>{}});
+globalThis.document={createElement:()=>({getContext:()=>ctx}),documentElement:{classList:{contains:()=>false}}};
+globalThis.location={hostname:'127.0.0.1',search:'',href:'http://127.0.0.1'};
+globalThis.localStorage={getItem:()=>null};globalThis.addEventListener=()=>{};
+globalThis.window=globalThis;globalThis.fetch=async()=>{throw Error('Local geometry fixture only.');};
+globalThis.Image=class{set src(v){this.onerror?.();}};
+const {KIT}=await import('../../js/shipKit.js');
+KIT.ready=true; // Exercise the authored player structure; optional hero art renders procedural defaults.
+const {compilePreview,TRAITS}=await import('../../js/upgradeVisuals.js');
+const {pvpSkin}=await import('../../js/pvpSkins.js');
+const {makeBoarding}=await import('../../js/shipAccess.js');
+const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
+const {disposeShip}=await import('../../js/ships.js');
+
+function trace(S,start,points){
+ let a=start;
+ for(const p of points){
+  const count=Math.ceil(Math.hypot(p.x-a.x,p.z-a.z)/.075)||1;
+  let prev=a.y;
+  for(let i=1;i<=count;i++){
+   const x=a.x+(p.x-a.x)*i/count,z=a.z+(p.z-a.z)*i/count,q=S.at(x,z,prev);
+   assert.ok(q&&Math.abs(q.y-prev)<.53,JSON.stringify({a,p,x,z,prev,q,layers:S.layers(x,z)}));
+   prev=q.y;
+  }
+  a={...p,y:prev};
+ }
+ return a;
+}
+
+function district(S,origin,stage){
+ const step=.105, queue=[{...origin,ix:0,iz:0}],seen=new Set(['0/0']),res=[];
+ for(let n=0;n<queue.length;n++){
+  const p=queue[n];res.push(p);
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const ix=p.ix+dx,iz=p.iz+dz,key=ix+'/'+iz;
+   if(seen.has(key))continue;
+   const x=origin.x+ix*step,z=origin.z+iz*step;
+   const q=S.layers(x,z).find(q=>q.stage===stage&&Math.abs(q.y-p.y)<.5);
+   if(!q)continue;
+   seen.add(key);queue.push({x,z,y:q.y,ix,iz});
+  }
+ }
+ return res;
+}
+for(const quality of ['low','high'])for(let level=0;level<TRAITS.hull.length;level++){
+ test(quality+' '+TRAITS.hull[level].name+' connects stern, mirrored stairs, both deck lanes and raised bow',()=>{
+  const ship=compilePreview({hull:level,cannons:level,sails:level},{quality,flagMap:new T.Texture(),skin:pvpSkin('classic'),pvp:true});
+  try {
+   const S=deckSurfaces(ship.userData),r=S.route,C=S.castle,W=ship.userData.walkInfo;
+   assert.ok(r?.plan&&C);
+   const exit=trace(S,r.stand,r.path.slice().reverse());
+   assert.ok(Math.abs(exit.y-r.path[0].y)<.25);
+   for(const sign of [-1,1]){
+    for(const dev of [-.24,.24]){
+     const x=sign*r.lower.x+dev;
+     const a={x,y:r.lower.y,z:r.lower.fromZ+.26};
+     const b={x,y:r.lower.top,z:r.lower.toZ-.04};
+     if(!S.layers(a.x,a.z).some(q=>q.stage==='deck'||q.stage==='stairs'))continue;
+     assert.ok(Math.abs(trace(S,a,[b]).y-r.lower.top)<.30);
+     assert.ok(Math.abs(trace(S,b,[a]).y-r.lower.y)<.36);
+    }
+   }
+   if(r.lower.stairBounds)for(const side of [-1,1]){
+    const f=r.lower, points=[];
+    for(let i=0;i<=24;i++){
+     const z=f.fromZ+.14+(f.toZ-f.fromZ-.22)*i/24;
+     const [inside,outside]=f.stairBounds(z);
+     const x=side*(outside-Math.min(.27,(outside-inside)*.36));
+     points.push({x,z});
+    }
+    const origin={...points[0],y:f.y};
+    const landed=trace(S,origin,points);
+    assert.ok(Math.abs(landed.y-f.top)<.04,'wide outer tread leads onto real quarterdeck');
+    assert.ok(Math.abs(trace(S,landed,points.slice().reverse()).y-f.y)<.30);
+   }
+   const walk=district(S,exit,'deck'),travel=walk.filter(p=>p.z>C.start-2.0);
+   assert.ok(travel.length>0,'main deck has no path to the forecastle');
+   for(const l of C.ladders){
+    assert.ok(walk.some(p=>Math.hypot(p.x-l.foot.x,p.z-l.foot.z)<.74),JSON.stringify({unreachable:l.foot,walked:walk.length,maxZ:Math.max(...walk.map(p=>p.z))}));
+    let q=S.at(l.top.x,l.top.z,l.top.y);
+    assert.equal(q?.stage,'forecastle');
+    const bow=district(S,{...l.top,y:q.y},'forecastle');
+    assert.ok(bow.some(p=>p.z>C.finish-.95),'no traversable bow beyond ladder landing');
+   }
+   for(const sign of [-1,1])assert.ok(walk.some(p=>p.z>r.door.z+2&&p.z<C.start-.8&&p.x*sign>1),'no port/starboard deck path');
+   assert.ok(!S.layers(0,C.finish+.25).some(q=>q.stage==='forecastle'),'no air walking past bow');
+   for(const side of [-1,1]){
+    const frame={x:0,y:0,z:0,yaw:0,scale:1},walker={};
+    const surface=mountDeckSurface(ship.userData,frame,()=>walker);
+    const visible=new T.Group(), D={surface,frame,deckFrame:visible,mesh:ship};
+    assert.equal(makeBoarding(D,{ashore:{x:side*99,z:99}},{ground:()=>1.3}),null,'reject a remote stale transform');
+    const x=side*(ship.userData.beam*.5+4.3), z=r.path[0].z+.20;
+    const B=makeBoarding(D,{ashore:{x,z}},{ground:()=>1.3});
+    assert.ok(B,'fitted hull needs both a dry gangway and a reachable water-side ladder');
+    const model=visible.getObjectByName('berth-gangway').children[0];
+    model.geometry.computeBoundingBox();
+    assert.ok(model.geometry.boundingBox.min.y<0,'actual visible ladder reaches water');
+    assert.ok(model.geometry.boundingBox.max.x>B.L.x||model.geometry.boundingBox.min.x<B.L.x);
+    for(const point of [B.A,B.B,B.C,B.R,B.L])assert.ok(B.plank(point.x,point.z),'support under physical approach');
+    const end=trace(surface.deck,{...B.A},[B.B,B.C]);
+    assert.ok(Math.abs(end.y-B.C.y)<.10);
+    assert.equal(B.dock(B.A),true);assert.equal(B.onRamp(B.B),true);
+    B.remove();assert.equal(visible.children.length,0);
+   }
+   for(const f of [r.lower,r.upper].filter(Boolean)){
+    for(let i=0;i<f.count;i++){
+     const z=f.fromZ-f.tread*(i+.5),s=S.layers(f.x,z).find(q=>q.stage===(f===r.lower?'stairs':'upperStairs'));
+     assert.ok(s&&s.y>=f.y+f.riser*(i+1)-1e-7,'stair support cannot be below the visible tread');
+    }
+   }
+  } finally {disposeShip(ship);}
+ });
+}
+
+for(const [skin,level,quality] of [['classic',0,'low'],['classic',6,'high'],['poseidon',0,'low'],['poseidon',6,'high'],['leviathan',6,'low']]){
+ test(skin+' '+quality+' basket rail blocks the cut-off stern corners and sides, with spyglass access',()=>{
+  const ship=compilePreview({hull:level,cannons:level,reload:6,range:6},{quality,flagMap:new T.Texture(),skin:pvpSkin(skin),pvp:true});
+  try{
+   ship.updateMatrixWorld(true);
+   const body=ship.userData.body,deckFrame=body.getObjectByName('pvpLift')||body;
+   const pt=deckFrame.getWorldPosition(new T.Vector3());
+   const frame={x:pt.x,y:pt.y,z:pt.z,yaw:1.12,scale:deckFrame.getWorldScale(new T.Vector3()).x},w={body:{}};
+   const S=mountDeckSurface(ship.userData,frame,()=>w),L=S.deck.lookout;
+   assert.ok(L&&L.scope);
+   const h=L.top;
+   [w.x,w.y,w.z]=S.global(L.station.x,h,L.station.z);
+   assert.equal(S.lookoutNear(w),'spyglass');assert.equal(S.blocked(w.x,w.z),false);
+   const outside=(x,z)=>{const [wx,,wz]=S.global(x,h,z);assert.equal(S.blocked(wx,wz),true);};
+   for(let i=0;i<64;i++){const angle=i*Math.PI/32;outside(L.radius*Math.cos(angle),L.mast+L.radius*Math.sin(angle));}
+   for(const side of [-1,1]){
+     outside(side*.88,L.rungZ-.06); // inside old full disk, outside actual stern chord
+     outside(side*.88,L.rungZ+.05); // shoe/radius inset at the rail
+   }
+   const p=L.path[2];
+   [w.x,w.y,w.z]=S.global(p.x,p.y,p.z);
+   assert.equal(S.lookoutNear(w),'lookoutDown');
+   assert.equal(S.blocked(w.x,w.z),false);
+   outside(0,L.rungZ-.17); // opening is ladder-only, not a floating walking strip
+  }finally{disposeShip(ship);}
+ });
+}

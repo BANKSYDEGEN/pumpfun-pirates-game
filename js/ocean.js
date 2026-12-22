@@ -239,6 +239,7 @@ export function createOcean(quality, stormLook = false) {
   noiseMap.magFilter = noiseMap.minFilter = THREE.LinearFilter;
   noiseMap.needsUpdate = true;
   const uniforms = {
+    uHold:{value:new THREE.Vector4()},uHoldAxis:{value:new THREE.Vector2()},
     uNoise: { value: noiseMap },
     uSkirt: { value: new THREE.Vector4(gridStep, size / 2, gridBand, 3 * (SEA_REACH - size / 2 - gridBand) / gridBand) },
     ...(ultra ? {
@@ -391,8 +392,13 @@ export function createOcean(quality, stormLook = false) {
       #endif
       ${!low && stormLook ? 'uniform vec4 uTempestLight;\n' + TEMPEST_LIGHT : ''}
       ${RIVER_LIGHT}
+      uniform vec4 uHold; uniform vec2 uHoldAxis;
       void main() {
         vec2 p = vWorld.xz; float dist = vFogDepth; float st = uStorm;
+        if(uHold.z>0.0){
+          vec2 delta=p-uHold.xy;
+          if(abs(dot(delta,uHoldAxis))<uHold.z && abs(dot(delta,vec2(-uHoldAxis.y,uHoldAxis.x)))<uHold.w) discard;
+        }
         vec3 V = normalize(cameraPosition - vWorld);
         vec2 reach=hasReach()?riverCoords(p):vec2(-1000.);
         // No ocean underneath the transparent inland channel, even at storm crests.

@@ -293,7 +293,7 @@ export function createHeadset(ctx,onEnd,stations){
     steering=0;gripX=null;
     if(prevJoy&&w.joy!==prevJoy)clearFoot();
     prevJoy=w.joy;
-    prevJoy.on=!w.ride&&!!(lx||ly);prevJoy.x=lx;prevJoy.y=ly;
+    prevJoy.on=(!w.ride||ladder)&&!!(lx||ly);prevJoy.x=lx;prevJoy.y=ly;
     if(water){
       swimPush=Math.max(swimPush*Math.exp(-dt*3.75),left.pull,right.pull);
       if(Math.abs(lx)+Math.abs(ly)<.12&&swimPush>.13){

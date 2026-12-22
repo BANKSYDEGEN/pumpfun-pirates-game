@@ -1,3 +1,4 @@
+import { cutDeck } from './shipAccess.js';
 // Procedural hulls, deck structures, canvas and rigging.
 import { SHIP_MERGE, mergeShipBody, atlasCandidate, shipAtlas, releaseShadowProxies } from './staticMerge.js';
 import { unmarkLocalIn } from './pirateGear.js'; // [shop-exit-crash] disposeShip drops the old captain from the local-gear list
@@ -584,12 +585,13 @@ export function* buildShipSteps(opts, work) {
   const { geo: hullGeo, sections, shape } = hullGeometry(len, beam, depth, ZM.z, stretch, ART, quarters);
   parts.add(K.hull, hullGeo);
   const deckDrop = 0.5;
-  parts.add(K.deck, deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true));
+  const cut=g=>quarters?cutDeck(g,ZM.z(.37)-1.20):g;
+  parts.add(K.deck, cut(deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true)));
   const deckAt = (t) => shape.top(t) - deckDrop;
   const zAt = ZM.z;
   // [Raul] solid deck: a hull-coloured sole 0.16 under the planks (below its own toon outline) reaches the hull walls (closes the waterway gap
   // between the deck edge and the side), so the interior is closed at any angle
-  parts.add(K.hull, deckGeometry(len, shape, deckDrop + 0.16, 1.0, 0.975, ZM.z, stretch));
+  parts.add(K.hull, cut(deckGeometry(len, shape, deckDrop + 0.16, 1.0, 0.975, ZM.z, stretch)));
 
   // Legacy rails are only used on vessels without a captain route.
   if (!quarters) for (const sx of [1, -1]) {
@@ -780,7 +782,10 @@ export function* buildShipSteps(opts, work) {
     D.add(K.upper, bulk(tF, deckAt(tF) - 0.05, Fc(tF), 0.0));
     // The transom is now built around the open, glazed gallery in captainQuarters.
     // break rails: gold handrail + balusters across the front of the quarterdeck and the back of the forecastle; companion ladders
-    const breakRail = (z, y, w, n, dir) => { D.add(K.gold, cyl(0.07, 0.07, w * 2, 6), [0, y + 0.88, z], [0, 0, Math.PI / 2]);
+    const breakRail = (z, y, w, n, dir) => {
+      for(const [a,b] of [[-w,-1.25],[-.55,.55],[1.25,w]]) if(b>a){
+        D.add(K.gold, cyl(0.07,0.07,b-a,6), [(a+b)/2,y+.88,z], [0,0,Math.PI/2]);
+      }
       const bal = cyl(0.045, 0.06, 0.86, 5); for (let i = 0; i <= n; i++) { const x = -w + i * 2 * w / n; if (Math.abs(x) > 0.55 && Math.abs(x) < 1.25) continue; D.add(K.mast, bal, [x, y + 0.43, z + dir * 0.04]); } };
     breakRail(zF, Fc(tF), wallX(tF, Fc(tF)) - 0.05, LITE ? 4 : 8, 1);
     for (const [zz, y0, y1, dir] of [[zF, deckAt(tF), Fc(tF), -1]]) for (const sx of [1, -1]) { // ladders (0.55..1.25 off centre: the gap in the rail)
@@ -962,6 +967,13 @@ export function* buildShipSteps(opts, work) {
   if (art) for (const sx of [1, -1]) { const runF = (art.Fc(art.tF) - deckAt(art.tF)) * 0.55 + 0.1;
     dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF]); }
   const walkInfo = { z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
+  if(art){
+    const start=zAt(art.tF), finish=zAt(.99), y0=deckAt(art.tF), y1=art.Fc(art.tF);
+    walkInfo.forecastle={start,finish,deckY:z=>art.Fc(ZM.t(z)),
+      width:z=>Math.max(.08,Math.abs(shellX(shape,ZM.t(z),0))-.065*Math.max(0,art.Fc(ZM.t(z))-shape.top(ZM.t(z)))),
+      ladders:[-.9,.9].map(x=>({x,z:start,foot:{x,y:y0,z:start-(y1-y0)*.55-.40},
+        top:{x,y:y1,z:start+.48},lip:{x,y:y1+.015,z:start-.04}}))};
+  }
   const lanes = walkLanes(walkInfo);
   const deckPts = route ? [] : [[0.75, deckAt(0.52), zAt(0.42)], [-0.75, deckAt(0.52), zAt(0.58)], [0.8, deckAt(0.7), zAt(0.7)], [-0.8, deckAt(0.36), zAt(0.36)]];
   lanes.forEach((l, i) => { if (i < 4) deckPts[i] = [l.x, deckAt(ZM.t((l.a + l.b) / 2)), (l.a + l.b) / 2]; }); // [Raul] idle deck spots on clear deck (one sat inside the stern room)

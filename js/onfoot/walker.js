@@ -87,7 +87,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   canvas.addEventListener('wheel', (e) => { if (!w.active) return; w.dist = Math.min(WALK.camD[2], Math.max(WALK.camD[0], w.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: true });
   addEventListener('blur', () => { for (const k in w.keys) w.keys[k] = false; w.jumpQ = false; resetMotion(); });
 
-  function clearClimb(){ if(w.ride?.mantle){w.ride=null;w.ridePose=null;w.mantle=0;} }
+  function clearClimb(){ w.ride?.cancelMapLadder?.(); if(w.ride?.mantle){w.ride=null;w.ridePose=null;w.mantle=0;} }
   function enter(x, z, yaw) { clearClimb(); pirate.groundFrame?.(null, null); freeSwim.reset(); resetMotion(); Object.assign(w, { x, z, yaw, camYaw: yaw, speed: 0, running: false, active: true, pitch: 0.28, jh: 0, vy: 0, air: false, jumpQ: false }); placeBody(w.body, world, x, z); w.y = w.body.y; w.swim = w.body.swim; w.wade = w.body.wade; for (const k in w.keys) w.keys[k] = false; w.drags.clear(); pirate.object.visible = true; pirate.object.rotation.order = 'YXZ'; pirate.object.rotation.set(0, yaw, 0); place(); snapCam(); }
   function exit() { clearClimb(); pirate.groundFrame?.(null, null); freeSwim.reset(); resetMotion(); fovReset(); w.active = false; pirate.object.visible = false; w.drags.clear(); w.joy.on = false; w.joy.x = w.joy.y = 0; }
   function place(dt = 0, priorDepth = 0) {
@@ -238,7 +238,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       if (w.camHook) w.camHook(dt); return; }
     if (w.ride) {
       // Optional tracked pull pauses on grip and never exceeds normal ladder speed.
-      const climb=w.eyeView && w.ridePose==='ladder' && Number.isFinite(w.xrClimb);
+      const climb=!w.ride.manualLadder && w.eyeView && w.ridePose==='ladder' && Number.isFinite(w.xrClimb);
       const r = w.ride(climb?dt*Math.max(0,Math.min(1,w.xrClimb)):dt), B = w.body; // [Emerly zipline-v2] owns x/y/z while riding; 'drop' falls into air physics below
       if (r === 'done') { placeBody(B, world, w.x, w.z, w.y); w.y = B.y; w.swim = B.swim; w.wade = B.wade; w.air = false; w.vy = 0; w.speed = 0; w.jumpQ = false; place(); pirate.update(dt, 0, w.pose); fovPush(dt, 0);
         if (w.faceYaw != null) w.yaw = w.faceYaw; // [zipline-shoot] keep aim facing through dismount

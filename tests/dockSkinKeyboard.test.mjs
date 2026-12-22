@@ -23,15 +23,15 @@ function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=
   const [actA,actB,actC,actD] = slots.map(k=>data[k]&&({key:data[k][0],tag:data[k][1],fn:data[k][2]}));
   const doc={getElementById:()=>null,querySelector:()=>null,documentElement:{classList:{contains:n=>n==='pfp-chat-open'&&chat}}};
   const context = {
-    tavern:null,islandPirates:null,story:null,on:true,casinoUi:null,treasure:{isOpen:false},ADM:{frozen:false},window:{},document:doc,
+    rosterPanel:null,tavern:null,islandPirates:null,story:null,on:true,casinoUi:null,treasure:{isOpen:false},ADM:{frozen:false},window:{},document:doc,
     squadHall:null,houses:null,inventory:null,imap:{isOpen:map},isKey:(act,key)=>(act==='weapon'&&key===weapon)||(act==='sailUp'&&key===sail),
     game:{state:'playing'},anyModalOpen:()=>modal,skinPick:picker,sharkPunchPrompt:()=>null,
-    portableRod:{label:()=>slots.includes('fish'),press:()=>counts.fish++},portableContext:()=>true,deckWalk:deck,
+    portableRod:{label:()=>slots.includes('fish'),press:()=>counts.fish++},portableContext:()=>true,deckWalk:deck?{surface:{nearHelm:()=>true}}:null,
     leaveDeckScope:()=>false,stopDeckWalk:()=>counts.helm++,canoe:null,shipHull:null,onFoot:!firstHelm,zip:null,
-    firstDockHelm:()=>firstHelm,leaveFirstDockHelm:()=>counts.exitHelm++,docking:{mode:firstHelm?'docked':'sea'},
+    takeHelm:()=>counts.helm++,firstDockHelm:()=>firstHelm,leaveFirstDockHelm:()=>counts.exitHelm++,docking:{mode:firstHelm?'docked':'sea'},
     setSail:()=>counts.sail++,enterHull:()=>counts.hull++,
     actA,actB,actC,actD,buttons,getComputedStyle:()=>({visibility:'visible'}),press:a=>a?.fn(),
-    crouchInput:{keyDown:()=>false},walker:{active:true,onKey:()=>false},
+    crouchInput:{keyDown:()=>false},walker:{active:true,w:{},onKey:()=>false},
   };
   const dock=make('return ('+dockKey+')',context);
   const battle=make('let fn; const addEventListener=(_type,listener)=>fn=listener;'+stanceKeys+'\nreturn fn;',{
@@ -73,7 +73,7 @@ test('typing is not a skin or weapon shortcut, including textarea and generic te
 });
 test('dive and return to helm retain Q precedence; fishing still uses F',()=>{
   const dive=fixture({slots:['board','dive',null,'fish']});dive.emit('KeyQ');dive.emit('KeyF');assert.equal(dive.counts.dive,1);assert.equal(dive.counts.fish,1);assert.equal(dive.counts.stance,0);
-  const deck=fixture({deck:true});deck.emit('KeyQ');assert.equal(deck.counts.helm,1);assert.equal(deck.counts.skin,0);assert.equal(deck.counts.stance,0);
+  const deck=fixture({deck:true,slots:[null,null,null,null]});deck.emit('KeyQ');assert.equal(deck.counts.helm,1);assert.equal(deck.counts.skin,0);assert.equal(deck.counts.stance,0);
 });
 
 test('docked first-person wheel claims exit, blocks legacy shore/hull shortcuts, and honors remapped sail',()=>{
@@ -92,5 +92,5 @@ test('docked deck walk no longer displays the redundant Ship View button',()=>{
   const source=readFileSync(new URL('../js/dock/index.js',import.meta.url),'utf8');
   assert.doesNotMatch(source,/['"]SHIP VIEW['"]/);
   assert.match(source,/surf\.nearHelm\(\)\?\{label:'TAKE HELM'/);
-  assert.match(source,/deckWalk\.atSea\|\|deckWalk\.fromHelm\?\{label:'RETURN TO HELM'/);
+  assert.match(source,/deckWalk\.atSea\?\{label:'RETURN TO HELM'/);
 });

@@ -126,15 +126,52 @@ test('jumping off the dock next to a ladder never climbs straight back up (air +
   lad.tick(1 / 30); assert.equal(w.ride, null, 'standing on the deck: nothing');
 });
 
-test('auto climb: swim into the ladder (<= grabR, moving at it), touch its rungs, or JUMP within jumpR; never swimming away / far off', () => {
-  { const { lad, w, swimAt, away } = rig(); swimAt(1.0); away(); for (let i = 0; i < 40; i++) lad.tick(1 / 30); assert.equal(w.ride, null, 'swimming away'); }
+test('bottom mount requires moving into the rungs; no contact-only, Jump, or swimming-away mount', () => {
+  { const { lad, w, swimAt, away } = rig(); swimAt(0.25); away(); for (let i = 0; i < 40; i++) lad.tick(1 / 30); assert.equal(w.ride, null, 'swimming away'); }
   { const { lad, w, swimAt, toward } = rig(); swimAt(LD.LADDER.grabR + 0.3); toward(); for (let i = 0; i < 40; i++) lad.tick(1 / 30); assert.equal(w.ride, null, 'too far'); }
   { const { lad, w, swimAt, toward, run } = rig(); swimAt(1.2); toward(); lad.tick(1 / 30); assert.ok(w.ride, 'swim into it'); assert.equal(run(), 'done'); }
-  { const { lad, w, swimAt } = rig(); swimAt(0.5); w.keys = {}; lad.tick(1 / 30); assert.ok(w.ride, 'touching the rungs (no input)'); }
-  { const { lad, w, swimAt, run, L } = rig('bw_36'); swimAt(2.0); w.keys = {}; w.jumpQ = true; lad.tick(1 / 30); assert.ok(w.ride, 'JUMP next to it'); assert.equal(w.jumpQ, false, 'the jump is eaten (no surface kick)'); assert.equal(run(), 'done'); assert.equal(w.y, L.yTop); }
-  { const { lad, w, swimAt } = rig(); swimAt(3.0); w.jumpQ = true; lad.tick(1 / 30); assert.equal(w.ride, null, 'JUMP too far'); }
+  { const { lad, w, swimAt } = rig(); swimAt(0.2); w.keys = {}; lad.tick(1 / 30); assert.equal(w.ride,null,'touching with no input'); }
+  { const { lad, w, swimAt } = rig('bw_36'); swimAt(.25); w.keys = {}; w.jumpQ = true; lad.tick(1 / 30); assert.equal(w.ride,null,'Jump does not mount'); }
 });
-
+test('release pauses exactly; Down reverses the same ride and Up resumes with no key re-grab', () => {
+  const {lad,L,w,swimAt,toward,run}=rig();
+  swimAt(.2);toward();lad.tick(1/30);assert.ok(w.ride?.manualLadder);
+  run(24);const higher=w.y;assert.ok(higher>-1.07);
+  w.keys={};const paused=[w.x,w.y,w.z,lad.state.ride.t];run(20);assert.deepEqual([w.x,w.y,w.z,lad.state.ride.t],paused);
+  w.keys={ArrowDown:true};run(6);assert.ok(w.y<higher,'reverse down on keyboard');
+  w.keys={ArrowUp:true};assert.equal(run(),'done');assert.deepEqual([w.x,w.y,w.z],[L.landX,L.yTop,L.landZ]);
+});
+test('the upper platform only mounts with intentional outward approach; forward seats, Down descends, released stick holds', () => {
+  const {lad,L,w,world,run}=rig();
+  Object.assign(w,{x:L.landX,y:L.yTop,z:L.landZ,camYaw:L.climbYaw+Math.PI,keys:{}});
+  Object.assign(w.body,{swim:false,y:w.y,air:false,wade:0});
+  lad.tick(1/30);assert.equal(w.ride,null,'do not attach when idle');
+  w.keys={KeyD:true};lad.tick(1/30);assert.equal(w.ride,null,'do not attach on a sideways pass');
+  w.keys={KeyW:true};lad.tick(1/30);assert.ok(w.ride,'approach lip with Up');
+  run(90);assert.ok(w.ride);assert.ok(Math.abs(w.y-(L.yTop+.05))<1e-8,'held entry input seats on highest rung without kicking you off');
+  w.keys={};w.joy={on:true,x:.94,y:0};const hold=[w.x,w.y,w.z];run(40);assert.deepEqual([w.x,w.y,w.z],hold);
+  w.joy={on:true,x:0,y:.85};run(16);const down=w.y;assert.ok(down<L.yTop);
+  w.joy={on:false,x:0,y:0};run(40);assert.equal(w.y,down);
+  w.joy={on:true,x:0,y:-.65};run(7);assert.ok(w.y>down,'analog Up reverses');
+  w.joy={on:true,x:0,y:.92};assert.equal(run(150),'done','held analog Down dismounts');
+  assert.notEqual(world.water(w.x,w.z),null);assert.ok(w.y<L.yTop);assert.equal(w.ride,null);
+});
+test('an overhead/deck pose cannot steal zipline or active ride; cancellation clears map ride-owned pose', () => {
+  const {lad,L,w,swimAt,toward}=rig();
+  swimAt(.2);toward(); const zip=()=>{};zip.isZipline=true;w.ride=zip;
+  lad.tick(1/30);assert.equal(w.ride,zip);
+  w.ride=null;lad.tick(1/30);assert.ok(w.ride.cancelMapLadder);
+  w.ride(1/30);w.ride.cancelMapLadder();assert.equal(w.ride,null);assert.equal(w.ridePose,null);assert.equal(lad.climbing,false);
+});
+test('left-stick, touch-joystick and tracked pulls read the same signed climb intent', () => {
+  const {lad,w,swimAt,toward,run}=rig();
+  swimAt(.2);toward();w.keys={};w.joy={on:true,x:0,y:-.72};lad.tick(1/30);assert.ok(w.ride);
+  run(10);const y=w.y;
+  w.joy={on:false,x:0,y:0};w.eyeView=true;w.xrClimb=.55;run(10);assert.ok(w.y>y);
+  const pull=w.y;w.joy={on:true,x:0,y:.75};run(5);assert.ok(w.y<pull,'signed stick direction wins over pull');
+  assert.match(src('js/headset.js'),/prevJoy\.on=\(!w\.ride\|\|ladder\)/);
+  assert.match(src('js/dock/index.js'),/j\.x = x; j\.y = y; padJoy = true/);
+});
 test('the climb path: onto the rung face, straight up, over the top hoop, ending exactly on the landing at the deck top', () => {
   const { L } = rig(); const x0 = L.grabX + L.outX, z0 = L.grabZ + L.outZ, y0 = -1.07; let prevY = -9;
   for (let k = 0; k < LD.LADDER.upK; k += 0.02) { const p = LD.climbPath(L, x0, y0, z0, k); assert.ok(p.y >= prevY - 1e-9); prevY = p.y; if (k > 0.25) assert.ok(Math.hypot(p.x - L.faceX, p.z - L.faceZ) < 0.02, 'on the rungs while going up'); }
@@ -161,7 +198,7 @@ test('BOARD SHIP 360 deg round your moored ship (bow / stern / port / starboard)
   for (const [k, [x, z]] of Object.entries(SIDES(s, 7))) assert.ok(!boardReach({ x, z }, b, s), k + ' too far');
   assert.ok(boardReach({ x: b.ashore.x + 3, z: b.ashore.z }, b, s), 'the old step-ashore spot still works');
   assert.ok(!boardReach({ x: SIDES(s, 1).bow[0], z: SIDES(s, 1).bow[1] }, b, { ...s, alive: false }), 'sunk: no');
-  const ix = src('js/dock/index.js'); assert.match(ix, /docking\.mode === 'docked' && boardReach\(W, b, s\)\) \{ const wet = !!W\.swim;/); assert.match(ix, /canoe\?\.clearAll\?\.\(s\); goAboard\(wet\)/);
+  const ix = src('js/dock/index.js'); assert.match(ix, /docking\.mode === 'docked' && boardReach\(W, b, s\)\) \{ const wet = !!W\.swim;/); assert.match(ix, /canoe\?\.clearAll\?\.\(s\); boardLocal\(wet\)/);
 });
 
 test('un-moored ship: BOARD SHIP swimming / on the shore round its hull, and from the canoe anywhere round the (long) hull', () => {
@@ -171,7 +208,7 @@ test('un-moored ship: BOARD SHIP swimming / on the shore round its hull, and fro
   const st2 = { mode: 'canoe', ax: s.x, az: s.z, ayaw: s.yaw }; for (const [k, [x, z]] of Object.entries(SIDES(s, 6))) assert.ok(hullDist(CN.shipRefOf(s, st2), x, z) <= CN.BOARD_HULL.canoe, 'canoe ' + k);
   assert.ok(Math.hypot(SIDES(s, 6).bow[0] - s.x, SIDES(s, 6).bow[1] - s.z) > CN.SAIL.canoeR, 'the bow of a long hull is past the old centre radius');
   const cs = src('js/dock/canoe.js');
-  assert.match(cs, /nearShip = dShip < SAIL\.canoeR \|\| \(!!s && hullDist\(shipRefOf\(s, st\), st\.cx, st\.cz\) <= BOARD_HULL\.canoe\)/);
+  assert.match(cs, /nearShip = \(!st\.pierTrip&&dShip < SAIL\.canoeR\) \|\| \(!!s && hullDist\(shipRefOf\(s, st\), st\.cx, st\.cz\) <= BOARD_HULL\.canoe\)/);
   assert.match(cs, /if \(onFoot && W && s\?\.alive && !\(s\.sinking > 0\) && \(!docking \|\| docking\.mode === 'sea'\) && hullDist\(shipRefOf\(s, st\), W\.x, W\.z\) <= BOARD_HULL\.foot\)/);
   assert.match(cs, /clearAll\(s, controls\); if \(away\) \{ s\.x = st\.ax;/);
   void docking;

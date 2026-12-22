@@ -19,5 +19,5 @@ test('visual de-duplication never removes a live action or changes the server-au
  assert.ok(block.indexOf('actA = a; actB = b; actC = c; actD = d')<block.indexOf('portableFishingPromptVisible(s,fishingFrame'));
  assert.match(block,/if\(portableRod.phase!=='idle'\)\{if\(!d\)d=a;a=\{\.\.\.rod,key:'E'\};\}/);
  assert.match(src,/KeyF'&&portableRod\?\.label\(\)&&portableContext\(\)/);
- assert.match(src,/fishingActive:\(\)=>!!portableRod/);
+ assert.match(src,/fishingActive:\(\)=>!deckWalk\?\.scope&&!!portableRod/);
 });

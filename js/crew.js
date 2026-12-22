@@ -1,3 +1,4 @@
+import { rosterLookChanges } from './shipCrewRoster.js';
 import { PIRATE_STANDING_HEIGHT, deckInverseAxes, trackDeckFigure } from './crewScale.js';
 import { attachNativeCrew } from './crewNativeV7.js';
 import { attachAiPillyCrew } from './crewAiPilly.js';
@@ -490,7 +491,8 @@ export function compactCrewSeat(source) {
   return g;
 }
 function seatGeo(c, chunks, tag) {
-  const body = c.cap ? captainGeo(crewLow()) : chunks && V4 ? crewPirateV4Dressed(c.v, c.pose, chunks, tag) : seat(c.v, c.pose);
+  const v=c.lookV ?? c.v;
+  const body = c.cap ? captainGeo(crewLow()) : chunks && V4 ? crewPirateV4Dressed(v, c.pose, chunks, tag) : seat(v, c.pose);
   if (c.scope) { const merged = mergeGeometries([body, scopeGeo()], false), g = mergeVertices(merged, 1e-6); merged.dispose(); return g; }
   return compactCrewSeat(body).clone();
 }
@@ -507,9 +509,24 @@ export function setCrewGear(body, chunks, tag = '') {
   if ((lod.userData.gearTag || '') === (chunks ? tag : '')) return true;
   const mesh = lod.children[0], old = mesh.geometry, geo = crewGeo(lod.userData.seats, chunks, tag);
   geo.boundingSphere = old.boundingSphere ? old.boundingSphere.clone() : new THREE.Sphere(new THREE.Vector3(0, 1, 0), 30);
-  mesh.geometry = geo; old.dispose(); lod.userData.gearTag = chunks ? tag : '';
+  mesh.geometry = geo; old.dispose(); lod.userData.gearTag = chunks ? tag : ''; lod.userData.rosterChunks=chunks;
   lod.userData.nativeV7?.setGear(chunks?.gear || null,chunks?.colors || null).catch(e=>console.warn('[crew] native wardrobe',e));
   if (lod.userData.outfit) dressCrew(body, lod.userData.outfit);
+  return true;
+}
+export function applyShipCrewRoster(body, roster) {
+  const lod=crewLodOf(body), seats=lod?.userData.seats;
+  if(!seats)return false;
+  const changes=rosterLookChanges(seats,roster);
+  if(!changes.length)return true;
+  for(const {seat,seed} of changes){if(seed===undefined)delete seat.lookV;else seat.lookV=seed;}
+  const mesh=lod.children[0],old=mesh.geometry;
+  const next=crewGeo(seats,lod.userData.rosterChunks,lod.userData.gearTag||'');
+  next.boundingSphere=old.boundingSphere?.clone()||new THREE.Sphere(new THREE.Vector3(0,1,0),30);
+  mesh.geometry=next;old.dispose();
+  if(lod.userData.outfit)dressCrew(body,lod.userData.outfit);
+  const native=lod.userData.nativeV7;
+  native?.setGear(native.gear,native.colors).catch(e=>console.warn('[crew] roster rebuild',e));
   return true;
 }
 // [Raul] move this ship's deck walkers onto new lanes ({ x, a, b } from ships.js walkLanes) in place: same geometry, same draw call.

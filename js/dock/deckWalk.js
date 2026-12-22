@@ -1,32 +1,48 @@
+import {ladderStep} from '../ladderMotion.js';
+import { cabinLayer,inHold } from '../shipAccess.js';
 // A ship-local walking surface for Fleet geometry. Collision operates in
 // a fixed frame. Under sail the draw pass maps local feet to the live hull.
-const FOOT=.29, STEP=.52;
+const FOOT=.23, STEP=.52;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const hits=(r,x,z,p=FOOT)=>x>r[0]-p&&x<r[1]+p&&z>r[2]-p&&z<r[3]+p;
+// Round the shoulders at corners instead of inflating a square around
+// every cannon. Stay outside the part while keeping real narrow passages.
+const hits=(r,x,z,p=FOOT)=>Math.hypot(Math.max(r[0]-x,0,x-r[1]),Math.max(r[2]-z,0,z-r[3]))<p;
 
 export function deckSurfaces(meta) {
   const r=meta?.captainRoute,w=meta?.walkInfo;
   if(!r?.lower||!r.path?.[0]||!r.stand||!w?.deckY||!w.half) return null;
-  const lower=r.lower, upper=r.upper, door=r.door, start=r.path[0];
+  const lower=r.lower, upper=r.upper, door=r.door, start=r.path[0],castle=w.forecastle;
   const lookout=meta.lookoutRoute?.path?.length===4?meta.lookoutRoute:null;
   // Worker lanes include virtual aisle and gunner standing space. A boarded
   // player collides with actual scenery, cannon breeches, and upgraded props.
-  const solid=(w.base||w.obs||[]).filter(q=>q!==r.reserved && !(q[0]===-.53&&q[1]===.53&&q[2]===door.z));
+  const solid=(w.base||w.obs||[]).filter(q=>q!==r.reserved && !(q[0]===-.53&&q[1]===.53&&q[2]===door.z))
+    .map(q=>q[0]===-.58&&q[1]===.58?[-.53,.53,q[2]+.05,q[3]-.05]:q);
   solid.push(...(meta.playerDeckProps||[]));
   if (w.base) for (const g of meta.gunSlots||[]) {
     const muzzle=g.x+g.sx*1.2, breech=g.inner, half=Math.max(g.r,.32);
     solid.push([Math.min(muzzle,breech),Math.max(muzzle,breech),g.z-half,g.z+half]);
   }
   const sill=door.width*.5-FOOT, aft=r.sternZ+.16, span=r.upperWidth*.5-FOOT;
-  const width=z=>Math.max(0,Math.min(w.half(z)-FOOT,span));
+  const width=z=>Math.max(0,r.room&&z<=lower.toZ+.08?r.room.half+.14-FOOT:Math.min(w.half(z)-FOOT,span));
+  const stairBounds=(f,z)=>f.stairBounds?.(z)??[f.x-f.width*.5,f.x+f.width*.5];
+  const rampSide=(f,x,z,both=false)=>{
+    if(!f||z<f.toZ-.13||z>f.fromZ-.035)return false;
+    const [a,b]=stairBounds(f,z),s=both?Math.abs(x):x;
+    return s>a-.09&&s<b+.09;
+  };
   function flights(x,z){
     const out=[];
     for(const [f,n] of [[lower,'stairs'],[upper,'upperStairs']]){
-      if(!f||z<f.toZ-.035||z>f.fromZ+.065)continue;
+      if(!f||z<f.toZ-.10||z>f.fromZ+.10)continue;
       const sx=n==='stairs'?Math.abs(x):x;
-      if(Math.abs(sx-f.x)>f.width*.5-FOOT)continue;
+      const [a,b]=stairBounds(f,z);
+      if(sx<a+.18||sx>b-.18)continue;
       const d=clamp((f.fromZ-z)/(f.fromZ-f.toZ),0,1);
-      out.push({stage:n,y:f.y+(f.top-f.y)*d});
+      // Use the same top-of-tread heights as the sculpted boards. A ramp
+      // interpolating beneath the nosings lets feet sink through each step.
+      const count=f.count||0;
+      const y=count?f.y+(f.top-f.y)*Math.min(1,Math.max(0,Math.ceil(d*count+.015)/count)):f.y+(f.top-f.y)*d;
+      out.push({stage:n,y});
     }
     return out;
   }
@@ -34,22 +50,34 @@ export function deckSurfaces(meta) {
     const out=flights(x,z);
     if(lookout){
       const z0=z-lookout.mast;
-      const open=Math.abs(x)<lookout.opening*.5+.095&&z0<-.35;
-      if(!open&&Math.hypot(x,z0)<=lookout.radius-FOOT)out.push({stage:'lookout',y:lookout.top});
+      // The visible basket uses a circle trimmed by a straight stern chord at
+      // rungZ, not a full disk. Only a ladder ride crosses the rail opening.
+      const insideRail=Math.hypot(x,z0)<=lookout.radius-FOOT-.035;
+      const insideBack=z>=lookout.rungZ+FOOT;
+      if(insideRail&&insideBack)out.push({stage:'lookout',y:lookout.top});
     }
-    // The furniture visible through the gallery is part of the exterior
-    // model. Entering the door still uses the existing ship_quarters scene.
     const byDoor=Math.abs(x)<=door.width*.5+FOOT;
-    const cabin=door.closed ? byDoor&&z>=door.z+.48&&z<=start.z+.54
-      : Math.abs(x)<=sill&&z>=start.z-.16&&z<=door.z+.41;
-    if(cabin)out.push({stage:'cabin',y:w.deckY(z)});
-    const deck=z>=door.z+(door.closed && byDoor ? .48 : .12)&&z<=w.z1-.06&&Math.abs(x)<=w.half(z)-FOOT;
-    if(deck&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
-    const qZ0=upper?upper.toZ+.02:aft;
-    if(z>=qZ0&&z<=lower.toZ+.05&&Math.abs(x)<=width(z)) {
-      const hole=upper&&Math.abs(x-upper.x)<=upper.width*.5-FOOT&&z<upper.fromZ-.055&&z>upper.toZ;
-      if(!hole&&(!upper||z>=upper.toZ+.28||x>upper.x-.27)) out.push({stage:'quarter',y:lower.top});
+    const inside=cabinLayer(r,x,z);
+    if(inside)out.push(inside);
+    else if(!r.plan){
+      const approach=door.closed ? byDoor&&z>=door.z+.48&&z<=start.z+.54
+        : Math.abs(x)<=sill&&z>=start.z-.16&&z<=door.z+.41;
+      if(approach)out.push({stage:'cabin',y:w.deckY(z)});
     }
+    if(r.plan&&inHold(r.plan,x,z))out.push({stage:'hold',y:r.plan.low});
+    const ramp=api.plank?.(x,z);
+    if(ramp)out.push(ramp);
+    const deck=z>=door.z+(door.closed && byDoor ? .48 : .12)&&z<=(castle?castle.start-.16:w.z1-.06)&&Math.abs(x)<=w.half(z)-FOOT;
+    if(castle&&z>=castle.start+.04&&z<=castle.finish-.18&&Math.abs(x)<=castle.width(z)-FOOT)
+      out.push({stage:'forecastle',y:castle.deckY(z)});
+    const foot=w.fourthMastFoot;
+    const mastBlocks=foot&&Math.hypot(x-foot.x,z-foot.z)<foot.r+FOOT;
+    if(deck&&!mastBlocks&&!rampSide(lower,x,z,true)&&(!ramp||Math.abs(x)<1.24)&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
+    const qZ0=upper?upper.toZ+.02:aft;
+    if(z>=qZ0&&z<=lower.toZ+.08&&Math.abs(x)<=width(z)&&!rampSide(upper,x,z))
+      out.push({stage:'quarter',y:lower.top});
+    if(Number.isFinite(lower.width)&&z>lower.toZ-.07&&z<=door.z-.20&&Math.abs(x)<=Math.max(0,lower.x-lower.width*.5-.20))
+      out.push({stage:'quarterBridge',y:lower.top});
     if(upper&&z>=aft&&z<=upper.toZ+.035&&Math.abs(x)<=span)
       out.push({stage:'helm',y:upper.top});
     return out.filter(q=>{
@@ -68,7 +96,7 @@ export function deckSurfaces(meta) {
     return best;
   }
   const helm=(x,y,z)=>Math.hypot(x-r.stand.x,z-r.stand.z)<1.03&&Math.abs(y-r.stand.y)<.36;
-  return {start,helm,at,layers,route:r,lookout};
+  const api={start,helm,at,layers,route:r,lookout,castle};return api;
 }
 
 // Coordinates remain in the native walker world while moored. One affine
@@ -95,13 +123,24 @@ export function mountDeckSurface(meta,frame,w){
   function camClamp(out,hx,hy,hz){
     if(!w())return;
     const [a,b]=local(hx,hz),current=deck.at(a,b,(w().y-frame.y)/s);
-    if(current?.stage!=='cabin'&&current?.stage!=='stairs'&&current?.stage!=='upperStairs')return;
+    if(!current)return;
+    const p=deck.route.plan;
+    const low=p&&current.stage==='hold';
+    if(p&&(low||current.stage==='room'||current.stage==='passage')){
+      out.y=Math.min(out.y,frame.y+s*(low?p.floor-.33:deck.route.lower.top-.42));
+      out.y=Math.max(out.y,frame.y+s*(current.y+.26));
+    }
     let f=1;
     for(let i=1;i<=12;i++){
       const t=i/12,x=hx+(out.x-hx)*t,z=hz+(out.z-hz)*t,[lx,lz]=local(x,z);
       const portal=deck.route.door;
-      const behindDoor=portal.closed&&current.stage==='cabin'&&lz<portal.z+.25;
-      if(behindDoor||!deck.layers(lx,lz).length){f=Math.max(.06,(i-1)/12);break;}
+      const side=Math.sign(b-portal.z)||1;
+      const behindDoor=portal.closed&&(lz-portal.z)*side<.25;
+      const inside=low||current.stage==='room'||current.stage==='passage';
+      const blocked=inside&&!deck.layers(lx,lz).some(q=>Math.abs(q.y-current.y)<.46);
+      if(behindDoor&&Math.abs(lx)<1&&current.y<portal.y+.55||blocked){
+        f=Math.max(.045,(i-1)/12);break;
+      }
     }
     out.set(hx+(out.x-hx)*f,hy+(out.y-hy)*f,hz+(out.z-hz)*f);
   }
@@ -116,7 +155,7 @@ export function mountDeckSurface(meta,frame,w){
     }
     return null;
   }
-  function lookoutRide(w,object,down){
+  function lookoutRide(w,object,down,controlled=false){
     const L=deck.lookout;
     if(!L||!w||w.ride||w.body.air||w.body.swim||lookoutNear(w)!==(down?'lookoutDown':'lookoutUp'))return false;
     const [lx,lz]=local(w.x,w.z), ly=(w.y-frame.y)/s;
@@ -139,7 +178,8 @@ export function mountDeckSurface(meta,frame,w){
     };
     w.jumpQ=false;w.speed=0;w.zipVx=w.zipVz=null;
     const ride=dt=>{
-      t=clamp(t+direction*clamp(dt,0,.10),0,T);
+      const slide=controlled?ladderStep(w,down?-1:1)*(down?-1:1):direction;
+      t=clamp(t+slide*clamp(dt,0,.10),0,T);
       let head=t,i=0;
       while(i<durations.length-1&&head>durations[i])head-=durations[i++];
       const k=clamp(head/durations[i],0,1), n=route[i], p=route[i+1];
@@ -159,12 +199,13 @@ export function mountDeckSurface(meta,frame,w){
       const dx=p.x-n.x,dz=p.z-n.z;
       w.yaw=frame.yaw+(!lip&&Math.hypot(dx,dz)>.02?Math.atan2(dx,dz):0);
       w.jumpQ=false;
-      if(direction===1?t<T:t>0)return 'active';
+      if(slide===0||(slide>0?t<T:t>0))return 'active';
       w.ride=null;clean();return 'done';
     };
+    if(controlled)ride.manualLadder=true;
     w.ride=ride;
     const cancel=()=>{if(w.ride===ride){w.ride=null;clean();}};
-    cancel.reverse=()=>{if(w.ride!==ride)return false;direction=-direction;return true;};
+    cancel.reverse=()=>{if(controlled||w.ride!==ride)return false;direction=-direction;return true;};
     return cancel;
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);

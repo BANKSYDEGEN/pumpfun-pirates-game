@@ -514,27 +514,16 @@ const PARTS = {
     // blocked the captain's view from the chase camera, so it is no longer built (visual only: hit box, muzzles, stats unchanged).
     if (T.fourthMast) { // extra mast amidships with its own skull course and topsail
       const t = A.fourthT, z = A.zAt(t), y = A.deckAt(t), mh = A.rigLen * 0.98 * 0.86;
-      // A pair of transverse beams carries the fourth mast above the
-      // centre passage. Keep the heel out of the gun crews' working space.
-      const step = y + 2.88, half = A.sideX(t,0) - .035;
-      // Land the mast partners on timber bolsters on the cap rails,
-      // above the row of raised lids, even if a gun sits under the beam.
-      const seat = A.shape.top(t)+.806;
-      for(const side of [-1,1])
-        Ly.add(M.oak,box(.275,.156,1.005,.015),[side*half,seat,z],[0,A.sideYaw(t,side),0]);
-      for (const dz of [-0.30, 0.30]) {
-        Ly.add(M.oak, box(2*half+0.2,0.25,0.21,0.028), [0,step-0.23,z+dz]);
-        for (const side of [-1,1]) {
-          const x = side*half;
-          Ly.span(M.oak, [x,seat+.045,z+dz], [x,step-0.17,z+dz], 0.114);
-          Ly.span(M.oak, [x,y+1.50,z+dz], [x*0.65,step-0.22,z+dz], 0.10);
-          Ly.add(M.gold, box(0.29,0.30,0.26,0.03), [x,step-0.23,z+dz]);
-        }
-      }
-      Ly.add(M.oak, box(1.1,0.16,1.0,0.04), [0,step-0.08,z]);
-      Ly.add(M.oak, cyl(0.36,0.44,0.34,10), [0,step+0.17,z]);
-      Ly.add(M.oak, cyl(0.16,0.28,mh-2.88,10), [0,(y+mh+step)/2,z]);
-      Ly.add(M.gold, torus(0.31,0.055), [0,step+0.37,z], [Math.PI/2,0,0]);
+      // Seat the heel directly through a compact deck partner. Keep the
+      // same mast axis and sail/yard anchors; the former deck-wide support
+      // trestle and its diagonal braces no longer cross the walk lanes.
+      const footRadius=.36;
+      ud.walkInfo.fourthMastFoot={x:0,z,r:footRadius};
+      Ly.add(M.oak,cyl(.31,footRadius,.17,12),[0,y+.065,z]);
+      Ly.add(M.gold,cyl(.30,.32,.075,12),[0,y+.17,z]);
+      const heel=.19;
+      Ly.add(M.oak,cyl(.16,.28,mh-heel,10),[0,y+(mh+heel)/2,z]);
+      Ly.add(M.gold,torus(.268,.031),[0,y+.30,z],[Math.PI/2,0,0]);
       for (const f of [0.4, 0.66, 1.0]) Ly.add(M.gold, torus(0.27 - f * 0.1, 0.06), [0, y + mh * f, z], [Math.PI / 2, 0, 0]);
       const fourth = squarePlan({ height: mh, beam: A.beam, factor: 0.86, trim: T, fourth: true,
         forward: A.masts[0].z - z - 1.50 });
@@ -1226,8 +1215,11 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   yield;
   const crewReserve = [-0.51, 0.51, A.zB, A.masts[0].z - 0.4];
   const deckObstaclesForCrew = deckObstacles(A, lv, ship, crewReserve);
+  const mastFoot = ud.walkInfo?.fourthMastFoot;
+  const mastCrewBox=mastFoot?[-mastFoot.r,mastFoot.r,mastFoot.z-mastFoot.r,mastFoot.z+mastFoot.r]:null;
+  if(mastCrewBox)deckObstaclesForCrew.push(mastCrewBox);
   // The player uses the actual parts, not the aisle reserved to keep crew out.
-  ud.playerDeckProps = deckObstaclesForCrew.filter(q => q !== crewReserve);
+  ud.playerDeckProps = deckObstaclesForCrew.filter(q => q !== crewReserve&&q!==mastCrewBox);
   placeCrew(ship, deckObstaclesForCrew); // gunners avoid deck parts and the reserved passage
   dressCrew(ud.body, skin?.crewOutfit || skin?.id || 'classic'); // [v85] crew + lookout wear the skin's colours (recolours this ship's crew buffer only)
   // Keep the glass and interior timber out of all exterior material

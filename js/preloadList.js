@@ -22,6 +22,7 @@ export const HARBOR_MODULES = [
   "js/dock/cottageSuite.js",
   "js/dock/cottageView.js",
   "js/dock/cottageVista.js",
+  "js/dock/crewRosterPanel.js",
   "js/dock/deckWalk.js",
   "js/dock/digVisual.js",
   "js/dock/docking.js",

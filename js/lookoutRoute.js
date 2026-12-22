@@ -21,8 +21,9 @@ export function lookoutRoute({ mast, floor, top, tower, scope }) {
 export function focusLookoutSpyglass(camera, scale) {
   const base = { fov: camera.fov, near: camera.near };
   const near = Math.max(base.near, 2.5 * scale);
-  applyLookoutProjection(camera, 20, near);
-  return { base, near };
+  const scope = { base, near, level: 2, wheelDelta: 0 };
+  applyLookoutProjection(camera, lookoutScopeFov(scope), near);
+  return scope;
 }
 
 export function applyLookoutProjection(camera, fov, near) {
@@ -30,4 +31,39 @@ export function applyLookoutProjection(camera, fov, near) {
   camera.fov = fov;
   camera.near = near;
   camera.updateProjectionMatrix();
+}
+
+
+// Optical FOV detents. The prior 20° view is still the default; halving
+// the tangent of the half-FOV doubles magnification, not the reach.
+const SCOPE_FOV=Object.freeze([32,26,20,16,12,9]);
+export const lookoutScopeFov=q=>SCOPE_FOV[q.level];
+export function stepLookoutZoom(q,direction){
+  if(!Number.isFinite(direction)||!direction)return false;
+  const next=Math.max(0,Math.min(SCOPE_FOV.length-1,q.level+Math.sign(direction)));
+  if(next===q.level)return false;
+  q.level=next;
+  return true;
+}
+export function lookoutZoomState(q){
+  const t=Math.PI/360;
+  return {
+    less:q.level>0, more:q.level<SCOPE_FOV.length-1,
+    magnification:(Math.tan(q.base.fov*t)/Math.tan(lookoutScopeFov(q)*t)).toFixed(1)
+  };
+}
+// An ordinary notch advances one detent. Accumulate small high-resolution
+// trackpad scrolls without sending one step for every hardware event.
+export function scrollLookoutZoom(q,{deltaY,deltaMode=0}){
+  if(!Number.isFinite(deltaY)||!deltaY)return false;
+  const px=deltaY*(deltaMode===1?16:deltaMode===2?80:1);
+  if(Math.sign(px)!==Math.sign(q.wheelDelta))q.wheelDelta=0;
+  q.wheelDelta+=px;
+  if(Math.abs(q.wheelDelta)<24)return false;
+  const direction=-Math.sign(q.wheelDelta);
+  q.wheelDelta=0;
+  return stepLookoutZoom(q,direction);
+}
+export function lookoutZoomKey(code){
+  return code==='Equal'||code==='NumpadAdd'?1:code==='Minus'||code==='NumpadSubtract'?-1:0;
 }
