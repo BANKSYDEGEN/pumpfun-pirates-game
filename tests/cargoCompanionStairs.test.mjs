@@ -2,7 +2,7 @@ import './helpers/threeRegister.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-const {quartersPlan,cabinLayer,holdStairLayer,inHold,holdRailBlocks}=await import('../js/shipAccess.js');
+const {quartersPlan,cabinLayer,holdStairLayer,inHold}=await import('../js/shipAccess.js');
 const {mountDeckSurface,isExposedFishingDeck}=await import('../js/dock/deckWalk.js');
 
 const fixtures=[
@@ -22,7 +22,7 @@ for(let i=0;i<fixtures.length;i++)test('treads support both directions on hull '
  const meta=hull(fixtures[i]), p=meta.captainRoute.plan,f=p.stair,frame={x:113,z:-184,y:.52,yaw:.89,scale:1.2};
  let W={}, surface=mountDeckSurface(meta,frame,()=>W);
  const x=f.x,n=180,actual=new Set();
- const top = f.topZ+.095, bottom=f.bottomZ-.34;
+ const top=p.hold.near, bottom=p.hold.foot;
  let [px,py,pz]=surface.global(x,f.top,top);W.y=py;
  const walk=(start,end)=>{
   for(let j=1;j<=n;j++){
@@ -38,14 +38,23 @@ for(let i=0;i<fixtures.length;i++)test('treads support both directions on hull '
  walk(top,bottom);assert.ok(Math.abs((W.y-frame.y)/frame.scale-p.low)<1e-8);
  walk(bottom,top);assert.ok(Math.abs((W.y-frame.y)/frame.scale-f.top)<1e-8);
  assert.equal(actual.size,f.count+1);
- assert.equal(cabinLayer(meta.captainRoute,x,f.topZ-.26),null);
- assert.ok(cabinLayer(meta.captainRoute,p.wakeX,p.head+1.46),'wake stands beside the rail, not over the stairwell');
+ assert.ok(f.topZ<f.bottomZ,'the descent now heads from the cabin toward the bulkhead');
+ assert.equal(cabinLayer(meta.captainRoute,x,f.topZ+.26),null);
+ for(const edge of [f.x-f.hx+.09,f.x+f.hx-.09]){
+  const from=holdStairLayer(p,edge,f.topZ+.015);
+  assert.ok(from,'outer approach is supported by actual tread');
+  assert.equal(cabinLayer(meta.captainRoute,edge,f.topZ-.04)?.stage,'room','both walkable stair edges clear surrounding furniture on exit');
+ }
+ assert.ok(cabinLayer(meta.captainRoute,p.wakeX,p.head+1.46),'wake stands beside the stair, not over the stairwell');
  assert.ok(cabinLayer(meta.captainRoute,p.crew.x,p.crew.z),'stern crew feet remain on cabin planks');
  assert.equal(cabinLayer(meta.captainRoute,-.19,p.end-.1).stage,'passage');
- assert.ok(inHold(p,0,p.hold.chest+.58));
- assert.ok(inHold(p,x,f.bottomZ-.32));
- const z=f.topZ-.11,from=holdStairLayer(p,x,z);
- assert.ok(holdRailBlocks(p,x-f.hx-.2,z,x,z,from,{stage:'room'}));
+ assert.ok(inHold(p,0,p.hold.chest-.46));
+ assert.ok(inHold(p,x,bottom));
+ const z=f.topZ+.11,from=holdStairLayer(p,x,z);
+ const off=x-f.hx-.10;
+ const [gx,,gz]=surface.global(off,0,z),[sx,sy,sz]=surface.global(x,from.y,z);
+ W.y=sy;surface.layer(W.y);
+ assert.equal(surface.blocked(gx,gz,sx,sz),false,'can step sideways from a high tread onto the floor without a hidden rail');
  const [wx,wy,wz]=surface.global(x,from.y,z);assert.equal(isExposedFishingDeck({surface,frame},{x:wx,y:wy,z:wz}),false);
 });
 test('baked treads and island chart replace the physical hatch, not ship/berth ladders',()=>{
@@ -53,6 +62,7 @@ test('baked treads and island chart replace the physical hatch, not ship/berth l
  const quarters=readFileSync(new URL('../js/captainQuarters.js',import.meta.url),'utf8');
  const dock=readFileSync(new URL('../js/dock/index.js',import.meta.url),'utf8');
  assert.match(access,/for\(let i=0;i<F\.count;i\+\+\)[\s\S]*box\('teak'/);
+ assert.doesNotMatch(access,/holdRailBlocks|railY/);
  assert.match(quarters,/\('islandChart',new THREE\.PlaneGeometry/);
  assert.doesNotMatch(quarters,/Cabinet-mounted marine clock|holdCover/);
  assert.doesNotMatch(access,/Crew dye rack|topRung/);

@@ -102,7 +102,11 @@ function geos(ud, q) {
     wing(P, [sx*x,y,z], sx, 1.04, low, 1); });
   // gold royal rail urns + a gilded stern sun crest
   const N = low ? 3 : 5;
+  const bay=ud.walkInfo?.boardingBay;
   for (let i = 0; i < N; i++) { const t = .414+i/(N-1)*.366, z=ud.layout.zAt(t);
+    // The pair is baked into one mesh per LOD. Omit both urn and flame,
+    // including the outline, when they would have no solid rail below.
+    if(bay&&Math.abs(z-bay.z)<bay.half+.23)continue;
     const rail=ud.art?.railY(t) ?? F.top(t)+.66, y=rail+.34, x=F.halfW(t)*.92-.06*(rail-F.top(t));
     P.mirror(sx => { P.add(new THREE.CylinderGeometry(0.16, 0.1, 0.5, 6), { p: [sx * x, y, z], color: 0xffc23a, fx: 1 }); P.add(new THREE.ConeGeometry(0.12, 0.5, 5), { p: [sx * x, y + 0.45, z], color: 0xffe08a, fx: 2 }); }); }
   // sun-face figurehead (turns: its own mesh) + the mast sun
@@ -122,7 +126,10 @@ function geos(ud, q) {
 }
 
 export function sunKingPartsOverride(ship, ctx) {
-  const q = ctx.quality, G = cached('sunking', ctx.ud, q, () => geos(ctx.ud, q)), pm = partsMat(S, q);
+  const q=ctx.quality,bay=ctx.ud.walkInfo?.boardingBay;
+  // Two ships with the same beam/length can have different gun/rope cuts.
+  const key=bay?'sunking|'+bay.z+'|'+bay.half:'sunking';
+  const G=cached(key,ctx.ud,q,()=>geos(ctx.ud,q)),pm=partsMat(S,q);
   dressShip(ship, ctx, S, { outline: 0x5a3a08, glow: 0xffd060, rope: 0xc89a4a });
   addParts(ctx, G.parts, pm, { outline: 0.04 });
   const fig = addParts(ctx, G.sun, pm, { outline: 0 }); const ph = Math.random() * 6.28;

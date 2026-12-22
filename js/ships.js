@@ -740,7 +740,7 @@ export function* buildShipSteps(opts, work) {
     .filter(z=>z>route?.door.z+1.2&&z<zAt(.84)-.66&&safe(z))
     .sort((a,b)=>Math.abs(a-nearZ)-Math.abs(b-nearZ));
   const boardZ=opts.ropeBoarding&&route?(spareZ??between[0]??null):null;
-  const half=boardZ==null?0:Math.min(1.44,...gunZ.map(z=>Math.abs(z-boardZ)-.47));
+  const half=boardZ==null?0:Math.min(grouped?1.61:1.44,...gunZ.map(z=>Math.abs(z-boardZ)-.47));
   const boarding=half>=.34?{slot:ropeSlot,z:boardZ,half,
     edges:[-.09,0,2*half,2*half+.09].map(u=>ZM.t(boardZ-half+u))}:null;
   parts.add(K.hull,hullGeometry(len,beam,depth,ZM.z,stretch,ART,quarters,boarding).geo);
@@ -834,20 +834,15 @@ export function* buildShipSteps(opts, work) {
       if(boarding){
         const t=ZM.t(boarding.z), x0=shape.halfW(t)*.89, x1=hullX(t,.5)+.063;
         boarding.rim=x1; // matched by the exterior rope and rider path.
-        // Sit the mirrored lights on the solid aft cap, not on the
-        // authored aperture or floating over the boarding lane.
-        const lampZ=boarding.z-boarding.half-.27,lt=ZM.t(lampZ),ly=railY(lt)+.09;
-        const lx=sx*wallX(lt,railY(lt));
-        D.add(K.iron,cyl(.11,.13,.075,7),[lx,ly+.038,lampZ]);
-        D.add(K.gold,cyl(.068,.085,.19,7),[lx,ly+.15,lampZ]);
-        lantern([lx,ly+.36,lampZ],.60,D);
-        boarding.lamp={z:lampZ,y:ly,x:Math.abs(lx)};
         // A structural deck plank beside, never over, the ladder. Only
         // install the authored walk surface where the unchanged cannon
         // stations leave room for two independent approaches.
         if(boarding.half>=1.32){
-          const hw=.465,z=boarding.z+.83,t=ZM.t(z),start=shape.halfW(t)*.9-.43;
-          const rim=hullX(t,.5)+.063,end=rim+1.38,y=deckAt(t)+.012;
+          // Keep the deck board alongside the .36 m rope runners, with
+          // room at the opposite cap and no shift to gun stations.
+          const hw=Math.min(.535,(boarding.half-.52)*.5),z=boarding.z+.435+hw;
+          const t=ZM.t(z),start=shape.halfW(t)*.9-.49;
+          const rim=hullX(t,.5)+.063,end=rim+1.79,y=deckAt(t)+.012;
           boarding.plank={z,start,rim,end,hw,y};
           const middle=(a,b)=>sx*(a+b)*.5;
           // The anchor end laps the deck. Steel runners and two braces

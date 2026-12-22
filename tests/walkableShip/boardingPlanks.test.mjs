@@ -13,7 +13,7 @@ const {KIT}=await import('../../js/shipKit.js');
 KIT.ready=true; // Exercise the authored player structure; optional hero art renders procedural defaults.
 const {compilePreview,TRAITS}=await import('../../js/upgradeVisuals.js');
 const {pvpSkin}=await import('../../js/pvpSkins.js');
-const {makeBoarding,ropeExitX,ropeMouthReach,shipRailJump}=await import('../../js/shipAccess.js');
+const {makeBoarding,ropeExitX,ropeMouthReach,shipRailJump,dryRopeReach}=await import('../../js/shipAccess.js');
 const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
 const {disposeShip}=await import('../../js/ships.js');
 const {gunList}=await import('../../js/upgrades.js');
@@ -36,7 +36,10 @@ for(const quality of ['low','high'])for(let tier=0;tier<7;tier++)test(quality+' 
    const dry={...wet,deckAt:(a,c)=>Math.hypot(a-x,c-z)<.05?3:null};
    assert.equal(ropeExitX(D,L,dry),q);
    const p=b.plank;if(!p)continue;
-   assert.ok(Math.abs(p.z-L.R.z)>.75,'plank independent of rope');
+   assert.ok(p.z-p.hw>=L.R.z+.43-1e-6,'plank independent of rope');
+   assert.ok(p.z+p.hw<=b.z+b.half-.08,'plank fits inside physical rail gap');
+   assert.ok(p.end-p.rim>=1.78,'longer proper deck plank');
+   assert.ok(!b.lamp,'no detachable boarding lamp');
    for(let u=p.start-.18;u<=p.end-.09;u+=.045)assert.ok(surface.deck.at(u*side,p.z,p.y),'continuous deck-to-plank support');
    assert.equal(surface.deck.at((p.end-.10)*side,p.z,p.y)?.stage,'plank');
    assert.equal(surface.deck.at((p.end+.20)*side,p.z,p.y),null,'no ghost support beyond plank');
@@ -51,4 +54,34 @@ for(const quality of ['low','high'])for(let tier=0;tier<7;tier++)test(quality+' 
   if(tier===6)assert.ok(b.plank,'flagship has permanent mirrored planks '+JSON.stringify(b));
   B.remove();
  }finally{disposeShip(ship);}
+});
+
+for(const quality of ['high','low'])test(quality+' Sun King has no urn, flame or outline over either boarding aperture',()=>{
+ const ship=compilePreview({hull:6,cannons:8,sails:6,range:6,armor:6,reload:6},{quality,flagMap:new T.Texture(),skin:pvpSkin('sunking'),pvp:true});
+ try {
+  ship.updateMatrixWorld(true);
+  const U=ship.userData,b=U.walkInfo.boardingBay,F=U.body.getObjectByName('pvpLift')||U.body;
+  const pieces=[];ship.traverseVisible(o=>{if(o.isMesh&&o.userData.nsPart)pieces.push(o);});assert.ok(pieces.length);
+  const pair=quality==='low'?3:5,hit=new T.Raycaster();
+  const zone=(world)=>F.worldToLocal(world.clone());
+  const cap=t=>U.art?.railY(t)??U.layout.shape.top(t)+.66;
+  for(let i=0;i<pair;i++){
+    const t=.414+i/(pair-1)*.366,z=U.layout.zAt(t),rail=cap(t);
+    const x=U.layout.shape.halfW(t)*.92-.06*(rail-U.layout.shape.top(t));
+    for(const side of [-1,1]){
+      const a=F.localToWorld(new T.Vector3(side*x,rail+1.18,z)),v=F.localToWorld(new T.Vector3(side*x,rail+.12,z));
+      hit.set(a,v.clone().sub(a).normalize());hit.far=a.distanceTo(v);
+      const any=hit.intersectObjects(pieces,false).some(q=>Math.abs(zone(q.point).z-z)<.17);
+      assert.equal(any,Math.abs(z-b.z)>=b.half+.23,'paired ornaments retained only where the rail is solid '+JSON.stringify({side,i,z,b}));
+    }
+  }
+ }finally{disposeShip(ship);}
+});
+
+test('wider plank uses the real dry-lip assist at a shorter measured gap without changing rope jump behavior',()=>{
+ const world={blocked:()=>false,deckAt:(x,z)=>x>=1.58&&x<=3.2&&Math.abs(z)<1?2.2:null};
+ const W={x:0,z:0};
+ assert.equal(dryRopeReach(W,world,1,0,.15,2),null,'legacy rope assist threshold remains');
+ assert.ok(dryRopeReach(W,world,1,0,.15,2,1.3),'plank can clear the shorter verified dry lip');
+ assert.equal(dryRopeReach(W,{...world,deckAt:()=>null},1,0,.15,2,1.3),null,'no fabricated pad over water');
 });

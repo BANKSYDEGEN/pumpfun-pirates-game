@@ -23,7 +23,7 @@ test('all seven cabin footprints have real stool/bed anchors and clear exits, ev
       for(const [dx,dz] of [[-.18,0],[.18,0],[0,-.18],[0,.18]]){
         const x=q.stand[0]+dx,z=q.stand[2]+dz;
         assert.equal(cabinLayer(r,x,z)?.stage,'room','clear walking capsule');
-        assert.ok(Math.abs(x-p.opening.x)>p.opening.hx||Math.abs(z-p.hatch)>p.opening.hz);
+        assert.ok(Math.abs(x-p.opening.x)>p.opening.hx||Math.abs(z-p.opening.z)>p.opening.hz);
       }
       assert.ok(Math.abs(q.cam[0])<w-.30&&q.cam[1]<p.floor+r.room.height-.3);
       assert.ok(q.cam[2]>p.z+.35&&q.cam[2]<p.end-.4);

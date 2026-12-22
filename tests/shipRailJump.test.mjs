@@ -107,3 +107,24 @@ test('only a running, aligned approach gets the extended takeoff window through 
  const solid=shipRailJump(D,W,{...world,blocked:(x)=>x>3.20});
  assert.equal(solid.permits(3.25,0,3.12,0),false,'real obstacle still blocks an early opening launch');
 });
+
+test('airborne stern jump crosses onto a physically present lower deck, never an interior',async()=>{
+  const {newBody,jumpBody,stepBody}=await import('../js/onfoot/physics.js');
+  const {mountDeckSurface}=await import('../js/dock/deckWalk.js');
+  const route={lower:{x:1.6,y:2,top:3.25,fromZ:.9,toZ:-.6,width:1},stand:{x:0,y:3.25,z:-1},door:{width:1,z:.15},path:[{x:0,y:2,z:.2}],upperWidth:4,sternZ:-7};
+  const frame={x:0,y:0,z:0,yaw:0,scale:1},body=newBody(),w={body,y:3.25},S=mountDeckSurface({captainRoute:route,walkInfo:{deckY:()=>2,half:()=>3,z1:9,base:[[.7,1.1,2.5,3]]}},frame,()=>w);
+  body.y=3.25;
+  S.freezeJump(body.y);
+  assert.ok(S.blocked(0,.6,0,-.1),'lower deck not passable while standing');
+  assert.ok(jumpBody(body,1));
+  assert.equal(S.blocked(0,.6,0,-.1),false,'jump only: lower exposed deck');
+  assert.equal(S.ground(0,.6),2);
+  assert.equal(S.blocked(.9,2.6,0,2.6),true,'cannon/scenery collision');
+  assert.equal(S.blocked(3.1,.6,2.6,.6),true,'off-hull no synthetic floor');
+  assert.equal(S.blocked(0,0,0,.6),true,'no dropped access into cabin-only area');
+  let event;
+  for(let i=0;i<180&&body.air;i++)event=stepBody(body,S,0,.6,1/20);
+  assert.equal(event,'land');assert.equal(body.y,2);
+  w.y=2;S.freezeJump(null);
+  assert.equal(S.blocked(0,.8,0,.6),false,'walking continues at the new level');
+});

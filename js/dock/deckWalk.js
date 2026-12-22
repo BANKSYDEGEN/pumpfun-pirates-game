@@ -1,10 +1,11 @@
 import {ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
 import {moveDir} from './ladders.js';
 import {held} from '../keybinds.js';
-import { cabinLayer,inHold,holdStairLayer,holdRailBlocks } from '../shipAccess.js';
+import { cabinLayer,inHold,holdStairLayer } from '../shipAccess.js';
 // A ship-local walking surface for Fleet geometry. Collision operates in
 // a fixed frame. Under sail the draw pass maps local feet to the live hull.
 const FOOT=.23, STEP=.52;
+const OPEN_JUMP_DECK=new Set(['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank']);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Round the shoulders at corners instead of inflating a square around
 // every cannon. Stay outside the part while keeping real narrow passages.
@@ -154,10 +155,32 @@ export function mountDeckSurface(meta,frame,w,seats){
   const global=(x,y,z)=>[frame.x+s*(x*c+z*sn),frame.y+y*s,frame.z+s*(-x*sn+z*c)];
   let layer=null, jumpFloor=null;
   function sample(x,z){
-    const [a,b]=local(x,z),yy=jumpFloor??layer??w()?.y, refs=Number.isFinite(yy)?(yy-frame.y)/s:deck.start.y;
-    return {candidate:deck.at(a,b,refs),ref:refs};
+    const [a,b]=local(x,z), actor=w(), F=deck.route.plan?.stair;
+    let yy=jumpFloor??layer??actor?.y;
+    // The walker eases the drawn feet between treads; at ordinary walking
+    // pace that offset can put the visual Y nearer the floor above, or more
+    // than STEP from a perfectly valid next tread. On this compact flight,
+    // resolve from the last grounded surface, not that cosmetic easing.
+    const last=actor?.body?.last;
+    if(jumpFloor==null&&!actor?.body?.air&&F&&Number.isFinite(last)&&Number.isFinite(yy)&&
+       Math.abs(last-yy)<.60*s&&Math.abs(a-F.x)<=F.hx+.24&&b>=F.topZ-.23&&b<=F.bottomZ+.43)yy=last;
+    const ref=Number.isFinite(yy)?(yy-frame.y)/s:deck.start.y;
+    return {candidate:deck.at(a,b,ref),ref};
+  }
+  function jumpLanding(x,z){
+    const body=w()?.body;
+    // Keep lower support after impact for any remaining physics substeps.
+    if(jumpFloor===null||!Number.isFinite(body?.y)||(!body.air&&body.y>=jumpFloor-.08*s))return undefined;
+    const [a,b]=local(x,z),feet=(body.y-frame.y)/s;
+    // Only authored exterior support counts. Do not jump through a roof,
+    // into an interior/hold, outside the hull, or into a cannon's solid lane.
+    let q=null;
+    for(const f of deck.layers(a,b))if(OPEN_JUMP_DECK.has(f.stage)&&(!q||f.y>q.y))q=f;
+    return q&&q.y<=feet+.075?q:null;
   }
   const ground=(x,z)=>{
+    const landing=jumpLanding(x,z);
+    if(landing)return frame.y+landing.y*s;
     const {candidate,ref}=sample(x,z);return candidate&&Math.abs(candidate.y-ref)<STEP?frame.y+candidate.y*s:frame.y+ref*s;
   };
   const crewBlocked=(x,z,px,pz)=>{
@@ -166,11 +189,12 @@ export function mountDeckSurface(meta,frame,w,seats){
     return Number.isFinite(ref)&&crewStationBlocks(gunners,a,ref/s,b,pa,pb);
   };
   const blocked=(x,z,px,pz)=>{
+    const landing=jumpLanding(x,z);
+    if(landing!==undefined)return !landing||crewBlocked(x,z,px,pz);
     const {candidate,ref}=sample(x,z);
-    if(!candidate||Math.abs(candidate.y-ref)>STEP||crewBlocked(x,z,px,pz))return true;
-    if(!deck.route.plan||!Number.isFinite(px)||!Number.isFinite(pz))return false;
-    const [a,b]=local(x,z),[u,v]=local(px,pz);
-    return holdRailBlocks(deck.route.plan,a,b,u,v,deck.at(u,v,ref),candidate);
+    // No synthetic rails around the room stairs. A real change in level
+    // still obeys the same maximum step height as the rest of the ship.
+    return !candidate||Math.abs(candidate.y-ref)>STEP||crewBlocked(x,z,px,pz);
   };
   function camClamp(out,hx,hy,hz){
     if(!w())return;

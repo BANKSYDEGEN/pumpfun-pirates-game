@@ -63,7 +63,20 @@ for(const quality of ['low','high'])for(let level=0;level<TRAITS.hull.length;lev
         const ray=new T.Raycaster(model.localToWorld(new T.Vector3(F.x,q.y-p.floor+.07,z-p.z)),new T.Vector3(0,-1,0));
         assert.ok(ray.intersectObject(model,true)[0]?.distance<.12,'real shape at each tread floor');
       }
-      assert.ok(F.topZ<p.end&&F.bottomZ>p.z,'physical staircase entirely under the clock-wall room');
+      assert.ok(F.topZ>p.z&&F.bottomZ<p.end&&F.topZ<F.bottomZ,'reversed stairs remain inside the same opening');
+      // Physically turn on the new lower landing and reach the real chest,
+      // without trying to walk through it or crossing a floor switch.
+      for(let i=0;i<=28;i++){
+        const x=F.x*(1-i/28);
+        assert.ok(inHold(p,x,h.foot),'continuous lower side turn '+x);
+      }
+      assert.ok(inHold(p,0,h.chest-.46),'chest opens from a clear aisle');
+      assert.ok(h.chest-.31>h.foot+.10,'cargo chest does not obstruct the bottom tread/turn');
+      for(const side of [-1,1]){
+        const from=model.localToWorld(new T.Vector3(F.x+side*(F.hx+.026),1.05,(F.topZ+F.bottomZ)*.5-p.z));
+        const ray=new T.Raycaster(from,new T.Vector3(0,-1,0),0,.96);
+        assert.equal(ray.intersectObject(model,true).length,0,'no handrail/post left above the hatch sides');
+      }
       const old=new T.Raycaster(model.localToWorld(new T.Vector3(0,1.08,r.door.z-1.20-p.z)),new T.Vector3(0,-1,0));
       old.far=2.05;
       assert.ok(old.intersectObject(ship,true).length>0,'old doorway physically sealed');
@@ -111,7 +124,7 @@ test('window cargo branch fits within the hull and has its own narrow water mask
   try{
     const r=ship.userData.captainRoute,p=r.plan,h=p.hold;
     assert.ok(p.opening.x>2.40&&h.side.outer>1.40,'wide hull places the real hatch by the clock');
-    assert.ok(h.side.outer+.09<=r.room.holdWidth(p.low-.045,p.hatch-.35),'lower floor never protrudes through the hull');
+    assert.ok(h.side.outer+.09<=r.room.holdWidth(p.low-.045,p.stair.bottomZ+.29),'lower floor never protrudes through the hull');
     const W={x:h.footX,y:p.low,z:h.foot,body:{}};
     const frame={x:17,y:0,z:-39,yaw:1.4,scale:1};
     const D={frame,deckFrame:new T.Group(),surface:mountDeckSurface(ship.userData,frame,()=>W)};

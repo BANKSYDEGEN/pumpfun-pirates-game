@@ -34,30 +34,35 @@ export function quartersPlan(r){
   const {front,cz,seat}=chartDeskLayout(w,l);
   const deskZ=z+cz;
   const end=z+l, holdZ=d.z-1.20;
-  // A brass-railed companion stair enters at the forward (clock) wall,
-  // descending toward the stern. Compact cabins fit the stair alongside
-  // the existing berth rather than cutting through its mattress or drawers.
-  const low=floor-2.38, top=floor+.02, topZ=end-.46, bottomZ=topZ-2.52;
+  // Keep the same hatch footprint beside the berth. Enter from the room
+  // toward the clock wall; the lowest tread meets a dry sideways turn.
+  const low=floor-2.38, top=floor+.02, bottomZ=end-.46, topZ=bottomZ-2.52;
   const hx=l<5.95?.35:.445, inside=w-.02-width;
-  const x=Math.min(w-.67,(w+.89)*.5,l<5.95?inside-hx-.045:Infinity);
-  const opening={x,z:(topZ+bottomZ)/2,hx,hz:(topZ-bottomZ)/2};
+  const chestZ=z+foot+Math.max(.08,Math.min(.35,(l-foot)/2));
+  const nearBerth=topZ-.10<chestZ+.55;
+  // Even the outboard walkable edge must clear the bedside capsule on
+  // the landing, not just the centre of the flight.
+  const x=Math.min(w-.67,(w+.89)*.5,nearBerth?inside-hx-.215:Infinity);
+  const opening={x,z:(topZ+bottomZ)/2,hx,hz:(bottomZ-topZ)/2};
   const stair={x,hx,topZ,bottomZ,top,low,count:13};
-  // Cargo cellar under the stairs is still part of the same hold. The
-  // short outboard aisle turns into the centre storage lane at the foot.
-  const aft=Math.min(holdZ-2.22,bottomZ-.76),fore=holdZ+2.22;
-  const side={inner:1.285,outer:Math.max(1.285,x+hx+.09),halfZ:(topZ-aft)*.5,z:(topZ+aft)*.5};
-  const hold={x:0,z:holdZ,aft,fore,chest:holdZ-1.64,side,
-    nearX:x,near:topZ+.10,mouth:topZ,footX:x,foot:bottomZ-.32};
+  // Retain the original cargo cellar. Its outboard leg extends just
+  // enough for a real landing and a side turn into the centre storage lane.
+  const aft=Math.min(holdZ-2.22,topZ-.76),fore=holdZ+2.22,turnEnd=bottomZ+.41;
+  const side={inner:1.285,outer:Math.max(1.285,x+hx+.09),halfZ:(turnEnd-aft)*.5,z:(turnEnd+aft)*.5};
+  // The same cargo chest remains in the centre; on small hulls, slide it
+  // forward enough that its solid front doesn't sit on the new landing.
+  const hold={x:0,z:holdZ,aft,fore,chest:Math.max(holdZ-1.64,bottomZ+.86),side,turnEnd,
+    nearX:x,near:topZ-.10,mouth:topZ,footX:x,foot:bottomZ+.29};
 
 
   return {w,l,z,floor,end,head:z+head,bedX:w-.02-width/2,inside:w-.02-width,
-    chestZ:z+foot+Math.max(.08,Math.min(.35,(l-foot)/2)),front,deskZ,
+    chestZ,front,deskZ,
     seat,seatTop:CHART_STOOL_TOP,closetX:-w+.43,closetZ:end-.45,
     hatch:topZ,opening,low,stair,
-    // Keep the bedside stand and stern crew clear of the new railing.
+    // Keep the bedside stand and stern crew clear of the stair opening.
     wakeX:Math.min(.12,x-hx-.27),
     // Crew greet the captain from the stern window, facing into the room.
-    crew:{x:z+.62>bottomZ-.19?Math.min(.04,x-hx-.24):.04,y:floor,z:z+.62,yaw:.15},
+    crew:{x:z+.62>topZ-.19?Math.min(.04,x-hx-.24):.04,y:floor,z:z+.62,yaw:.15},
     hold};
 }
 export function fitOut({box,add,lite},room,door){
@@ -142,30 +147,20 @@ export function fitOut({box,add,lite},room,door){
       for(const y of [.08,.61])box('iron',s*.89,low+y,crate,.66,.048,.735);
     }
   }
-  // Use the exact tread bounds shared with the collision layer. Timber
-  // nosings and turned rail caps are merged into the cabin's existing batch.
-  const F=p.stair, rise=(F.top-F.low)/F.count, run=(F.topZ-F.bottomZ)/F.count;
-  const A=F.bottomZ-p.z, B=F.topZ-p.z, sh=B-A;
+  // Same run and rise as the cut deck and walker layer. The only pieces
+  // alongside the treads are the two load-bearing under-step stringers.
+  const F=p.stair, rise=(F.top-F.low)/F.count, run=(F.bottomZ-F.topZ)/F.count;
+  const A=F.topZ-p.z, B=F.bottomZ-p.z, sh=B-A;
   for(let i=0;i<F.count;i++){
-    const z=B-(i+.5)*run, y=F.top-p.floor-(i+1)*rise;
+    const z=A+(i+.5)*run, y=F.top-p.floor-(i+1)*rise;
     box('teak',F.x,y-.047,z,2*F.hx,.094,run+.008);
-    box('walnut',F.x,y+rise*.5-.012,z+run*.5-.024,2*F.hx,.94*rise,.050);
-    box('brass',F.x,y-.007,z-run*.5+.024,2*F.hx-.08,.014,.043);
+    box('walnut',F.x,y+rise*.5-.012,z-run*.5+.024,2*F.hx,.94*rise,.050);
+    box('brass',F.x,y-.007,z+run*.5-.024,2*F.hx-.08,.014,.043);
   }
-  const railY=.71;
   for(const side of [-1,1]){
-    const x=F.x+side*(F.hx+.026);
-    box('ebony',x,railY,(A+B)/2,.075,.078,sh+.07);
-    box('teak',x,railY+.043,(A+B)/2,.103,.04,sh+.09);
-    for(let i=0;i<=4;i++){
-      const z=A+sh*i/4;
-      box('walnut',x,.35,z,.064,.70,.063);
-      box('brass',x,.745,z,.082,.041,.082);
-    }
-    box('walnut',x,low*.5-.11,(A+B)/2,.062,.094,Math.hypot(sh,F.top-F.low),[-Math.atan2(F.top-F.low,sh),0,0]);
+    const x=F.x+side*(F.hx-.028);
+    box('walnut',x,low*.5-.11,(A+B)/2,.054,.094,Math.hypot(sh,F.top-F.low),[Math.atan2(F.top-F.low,sh),0,0]);
   }
-  box('ebony',F.x,railY,A-.025,2*F.hx+.095,.078,.074);
-  box('teak',F.x,railY+.044,A-.025,2*F.hx+.11,.04,.10);
   // Visible lower-hold cargo chest: the same real storage is opened here.
   const chest=p.hold.chest-p.z;
   box('ebony',0,low+.23,chest,.93,.46,.46);
@@ -212,8 +207,7 @@ export function cabinLayer(r,x,z){
   }
   if(z<p.z+.35||z>p.end-.31||ax>p.w-.32)return null;
   const f=p.stair,dx=Math.abs(x-f.x);
-  if(dx<f.hx+.17&&z>f.bottomZ-.13&&z<f.topZ-.015)return null;
-  if(dx<f.hx+.13&&z>=f.topZ-.015&&z<=f.topZ+.17)return {stage:'room',y:f.top};
+  if(dx<f.hx&&z>f.topZ&&z<f.bottomZ)return null;
   if(x>p.inside-.27&&z>p.head-.28&&z<p.chestZ+.55)return null;
   if(x<p.front+.29&&z<p.deskZ+1.36)return null;
   if(Math.hypot(x-p.seat,z-p.deskZ)<.44)return null;
@@ -224,10 +218,13 @@ export function inHold(p,x,z){
   const h=p.hold;
   if(!h)return false;
   const F=p.stair;
-  if(z>=h.aft+.19&&z<=F.bottomZ+.10&&x>=-.54&&x<=F.x+F.hx-.15)return true;
-  if(z<F.topZ&&z>F.bottomZ+.08&&Math.abs(x-F.x)<F.hx-.14)return false;
+  if(Math.abs(x)<.58&&Math.abs(z-h.chest)<.31)return false;
+  // The turning space and its floor are built to the same coordinates.
+  // Ignore the small lip of the last tread, not the full flight, on the hold layer.
+  if(z>=F.bottomZ-.075&&z<=h.turnEnd-.052&&x>=-.50&&x<=F.x+F.hx-.115)return true;
+  if(z>=h.aft+.19&&z<=F.topZ+.10&&x>=-.54&&x<=F.x+F.hx-.15)return true;
+  if(z>F.topZ&&z<F.bottomZ-.075&&Math.abs(x-F.x)<F.hx-.10)return false;
   return Math.abs(x)<.95&&z>h.aft+.26&&z<h.z+1.85&&
-    !(Math.abs(x)<.58&&Math.abs(z-h.chest)<.31)&&
     !(Math.abs(x)>.29&&Math.abs(z-h.z)>1.02)&&
     !(Math.abs(x)<.76&&Math.abs(z-h.z-.47)<.29);
 }
@@ -235,18 +232,9 @@ export function inHold(p,x,z){
 // Accommodate the walking capsule but don't add unwitnessed invisible floor
 // beyond the tread. A new level is chosen by the walker's actual feet.
 export function holdStairLayer(p,x,z){
-  const F=p?.stair;if(!F||Math.abs(x-F.x)>F.hx-.13||z>F.topZ-.014||z<F.bottomZ-.018)return null;
-  const t=Math.max(0,Math.min(.999999,(F.topZ-z)/(F.topZ-F.bottomZ)));
+  const F=p?.stair;if(!F||Math.abs(x-F.x)>F.hx-.075||z<F.topZ||z>F.bottomZ+.008)return null;
+  const t=Math.max(0,Math.min(.999999,(z-F.topZ)/(F.bottomZ-F.topZ)));
   return {stage:'holdStairs',y:F.top-(F.top-F.low)*(1+Math.floor(t*F.count))/F.count};
-}
-export function holdRailBlocks(p,x,z,px,pz,from,to){
-  const F=p?.stair;if(!F||!from||!to||!Number.isFinite(px)||!Number.isFinite(pz))return false;
-  const on=q=>q.stage==='holdStairs';
-  if(on(from)===on(to))return false;
-  const other=on(from)?to:from, oz=on(from)?z:pz;
-  if(other.stage==='hold') return oz>F.bottomZ+.025;
-  if(['room','passage'].includes(other.stage))return oz<F.topZ-.04;
-  return true;
 }
 
 export function makeBoarding(D,berth,world){
@@ -468,7 +456,7 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
 
 // A dry target is an authored deck with enough clear surface for both feet,
 // not the texture/mesh bounds or an extension of the ship's floor.
-export function dryRopeReach(W,world,dx,dz,toMouth,feetY){
+export function dryRopeReach(W,world,dx,dz,toMouth,feetY,assistBeyond=1.9){
   if(!world.deckAt||toMouth<0||toMouth>2.72)return null;
   const probe=(t,side=0)=>[W.x+dx*t-dz*side,W.z+dz*t+dx*side];
   for(let t=toMouth+.20;t<=toMouth+4.4;t+=.12){
@@ -477,7 +465,7 @@ export function dryRopeReach(W,world,dx,dz,toMouth,feetY){
     if(world.blocked(...a))return null;
     if(!Number.isFinite(y))continue;
     const reach=t+.36;
-    if(t-toMouth<1.9)return null; // a normal short hop is already sufficient
+    if(t-toMouth<assistBeyond)return null; // a normal short hop is already sufficient
     const feet=[probe(reach),probe(reach,-.25),probe(reach,.25)];
     if(feet.some(p=>Math.abs((world.deckAt(...p)??-1e6)-y)>.18||world.blocked(...p)))continue;
     const rise=y-feetY;
@@ -531,7 +519,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     const ropeLine=isSide&&(plankLine||(deck.stage==='deck'&&open(x,z)&&open(x,projectedZ)&&outward>.60));
     const gap=-raw(x,z)*s;
     const dry=!preview&&ropeLine&&!D.atSea&&gap>=-.04&&gap<=2.72
-      ?dryRopeReach(W,world,(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,(Math.cos(yaw)*f+Math.sin(yaw)*side)/n,Math.max(0,gap/(outward*s)),W.y)
+      ?dryRopeReach(W,world,(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,(Math.cos(yaw)*f+Math.sin(yaw)*side)/n,Math.max(0,gap/(outward*s)),W.y,plankLine?1.30:1.9)
       :null;
     const runway=ropeLine&&(dry||(W.speed||0)>4.5);
     if(gap<-.04||gap>(runway?2.72:1.16))continue;

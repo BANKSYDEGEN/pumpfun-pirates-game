@@ -1052,7 +1052,8 @@ export function createPvp(K) {
     }
     const visualDt = mooredStep(e, dt, K.camera, SHIP_LOD && where === 'harbor' && peers.size >= 3);
     if (visualDt) { K.floatShip(e, visualDt); farCrew(e); }
-    shield(e, e.alive && (e.prot || (HB_PVP_ON && where === 'harbor' && e._unmanned))); // [backpack-pvp] rivals SEE the unmanned-ship bubble
+    // Remote spawn/dock protection is still used by damage and targeting,
+    // but never obscures their ship with a rendered shield.
     if (visualDt && e.net?.kind === 'player') skinFx(e, visualDt);
   }
   // per-ship skin hook: skin.tick(mesh, { speed, alive, dt, t }) (+ global shipTick hooks) runs for EVERY PvP ship (yours and remote ones),
@@ -1064,7 +1065,7 @@ export function createPvp(K) {
     shipTick(s.mesh, o); // global hooks (each checks mesh.userData.skinId itself)
     if (typeof sk.tick === 'function' && !SHIP_TICKS.includes(sk.tick)) { try { sk.tick(s.mesh, o); } catch (e) { sk.tick = null; console.warn('[pvp skins] tick failed', sk.id, e); } } // skin.tick(mesh, { speed }) registry
   }
-  // spawn-protection bubble
+  // Local captain’s spawn-protection indicator only.
   const shieldGeo = new THREE.SphereGeometry(1, 16, 10), shieldMat = new THREE.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.16, depthWrite: false });
   function shield(s, on) {
     if (!on) { if (s.shield) s.shield.visible = false; return; }

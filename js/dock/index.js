@@ -1185,7 +1185,7 @@ export async function createDock(ctx) {
     if(!D||D.scope||W.ride||W.rest||W.down)return false;
     if(D.dockJump||D.deckHop)return true;
     const [x,z]=D.surface.local(W.x,W.z);
-    return ['deck','quarter','helm','forecastle','plank'].includes(D.surface.deck.at(x,z,(W.y-D.frame.y)/D.frame.scale)?.stage);
+    return ['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank'].includes(D.surface.deck.at(x,z,(W.y-D.frame.y)/D.frame.scale)?.stage);
   }
   const deckCanJump=()=>deckMobility()||canJumpOffRopeTop(deckWalk,walker.w);
   jumpB.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (on && (onFoot || deckCanJump())) { if (zip?.riding) walker.w.jumpQ = true; else walker.jump(); } }); // [v106] phone JUMP; [zipline-v2] JUMP = drop mid-ride
