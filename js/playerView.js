@@ -69,18 +69,36 @@ export function createPlayerView(ctx) {
   try {const prior=localStorage.getItem('pfp_steady');if(prior!=null)quiet=prior==='1';}catch{}
   if(steady){steady.checked=quiet;steady.onchange=()=>{quiet=steady.checked;try{localStorage.setItem('pfp_steady',quiet?'1':'0');}catch{}};}
   const cycleStation=()=>{if(active&&mode==='helm'&&canControl())stations.cycle();};
-  const deckAction=()=>{if(active&&mode==='helm'&&canControl()&&!stations.boarding)dock()?.viewWalkDeck?.();};
+  function deckAction(wheelOnly=false){
+    const d=dock();
+    if(!active||mode!=='helm'||xr()||d?.viewSuspended||!canControl()||stations.boarding||
+      (wheelOnly&&stations.side)||!d?.canViewDeck)return false;
+    if(!d.viewWalkDeck?.())return false;
+    unlock();
+    return true;
+  }
   if(cycle){cycle.onclick=cycleStation;cycle.title='Cycle port, starboard and helm';}
-  if(deckButton)deckButton.onclick=deckAction;
+  if(deckButton)deckButton.onclick=()=>deckAction();
   function stationLabels(d,p,sea){
     if(!seaUI)return;
-    const show=sea&&!xr()&&(d?.docking?.mode!=='docked'||stations.boarding)&&!!p.mesh.userData.gunSlots?.length;
+    const hasCannons=!!p.mesh.userData.gunSlots?.length;
+    const stationAvailable=stations.boarding||d?.docking?.mode!=='docked'&&hasCannons;
+    const walkAvailable=!!d?.canViewDeck&&!stations.boarding;
+    const show=sea&&!xr()&&(stationAvailable||walkAvailable);
     seaUI.hidden=!show;if(!show)return;
     const side=stations.side;
     const cd=side?broadsideTime(p,side):0;
-    const label=stations.boarding?'Skip climb':side?(side==='port'?'Port · Q':'Starboard · E')+(cd?' · '+cd.toFixed(1)+' s':' · Ready'):'Cannon view';
-    if(cycle.textContent!==label)cycle.textContent=label;
-    deckButton.hidden=stations.boarding||!d?.canViewDeck;
+    if(cycle){
+      cycle.hidden=!stationAvailable;
+      const label=stations.boarding?'Skip climb':side?(side==='port'?'Port · Q':'Starboard · E')+(cd?' · '+cd.toFixed(1)+' s':' · Ready'):'Cannon view';
+      if(cycle.textContent!==label)cycle.textContent=label;
+    }
+    if(deckButton){
+      deckButton.hidden=!walkAvailable;
+      const button=!side&&ctx.padDeckGlyph?.(),label='Walk deck · '+(button||'Z');
+      if(deckButton.textContent!==label)deckButton.textContent=label;
+      deckButton.title=ownLock?'Press Z, or press Alt to free the mouse.':'Walk the deck without stopping the ship · Z';
+    }
   }
   function save(){try{localStorage.setItem(storageKey,JSON.stringify({...opts,distance}));}catch{}}
   let vr=null, pending=false, active=false, mode='', lastW=null, lastBody=null, hands=null, drag=null;
@@ -120,11 +138,10 @@ export function createPlayerView(ctx) {
     if(ownLock && (!opts.first||xr()||!canControl()))unlock();
   });
   document.addEventListener('pointerlockerror',()=>{lookRequested=false;});
-  function toggle(mouse=false){
+  function toggle(){
     if(xr()||pending)return;
     opts.first=!opts.first;save();labels();
     if(!opts.first) { unlock();clearWalker(); }
-    else if(mouse)lock();
     showPerspective();
   }
   function showPerspective(){
@@ -149,13 +166,13 @@ export function createPlayerView(ctx) {
   addEventListener('keydown',e=>{
     if(e.repeat||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||editable(e.target))return;
     if(active&&mode==='helm'&&!xr()&&canControl()){
-      if(e.code==='KeyZ'&&dock()?.canViewDeck){e.preventDefault();deckAction();return;}
+      if(e.code==='KeyZ'&&deckAction()){e.preventDefault();return;}
       if((e.code==='BracketLeft'||e.code==='BracketRight')&&dock()?.docking?.mode!=='docked'){
         const side=e.code==='BracketLeft'?'port':'star';
         stations.select(stations.side===side?'':side);e.preventDefault();return;
       }
     }
-    if(ctx.isToggle(e.code)&&canControl()){e.preventDefault();toggle(true);}
+    if(ctx.isToggle(e.code)&&canControl()){e.preventDefault();toggle();}
   });
   addEventListener('keydown',e=>{if(e.key==='Alt' || e.key==='Escape')unlock();},true);
   addEventListener('blur',unlock);
@@ -341,7 +358,7 @@ export function createPlayerView(ctx) {
     camera.fov=oldFov;camera.near=oldNear;camera.zoom=oldZoom;camera.view=oldView;
     camera.updateProjectionMatrix();camera.updateMatrixWorld();applied=false;
   }
-  return { begin,apply,beforeDraw,restore,reset,look,toggle,cycleView,labels,
+  return { begin,apply,beforeDraw,restore,reset,look,toggle,cycleView,labels,padLeaveHelm:()=>deckAction(true),
     shot(side){if(active&&mode==='helm'){stations.shot(side,xr()?vr:null);stationLabels(dock(),player(),true);}},
     get station(){return stations.side;},get movement(){return motion.kind;},
     get immersive(){return xr();},get xrCamera(){return vr?.camera;},

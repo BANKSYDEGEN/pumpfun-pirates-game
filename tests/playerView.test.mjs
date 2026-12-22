@@ -11,7 +11,7 @@ import {swordGeo,musketGeo} from '../js/onfoot/swords.js';
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,a+' vs '+b);
 function setup(){
-  const {doc,key}=fakeDom();
+  const {doc,key,win}=fakeDom();
   globalThis.MutationObserver=class {observe(){}};
   doc.addEventListener=()=>{};
   const make=doc.createElement;
@@ -21,7 +21,7 @@ function setup(){
     e.querySelectorAll=sel=>sel==='i'?(e.id==='tps-x'?['d','t','b','l','r']:['','','','']).map(className=>Object.assign(new El('i',doc),{className})):[];
     return e;
   };
-  for(const id of ['status','toggle','vr','dot','options','fov','sens','key','help','fov-value','sens-value']){
+  for(const id of ['status','toggle','vr','dot','options','fov','sens','key','help','fov-value','sens-value','sea','station','deck','fade']){
     const el=doc.createElement('button');el.id='pv-'+id;
   }
   globalThis.localStorage={getItem(){return null;},setItem(){}};
@@ -40,7 +40,7 @@ function setup(){
   const ctx={scene,camera,canvas,dock:()=>d,player:()=>p,blocked:()=>false,key:()=>'J',isToggle:k=>k==='KeyJ',
     disabled:()=>false,spectating:()=>false,game:{state:'playing',t:1},renderer:{shadowMap:{enabled:true},xr:{}},
     activity(){},releasePad(){},anchor(){},fire(){},sail(){}};
-  return {ctx,d,p,key,doc,attacks:()=>attacks};
+  return {ctx,d,p,key,doc,win,attacks:()=>attacks};
 }
 test('settings sanitize bad saved values and default to third person',()=>{
   assert.deepEqual(viewSettings({first:1,fov:NaN,sensitivity:-5}),{first:false,fov:78,sensitivity:.25});
@@ -236,13 +236,13 @@ test('both hands stay on moving trolley grips, shooting releases only the right 
   view.restore();w.ride=null;d.battle.zone=0;frame();assert.equal(view.movement,'ground');view.restore();
 });
 function shipSetup(){
-  const {ctx,p,d,key}=setup();d.onFoot=false;d.battle.zone=0;d.walker.exit();
+  const {ctx,p,d,key,doc,win}=setup();d.onFoot=false;d.battle.zone=0;d.walker.exit();
   const body=new T.Group();p.mesh.add(body);
   Object.assign(p.mesh.userData,{body,crew:{uS:{value:1.35},uSteer:{value:.38}},
     anchors:[{role:'captain',wheel:new T.Vector3(0,1.28,0),pos:new T.Vector3(0,0,-.54)}],
     gunSlots:[-1,1].map(sx=>({sx,x:sx*2,gx:sx*1.1,y:0,z:1,r:.32,i:0})),
     walkInfo:{z0:-4,z1:4,half:()=>2.22,deckY:()=>0}});
-  p.reload=5;p.cd={port:0,star:0};return {ctx,p,d,key,body};
+  p.reload=5;p.cd={port:0,star:0};return {ctx,p,d,key,body,doc,win};
 }
 test('helm contacts follow the visible rotating rim through either turn and ship transforms',()=>{
   const {ctx,p,d,body}=shipSetup();
@@ -390,4 +390,48 @@ test('controller cycles Near, Medium, Far, then first person with J retaining th
   d.canoeing=true;d.canoe={cam:{dist:10.5}};view.begin(.016);assert.equal(d.canoe.cam.dist,6.2);
   const sea=[];ctx.seaDistance=n=>sea.push(n);d.onFoot=false;d.canoeing=false;view.begin(.016);
   view.begin(.016);assert.deepEqual(sea,[.71]);
+});
+
+test('first-person helm offers Walk deck even without cannon stations and does not capture the mouse on J',()=>{
+  const {ctx,d,p,key,doc,win}=shipSetup();ctx.padDeckGlyph=()=> '△';
+  p.mesh.userData.gunSlots=[];
+  const button=doc.getElementById('pv-deck'), events={};
+  doc.addEventListener=(name,fn)=>{events[name]=fn;};
+  let locks=0,unlocks=0,calls=0,eligible=true;
+  ctx.canvas.requestPointerLock=()=>{locks++;doc.pointerLockElement=ctx.canvas;events.pointerlockchange();};
+  doc.exitPointerLock=()=>{unlocks++;doc.pointerLockElement=null;events.pointerlockchange();};
+  Object.defineProperty(d,'canViewDeck',{get:()=>eligible&&!d.deckWalking});
+  const route=captainRoute({zAt:t=>t*28-14,tAt:z=>(z+14)/28,beam:8,deckAt:()=>0,roomTop:2.5,upperRise:1,boss:false});
+  const frame={x:0,y:0,z:0,yaw:0,scale:1};
+  Object.assign(p.mesh.userData,{captainRoute:route,walkInfo:{half:()=>4,z0:-6,z1:11,deckY:()=>0,base:[]}});
+  const w=d.walker.w,surface=mountDeckSurface(p.mesh.userData,frame,()=>w);
+  d.viewWalkDeck=()=>{
+    const at=surface.deck.route.stand,[x,y,z]=surface.global(at.x,at.y,at.z);
+    d.walker.enter(x,z,0);w.y=y;w.body.y=y;
+    d.pirate.object.position.set(x,y,z);d.deckWalking=true;calls++;return true;
+  };
+  const view=createPlayerView(ctx),display=()=>{view.begin(.016);view.apply();view.restore();};
+  assert.equal(view.padLeaveHelm(),false);
+  key('KeyJ');display();assert.equal(locks,0,'J leaves the pointer free for the overlay');
+  assert.ok(!doc.getElementById('pv-sea').hidden&&!button.hidden);
+  assert.ok(doc.getElementById('pv-station').hidden);
+  assert.equal(button.textContent,'Walk deck · △');
+  button.onclick();display();assert.equal(calls,1);assert.ok(w.eyeView);assert.ok(surface.nearHelm());
+  assert.equal(view.padLeaveHelm(),false,'not consumed when already on deck');
+  d.deckWalking=false;d.walker.exit();eligible=false;display();
+  assert.equal(view.padLeaveHelm(),false);assert.ok(button.hidden||doc.getElementById('pv-sea').hidden);
+  eligible=true;display();
+  for(const fn of win.ls.pointerdown||[])fn({target:ctx.canvas,button:0,pointerType:'mouse',shiftKey:true,preventDefault(){},stopImmediatePropagation(){}});
+  assert.equal(locks,1);
+  assert.equal(view.padLeaveHelm(),true);assert.equal(unlocks,1,'locked mouse released on successful dismount');assert.equal(calls,2);
+});
+test('Triangle leaves only the active wheel, not a cannon station, docked ship or a blocked panel',()=>{
+  const {ctx,d,key}=shipSetup();let blocked=false,called=0;
+  ctx.blocked=()=>blocked;d.canViewDeck=true;d.viewWalkDeck=()=>{called++;return true;};
+  const view=createPlayerView(ctx);key('KeyJ');view.begin(.016);key('BracketLeft');
+  assert.equal(view.padLeaveHelm(),false);assert.equal(view.station,'port');
+  key('BracketLeft');blocked=true;assert.equal(view.padLeaveHelm(),false);
+  blocked=false;d.viewSuspended=true;assert.equal(view.padLeaveHelm(),false);
+  d.viewSuspended=false;d.canViewDeck=false;assert.equal(view.padLeaveHelm(),false);
+  assert.equal(called,0);d.canViewDeck=true;key('KeyZ');assert.equal(called,1);
 });

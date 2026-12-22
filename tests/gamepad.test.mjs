@@ -342,3 +342,24 @@ test('authorized noclip routes stick/trigger flight, suppresses game actions, th
     unplug(0);assert.equal(flight,null);drv.tick(.016);assert.equal(flight,null);
   });
 });
+
+test('Triangle/Y commits a valid first-person wheel leave once, otherwise keeps shore and hatch actions',async()=>{
+  let armed=false,leaves=0,ashore=0,hatch=0,flights=0,flight=false,wheel=true;
+  await withDriver(async ({G,D,drv,plug,mk})=>{
+    G.registerPadDock({
+      onFoot:()=>!wheel, canGoAshore:()=>wheel, goAshore:()=>ashore++,
+      canLeaveHullDoor:()=>!wheel, leaveHullDoor:()=>hatch++,
+      noclipActive:()=>flight,noclipPad:(...args)=>{if(args.length)flights++;},
+    });
+    const step=v=>{plug(mk(v));drv.tick(.016);};
+    step({axes:[-.9,0,0,0]});assert.ok(D.sent.includes('+KeyA'));
+    step({press:[BTN.Y]});assert.equal(ashore,1);assert.equal(leaves,0);
+    step({axes:[-.9,0,0,0]});armed=true;
+    step({axes:[-.9,0,0,0],press:[BTN.Y]});assert.equal(leaves,1);assert.equal(ashore,1);
+    assert.equal(D.sent.at(-1),'-KeyA','leaving the wheel releases held steering immediately');
+    step({press:[BTN.Y]});assert.equal(leaves,1);assert.equal(hatch,0,'held Triangle does not activate next mode');
+    step({});step({press:[BTN.Y]});assert.equal(hatch,1);
+    wheel=true;flight=true;step({});step({press:[BTN.Y]});assert.ok(flights>0);
+    assert.equal(leaves,1,'admin control does not fall through into the wheel action');
+  },{leaveHelm:()=>{if(!armed)return false;leaves++;wheel=false;return true;}});
+});

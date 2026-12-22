@@ -56,7 +56,7 @@ const prepareShare = (stats) => loadShare().then(m => m.prepareShare(stats));
 const shareScore = (stats, opts) => loadShare().then(m => m.shareScore(stats, opts));
 import { isKey, held as heldKey, installMouseBinds, binds, keyName, anyModalOpen, installModalKeyIsolation } from './keybinds.js'; // [keybinds] desktop rebindable keys (+ mouse buttons)
 import { initControlsUi, openControls } from './controlsUi.js';
-import { initGamepad, CONSOLE, isPadAutoRepeat } from './gamepad.js'; // [Emerly gamepad] controllers (Gamepad API) + console browsers (Xbox Edge / PlayStation); &pad=0 = off
+import { initGamepad, CONSOLE, isPadAutoRepeat, padActive, padGlyph } from './gamepad.js'; // [Emerly gamepad] controllers (Gamepad API) + console browsers (Xbox Edge / PlayStation); &pad=0 = off
 import { equippedSkin, ownsSkin, equipSkin, getSkin, skinSwatch } from './skins.js';
 import { pvpSkin, shipTick } from './pvpSkins.js'; // [t1716u] Harbor skins (Flaming/Diamond/Kraken/…) in Waves + Daily
 import { previewCards } from './skinPreview.js'; // [v75] real renders in the skins pickers
@@ -1050,7 +1050,7 @@ function setSaveUi() {
 const _bsp = $('btn-set-pvpmenu'); if (_bsp) _bsp.onclick = () => { togglePause(); if (!$('pause').classList.contains('hidden')) $('pause').classList.add('hidden'); pvp?.toggleMenu(true); };
 const _bsh = $('btn-set-harbor'); if (_bsh) _bsh.onclick = () => { if (_bsh.disabled) return; togglePause(); $('pause').classList.add('hidden'); $('pvp-menu-return')?.click(); };
 installModalKeyIsolation(); installMouseBinds({ canvas, inGame: () => game.state === 'playing' || !!pvp?.spectating });
-const pad = initGamepad({ suspended:()=>playerView?.immersive, toggleView:()=>playerView?.cycleView(), viewLook:(x,y)=>playerView?.look(x,y), game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating, onActivity: () => worldAfk.touch() }); // [Emerly gamepad] js/gamepad.js
+const pad = initGamepad({ suspended:()=>playerView?.immersive, toggleView:()=>playerView?.cycleView(), leaveHelm:()=>playerView?.padLeaveHelm(), viewLook:(x,y)=>playerView?.look(x,y), game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating, onActivity: () => worldAfk.touch() }); // [Emerly gamepad] js/gamepad.js
 { const b = $('btn-ctl-title'); if (b) b.onclick = () => openControls(); }
 { const b = $('btn-ctl-pause'); if (b) b.onclick = () => openControls(); }
 $('btn-quit').onclick = () => { $('pause').classList.add('hidden'); if (WAVES_HOME && game.mode !== 'pvp') { wavesBank(); return returnToHarbor(); } toTitle(); }; // [v330] t1753u: quitting Storm Hunt banks 10% of the score so far and sails home
@@ -1719,7 +1719,7 @@ playerView=createPlayerView({
   blocked:()=>anyModalOpen({ allowTableView: true }), spectating:()=>!!pvp?.spectating,
   disabled:()=>glLost || (SHOT && window.__pfpShot?.locked) || ADM.noclip || dockCover?.style.display==='flex',
   isToggle:code=>isKey('perspective',code), key:()=>binds('perspective').filter(Boolean).map(keyName).join(' / '),
-  activity:()=>worldAfk.touch(), releasePad:()=>pad.release?.(), resize:()=>queueResize(), resume:togglePause,
+  activity:()=>worldAfk.touch(), releasePad:()=>pad.release?.(), padDeckGlyph:()=>padActive()?padGlyph('Y'):'', resize:()=>queueResize(), resume:togglePause,
   fire:playerFire, sail:setSail, anchor:toggleAnchor
 });
 onBindsChange(playerView.labels);

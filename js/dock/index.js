@@ -150,9 +150,13 @@ html.pfp-onfoot.dk-touch.tps-on #bt-atk{bottom:calc(var(--safe-b,0px) + 100px)!i
 html.dk-touch #dk-acts { bottom:calc(168px + var(--safe-b,0px)); }
 html.dk-moored #dk-acts, html.pfp-onfoot #dk-acts, html.pfp-canoe #dk-acts, html.pfp-inhull #dk-acts { bottom:calc(16px + var(--safe-b,0px)); }
 html.dk-touch.pfp-onfoot #dk-acts, html.dk-touch.pfp-canoe #dk-acts { flex-direction:row; flex-wrap:wrap; justify-content:center; align-items:center; bottom:calc(176px + var(--safe-b,0px)); }
-html #dk-acts button, html.dk-touch.pfp-onfoot #dk-acts button, html.dk-touch.pfp-canoe #dk-acts button { font-size:18px; line-height:1; padding:4px 11px 3px; border:1.5px solid rgba(255,205,119,.65); border-radius:999px; background:rgba(22,22,22,.78); backdrop-filter:blur(6px); }
-html #dk-acts button.primary { background:rgba(92,60,19,.88); color:#ffdf9e; border-color:#ffcd77; }
-html #dk-acts kbd { font-size:13px; padding:1px 6px; margin-right:5px; vertical-align:1px; }
+html #dk-acts button, html.dk-touch.pfp-onfoot #dk-acts button, html.dk-touch.pfp-canoe #dk-acts button { font:700 13px/1.15 var(--action-face,system-ui,sans-serif); letter-spacing:.01em; min-height:var(--dock-action-hit,34px); padding:5px 11px; border:1px solid var(--action-line,#ac8651); border-radius:var(--action-radius,9px); background:var(--action-fill,#112431); color:var(--action-ink,#ffe7bb); box-shadow:var(--action-shadow,none); }
+html #dk-acts button.primary:not(:disabled) { background:var(--action-primary,#e9bb71); color:var(--action-primary-ink,#211709); border-color:var(--action-primary-line,#f7d68b); }
+html #dk-acts button:disabled,html.dk-touch #dk-acts button:disabled { background:var(--action-disabled,#26343d); color:var(--action-disabled-ink,#bdc9cb); border-color:var(--action-disabled-line,#63717a); opacity:.78; }
+html #dk-acts button:focus-visible { outline:2px solid var(--action-focus,#fff0bc); outline-offset:2px; }
+@media(hover:hover){html #dk-acts button:hover:not(:disabled){filter:brightness(1.13)}}
+html.dk-touch #dk-acts{--dock-action-hit:var(--action-hit,44px)}
+html #dk-acts kbd { font:800 11px/1.1 var(--action-face,system-ui,sans-serif); background:var(--action-glyph-fill,#f5d391);color:var(--action-glyph-ink,#211709);border-radius:4px;padding:2px 5px;margin-right:5px;vertical-align:1px; }
 /* Keep all four berth actions tappable on narrow screens. */
 html.dk-moored #dk-acts.berth-four { left:calc(50% + (var(--safe-l,0px) - var(--safe-r,0px)) / 2); max-width:calc(100vw - var(--safe-l,0px) - var(--safe-r,0px) - 24px); }
 html.dk-touch.dk-moored #dk-acts.berth-four button { min-height:44px; }
@@ -160,7 +164,7 @@ html.dk-touch.dk-moored #dk-acts.berth-four button { min-height:44px; }
   html.dk-moored #dk-acts.berth-four { display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr)); }
   html.dk-moored #dk-acts.berth-four button { padding-inline:7px; white-space:normal; }
 }
-html.pfp-console #dk-acts button { font-size:22px; padding:5px 13px 4px; }
+html.pfp-console #dk-acts button { font-size:16px; padding:6px 13px; }
 html.pfp-console #dk-acts kbd { font-size:14px; }
 html.pfp-pad #dk-acts, html.pfp-console #dk-acts { bottom:calc(52px + var(--safe-b,0px)); }
 html.pfp-pad.pfp-onfoot #dk-acts, html.pfp-pad.dk-moored #dk-acts, html.pfp-console.pfp-onfoot #dk-acts, html.pfp-console.dk-moored #dk-acts { bottom:calc(16px + var(--safe-b,0px)); }

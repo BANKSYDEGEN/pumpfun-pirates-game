@@ -224,8 +224,8 @@ html.pvp #btn-shop { display: none !important; }
 #shop .shop-card.max{border-color:#718e77;background:#23382e}
 #shop .sc-name{font:700 15px/1.15 Georgia,serif;color:#f6d195}
 #shop .sc-stat{font:500 13px/1.3 system-ui,sans-serif;color:#cbd8d6}
-#shop .shop-panel button.buy,#shop-close{font:750 13px/1.2 system-ui,sans-serif;min-height:42px;padding:8px 10px;background:linear-gradient(#f0ce96,#c89b59);color:#171f1e;border:1px solid #f6dca8;border-radius:8px;box-shadow:none;text-shadow:none}
-#shop .shop-panel button.buy:disabled{background:#27363c;color:#b0bcb9;border-color:#657571;box-shadow:none}
+#shop .shop-panel button.buy,#shop-close{font:750 13px/1.2 system-ui,sans-serif;min-height:42px;padding:8px 10px;background:var(--action-primary,linear-gradient(#f0ce96,#c89b59));color:var(--action-primary-ink,#171f1e);border:1px solid var(--action-primary-line,#f6dca8);border-radius:var(--action-radius,9px);box-shadow:none;text-shadow:none}
+#shop .shop-panel button.buy:disabled{background:var(--action-disabled,#27363c);color:var(--action-disabled-ink,#b0bcb9);border-color:var(--action-disabled-line,#657571);box-shadow:none}
 #shop .shop-card.max .buy:disabled{color:#bae2be;border-color:#698c73;background:#263b31}
 #shop .shop-keys{font:500 11px system-ui,sans-serif;color:#a8b2af;padding:4px}
 #shop button:focus-visible{outline:2px solid #f4d396;outline-offset:2px}

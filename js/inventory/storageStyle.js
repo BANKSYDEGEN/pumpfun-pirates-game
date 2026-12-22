@@ -22,7 +22,7 @@ export const storageStyle=`
 #hs-panel .hs-money{display:flex;align-items:center;gap:6px;color:var(--gold);font-weight:700;white-space:nowrap}
 #hs-panel .hs-money small{font:500 12px/1 var(--body);color:var(--dim)}
 #hs-panel .hs-money .ip-ico{color:#ffdc82;fill:#a87527}
-#hs-panel .hs-head button,#hs-panel .hs-foot button,#hs-panel .hs-message button{font-weight:650;line-height:1;min-height:38px;padding:0 12px;border-radius:7px;border:1px solid #40575d;background:linear-gradient(145deg,#233941,#192d33);white-space:nowrap}
+#hs-panel .hs-head button,#hs-panel .hs-foot button,#hs-panel .hs-message button{font-weight:650;line-height:1;min-height:38px;padding:0 12px;border-radius:var(--action-radius,9px);border:1px solid var(--action-line,#40575d);background:linear-gradient(145deg,#233941,#192d33);white-space:nowrap}
 #hs-panel .hs-head button{background:#0a191d77;color:#c7d9da;width:38px}
 #hs-panel .hs-head .hs-x .ip-ico{width:24px;height:24px}
 #hs-panel .hs-head [data-a=upgrade]{color:var(--gold);border-color:#a0834a94;gap:4px;width:auto;font-size:12px}

@@ -38,11 +38,12 @@ export const CASINO_THEME = `
 .cas-adj{padding:9px 12px;border:1px solid #9a855e80;background:linear-gradient(#26332d,#15211e);border-radius:7px;font:700 12px/1 system-ui,sans-serif;color:#f1dfb9}
 .cas-betv{min-width:110px;padding:9px 14px;border-color:#d4b37188;border-radius:8px;background:#0a1715;font:700 20px/1.1 Georgia,serif;color:#ffe9b6}
 .cas-betv small{font:700 9px/1.2 system-ui,sans-serif;letter-spacing:.17em;color:#c5cbbd;margin-bottom:4px}
-.cas-acts{gap:10px;margin-top:15px}.cas-btn{min-width:150px;min-height:48px;border:1px solid #eacb87;border-radius:7px;padding:13px 22px;
- font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.14em;background:linear-gradient(#ffe7ac,#d5ae62 55%,#b8873c);color:#282116;box-shadow:0 3px 0 #775022,inset 0 1px #fff7d2,0 6px 12px #0004;transition:filter .12s,transform .12s}
-.cas-btn.red{background:linear-gradient(#a94e46,#702e2e);border-color:#cf8d76;color:#ffedcf;box-shadow:0 3px 0 #431c1a,inset 0 1px #ffd2b933}
+.cas-acts{gap:10px;margin-top:15px}.cas-btn{min-width:150px;min-height:48px;border:1px solid #eacb87;border-radius:var(--action-radius,9px);padding:13px 22px;
+ font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.14em;background:var(--action-fill,#112431);color:var(--action-ink,#ffe7bb);border-color:var(--action-line,#ac8651);box-shadow:var(--action-shadow,none);transition:filter .12s,transform .12s}
+.cas-btn.primary{background:var(--action-primary,linear-gradient(#ffe7ac,#c9984e));color:var(--action-primary-ink,#211709);border-color:var(--action-primary-line,#f7d68b)}
+.cas-btn.red{background:var(--action-danger,#532b30);border-color:var(--action-danger-line,#c78173);color:var(--action-danger-ink,#ffe1d5)}
 .cas-ov button:hover:not(:disabled){filter:brightness(1.14)}.cas-ov button:active:not(:disabled){transform:translateY(2px)}
-.cas-ov button:focus-visible,.cas-ov .pad-focus{outline:3px solid #fff2ba;outline-offset:3px}
+.cas-ov button:focus-visible,.cas-ov .pad-focus{outline:2px solid var(--action-focus,#fff2ba);outline-offset:3px}
 .cas-btn:disabled{box-shadow:none}.cas-ticket{font:500 12px/1.5 system-ui,sans-serif;letter-spacing:.02em;color:#e0d1b4;margin:10px 0}
 .cas-receipt-label{text-align:center;font:600 8px/1.4 system-ui,sans-serif;letter-spacing:.14em;color:#c9bd9f;margin:0 0 6px}
 .cas-receipt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#b2975a44;border:1px solid #b2975a44;border-radius:9px;overflow:hidden;margin:0 auto 10px;max-width:660px}

@@ -10,6 +10,30 @@
   --glass: rgba(22, 22, 22, 0.72);
   --line: rgba(255, 205, 119, 0.28);
   --btn: 56px;
+  /* Shared actions. Components keep their own layout and choose a semantic variant. */
+  --action-fill: #112431;
+  --action-ink: #ffe7bb;
+  --action-line: #ac8651;
+  --action-primary: linear-gradient(#f7db9e,#c9984e);
+  --action-primary-ink: #211709;
+  --action-primary-line: #f7d68b;
+  --action-danger: #532b30;
+  --action-danger-ink: #ffe1d5;
+  --action-danger-line: #c78173;
+  --action-selected: #21453d;
+  --action-selected-ink: #c7f1df;
+  --action-selected-line: #83bd9f;
+  --action-disabled: #26343d;
+  --action-disabled-ink: #bdc9cb;
+  --action-disabled-line: #63717a;
+  --action-focus: #fff0bc;
+  --action-radius: 9px;
+  --action-glyph-fill: #f5d391;
+  --action-glyph-ink: #211709;
+  --action-face: system-ui, sans-serif;
+  --action-shadow: inset 0 1px #ffffff10, 0 2px 4px #0005;
+  --action-hit: 44px;
+
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -1784,6 +1808,72 @@ html.isle-map-open #rotate { display: none !important; }
 @keyframes sc-dot { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { #seas-crowded .sc-skull, #seas-crowded .sc-dots i { animation: none; } }
 
+
+/* Common treatment for named HUD/menu actions only. Icon-only controls, motion
+   pads, chips, card/slot grids, and tab layouts keep their own dimensions. */
+#pause .panel :is(button.ghost,button.big),
+#profile button.pvp-btn,
+#profile button.pf-disclosure,
+#pv-sea:not([hidden]) button {
+  --button-surface: var(--action-fill);
+  --button-color: var(--action-ink);
+  --button-border: var(--action-line);
+  background: var(--button-surface);
+  color: var(--button-color);
+  border: 1px solid var(--button-border);
+  border-radius: var(--action-radius);
+  box-shadow: var(--action-shadow);
+  font-family: var(--action-face);
+  font-weight: 700;
+  letter-spacing: .015em;
+  text-shadow: none;
+}
+/* Legacy .pvp-btn title skin uses !important; override only inside Profile. */
+#profile button.pvp-btn {
+  background: var(--button-surface) !important; color: var(--button-color) !important;
+  border: 1px solid var(--button-border) !important; box-shadow: var(--action-shadow) !important;
+}
+#pause .panel :is(button.ghost,button.big), #profile button.pvp-btn {
+  font-size: 13px; line-height: 1.2;
+}
+#pause .panel #btn-resume {
+  --button-surface: var(--action-primary);
+  --button-color: var(--action-primary-ink);
+  --button-border: var(--action-primary-line);
+}
+#pause #pv-controls #pv-vr,
+#pause #pv-controls button[aria-pressed=true],
+#profile button.pf-disclosure[aria-expanded=true] {
+  --button-surface: var(--action-selected);
+  --button-color: var(--action-selected-ink);
+  --button-border: var(--action-selected-line);
+}
+#profile [data-prestige-confirm] button[data-prestige-apply] {
+  --button-surface: var(--action-danger);
+  --button-color: var(--action-danger-ink);
+  --button-border: var(--action-danger-line);
+}
+#pause .panel :is(button.ghost,button.big):disabled,
+#profile button.pvp-btn:disabled, #pv-sea:not([hidden]) button:disabled {
+  --button-surface: var(--action-disabled);
+  --button-color: var(--action-disabled-ink);
+  --button-border: var(--action-disabled-line);
+  opacity: .78;
+}
+@media (hover:hover) {
+  :is(#pause .panel,#profile,#pv-sea) :is(button.ghost,button.big,button.pvp-btn,button.pf-disclosure,#pv-deck,#pv-station):hover:not(:disabled) {
+    filter: brightness(1.13);
+  }
+}
+:is(#pause,#profile,#pv-sea,#shop,#island-shop,#inv-panel,#casino-ui,.dbl) button:focus-visible {
+  outline: 2px solid var(--action-focus);
+  outline-offset: 2px;
+}
+
+#pv-sea:not([hidden]) button:focus-visible { outline: 2px solid var(--action-focus); outline-offset: 2px; }
+#pv-sea:not([hidden]) button:active:not(:disabled) { background: var(--button-surface); filter: brightness(.9); }
+@media (pointer:coarse) { #pv-sea:not([hidden]) button { min-height: var(--action-hit); } }
+
 /* Captain profile and settings: readable sections without changing stored options. */
 #captain:focus-visible { outline: 2px solid #ffcf7a; outline-offset: 3px; border-radius: var(--ui-r-in, 8px); }
 #pause .settings-section { min-width: 0; padding: 8px 10px; border: 1px solid var(--ui-trim-soft, #604625); border-radius: 10px; background: var(--ui-inset, #201813); text-align: left; }
@@ -1944,6 +2034,7 @@ html.isle-map-open #rotate { display: none !important; }
 
 #pv-sea:not([hidden]){position:fixed;z-index:9;display:flex;gap:5px;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none}
 #pv-sea button{min-height:38px;white-space:nowrap;border-radius:7px;background:#091c26e6;color:#ffe8bb;border:1px solid #c69c59aa;font:bold 12px system-ui;padding:6px 12px;pointer-events:auto;touch-action:manipulation}
+#pv-sea button:hover,#pv-sea button:focus-visible{border-color:#ffdf9e;outline:none}
 #pv-sea button:active{background:#775125}
 #pv-fade{pointer-events:none;position:fixed;z-index:20;inset:0;background:#08171d}
 #pv-options #pv-steady{width:20px;height:20px;accent-color:#edc782}

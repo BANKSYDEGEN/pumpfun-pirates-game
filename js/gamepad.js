@@ -84,7 +84,7 @@ export function padAction(mode, button, snapshot = {}, ctx = {}) {
 // readable map for the CONTROLS overlay + the report (glyphs follow the pad brand)
 export const MAP_HELP = {
   sea: [['LEFT STICK', 'steer · push up / down = more / less sail'], ['RIGHT STICK', 'look around (R3 = reset camera)'], ['RT / RB', 'fire starboard (right)'], ['LT / LB', 'fire port (left)'],
-    ['A', 'ANCHOR & HULL at sea (drops anchor, slows, enters the hull from any speed) · enter hull (moored / anchored) · dock (near a berth)'], ['X', 'drop / weigh anchor (stay at the helm) · SET SAIL when moored'], ['Y', 'ANCHOR & CANOE at sea (drops anchor, slows, launches the canoe from any speed) · go ashore (port berth) · take canoe to shore (anchored at sea) · 3rd prompt (change skin…)'], ['B', 'inventory (harbor)'], ['D-PAD', '▲▼ sails · ◀▶ steer'], ['L3', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
+    ['A', 'ANCHOR & HULL at sea (drops anchor, slows, enters the hull from any speed) · enter hull (moored / anchored) · dock (near a berth)'], ['X', 'drop / weigh anchor (stay at the helm) · SET SAIL when moored'], ['Y', 'First-person wheel: walk deck · otherwise ANCHOR & CANOE at sea (drops anchor, slows, launches the canoe from any speed) · go ashore (port berth) · take canoe to shore (anchored at sea) · 3rd prompt (change skin…)'], ['B', 'inventory (harbor)'], ['D-PAD', '▲▼ sails · ◀▶ steer'], ['L3', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'the prompt (shop, door, fountain, dig, fish…) · else jump'], ['X', 'change weapon (Unarmed → Musket → Sword) · 2nd prompt when one is up (not on the zipline)'], ['Y', 'leave hull (at cabin door) · TURN BACK on the zipline · 3rd prompt'], ['LB', 'quest log / hint (while a quest is on, outside battle areas)'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', '2nd prompt (same as X)'],
     ['RT', 'swing sword / fire musket'], ['LT', 'aim down the sights (musket range)'], ['R3', 'crouch / stand · slide while sprinting'], ['RB', 'swap shoulder with musket · otherwise recenter camera'], ['LB', 'team FFA / RED / BLUE (in an area)'], ['B / D-PAD ▼', 'inventory'], ['D-PAD ▲', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   ui: [['D-PAD / LEFT STICK', 'move'], ['A', 'select / press'], ['B / MENU', 'back / close (every menu)'], ['LB / RB', 'switch tabs'], ['RIGHT STICK', 'scroll'], ['◀ ▶ on a slider', 'change it']],
@@ -415,6 +415,11 @@ export function initGamepad(opts = {}) {
     if (y) activate(y); }, 60); }
 
   function gameFrame(m, s, p, dt, now) {
+    // Only a successful first-person wheel release claims Triangle/Y.
+    // Otherwise run the usual berth/shore/canoe binding.
+    if(m==='sea'&&s.b[BTN.Y]&&!p.b[BTN.Y]&&opts.leaveHelm?.()){
+      leaveGame();opts.onActivity?.();return;
+    }
     const ctx = context(), gameplay = m === 'foot' || m === 'sea';
     if (gameplay && opts.onActivity) stickActivity(s, now);
     const chord = gameplay && s.b[BTN.L3] && s.b[BTN.R3];

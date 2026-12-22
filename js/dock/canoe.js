@@ -8,7 +8,7 @@ import { berthLabel } from './berthLabels.js';
 import { seatCanoeRider, CANOE_CREW_BENCHES } from '../onfoot/canoeSeat.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { toon } from '../toon.js';
+import { toon, deckPlankTexture } from '../toon.js';
 import { getLocalGear } from '../pirateGear.js';
 import { hullDist } from '../hullReach.js'; // [board-anywhere] BOARD SHIP anywhere round the hull (canoe, swimming, shore)
 
@@ -36,12 +36,52 @@ export function clampSail(x, z) {
   return [SAIL.cx + dx / d * SAIL.r, SAIL.cz + dz / d * SAIL.r];
 }
 
+// The hull, peer canoe and Gilly's replacement all use the same deck-grade
+// oak tile and three finish tints. Generated once, never downloaded or repainted
+// on a canoe spawn. A small textured fill retains grain in dim/storm light.
+let canoeTimber;
+function canoeWoodMaterials() {
+  if (canoeTimber) return canoeTimber;
+  const map = typeof HTMLCanvasElement === 'undefined' ? null : deckPlankTexture(true);
+  const finish = (name, color, light, side=THREE.FrontSide) => {
+    const m = new THREE.MeshPhongMaterial({
+      color, map, side, shininess:15, specular:0x282220,
+      emissiveMap:map, emissive:0xffd7ad, emissiveIntensity:light,
+    });
+    m.name=name;
+    return m;
+  };
+  return canoeTimber = {
+    wood:finish('canoe-oak',0xe9bc91,.20,THREE.DoubleSide),
+    dark:finish('canoe-thwart',0xcdac8b,.21),
+    gunw:finish('canoe-rail',0xb29a82,.16),
+  };
+}
+
+// A roughly 4 m by 1.4 m deck tile. The hull's parametric cross-section
+// unwraps across V, while boards like the thwarts run across the boat on U.
+const OAK_U=4, OAK_V=1.4;
+function orientTimber(geo, grain, seed = 0) {
+  const pos=geo.attributes.position, norm=geo.attributes.normal;
+  const uv=new Float32Array(pos.count*2);
+  const get=(axis,i)=>axis===0?pos.getX(i):axis===1?pos.getY(i):pos.getZ(i);
+  for(let i=0;i<pos.count;i++){
+    const ax=Math.abs(norm.getX(i)),ay=Math.abs(norm.getY(i)),az=Math.abs(norm.getZ(i));
+    const face=ax>=ay&&ax>=az?0:ay>=az?1:2;
+    // An end face still gets two live UV axes, instead of smearing a single texel.
+    const u=face===grain?(grain===0?2:0):grain;
+    const v=3-u-face;
+    uv[2*i]=get(u,i)/OAK_U+seed*.37;
+    uv[2*i+1]=get(v,i)/OAK_V+seed*.53;
+  }
+  geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  return geo;
+}
+
 export function makeCanoeMesh() {
   // Hollowed wooden jolly-boat / pirate canoe: +Z = bow, -Z = stern. Truly open interior (no closed top).
   const g = new THREE.Group(); g.name = 'canoe';
-  const wood = toon(0x8b542c, null, { key: 'canoe-wood', side: THREE.DoubleSide });
-  const dark = toon(0x4e3019, null, { key: 'canoe-dark' });
-  const gunw = toon(0x4a2e18, null, { key: 'canoe-gunwale' });
+  const {wood,dark,gunw}=canoeWoodMaterials();
   const brass = toon(0xc89b54, null, { key: 'canoe-brass' });
   const glass = toon(0xffcf66, null, { key: 'canoe-lantern' });
 
@@ -68,7 +108,7 @@ export function makeCanoeMesh() {
   // Loft a U-shaped open canoe skin (outer or inner). openTop = leave gunwales unconnected.
   function loftHull({ inset = 0, yLift = 0, flip = false } = {}) {
     const N = 12, M = 10; // 13 stations, 11 pts per half-U (port gunwale → keel → starboard gunwale)
-    const pos = [], idx = [];
+    const pos = [], idx = [], uv = [];
     const stations = [];
     for (let i = 0; i <= N; i++) {
       const z = Z0 + (i / N) * LEN;
@@ -84,7 +124,10 @@ export function makeCanoeMesh() {
         ring.push([x, y, z]);
       }
       stations.push(ring);
-      for (const p of ring) pos.push(p[0], p[1], p[2]);
+      for (let j=0;j<ring.length;j++) {
+        pos.push(...ring[j]);
+        uv.push((z-Z0)/OAK_U+.18,j/M*1.28+(flip?.18:0));
+      }
     }
     const P = M + 1;
     for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
@@ -98,6 +141,7 @@ export function makeCanoeMesh() {
       const tipZ = ring[0][2] + (si === 0 ? -0.04 : 0.04);
       const tipY = (sheerY(ring[0][2]) + keelY(ring[0][2])) * 0.5 + yLift + 0.08;
       pos.push(0, tipY, tipZ);
+      uv.push((tipZ-Z0)/OAK_U+.18,.64+(flip?.18:0));
       for (let j = 0; j < M; j++) {
         const a = base, b = si * P + j, c = si * P + j + 1;
         if (flipTip ^ flip) idx.push(a, c, b); else idx.push(a, b, c);
@@ -105,13 +149,14 @@ export function makeCanoeMesh() {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
     geo.setIndex(idx); geo.computeVertexNormals();
     return geo;
   }
 
   // Cap rail / gunwale: thin strip along both port & starboard sheer lines
   function gunwaleGeo() {
-    const N = 24, pos = [], idx = [];
+    const N = 24, pos = [], idx = [], uv = [];
     const halfT = 0.045, halfH = 0.035;
     for (let side = -1; side <= 1; side += 2) {
       const base = pos.length / 3;
@@ -123,6 +168,8 @@ export function makeCanoeMesh() {
         const xo = side * 0.03;
         pos.push(x - xo, y - halfH, z, x + xo + side * halfT, y - halfH, z,
                  x + xo + side * halfT, y + halfH, z, x - xo, y + halfH, z);
+        const u=(z-Z0)/OAK_U+.35, v=side<0?.22:.35;
+        uv.push(u,v,u,v+.04,u,v+.09,u,v+.14);
       }
       for (let i = 0; i < N; i++) {
         const a = base + i * 4;
@@ -134,6 +181,7 @@ export function makeCanoeMesh() {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
     geo.setIndex(idx); geo.computeVertexNormals();
     return geo;
   }
@@ -145,7 +193,7 @@ export function makeCanoeMesh() {
 
   // Floor duckboards
   {
-    const pos = [], idx = [];
+    const pos = [], idx = [], uv = [];
     const Nz = 10, Nx = 4;
     for (let i = 0; i <= Nz; i++) {
       const z = -2.2 + (i / Nz) * 4.4;
@@ -153,6 +201,7 @@ export function makeCanoeMesh() {
       for (let j = 0; j <= Nx; j++) {
         const x = -w + (j / Nx) * 2 * w;
         pos.push(x, 0.16, z);
+        uv.push((z-Z0)/OAK_U+.34,x/OAK_V+.5);
       }
     }
     const P = Nx + 1;
@@ -162,6 +211,7 @@ export function makeCanoeMesh() {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
     geo.setIndex(idx); geo.computeVertexNormals();
     woodGeos.push(geo);
   }
@@ -170,28 +220,28 @@ export function makeCanoeMesh() {
   {
     const k = new THREE.BoxGeometry(0.1, 0.1, 5.0);
     k.translate(0, -0.08, 0.05);
-    darkGeos.push(k);
+    darkGeos.push(orientTimber(k,2,.91));
   }
 
   // 5 curved interior ribs (approx as thick U slabs via boxes on each side + floor bar)
   for (const z of [-1.9, -0.95, 0, 0.95, 1.9]) {
     const w = halfW(z) - 0.12;
     const h = sheerY(z) - 0.18;
-    const bar = new THREE.BoxGeometry(w * 2 * 0.92, 0.05, 0.07); bar.translate(0, 0.20, z); darkGeos.push(bar);
+    const bar = new THREE.BoxGeometry(w * 2 * 0.92, 0.05, 0.07); bar.translate(0, 0.20, z); darkGeos.push(orientTimber(bar,0,.46+z*.18));
     for (const side of [-1, 1]) {
       const rib = new THREE.BoxGeometry(0.06, h, 0.07);
       rib.translate(side * (w - 0.02), 0.20 + h * 0.5, z);
-      darkGeos.push(rib);
+      darkGeos.push(orientTimber(rib,1,.80+z*.11+side*.24));
     }
   }
 
   // 4 sturdy thwart benches
   for (const z of [-1.65, -0.55, 0.55, 1.55]) {
     const w = Math.max(0.5, halfW(z) * 1.55 - 0.2);
-    const b = new THREE.BoxGeometry(w, 0.09, 0.32); b.translate(0, 0.38, z); darkGeos.push(b);
+    const b = new THREE.BoxGeometry(w, 0.09, 0.32); b.translate(0, 0.38, z); darkGeos.push(orientTimber(b,0,.8+z*.2));
     // support posts
     for (const side of [-1, 1]) {
-      const post = new THREE.BoxGeometry(0.06, 0.24, 0.06); post.translate(side * (w * 0.38), 0.26, z); darkGeos.push(post);
+      const post = new THREE.BoxGeometry(0.06, 0.24, 0.06); post.translate(side * (w * 0.38), 0.26, z); darkGeos.push(orientTimber(post,1,.53+z*.14+side*.12));
     }
   }
 
@@ -200,10 +250,10 @@ export function makeCanoeMesh() {
     const bow = new THREE.CylinderGeometry(0.05, 0.08, 1.15, 6); bow.translate(0, 0.55, 2.55);
     // tip curl
     const curl = new THREE.SphereGeometry(0.11, 6, 5); curl.translate(0, 1.15, 2.55);
-    woodGeos.push(bow, curl);
+    woodGeos.push(orientTimber(bow,1,.22),orientTimber(curl,1,.28));
     const stern = new THREE.CylinderGeometry(0.045, 0.07, 0.95, 6); stern.translate(0, 0.48, -2.45);
     const scurl = new THREE.SphereGeometry(0.09, 6, 5); scurl.translate(0, 0.98, -2.45);
-    woodGeos.push(stern, scurl);
+    woodGeos.push(orientTimber(stern,1,.73),orientTimber(scurl,1,.79));
   }
 
   gunwGeos.push(gunwaleGeo());
@@ -218,7 +268,7 @@ export function makeCanoeMesh() {
   }
   // Warm brass bow lantern
   {
-    const post = new THREE.CylinderGeometry(0.025, 0.03, 0.35, 5); post.translate(-0.18, 0.55, 2.35); darkGeos.push(post);
+    const post = new THREE.CylinderGeometry(0.025, 0.03, 0.35, 5); post.translate(-0.18, 0.55, 2.35); darkGeos.push(orientTimber(post,1,.12));
     const cage = new THREE.BoxGeometry(0.12, 0.14, 0.12); cage.translate(-0.18, 0.78, 2.35); brassGeos.push(cage);
     const bulb = new THREE.SphereGeometry(0.055, 6, 5); bulb.translate(-0.18, 0.78, 2.35);
     // keep glass separate so it can glow with its own material
@@ -229,11 +279,10 @@ export function makeCanoeMesh() {
   const merge = (geos) => {
     if (!geos.length) return null;
     const cleaned = geos.map((geo) => {
-      const q = geo.index ? geo : geo;
-      // ensure only position (+ optional normal) so mergeGeometries is happy
-      for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k);
-      if (!q.attributes.normal) q.computeVertexNormals();
-      return q;
+      // The unwrapped wooden surfaces must keep UVs through batching.
+      for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      return geo;
     });
     try {
       const m = mergeGeometries(cleaned, false);
@@ -246,7 +295,7 @@ export function makeCanoeMesh() {
   };
   const addMerged = (geos, mat, cast = true) => {
     const geo = merge(geos); if (!geo) return;
-    const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = cast; mesh.receiveShadow = true; g.add(mesh);
+    const mesh = new THREE.Mesh(geo, mat); mesh.name=mat.name; mesh.castShadow = cast; mesh.receiveShadow = true; g.add(mesh);
   };
   addMerged(woodGeos, wood);
   addMerged(darkGeos, dark);
@@ -257,14 +306,14 @@ export function makeCanoeMesh() {
   function makePaddle(side) {
     const pg = new THREE.Group(); pg.name = side < 0 ? 'padL' : 'padR';
     // pivot sits at the gunwale oarlock amidships; shaft hangs down/out into the water
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 1.55, 6), dark);
+    const shaft = new THREE.Mesh(orientTimber(new THREE.CylinderGeometry(0.028, 0.032, 1.55, 6),1,.16), dark);
     shaft.position.set(0, -0.55, 0); pg.add(shaft);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.045), dark);
+    const grip = new THREE.Mesh(orientTimber(new THREE.BoxGeometry(0.16, 0.04, 0.045),0,.33), dark);
     grip.position.set(0, 0.22, 0); pg.add(grip);
     // flat teardrop blade
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.22), wood);
+    const blade = new THREE.Mesh(orientTimber(new THREE.BoxGeometry(0.06, 0.42, 0.22),1,.58), wood);
     blade.position.set(0, -1.28, 0); blade.scale.set(1, 1, 1.15); pg.add(blade);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 5, 4), wood);
+    const tip = new THREE.Mesh(orientTimber(new THREE.SphereGeometry(0.07, 5, 4),1,.58), wood);
     tip.position.set(0, -1.48, 0); tip.scale.set(0.55, 1.1, 1.4); pg.add(tip);
     // rest pose: angled out over the gunwale into the water
     pg.position.set(side * 0.78, 0.50, 0.15);
