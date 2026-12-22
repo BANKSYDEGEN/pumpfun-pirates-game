@@ -215,6 +215,8 @@ export function topLayer() {
 function styleShown(el) { if (!el.isConnected) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity >= 0.05; }
 // nearest ancestor (below root) that scrolls vertically and really overflows, or null
 function scrollBox(el, root) { for (let a = el.parentElement; a && a !== root && a !== document.body; a = a.parentElement) { const o = getComputedStyle(a).overflowY; if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 2) return a; } return null; }
+// Blank backpack cells are destinations only while arranging, not inventory actions.
+const emptyBrowseSlot = el => el.matches('#inv-panel .iv-slot[data-i][tabindex="-1"]');
 function focusables(root) {
   const base = [...root.querySelectorAll(FOCUSABLE)], seen = new Set(base);
   // [pad-parity] clickable divs / cards with no role (shop cards, house storage cells, list rows): anything that shows a pointer cursor and isn't inside a focusable
@@ -226,7 +228,7 @@ function focusables(root) {
     if (par && par !== root && getComputedStyle(par).cursor === 'pointer' && !par.matches('body, html')) continue;
     base.push(el); seen.add(el);
   }
-  const out = []; for (const el of base) { if (el.disabled || el.closest('[hidden], .hidden')) continue;
+  const out = []; for (const el of base) { if (el.disabled || emptyBrowseSlot(el) || el.closest('[hidden], .hidden')) continue;
     const sc = scrollBox(el, root);
     if (sc) { // [pad-shore] a cell inside a scrolling grid / list: focusable even while scrolled out of view (setRing scrolls it in) - style checks only
       if (!styleShown(el)) continue; out.push(el); continue; }
@@ -382,7 +384,7 @@ export function initGamepad(opts = {}) {
     let list = null; // the focus list only when it is needed (big shop grids: elementFromPoint per card)
     const L = () => { if (!list) { list = focusables(root); if (!list.length && root !== document.body) list = focusables(document.body); } return list; };
     if (ring && !ring.isConnected && ringPos && root !== document.body) { const near = nearestTo(L(), ringPos); if (near) setRing(near); } // [pad-shore] the panel re-rendered (select / equip / tab): keep the cursor where it was
-    if (!ring || !ring.isConnected || !root.contains(ring) || ring.disabled || !(scrollBox(ring, root) ? styleShown(ring) : shown(ring))) setRing(startFocus(L()));
+    if (!ring || !ring.isConnected || !root.contains(ring) || ring.disabled || emptyBrowseSlot(ring) || !(scrollBox(ring, root) ? styleShown(ring) : shown(ring))) setRing(startFocus(L()));
     if (ring?.isConnected) { const rr = ring.getBoundingClientRect(); ringPos = { x: rr.left + rr.width / 2, y: rr.top + rr.height / 2 }; }
     hintBar(root);
     const wheel = root.id === 'emote-wheel', sk = wheel ? 0 : 1; // [pad-parity] the quick-chat wheel is picked by stick ANGLE, not by spatial steps

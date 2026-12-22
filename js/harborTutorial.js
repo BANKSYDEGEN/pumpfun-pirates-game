@@ -34,7 +34,7 @@ const CANOE_TIMES = { launch: 0.9, toShore: 3.2, drop: 1.8, reboard: 1.1, back: 
 const CANOE_TOTAL = Object.values(CANOE_TIMES).reduce((a, b) => a + b, 0);
 
 let ctx = null, open = false, step = 0, phase = 'fly', t = 0, flyDur = FLY_S, from = null, to = null, returnCam = null, returnState = null, enteredHull = false, pinned = null;
-let tutorialOpener = null, tourPaused = false, shotGeneration = 0;
+let tutorialOpener = null, tourPaused = false, shotGeneration = 0, shotPending = false;
 let invHintOn = false, invOpened = false, canoeRun = null, canoeSnap = null;
 const PIN_IDS = {
   fish: ['fish_market', 'invshop_fish'],
@@ -534,23 +534,26 @@ function go(i) {
   if (prev === 'inventory' && nextId !== 'inventory') closeInvPanel();
   if (prev === 'canoe' && nextId !== 'canoe') stopCanoeScript(false);
   const shotId = ++shotGeneration, requestedPaused = tourPaused;
+  shotPending = true;
   step = i; phase = 'fly'; t = 0; flyDur = FLY_S; renderCard();
   from = camNow() || berthLook();
-  Promise.resolve(prepareStep(list[step].id)).then((shot) => {
+  const commitShot = (shot) => {
     // A delayed scene must not take the camera back after Close or a newer step.
     if (!open || shotId !== shotGeneration) return;
+    shotPending = false;
     to = shot || from;
     const now = camNow();
     // Hull is a private pocket far from the harbor — don't lerp across the void; ease from the new room instead.
     if (now && from && distCam(from, now) > 180) from = now;
     flyDur = reduced() ? 0.01 : flyTime(from, to);
     if (tourPaused ? requestedPaused : reduced()) { applyCam(to); phase = 'hold'; t = 0; }
-  });
+  };
+  Promise.resolve(prepareStep(list[step].id)).then(commitShot, () => commitShot(null));
 }
 
 function next() {
   if (!open) return;
-  if (!tourPaused && phase === 'fly' && to) { applyCam(to); phase = 'hold'; t = 0; return; }
+  if (!tourPaused && !shotPending && phase === 'fly' && to) { applyCam(to); phase = 'hold'; t = 0; return; }
   go(step + 1);
 }
 
@@ -558,7 +561,7 @@ export function closeHarborTutorial({ seen = false } = {}) {
   if (!open && !$('harbor-tut')?.classList.contains('on')) { restore(); return; }
   const opener = tutorialOpener, restoreFocus = $('harbor-tut')?.contains(document.activeElement);
   tutorialOpener = null;
-  ++shotGeneration;
+  ++shotGeneration; shotPending = false;
   open = false; phase = 'fly'; t = 0; globalThis.__pfpTutOpen = false;
   $('harbor-tut')?.classList.remove('on');
   document.documentElement.classList.remove('pfp-harbor-tut');
@@ -647,7 +650,8 @@ export function maybeShowHarborTutorial() {
 /** Drive the camera this frame. Returns true when the cutscene owns it (main.js / hull skip their cameras). */
 export function harborTutCamera(dt) {
   if (!open) return false;
-  if (tourPaused) return true;
+  // Don't replay a previous shot or count reading time while this shot loads.
+  if (tourPaused || shotPending) return true;
   const id = steps()[step]?.id;
   const canoeLive = id === 'canoe' && canoeRun;
   const hold = reduced() ? 4 : (canoeLive ? CANOE_TOTAL : HOLD_S); const fly = reduced() ? 0.01 : flyDur;

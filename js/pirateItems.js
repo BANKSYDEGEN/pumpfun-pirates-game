@@ -2608,6 +2608,7 @@ function crownHairlinePad(p, crown) { return crownHairCap(p, crown); }
 
 function drop(it) {
   const owned = it.obj?.userData;
+  owned?.releaseCabinSeatCloth?.();
   if (owned?.nativeHookWrist || owned?.fittedLimb || owned?.fittedHeadwear || owned?.fittedFace) {
     it.obj.geometry.dispose();
     it.decal?.geometry?.dispose();

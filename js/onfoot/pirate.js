@@ -72,6 +72,50 @@ function scheduleScubaBuild(){if(scubaBuildScheduled)return;scubaBuildScheduled=
 function queueScubaBuild(fn){return new Promise((resolve,reject)=>{scubaBuildQueue.push(()=>{try{resolve(fn());}catch(e){reject(e);}});scheduleScubaBuild();});}
 
 // returns { object, update(dt, speed, state), dispose, height }
+// The forward reach at the captain's stool opens the male shirt across the
+// shoulder blades. Give only that pose a fitted back panel. Shared bind arrays,
+// skin weights, collar, and all other locomotion stay untouched.
+const seatedShirts = new WeakMap();
+function releaseCabinSeatShirt(rig) {
+  const geo = rig?.items?.outfit?.obj?.geometry;
+  if (geo) seatedShirts.get(geo)?.release();
+}
+function fitCabinSeatShirt(rig, seated) {
+  const outfit = rig.items?.outfit, shirt = outfit?.obj;
+  if (!rig.v7 || rig.female || outfit?.id !== 'shirt' || !shirt?.isSkinnedMesh) return;
+  const geo = shirt.geometry;
+  let fit = seatedShirts.get(geo);
+  if (!fit && seated) {
+    // The bind attribute is shared by same-shirt actors even on Low. Only
+    // the first cabin sit needs one private position buffer for this wearer.
+    const bind = geo.attributes.position;
+    const pos = bind.clone().setUsage(THREE.DynamicDrawUsage);
+    const sit = pos.clone();
+    const ease = (a,b,x) => { const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); };
+    for (let i=0;i<bind.count;i++) {
+      const x=bind.getX(i), y=bind.getY(i), z=bind.getZ(i);
+      const w=ease(.605,.68,y)*(1-ease(.785,.837,y))*ease(.025,.096,-z)*(1-ease(.22,.34,Math.abs(x)));
+      sit.setZ(i,z-.080*w);
+    }
+    const release = () => {
+      if (!seatedShirts.delete(geo)) return;
+      delete shirt.userData.releaseCabinSeatCloth;
+      // The departing mesh owns its animated position, not the cached UV,
+      // skin, normal or index buffers also used by other shirts.
+      for (const name of Object.keys(geo.attributes)) if (name !== 'position') geo.deleteAttribute(name);
+      geo.setIndex(null);
+      geo.dispose();
+    };
+    geo.setAttribute('position',pos);
+    shirt.userData.releaseCabinSeatCloth = release;
+    seatedShirts.set(geo,fit={pos,bind:bind.array.slice(),sit:sit.array,seated:false,release});
+  }
+  if (fit && fit.seated !== seated) {
+    fit.pos.array.set(seated ? fit.sit : fit.bind);
+    fit.pos.needsUpdate = true;
+    fit.seated = seated;
+  }
+}
 export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local, deferredGear = null, worldLitWardrobe = false } = {}) {
   // Raul's GLB path goes here (load once, clone per pirate, drive its idle / walk / run clips); placeholder below meanwhile
   const g = geos(look, low), m = mat(), root = new THREE.Group(); root.name = 'pirate';
@@ -90,7 +134,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     if (fig || disposed) return;
     fig = pirateFigure({ look, low, height: PIRATE_STANDING_HEIGHT, gear: deferredGear ? deferredGear() : gear,
       local, bodyFromGear, worldLitWardrobe, onReady: (p) => {
-        scuba?.dispose();scuba=null;scubaFailed=false;costume?.dispose();
+        scuba?.dispose();scuba=null;scubaFailed=false;costume?.dispose();releaseCabinSeatShirt(v4);
         v4 = p; hips.visible = false;
         p.footMotion = makeFootMotion(p);
         sharkPunchPose=local?makeSharkPunchPose(p):null;
@@ -117,6 +161,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
       v4.parrotTrail = (state == null || state === 'idle') && !root.userData.air && !(v4._zip?.w > .05) &&
         (typeof document === 'undefined' || !document.documentElement?.classList.contains('pfp-ondeck'));
       const wet = state === 'swim' || state === 'tread' || state === 'climb' || state === 'hop';
+      fitCabinSeatShirt(v4, state === 'sit' && root.userData.cabinRest === 'sit');
       const own = swimPose(v4, state, dt, speed, root.userData.swimK || 0, root.userData);
       if (root.userData.emote) emotePose(v4, root, state, dt, speed);   // [Raul emotes] land only, over the clip (after the swim layer)
       v4.footMotion?.sample(dt,root,speed,state,own);
@@ -154,5 +199,5 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
       viewLook.scubaVisual=!!scuba&&!root.userData.canoeSeat&&local&&confirmedScuba()&&(scubaOutfit||salvageScuba);
       viewLook.pirateSkin=local?currentFootSkin():root.userData.footSkin;
       return viewLook;
-    },punchShark(){sharkPunchPose?.();}, setScuba(on){salvageScuba=!!on;}, setScubaOutfit(on){scubaOutfit=!!on;if(!scubaOutfit&&!salvageScuba)scuba?.set(false);}, height: PIRATE_STANDING_HEIGHT, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
+    },punchShark(){sharkPunchPose?.();}, setScuba(on){salvageScuba=!!on;}, setScubaOutfit(on){scubaOutfit=!!on;if(!scubaOutfit&&!salvageScuba)scuba?.set(false);}, height: PIRATE_STANDING_HEIGHT, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose();releaseCabinSeatShirt(v4); fig?.userData.dispose?.(); root.removeFromParent(); } };
 }

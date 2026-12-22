@@ -606,10 +606,13 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       const chart=active.chartId&&$('.iv-act [data-a="open"]');
       // A refreshed chart action may target a different map. Only restore
       // action focus for the same chart; otherwise return to the slot list.
+      const slot=active.i!=null?g.querySelector('[data-i="'+active.i+'"]'):null;
+      // A reused slot number is not the same item (or the same fitted copy).
+      const slotFocus=active.k&&(slot?.dataset.k!==active.k||slot?.dataset.gid!==active.gid)?$('.iv-box'):slot;
       const next=chart&&chart.dataset.chartId===active.chartId?chart:
-        active.chartId?(g.querySelector('.sel')||$('.iv-box')):active.i!=null?g.querySelector('[data-i="'+active.i+'"]'):
+        active.chartId?(g.querySelector('.sel')||$('.iv-box')):active.i!=null?slotFocus:
         active.group?$('.iv-tabs .on'):g.querySelector('.sel');
-      if(!active.chartId||!restorePadFocus(focus,next))next?.focus?.({preventScroll:true});
+      if(!(active.chartId||active.i!=null)||!restorePadFocus(focus,next))next?.focus?.({preventScroll:true});
     }
     try { dispatchEvent(new CustomEvent('pfp-inv-render', { detail: { el, mode } })); } catch {} // [v349 money-makers] ISLAND GOODS strip + SELL
   }

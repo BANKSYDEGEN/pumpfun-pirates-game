@@ -17,9 +17,9 @@ import {route,freshVoyage,restoreVoyage,prompt,controls,reduceVoyage,missionGive
 
 export function installVoyage({layout,world,battle,walker,scope,live,blocked,foot,hero,starterShirt,shirtFit,crate,activity=()=>({}),mooredBerth=()=>null,bellSound,toast,watchState,anchors}){
  const panel=document.createElement('section')
- panel.style.cssText='position:fixed;z-index:24;top:calc(135px + env(safe-area-inset-top));left:12px;color:#fff4d8;font:14px/1.35 system-ui;width:min(var(--vh-rail,252px),63vw);box-sizing:border-box;max-width:calc(100vw - 24px);border-radius:12px;border:1px solid #b69a63aa;box-shadow:0 4px 14px #0006;background:#091d29f5;padding:8px;pointer-events:none'
+ panel.style.cssText='position:fixed;z-index:24;top:var(--voyage-top,calc(135px + env(safe-area-inset-top,0px)));left:12px;color:#fff4d8;font:14px/1.35 system-ui;width:min(var(--vh-rail,252px),63vw);box-sizing:border-box;max-width:calc(100vw - 24px);border-radius:12px;border:1px solid #b69a63aa;box-shadow:0 4px 14px #0006;background:#091d29f5;padding:8px;pointer-events:none'
  panel.id='first-voyage-journal';panel.setAttribute('aria-label','Chapter One · First Voyage')
- panel.style.maxHeight='calc(100dvh - 140px - env(safe-area-inset-top))'
+ panel.style.maxHeight='calc(100dvh - var(--voyage-top,calc(135px + env(safe-area-inset-top,0px))) - max(5px,env(safe-area-inset-bottom,0px)))'
  panel.style.overflowY='auto';panel.style.overscrollBehavior='contain'
  panel.hidden=true;document.body.append(panel)
  let state=freshVoyage(),owner='',last='',collapsed=true,lastNear=null,clock=0,destination=null,stopped=false,book=false
@@ -281,7 +281,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  if(at!==state.at||owner!==expectedOwner||!o?.near)return false
  offerOpen=true;last='';if(o.mode==='turnin')shirtError='';cast?.speak();renderOffer(o)
  if(o.mode==='pickup'&&!shirtOptions&&!shirtWork)starterRequest(o)
- ;(panel.querySelector('[data-offer-focus=busy]')||panel.querySelector('button:not(:disabled)'))?.focus({preventScroll:true})
+ focusJournalControl(panel.querySelector('[data-offer-focus=busy]')||panel.querySelector('button:not(:disabled)'))
  return true
  }
  async function confirmRedcoatOrder(o,at,expectedOwner){
@@ -338,7 +338,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=tr(shirtError);err.style.color='#ffd98b';panel.append(err)}
    const body=shirtFit?.()===1?'_f':''
    for(const key of shirtOptions||[]){
-    const pick=button(STARTER_SHIRTS[key],()=>{if(!shirtWork){shirtSelected=key;last='';renderOffer(o);panel.querySelector('[data-ok=yes]')?.focus({preventScroll:true})}})
+    const pick=button(STARTER_SHIRTS[key],()=>{if(!shirtWork){shirtSelected=key;last='';renderOffer(o);focusJournalControl(panel.querySelector('[data-ok=yes]'))}})
     const tile=document.createElement('span'),art=document.createElement('img')
     tile.style.cssText='position:relative;display:block;width:44px;height:34px;overflow:hidden;order:-1;justify-self:center'
     art.alt='';art.decoding='async';art.setAttribute('aria-hidden','true')
@@ -375,14 +375,14 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  }else{
   const talk=button(o.mode==='turnin'?'Report to Cap’n Redcoat':tr('Talk to {name}').replace('{name}',()=>o.name),()=>openOffer(at,expectedOwner))
   talk.dataset.offerFocus='talk'
-  if(restore)talk.focus({preventScroll:true})
+  if(restore)focusJournalControl(talk)
   addSceneButton()
  }
  if(offerOpen&&prior){
   const controls=[...panel.querySelectorAll('[data-offer-focus]')]
   const same=controls.find(el=>el.dataset.offerFocus===prior&&!el.disabled)
   const fallback=controls.find(el=>el.dataset.offerFocus==='busy')||controls.find(el=>el.dataset.offerFocus!=='close'&&!el.disabled)||controls.find(el=>!el.disabled)
-  ;(same||fallback)?.focus({preventScroll:true})
+  focusJournalControl(same||fallback)
  }
  }
  function earnedScenes(){
@@ -720,6 +720,15 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  clock-=dt;if(clock>0)return;clock=.09
  account()
  const loc=locate(),{goal,near,i,options,actor,shift,guide}=loc,[id,title]=route[state.at]
+ // Use the same anchor for placement and the scrollable height. If the
+ // expanded tracker leaves no usable strip, use the journal's default top.
+ const stack=document.querySelector('#story-obj.on')||document.getElementById('hud-inv-row')||document.getElementById('hud-tl')
+ const bottom=stack?.getBoundingClientRect().bottom
+ const top=bottom&&innerHeight-bottom>=104?Math.round(bottom+8)+'px':''
+ if(panel.style.getPropertyValue('--voyage-top')!==top){
+  if(top)panel.style.setProperty('--voyage-top',top)
+  else panel.style.removeProperty('--voyage-top')
+ }
  if(puzzlePad&&(!near||blocked()||!dockPuzzle(state)))closePuzzle()
  if(!missionAccepted(state)&&!casePending(state)&&id!=='end'){
   const o=offerAt(loc);available=o;destination=null
@@ -756,9 +765,6 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  cast?.tick(id,actor,walker.w)
  const name=available?.name||guide?.place||beacons[i]?.title||(id==='gun'&&state.visited?'Musket range':title)
  destination=goal?{x:goal.x,z:goal.z,kind:'quest',name,r:guide?.camp!=null?goal.leash:3}:null
- const base=document.querySelector('#story-obj.on')||document.getElementById('hud-inv-row')||document.getElementById('hud-tl');
- const bottom=base?.getBoundingClientRect().bottom;
- if(bottom&&bottom+8<innerHeight)panel.style.top=Math.round(bottom+8)+'px';
  panel.hidden=blocked()
  if(panel.hidden)return
  if(offerNear){

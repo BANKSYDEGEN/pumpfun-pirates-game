@@ -170,9 +170,13 @@ const boards = new WeakMap();
 function invalidateBoard(section) {
   const board = section?.querySelector('[data-xp-board]');
   if (!board) return;
+  const hadFocus = typeof document !== 'undefined' && board.contains(document.activeElement);
   board.open = false;
   board.hidden = true;
   boards.get(board)?.clear();
+  // A refresh or account change can hide the focused leaderboard summary.
+  // Keep focus in the same section, without opening another control.
+  if (hadFocus) section.querySelector('#pf-account-xp-title')?.focus();
 }
 export function bindProgressBoard(section) {
   const board = section?.querySelector('[data-xp-board]');
