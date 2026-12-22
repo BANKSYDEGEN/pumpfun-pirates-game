@@ -45,6 +45,11 @@
 .paint-tracks article{border:1px solid #5d503a;border-radius:8px;padding:9px;background:#182730}
 .paint-tracks article strong{color:#f4dca8;font-size:12px}
 .paint-tracks article p{margin:5px 0 0}
+.paint-tracks .paint-track-tier{font-size:11px}
+.paint-track-stats{display:grid;gap:5px;margin:7px 0 0;font:500 12px/1.35 system-ui,sans-serif}
+.paint-track-stats>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:7px}
+.paint-track-stats dt{color:var(--paint-muted);overflow-wrap:anywhere}
+.paint-track-stats dd{margin:0;color:var(--paint-ink);text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:520px){.paint-views{padding:6px 13px}.paint-tracks{grid-template-columns:1fr}.paint-upgrades{padding-inline:13px}}
 
 /* On portrait phones the tools scroll, not the live ship. Give the planner

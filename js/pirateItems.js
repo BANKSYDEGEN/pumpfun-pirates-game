@@ -1373,15 +1373,37 @@ export async function petMesh(id, female, low) {
 // and the red sash wrap painted round the waist / hips is repainted in the pants' own fabric (luminance kept), and unbaked black
 // texel holes (her v7f refits: ~9% black, read as holes on the hips) are filled from their nearest painted neighbours. Per texture, cached.
 const _pantsTex = new WeakMap(), _holeTex = new WeakMap();
-function cleanPantsTex(map, sash = true) {
+// A build-local snapshot can serve both the read-only triangle classifier
+// and the subsequent texture cleanup. The last caller may edit ImageData.
+function pantsPixels(map, snapshot) {
+  const im = map?.image;
+  if (!im || typeof document === 'undefined') return null;
+  const w = im.width, h = im.height;
+  const saved = snapshot?.pixels;
+  if (saved?.map === map && saved.im === im && saved.w === w && saved.h === h) return saved;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0);
+  const pixels = { map, im, w, h, cv, cx, id: cx.getImageData(0, 0, w, h) };
+  if (snapshot) snapshot.pixels = pixels;
+  return pixels;
+}
+function cleanPantsTex(map, sash = true, snapshot = null) {
   if (!map?.image || typeof document === 'undefined') return map; const key = sash ? _pantsTex : _holeTex; if (key.has(map)) return key.get(map);
-  const im = map.image, w = im.width, h = im.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0); const id = cx.getImageData(0, 0, w, h), D = id.data, N = w * h;
+  const { w, h, cv, cx, id } = pantsPixels(map, snapshot), D = id.data, N = w * h;
   const isRed = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2]; return r > 85 && g < r * 0.5 && b < r * 0.55; };
   const isGold = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2]; return r > 150 && g > 110 && b < g * 0.6; };
   // fabric reference: median of the non-red / non-gold / non-black texels
-  const R = [], G = [], B = []; for (let i = 0; i < N; i += 7) { const k = i * 4; if (isRed(k) || isGold(k) || Math.max(D[k], D[k + 1], D[k + 2]) < 20) continue; R.push(D[k]); G.push(D[k + 1]); B.push(D[k + 2]); }
-  const med = (a) => { a.sort((x, y) => x - y); return a[a.length >> 1] || 90; }, fr = med(R), fg = med(G), fb = med(B), fl = Math.max(1, 0.299 * fr + 0.587 * fg + 0.114 * fb);
+  const counts = new Uint32Array(256 * 3); let samples = 0;
+  for (let i = 0; i < N; i += 7) {
+    const k = i * 4; if (isRed(k) || isGold(k) || Math.max(D[k], D[k + 1], D[k + 2]) < 20) continue;
+    counts[D[k]]++; counts[256 + D[k + 1]]++; counts[512 + D[k + 2]]++; samples++;
+  }
+  const med = (offset) => {
+    let rank = samples >> 1;
+    for (let v = 0; v < 256; v++) { rank -= counts[offset + v]; if (rank < 0) return v || 90; }
+    return 90;
+  };
+  const fr = med(0), fg = med(256), fb = med(512);
   if (sash) {
   // sash mask = red texels, grown 5 px over the sash's own highlights / dark edges (white or dark-red texels next to it)
   const sm = new Uint8Array(N); for (let i = 0; i < N; i++) if (isRed(i * 4)) sm[i] = 1;
@@ -1404,12 +1426,14 @@ function cleanPantsTex(map, sash = true) {
 // red that IS the pants surface (nothing behind it) stays and only gets repainted. Bind space, cached per source geometry.
 export const FLAP_D = 0.07;
 const _flap = new WeakMap();
-function texPix(map) { const im = map?.image; if (!im || typeof document === 'undefined') return null; const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
-  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0); return { D: cx.getImageData(0, 0, im.width, im.height).data, w: im.width, h: im.height, flipY: map.flipY }; }
-export function sashTris(g0, map) {
+function texPix(map, snapshot) {
+  const px = pantsPixels(map, snapshot);
+  return px && { D: px.id.data, w: px.w, h: px.h, flipY: map.flipY };
+}
+export function sashTris(g0, map, snapshot = null) {
   if (_flap.has(g0)) return _flap.get(g0);
   const T = g0.attributes._tint, I = g0.index, P = g0.attributes.position, UV = g0.attributes.uv, A = TINTS.indexOf('accent'), nt = I.count / 3, drop = new Uint8Array(nt);
-  const px = UV && texPix(map);
+  const px = UV && texPix(map, snapshot);
   const pix = (u, v) => { const x = Math.min(px.w - 1, Math.max(0, Math.floor(u * px.w))), y = Math.min(px.h - 1, Math.max(0, Math.floor((px.flipY ? 1 - v : v) * px.h))), k = (y * px.w + x) * 4; return [px.D[k], px.D[k + 1], px.D[k + 2]]; };
   const isRed = ([r, g, b]) => r > 85 && g < r * 0.5 && b < r * 0.55, isSashy = ([r, g, b]) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return (r > 60 && g < r * 0.62 && b < r * 0.62) || (mx > 175 && mx - mn < 45); };
   // per triangle: 2 = sash red (centre + >= 2 corners), 1 = sash-ish (dark red shading / white fringe highlight), 0 = cloth
@@ -1456,8 +1480,8 @@ export function sashTris(g0, map) {
     if (!add.length) break; for (const t of add) { drop[t] = 1; mark(t); } }
   _flap.set(g0, drop); return drop;
 }
-function dropPantsSash(geo, g0, map) {
-  const I = geo.index; if (!I || !g0.index) return; const drop = sashTris(g0, map), o = [];
+function dropPantsSash(geo, g0, map, snapshot) {
+  const I = geo.index; if (!I || !g0.index) return; const drop = sashTris(g0, map, snapshot), o = [];
   for (let t = 0; t < I.count / 3; t++) if (!drop[t]) o.push(I.getX(3 * t), I.getX(3 * t + 1), I.getX(3 * t + 2));
   if (o.length !== I.count) geo.setIndex(new THREE.BufferAttribute(geo.attributes.position.count > 65535 ? new Uint32Array(o) : new Uint16Array(o), 1));
 }
@@ -2239,13 +2263,15 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   const tailored = p.v8 && !p.forCrew && !low && p.lod === 'hi' && def.id === 'suit' && _v5geo.get(artURL)?.geo === g0 &&
     tailorOfficerCoat(geo, g0, p.female, names);
   if (def.keyed) keyColors(geo, opts.colors, low); else if (opts.colors && !def.base) retint(geo, opts.colors);
-  if (def.pants) dropPantsSash(geo, g0, mat?.map);   // [clothes v626] BANKSY t2825u "all the pants don't need that red ribbon": the hip sash tails (accent-tinted) go
+  const pantsSnapshot = def.pants ? {} : null;
+  if (def.pants) dropPantsSash(geo, g0, mat?.map, pantsSnapshot);   // [clothes v626] BANKSY t2825u "all the pants don't need that red ribbon": the hip sash tails (accent-tinted) go
   if (def.paint && p.lod === 'lo' && !(p.v7 && mat?.map)) paintLo(geo);
   const bt = def.backTint || 'shirt', hex = def.v5cloth ? opts.colors?.[bt] ?? def.tint?.[bt] : null;   // [Raul coats v5] coats: the inside in the coat colour   // [Raul clothes v5] single-layer cloth: both sides drawn, the inside in the cloth colour (shaded)
   const m = new THREE.SkinnedMesh(geo, def.v5cloth && !def.base ? clothMat(wardrobeMaterial(mat || {}, low, true), hex, low, def.cream) : def.keyed && def.cream ? clothMat(wardrobeMaterial(mat || {}, low, true), opts.colors?.[1] || '#c8302c', low, def.cream) : wardrobeMaterial(mat || {}, low, (def.slot !== 'outfit' || !!def.v5cloth) && !/^(hook|peg)_/.test(def.id) && !def.single)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [Timothy] hooks + pegs single-sided: their black ink outline shell drew over the whole item when double-sided (black hook / peg)
   if (p.female && def.id === 'cloth_tshirt') repairFemaleStripeBake(m.material, low);
-  if (def.pants && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map); }
+  if (def.pants && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map, true, pantsSnapshot); }
   else if (p.female && p.v7 && def.slot === 'outfit' && !def.keyed && !def.recolor && def.id !== 'cloth_tshirt' && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map, false); }   // [clothes v627] her tops: unbaked black texel holes filled   // [clothes v626] no red sash, no black texel holes
+  if (pantsSnapshot) pantsSnapshot.pixels = null; // never retain the temporary pixel buffer during later fitting
   recolorItem(m, def, opts.colors);
   const prosthetic = prostheticStyle(p,def.id);
   if (prosthetic) finishProsthetic(m.material,prosthetic,low);

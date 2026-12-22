@@ -101,11 +101,20 @@ export function openShipPaint(trigger,{berth=false}={}) {
       const state=x.berthUpgradePreview();
       if(!state){tracks.textContent='Ship progress is not available here.';return;}
       tracks.replaceChildren(...state.tracks.map(t=>{
-        const it=document.createElement('article'), h=document.createElement('strong'), p=document.createElement('p');
-        h.textContent=t.name+' · '+t.owned+' / '+t.steps.at(-1).label;
-        const next=t.nextLabel ? ' → '+t.nextLabel+' · '+t.next[0].value : ' · Fully upgraded';
-        p.textContent=t.base[0].name+' · '+t.base[0].value+next;
-        it.append(h,p);return it;
+        const it=document.createElement('article'), h=document.createElement('strong'), tier=document.createElement('p'), stats=document.createElement('dl');
+        h.textContent=t.name;
+        tier.className='paint-track-tier';
+        tier.textContent=t.nextLabel ? 'Current: '+t.owned+' · Next: '+t.nextLabel : t.owned+' · Fully upgraded';
+        stats.className='paint-track-stats';
+        const next=new Map((t.next||[]).map(metric=>[metric.name,metric.value]));
+        for(const metric of t.base){
+          const row=document.createElement('div'), name=document.createElement('dt'), value=document.createElement('dd');
+          name.textContent=metric.name;
+          const upgraded=next.get(metric.name);
+          value.textContent=upgraded==null?metric.value:metric.value+' → '+upgraded;
+          row.append(name,value);stats.append(row);
+        }
+        it.append(h,tier,stats);return it;
       }));
     }).catch(()=>{if(alive)tracks.textContent='Ship progress is not available here.';});
   }
