@@ -276,7 +276,8 @@ export function buildCastleAscent(k,H,low,[first,turn,gate]){
 }
 
 // Both runs stay connected on the distant skyline. A single colour
-// stream joins the existing far batch. No banners or props at this range.
+// stream joins the existing far batch. Keep the stone coping silhouette,
+// without the close-up posts, flowers, banners, or trim materials.
 export function buildCastleSilhouette(k,first,turn,gate,base,gateX,yard){
   const {quad,flush}=masonry(k,new THREE.Matrix4(),true);
   function bridge(at,hw){
@@ -288,7 +289,33 @@ export function buildCastleSilhouette(k,first,turn,gate,base,gateX,yard){
       quad(foot(a),foot(b),at(b,o),at(a,o),0x998872);
     }
   }
+  function coping(a,b,joinStart=false,joinEnd=false){
+    const dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz);
+    const p=(v,o,h)=>{
+      // Miter the single square corner; avoid overlapping painted top faces.
+      const m=v===a?(joinStart?-o:0):(joinEnd?o:0);
+      return [v[0]+(dx*m-dz*o)/length,v[1]+h,v[2]+(dz*m+dx*o)/length];
+    };
+    for(const [bottom,top,half,color] of [[-.025,.915,.255,0xab9d82],[.915,1.069,.329,pale]]){
+      const A=p(a,-half,bottom),B=p(b,-half,bottom),C=p(b,half,bottom),D=p(a,half,bottom);
+      const E=p(a,-half,top),F=p(b,-half,top),G=p(b,half,top),H=p(a,half,top);
+      // Caps and faces face out; the foot is buried just below the deck.
+      quad(A,E,F,B,color); quad(D,C,G,H,color);
+      if(!joinStart)quad(A,D,H,E,color);
+      if(!joinEnd)quad(B,F,G,C,color);
+      quad(E,H,G,F,color);
+    }
+  }
   const y=first.y1;
+  const firstRun=first.z1-first.z0, firstStart=(2.5*firstRun/Math.ceil((y-base)/.21)-.025)/firstRun;
+  const gateRun=gateX-gate.x0;
+  for(const sign of [-1,1]){
+    const x=first.x+sign*(first.hw+.3),z=gate.z+sign*(gate.hw+.3);
+    coping([x,base+(y-base)*firstStart,first.z0+firstRun*firstStart],[x,y,first.z1]);
+    coping([gate.x0,y,z],[gate.x0+7.1,y+(yard-y)*7.1/gateRun,z]);
+  }
+  coping([turn.x-turn.hw-.3,y,turn.z-turn.hw],[turn.x-turn.hw-.3,y,turn.z+turn.hw+.3],false,true);
+  coping([turn.x-turn.hw-.3,y,turn.z+turn.hw+.3],[turn.x+turn.hw,y,turn.z+turn.hw+.3],true);
   bridge((t,o)=>[first.x-o,base+(y-base)*t,first.z0+(first.z1-first.z0)*t],first.hw+.3);
   bridge((t,o)=>[gate.x0+(gateX-gate.x0)*t,y+(yard-y)*t,gate.z+o],gate.hw+.3);
   const {x,z,hw}=turn,w=hw+.3;

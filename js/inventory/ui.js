@@ -1,3 +1,4 @@
+import { restorePadFocus } from '../gamepad.js';
 import { confirmedRod, confirmedRodOwned, confirmedCollection } from '../collectionAuthority.js';
 import { chooseFittingArt, confirmFittingArt } from '../musketFittingArt.js';
 import { fittingPanel } from './fittingPanel.js';
@@ -575,9 +576,10 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         for(const d of g.querySelectorAll('[data-i],[data-e],[data-acc]')){
           const k=d.dataset.k, item=k&&byKey.get(k);
           const name=cleanText(item?.info?.name||itemInfo(k)?.name||'Empty');
+          const label=item?.chart?`${name}, ${cleanText(item.chart.title)}, ${cleanText(item.chart.code)}`:name;
           d.tabIndex=k||arranging()||d.dataset.i==null?0:-1;d.setAttribute('role','button');
           d.setAttribute('aria-pressed',String(d.classList.contains('sel')));
-          d.setAttribute('aria-label',d.dataset.i!=null?`Slot ${+d.dataset.i+1}, ${name}${k?', quantity '+view[+d.dataset.i].n:''}`:`Equipped ${d.dataset.e||d.dataset.acc}, ${name}`);
+          d.setAttribute('aria-label',d.dataset.i!=null?`Slot ${+d.dataset.i+1}, ${label}${k?', quantity '+view[+d.dataset.i].n:''}`:`Equipped ${d.dataset.e||d.dataset.acc}, ${name}`);
         }
         g.querySelectorAll('[data-i]').forEach(d => d.onclick = () => { if (!canAct())return; if (dragged) { dragged = false; return; } const i = +d.dataset.i;
           if (moveFrom === -2) { moveFrom = -1; const src = selE; dropOn({ e: src }, { i }); return; } // [eqslots] EQUIPPED -> this bag slot
@@ -597,9 +599,13 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     actions();enhanceActions();
     g.scrollTop=lastTop;
     if(within&&!focus.isConnected&&!splitAsk){
-      const next=active.i!=null?g.querySelector('[data-i="'+active.i+'"]'):
+      const chart=active.chartId&&$('.iv-act [data-a="open"]');
+      // A refreshed chart action may target a different map. Only restore
+      // action focus for the same chart; otherwise return to the slot list.
+      const next=chart&&chart.dataset.chartId===active.chartId?chart:
+        active.chartId?(g.querySelector('.sel')||$('.iv-box')):active.i!=null?g.querySelector('[data-i="'+active.i+'"]'):
         active.group?$('.iv-tabs .on'):g.querySelector('.sel');
-      next?.focus?.({preventScroll:true});
+      if(!active.chartId||!restorePadFocus(focus,next))next?.focus?.({preventScroll:true});
     }
     try { dispatchEvent(new CustomEvent('pfp-inv-render', { detail: { el, mode } })); } catch {} // [v349 money-makers] ISLAND GOODS strip + SELL
   }
@@ -728,7 +734,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         note += `<small class="iv-note">rank ${s.info.rarity} · upgrade tiers up to ${RANK_CAP[s.info.rarity]} apply · you have ${parts} musket parts</small>`; }
       if (s.info.kind === 'parrot') { const P = parrotLvUi(s.info); h += P.btn; note += P.note; h += `<button data-a="parrotequip">${data.parrotEquipped === s.key.slice(4) ? '✓ EQUIPPED PARROT' : 'EQUIP PARROT'}</button>`; note += '<small class="iv-note">Name & choose unlocked colors at the cage inside your ship hull. List this bird at the Marketplace; its name, XP & colors travel with it.</small>'; }
       note += weaponGuide(s);
-      if (s.map) h += '<button data-a="open">OPEN MAP</button>';
+      if (s.map) h += `<button data-a="open" data-chart-id="${escHtml(s.map.id)}">OPEN MAP</button>`;
       if (s.info.kind === 'weapon') h += !selectedGun?.gid && data.equipped[s.info.slot] === s.key ? `<button disabled>✓ PRIMARY ${s.info.slot.toUpperCase()}</button><button data-a="unequip">USE STORE ${s.info.slot.toUpperCase()}</button>` : `<button data-a="equip">USE AS PRIMARY ${s.info.slot.toUpperCase()}</button>`; // [rare-equip]
       h += `${single(s.key) || s.info.kind === 'weapon' ? '' : n}<button data-a="give"${!data.flags.gift ? ' disabled' : ''}>GIVE TO A PIRATE ▾</button>${manualDrop()?.canDrop?.() && !s.map && s.info.kind !== 'parrot' && s.tradeable && !Object.values(data.equipped || {}).includes(s.key) ? '<button data-a="drop">DROP…</button><small class="iv-note">Anyone can pick it up · gone forever after 5 minutes</small>' : ''}${note}`; } // [v335] t1783u + [v350 t1839u] notes after GIVE so buttons share one row
     a.innerHTML = h; const q = () => intInRange(a.querySelector('.n')?.value??1,1,limit);

@@ -98,3 +98,32 @@ test('open sea outside the terrain grid is navigable within sailing disc, never 
  assert.equal(openSeaOutsideTerrain({...F,insideTerrainWalkGrid:()=>true},x,z,fx,fz),false);
  assert.equal(openSeaOutsideTerrain(F,x,z,0,0),false);
 });
+
+
+test('canoe BOARD SHIP requires a reachable, live ship when shown and when used',()=>{
+ for(const reason of ['sinking','dead','out of reach']){
+   const g=scenario(true),{canoe,ship,ctx}=g;
+   assert.equal(canoe.act('launchCanoe',ctx),true);
+   assert.ok(g.find(g.prompts(),'boardShip'));
+   if(reason==='sinking')ship.sinking=.3;
+   else if(reason==='dead')ship.alive=false;
+   else {
+     canoe.onKey({code:'KeyW'},true);g.run(230);
+     canoe.onKey({code:'KeyW'},false);g.run(90);
+   }
+   const before=[ship.x,ship.z,ship.yaw];
+   assert.equal(g.find(g.prompts(),'boardShip'),undefined,reason);
+   let returned=false;
+   assert.equal(canoe.act('boardShip',{...ctx,goAboard(){returned=true;}}),false,reason);
+   assert.equal(returned,false);assert.equal(canoe.mode,'canoe');
+   assert.equal(canoe.mesh.visible,true);
+   assert.deepEqual([ship.x,ship.z,ship.yaw],before);
+   if(reason==='out of reach')assert.ok(g.find(g.prompts(),'leaveCanoeSwim'),'normal water exit stays available');
+ }
+ const g=scenario(true),{canoe,ship,ctx}=g;
+ assert.equal(canoe.act('launchCanoe',ctx),true);
+ let returns=0;
+ assert.ok(g.find(g.prompts(),'boardShip'));
+ assert.equal(canoe.act('boardShip',{...ctx,goAboard(){returns++;}}),true);
+ assert.equal(returns,1);assert.equal(canoe.mode,'sea');assert.ok(ship.anchor);
+});

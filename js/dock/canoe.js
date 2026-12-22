@@ -613,8 +613,13 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     } catch {}
     toast('CANOE LAUNCHED · WASD to paddle to the island'); sfx?.coin?.(); return true;
   }
+  function canBoardShipFromCanoe(s) {
+    if (st.mode !== 'canoe' || !s?.alive || s.sinking > 0) return false;
+    return (!st.pierTrip && Math.hypot(st.cx - st.ax, st.cz - st.az) < SAIL.canoeR)
+      || hullDist(shipRefOf(s, st), st.cx, st.cz) <= BOARD_HULL.canoe;
+  }
   function boardShipFromCanoe(s, goAboardShip, controls) {
-    if (st.mode !== 'canoe' || !s) return false;
+    if (!canBoardShipFromCanoe(s)) return false;
     mesh.visible = false; st.mode = 'sea'; st.pierTrip=false;st.pierLanding=null; clearKeys();
     document.documentElement.classList.remove('pfp-canoe'); // ship HUD back (html.pfp-canoe hides #controls / #hint)
     if (controls) controls.enabled = true;
@@ -910,10 +915,9 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     if (!SAIL_ALL) return onFoot && W && st.mode === 'sea' && s?.alive && !(s.sinking > 0) && docking?.mode === 'sea' && hullDist(s, W.x, W.z) <= BOARD_HULL.foot ? { a: { label: 'BOARD SHIP', key: 'E', primary: true, tag: 'boardShipSwim' }, b: null } : null; // [board-anywhere] &sailall=0 too
     // canoe mode: GO TO ISLAND and BOARD SHIP can both show
     if (st.mode === 'canoe') {
-      const dShip = s ? Math.hypot(st.cx - st.ax, st.cz - st.az) : 1e9;
       const pier=st.pierTrip?pierLandingSpot(docking):null;
       const nearShore = st.pierTrip?!!pier:canLandAshore(st.cx, st.cz, st.cyaw);
-      const nearShip = (!st.pierTrip&&dShip < SAIL.canoeR) || (!!s && hullDist(shipRefOf(s, st), st.cx, st.cz) <= BOARD_HULL.canoe);
+      const nearShip = canBoardShipFromCanoe(s);
       const ashore=pier?'STEP ASHORE · '+pier.label:'GO TO ISLAND', ashoreTag=pier?'landPier':'land';
       const swim=swimExitSpot(s)?{label:'GET OUT · SWIM',tag:'leaveCanoeSwim'}:null;
       if (nearShore && nearShip) return { a: { label: ashore, key: 'E', primary: true, tag: ashoreTag }, b: { label: 'BOARD SHIP', key: 'Q', tag: 'boardShip' }, c:swim&&{...swim,key:'H'} };
@@ -983,7 +987,6 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     }
     if (tag === 'launchCanoe') return boardCanoeFromShip(s, controls);
     if (tag === 'boardShip') {
-      if(st.pierTrip&&(!s?.alive||hullDist(shipRefOf(s,st),st.cx,st.cz)>BOARD_HULL.canoe))return false;
       return boardShipFromCanoe(s, () => { goAboard?.(true); }, controls);
     }
     if (tag === 'boardShipSwim') {

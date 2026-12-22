@@ -1,4 +1,5 @@
 // Lightweight portable fishing overlay; the dock's own skill HUD remains intact.
+import {tr} from '../i18n.js';
 import {STRIKES, fishKg, fmtKg} from '../island/areas/fishTune.js';
 const RARITY={common:'#c8d5db',uncommon:'#7de29b',rare:'#72b8ff',epic:'#d4a0ff',legendary:'#ffd479'};
 // Reel on contact for timing, but ignore alternate buttons and extra touches.
@@ -9,6 +10,7 @@ export function isPrimaryFishingPress(e) {
 export function portableFishingPromptVisible(action, frame, phase) {
  return !(action?.tag==='portableFish' && frame && phase!=='idle' && phase!=='equipping');
 }
+const copy=(key,values)=>tr(key).replace(/\{(\w+)\}/g,(_,name)=>String(values[name.toLowerCase()]));
 export function createPortableFishingHud({press=()=>{},key=()=> 'F'}={}){
  let root=null,card=null,nodes=null,catchNodes=null,hideTimer=0;
  const put=(el,value)=>{if(el.textContent!==String(value))el.textContent=value;};
@@ -52,14 +54,14 @@ export function createPortableFishingHud({press=()=>{},key=()=> 'F'}={}){
  }
  function show(s){
   if(typeof document==='undefined')return;ensure();if(root.hidden)root.hidden=false;const n=nodes,f=s.fight;
-  const fight=s.phase==='fight',bite=s.phase==='bite';const title=fight?'REEL FIGHT · '+s.tier.toUpperCase():bite?'FISH ON!':s.phase==='casting'?'CASTING…':s.phase==='landing'?'LANDING YOUR FISH':'WAIT FOR THE FLOAT TO DIP';
+  const fight=s.phase==='fight',bite=s.phase==='bite';const title=fight?copy('REEL FIGHT · {tier}',{tier:tr(s.tier.toUpperCase())}):tr(bite?'FISH ON!':s.phase==='casting'?'CASTING…':s.phase==='landing'?'LANDING YOUR FISH':'WAIT FOR THE FLOAT TO DIP');
   put(n.title,title);css(n.meter,'display',fight?'block':'none');css(n.line,'display',fight||bite?'flex':'none');
-  if(n.btn.hidden!==(!fight&&!bite))n.btn.hidden=!fight&&!bite;put(n.btn,bite?'HOOK IT!':'REEL IN');
+  if(n.btn.hidden!==(!fight&&!bite))n.btn.hidden=!fight&&!bite;put(n.btn,tr(bite?'HOOK IT!':'REEL IN'));
   put(n.key,(fight||bite)?key():'');
-  if(fight&&f){css(n.zone,'left',((f.zc-f.zone/2)*100).toFixed(3)+'%');css(n.zone,'width',(f.zone*100).toFixed(3)+'%');css(n.marker,'left',(f.p*100).toFixed(3)+'%');put(n.progress,f.got+'/'+f.need+' PULLS');put(n.strikes,(STRIKES-f.miss)+' STRIKES LEFT');put(n.time,Math.ceil(s.remaining)+'s');}
-  else if(bite){put(n.progress,'HOOK NOW');put(n.strikes,'');put(n.time,s.remaining.toFixed(1)+'s');}
+  if(fight&&f){css(n.zone,'left',((f.zc-f.zone/2)*100).toFixed(3)+'%');css(n.zone,'width',(f.zone*100).toFixed(3)+'%');css(n.marker,'left',(f.p*100).toFixed(3)+'%');put(n.progress,copy('{got}/{need} PULLS',{got:f.got,need:f.need}));put(n.strikes,copy('{count} STRIKES LEFT',{count:STRIKES-f.miss}));put(n.time,copy('{seconds}s',{seconds:Math.ceil(s.remaining)}));}
+  else if(bite){put(n.progress,tr('HOOK NOW'));put(n.strikes,'');put(n.time,copy('{seconds}s',{seconds:s.remaining.toFixed(1)}));}
   const cue=s.feedback||(fight?'Pull only while the marker is green.':bite?'Press quickly before the bite ends.':s.phase==='landing'?'Confirming your catch…':'Stay still; the fish will bite.');
-  put(n.cue,cue);const bad=String(cue==='LINE STRAIN');if(n.cue.dataset.bad!==bad)n.cue.dataset.bad=bad;
+  put(n.cue,tr(cue));const bad=String(cue==='LINE STRAIN');if(n.cue.dataset.bad!==bad)n.cue.dataset.bad=bad;
  }
  return {show,clear(){if(root)root.hidden=true;},catch(c){if(typeof document==='undefined')return;ensure();clearTimeout(hideTimer);card.style.setProperty('--fish-rarity',RARITY[c.rarity]||'#e4c18e');put(catchNodes.rarity,c.rarity);catchNodes.img.src=new URL('../../assets/items/fish_'+c.id+'.webp',import.meta.url).href;put(catchNodes.name,c.name);put(catchNodes.size,c.cm+' cm · '+fmtKg(fishKg(c.id,c.cm)));card.hidden=false;hideTimer=setTimeout(()=>{card.hidden=true;},4300);}};
 }

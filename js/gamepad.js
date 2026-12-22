@@ -242,6 +242,12 @@ function clearFocusRing() { ring?.classList.remove('pad-focus'); ring?.removeAtt
 function setRing(el) { if (ring === el) return; ringPos = null; clearFocusRing(); if (!el) return; ring = el; try { if (getComputedStyle(el).position !== 'static') el.setAttribute('data-padpos', '1'); } catch {} el.classList.add('pad-focus'); try { el.focus({ preventScroll: true }); } catch {} try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {} }
 const GRID = '.iv-slot, .hs-slot, .ishop-card, .skin-card, [data-skin], .cas-pick'; // item cells: grid-aware moves
 const FIRST = ['#btn-pvp', '#pvp-entry-go', '#btn-resume', '#we-go', '#ws-done', '#al-go', '#pvp-dead-menu', '[data-ok="yes"]', '[autofocus]', '.primary', 'button.big', '.ew-opt', '.iv-act button:not([disabled])', '.iv-slot.sel', '.gp-row', '.cr-choices button[aria-pressed=true]', '.cr-choices button:not([disabled])', '.iv-slot[data-k]', '.iv-slot[data-i]', '.hs-slot:not(.hs-empty-slot)', '.ishop-card']; // [v350 t1840u] inventory / give-picker · [pad-shore] item grids start on an item, not the ✕
+// A panel that knows the identity of a removed control can restore the
+// controller cursor explicitly rather than relying on spatial proximity.
+export function restorePadFocus(previous,next) {
+  if(ring!==previous || previous?.isConnected || !next?.isConnected || next.disabled)return false;
+  setRing(next);return true;
+}
 function startFocus(list) { for (const q of FIRST) { const e = list.find(x => x.matches(q)); if (e) return e; } return list.find(e => e.tagName === 'BUTTON') || list[0] || null; } // the main button of each screen first
 function nearestTo(list, p) { let best = null, bd = Infinity; for (const e of list) { const r = e.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - p.x, r.top + r.height / 2 - p.y); if (d < bd) { bd = d; best = e; } } return best; }
 function activate(el) {
