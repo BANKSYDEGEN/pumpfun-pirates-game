@@ -1,3 +1,4 @@
+import { PIRATE_STANDING_HEIGHT, deckStature, deckInverseAxes, compensateDeckBasis } from './crewScale.js';
 // AI-ship near deck crew: Pilly as a pirate SKIN at V7 height.
 // Same stations / seat move() logic as crewNativeV7 (gunners, walkers, captain, lookout).
 // Evidence against true V7 skeletal retarget: V7 pirate = 13 joints (root/spine/head/arms/legs…);
@@ -13,7 +14,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export const AI_PILLY_URL = 'assets/pirates/items/v7/pet_pilly.glb';
 export const AI_PILLY_H_MODEL = 1.08; // authored height (matches onfoot/pilly.js H_MODEL)
-export const AI_PILLY_H_TARGET = 1.75; // same normalize target as crewNativeV7 template()
+export const AI_PILLY_H_TARGET = PIRATE_STANDING_HEIGHT; // same normalize target as crewNativeV7 template()
 // Extend only AI Pilly decks: retain the old cutoff for the full
 // prop/crew shader, then use one compact instanced silhouette per ship.
 export const pillyDeckRange = (old) => old <= 55 ? 140 : old <= 80 ? 160 : 200;
@@ -114,14 +115,16 @@ function bakeLite(root, cells = 0, bound = true) {
 
 export { bakeLite as bakeAiPillyRestPose };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const deckInverse=new THREE.Vector3();
 function updateLite(state, t) {
   const far = state.far, T = state.T, u = state.mesh.material.uniforms;
+  deckInverseAxes(far.matrixWorld,deckInverse);
   for (let i = 0; i < state.seats.length; i++) {
     const p = move({ seat: state.seats[i], motion: state.liteMotion[i] || (state.liteMotion[i] = {}) }, u, t);
     const k = p.hidden ? 1e-7 : T.k * p.size;
     const bob = p.clip === 'walk' ? Math.abs(Math.sin(t * 7 + i)) * 0.08 : Math.sin(t * 2 + i) * 0.015;
-    _p.set(p.x, p.y - T.y0 * k + bob, p.z); _q.setFromAxisAngle(_up, p.yaw); _s.setScalar(k);
-    far.setMatrixAt(i, _m.compose(_p, _q, _s));
+    _p.set(p.x, p.y + (bob - T.y0 * k)*deckInverse.y, p.z); _q.setFromAxisAngle(_up, p.yaw); _s.setScalar(k);
+    far.setMatrixAt(i, compensateDeckBasis(_m.compose(_p, _q, _s),deckInverse));
   }
   far.instanceMatrix.needsUpdate = true;
 }
@@ -221,7 +224,7 @@ function move(actor, u, t) {
   const p = actor.motion;
   p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.clip = clip; p.at = at;
   p.hidden = c.cap && u.uCapOff.value > 0.5;
-  p.size = u.uS.value / 1.35 * (role > 1.5 && role < 2.5 ? span : 1);
+  p.size = deckStature(role,ph);
   return p;
 }
 
@@ -233,6 +236,7 @@ function pickClip(T, name) {
 function update(state, t, dt) {
   if (!state.ready || !state.T) return;
   const u = state.mesh.material.uniforms;
+  deckInverseAxes(state.group.matrixWorld,deckInverse);
   for (const a of state.actors) {
     const p = move(a, u, t);
     const clip = pickClip(state.T, p.clip);
@@ -253,9 +257,12 @@ function update(state, t, dt) {
       }
     }
     const k = p.hidden ? 1e-7 : state.T.k * p.size;
-    a.root.position.set(p.x, p.y - state.T.y0 * k, p.z);
+    a.root.position.set(p.x, p.y - state.T.y0 * k * deckInverse.y, p.z);
     a.root.rotation.set(0, p.yaw, 0);
     a.root.scale.setScalar(k);
+    a.root.matrixAutoUpdate=false;
+    compensateDeckBasis(a.root.matrix.compose(a.root.position,a.root.quaternion,a.root.scale),deckInverse);
+    a.root.matrixWorldNeedsUpdate=true;
     a.root.visible = !p.hidden;
   }
 }

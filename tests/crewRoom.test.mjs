@@ -27,7 +27,7 @@ test('owner wardrobe honors existing all-owned flag; ordinary wardrobe never lis
 test('hull display is one V7 pirate near stern window, using refitted wardrobe and explicit disposal', () => {
   const source = read('js/crew.js').split('export function createCrewRoomDisplay(spots) {')[1].split('// [v109b]')[0];
   assert.match(source, /const p = spots\[0\]/);
-  assert.match(source, /pirateFigure\(\{ height: 1.75, low: true, bodyFromGear: true/);
+  assert.match(source, /pirateFigure\(\{ height: PIRATE_STANDING_HEIGHT, low: true, bodyFromGear: true/);
   assert.match(source, /applyGear\(figure/);
   assert.match(source, /figure.userData.dispose\?\.\(\)/);
   assert.doesNotMatch(source, /PointLight|PMREM|CanvasTexture|crewGeo/);

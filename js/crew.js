@@ -1,3 +1,4 @@
+import { PIRATE_STANDING_HEIGHT, deckInverseAxes, trackDeckFigure } from './crewScale.js';
 import { attachNativeCrew } from './crewNativeV7.js';
 import { attachAiPillyCrew } from './crewAiPilly.js';
 import { AI_PILLY_CREW } from './features.js';
@@ -15,7 +16,7 @@ import { crewGear, CREW_LOOK } from './crewLoadout.js';
 import { applyGear } from './pirateGear.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { wind } from './ships.js';
-import { V4, crewPirateV4, crewPirateV4Dressed, crewFemale } from './crewV4.js'; // [v101] Raul's v4 pirates as the crew (baked poses, same single draw call)
+import { V4, CREW_H, crewPirateV4, crewPirateV4Dressed, crewFemale } from './crewV4.js'; // [v101] Raul's v4 pirates as the crew (baked poses, same single draw call)
 
 let Q = 'high', PHONE = false;
 export function setCrewQuality(q, phone = false) { Q = q; PHONE = phone; }
@@ -79,7 +80,7 @@ function pirate(v, seatId = null) {
 }
 
 const VERT = `attribute vec3 color; attribute float aPart; attribute vec3 aOrigin; attribute vec4 aInfo;
-uniform float uNativeCrew; uniform float uT; uniform float uFireP; uniform float uFireS; uniform float uS; uniform float uHit; uniform float uHitK; uniform float uSteer; uniform float uGap; uniform float uCapOff; uniform vec4 uDk; uniform vec4 uDk2;
+uniform vec3 uHuman; uniform float uBodyS; uniform float uNativeCrew; uniform float uT; uniform float uFireP; uniform float uFireS; uniform float uS; uniform float uHit; uniform float uHitK; uniform float uSteer; uniform float uGap; uniform float uCapOff; uniform vec4 uDk; uniform vec4 uDk2;
 varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vK;
 #include <fog_pars_vertex>
 vec3 rotX(vec3 p, vec3 pv, float a){ p -= pv; float c = cos(a), s = sin(a); return pv + vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c); }
@@ -153,10 +154,10 @@ void main(){
     float ra = mix(arm, -2.25, look) + 2.25, ta = -1.47 * (1.0 - look);
     p = rotX(rotX(p, vec3(0.0, 0.92, 0.25), ta), vec3(0.0, 0.72, 0.0), ra); n = rotX(rotX(n, vec3(0.0), ta), vec3(0.0), ra); }
   if (role > 2.5) roll += -0.12 * uSteer; // [v95] the captain leans into the turn
-  p.z -= hop; p = rotZ(rotX(p, vec3(0.0), lean), roll) * uS * (role > 1.5 && role < 2.5 ? span : 1.0); n = rotZ(rotX(n, vec3(0.0), lean), roll);
+  p.z -= hop; p = rotZ(rotX(p, vec3(0.0), lean), roll) * uBodyS * (role > 2.5 ? 1.0 : .975+.05*ph); n = rotZ(rotX(n, vec3(0.0), lean), roll);
   if (role > 2.5 && aPart < 5.5 && uCapOff > 0.5) p = vec3(0.0); // [Timothy v2] a captain-creator figure stands here: hide the placeholder body, keep the wheel
   float c = cos(yaw), si = sin(yaw);
-  p = vec3(p.x * c + p.z * si, p.y + bob, -p.x * si + p.z * c) + o; n = vec3(n.x * c + n.z * si, n.y, -n.x * si + n.z * c);
+  p = vec3(p.x * c + p.z * si, p.y + bob, -p.x * si + p.z * c) * uHuman + o; n = vec3(n.x * c + n.z * si, n.y, -n.x * si + n.z * c) / uHuman;
   vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
   vC = color; vN = normalize(normalMatrix * n); vV = -mvPosition.xyz;
   gl_Position = projectionMatrix * mvPosition;
@@ -292,7 +293,7 @@ function stripeTex() { if (_stripe) return _stripe;
   _stripe.magFilter = _stripe.minFilter = THREE.NearestFilter; _stripe.wrapT = THREE.RepeatWrapping; _stripe.colorSpace = THREE.SRGBColorSpace; _stripe.needsUpdate = true; return _stripe; }
 function crewMaterial() {
   const m = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uNativeCrew: { value: 0 }, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 },
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHuman: { value: new THREE.Vector3(1,1,1) }, uBodyS: { value: PIRATE_STANDING_HEIGHT/(V4?CREW_H:1.14) }, uNativeCrew: { value: 0 }, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 },
       uDeckKeyDir: { value: new THREE.Vector3() }, uDeckUp: { value: new THREE.Vector3() },
       uDeckKey: { value: new THREE.Color() }, uDeckSky: { value: new THREE.Color() }, uDeckGround: { value: new THREE.Color() },
       uHelmDeckMap: { value: null }, uHelmTrimMap: { value: null }, uHelmTimber: { value: new THREE.Color() },
@@ -429,7 +430,10 @@ export function addCrew(ship, { guns = [], walk = null, boss = false, helm = nul
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 30);
   const mat = crewMaterial(), mesh = new THREE.Mesh(geo, mat); mat.uniforms.uS.value = s;
   if (walk?.deck) { const d = walk.deck; mat.uniforms.uDk.value.set(d.zA, d.zB, d.lf, d.l); mat.uniforms.uDk2.value.set(d.depth, d.drop, 1, 0); } mesh.frustumCulled = true; mesh.userData.crewMesh = true;
-  mesh.onBeforeRender = (r, sc, cam) => updateCrewLight(mat.uniforms, sc, cam);
+  mesh.onBeforeRender = (r, sc, cam) => {
+    deckInverseAxes(mesh.matrixWorld,mat.uniforms.uHuman.value);
+    updateCrewLight(mat.uniforms, sc, cam);
+  };
   const lod = new THREE.LOD(); lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), lite || PHONE ? 80 : med ? 55 : 95); lod.userData.seats = crew; lod.userData.v4 = !!V4?.ready; // phones zoom out to ~120: keep your own gunners in view lod.userData.crew = true;
   // AI ships: Pilly pirate SKIN at V7 height (same seats). Player ships keep canonical V7.
   lod.userData.nativeV7 = (aiPilly && AI_PILLY_CREW) ? attachAiPillyCrew(lod,mesh,crew,crewLow()) : attachNativeCrew(lod,mesh,crew,crewLow());
@@ -442,9 +446,9 @@ export function addCrew(ship, { guns = [], walk = null, boss = false, helm = nul
 export function createCrewRoomDisplay(spots) {
   const group = new THREE.Group(); group.name = 'hull_crew_room';
   const p = spots[0];
-  const figure = pirateFigure({ height: 1.75, low: true, bodyFromGear: true,
+  const figure = pirateFigure({ height: PIRATE_STANDING_HEIGHT, low: true, bodyFromGear: true,
     gear: { ...CREW_LOOK, ...crewGear() }, clip: 'idle' });
-  figure.position.set(p.x, p.y || 0, p.z); group.add(figure);
+  figure.position.set(p.x, p.y || 0, p.z); group.add(figure);trackDeckFigure(figure);
   group.userData.dressCrew = (gear, colors) => {
     if (!group.userData.disposed) return applyGear(figure, { ...CREW_LOOK, ...gear }, colors);
   };
@@ -534,6 +538,7 @@ export function rebakeCrewV4(root) {
     // Retain live pose/light bindings and add the atlas samplers that the
     // early procedural material did not have. Keep the object identity too.
     for (const [key, uniform] of Object.entries(nm.uniforms)) om.uniforms[key] ??= uniform;
+    om.uniforms.uBodyS.value = nm.uniforms.uBodyS.value;
     om.vertexShader = nm.vertexShader; om.needsUpdate = true;
     nm.dispose();
     const old = mesh.geometry, geo = crewGeo(lod.userData.seats, null, ''); geo.boundingSphere = old.boundingSphere ? old.boundingSphere.clone() : new THREE.Sphere(new THREE.Vector3(0, 1, 0), 30);
@@ -578,7 +583,10 @@ export function addLookout(ship, body, { at, r = 0.8, size = 0.9, v = 5, aiPilly
   const mat = crewMaterial(), mesh = new THREE.Mesh(g, mat); mat.uniforms.uS.value = 1.35; info[3] = size / 1.35;
   g.attributes.aInfo.array.forEach((_, i, a) => { if (i % 4 === 3) a[i] = info[3]; });
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(30, reach)); mesh.userData.crewMesh = true;
-  mesh.onBeforeRender = (rr, sc, cam) => updateCrewLight(mat.uniforms, sc, cam);
+  mesh.onBeforeRender = (rr, sc, cam) => {
+    deckInverseAxes(mesh.matrixWorld,mat.uniforms.uHuman.value);
+    updateCrewLight(mat.uniforms, sc, cam);
+  };
   lod = new THREE.LOD(); lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), Q === 'low' || PHONE ? 80 : Q === 'medium' ? 55 : 95); lod.userData.seats = [seatRec]; lod.userData.v4 = !!V4?.ready;
   lod.userData.nativeV7 = (aiPilly && AI_PILLY_CREW) ? attachAiPillyCrew(lod,mesh,[seatRec],crewLow()) : attachNativeCrew(lod,mesh,[seatRec],crewLow()); ship.userData.crew = ship.userData.crew || mat.uniforms; body.add(lod); return lod;
 }

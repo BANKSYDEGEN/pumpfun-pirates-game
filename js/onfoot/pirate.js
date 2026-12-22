@@ -1,3 +1,4 @@
+import { PIRATE_STANDING_HEIGHT } from '../crewScale.js';
 import {confirmedScuba} from '../collectionAuthority.js';
 // [Emerly] PUMPFUN PIRATES on-foot pirate: ONE loader (loadPirate) so the body can be swapped for Raul's Blender pirates
 // (assets/pirates/*_lo.glb, not on this branch yet: set PIRATE_GLB when they land) without touching the controller.
@@ -87,7 +88,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   const viewLook={gear:null,gearColors:null,scubaVisual:false,pirateSkin:null};
   function prepare() {
     if (fig || disposed) return;
-    fig = pirateFigure({ look, low, height: 1.75, gear: deferredGear ? deferredGear() : gear,
+    fig = pirateFigure({ look, low, height: PIRATE_STANDING_HEIGHT, gear: deferredGear ? deferredGear() : gear,
       local, bodyFromGear, onReady: (p) => {
         scuba?.dispose();scuba=null;scubaFailed=false;costume?.dispose();
         v4 = p; hips.visible = false;
@@ -148,5 +149,5 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
       viewLook.scubaVisual=!!scuba&&!root.userData.canoeSeat&&local&&confirmedScuba()&&(scubaOutfit||salvageScuba);
       viewLook.pirateSkin=local?currentFootSkin():root.userData.footSkin;
       return viewLook;
-    },punchShark(){sharkPunchPose?.();}, setScuba(on){salvageScuba=!!on;}, setScubaOutfit(on){scubaOutfit=!!on;if(!scubaOutfit&&!salvageScuba)scuba?.set(false);}, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
+    },punchShark(){sharkPunchPose?.();}, setScuba(on){salvageScuba=!!on;}, setScubaOutfit(on){scubaOutfit=!!on;if(!scubaOutfit&&!salvageScuba)scuba?.set(false);}, height: PIRATE_STANDING_HEIGHT, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
 }

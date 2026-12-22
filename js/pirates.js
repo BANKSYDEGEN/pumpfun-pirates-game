@@ -1,3 +1,4 @@
+import { PIRATE_STANDING_HEIGHT, refreshDeckFigure } from './crewScale.js';
 import { currentFootSkin } from './onfoot/skinChoice.js';
 import { updateFlyingParrot, disposeFlyingParrot } from './parrotFlight.js';
 // [Emerly v100] PUMPFUN PIRATES: Raul's Blender pirates v4 (js/pirateGLB.js, assets/pirates/*.glb) in the game.
@@ -23,7 +24,7 @@ export const lookColors = (look = {}) => ({ skin: SKIN[(look.skin || 0) % SKIN.l
 // opts: { look, low, height (m), clip, female, onReady(p), gear ({ hat, outfit, eyes, parrot, hook, hatColor }, see js/pirateGear.js), gearColors ({ skin }), local }
 // [v112] bodyFromGear: this figure is a PLAYER (yours, a remote player's captain / on-foot pirate, the shop thumbs): its body
 // (male / female) = gear.body, the free BODY pick, and applyGear swaps it live (js/pirateGear.js). Crew + followers keep their seat look.
-export function pirateFigure({ look = {}, low = false, height = 1.75, clip = 'idle', female = !!look.female, onReady = null, gear = null, local = false, gearColors = null, bodyFromGear = local, v8Display = false } = {}) {
+export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_HEIGHT, clip = 'idle', female = !!look.female, onReady = null, gear = null, local = false, gearColors = null, bodyFromGear = local, v8Display = false } = {}) {
   const root = new THREE.Group(); root.name = 'pirate-v4'; root.userData.v4 = null;
   if (gear) { root.userData.gear = normalizeGear(gear); root.userData.gearColors = local ? getLocalColors() : gearColors; } if (local) markLocal(root);
   root.userData.bodyFromGear = bodyFromGear;
@@ -62,7 +63,7 @@ export function pirateFigure({ look = {}, low = false, height = 1.75, clip = 'id
   return root;
 }
 const inScene = (o) => { while (o.parent) { if (!o.visible) return false; o = o.parent; } return !!o.isScene && o.visible; };
-export function tickPirates(dt, camera) { if (camera) setOptCamera(camera); for (const p of LIVE) { if (!inScene(p.root)) { if (!p.root.parent?.parent?.parent) LIVE.delete(p); continue; } p.syncHelmSkin?.(); p.update(dt); updateFlyingParrot(p, dt, camera); } }
+export function tickPirates(dt, camera) { if (camera) setOptCamera(camera); for (const p of LIVE) { if (!inScene(p.root)) { if (!p.root.parent?.parent?.parent) LIVE.delete(p); continue; } refreshDeckFigure(p.root.parent); p.syncHelmSkin?.(); p.update(dt); updateFlyingParrot(p, dt, camera); } }
 // captainSlot builder: captain JSON -> a ~2.1-unit figure (captainSlot scales it to the deck crew height) on the 'steer' clip
 // gear: captain.gear ({ hat, outfit, eyes, parrot, hook, hatColor }), captain.skin = their ship skin (clothes colours); captain.local = YOUR captain (re-dressed by setLocalGear, reads the local save)
 // captain.remote = another player's captain (Low LOD everywhere: 2 draw calls + 1 for the gear)

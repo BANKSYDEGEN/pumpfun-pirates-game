@@ -1,3 +1,4 @@
+import { PIRATE_STANDING_HEIGHT, trackDeckFigure } from './crewScale.js';
 // [Timothy v2] CAPTAIN SLOT: the player's own captain-creator pirate stands at the ship's wheel (anchor role 'captain').
 // The ship never imports the creator: whoever owns it registers the builder once, then each ship gets a captain object.
 //
@@ -12,7 +13,7 @@
 import * as THREE from 'three';
 import { crewU } from './crew.js';
 
-export const CAPTAIN_H = 1.85;       // deck crew height (1.37-unit chibi x 1.35), the captain-creator figure is ~2.1 units
+export const CAPTAIN_H = PIRATE_STANDING_HEIGHT; // same standing height on deck and ashore
 const SRC_H = 2.1;
 let _build = null;
 export function registerCaptainBuilder(fn) { _build = typeof fn === 'function' ? fn : null; }
@@ -28,10 +29,10 @@ export function attachCaptain(ship, captain, { height = CAPTAIN_H } = {}) {
   detachCaptain(ship);
   let fig; try { fig = _build(captain); } catch (e) { console.warn('[captain] build failed, keeping the deck captain', e); return null; }
   if (!fig) return null;
-  const k = (ship.userData.buildOpts?.boss ? 1.6 / 1.35 : 1) * height / SRC_H;
+  const k = height / SRC_H;
   fig.scale.setScalar(k); fig.position.copy(a.pos); fig.rotation.y = a.facing; fig.name = 'captain-figure';
   fig.userData.captain = captain;
-  (a.node?.parent || ship.userData.body).add(fig); ship.userData.captainMesh = fig;
+  (a.node?.parent || ship.userData.body).add(fig); trackDeckFigure(fig,k); ship.userData.captainMesh = fig;
   const U = crewUniforms(ship); if (U?.uCapOff) U.uCapOff.value = 1;
   return fig;
 }

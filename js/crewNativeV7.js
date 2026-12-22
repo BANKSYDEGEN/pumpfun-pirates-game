@@ -1,3 +1,4 @@
+import { PIRATE_STANDING_HEIGHT, deckStature, deckInverseAxes, compensateDeckBasis } from './crewScale.js';
 // Near deck crew use the EXACT player V7 GLBs, native materials/face rig and full skeletal clips.
 // Skeleton palettes are instanced per wardrobe/sex: shared full geometry, <= one draw per native mesh.
 import * as THREE from 'three';
@@ -9,6 +10,7 @@ import { pillyDeckRange } from './crewAiPilly.js';
 const templates = new Map(), states = new Set(), scenes = new WeakSet();
 const rows = new THREE.InstancedBufferAttribute(Float32Array.from({length:256},(_,i)=>i),1);
 const cameraP=new THREE.Vector3(), worldP=new THREE.Vector3(), pos=new THREE.Vector3(), scale=new THREE.Vector3(), quat=new THREE.Quaternion(), Y=new THREE.Vector3(0,1,0), mat=new THREE.Matrix4(), normalise=new THREE.Matrix4();
+const deckInverse=new THREE.Vector3();
 const candidates=[],frustum=new THREE.Frustum(),viewMatrix=new THREE.Matrix4(),sphere=new THREE.Sphere(new THREE.Vector3(),35);
 const hash = i => ((Math.sin(i*127.1+311.7)*43758.5453)%1+1)%1;
 const fract=x=>x-Math.floor(x), smooth=(a,b,v)=>{const t=THREE.MathUtils.clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -19,7 +21,7 @@ function writeAppearance(data,offset,seat){const look=crewAppearance(seat.v, sea
 async function template(female,low,gear,colors){
  const nativeGear=normalizeGear({...gear,skinColor:0,hairColor:0,eyeColor:0,body:female?1:0});const key=JSON.stringify([female,low,nativeGear,colors]);if(templates.has(key))return templates.get(key);
  const progress={phase:'body'}; const promise=(async()=>{const p=await PirateGLB.create({female,lod:low?'lo':'hi'}); // canonical player URLs, no crew derivatives
-  if(!p.v7)throw new Error('Native V7 asset unavailable: refusing a legacy body as V7');p.root.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(p.root),k=1.75/(box.max.y-box.min.y);progress.phase='wardrobe';await applyGear(p,nativeGear,colors);
+  if(!p.v7)throw new Error('Native V7 asset unavailable: refusing a legacy body as V7');p.root.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(p.root),k=PIRATE_STANDING_HEIGHT/(box.max.y-box.min.y);progress.phase='wardrobe';await applyGear(p,nativeGear,colors);
   // [crew-weapons-swap] t2446u: pin sword in hand + musket on back before the instanced meshes are captured / cloned
   if(nativeGear.carryCrew===1&&(p.carry?.sword||p.carry?.musket)){try{const{placeCarryNow}=await import('./carryWeapons.js');placeCarryNow(p);}catch(e){console.warn('[crew] native carry place',e);}}
   progress.phase='bounds';p.root.updateMatrixWorld(true);
@@ -87,13 +89,14 @@ function move(actor,u,t){const c=actor.seat,[role,sx,ph,span]=c.info;let x=c.o[0
  if(role>2.5)clip='steer';else if(role<.5){yaw=sx*Math.PI/2;const age=t-(sx>0?u.uFireP.value:u.uFireS.value)-span*u.uGap.value;clip='cannon';at=age>=0&&age<2.6?age:0;}
  else if(role>1.5){const tt=t+ph*10,v=tt%10,cyc=Math.floor(tt/10),th=ph*Math.PI*2+(cyc+smooth(0,4,v))*1.75,face=smooth(3.9,4.6,v)*(1-smooth(9.2,9.9,v));x+=Math.cos(th)*sx;z+=Math.sin(th)*sx;yaw=THREE.MathUtils.lerp(-th,Math.PI/2-th,face);clip=v<4?'walk':'idle';}
  else {const s=fract(t*.9/Math.max(1,span*2)+ph);z+=span*(.5-Math.abs(s*2-1));yaw=s<.5?0:Math.PI;if(span>0)clip='walk';const A=u.uDk.value,B=u.uDk2.value;if(B.z>.5&&span>=0){const f=z<A.y?.25+(z-A.x)/A.z:.72+(z-A.y)/A.w,q=(f-.47)*2;y=B.x*(.5+.5*q*q)-B.y;}}
- const p=actor.motion;p.x=x;p.y=y;p.z=z;p.yaw=yaw;p.clip=clip;p.at=at;p.hidden=c.cap&&u.uCapOff.value>.5;p.size=u.uS.value/1.35*(role>1.5&&role<2.5?span:1);return p;
+ const p=actor.motion;p.x=x;p.y=y;p.z=z;p.yaw=yaw;p.clip=clip;p.at=at;p.hidden=c.cap&&u.uCapOff.value>.5;p.size=deckStature(role,ph);return p;
 }
 // Absolute-time deck clips spend most of their time on the exact first
 // cannon keyframe. Keep that sample and the static station matrices instead
 // of re-evaluating every bone, garment and instance for every render pass.
 export function updateNativeCrew(state,t,dt,frame){
  const u=state.mesh.material.uniforms;
+ deckInverseAxes(state.group?.matrixWorld||state.mesh.matrixWorld,deckInverse);
  for(const b of state.batches){
   if(b.T.faceFrame!==frame){b.T.faceFrame=frame;b.T.p._faceTick(dt);}
   let paletteDirty=false;
@@ -110,11 +113,11 @@ export function updateNativeCrew(state,t,dt,frame){
    }
    const k=p.hidden?1e-7:b.T.k*p.size;
    const q=a.lastTransform;
-   const moved=!q||q.x!==p.x||q.y!==p.y||q.z!==p.z||q.yaw!==p.yaw||q.k!==k;
+   const moved=!q||q.x!==p.x||q.y!==p.y||q.z!==p.z||q.yaw!==p.yaw||q.k!==k||q.sx!==deckInverse.x||q.sy!==deckInverse.y||q.sz!==deckInverse.z;
    if(!moved&&!poseChanged)continue;
    const next=a.lastTransform ||= {};
-   next.x=p.x;next.y=p.y;next.z=p.z;next.yaw=p.yaw;next.k=k;
-   pos.set(p.x,p.y,p.z);quat.setFromAxisAngle(Y,p.yaw);scale.setScalar(k);mat.compose(pos,quat,scale);
+   next.x=p.x;next.y=p.y;next.z=p.z;next.yaw=p.yaw;next.k=k;next.sx=deckInverse.x;next.sy=deckInverse.y;next.sz=deckInverse.z;
+   pos.set(p.x,p.y,p.z);quat.setFromAxisAngle(Y,p.yaw);scale.setScalar(k);mat.compose(pos,quat,scale);compensateDeckBasis(mat,deckInverse);
    normalise.makeTranslation(0,-b.T.y0,0);mat.multiply(normalise);
    for(let j=0;j<b.draws.length;j++){
     const part=b.T.meshes[j],skin=part.source.isSkinnedMesh;

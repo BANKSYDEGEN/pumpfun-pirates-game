@@ -35,7 +35,7 @@ test('true V7 retarget is documented as infeasible; clips map from crew roles on
   assert.match(a, /cannon: 'Idle'/);
   assert.match(a, /steer: 'Idle'/);
   assert.match(a, /walk: 'Walk'/);
-  assert.match(a, /AI_PILLY_H_TARGET = 1\.75/);
+  assert.match(a, /AI_PILLY_H_TARGET = PIRATE_STANDING_HEIGHT/);
 });
 
 test('same crew stations / LOD budget / distant fallback as native V7', () => {
