@@ -260,3 +260,82 @@ test('only an airborne moored-plank exit over real water takes on the wet render
  assert.ok(out.distanceTo(new T.Vector3(w0.x,w0.y,w0.z))<1e-9,'reach the swimmer frame before splash');
  assert.deepEqual([W.x,W.y,W.z,W.body.vy,W.body.air],[w0.x,w0.y,w0.z,w0.body.vy,w0.body.air],'no Walker state change');
 });
+
+test('visible gangplank edges and nose are solid, without catching outside or below the real timber',()=>{
+  for(const quality of ['low','high'])for(const skin of ['classic','golden']){
+    const mesh=compilePreview({hull:6,cannons:8,sails:6},{quality,flagMap,skin:pvpSkin(skin),pvp:true});group.add(mesh);
+    try{
+      const P=mesh.userData.walkInfo.boardingBay.plank;
+      for(const [id,side] of [['B1',1],['B2',-1]]){
+        const b=layout.berths.find(x=>x.id===id),s={...parkedPose({mesh},b),mesh,alive:true,anchor:true,_safe:true,speed:0,pitch:0,roll:0,y:0};
+        game.t=14;const dt=quality==='low'?1/30:1/60;for(let i=0;i<60;i++){game.t+=dt;floatShip(s,dt);}
+        let pilot;const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth:b})(s,false),S=D.surface;
+        D.bridge=makeBoarding(D,b,world);assert.ok(D.bridge);
+        mesh.updateMatrixWorld(true);
+        const pose=shoreBoardPose(D);
+        for(const [u,v] of [[P.end-.16,P.z+P.hw-.044],[P.end-.16,P.z-P.hw+.044],[P.end-.016,P.z]]){
+          const point=D.deckFrame.localToWorld(new T.Vector3(side*u,P.y,v));
+          const ray=new T.Raycaster(point.clone().add(new T.Vector3(0,.34,0)),new T.Vector3(0,-1,0),0,.42);
+          const hit=ray.intersectObject(mesh,true).find(q=>q.object.isMesh&&!q.object.userData.outline&&q.object.material?.colorWrite!==false);
+          assert.ok(hit&&Math.abs(hit.point.y-point.y)<(u>P.end-.03?.016:.005),[id,quality,skin,u,v,hit?.point.y,point.y]);
+          const W={swim:false,body:{y:point.y+.3}};
+          assert.equal(shoreJumpContact(D,W,point.x,point.z,{side},pose)?.stage,'plank');
+          W.body.y=point.y-.18;assert.equal(shoreJumpContact(D,W,point.x,point.z,{side},pose),null);
+        }
+        for(const [u,v] of [[P.end-.16,P.z+P.hw+.026],[P.end-.16,P.z-P.hw-.026],[P.end+.031,P.z]]){
+          const point=D.deckFrame.localToWorld(new T.Vector3(side*u,P.y,v));
+          assert.equal(shoreJumpContact(D,{swim:false,body:{y:point.y+.3}},point.x,point.z,{side},pose),null);
+        }
+        D.bridge.remove();
+      }
+    }finally{disposeShip(mesh);mesh.removeFromParent();}
+  }
+});
+
+test('Golden B7 at a high crest gets only a proven dry-to-live-timber takeoff',()=>{
+  const quality='low',dt=1/30,mesh=compilePreview({hull:6,cannons:8,sails:6},{quality,flagMap,skin:pvpSkin('golden'),pvp:true});
+  try{
+    group.add(mesh);
+    const b=layout.berths.find(x=>x.id==='B7'),s={...parkedPose({mesh},b),mesh,alive:true,anchor:true,_safe:true,speed:0,pitch:0,roll:0,y:0};
+    game.t=14;stepSeaWeather(0,null);
+    const advance=()=>{game.t+=dt;floatShip(s,dt);mesh.updateMatrixWorld(true);};
+    for(let i=0;i<60;i++)advance();
+    let pilot;
+    const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth:b})(s,false),S=D.surface,t=game.t;
+    while(game.t<t+2.4)advance();
+    D.bridge=makeBoarding(D,b,world);
+    const h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,createShipSwimHull),camera=new T.PerspectiveCamera();
+    pilot=createWalker({camera,canvas:{addEventListener(){}},world:h.world,pirate:{object:new T.Group(),update(){}},low:true});
+    const P=mesh.userData.walkInfo.boardingBay.plank,yaw=s.yaw-Math.PI/2,dir=[Math.sin(yaw),Math.cos(yaw)];
+    const [x,,z]=S.global(P.end-.18,0,P.z+.18);let start;
+    for(let d=.17;d<4.1;d+=.055){
+      const a=x-dir[0]*d,c=z-dir[1]*d,y=deckAt(a,c);
+      if(Number.isFinite(y)&&Math.abs((deckAt(a-.28*dir[0],c-.28*dir[1])??-99)-y)<.18){start=[a,c];break;}
+    }
+    assert.ok(start);
+    pilot.enter(...start,yaw);const W=pilot.w;W.eyeView=true;W.look=Infinity;
+    assert.ok(boardReach(W,b,s));
+    const pose=shoreBoardPose(D),plan=planShoreJump(D,W,world,dir,pose);
+    assert.ok(plan?.pace&&plan.height>2.12&&plan.height<=2.32);
+    assert.equal(planShoreJump({...D,atSea:true},W,world,dir,pose),null);
+    assert.equal(planShoreJump({...D,visit:true},W,world,dir,pose),null);
+    assert.equal(planShoreJump(D,{...W,swim:true},world,dir,pose),null);
+    assert.equal(planShoreJump(D,W,world,[0,1],pose),null);
+    assert.equal(planShoreJump(D,W,{...world,blocked:()=>true},dir,pose),null);
+    assert.equal(planShoreJump(D,W,world,null,pose),null);
+    h.arm({D,seq:W.jumps,plan,pose});
+    pilot.onKey({code:'KeyW'},true);pilot.onKey({code:'Space'},true);
+    for(let i=0;i<62;i++){
+      advance();h.armed().pose=shoreBoardPose(D);h.updateHullContact();pilot.update(dt);
+      if(!W.body.air)break;
+    }
+    pilot.onKey({code:'KeyW'},false);pilot.onKey({code:'Space'},false);
+    const hit=h.contact(W.x,W.z);
+    assert.ok(plan.entered&&hit&&!W.body.air&&!W.swim&&Math.abs(W.y-hit.y)<.004);
+    const draw=D.deckFrame.localToWorld(new T.Vector3(hit.u,hit.localY,hit.v));
+    const ray=new T.Raycaster(draw.clone().add(new T.Vector3(0,.14,0)),new T.Vector3(0,-1,0),0,.28);
+    const wood=ray.intersectObject(mesh,true).find(q=>q.object.isMesh&&!q.object.userData.outline&&q.object.material?.colorWrite!==false);
+    assert.ok(wood&&Math.abs(wood.point.y-draw.y)<.005);
+    D.bridge.remove();
+  }finally{disposeShip(mesh);mesh.removeFromParent();}
+});

@@ -451,8 +451,11 @@ export function dockBoardLanding(D,W){
 
 // The boarding bay defines the cut in the gunwale, but the authored plank
 // sits alongside it and can extend beyond the cutout's z interval.
-function shoreBoardSupport(D,x,z,side=null,passedSill=false,pose=null){
-  if(pose)return liveBoardSupport(D,x,z,side,passedSill,pose);
+// Forecast a running jump against the interior lane as before. Its launch
+// height and pace must not change just because real edge contact is solid.
+const plankTakeoffLane=(q,u,v)=>q&&Math.abs(u)<=q.end-.075&&Math.abs(v-q.z)<=q.hw-.12;
+function shoreBoardSupport(D,x,z,side=null,passedSill=false,pose=null,planning=false){
+  if(pose)return liveBoardSupport(D,x,z,side,passedSill,pose,planning);
   const S=D?.surface,F=D?.frame,bay=D?.mesh?.userData?.walkInfo?.boardingBay;
   if(!S||!F||!bay)return null;
   const [u,v]=S.local(x,z);
@@ -461,6 +464,7 @@ function shoreBoardSupport(D,x,z,side=null,passedSill=false,pose=null){
   const closeInboard=Math.abs(u)>=Math.max(.45,bay.rim-1.75);
   let floor=null;
   for(const layer of S.deck.layers(u,v)){
+    if(layer.stage==='plank'&&planning&&!plankTakeoffLane(bay.plank,u,v))continue;
     if(layer.stage!=='plank'&&!(layer.stage==='deck'&&(passedSill||bayOpen&&closeInboard)))continue;
     if(floor===null||layer.y>floor.y)floor=layer;
   }
@@ -479,7 +483,7 @@ function boardProject(p,x,z,localY){
   const y=(localY-p[1]*x-p[9]*z-p[13])/p[5];
   return {y,u:p[0]*x+p[4]*y+p[8]*z+p[12],v:p[2]*x+p[6]*y+p[10]*z+p[14],localY};
 }
-function liveBoardSupport(D,x,z,side,entered,p){
+function liveBoardSupport(D,x,z,side,entered,p,planning){
   const S=D.surface,U=D.mesh.userData.walkInfo,b=U.boardingBay;
   if(!b||!Number.isFinite(p[5])||p[5]<.25)return null;
   // Cheap distant rejection before refining the curved main deck's local z.
@@ -493,7 +497,7 @@ function liveBoardSupport(D,x,z,side,entered,p){
   };
   if(b.plank){
     const at=boardProject(p,x,z,b.plank.y);
-    if(fits(at,'plank'))first={...at,stage:'plank'};
+    if((!planning||plankTakeoffLane(b.plank,at.u,at.v))&&fits(at,'plank'))first={...at,stage:'plank'};
   }
   let height=U.deckY(z0);
   for(let i=0;i<3;i++)height=U.deckY(boardProject(p,x,z,height).v);
@@ -526,17 +530,21 @@ export function planShoreJump(D,W,world,dir,pose=null){
     if(Number.isFinite(world.deckAt?.(x,z))&&world.blocked?.(x,z))return null;
     const nextDock=world.deckAt?.(x,z);
     if(!Number.isFinite(nextDock)||nextDock<dock-.38)leftDock=true;
-    const hit=shoreBoardSupport(D,x,z,side,false,pose);
+    const hit=shoreBoardSupport(D,x,z,side,false,pose,true);
     if(!hit||!leftDock&&hit.y<nextDock+.22)continue;
     // At the first board, allow a little margin for feet, input ramp-up
     // and a slower render frame, while capping the lift to a short leap.
     const rise=hit.y-y0;
-    if(rise>1.85||rise< -1.2)return null;
+    // A directly reached live moored plank can crest a little higher than
+    // the static dock. Keep over-height catches confined to its real timber,
+    // with the same range, clear path and bounded ballistic takeoff.
+    const highTimber=rise>1.85&&hit.stage==='plank'&&pose;
+    if(rise>(highTimber?2.05:1.85)||rise< -1.2)return null;
     const speed=Math.min(10.4,Math.max(7.6,(d+.26)/.41)+Math.max(0,rise-.72)*1.85);
     const time=(d+.25)/speed+.106;
     const vy=(rise+.16)/time+16*time;
     const height=Math.max(1.3,rise+.24,vy*vy/64);
-    if(height>2.12)return null;
+    if(height>(highTimber?2.32:2.12))return null;
     return {side,height,pace:{speed,dx,dz},entered:false};
   }
   return null;
