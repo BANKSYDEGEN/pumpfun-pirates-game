@@ -18,7 +18,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { floatify } from './geoFloat.js'; // [asset-diet] t2514u
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon, glowMat, outlineFor, deckPlankTexture, clothTexture } from './toon.js';
-import { shipWood as woodTexture, shipBrass as goldTexture, shipIron as metalTexture, flaxCanvas, saltDeck } from './shipFinish.js';
+import { shipWood as woodTexture, shipBrass as goldTexture, shipIron as metalTexture, flaxCanvas, saltDeck, proceduralDeckTexture } from './shipFinish.js';
 import { KIT, kitOn, geo as kitGeo, dressMaterial, dressWoodFinish, aoTwin } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
 import { gfxFlags } from './phoneMode.js';
 const MEAN_RGB = new WeakMap(); // [perf2] texture image -> its mean RGBA (flatten)
@@ -121,7 +121,7 @@ function* kit(name, mainSailMap, art = false) {
   yield;
   const cabinTex = woodTexture({ base: S.wood, rows: 6, seed: S.seed + 1, bands: [{ from: 0, to: 0.17, color: S.band, flat: true }] });
   yield;
-  const deckTex = saltDeck(deckPlankTexture(art)); // single shared deck albedo; same UVs and existing normal map
+  const deckTex = art ? saltDeck(deckPlankTexture(true)) : proceduralDeckTexture(() => saltDeck(deckPlankTexture(false))); // single shared deck albedo; same UVs and existing normal map
   const sailTex = name === 'player' ? flaxCanvas() : clothTexture({ base: S.sail, seed: S.seed + 2, patchColors: S.patch, border: S.hem, stripes: S.stripes ? { color: S.stripes, n: 6 } : null });
   // Keep the black skull flag independent of the unpainted working canvas.
   if (name === 'player') mainSailMap = null;

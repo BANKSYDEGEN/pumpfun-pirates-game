@@ -44,6 +44,33 @@ function pores(c,seed) {
   g.putImageData(img,0,0);
 }
 
+let preparedProceduralDeck, proceduralDeck, warmingProceduralDeck;
+export function warmProceduralDeck(connection) {
+  // Optional half-megabyte fast path. Unknown bandwidth and measured slow
+  // connections use the unchanged synchronous bake with no extra transfer.
+  if (warmingProceduralDeck || proceduralDeck ||
+      connection?.saveData !== false || connection.effectiveType !== '4g' ||
+      !Number.isFinite(connection.downlink) || connection.downlink < 8 ||
+      !Number.isFinite(connection.rtt) || connection.rtt <= 0 || connection.rtt > 100) return;
+  const img = new Image();
+  if (typeof img.decode !== 'function') return;
+  warmingProceduralDeck = true;
+  img.fetchPriority = 'low';
+  img.decoding = 'async';
+  img.src = new URL('../assets/ships/kit/salted-procedural-4bcc0a3b.webp', import.meta.url).href;
+  img.decode().then(() => {
+    if (!proceduralDeck && img.naturalWidth === 1024 && img.naturalHeight === 512)
+      preparedProceduralDeck = img;
+  }).catch(() => {});
+}
+export function proceduralDeckTexture(makeOriginal) {
+  if (!proceduralDeck) {
+    proceduralDeck = preparedProceduralDeck ? repeat(preparedProceduralDeck, 'ship.deck') : makeOriginal();
+    preparedProceduralDeck = null;
+  }
+  return proceduralDeck;
+}
+
 const decks=new WeakMap();
 export function saltDeck(deck) {
   if(decks.has(deck)) return decks.get(deck);

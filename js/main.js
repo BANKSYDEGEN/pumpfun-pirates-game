@@ -32,6 +32,7 @@ import { syncCrewGear } from './crewGear.js';
 import { crewGear } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's own loadout
 import { initHarborCard } from './harborCard.js'; // [v106] compact phone harbor card // [v106] your crew wears your hat + clothes
 import { getLocalGear, getLocalColors } from './pirateGear.js'; // [v101] v4 pirates as the ship crew
+import { warmProceduralDeck } from './shipFinish.js';
 import { buildShip, animateShip, makeSkullTexture, makePillTexture, wind, disposeShip, ENEMY_SCHEMES, stretchFor, setShipDetail } from './ships.js';
 import { makeChest, chestTime, createIslands } from './props.js';
 import { toon } from './toon.js'; // [enemy variety] ram spike
@@ -2448,7 +2449,7 @@ window.__pfpLoad = {};
 if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(() => {
   const net = navigator.connection || {}, slow = net.saveData || /(^|-)2g$|^3g$/.test(net.effectiveType || '');
   if (slow || document.hidden || game.state !== 'title' || pvpJoinPending || dock || dockLoading) return;
-  if (warmDesktop()) loadPvpModule().catch(() => {});
+  if (warmDesktop()) { warmProceduralDeck(navigator.connection); loadPvpModule().catch(() => {}); }
   else hintHarborModule('js/pvp.js');
   // [v339 mobile-stability] phones: the ~140 modulepreloads go in batches of 12 per idle slice (one burst spiked fetch + compile memory on iOS)
   const previousHints = harborHints.size;
