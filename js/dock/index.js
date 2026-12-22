@@ -453,8 +453,15 @@ export async function createDock(ctx) {
     restBodyQ.setFromEuler(restAngles.set(q.bed?-Math.PI/2+(bedFit?.078:0):0,q.yaw,0));
     actor.quaternion.copy(restQ).multiply(restBodyQ);
     if(!q.bed)actor.position.y+=.046-seatedHip(female);
-    frame.localToWorld(camera.position.fromArray(q.cam));
-    frame.localToWorld(restTarget.fromArray(q.target));
+    camera.position.fromArray(q.cam);
+    restTarget.fromArray(q.target);
+    // The bunk is seen lengthwise across the narrow portrait viewport.
+    // Back into the clear aisle instead of cropping the pillow or widening FOV.
+    const portrait=q.bed?THREE.MathUtils.clamp((.50-camera.aspect)/.10,0,1):0;
+    camera.position.x-=.58*portrait;
+    restTarget.z-=.10*portrait;
+    frame.localToWorld(camera.position);
+    frame.localToWorld(restTarget);
     camera.lookAt(restTarget);camera.updateMatrixWorld(true);
   }
   function frameShipRest(){

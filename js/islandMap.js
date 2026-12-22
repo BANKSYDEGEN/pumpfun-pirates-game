@@ -589,18 +589,21 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       const group = focusedGroup ? [...key.querySelectorAll('.im-key-group')].find(g=>g.dataset.group===focusedGroup) : null;
       const summary = outline.querySelector('summary');
       const target = same?.getClientRects().length ? same : group?.querySelector('summary') || summary;
-      target?.focus({preventScroll:true});
-      if (target && target !== summary) {
-        const rect = target.getBoundingClientRect(), box = outline.getBoundingClientRect(), top = box.top + outline.clientTop;
-        // The sticky Places heading masks rows above its lower edge.
-        const visibleTop = Math.max(top, summary?.getBoundingClientRect().bottom ?? top);
-        const visibleBottom = top + outline.clientHeight;
-        if (rect.top < visibleTop) outline.scrollTop += rect.top - visibleTop;
-        else if (rect.bottom > visibleBottom) outline.scrollTop += rect.bottom - visibleBottom;
-      }
+      focusPlace(target, outline, summary);
     }
 
   }
+  function focusPlace(target, outline, summary = outline?.querySelector('summary')) {
+    target?.focus({preventScroll:true});
+    if (!outline || !target || target === summary) return;
+    const rect = target.getBoundingClientRect(), box = outline.getBoundingClientRect(), top = box.top + outline.clientTop;
+    // The sticky Places heading masks rows above its lower edge.
+    const visibleTop = Math.max(top, summary?.getBoundingClientRect().bottom ?? top);
+    const visibleBottom = top + outline.clientHeight;
+    if (rect.top < visibleTop) outline.scrollTop += rect.top - visibleTop;
+    else if (rect.bottom > visibleBottom) outline.scrollTop += rect.bottom - visibleBottom;
+  }
+
   function syncPinUi() {
     const pin=waypoint.current;
     for(const button of el?.querySelectorAll('button[data-building]') || [])button.setAttribute('aria-pressed',String(button.dataset.building===pin?.id));
@@ -625,13 +628,26 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const accordion=el?.querySelector('.im-building-key'), group=item?.closest('details');
     if(accordion)accordion.open = true;
     if(group)group.open = true;
-    item?.focus({preventScroll:true});item?.scrollIntoView({block:'nearest',inline:'nearest'});
+    focusPlace(item, accordion);
   }
   function chartPinChoice() {
-    if(!open || !chart.pins.length)return;
-    const q=chart.pins[chartChoice];
-    if(waypoint.current?.id===q.id)clearPin();
-    else selectBuildingPin(q.id);
+    if (!open) return;
+    const outline = el?.querySelector('.im-building-key');
+    const row = document.activeElement?.closest?.('button[data-building]');
+    // X on the bare chart reveals a decision; it never silently pins a prior stop.
+    if (!outline?.open || !row || !outline.contains(row) || !row.getClientRects().length) {
+      chartChoose(0);
+      return;
+    }
+    const rect = row.getBoundingClientRect(), box = outline.getBoundingClientRect(), top = box.top + outline.clientTop;
+    const visibleTop = Math.max(top, outline.querySelector('summary')?.getBoundingClientRect().bottom ?? top);
+    if (rect.top < visibleTop - .5 || rect.bottom > top + outline.clientHeight + .5) {
+      focusPlace(row, outline);
+      return;
+    }
+    const id = row.dataset.building;
+    if (waypoint.current?.id === id) clearPin();
+    else selectBuildingPin(id);
   }
   function selectBuildingPin(id) {
     const building=buildings.find(b=>b.id===id);if(!waypoint.select(building))return false;
