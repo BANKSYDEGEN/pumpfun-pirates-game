@@ -49,21 +49,39 @@ export async function renderKills(wrap) {
 }
 
 // Home screen: independent Storm Hunt and lifetime XP standings.
-let homeApply = null;
-export function initHomeBoard() {
-  if (homeApply) return homeApply(); // already wired: just refresh
+let homeApply = null, homeRenderStorm = null;
+export function initHomeBoard(renderStorm) {
+  if (typeof renderStorm === 'function') homeRenderStorm = renderStorm;
+  if (homeApply) return homeApply(); // already wired: refresh only the selected board
   const home = document.getElementById('home-board'); if (!home) return;
   const sw = home.querySelector('.lb-modes'), waves = home.querySelector('.lb-waves'), br = home.querySelector('.lb-br');
-  if (!PVP_ENABLED) { sw?.remove(); br?.remove(); waves?.classList.remove('hidden'); return; }
+  if (!PVP_ENABLED) {
+    sw?.remove(); br?.remove(); waves?.classList.remove('hidden');
+    waves?.removeAttribute('role'); waves?.removeAttribute('aria-labelledby');
+    homeApply = () => homeRenderStorm?.(); return homeApply();
+  }
   mountKillsBoard(br);
   let mode = 'br'; // always open King of the Hill; tab choices last only for this page
+  const tabs = [...sw.querySelectorAll('button')];
+  const rove = (target) => tabs.forEach(b => { b.tabIndex = b === target ? 0 : -1; });
+  const selected = () => tabs.find(b => b.dataset.mode === mode);
   const apply = () => {
-    sw.querySelectorAll('button').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    tabs.forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    rove(selected());
     waves.classList.toggle('hidden', mode !== 'waves'); br.classList.toggle('hidden', mode !== 'br');
-    if (mode === 'br') renderKills(br);
+    if (mode === 'br') return renderKills(br);
+    return homeRenderStorm?.();
   };
-  sw.querySelectorAll('button').forEach(b => b.onclick = () => { mode = b.dataset.mode; apply(); });
-  homeApply = apply; apply();
+  tabs.forEach(b => b.onclick = () => { mode = b.dataset.mode; apply(); });
+  // Manual activation: arrow keys move focus; Enter/Space use native button click.
+  sw.addEventListener('keydown', e => {
+    const i = tabs.indexOf(e.target);
+    if (i < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    e.preventDefault(); e.stopPropagation(); rove(tabs[next]); tabs[next].focus({ preventScroll: true });
+  });
+  sw.addEventListener('focusout', e => { if (!sw.contains(e.relatedTarget)) rove(selected()); });
+  homeApply = apply; return apply();
 }
 devHook('PFP_PVP_BOARD', { renderKills, refreshKillsBoards, initHomeBoard });
 

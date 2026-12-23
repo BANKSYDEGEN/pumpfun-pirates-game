@@ -2,7 +2,7 @@
 <html lang="en" data-arrival="boot">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v1135">
+<meta name="pfp-build" content="v1136">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -470,13 +470,13 @@
    </div>
    <div class="col-b">
     <div class="board-wrap" id="home-board">
-      <div class="lb-modes" role="tablist" aria-label="Leaderboard"><button type="button" role="tab" data-mode="br" class="on" aria-selected="true">KING OF THE HILL</button><button type="button" role="tab" data-mode="waves" aria-selected="false">STORM HUNT</button></div>
-      <div class="lb-pane lb-waves hidden">
+      <div class="lb-modes" role="tablist" aria-label="Leaderboard"><button type="button" role="tab" id="home-tab-br" aria-controls="home-pane-br" data-mode="br" class="on" aria-selected="true" tabindex="0">KING OF THE HILL</button><button type="button" role="tab" id="home-tab-waves" aria-controls="home-pane-waves" data-mode="waves" aria-selected="false" tabindex="-1">STORM HUNT</button></div>
+      <div class="lb-pane lb-waves hidden" id="home-pane-waves" role="tabpanel" aria-labelledby="home-tab-waves">
         <div class="board-title">STORM HUNT <span class="muted lb-mode"></span></div>
         <div class="muted lb-all-time">ALL TIME</div>
         <ol class="board" id="board-title" tabindex="0" aria-label="Storm Hunt leaderboard scores"></ol>
       </div>
-      <div class="lb-pane lb-br"><!-- [pvp] Account standings by lifetime XP; level and PvP stats are shown per row. -->
+      <div class="lb-pane lb-br" id="home-pane-br" role="tabpanel" aria-labelledby="home-tab-br"><!-- [pvp] Account standings by lifetime XP; level and PvP stats are shown per row. -->
         <div class="board-title">KING OF THE HILL</div>
         <div class="muted pk-mode" role="status">Ranked by lifetime XP</div>
         <ol class="board pk-board" id="board-pvp-home" tabindex="0" aria-label="King of the Hill — lifetime XP"></ol>

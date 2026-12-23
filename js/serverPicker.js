@@ -56,9 +56,10 @@ export function planSwitch(kind, arg, rand = Math.random) {
 
 // Localize only owned UI messages. Raw provider explanations remain plain text.
 const SWITCH_FALLBACK = 'Couldn’t switch servers. Try again.';
+const COPY_FALLBACK = 'Clipboard unavailable. Copy the current server code manually below.';
 const SWITCH_COPY = new Set([
   'codes are 2-12 letters / numbers', 'leave the queue first', 'leave the arena / spectate first',
-  'shared harbors are off right now', 'bad server', 'pick a harbor 1-60', SWITCH_FALLBACK,
+  'shared harbors are off right now', 'bad server', 'pick a harbor 1-60', SWITCH_FALLBACK, COPY_FALLBACK,
 ]);
 const refusalText = why => SWITCH_COPY.has(why) ? tr(why) : why;
 
@@ -100,6 +101,7 @@ html.hb-hub-open #srv-modal.on{z-index:201}
 export function createServerPicker(api) {
   let el = null, btn = null, styleEl = null, fr = null; // [v356 friends] fr = { rows() -> [{ n, label, ok, why }], join(name), open() } (set by js/dock/index.js)
   let lastRefusal = '', opener = null;
+  let manualCopyCode = '', copyAttempt = 0;
   let directory=null,directoryState='idle',directoryGeneration=0;
   function localizePrivateJoin() {
     const input = el?.querySelector('[data-code]'), join = el?.querySelector('[data-join]');
@@ -107,6 +109,8 @@ export function createServerPicker(api) {
     if (join) { const label = tr('Join code'); join.textContent = label === 'Join code' ? 'JOIN CODE' : label; }
     const status = el?.querySelector('.sv-feedback');
     if (status) status.textContent = refusalText(lastRefusal);
+    const copyLabel = el?.querySelector('[data-copy-label]');
+    if (copyLabel) copyLabel.textContent = tr('Current private server code');
   }
   function ensureStyle() {
     if (styleEl || typeof document === 'undefined') return;
@@ -176,13 +180,15 @@ export function createServerPicker(api) {
     ensure(); if (!el) return;
     const visible = el.classList.contains('on'), oldBox = visible ? el.querySelector('.sv-box') : null;
     const active = oldBox?.contains(document.activeElement) ? document.activeElement : null;
-    const focusKey = ['data-x','data-fjoin','data-fopen','data-pick','data-new','data-create','data-code','data-join','data-copy','data-auto']
+    const focusKey = ['data-x','data-fjoin','data-fopen','data-pick','data-new','data-create','data-code','data-join','data-copy','data-copy-value','data-auto']
       .find(key => active?.hasAttribute(key));
     const focusValue = focusKey ? active.getAttribute(focusKey) : null;
-    const draft = oldBox?.querySelector('[data-code]');
+    const draft = oldBox?.querySelector('[data-code]'), oldManual = oldBox?.querySelector('[data-copy-value]');
     const previousCode = oldBox?.querySelector('[data-cur]')?.textContent;
     const oldScroll = oldBox?.scrollTop || 0;
     const i = api.info(), code = codeOfPrefix(i.prefix);
+    if (visible && previousCode !== serverLabel(i)) copyAttempt++;
+    if (manualCopyCode !== code) manualCopyCode = '';
     el.innerHTML = `<div class="sv-box"><h2>⚓ CHOOSE SERVER <button type="button" data-x aria-label="Close">✕</button></h2>
       <p class="sv-feedback" role="status" aria-atomic="true"></p>
       <div class="sv-cur" data-cur>${escHtml(serverLabel(i))}</div>
@@ -195,8 +201,9 @@ export function createServerPicker(api) {
         <input data-code maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Server code" value="${escHtml(code)}">
         <button type="button" class="sv" data-join>JOIN CODE</button><button type="button" class="sv" data-copy ${code ? '' : 'disabled'}>COPY CODE</button>
         <button type="button" class="sv" data-auto>AUTO PUBLIC</button></div>
+      <div data-copy-fallback ${manualCopyCode ? '' : 'hidden'}><label><span data-copy-label>Current private server code</span> <input data-copy-value readonly data-pad-kb="0" value="${escHtml(code)}"></label></div>
       <p class="sv-note">Own servers are private harbors: share the code and your crew lands in the same copy (up to 8 pirates). Open-water ship PvP is on outside Safe Harbor.</p></div>`;
-    lastRefusal = '';
+    lastRefusal = manualCopyCode ? COPY_FALLBACK : '';
     localizePrivateJoin();
     el.querySelector('[data-x]').onclick = close;
     el.querySelectorAll('[data-fjoin]').forEach((b) => { b.onclick = async () => { if (!fr) return; const r = await fr.join(b.dataset.fjoin); if (r?.ok) close(); else render(); }; });
@@ -209,7 +216,7 @@ export function createServerPicker(api) {
       return go(planSwitch('own', input.value), { input, trigger: e.currentTarget });
     };
     el.querySelector('[data-auto]').onclick = () => go(planSwitch('auto'));
-    el.querySelector('[data-copy]').onclick = async () => { const c = codeOfPrefix(api.info().prefix); if (!c) return; try { await navigator.clipboard?.writeText(c); } catch {} api.toast?.(`⚓ Code ${escHtml(c)} copied`); };
+    el.querySelector('[data-copy]').onclick = copyCode;
     if (oldBox) {
       const box = el.querySelector('.sv-box'), input = box.querySelector('[data-code]');
       // Treat a roster redraw differently from an actual switch to another code.
@@ -217,15 +224,47 @@ export function createServerPicker(api) {
       if (draft && sameServer) input.value = draft.value;
       box.scrollTop = oldScroll;
       if (focusKey) {
-        const same = [...box.querySelectorAll('[' + focusKey + ']')].find(c => !c.disabled && c.getAttribute(focusKey) === focusValue);
+        const same = [...box.querySelectorAll('[' + focusKey + ']')].find(c => !c.disabled && !c.closest('[hidden]') && c.getAttribute(focusKey) === focusValue);
         const target = same || box.querySelector('[data-x]');
         target.focus({ preventScroll: true });
         if (target === input && draft && sameServer) input.setSelectionRange(draft.selectionStart, draft.selectionEnd, draft.selectionDirection);
+        if (target.hasAttribute('data-copy-value') && oldManual && sameServer)
+          target.setSelectionRange(oldManual.selectionStart, oldManual.selectionEnd, oldManual.selectionDirection);
         const outer = box.getBoundingClientRect(), inner = target.getBoundingClientRect();
         const top = outer.top + box.clientTop, bottom = top + box.clientHeight;
         if (inner.top < top) box.scrollTop += inner.top - top;
         else if (inner.bottom > bottom) box.scrollTop += inner.bottom - bottom;
       }
+    }
+  }
+  async function copyCode() {
+    const code = codeOfPrefix(api.info().prefix);
+    if (!code) return;
+    const attempt = ++copyAttempt;
+    let copied = false;
+    try {
+      const clipboard = navigator.clipboard;
+      if (typeof clipboard?.writeText === 'function') { await clipboard.writeText(code); copied = true; }
+    } catch {}
+    // A completed clipboard request must still belong to this open server.
+    if (attempt !== copyAttempt || !el?.classList.contains('on') || codeOfPrefix(api.info().prefix) !== code) return;
+    const fallback = el.querySelector('[data-copy-fallback]'), field = el.querySelector('[data-copy-value]');
+    if (copied) {
+      manualCopyCode = '';
+      if (lastRefusal === COPY_FALLBACK) { lastRefusal = ''; localizePrivateJoin(); }
+      // Avoid discarding a focused manual selection while a retry completes.
+      if (fallback && !fallback.contains(document.activeElement)) fallback.hidden = true;
+      api.toast?.(`⚓ Code ${escHtml(code)} copied`); return;
+    }
+    if (!fallback || !field) return;
+    manualCopyCode = code;
+    fallback.hidden = false; field.value = code;
+    lastRefusal = COPY_FALLBACK;
+    localizePrivateJoin();
+    // Do not overwrite or interrupt a different Join Code draft while copying.
+    if (document.activeElement === el.querySelector('[data-copy]')) {
+      field.focus({ preventScroll: true }); field.select();
+      field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }
   function friendsHtml() { // [v356 friends] FRIENDS ONLINE: one-tap JOIN onto a friend's server (+ open the Friends panel)
@@ -265,7 +304,7 @@ export function createServerPicker(api) {
   function close() {
     if (!el?.classList.contains('on')) return;
     const active = document.activeElement, returnFocus = el.contains(active) || active === document.body;
-    el.classList.remove('on');directoryGeneration++;
+    el.classList.remove('on');directoryGeneration++;copyAttempt++;manualCopyCode='';
     if (returnFocus && opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true });
     opener = null;
   }

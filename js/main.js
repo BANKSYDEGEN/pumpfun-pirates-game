@@ -1730,15 +1730,22 @@ document.querySelectorAll('.lb-mode').forEach(el => el.textContent = `(${leaderb
 
 // Storm Hunt presents only all-time standings (older per-device period selections are ignored).
 const boardTokens = new WeakMap();
+function refreshTitleStorm() {
+  const el = $('board-title');
+  if (el && !$('title').classList.contains('hidden') && !el.closest('.lb-waves')?.classList.contains('hidden')) return renderBoard(el);
+}
 function refreshBoards() {
-  if (!$('title').classList.contains('hidden')) renderBoard($('board-title'));
+  refreshTitleStorm();
   if (!$('gameover').classList.contains('hidden')) renderBoard($('board-over'));
 }
 async function renderBoard(el) {
   const token = {}; boardTokens.set(el, token);
+  el.setAttribute('aria-busy', 'true');
+  if (!el.children.length) el.innerHTML = '<li class="empty">Loading Storm Hunt…</li>';
   let rows = [];
   try { rows = await leaderboard.getTop(LB_SIZE, 'all'); } catch (e) { console.warn(e); }
   if (boardTokens.get(el) !== token) return;
+  el.setAttribute('aria-busy', 'false');
   const label = `(${leaderboard.lastWhere === 'online' ? 'online' : (leaderboard.remote ? 'this device · online board offline' : 'this device only')})`;
   el.closest('.board-wrap')?.querySelectorAll('.lb-mode').forEach(m => m.textContent = label);
   el.innerHTML = ''; el.scrollTop = 0;
@@ -1927,8 +1934,7 @@ function toTitle() {
   $('hud').classList.add('hidden'); $('gameover').classList.add('hidden'); $('title').classList.remove('hidden');
   scene.remove(player.mesh); disposeShip(player.mesh); player = makePlayer(); player.sail = 1;
   syncDailyBtn();
-  renderBoard($('board-title'));
-  initHomeBoard(); // [pvp] refresh the BATTLE ROYALE board when back on the title
+  initHomeBoard(refreshTitleStorm); // refresh only the visible title board
 }
 
 // [scale-afk] BANKSY t2512u: ~5 min idle (WORLD_AFK_S, one value) returns you to the title and frees the join-queue slot.
@@ -2566,9 +2572,8 @@ window.visualViewport?.addEventListener('scroll', queueResize);
 document.addEventListener('focusout', () => setTimeout(onResize, 120));
 onResize();
 lastTarget.set(player.x, player.y + 4, player.z);
-renderBoard($('board-title'));
-initHomeBoard(); // [pvp]
-addEventListener('pfp-renamed', () => { if (!$('title').classList.contains('hidden')) renderBoard($('board-title')); }); // [v74] Waves board too
+initHomeBoard(refreshTitleStorm);
+addEventListener('pfp-renamed', refreshTitleStorm); // [v74] refresh Storm Hunt only while visible
 // Keep title-shell and prepared-hull timings separate from the first real Harbor frame.
 window.__pfpLoad = { titleShipMs: Math.round(titleHullBuiltAt) };
 // Desktop can evaluate the PvP module on idle. Its controller, profile and
