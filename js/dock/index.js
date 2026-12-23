@@ -2377,7 +2377,10 @@ export async function createDock(ctx) {
             const floor=S.deck.at(lx,lz,y);
             const below=!!floor&&(floor.stage==='hold'||floor.stage==='holdStairs')&&y<roomRoute.plan.floor-.36;
             // Begin work as soon as this own deck is walked; cheap when cached.
-            roomRoute.showGunDeckDressing?.(below);
+            const hatch=roomRoute.plan.hold.stairs;
+            const lookingDown=!!hatch&&floor?.stage==='deck'&&Math.hypot(
+              Math.max(0,Math.abs(lx-hatch.x)-hatch.hx),Math.max(0,Math.abs(lz-hatch.z)-hatch.hz))<2.8;
+            roomRoute.showGunDeckDressing?.(below||lookingDown);
             setLowerGunnersVisible(U.body,below);
             if(below!==D.lowerBatteryVisible){D.lowerBatteryVisible=below;U.showLowerBattery?.(below);}
           }

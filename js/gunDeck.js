@@ -17,62 +17,42 @@ export function planGunDeck(h,F,room,at){
   const section=at(wallZ), blocks=h.blocks=[], stores=h.stores=[], guns=h.guns=[];
   h.bulkhead={z:wallZ,y:section.y,top:section.roof,w:section.w,half:.69,
     closed:true,locked:true,slide:0,leaves:[]};
-  // The second companionway occupies the actual gap at the lookout.
-  // The top opens aft. The last tread joins the hold looking forward.
-  const aft=stations.filter(g=>g.z<mast).at(-1)?.z??mast-3;
-  const fore=stations.find(g=>g.z>mast)?.z??mast+3;
-  const start=Math.max(aft+room.holdShell.gunRadius+.422,mast-1.55);
-  let stop=Math.min(fore-.86,mast+1.78,b-1.05);
-  while(stop>mast+.51&&at(stop+.18).w<1.41)stop-=.08;
-  // Retain a wider turn apron between the existing aft cannon and the
-  // stair mouth, without moving the lower exit toward the next gun.
-  // Only use the spare run; compact hulls keep their existing tread pitch.
-  function dimensions(limit){
-    const apron=clamp(limit-start-2.16,0,.18);
-    const run=Math.min(2.72,limit-start-apron),topZ=clamp(mast-1.28,start+apron,limit-run);
-    const bottomZ=topZ+run,z=(topZ+bottomZ)/2;
-    const width=atSide(at,z,run/2),hx=width>2.24?.514:.416;
-    const x=-Math.min(1.76,Math.max(1.06,width-hx-.086));
-    return {run,topZ,bottomZ,z,width,hx,x};
-  }
-  let q=dimensions(stop);
-  const plank=room.holdShell.plankApproach;
-  // On the few compact hulls where the plank approach lies across the new
-  // stair opening, finish the flight just aft of its real timber approach.
-  // Never cut a plank, a supporting floor or a gun station for the stairs.
-  if(plank&&plank.z>=q.topZ&&plank.z<q.bottomZ+.04&&
-      -q.x+q.hx+.174>plank.start-.18){
-    const end=plank.z-.21;
-    if(end>mast+.36&&end-start>=1.20)q=dimensions(Math.min(stop,end));
-    // A fixed-width class may have additional inboard deck space. Move
-    // the whole flight inward as a unit, preserving the mast and plank.
-    if(room.holdShell.fleetFit&&plank.z>=q.topZ&&plank.z<q.bottomZ+.04){
-      const x=plank.start-.18-q.hx-.174-.025;
-      if(x>=q.hx+.76&&x<-q.x)q={...q,x:-x};
+  // Transverse secondary companionway: step in from starboard, descend
+  // toward the center aisle. Fit the complete aperture, top approach and
+  // lower exit between the actual gun stations, boarding access and mast.
+  // Smaller hulls retain their separate cabin companionway.
+  const plank=room.holdShell.plankApproach,rope=room.holdShell.rope;
+  let L=null,best=-Infinity;
+  for(const hz of [.514,.464,.416]){
+    for(let dz=-3.65;dz<=3.65;dz+=.065){
+      const z=mast+dz;
+      if(z-hz<wallZ+.65||z+hz>b-1.05)continue;
+      if(plank&&Math.abs(z-plank.z)<hz+.68)continue;
+      if(Number.isFinite(rope)&&Math.abs(z-rope)<hz+.46)continue;
+      if(stations.some(g=>Math.abs(g.z-z)<room.holdShell.gunRadius+hz+.21))continue;
+      const width=atSide(at,z,hz+.12);
+      // If the hatch is abreast of the mast, end short of its partner;
+      // on the lower level the central aisle opens directly beyond it.
+      const nearMast=Math.abs(dz)<hz+.72;
+      const bottomX=nearMast?-.78:.08;
+      const topX=Math.max(-width+.56,bottomX-2.72),run=bottomX-topX;
+      const top=room.deckY(z),low=at(z).y;
+      if(run<1.79||top-low<1.65||Math.abs(topX-.32)>width-.20)continue;
+      // Avoid a tight 90° turn at the lower exit. The bottom and its
+      // clear landing must fit across the same dry below-deck section.
+      if(Math.max(Math.abs(bottomX),Math.abs(bottomX+.48))+.27>width)continue;
+      const score=run-.14*Math.abs(dz)+.2*hz;
+      if(score<=best)continue;best=score;
+      L={axis:'x',x:(topX+bottomX)/2,z,hx:run*.5,hz,topX,bottomX,
+        topZ:z-hz,bottomZ:z+hz,top,low,count:Math.ceil((top-low)/.193)};
     }
+    if(L)break;
   }
-  // Reserve a genuine flat landing in front of the last lower tread. The
-  // full-deck gun's breech and crew occupy more room than the old miniature.
-  // Keep the upper lip, its rails and the plank approach in the same place.
-  // Shorten only the forward run if the next actual station is too close.
-  if(stations.some(g=>g.z===fore)&&fore-q.bottomZ<1.25){
-    const bottomZ=fore-1.25,run=bottomZ-q.topZ;
-    if(run>=1.56){
-      const z=(q.topZ+bottomZ)/2;
-      q={...q,bottomZ,run,z,width:atSide(at,z,run/2)};
-    }
-  }
-  const {run,topZ,bottomZ,z,hx,x}=q;
-  const top=room.deckY(topZ),low=at(bottomZ).y;
-  // On narrow hulls the old rope bay itself is the only clear spot to
-  // jump onto the deck. Do not carve an open stair through that arrival.
-  // Its existing, full-height cabin companionway still leads to this hold.
-  const rope=room.holdShell.rope;
-  const keepRopeLane=!plank&&Number.isFinite(rope)&&rope>=topZ-.48&&rope<=bottomZ+.48;
-  const L=keepRopeLane?null:(h.stairs={x,z,hx,hz:run*.5,topZ,bottomZ,top,low,count:Math.ceil((top-low)/.193)});
-  // A solid undercroft prevents walking through risers from the side.
-  if(L)blocks.push([x-hx,x+hx,topZ+.12,bottomZ-.23]);
-
+  h.stairs=L;
+  // Undercroft blocks only the occupied riser structure. The actual bottom
+  // tread hands off into the open central lower walkway.
+  if(L)blocks.push([L.topX+.12,L.bottomX-.23,L.z-L.hz,L.z+L.hz]);
+  const topZ=L?.topZ??mast;
   function store(type,s,z,hx,hz,margin=.13){
     const x=s*(atSide(at,z,hz)-hx-margin);
     if(Math.abs(x)-hx<.53)return;
@@ -337,41 +317,27 @@ export function* gunDeckArt(kit,p,{propsOnly=false,deferProps=false}={}){
   // A bound runner marks the cargo side, ending before the bottom step.
   const runner=d.z-p.stair.bottomZ-.63;
   A('carpet',new T.PlaneGeometry(1.15,runner),0,d.y+.012,d.z-.29-runner/2,[-half,0,0]);
-  // Open companionway. The geometry and the walking layer use identical
-  // top-of-tread heights. Leave both ends free of lips and foot rails.
+  // Open transverse companionway. Every tread shares the exact
+  // elevation and coordinates consumed by holdStairLayer. No posts,
+  // handrails or protruding trim obstruct the weather-deck walking route.
   if(L){
-  const run=L.hz*2,rise=L.top-L.low,tread=run/L.count,riser=rise/L.count;
-  const angle=Math.atan2(rise,run);
-  for(let i=0;i<L.count;i++){
-    const y=L.top-(i+1)*riser,z=L.topZ+(i+.5)*tread;
-    B('teak',L.x,y-.044,z,L.hx*2,.088,tread+.014,zero,.009);
-    B('walnut',L.x,y+riser/2-.037,z-tread/2,L.hx*2-.025,riser-.057,.047);
-    B('brass',L.x,y-.014,z+tread/2,L.hx*2-.022,.029,.022);
-    if(!lite)for(const s of [-1,1])B('iron',L.x+s*(L.hx-.089),y+.002,z,.026,.007,.026);
-  }
-  for(const s of [-1,1]){
-    const x=L.x+s*L.hx;
-    B('walnut',x,(L.top+L.low)/2-.105,L.z,.083,.167,Math.hypot(run,rise),[angle,0,0]);
-    B('teak',x,L.top-.16,L.z,.089,.324,run+.095);
-    B('brass',x,L.top+.012,L.z,.091,.025,run+.099);
-    for(let i=0;i<=2;i++){
-      const z=L.topZ+.055+i*(run-.11)/2;
-      B('ebony',x,L.top+.351,z,.083,.731,.084);
-      B('brass',x,L.top+.677,z,.096,.079,.097);
-      B('brass',x,L.top+.103,z,.093,.048,.094);
+    const run=L.bottomX-L.topX,rise=L.top-L.low,tread=run/L.count,riser=rise/L.count;
+    const angle=Math.atan2(rise,run),wide=L.hz*2;
+    for(let i=0;i<L.count;i++){
+      const y=L.top-(i+1)*riser,x=L.topX+(i+.5)*tread;
+      B('teak',x,y-.044,L.z,tread+.014,.088,wide,zero,.009);
+      B('walnut',x-tread/2,y+riser/2-.037,L.z,.047,riser-.057,wide-.025);
+      B('brass',x+tread/2,y-.014,L.z,.022,.029,wide-.022);
+      if(!lite)for(const k of [-1,1])B('iron',x,y+.002,L.z+k*(L.hz-.089),.026,.007,.026);
     }
-    B('walnut',x,L.top+.748,L.z,.105,.086,run+.057,zero,.014);
-    B('brass',x,L.top+.39,L.z,.041,.037,run-.08);
-    // Grab rails follow the stair pitch below the handrail.
-    B('teak',x,(L.top+L.low)/2+.64,L.z,.063,.073,Math.hypot(run,rise),[angle,0,0]);
-    for(const k of [.46,.94])B('iron',x,L.top-rise*k+.287,L.topZ+run*k,.052,.751,.052);
-  }
-  B('teak',L.x,L.top-.16,L.bottomZ+.02,2*L.hx,.32,.046);
-  B('brass',L.x,L.top+.012,L.bottomZ+.02,2*L.hx,.026,.055);
-  // The first visible room must have grounded cannon beds and the actual
-  // storage container, even if its non-structural trim is still warming.
-  B('walnut',L.x,L.top+.748,L.bottomZ-.052,2*L.hx,.086,.095,zero,.014);
-  B('brass',L.x,L.top+.39,L.bottomZ-.052,2*L.hx,.037,.04);
+    for(const k of [-1,1]){
+      const z=L.z+k*L.hz;
+      B('walnut',L.x,(L.top+L.low)/2-.105,z,Math.hypot(run,rise),.167,.083,[0,0,-angle]);
+      B('teak',L.x,L.top-.166,z,run+.035,.324,.089);
+      B('brass',L.x,L.top-.011,z,run+.035,.020,.091);
+    }
+    B('teak',L.bottomX+.02,L.top-.166,L.z,.046,.324,wide);
+    B('brass',L.bottomX+.02,L.top-.011,L.z,.055,.020,wide);
   }
   const chest=h.stores.find(v=>v.type==='chest');
   if(chest)strongbox(chest);

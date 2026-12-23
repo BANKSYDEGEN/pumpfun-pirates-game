@@ -390,11 +390,21 @@ export function inHold(p,x,z){
 
 // Accommodate the walking capsule but don't add unwitnessed invisible floor
 // beyond the tread. A new level is chosen by the walker's actual feet.
+// Local run/cross coordinates for either companionway. The captain's
+// cabin flight retains its original longitudinal geometry.
+export function holdFlightCoords(F,x,z){
+  return F?.axis==='x'?{a:x-F.topX,c:z-F.z,run:F.bottomX-F.topX,wide:F.hz}:
+    F?{a:z-F.topZ,c:x-F.x,run:F.bottomZ-F.topZ,wide:F.hx}:null;
+}
+export function holdFlightNear(F,x,z,side=.24,before=.23,after=.43){
+  const q=holdFlightCoords(F,x,z);
+  return !!q&&Math.abs(q.c)<=q.wide+side&&q.a>=-before&&q.a<=q.run+after;
+}
 export function holdStairLayer(p,x,z){
-  const L=p?.hold?.stairs;
-  const F=L&&Math.abs(x-L.x)<=L.hx-.075&&z>=L.topZ&&z<L.bottomZ?L:p?.stair;
-  if(!F||Math.abs(x-F.x)>F.hx-.075||z<F.topZ||z>F.bottomZ+.008)return null;
-  const t=Math.max(0,Math.min(.999999,(z-F.topZ)/(F.bottomZ-F.topZ)));
+  const L=p?.hold?.stairs, F=holdFlightNear(L,x,z,-.075,0,.008)?L:p?.stair;
+  const q=holdFlightCoords(F,x,z);
+  if(!q||Math.abs(q.c)>q.wide-.075||q.a<0||q.a>q.run+.008)return null;
+  const t=Math.max(0,Math.min(.999999,q.a/q.run));
   return {stage:'holdStairs',y:F.top-(F.top-F.low)*(1+Math.floor(t*F.count))/F.count};
 }
 

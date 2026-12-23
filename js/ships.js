@@ -284,7 +284,7 @@ export function placeCrew(ship, extra = []) {
   const G = S.map(g => { const a = g.inner, b = g.x + g.sx * 1.2; return [Math.min(a, b), Math.max(a, b), g.z - g.r, g.z + g.r]; });
   const stat = [...W.base, ...extra], bad = [];
   const hatch=u.captainRoute?.plan?.hold?.stairs;
-  if(hatch)stat.push([hatch.x-hatch.hx-.04,hatch.x+hatch.hx+.04,hatch.topZ-.20,hatch.bottomZ+.06]);
+  if(hatch)stat.push([hatch.x-hatch.hx-.20,hatch.x+hatch.hx+.06,hatch.z-hatch.hz-.04,hatch.z+hatch.hz+.04]);
   const cand = S.map(g => { const C = [], nb = S.filter(o => o.sx === g.sx && Math.abs(o.i - g.i) === 1).map(o => (o.z + g.z) / 2);
     for (const d of [0.38, 0.6, 0.85, 1.1]) C.push([g.inner - g.sx * d, g.z]);                                   // behind the breech
     for (const dz of [1, -1]) for (const d of [-0.25, 0.1, 0.4]) C.push([g.inner - g.sx * d, g.z + dz * (g.r + 0.34)]); // beside it
@@ -1183,7 +1183,7 @@ export function* buildShipSteps(opts, work) {
         top:{x,y:y1,z:start+.48},lip:{x,y:y1+.015,z:start-.04}}))};
   }
   const stairs=route?.plan?.hold?.stairs;
-  if(stairs)walkInfo.obs.push([stairs.x-stairs.hx,stairs.x+stairs.hx,stairs.topZ-.28,stairs.bottomZ+.08]);
+  if(stairs)walkInfo.obs.push([stairs.x-stairs.hx-.28,stairs.x+stairs.hx+.08,stairs.z-stairs.hz,stairs.z+stairs.hz]);
   const lanes = compactDeck ? [] : walkLanes(walkInfo);
   const deckPts = route ? [] : [[0.75, deckAt(0.52), zAt(0.42)], [-0.75, deckAt(0.52), zAt(0.58)], [0.8, deckAt(0.7), zAt(0.7)], [-0.8, deckAt(0.36), zAt(0.36)]];
   lanes.forEach((l, i) => { if (i < 4) deckPts[i] = [l.x, deckAt(ZM.t((l.a + l.b) / 2)), (l.a + l.b) / 2]; }); // [Raul] idle deck spots on clear deck (one sat inside the stern room)

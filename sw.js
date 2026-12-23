@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1094'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v1095'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -798,17 +798,20 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1094",
+  "version": "v1095",
   "files": {
     "./css/style.css": "85663af72c7eb0d9d48d7c732e4bed914e9e776f3064777fa9eba17ff51e2107",
-    "./index.html": "8743da12131da29acef8ef2c1a2dbdbf83c054cb1387e09e4d7476c19776252d",
+    "./index.html": "84bb3d4ad48b8402843276171b8031b13209908c6aa5f9c27189c218d537e255",
     "./js/adminWorld.js": "7178ef5bdd4624966a07e2365c0ee80f03a55ee28a1623fbf5719cc8671cd575",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "bd80dadbdc2b291fcad57e938c8bb16925bda5e15f467cbfb72990351009a27a",
+    "./js/buildVersion.js": "e32e7ba4d4c509310a4d2e5e9fbb1c5a65021b598ae8a82b61e69217a7129656",
     "./js/dock/berthSync.js": "65d37b4048f1b27c10bd8b8f5c62f0711eac5d3e33daa9a1d08d0c31a1f754e8",
-    "./js/dock/index.js": "40180b1bf80d843e454afbc3c974702a5007f8e6f5807fcda54aae15348105e9",
+    "./js/dock/deckWalk.js": "ba204cca149b913d3a1e3d25b5c42067cf7948d35bb4aea35c68052abe6c0595",
+    "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
+    "./js/dock/index.js": "d161004f681ba927f8e6ef9253e947af92c22a3f8042612173f5df710205ea48",
     "./js/dock/world.js": "d99bbad440ebe26d334117752b6a4a62a963e9caa1f0034792e78f7a0af7dbdb",
     "./js/gamepad.js": "a03b5f13051430f90778f7311714b61f254c20771fbb6e2447ed9584c4624cd6",
+    "./js/gunDeck.js": "21c792513e156ff963f538d3088a2cd682dac4b4bfcda24a6324aff71b3218f2",
     "./js/island/areas/lagoon.js": "437a61bbc2bf47fab1f9a6bf31c6a29ada4fdd822754109d6027da24bd03c581",
     "./js/island/areas/lagoonArt.js": "f2ec7b5ff0ff0096fe6541d5cebe16958bc9400c82bbcdb94bbfb71723622ee9",
     "./js/island/fallsPassage.js": "22a1f0dc66321cf65f8225b378e62a6087d44c5d690087c76cb56252c289ae72",
@@ -818,6 +821,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/skullVault.js": "97f3709d18221c59f3cac0c7daffd13371f7a3b8d4bb2bfccbd3903afa54332b",
     "./js/joinQueue.js": "848d93517b572d1be40fef9e56c469fab6cce3bbe24190258e4ca24597630907",
     "./js/main.js": "bccfa2789ec2a730d839ce7786da26b1ccca7c473906f5a9dcc0f3c5cbe930a6",
+    "./js/ocean.js": "0435647b80f66b1996034c3dd1e81ea55f7f199eee3fc2f088caa9566bbfeef3",
     "./js/onfoot/battle.js": "dd04d8928b4ff6a29de780c006b8678615055170d358533c532768d39ac9b98c",
     "./js/onfoot/followers.js": "664889185eb3f1c30c3009aa62fd266d5aa34ae5c8ed74fad62e2bd6c3a51385",
     "./js/onfoot/melee.js": "6a4f2bd375ebd41102ca4f6ce8df8c74353516edc80b10b9e4ecdfcacc8fb1fc",
@@ -826,6 +830,8 @@ const RELEASE_INTEGRITY = {
     "./js/preloadList.js": "dd4038b26cc7cecf8fbd91da9d4d6b4e60c7f3dc7a9f393dd7fe9f6d9ea933ac",
     "./js/pvp.js": "2dd38d223e26c3e9ba40dccf56ef108097ae21462b6924ccf0995bd8c623f6bb",
     "./js/pvpSave.js": "75e3e2812e76de8c5c9f1d9c0700c454a26034374089c8380f0d23eb8b2ab53a",
+    "./js/shipAccess.js": "b98bdfef4cdfd5f3c70bb685eaa7e84151b8e00739eee3f2ea97966d2ee79373",
+    "./js/ships.js": "f1b63a6ccc447a4bd7bc83e122286f86030fd8fa04317ae6900373ddec579d1b",
     "./js/transport.js": "434e9ee62c157364df17aa4dab0367e7f3543ca40bafbc95e5c1bdd6b0c4afeb",
     "./js/upgradeVisuals.js": "4c79225c91febbad0d8a907c7cff0ecfa490b600f2fc80d384f6187aedcce980",
     "./js/weatherRoofs.js": "714aade2b1b58288241a1ca2562f4f9549db75a98041fff00f9f389480c4c525",

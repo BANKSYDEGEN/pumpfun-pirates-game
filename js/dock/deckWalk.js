@@ -1,7 +1,7 @@
 import {forwardLadderWalk,ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
 import {moveDir} from './ladders.js';
 import {FOOT_JUMP} from '../onfoot/physics.js';
-import { cabinLayer,inHold,holdStairLayer,cargoFloor,cargoAt,boardingPlankY } from '../shipAccess.js';
+import { cabinLayer,inHold,holdStairLayer,holdFlightCoords,holdFlightNear,cargoFloor,cargoAt,boardingPlankY } from '../shipAccess.js';
 // A ship-local walking surface for Fleet geometry. Collision operates in
 // a fixed frame. Under sail the draw pass maps local feet to the live hull.
 const FOOT=.23, STEP=.52;
@@ -94,7 +94,8 @@ export function deckSurfaces(meta) {
     const foot=w.fourthMastFoot;
     const mastBlocks=foot&&Math.hypot(x-foot.x,z-foot.z)<foot.r+FOOT;
     const flight=r.plan?.hold?.stairs;
-    const opening=flight&&z>=flight.topZ&&z<flight.bottomZ+.04&&Math.abs(x-flight.x)<flight.hx+.174;
+    const hole=holdFlightCoords(flight,x,z);
+    const opening=hole&&hole.a>=0&&hole.a<hole.run+.04&&Math.abs(hole.c)<hole.wide+.174;
     if(deck&&!opening&&!mastBlocks&&!rampSide(lower,x,z,true)&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
     // The cabin roof is rendered at this same level over the entire
     // stern, all the way to both gunwales; never add support outside it.
@@ -221,7 +222,7 @@ export function mountDeckSurface(meta,frame,w,seats){
   }
   function sample(x,z){
     const [a,b]=local(x,z), actor=w(), plan=deck.route.plan;
-    const F=plan?.hold?.stairs&&Math.abs(a-plan.hold.stairs.x)<plan.hold.stairs.hx+.24?plan.hold.stairs:plan?.stair;
+    const F=holdFlightNear(plan?.hold?.stairs,a,b)?plan.hold.stairs:plan?.stair;
     let yy=jumpFloor??layer??actor?.y;
     // The walker eases the drawn feet between treads; at ordinary walking
     // pace that offset can put the visual Y nearer the floor above, or more
@@ -229,7 +230,7 @@ export function mountDeckSurface(meta,frame,w,seats){
     // resolve from the last grounded surface, not that cosmetic easing.
     const last=actor?.body?.last;
     if(jumpFloor==null&&!actor?.body?.air&&F&&Number.isFinite(last)&&Number.isFinite(yy)&&
-       Math.abs(last-yy)<.60*sy&&Math.abs(a-F.x)<=F.hx+.24&&b>=F.topZ-.23&&b<=F.bottomZ+.43)yy=last;
+       Math.abs(last-yy)<.60*sy&&holdFlightNear(F,a,b))yy=last;
     const ref=Number.isFinite(yy)?(yy-frame.y)/sy:deck.start.y;
     return {candidate:deck.at(a,b,ref),ref};
   }
@@ -275,14 +276,13 @@ export function mountDeckSurface(meta,frame,w,seats){
   function stairContact(x,z,floor){
     if(jumpFloor!==null)return false;
     const [a,b]=local(x,z),p=deck.route.plan,L=p?.hold?.stairs;
-    const F=L&&Math.abs(a-L.x)<L.hx?L:p?.stair;
-    if(!F)return false;
-    if(Math.abs(a-F.x)>F.hx-.075||b<F.topZ-.18||b>F.bottomZ+.18)return false;
+    const F=holdFlightNear(L,a,b,0,.18,.18)?L:p?.stair;
+    const fc=holdFlightCoords(F,a,b);if(!fc||!holdFlightNear(F,a,b,-.075,.18,.18))return false;
     const q=deck.at(a,b,(floor-frame.y)/sy);
     if(!q||Math.abs(frame.y+q.y*sy-floor)>.002)return false;
     return q.stage==='holdStairs'||
-      (q.stage===(F===L?'deck':'room')&&b<=F.topZ&&Math.abs(q.y-F.top)<.04)||
-      (q.stage==='hold'&&b>=F.bottomZ&&Math.abs(q.y-F.low)<.01);
+      (q.stage===(F===L?'deck':'room')&&fc.a<=0&&Math.abs(q.y-F.top)<.04)||
+      (q.stage==='hold'&&fc.a>=fc.run&&Math.abs(q.y-F.low)<.01);
   }
   // The walker eases step elevation for movement. Render the local captain
   // on the actual stern treads instead, easing tightly across each nosing
@@ -349,7 +349,7 @@ export function mountDeckSurface(meta,frame,w,seats){
     if(!current)return;
     const route=deck.route,p=route.plan,upper=route.upper;
     const flight=p?.hold?.stairs;
-    if(current.stage==='holdStairs'&&flight&&Math.abs(a-flight.x)<flight.hx){
+    if(current.stage==='holdStairs'&&holdFlightNear(flight,a,b,0,0,.008)){
       const t=.46/Math.max(.46,Math.hypot(out.x-hx,out.y-hy,out.z-hz));
       out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);
       return;

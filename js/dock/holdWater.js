@@ -1,7 +1,7 @@
 // Exact horizontal envelope of the rendered cargo room. Ocean fragments use
 // world X/Z, so projecting only the bottom of a pitched/rolled compartment
-// leaves water slivers through its upper walls. Never suppress adjacent sea for
-// an exposed deck or exterior ladder camera.
+// leaves water slivers through its upper walls. Keep adjacent sea visible:
+// the fitted volume is also useful while looking down the open deck hatch.
 export const HOLD_MASK_SAMPLES=25;
 const CARGO_VIEW = new Set(['room','passage','cabin','hold','holdStairs']);
 export function clearHoldWater(u){
@@ -24,6 +24,11 @@ export function projectHoldWater(u,p,matrix){
     }
     const f=p.stair;
     u.uCargoHatch.value.set(f.x,f.hx+.018,f.topZ-.009,f.bottomZ+.02);
+    const secondary=p.hold.stairs;
+    if(u.uCargoHatch2){
+      if(secondary)u.uCargoHatch2.value.set(secondary.x,secondary.hx+.018,secondary.z-secondary.hz-.009,secondary.z+secondary.hz+.02);
+      else u.uCargoHatch2.value.set(0,0,0,0);
+    }
     return true;
   }
   if(u.uCargoRange)u.uCargoRange.value.y=0;
@@ -62,9 +67,16 @@ export function updateHoldWater(u,D,W){
   const [x,z]=D.surface.local(W.x,W.z);
   const y=(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale);
   const stage=D.surface.deck.at(x,z,y)?.stage;
-  if(!CARGO_VIEW.has(stage)){clearHoldWater(u);return;}
+  const p=D.surface.deck.route.plan,L=p?.hold?.stairs;
+  // The depth lid is intentionally hidden from the weather deck. Inside
+  // the actual fitted loft the sea must still be absent when the captain
+  // looks down through the open hatch, including in first person.
+  // Never enable the broad legacy horizontal mask from outside.
+  const nearOpenHatch=stage==='deck'&&p?.hold?.loft&&L&&u.uCargoRange&&
+    Math.hypot(Math.max(0,Math.abs(x-L.x)-L.hx),Math.max(0,Math.abs(z-L.z)-L.hz))<5.0;
+  if(!CARGO_VIEW.has(stage)&&!nearOpenHatch){clearHoldWater(u);return;}
   // Use the pose the camera and mesh actually draw this frame, with current
   // hull bob, yaw, pitch and roll. Storage UI can pause movement, not waves.
   D.deckFrame.updateWorldMatrix(true,false);
-  projectHoldWater(u,D.surface.deck.route.plan,D.deckFrame.matrixWorld);
+  projectHoldWater(u,p,D.deckFrame.matrixWorld);
 }

@@ -43,13 +43,13 @@ function inspect(ship,hull,cannons){
   }
   const L=h.stairs,d=h.bulkhead;
   const key='hull '+hull+' cannons '+cannons;
-  if(L)assert.ok(L.x<-.96&&L.topZ<u.lookoutRoute.mast&&L.bottomZ>u.lookoutRoute.mast,key+' starboard');
+  if(L)assert.ok(L.axis==='x'&&L.topX<-1.5&&L.bottomX>L.topX&&Math.abs(L.bottomX)<.85,key+' transverse starboard to central hold');
   else assert.ok(!u.walkInfo.boardingBay.plank,key+' old companionway only to preserve rope arrival');
   const frame={x:193,y:1.3,z:-44,yaw:1.23,scale:1.22,scaleY:1.38,scaleZ:1.09};
   const W={body:{},keys:{},yaw:1.23};
   const S=mountDeckSurface(u,frame,()=>W,crewLodOf(u.body)?.userData.seats);
   const deck=(x,z)=>S.deck.layers(x,z).some(t=>t.stage==='deck');
-  if(L)assert.ok(deck(L.x,L.topZ-.06),key+' stair head');
+  if(L)assert.ok(deck(L.topX-.10,L.z),key+' stair head');
   assert.ok(deck(0,u.lookoutRoute.mast-1.02),key+' spyglass');
   if(L)assert.equal(cargoControl(h,0,L.top,L.z-1.02),null);
   const upper=u.gunSlots.filter(g=>g.sx>0),lod=crewLodOf(u.body),seats=[...lod.userData.seats];
@@ -100,47 +100,47 @@ function inspect(ship,hull,cannons){
     W.x=a;W.z=b;W.y=W.body.last=W.body.y=S.ground(a,b);
     return S.deck.at(x,z,(W.y-frame.y)/frame.scaleY);
   };
-  let foot; if(L){
-  const head=L.topZ-.105;foot=L.bottomZ+.11;
+  let foot,footX; if(L){
+  const head=L.topX-.105;foot=L.z;footX=L.bottomX+.15;
   // Require a continuous path between the two entrances, including the
   // collision radius of the gunner at the edge of the spyglass clearing.
   const mast=u.lookoutRoute.mast,queue=[[0,0]],seen=new Set();
   let reached=false;
   for(let k=0;k<queue.length;k++){
-    const [i,j]=queue[k],a=L.x+i*.055,b=head+j*.055;
+    const [i,j]=queue[k],a=head+i*.055,b=L.z+j*.055;
     if(Math.abs(a)<.09&&Math.abs(b-mast+1.02)<.09){reached=true;break}
     for(const [di,dj] of [[1,0],[0,-1],[-1,0],[0,1]]){
       const x=a+.055*di,z=b+.055*dj,id=(i+di)*500+j+dj;
-      if(x>1.7||x< -2.6||Math.abs(z-mast)>2.3||seen.has(id))continue;
+      if(x>2.0||x<-u.walkInfo.half(z)||Math.abs(z-mast)>4.4||seen.has(id))continue;
       seen.add(id);
       const [wx,wy,wz]=S.global(x,L.top,z),[px,,pz]=S.global(a,L.top,b);
       if(deck(x,z)&&!S.crewBlocked(wx,wz,px,pz,wy))queue.push([i+di,j+dj]);
     }
   }
   assert.ok(reached,key+' spyglass to stair approach');
-  [W.x,W.y,W.z]=S.global(L.x,L.top,head);
-  assert.equal(move(L.x,head).stage,'deck');
-  const steps=Math.ceil((foot-head)/.04);
+  [W.x,W.y,W.z]=S.global(head,L.top,L.z);
+  assert.equal(move(head,L.z).stage,'deck');
+  const steps=Math.ceil((footX-head)/.04);
   for(const down of [true,false]){
     for(let i=1;i<=steps;i++){
-      const z=down?head+(foot-head)*i/steps:foot-(foot-head)*i/steps;
-      const q=move(L.x,z);
-      if(z>L.topZ&&z<L.bottomZ){
+      const x=down?head+(footX-head)*i/steps:footX-(footX-head)*i/steps;
+      const q=move(x,L.z);
+      if(x>L.topX&&x<L.bottomX){
         assert.equal(q.stage,'holdStairs');
         assert.ok(S.stairContact(W.x,W.z,W.y));
-        assert.ok(!deck(L.x,z));
+        assert.ok(!deck(x,L.z));
       }
     }
-    assert.equal(S.deck.at(L.x,down?foot:head,down?L.low:L.top).stage,down?'hold':'deck');
+    assert.equal(S.deck.at(down?footX:head,L.z,down?L.low:L.top).stage,down?'hold':'deck');
     if(down){
-      for(let k=1;k<=48;k++)move(L.x*(1-k/48),foot);
-      for(let k=1;k<=48;k++)move(L.x*k/48,foot);
+      for(let k=1;k<=48;k++)move(footX*(1-k/48),foot);
+      for(let k=1;k<=48;k++)move(footX*k/48,foot);
     }
   }
   }else{
     // The original cabin flight, both descending and ascending, still
     // serves a dry cargo hold with a real stair landing.
-    foot=F.bottomZ+.13;
+    foot=F.bottomZ+.13;footX=F.x;
     const a=F.topZ+.05;
     [W.x,W.y,W.z]=S.global(F.x,F.top,a);
     for(let i=1;i<=64;i++){
@@ -177,7 +177,7 @@ function inspect(ship,hull,cannons){
   assert.equal(cargoFloor(p,h.x,h.chest),null);
   assert.equal(cargoFloor(p,0,h.chest),p.low);
   assert.equal(cargoControl(h,0,p.low,h.chest),null,key+' old chest prompt');
-  visit(0,foot,(L||F).x,foot);
+  visit(0,foot,footX,foot);
   for(const side of [-1,1])assert.equal(cargoControl(h,0,d.y,d.z+side*.83),'door');
   commandBulkhead(d,true,d.z-1);
   assert.ok(!pass()&&d.locked&&d.closed);
