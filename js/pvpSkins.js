@@ -32,7 +32,7 @@ applyTierLooks([...SKINS, ...MOBILE_SKINS]);
 // Per-ship tick contract: tick(mesh, { speed (world units/s), alive, dt, t }) runs every frame for every PvP ship
 // (yours and other players'); each is a no-op unless mesh.userData.skinId matches its skin. A new skin file adds its tick here.
 export const SHIP_TICKS = [diamondTick, goldenTick, ghostTick, krakenTick, flamingRedesignTick, tierTick];
-export function shipTick(mesh, o) { stepShipMotion(mesh, o); for (const f of SHIP_TICKS) { try { f(mesh, o); } catch (e) { SHIP_TICKS.splice(SHIP_TICKS.indexOf(f), 1); console.warn('[pvp skins] tick failed', e); } } }
+export function shipTick(mesh, o) { stepShipMotion(mesh, o); mesh.userData.lowerBattery?.tick(); for (const f of SHIP_TICKS) { try { f(mesh, o); } catch (e) { SHIP_TICKS.splice(SHIP_TICKS.indexOf(f), 1); console.warn('[pvp skins] tick failed', e); } } }
 
 export const TIERS = PVP_SKIN_TIERS;
 export const tierOf = (id) => TIERS.find(t => t.id === id) || null;

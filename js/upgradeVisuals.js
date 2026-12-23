@@ -18,7 +18,8 @@ import { CANNON, CANNON_LOW } from './navalGuns.js';
 import { addLookout, dressHelm, dressCrew } from './crew.js'; // [v84] spy tower lookout · [v85] crew outfits follow the skin
 import { toon, glowMat, outlineFor } from './toon.js';
 import { shipWood as woodTexture, shipBrass as goldTexture, shipIron as metalTexture, finishShip } from './shipFinish.js';
-import { UPGRADES, BASE_SHIP } from './upgrades.js';
+import { UPGRADES, BASE_SHIP, shipStats, pvpBoost } from './upgrades.js';
+import { AIM, BROADSIDE } from './broadsideAim.js';
 import { equippedSkin, skinBuildOpts, skinMaterialFx } from './skins.js';
 import { KIT, kitOn, dressMaterial } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
 import { squarePlan, YARD_Z } from './sailPlan.js';
@@ -1140,13 +1141,16 @@ function buildCompiled(lv, opts, skin) {
 function planHull(lv, opts, skin, look) {
   const F=opts.pvp?fleetFit(lv):{legacy:true,rank:lv.hull}, H=TRAITS.hull[F.rank], W=TRAITS.cannons[lv.cannons], S=fleetSailTrim(TRAITS.sails[lv.sails],F);
   const { quality, skin: _s, pvp: _pvp, ...bopts } = opts;
+  const paidStats=shipStats({levels:lv});
+  if(opts.pvp)pvpBoost(paidStats);
+  const gunPitch=Math.atan(.5*AIM.G*(paidStats.range*.5/BROADSIDE.speed)/BROADSIDE.speed);
   const nG = gunCount(lv, opts.pvp); let nV = F.legacy?nG+sideExtra(lv):Math.min(F.gunCap,nG); const fG = stretchFor(nG, H.len, 1.55, 1.06);
   const fOf = (n) => stretchFor(n + 0.3 * (n - nG), H.len, GUN_GAP, 1.06); // [v97] the waist grows with the gun row (modest at 4, ~2x at 12); [Raul] nV visual barrels a side, fG = the gameplay stretch (hit box)
   const captainDeck = { giltGuns: !!W.gold, fourth: !!S.fourthMast, lookoutGroups:lv.hull===TRAITS.hull.length-1&&lv.cannons===TRAITS.cannons.length-1, upperRise: H.poop ? 1.3 * H.depth / 3.1 : 0 };
   const kitArt = skin?.shipOpts ? null : { ram: !!TRAITS.armor[lv.armor].ram };
   const makeOpts = stretch => ({ len: H.len, beam: H.beam, depth: H.depth, scheme: 'player',
     cannonsPerSide: nV, bigGun: F.legacy?(W.big||0):Math.min(W.big||0,F.bigCap), masts: 3, stretch,
-    hitLen: H.len * (opts.pvp ? Math.min(1.1, fG) : 1), kitArt, captainDeck, sailTrim: S, ropeBoarding:!!opts.pvp, liveBroadsideGuns:nG, ...bopts, ...look, ...(!F.legacy?{fleetClass:F}:{} ) });
+    hitLen: H.len * (opts.pvp ? Math.min(1.1, fG) : 1), kitArt, captainDeck, sailTrim: S, ropeBoarding:!!opts.pvp, liveBroadsideGuns:nG, gunPitch, ...bopts, ...look, ...(!F.legacy?{fleetClass:F}:{} ) });
   // Fit the gun row against the hull profile before generating geometry. Keep
   // the original stretch trials, including retries with fewer decorative guns.
   const f0 = F.legacy?fOf(nV):F.stretch;

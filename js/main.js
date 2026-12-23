@@ -1162,6 +1162,7 @@ function launchBall(b) {
   b.tp = null; b.ex = null; b.ft = 0;
   window.PFP_BALL_TAP?.(b);
   if (ship) fx.muzzle(b.spawnAt, sideDir(b.owner, side));
+  if(atBarrel)m.userData.kick?.();
 }
 function updateBalls(dt) {
   for (let i = balls.length - 1; i >= 0; i--) {

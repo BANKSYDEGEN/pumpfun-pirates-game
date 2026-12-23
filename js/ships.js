@@ -1,4 +1,4 @@
-import {fitBattery} from './gunDeck.js';
+import {fitBattery, cutGunPorts} from './gunDeck.js';
 import { clearStandardShipPaint } from './shipPaintLocal.js';
 import {spareBoardingGunSlot} from './boardingGunSlot.js';
 import { cutDeck } from './shipAccess.js';
@@ -679,8 +679,10 @@ export function* buildShipSteps(opts, work) {
   }) : null;
   // Broadside stations, port +X and starboard -X.
   const muzzles = { port: [], star: [] }, guns = []; // guns: deck slots for the crew
-  const { cs, bigS, gIn, gR, zs, ze, rowFit } = broadsideRow(opts, ZM, shape, route?.door.z,
+  const { cs, bigS, gIn: originalIn, gR, zs, ze, rowFit } = broadsideRow(opts, ZM, shape, route?.door.z,
     cabY0 + cabH + 0.15 - deckAt(cabT + cabL / len));
+  const gIn=originalIn*.77, fitted=gunDimensions(cs,bigS,gIn,gR);
+  fitted.front*=.95; // shipboard footprint only: leave shore guns unchanged
   // Port and starboard share the same station map. On the fully fitted
   // Man-o'-War keep the long existing hull, but put 9 guns into 13 positions.
   const grouped=!!(opts.captainDeck?.lookoutGroups&&opts.ropeBoarding&&route);
@@ -717,7 +719,7 @@ export function* buildShipSteps(opts, work) {
   if(!grouped&&mastSlots.length&&shape.halfW(ZM.t(lookoutZ))*.9-.12<2.70){
     GT.forEach((t,i)=>{
       if(i===ropeSlot||mastSlots.includes(i))return;
-      if(Math.abs(zAt(t)-lookoutZ)<1.11+gR+.22&&shape.halfW(t)-.45-gIn<1.10)mastSlots.push(i);
+      if(Math.abs(zAt(t)-lookoutZ)<1.11+gR+.22&&shape.halfW(t)-.45-originalIn<1.10)mastSlots.push(i);
     });
   }
   mastSlots.sort((a,b)=>a-b);
@@ -739,15 +741,15 @@ export function* buildShipSteps(opts, work) {
   const boarding=half>=.34?{slot:ropeSlot,z:boardZ,half,
     edges:[-.09,0,2*half,2*half+.09].map(u=>ZM.t(boardZ-half+u))}:null;
   // Gun-deck stairs must not eat the inboard foot path to an existing plank.
-  const plannedPlank=opts.ownerGunDeck&&boarding?.half>=1.32?(()=>{
+  const plannedPlank=opts.ropeBoarding&&boarding?.half>=1.32?(()=>{
     const hw=Math.min(.535,(boarding.half-.52)*.5),z=boarding.z+.435+hw;
     return {z,start:shape.halfW(ZM.t(z))*.9-.49};
   })():null;
   if (route) {
     buildCaptainDeck(parts, K, route, { body, shadows, lite: LITE, art: ART, deckY: z => floorAt(ZM.t(z)),
       holdWidth: (y,z) => {const t=ZM.t(z);return shellX(shape,t,shape.top(t)-y);},
-      holdShell:{singleDeck:compactDeck,...(!compactDeck&&opts.ownerGunDeck&&opts.ropeBoarding?{mast:lookoutZ,rope:boarding?.z,
-        gunRadius:gR,plankApproach:plannedPlank,fleetFit:!!F,stations:GT.flatMap((t,i)=>i===ropeSlot||gone.has(i)?[]:[{i,z:zAt(t)}])}:{}),
+      holdShell:{singleDeck:compactDeck,...(!compactDeck&&opts.ropeBoarding?{mast:lookoutZ,rope:boarding?.z,
+        gunRadius:gR,gunFit:fitted,gunDepth:depth,gunPitch:opts.gunPitch,gunFloorLift:F?.rank===3?.23:0,plankApproach:plannedPlank,fleetFit:!!F,stations:GT.flatMap((t,i)=>i===ropeSlot||gone.has(i)?[]:[{i,z:zAt(t)}])}:{}),
         start:zAt(0),end:zAt(1),keel:z=>shape.keel(ZM.t(z))},
       wallAt: z => {
         const t = ZM.t(z);
@@ -804,9 +806,22 @@ export function* buildShipSteps(opts, work) {
     if (ART) pl.position.set(cabW * 0.3, cabY0 + cabH + 1.6, cabZ - cabL * 0.1); else pl.position.set(0, cabY0 + cabH + 1.4, cabZ - cabL / 2 - 0.6); body.add(pl); }
 
   yield;
-  parts.add(K.hull,hullGeometry(len,beam,depth,ZM.z,stretch,ART,quarters,boarding).geo);
-  const showLowerBattery=fitBattery(body,route?.plan?.hold,LITE,!!opts.captainDeck?.giltGuns);
-  const fitted = gunDimensions(cs, bigS, gIn, gR);
+  const shell=hullGeometry(len,beam,depth,ZM.z,stretch,ART,quarters,boarding).geo;
+  const lower=route?.plan?.hold?.guns;
+  parts.add(K.hull,lower?.length?cutGunPorts(shell,lower):shell);
+  if(lower?.length){
+    const cube=new THREE.BoxGeometry(1,1,1);
+    for(const g of lower)for(const sx of [-1,1]){
+      const x=sx*(g.outer+.03),y=g.portY,z=g.z,h=g.portHalfY,w=g.portHalf;
+      for(const k of [-1,1]){
+        parts.add(K.mast,cube,[x,y+k*(h+.045),z],[0,0,0],[.18,.09,2*w+.17]);
+        parts.add(K.iron,cube,[x,y,z+k*(w+.04)],[0,0,0],[.18,2*h+.10,.08]);
+      }
+      parts.add(K.lid||K.mast,cube,[x+sx*.12,y+h+.118,z],[0,0,sx*.28],[.29,.06,2*w+.14]);
+    }
+  }
+  const battery=fitBattery(body,route?.plan?.hold,LITE,!!opts.captainDeck?.giltGuns,fitted);
+  const showLowerBattery=battery?()=>true:null;
   const gun = deckGun(fitted, LITE, !!opts.captainDeck?.giltGuns);
   for (let i = 0; i < stationCount; i++) {
     if(gone.has(i))continue; // no geometry, collision, muzzle or assigned crew
@@ -1201,7 +1216,7 @@ export function* buildShipSteps(opts, work) {
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), K.gold); knob.position.y = fh + 1.0; flagPole.add(knob);
   const base = fGeo.attributes.position.array.slice();
 
-  ship.userData = { gunCs: cs, body, muzzles, showLowerBattery, sails, flag, flagBase: base, len: fullLen, baseLen: len, hitLen: opts.hitLen ?? fullLen, beam, depth, deckY, lanterns }; // [v97] hitLen: the hit box (stretch ≤ +10%, Waves none)
+  ship.userData = { gunCs: cs, body, muzzles, lowerMuzzles:battery?.muzzles, lowerBattery:battery, showLowerBattery, sails, flag, flagBase: base, len: fullLen, baseLen: len, hitLen: opts.hitLen ?? fullLen, beam, depth, deckY, lanterns }; // [v97] hitLen: the hit box (stretch ≤ +10%, Waves none)
   // [Raul] upgrade visuals: hull/mast/cabin layout so js/upgradeVisuals.js can attach upgrade layers (no visual change here)
   // [v97] enemy ships get the spyglass lookout like yours: a pirate with a telescope patrolling the main crow's nest
   // (merged into the same crew mesh, visual only; player ships add theirs from js/upgradeVisuals.js with SPYGLASS)
@@ -1235,6 +1250,7 @@ export function* buildShipSteps(opts, work) {
 }
 
 export function animateShip(ship, t, sailLevel = 1) {
+  ship.userData.lowerBattery?.tick();
   if (ship.userData.harborModel) return;
   const { flag, flagBase, sails } = ship.userData;
   const p = flag.geometry.attributes.position;

@@ -117,6 +117,15 @@ function fmtMain(u, v) {
 export function gunList(ship, side) {
   const m = ship.mesh.userData.muzzles[side];
   const n = ship.cannons || m.length;
+  const lower=ship.mesh.userData.lowerMuzzles?.[side];
+  if(lower?.length){
+    const upper=m.filter(g=>!g.userData?.boardingOpening);
+    if(upper.length){
+      const take=(row,count)=>Array.from({length:count},(_,i)=>row[count<row.length?(count>1?Math.round(i*(row.length-1)/(count-1)):row.length>>1):i%row.length]);
+      const a=take(upper,Math.ceil(n/2)),b=take(lower,Math.floor(n/2));
+      return a.flatMap((g,i)=>b[i]?[g,b[i]]:[g]);
+    }
+  }
   // The opened player deck still fires its existing volley count. Use only
   // actual surviving tips; if fewer than shots, their follow-up ripple
   // launches from those same real barrels, never from the removed slots.

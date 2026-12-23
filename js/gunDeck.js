@@ -1,11 +1,11 @@
 // The hold uses the same ship-local metres as the captain's stairs. +Z is
 // forward, -X is starboard. No change to the shell, stretch or water mask.
 import * as T from 'three';
-import {deckGun} from './navalGuns.js';
+import {deckGun,gunDimensions} from './navalGuns.js';
 
 const clamp=(a,min,max)=>Math.max(min,Math.min(a,max));
 const R=.23;
-const carriage={rear:-.64,front:1.72,r:.162,axis:.50,width:.40};
+
 const atSide=(at,z,hz)=>Math.min(at(z-hz).w,at(z).w,at(z+hz).w);
 export function planGunDeck(h,F,room,at){
   const {a,b}=h.loft, mast=room.holdShell.mast;
@@ -51,6 +51,17 @@ export function planGunDeck(h,F,room,at){
       if(x>=q.hx+.76&&x<-q.x)q={...q,x:-x};
     }
   }
+  // Reserve a genuine flat landing in front of the last lower tread. The
+  // full-deck gun's breech and crew occupy more room than the old miniature.
+  // Keep the upper lip, its rails and the plank approach in the same place.
+  // Shorten only the forward run if the next actual station is too close.
+  if(stations.some(g=>g.z===fore)&&fore-q.bottomZ<1.25){
+    const bottomZ=fore-1.25,run=bottomZ-q.topZ;
+    if(run>=1.56){
+      const z=(q.topZ+bottomZ)/2;
+      q={...q,bottomZ,run,z,width:atSide(at,z,run/2)};
+    }
+  }
   const {run,topZ,bottomZ,z,hx,x}=q;
   const top=room.deckY(topZ),low=at(bottomZ).y;
   // On narrow hulls the old rope bay itself is the only clear spot to
@@ -83,17 +94,29 @@ export function planGunDeck(h,F,room,at){
   // station. Never fill a rope gap or move a lower gun independently.
   for(const {z,i} of stations){
     const v=at(z),w=atSide(at,z,.45);
-    const axis=Math.min(v.roof-.382,Math.max(.455,v.y+1.145));
-    const outer=room.holdWidth(axis,z),base=axis-carriage.axis;
-    // Shorter inboard beds on sloops keep gun crews out of the aisle.
-    const depth=clamp(w-1.03,.47,1.02);
-    const reach=w-.28*depth;
-    const gx=w-depth-.373;
-    guns.push({z,i,w,x:reach,base,axis,outer,y:v.y,depth,gx});
-    for(const s of [-1,1]){
-      const inner=w-depth-.035;
-      blocks.push([s<0?-v.w:inner,s<0?-inner:v.w,z-.435,z+.435]);
-      blocks.push([s*gx-.193,s*gx+.193,z-.188,z+.188]);
+    const fit=room.holdShell.gunFit||gunDimensions(1,0,.7375*.77,.40);
+    // Keep the wheels on the actual sole. Elevate the casting about its
+    // trunnions to clear the waterline; the bed never floats.
+    const base=v.y, axis=base+fit.axis;
+    const center=fit.rear+.39*(fit.front-fit.rear), tip=fit.front-center;
+    // The Brigantine has a real raised sole (not gun pedestals); larger
+    // hulls already have enough freeboard. Keep the casting near the normal
+    // game broadside's elevation instead of pointing a prop toward the sky.
+    // Existing aim/ballistics remain unchanged. The conservative static
+    // freeboard calculation is for a flat, normally floating vessel.
+    const rest=room.holdShell.gunPitch??Math.atan(9.375/48), dryMouth=.10-(.17*(room.holdShell.gunDepth||3.6)-.60);
+    const rise=Math.min(tip*.38,Math.max(tip*Math.sin(rest),dryMouth-axis));
+    const pitch=Math.asin(rise/tip), tipX=tip*Math.cos(pitch);
+    const outer=room.holdWidth(axis+rise,z),reach=Math.max(w-.18,outer+.23-center-tipX);
+    const depth=Math.max(.40,w-(reach+fit.rear));
+    const gx=reach+fit.rear-.38;
+    const portY=axis+Math.tan(pitch)*Math.max(0,outer-reach-center);
+    const portHalf=Math.max(.28,fit.r+.09), portHalfY=Math.max(.31,fit.r/Math.cos(pitch)+.08);
+    guns.push({z,i,w,x:reach,base,axis,outer,y:v.y,depth,gx,pitch,portY,portHalf,portHalfY});
+    for(const side of [-1,1]){
+      const inner=reach+fit.rear-.04, half=Math.max(fit.width,.38);
+      blocks.push([side<0?-v.w:inner,side<0?-inner:v.w,z-half,z+half]);
+      blocks.push([side*gx-.193,side*gx+.193,z-.188,z+.188]);
     }
   }
   const endGun=Math.max(L?.bottomZ??-Infinity,guns.at(-1).z);
@@ -145,32 +168,63 @@ export function advanceBulkhead(d,dt){
   for(const {mesh,sign} of d.leaves)mesh.position.x=sign*(d.half+.026)*a;
 }
 
-export function fitBattery(body,h,lite,gold){
-  if(!h?.guns?.length)return null;
-  let mesh=null;
-  return visible=>{
-    if(!mesh&&!visible)return false;
-    if(!mesh){
-      // One shared static game mesh, no second volley state/socket/tip.
-      // It is only allocated and drawn for the owner below deck.
-      const gun=deckGun(carriage,lite,gold),p=new T.Vector3(),k=new T.Vector3(),q=new T.Quaternion(),m=new T.Matrix4(),up=new T.Vector3(0,1,0);
-      mesh=new T.InstancedMesh(gun.geometry,gun.material,h.guns.length*2);
-      mesh.name='owned-interior-decorative-guns';
-      mesh.userData.sharedGeo=true;mesh.userData.noMerge=true;
-      mesh.userData.dispose=()=>mesh.dispose();
-      let i=0;
-      for(const g of h.guns)for(const s of [-1,1]){
-        // Stop the decorative metal at its packed port; nothing protrudes into the sea.
-        const length=Math.max(.22,(g.outer-.10-g.x)/carriage.front);
-        p.set(s*g.x,g.base,g.z);q.setFromAxisAngle(up,s<0?Math.PI:0);k.set(length,1,.842);
-        mesh.setMatrixAt(i++,m.compose(p,q,k));
+// Clip the existing smooth timber triangles against the exact port window.
+// Preserve all unaffected triangles, UVs and interpolated normals, and retain
+// the original indexed source on small classes.
+export function cutGunPorts(geometry,guns,dy=0,dz=0){
+  if(!guns?.length)return geometry;
+  const A=geometry.attributes, ids=geometry.index?.array, n=ids?.length??A.position.count;
+  const positions=Array.from(A.position.array),uv=Array.from(A.uv.array),normals=Array.from(A.normal.array),out=[];
+  const sample=i=>[A.position.getX(i),A.position.getY(i),A.position.getZ(i),A.uv.getX(i),A.uv.getY(i),A.normal.getX(i),A.normal.getY(i),A.normal.getZ(i)];
+  const split=(poly,k,v,dir)=>{let inside=[],outside=[];for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length],d=(a[k]-v)*dir,e=(b[k]-v)*dir,yes=d>=0;
+    (yes?inside:outside).push(a);
+    if(yes!==(e>=0)){const t=d/(d-e),p=a.map((x,j)=>x+(b[j]-x)*t);inside.push(p);outside.push(p);}
+  }return [inside,outside]};
+  const emit=poly=>{if(poly.length<3)return;const ix=positions.length/3;for(const v of poly){positions.push(...v.slice(0,3));uv.push(...v.slice(3,5));normals.push(...v.slice(5));}for(let j=1;j<poly.length-1;j++)out.push(ix,ix+j,ix+j+1)};
+  for(let i=0;i<n;i+=3){
+    let original=[ids?ids[i]:i,ids?ids[i+1]:i+1,ids?ids[i+2]:i+2], polys=[original.map(sample)],modified=false;
+    for(const g of guns){
+      const z=g.z-dz,y=g.portY-dy,zh=g.portHalf,yh=g.portHalfY;
+      const next=[];
+      for(let poly of polys){
+        if(poly.every(v=>v[2]<=z-zh)||poly.every(v=>v[2]>=z+zh)||poly.every(v=>v[1]<=y-yh)||poly.every(v=>v[1]>=y+yh)){next.push(poly);continue;}
+        // Preserve every polygon outside the four window planes.
+        modified=true;
+        for(const [k,v,dir] of [[2,z-zh,1],[2,z+zh,-1],[1,y-yh,1],[1,y+yh,-1]]){
+          const [inside,outside]=split(poly,k,v,dir);if(outside.length>=3)next.push(outside);poly=inside;if(poly.length<3)break;
+        }
       }
-      mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();
-      (body.getObjectByName('pvpLift')||body).add(mesh);
+      polys=next;if(!polys.length)break;
     }
-    mesh.visible=visible;
-    return true;
-  };
+    if(modified)polys.forEach(emit);else out.push(...original);
+  }
+  const geo=new T.BufferGeometry();geo.userData={...geometry.userData};geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));geo.setIndex(out);geometry.dispose();return geo;
+}
+export function fitBattery(body,h,lite,gold,fit){
+  if(!h?.guns?.length)return null;
+  const gun=deckGun(fit,lite,gold,true),p=new T.Vector3(),q=new T.Quaternion(),m=new T.Matrix4(),up=new T.Vector3(0,1,0),s=new T.Vector3(1,1,1),r=new T.Quaternion(),roll=new T.Vector3(0,0,1);
+  const truck=new T.InstancedMesh(gun.geometry,gun.material,h.guns.length*2), casting=new T.InstancedMesh(gun.barrel,gun.material,h.guns.length*2);
+  const root=new T.Group();root.name='lower-live-battery';root.add(truck,casting);body.add(root);
+  for(const mesh of [truck,casting]){mesh.name='lower-live-cannon';mesh.userData.sharedGeo=true;mesh.userData.noMerge=true;mesh.userData.dispose=()=>mesh.dispose();mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);}
+  const center=fit.front-gun.tip, muzzles={port:[],star:[]},seats=[], active=new Set();
+  function matrix(seat,t){
+    const {g,sx,i,marker}=seat, kick=seat.kick==null?0:.105*Math.exp(-t*8)*Math.max(0,1-t*.9);
+    const x=sx*(g.x+center-kick);
+    q.setFromAxisAngle(up,sx<0?Math.PI:0);
+    p.set(x,g.base,g.z);truck.setMatrixAt(i,m.compose(p,q,s));
+    p.y=g.axis;r.setFromAxisAngle(roll,g.pitch);q.multiply(r);casting.setMatrixAt(i,m.compose(p,q,s));
+    marker.position.set(x+sx*(gun.tip+.04)*Math.cos(g.pitch),g.axis+(gun.tip+.04)*Math.sin(g.pitch),g.z);
+  }
+  for(const g of h.guns)for(const sx of [-1,1]){
+    const marker=new T.Object3D(),seat={g,sx,i:seats.length,marker,kick:null};
+    marker.userData.station=g.i;marker.userData.lowerGun=true;marker.userData.kick=()=>{seat.kick=performance.now();active.add(seat)};
+    root.add(marker);muzzles[sx>0?'port':'star'].push(marker);seats.push(seat);matrix(seat,10);
+  }
+  truck.instanceMatrix.needsUpdate=casting.instanceMatrix.needsUpdate=true;truck.computeBoundingSphere();casting.computeBoundingSphere();
+  return {muzzles,tick(){if(!active.size)return;const now=performance.now();for(const seat of active){
+    const t=(now-seat.kick)/1000;matrix(seat,t);if(t>1.12){seat.kick=null;active.delete(seat)}
+  }truck.instanceMatrix.needsUpdate=casting.instanceMatrix.needsUpdate=true;}};
 }
 
 // All props except the moving doors share the existing timber
@@ -317,50 +371,22 @@ export function* gunDeckArt(kit,p,{propsOnly=false,deferProps=false}={}){
   B('walnut',L.x,L.top+.748,L.bottomZ-.052,2*L.hx,.086,.095,zero,.014);
   B('brass',L.x,L.top+.39,L.bottomZ-.052,2*L.hx,.037,.04);
   }
-  for(const g of h.guns)for(const side of [-1,1]){
-    const {base,y,z,depth}=g,b=base-y,x=side*(g.w-.46*depth);
-    B('ebony',x,y+b*.5,z,.994*depth,b,.94*.838);
-    B('walnut',x,base-.054,z,1.052*depth,.108,.976*.838);
-  }
   const chest=h.stores.find(v=>v.type==='chest');
   if(chest)strongbox(chest);
   }
   if(deferProps)return;
 
   for(const g of h.guns)for(const s of [-1,1]){
-    const {base,axis,y,z,depth}=g,b=base-y,X=s*(g.w-.46*depth);
-    const bed=(mat,x,cy,cz,w,h,d,rot)=>B(mat,X+(x-X)*depth,cy,z+(cz-z)*.838,w*depth,h,d*.838,rot);
-    // Braced magazine-red timber bed and iron runners.
-    for(let i=0;i<3;i++)bed(i===1?'walnut':'red',X-s*.49,y+(i+.5)*b/3,z,.047,b/3-.01,.91);
-    for(const side of [-1,1]){
-      bed('teak',X,y+b*.5,z+side*.426,.98,b,.121);
-      bed('iron',X-s*.514,y+b*.5,z+side*.359,.042,b,.056);
-      bed('brass',X-s*.54,base-.102,z+side*.359,.016,.049,.052);
+    const {z,portY:y,portHalf:hx,portHalfY:hy}=g;
+    const inner=s*(g.w-.03),outer=s*(g.outer+.05);
+    for(const x of [inner]){
+      for(const k of [-1,1]){
+        B('teak',x,y+k*(hy+.038),z,.19,.076,2*hx+.16);
+        B('iron',x,y,z+k*(hx+.041),.15,2*hy+.08,.082);
+      }
     }
-    bed('iron',X,y+.059,z,1.025,.118,.989);
-    bed('brass',X,base-.103,z,1.064,.019,.985);
-    bed('iron',X-s*.52,y+b*.52,z,.052,.146,.256);
-    ring('brass',X-s*.554*depth,y+b*.52,z,.072,.014,[0,half,0]);
-    if(!lite)for(const k of [-1,1]){
-      bed('walnut',X,y+b*.49,z+k*.492,.881,b*.54,.026);
-      bed('iron',X,y+b*.49,z+k*.512,.94,.063,.02,[0,0,.51*s*k]);
-      for(const r of [-1,1])knob('brass',X+r*.314,y+b*.49+.175*r*k*s,z+k*.527,.023);
-    }
-    // Dark packed gunports: no open sea crack through the lining on roll.
-    const face=s*(g.w-.025);
-    B('ebony',face,axis,z,.19,.561,.752);
-    for(const k of [-1,1]){
-      B('teak',face-s*.079,axis+.257*k,z,.107,.065,.849);
-      B('iron',face-s*.082,axis,z+.389*k,.13,.552,.066);
-    }
-    const out=s*(g.outer+.132);
-    B('ebony',out,axis,z,.234,.50,.752);
-    for(const k of [-1,1]){
-      B('iron',out+s*.097,axis+.228*k,z,.081,.052,.815);
-      B('brass',out+s*.113,axis,z+k*.38,.054,.477,.038);
-    }
-    B('walnut',out+s*.193,axis+.276,z,.319,.062,.855,[0,0,s*.335]);
-    yield; // one bank side at one station
+
+    yield;
   }
   for(const {type,x,y,z,hx,hz} of h.stores){
     const s=-Math.sign(x);

@@ -1,4 +1,4 @@
-import {planGunDeck,cargoBlocked,dressHold} from './gunDeck.js';
+import {planGunDeck,cargoBlocked,dressHold,cutGunPorts} from './gunDeck.js';
 import {forwardLadderWalk,ladderAxis,ladderDrive} from './ladderMotion.js';
 import { chartDeskLayout, CHART_STOOL_TOP } from './chartDesk.js';
 import { joineryMap } from './quartersFinish.js';
@@ -86,7 +86,7 @@ export function quartersPlan(r){
   const end=z+l, holdZ=d.z-1.20;
   // Keep the same hatch footprint beside the berth. Enter from the room
   // toward the clock wall; the lowest tread meets a dry sideways turn.
-  const low=floor-2.38, top=floor+.02, bottomZ=end-.46, topZ=bottomZ-2.52;
+  const low=floor-2.38+(r.room.holdShell?.gunFloorLift||0), top=floor+.02, bottomZ=end-.46, topZ=bottomZ-2.52;
   const hx=l<5.95?.35:.445, inside=w-.02-width;
   const chestZ=z+foot+Math.max(.08,Math.min(.35,(l-foot)/2));
   const nearBerth=topZ-.10<chestZ+.55;
@@ -183,6 +183,7 @@ function buildCargoLoft({add,box,lite},p){
     if(i%2===0 && i<S.length-1){
       const top=a.roof-p.floor;
       for(const q of [-1,1]){
+        if(p.hold.guns?.some(g=>Math.abs(g.z-a.z)<g.portHalf+.15))continue;
         box('ebony',q*(a.w-.035),(ay+top)/2,az,.065,top-ay,.126);
         if(!lite)for(const y of [ay+.38,top-.19])box('iron',q*(a.w-.074),y,az,.019,.056,.065);
       }
@@ -207,7 +208,7 @@ function buildCargoLoft({add,box,lite},p){
     if(m==='floor'&&indices.length)g.setIndex(indices);
     g.computeVertexNormals();
     if(L)g.userData.hold=p.hold;
-    add(m,g);
+    add(m,m==='floor'?g:cutGunPorts(g,p.hold.guns,p.floor,p.z));
   }
 }
 

@@ -24,7 +24,7 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,ho
   const base=deckY(aft), L=split-aft, H=route.lower.top-base;
   const B=wallAt(split)+.09,W=B-.20;
   const {door}=route;
-  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height,holdShell?.singleDeck,holdShell?.start,holdShell?.end,holdShell?.mast,holdShell?.rope,holdShell?.gunRadius,holdShell?.plankApproach?.z,holdShell?.plankApproach?.start,holdShell?.stations?.map(g=>g.z).join(",")].join('|');
+  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height,holdShell?.singleDeck,holdShell?.start,holdShell?.end,holdShell?.mast,holdShell?.rope,holdShell?.gunRadius,holdShell?.gunFloorLift,holdShell?.gunPitch,JSON.stringify(holdShell?.gunFit||null),holdShell?.plankApproach?.z,holdShell?.plankApproach?.start,holdShell?.stations?.map(g=>g.z).join(",")].join('|');
   const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1, holdWidth, holdShell, deckY};
   route.plan=quartersPlan(route);
   let cabin=cabins.get(key);
