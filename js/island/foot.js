@@ -37,7 +37,7 @@ import { buildBirds, buildFlames, buildNets, grassMaterial, islandSurface } from
 import { toon } from '../toon.js';
 import { kitMesh, pickHouse, HOUSE_VARIANTS } from './townkit.js';
 import * as CO from './coast.js';
-import { activeDigs } from './digSpots.js';
+import { activeDigs, spotById } from './digSpots.js';
 import { dressDigSpot, digMound } from './digSpotArt.js';
 import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './areas/index.js'; // [island-rework] the six rework areas (lazy-built, per-area culling) // [island-rework] dig spots: one shared registry (baked coords; server lists generated from it)
 import { buildHarborPaving } from './harborPaving.js';
@@ -3339,7 +3339,7 @@ function goldPirateStatue(root, low) {
     lod.addLevel(g, 0); lod.addLevel(new THREE.Group(), low ? 70 : 140); root.add(lod);
   }).catch(e => console.warn('[ruins] gold statue', e));
 }
-export function buildInland(A, low, F, terrainTorches = null, skullRock = null, vault = null) {
+export function buildInland(A, low, F, terrainTorches = null, skullRock = null, vault = null, mappedDigs = false) {
   const k = new Kit(); k.ao = (x, y, z) => 0.6 + 0.4 * sm(0, 2.6, y - H(x, z));
   // Lighthouse: banded tower, gallery, optics, and the open stone forecourt.
   KPG = 'lighthouse';
@@ -3615,10 +3615,11 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
   KPG = 'digs';
   // beach dig sites: buried chests (interactive, js/island/main.js); static dressing here
   for (const [x0, z0, n] of DIG_HINTS) { const [x, z] = beachNear(x0, z0), y = H(x, z); poi('dig' + n, 'Dig site ' + n, x, z);
-    DIGS.push({ id: 'dig' + n, x, z, y }); INTERACT.push({ id: 'dig' + n, x, z, r: 3, label: 'E · DIG' });
+    const id='dig'+n, newPool=spotById(id)?.pool===2;
+    DIGS.push({ id, x, z, y }); INTERACT.push({ id, x, z, r: 3, label: 'E · DIG', ...(newPool?{scopeFloor:y+.5,yReach:2}: {}) });
     const ix=Math.round(Math.max(0,Math.min(NX,(x-X0)/G))), iz=Math.round(Math.max(0,Math.min(NZ,(z-Z0)/G)));
     const base=colorAt(ix,iz,new THREE.Color());
-    dressDigSpot(k,H,base,x,z,n);
+    if (!mappedDigs || n === 28) dressDigSpot(k,H,base,x,z,n);
   }
   KPG = 'trail';
   // Preserve the original list/order of lamp slots but put the posts on
@@ -3682,7 +3683,7 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
   return k;
 }
 // one dig site's interactive chest (separate small mesh group so it can animate)
-function digChest(MATS, OUT, low, d) {
+function digChest(MATS, OUT, low, d, mapped = false) {
   const mk = () => { const q = new Kit(); if (low) { const add = q.add.bind(q); q.add = (g, c, o = {}) => add(g, c, { ...o, outline: false }); } return q; }, k = mk(); // Low: no outline shells (fewer calls)
   const ix=Math.round(Math.max(0,Math.min(NX,(d.x-X0)/G))), iz=Math.round(Math.max(0,Math.min(NZ,(d.z-Z0)/G)));
   digMound(k,M(0, -.1, 0, 0, 0, 0, [1,.45,1]), {...d,n:Number(d.id.slice(3))},colorAt(ix,iz,new THREE.Color()));
@@ -3692,7 +3693,9 @@ function digChest(MATS, OUT, low, d) {
   const chest = c.build(MATS, OUT);
   const l = mk(); W(l, box(1.75, 0.3, 1.15), WOOD_D, 2, M(0, 0.15, 0.55)); W(l, box(0.3, 0.3, 0.1), GOLD, 0, M(0, 0.05, 1.12), false);
   const lid = l.build(MATS, OUT); lid.position.set(0, 1.0, -0.55);
-  const grp = new THREE.Group(), cg = new THREE.Group(); cg.add(chest, lid); grp.add(mound, cg); return { grp, mound, cg, lid };
+  const grp = new THREE.Group(), cg = new THREE.Group(); cg.add(chest, lid); grp.add(mound, cg);
+  if(mapped){const soil=mk(),base=colorAt(ix,iz,new THREE.Color());dressDigSpot(soil,(x,z)=>H(d.x+x,d.z+z)-d.y,base,0,0,Number(d.id.slice(3)));grp.add(soil.build(MATS,OUT));}
+  return { grp, mound, cg, lid };
 }
 
 // ---------- assemble ----------
@@ -3830,7 +3833,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const terrainTorches=[];
   const skullRock = CAVE_ART.makeSkullRockIndex?.();
   const vault = SKULL_VAULT ? createVault(low,SKULL_TUNNELS,uTime,SKULL) : null;
-  const inland = buildInland(atlas.R, low, F, terrainTorches, skullRock, vault).build(MATS, OUT); inland.name = 'foot_pois'; root.add(inland);
+  const mappedDigs = !decorHulls; // live Harbor only; standalone art preview keeps its dig demonstrations
+  const inland = buildInland(atlas.R, low, F, terrainTorches, skullRock, vault, mappedDigs).build(MATS, OUT); inland.name = 'foot_pois'; root.add(inland);
   if(vault){vault.finish(inland);root.add(vault.root);}
   const lower=SKULL_DESCENT&&createLowerGallery(SKULL_DESCENT,low,uTime,F);
   if(lower)root.add(lower.root);
@@ -4164,7 +4168,27 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   flock(low,TOWN.x+40,4,TOWN.z-30);
   if(!low)flock(true,SKULL.x,50,SKULL.z);
   // dig sites: mound -> dig -> chest rises + lid opens (local only, no rewards backend)
-  const digs = DIGS.map(d => { const c = digChest(MATS, OUT, low, d); c.grp.position.set(d.x, d.y, d.z); c.cg.position.y = -1.6; root.add(c.grp); return { ...d, ...c, t: -1 }; });
+  // Ordinary caches (including retired historical ones) only exist visually
+  // when this player holds a matching map. This avoids eagerly building
+  // 54 hidden mounds/chests at Harbor join and leaves old beaches clear.
+  const digs = DIGS.map(d => ({ ...d, mapped:mappedDigs && d.id!=='dig28', wanted:!mappedDigs || d.id==='dig28', t:-1 }));
+  function mountDig(d){
+    if(d.grp)return;
+    d.y=H(d.x,d.z);
+    const c=digChest(MATS,OUT,low,d,d.mapped);
+    c.grp.position.set(d.x,d.y,d.z);c.cg.position.y=-1.6;root.add(c.grp);Object.assign(d,c);
+  }
+  for(const d of digs){
+    if(d.wanted)mountDig(d);
+    if(d.mapped){const q=INTERACT.find(q=>q.id===d.id);if(q)q.hidden=()=>!d.wanted;}
+  }
+  function setDigMaps(ids){
+    const held=new Set(ids);
+    for(const d of digs)if(d.mapped){
+      d.wanted=held.has(d.id);
+      if(d.grp)d.grp.visible=d.wanted||d.t>=0;
+    }
+  }
   const areas = createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight }); // [island-rework] lazy area meshes
   let lastP = new THREE.Vector3(1e9, 0, 0), lastG = new THREE.Vector3(1e9, 0, 0), allDone = false; const GROUP_R = low ? 260 : 900;
   const lightPick = new THREE.Vector3();
@@ -4237,7 +4261,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       for(const m of battery.roofBatch)m.visible=areas.fortDetailed;
       for(const m of battery.islandBatch)m.visible=areas.islandBatteryVisible;
     }
-    for (const d of digs) if (d.t >= 0) { const k = Math.min(1, (t - d.t) / 2.2); d.mound.scale.setScalar(Math.max(0.01, 1 - k)); d.cg.position.y = -1.6 + 1.7 * sm(0, 0.7, k); d.lid.rotation.x = -1.6 * sm(0.6, 1, k); d.mound.visible = k < 1; }
+    for (const d of digs) {
+      if(d.wanted&&!d.grp&&Math.hypot(cam.x-d.x,cam.z-d.z)<65)mountDig(d);
+      if (d.t >= 0) { const k = Math.min(1, (t - d.t) / 2.2); d.mound.scale.setScalar(Math.max(0.01, 1 - k)); d.cg.position.y = -1.6 + 1.7 * sm(0, 0.7, k); d.lid.rotation.x = -1.6 * sm(0.6, 1, k); d.mound.visible = k < 1; }
+    }
   }
   // gameplay hooks (world coords): solid props, water / slope / bridge rules, interact points
   function bridgeAt(x, z) { const B = BRIDGE; if (!B.L) return null; const dx = x - B.ax, dz = z - B.az, along = dx * Math.sin(B.yaw) + dz * Math.cos(B.yaw), across = dx * Math.cos(B.yaw) - dz * Math.sin(B.yaw);
@@ -4245,7 +4272,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (LAYER !== null && LAYER < y - 2) return null; // [v342] BANKSY t1815u: swimming the river UNDER D3's rope bridge (deck ~20 m up) - the deck + its rails are only the floor for whoever is up on it (like highBridgeAt)
     return { y, inside: Math.abs(across) <= B.half }; }
   // [Raul] dig mounds are walked ON (the beach one outside the plaza sank your feet 0.7 m into it): the mound's dome (r 1.9, 0.855 tall at d.y - 0.1, shrinks as it's dug)
-  function moundAt(x, z, h) { for (const d of digs) { if (!d.mound.visible) continue; const s = d.mound.scale.x, r = Math.hypot(x - d.x, z - d.z) / (1.9 * s); if (r < 1) h = Math.max(h, d.y - 0.1 + 0.855 * s * Math.sqrt(1 - r * r)); } return h; }
+  function moundAt(x, z, h) { for (const d of digs) { if (!d.grp?.visible || !d.mound?.visible) continue; const s = d.mound.scale.x, r = Math.hypot(x - d.x, z - d.z) / (1.9 * s); if (r < 1) h = Math.max(h, d.y - 0.1 + 0.855 * s * Math.sqrt(1 - r * r)); } return h; }
   function skullRockFloor(x,z,terrain){
     if (!skullRock || !Number.isFinite(LAYER) || !skullClose(x,z)) return terrain;
     const [a,b]=skullLocal(x,z);
@@ -4321,14 +4348,14 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return 'edge';
     const surf = waterAt(x, z); if (surf !== null && seaLimit(x, z, h, surf)) return 'sea'; return blocked(x, z, fx, fz) ? 'slope' : ''; }
   function nearInteract(x, z) { let best = null, bd = 1e9; for (const q of INTERACT) { const d = Math.hypot(q.x - x, q.z - z); if (d < q.r && d < bd && !(q.used) && !q.hidden?.()) { bd = d; best = q; } } return best; }
-  function rearm(id) { const d = digs.find(d => d.id === id); if (d) { d.t = -1; d.mound.scale.setScalar(1); d.mound.visible = true; d.cg.position.y = -1.6; d.lid.rotation.x = 0; }
+  function rearm(id) { const d = digs.find(d => d.id === id); if (d?.grp) { d.t = -1; d.mound.scale.setScalar(1); d.mound.visible = true; d.cg.position.y = -1.6; d.lid.rotation.x = 0; d.grp.visible=d.wanted; }
     const q = INTERACT.find(q => q.id === id); if (q) q.used = false; } // [v122] a dug site fills back in: another map can point here
-  function activate(q, t) { if (q.id.startsWith('dig')) { const d = digs.find(d => d.id === q.id); if (d && d.t < 0) { d.t = t; q.used = true; } return 'dig'; } return q.id; }
+  function activate(q, t) { if (q.id.startsWith('dig')) { const d = digs.find(d => d.id === q.id); if (d?.wanted && d.t < 0) { mountDig(d);d.t = t; q.used = true; } return 'dig'; } return q.id; }
   const stats = { buildMs: BUILD_MS, chunks: chunks.length, trees: spots.trees.length, palms: spots.palms.length, ferns: spots.ferns.length, rocks: spots.rocks.length, torches: F.length, kitPieces: kitN, kitTris, kitTexBytes: kit ? kit.texBytes : 0, kitKtx2: kit ? kit.ktx2 : false, natPieces: natN, natTris, natTexBytes: nat ? nat.texBytes : 0, natKtx2: nat ? nat.ktx2 : false, cliffs: spots.cliffs.length, groups: groups.map(g => g.name), trailA: Math.round(pathLen(CRIMSON_WALK)), trailB: Math.round(pathLen(TRAILS.B)), street: Math.round(Math.abs(STREET.z1 - STREET.z0)), texBytes: 0 }; // [v348] no foot_shallows height texture by default
   function jumpCeiling(x,z,y) {
     return (COASTM && FORT_WALKIN ? fortJumpCeiling(x,z,y) : null) ?? skullJumpCeiling(x,z,y);
   }
-  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, jumpCeiling, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
+  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, jumpCeiling, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, setDigMaps, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
 }
 // ---------- 2D review map (canvas) ----------
 export function drawMap(cv, extraPois = []) {

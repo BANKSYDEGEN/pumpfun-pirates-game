@@ -1224,7 +1224,7 @@ export async function createDock(ctx) {
       riding:!!(zip?.riding||(deckWalk?.cancelLadder&&walker.w.ride)),deckMotion:!!deckMobility(),overboard:!!deckWalk?.dockJumpReady||canJumpOffRopeTop(deckWalk,walker.w),
       fishing:!!poleContext||actions.some(s=>s?.tag==='dockFish'),collectSlot:actions.findIndex(s=>s?.tag==='collect'),surfaceSlot:actions.findIndex(s=>s?.tag==='surface')}):[];
     const sig = JSON.stringify([language(),footPad,footRoute, actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
-    if (sig === uiSig) return; uiSig = sig;
+    if (sig === uiSig) { refreshActionLayout?.(false); return; } uiSig = sig;
     acts.style.display = visible.some(Boolean) ? 'flex' : 'none';
     acts.classList.toggle('berth-four', visible[3]);
     for (const [i,btn] of buttons.entries()) {
@@ -1239,15 +1239,27 @@ export async function createDock(ctx) {
       const kbd = !showKbd || (pd&&footPad&&!contextualPad) ? '' : `<kbd>${s.key && !pd ? s.key : promptKey(s.key || 'E', i, contextualPad || (s.label === 'ENTER HULL' ? 'A' : null))}</kbd>`;
       btn.innerHTML = icon ? kbd + castIcon : kbd + localLabel(pd && s.padLabel ? s.padLabel : s.label); btn.disabled = !!s.disabled; btn.classList.toggle('primary', !!s.primary);
     }
-    placeActs();
+    refreshActionLayout?.();
+  }
+  const movementIds = ['dk-joy', 'dk-jump', 'dk-crouch', 'bt-stance', 'bt-atk', 'btn-emote'];
+  const hudIds = ['radar', 'tps-ads', 'tps-sw', 'btn-sound', 'px-mic', 'btn-cam', 'btn-pause', 'btn-full', 'captain', 'hb-hub-btn', 'inv-hud-btn', 'btn-inv', 'tm-btn', 'sq-note'];
+  function actionControls() {
+    const byId = id => document.getElementById(id);
+    const movement = movementIds.map(byId), hud = hudIds.map(byId);
+    hud.push(...document.getElementsByClassName('tm-btn'));
+    return [movement, hud];
+  }
+  function manualActionPosition() {
+    const classes = document.documentElement.classList;
+    return !padActive() && (classes.contains('pfp-onfoot') || classes.contains('pfp-canoe'));
   }
   // [v166] BANKSY: the on-foot prompt (shops, weapon shops, battle areas, the dock) sat under the joystick + JUMP on phones. Touch only
   // (desktop keeps the CSS): try spots in order, keep the first that hits no visible touch control (stick, JUMP, ATTACK, quick chat):
   // 1) bottom, in the gap right of JUMP (one line only)  2) right-aligned just above the stick  3) above every control. Real rects = safe areas + landscape.
   function placeActs() {
     if (!touch || acts.style.display === 'none') return;
-    const st = acts.style, classes = document.documentElement.classList;
-    if (padActive() || (!classes.contains('pfp-onfoot') && !classes.contains('pfp-canoe'))) {
+    const st = acts.style;
+    if (!manualActionPosition()) {
       if (st.transform) st.left = st.right = st.bottom = st.transform = '';
       return; // aboard or controller: use the CSS position
     }
@@ -1268,10 +1280,8 @@ export async function createDock(ctx) {
       }
       return result;
     };
-    const ctrls = rects(['dk-joy', 'dk-jump', 'dk-crouch', 'bt-stance', 'bt-atk', 'btn-emote'].map(id => document.getElementById(id)));
-    const extra = ['radar', 'tps-ads', 'tps-sw', 'btn-sound', 'btn-cam', 'btn-pause', 'btn-full', 'captain', 'hb-hub-btn', 'inv-hud-btn', 'btn-inv'].map(id => document.getElementById(id));
-    extra.push(...document.querySelectorAll('.tm-btn, #tm-btn, #sq-note'));
-    const obst = ctrls.concat(rects(extra));
+    const [movement, hud] = actionControls();
+    const ctrls = rects(movement), obst = ctrls.concat(rects(hud));
     const left = ctrls.filter(c => c.left < W / 2), gapL = Math.max(0, ...left.map(c => c.right)) + pad;
     const rightCol = obst.filter(c => c.left > W * 0.6 && c.bottom > H * 0.25), stanceR = Math.max(0, ...rightCol.map(c => W - c.left)) + pad;
     const edge = sr + 22, inset = Math.max(edge, stanceR);
@@ -1294,7 +1304,65 @@ export async function createDock(ctx) {
     if (place(edge, H - Math.min(H, ...low.map(c => c.top)) + pad)) return;
     place(inset, H - Math.min(H, ...ctrls.map(c => c.top)) + pad, false, true);
   }
-  if (touch) { addEventListener('resize', () => requestAnimationFrame(placeActs)); setInterval(placeActs, 600); } // controls come and go (battle areas, chat)
+  // ResizeObserver runs after layout and before paint. Keep the expensive rect
+  // reads out of setActs (especially its first deck frame) and out of idle HUDs.
+  const refreshActionLayout = touch ? watchActionLayout() : null;
+  function watchActionLayout() {
+    let watching = false, queued = false;
+    function measure() {
+      queued = false;
+      if (watching) placeActs();
+    }
+    const size = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    function requestPlacement() {
+      if (!watching || queued) return;
+      queued = true;
+      // Request one delivery even for a position-only change, e.g. rotation.
+      if (size) { size.unobserve(acts); size.observe(acts); }
+      else requestAnimationFrame(measure);
+    }
+    // Some HUD controls mount lazily. Watch their containers, never the whole
+    // subtree (the game writes HUD text and joystick transforms each frame).
+    const containers = ['hud-tl','hud-tr','hud-inv-row'];
+    const ids = new Set([...movementIds, ...hudIds, ...containers]);
+    const selector=[...ids].map(id=>'#'+id).join(',')+',.tm-btn';
+    const relevant = node => ids.has(node.id) || node.classList?.contains('tm-btn') || !!node.querySelector?.(selector);
+    const changes = typeof MutationObserver === 'function' ? new MutationObserver(records => {
+      if (!watching) return;
+      if (records.some(r => r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].some(relevant))) bind();
+      else if (records.some(r => r.type === 'attributes' && r.oldValue !== r.target.getAttribute(r.attributeName))) requestPlacement();
+    }) : null;
+    function bind() {
+      size?.disconnect();
+      changes?.disconnect();
+      changes?.observe(document.documentElement, {attributeFilter:['class'], attributeOldValue:true});
+      for (const el of [document.body, ...containers.map(id => document.getElementById(id))])
+        if (el) { changes?.observe(el, {childList:true}); if(el!==document.body)size?.observe(el); }
+      for (const el of actionControls().flat()) {
+        if (!el) continue;
+        size?.observe(el);
+        changes?.observe(el, {attributeFilter:['class','hidden'], attributeOldValue:true});
+      }
+      if (size) size.observe(acts);
+      else requestPlacement();
+    }
+    addEventListener('resize', requestPlacement);
+    return function refresh(changed=true) {
+      const active = acts.style.display !== 'none' && manualActionPosition();
+      if (active && !watching) {
+        watching = true;
+        bind();
+      } else if (!active) {
+        if (watching) {
+          watching = false;
+          if (size) queued = false;
+          size?.disconnect();
+          changes?.disconnect();
+        }
+        placeActs(); // Hidden, aboard or using a controller. CSS only, no reads.
+      } else if (!size && changed) requestPlacement();
+    };
+  }
   const press = (s) => { if (!story?.showing?.() && s && !s.disabled && (s.tag!=='dockFish'&&s.tag!=='portableFish'||confirmedRod())) s.fn(); };
   for (const [i,btn] of buttons.entries()) {
     const activate=()=>press([actA,actB,actC,actD][i]);

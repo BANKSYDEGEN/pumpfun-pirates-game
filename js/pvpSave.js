@@ -355,7 +355,7 @@ export function collectionEquip(key,profile){
 // kills) + lists your undug ones; map_dig claims one at its spot. Like a shop buy the server credits the server copy, the CALLER adds the
 // same gold to its save in the same tick (pvp.js), and a logged-in device sends mirror: true so the account save counts it once.
 export async function mapsState(profile) { if (!PVP_FN_URL) return null; await ownerReady; const s = session();
-  try { return await api('maps_state', { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(!s && ownerAll && profile ? { profile: cleanProfile(profile) } : {}) }); }
+  try { return await api('maps_state', { mapPoolRevision: 2, ...(s ? { token: s.token } : { dk: deviceKey() }), ...(!s && ownerAll && profile ? { profile: cleanProfile(profile) } : {}) }); }
   catch (e) { console.warn('[maps] state', e.message); return null; } }
 export async function mapDig(map, spot, profile) {
   if (!PVP_FN_URL) return { ok: false, error: 'offline' }; await ownerReady; const s = session(), ac = !s && !group && !ownerAll && acct();
@@ -910,7 +910,7 @@ export async function invApi(action, body = {}) {
   if(!same())return stale;
   const s = session(), { action: subAct, ...rest } = body || {};
   try {
-    const r=await api(action, { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(subAct != null && rest.subAction == null ? { subAction: subAct } : {}), ...rest },
+    const r=await api(action, { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(subAct != null && rest.subAction == null ? { subAction: subAct } : {}), ...rest, ...(action==='inv_state'?{mapPoolRevision:2}:{}) },
       {receiptCurrent:same});
     return same()?r:stale;
   }catch(e){return same()?{...(action==='deep_treasure_claim'&&e.body?e.body:{}),ok:false,error:e.message,status:e.status}:stale;}

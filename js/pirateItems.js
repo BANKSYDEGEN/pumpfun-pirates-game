@@ -393,7 +393,7 @@ function lowPlaitFit(g, P, T) {
   if (P.count !== 27268 || !T) return null;
   const cached = LOW_PLAIT_CACHE.get(P);
   if (cached) return cached;
-  const {rep}=hairAdj(g,P,T), all=hairAdjAll(g,P), hair=TINTS.indexOf('hair');
+  const {rep}=weldedBody(g,P), all=hairAdjAll(g,P), hair=TINTS.indexOf('hair');
   const group=new Uint8Array(P.count), weights=new Uint8Array(P.count);
   const near=i=>{
     const x=Math.abs(P.getX(i)),y=P.getY(i),z=P.getZ(i);
@@ -421,7 +421,7 @@ function lowPlaitFit(g, P, T) {
 // shell, including the unpainted UV copies, so a raised arm cannot pull it.
 function frontCurl(g, P, T) {
   if (!v8FrontLockFit || !g.attributes._v8Plait) return null;
-  const { rep } = hairAdj(g, P, T), adj = hairAdjAll(g, P);
+  const { rep } = weldedBody(g, P), adj = hairAdjAll(g, P);
   const inside = i => P.getY(i) > .74 && P.getY(i) < .94 && P.getX(i) > .09 &&
     P.getX(i) < .22 && P.getZ(i) > .035;
   let tip = -1;
@@ -485,26 +485,73 @@ function braidReskin(o, g, lowFit = false) {   // once per own geometry; clones 
     if (key) plaitWeights.set(key,{J,W,curl:g.userData.frontCurl,keep:BK});
   }
 }
+// The braid, front curl and coat fit all use the same original body vertices.
+// Weld once in bind space, including seam copies. Use the same rounding as
+// the original string keys. Three 17-bit components fit exactly in a Number.
+const hairTopology = new WeakMap();
+function weldedBody(g, P) {
+  const I = g.userData.baseIndex || g.index;
+  let graph = hairTopology.get(P);
+  if (graph && graph.index === I && graph.pv === P.version && graph.iv === I.version) return graph;
+  const key = new Map(), rep = new Int32Array(P.count);
+  for (let i = 0; i < P.count; i++) {
+    const x = Math.round(P.getX(i)*2e4), y = Math.round(P.getY(i)*2e4), z = Math.round(P.getZ(i)*2e4);
+    const k = x >= -65536 && x < 65536 && y >= -65536 && y < 65536 && z >= -65536 && z < 65536
+      ? (x*131072 + y)*131072 + z : x+','+y+','+z;
+    let first = key.get(k);
+    if (first === undefined) key.set(k, first = i);
+    rep[i] = first;
+  }
+  graph = { index:I, pv:P.version, iv:I.version, rep };
+  hairTopology.set(P, graph);
+  return graph;
+}
 function hairAdj(g, P, T) {   // position-welded neighbours between hair-tinted vertices
-  if (g.userData.hairAdj) return g.userData.hairAdj; const I = g.userData.baseIndex || g.index, hair = TINTS.indexOf('hair'), key = new Map(), rep = new Int32Array(P.count);
-  for (let i = 0; i < P.count; i++) { const k = Math.round(P.getX(i) * 2e4) + ',' + Math.round(P.getY(i) * 2e4) + ',' + Math.round(P.getZ(i) * 2e4); if (!key.has(k)) key.set(k, i); rep[i] = key.get(k); }
+  if (g.userData.hairAdj) return g.userData.hairAdj;
+  const {index:I, rep} = weldedBody(g, P), hair = TINTS.indexOf('hair');
   const nb = new Map(), add = (a, b) => { a = rep[a]; b = rep[b]; if (a === b) return; let s1 = nb.get(a); if (!s1) nb.set(a, (s1 = new Set())); s1.add(b); }, H = (v) => Math.round(T.getX(v)) === hair;
   for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (!(H(a) && H(b) && H(c))) continue; add(a, b); add(b, a); add(b, c); add(c, b); add(c, a); add(a, c); }
   return (g.userData.hairAdj = { rep, nb });
 }
-function hairAdjAll(g, P) {   // position-welded neighbours between ALL body vertices
-  if (g.userData.adjAll) return g.userData.adjAll; const I = g.userData.baseIndex || g.index, key = new Map(), rep = new Int32Array(P.count), nb = new Map();
-  for (let i = 0; i < P.count; i++) { const k = Math.round(P.getX(i) * 2e4) + ',' + Math.round(P.getY(i) * 2e4) + ',' + Math.round(P.getZ(i) * 2e4); if (!key.has(k)) key.set(k, i); rep[i] = key.get(k); }
-  const add = (a, b) => { a = rep[a]; b = rep[b]; if (a === b) return; let s1 = nb.get(a); if (!s1) nb.set(a, (s1 = new Set())); s1.add(b); };
-  for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); add(a, b); add(b, a); add(b, c); add(c, b); add(c, a); add(a, c); }
-  return (g.userData.adjAll = nb);
+// Compressed adjacency lists avoid keeping a Map of Sets for every vertex.
+// Order within each list matches insertion order in the original Sets.
+function hairAdjAll(g, P) {
+  const graph = weldedBody(g, P);
+  if (graph.all) return graph.all;
+  const {index:I, rep} = graph, n = P.count;
+  const starts = new Uint32Array(n + 1), cursor = new Uint32Array(n);
+  for (let i=0; i<I.count; ++i) starts[rep[I.getX(i)]+1] += 2;
+  for (let i=0; i<n; ++i) { starts[i+1] += starts[i]; cursor[i] = starts[i]; }
+  const neighbors = n <= 65536 ? new Uint16Array(starts[n]) : new Uint32Array(starts[n]);
+  for (let t=0; t<I.count; t+=3) {
+    const a=rep[I.getX(t)], b=rep[I.getX(t+1)], c=rep[I.getX(t+2)];
+    neighbors[cursor[a]++]=b; neighbors[cursor[b]++]=a;
+    neighbors[cursor[b]++]=c; neighbors[cursor[c]++]=b;
+    neighbors[cursor[c]++]=a; neighbors[cursor[a]++]=c;
+  }
+  // Compact duplicate triangle edges in place. Reuse the scratch array for
+  // the last row in which each neighbor occurred, with zero meaning unseen.
+  cursor.fill(0);
+  let write=0;
+  for (let i=0; i<n; ++i) {
+    let j=starts[i];
+    starts[i]=write;
+    for (; j<starts[i+1]; ++j) {
+      const q=neighbors[j];
+      if (q===i || cursor[q]===i+1) continue;
+      cursor[q]=i+1;
+      neighbors[write++]=q;
+    }
+  }
+  starts[n]=write;
+  return (graph.all={get: i => neighbors.subarray(starts[i], starts[i+1])});
 }
 function braidKeep(g, P, T) {   // braid mesh verts (hair-tinted behind her + the skin-tinted inner strands next to them): never hidden, they ride with the braid push
-  if (g.userData.braidKeep) return g.userData.braidKeep; const n = P.count, hair = TINTS.indexOf('hair'), adj = hairAdjAll(g, P), key = new Map(), rep = new Int32Array(n), K = HAIR_FIX, out = new Uint8Array(n);
-  for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 2e4) + ',' + Math.round(P.getY(i) * 2e4) + ',' + Math.round(P.getZ(i) * 2e4); if (!key.has(k)) key.set(k, i); rep[i] = key.get(k); }
+  if (g.userData.braidKeep) return g.userData.braidKeep;
+  const n = P.count, hair = TINTS.indexOf('hair'), adj = hairAdjAll(g, P), {rep} = weldedBody(g, P), K = HAIR_FIX, out = new Uint8Array(n);
   const isH = (i) => Math.round(T.getX(i)) === hair, zone = (i) => isH(i) && Math.abs(P.getX(i)) < K.braidX && P.getZ(i) < -0.05 && P.getY(i) < K.maxY, set = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (zone(i)) set[rep[i]] = 1;
-  for (const [i, nbs] of adj) { if (set[i] || isH(i)) continue; const y = P.getY(i); if (y < 0.25 || y > 1.0 || Math.abs(P.getX(i)) > K.ringX || P.getZ(i) > K.ringZ) continue; let c = 0; for (const q of nbs) if (set[q] === 1 && isH(q)) c++; if (c >= K.keepN) set[i] = 2; }
+  for (let i=0; i<n; ++i) { if (rep[i]!==i || set[i] || isH(i)) continue; const y = P.getY(i); if (y < 0.25 || y > 1.0 || Math.abs(P.getX(i)) > K.ringX || P.getZ(i) > K.ringZ) continue; let c = 0; for (const q of adj.get(i)) if (set[q] === 1 && isH(q)) c++; if (c >= K.keepN) set[i] = 2; }
   for (let i = 0; i < n; i++) out[i] = set[rep[i]] ? 1 : 0;
   const plait = g.attributes._v8Plait;
   if (plait) for (let i = 0; i < n; i++) if (plait.getX(i) > .5) out[i] = 1;
@@ -2636,11 +2683,27 @@ function drop(it) {
   }
   it.hairPad?.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
   for (const ob of [it.obj, it.decal, it.hairPad]) { if (!ob) continue; ob.parent?.remove(ob); ob.traverse((o) => { if (o.isMesh) { if (!o.userData.keepMat) o.material.dispose(); } }); } it.mixer?.stopAllAction(); }
+// A newly built crew template stays off scene until its whole outfit is
+// ready. Rebuild body coverage once for the final set of clothes. Each
+// wearer has an independent batch. Live wardrobe changes remain immediate.
+const crewFits = new WeakMap();
+export async function fitCrewTemplate(p, dress) {
+  if (crewFits.has(p)) return dress();
+  const fit = {dirty:false};
+  crewFits.set(p,fit);
+  try { return await dress(); }
+  finally {
+    crewFits.delete(p);
+    if (fit.dirty) applyHide(p);
+  }
+}
 // These head-bound pieces have no clothing masks or hair displacement.
 // Changing them must not rebuild the body, braid, pants and boot indices.
 function updateCoverage(p, slot) {
   if (p.v7 && ['eyes','ears','teeth','beard'].includes(slot)) return;
-  applyHide(p);
+  const fit = crewFits.get(p);
+  if (fit) fit.dirty = true;
+  else applyHide(p);
 }
 export async function equip(p, id, opts = {}) {
   const def = ITEM_BY_ID[id]; if (!def) throw new Error('unknown item ' + id);

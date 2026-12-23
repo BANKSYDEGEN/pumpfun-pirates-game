@@ -49,16 +49,16 @@ const AREAS_TEXT = {
 };
 // The yard is a visible bearing reference even from the far western beach.
 const [,southEast,northEast,north]=AREAS.find(a=>a.id==='islets').circles;
-const isletCentres={pilly_stronghold:[-452,564],islet_6b:[BELL.x,BELL.z],islet_6c:southEast,islet_6d:northEast,islet_6e:north};
+const isletCentres={pilly_stronghold:[-452,564],pilly_outer:[-452,564],islet_6b:[BELL.x,BELL.z],islet_6c:southEast,islet_6d:northEast,islet_6e:north};
 export function describeTreasure(m,t){
-  const spot=spotById(m?.spot), base=AREAS_TEXT[spot?.area]||['Island cache','Match the stamped X to your surroundings.'];
+  const spot=spotById(m?.spot), base=spot?.name?[spot.name,spot.clue]:AREAS_TEXT[spot?.area]||['Island cache','Match the stamped X to your surroundings.'];
   const [tier,color]=TIER[m?.tier]||TIER.common, code=spot?.n?'Site '+String(spot.n).padStart(2,'0'):'Cave';
   let clue=base[1], landmark=null;
   if(spot?.needs&&t){
     const c=isletCentres[spot.area];
     if(c){
       landmark={x:c[0],z:c[1]};
-      const b=chartBearing(landmark,t),from=spot.area==='pilly_stronghold'?'the north gate':spot.area==='islet_6b'?'the yard':'its centre';
+      const b=chartBearing(landmark,t),from=(spot.area==='pilly_stronghold'||spot.area==='pilly_outer')?'the north gate':spot.area==='islet_6b'?'the yard':'its centre';
       clue+=' The mark lies '+Math.round(b.distance)+' m '+b.dir+' of '+from+'.';
     }
   }
@@ -158,6 +158,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
     try { const r = await pv.maps.state(); if (!r || !r.ok) return;
       const had = new Set(maps.map(m => m.id));
       maps = (r.maps || []).filter(m => spots.has(m.spot)); recent = r.recent || [];
+      world.foot?.setDigMaps?.(maps.map(m=>m.spot));
       if (!warnedNew && (r.maps || []).some(m => !spots.has(m.spot))) { warnedNew = true; toast('A MAP POINTS TO A NEW PART OF THE ISLAND<br><small>reload to update the game</small>', 3200); } // [island-rework] old cached client
       if(sel)sel=maps.find(m=>m.id===sel.id)||null; if (!sel && maps.length) sel = maps[0];
       if ((r.new | 0) > 0) { const fresh = maps.filter(m => !had.has(m.id)).slice(-(r.new | 0)); queueReveal(fresh.length ? fresh : maps.slice(-(r.new | 0))); }
@@ -222,7 +223,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
     try { const r = await pv.maps.dig(m.id, q.id);
       if (r && r.ok) {
         if (q.kind === 'dig') { activateDig(q, t); q.used = true; setTimeout(() => world.rearm(q), 9000); }
-        maps = maps.filter(x => x.id !== m.id); recent = [{ tier: r.tier, gold: r.gold }, ...recent]; if (sel && sel.id === m.id) sel = maps[0] || null;
+        maps = maps.filter(x => x.id !== m.id); world.foot?.setDigMaps?.(maps.map(m=>m.spot)); recent = [{ tier: r.tier, gold: r.gold }, ...recent]; if (sel && sel.id === m.id) sel = maps[0] || null;
         recent[0].loot = r.loot || null; recent[0].items=r.items||[]; renderUi();
         if (r.loot && r.loot.item) chest.show(r); // [v152] the chest held an item: its card (for you / your crew / already yours)
         else if (r.items && r.items.length) toast(`TREASURE!<br>${r.items.map(x => { const i = itemInfo(x.item); return i ? `${itemIconHtml(i, '❔', x.item)} ${i.name}${x.qty > 1 ? ' ×' + x.qty : ''}` : x.item; }).join(' · ')}<br><small>in your INVENTORY · sell at the TREASURE TRADER${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3600); // [inventory] items, no chest gold

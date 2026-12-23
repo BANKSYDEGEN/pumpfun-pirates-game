@@ -17,7 +17,7 @@ type Ctx = {
   ownedSet?: (pid: string) => Promise<Set<string>>;
   getGear?: (who: Who, b: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
   json: (s: number, o: unknown) => Response;
-  mapSpots: string[];
+  mapSpots: string[] | null;
   xpEnabled?: boolean;
 };
 // [security H2 2026-11-09] the island's real find spots: 7 idol shards (js/island/areas/jungle.js SHARDS) and 6 river pearls
@@ -124,7 +124,7 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
       if (birdError) throw birdError;
       await rpc("pvp_inv_carry", { p_player: pid });                                    // owned swords / muskets show up (once each)
       if (b.starter !== false && b.starter !== 0) { try { await rpc("pvp_inv_starter", { p_player: pid }); } catch { /* [starter-wpn] 20261129190000 not run yet = no starter */ } } // rusty cutlass + flintlock, once per pirate
-      if (who.owner) await rpc("pvp_inv_owner_kit", { p_player: pid, p_items: ownerKitItems(), p_spots: c.mapSpots }); // once, owner only
+      if (who.owner && c.mapSpots) await rpc("pvp_inv_owner_kit", { p_player: pid, p_items: ownerKitItems(), p_spots: c.mapSpots }); // once, owner only
       const { data: rows } = await db.from("pvp_inv").select("item, source, qty").eq("player_id", pid);
       const { data: maps } = await db.from("pvp_maps").select("id, tier, spot, source, created_at").eq("player_id", pid).is("dug_at", null).order("created_at").limit(200);
       const { data: eq } = await db.from("pvp_inv_equip").select("slot, item").eq("player_id", pid);

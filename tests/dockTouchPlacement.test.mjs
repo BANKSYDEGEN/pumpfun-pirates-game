@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const src = readFileSync(new URL('../js/dock/index.js', import.meta.url), 'utf8');
-const place = src.slice(src.indexOf('function placeActs()'), src.indexOf("if (touch) { addEventListener('resize', () => requestAnimationFrame(placeActs))"));
+const place = src.slice(src.indexOf('const movementIds ='), src.indexOf('const refreshActionLayout ='));
 const rect = (left, top, width, height) => ({left, top, width, height, right:left+width, bottom:top+height});
 
 function hud(width=96, height=44) {
@@ -18,10 +18,10 @@ function hud(width=96, height=44) {
     document:{
       documentElement:{classList:{contains:c=>classes.has(c)}},
       getElementById:id=>controls[id]&&{getBoundingClientRect(){trace.push(id);return controls[id];}},
-      querySelectorAll:()=>[]
+      getElementsByClassName:()=>[]
     }
   };
-  return {env,controls,classes,trace,style,run:runInNewContext('('+place+')',env)};
+  return {env,controls,classes,trace,style,run:runInNewContext(place+'\nplaceActs',env)};
 }
 
 test('Take Helm touch row measures once before any writes and never rewrites identical offsets',()=>{

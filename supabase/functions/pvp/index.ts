@@ -6,7 +6,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0"; // [security L
 import { cleanRework, isReworkId, stripRework, RW_MAX_FLAGS } from "./rework.ts"; // [v335] owner-only 🚩 rework flags
 import { acctAction, isAcctDevice, acctBump, nameHasAccount } from "./accounts.ts"; // [v106] player accounts (name + password)
 import { verifySignature, isWallet, cleanProfile, saveProblem, keepCounters, CAPS, BATTERY_GOLD, batteryCap, batteryDelta, tokenBalance, HOLDER_MINTS, HOLDER_MIN_TOKENS, HOLDER_DAILY_GOLD, HOLDER_CACHE_MS, type Profile,
-  OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, resolveEquipRequest, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError, shopCatalogView } from "./lib.ts";
+  OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, resolveEquipRequest, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, boostsFor, sellGold, playerError, shopCatalogView } from "./lib.ts";
+import { MAP_SPOTS_V2, MAP_SPOTS_ALL_V2 } from "./digSpots.ts";
 import { scubaAction, SCUBA_ACTIONS } from "./scuba.ts"; // [privateers-scuba] server-authorized Scuba oxygen & drowning
 import { deepTreasureAction, DEEP_TREASURE_ACTIONS } from "./deepTreasure.ts"; // [deep-treasure] server-authorized 8-wreck salvage claims
 import { goalsView, killsByMode } from "./goals.ts";
@@ -38,6 +39,12 @@ const NONCE_TTL_MS = 5 * 60 * 1000, SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 // [security M1] Realtime tickets: HS256 JWT signed with the project's JWT secret (unset = no private channels yet: the client keeps
 // using public ones). RELAY_TICKET_SECRET: the same idea for server/relay.js once it is hosted.
 const RT_JWT_SECRET = Deno.env.get("PFP_RT_JWT_SECRET") ?? "", RELAY_SECRET = Deno.env.get("RELAY_TICKET_SECRET") ?? "", TICKET_TTL_S = 30 * 60;
+// Default-off: new issuance begins only after compatible client/CDN rollout.
+// Always accept a stored V2 map on its exact row, even after a flag rollback.
+// Released only after all compatible client files are public. Emergency override 0 keeps old issuance while existing new maps stay valid.
+const MAP_POOL_V2_RELEASED = true;
+const MAP_POOL_V2 = Deno.env.get("PFP_MAP_POOL_V2") === "1" || (MAP_POOL_V2_RELEASED && Deno.env.get("PFP_MAP_POOL_V2") !== "0");
+const mapPoolFor = (b: Record<string, unknown>) => !MAP_POOL_V2 ? MAP_SPOTS : b.mapPoolRevision === 2 ? MAP_SPOTS_V2 : null;
 const TRUSTED_IP_HEADER = Deno.env.get("TRUSTED_IP_HEADER") || null;
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 // Separate default-off server switches; a drained rollout keeps transport
@@ -755,20 +762,25 @@ Deno.serve(async (req) => {
       }
       // [v105] TREASURE MAPS: maps_state = scan for new drops (boss kills from the STORED save, confirmed BR kills) + your undug maps;
       // map_dig = one claim per map at its spot (migration 026 pvp_map_dig: spot, 30 s, 20 s between digs, 25 a day, reward by tier)
+      case "map_pool_status_v2": return json(200,{ok:true,revision:MAP_POOL_V2?2:1,ordinaryCount:(MAP_POOL_V2?MAP_SPOTS_V2:MAP_SPOTS).length});
       case "maps_state": {
         const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
         let boss = 0;
         if (who.owner) boss = cleanProfile(b.profile).stats.bossKills | 0;
         else if (who.wallet && who.pid.startsWith("wallet:")) boss = (await getRow(who.wallet))?.boss_kills ?? 0;
         else { const { data: r } = await db.from("pvp_dev_profiles").select("boss_kills").eq("id", who.pid).maybeSingle(); boss = r?.boss_kills | 0; }
-        const { data: sync, error: se } = await db.rpc("pvp_maps_sync", { p_player: who.pid, p_boss: boss, p_spots: MAP_SPOTS }); if (se) throw se;
+        const pool = mapPoolFor(b);
+        // A cached pre-V2 client may dig held old maps but may not advance
+        // the drop cursors or receive an unknown newly issued map.
+        let sync: { new?: number } | null = null;
+        if (pool) { const { data, error } = await db.rpc("pvp_maps_sync", { p_player: who.pid, p_boss: boss, p_spots: pool }); if (error) throw error; sync = data; }
         const { data: rows } = await db.from("pvp_maps").select("id, tier, spot, source, created_at").eq("player_id", who.pid).is("dug_at", null).order("created_at", { ascending: true }).limit(50);
         const { data: dug } = await db.from("pvp_maps").select("id, tier, gold, dug_at").eq("player_id", who.pid).not("dug_at", "is", null).order("dug_at", { ascending: false }).limit(5);
         // [v152] chest items in "last finds" (035 pvp_map_loot; not run yet = an error here = no items, nothing else changes)
         const ids = (dug || []).map((d: any) => d.id), { data: loot } = ids.length ? await db.from("pvp_map_loot").select("map_id, item, crew, dup").in("map_id", ids) : { data: [] };
         const lootOf = new Map((loot || []).map((l: any) => [l.map_id, { item: String(l.item).slice(5), crew: !!l.crew, dup: !!l.dup }]));
         const recent = (dug || []).map((d: any) => ({ tier: d.tier, gold: d.gold, dug_at: d.dug_at, loot: lootOf.get(d.id) ?? null }));
-        return json(200, { ok: true, new: sync?.new | 0, maps: rows || [], recent });
+        return json(200, { ok: true, new: (sync?.new ?? 0) | 0, maps: rows || [], recent, mapPoolRevision: MAP_POOL_V2 ? 2 : 1, mapPoolUpdateRequired: pool === null });
       }
       // [wish] THE WISHING FOUNTAIN (hidden: the reply says nothing about luck). 100 gold off the SERVER save (039 pvp_wish_toss, same
       // idempotent req + shop_rev as shop_buy), then 5 min of a lucky chest table (chest.ts WISH). Behind pvp_flags 'wish_fountain'. Owner: free.
@@ -784,12 +796,12 @@ Deno.serve(async (req) => {
       case "map_dig": {
         const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
         const id = String(b.map ?? ""), spot = String(b.spot ?? "");
-        if (!/^[0-9a-f-]{36}$/.test(id) || !MAP_SPOTS_ALL.includes(spot)) return json(400, { error: "bad dig" });
+        if (!/^[0-9a-f-]{36}$/.test(id) || !MAP_SPOTS_ALL_V2.includes(spot)) return json(400, { error: "bad dig" });
         const holder = who.owner || (!!who.wallet && !!(await holderStatus(who.wallet)).holder);
         // [v152] CHEST ITEMS: the server picks the chest item from the map id (chest.ts; tier from OUR row, never the client's);
         // migration 035 grants it in the dig's own transaction. 035 not run yet -> the 026 dig (gold only), same as before.
         let drop: ChestDrop = null;
-        const { data: mr } = await db.from("pvp_maps").select("tier").eq("id", id).eq("player_id", who.pid).is("dug_at", null).maybeSingle();
+        const { data: mr } = await db.from("pvp_maps").select("tier,spot").eq("id", id).eq("player_id", who.pid).is("dug_at", null).maybeSingle();
         if (!who.owner && mr) drop = chestDrop(id, mr.tier);
         // [inventory] 036: ITEMS ONLY (no chest gold): valuables + maybe a weapon + the cosmetic (owned -> a sellable 'dup:' item)
         if (mr) { const { data: rf } = await db.from("pvp_flags").select("on_").eq("k", "rare_weapon_drops").maybeSingle();
@@ -823,7 +835,7 @@ Deno.serve(async (req) => {
           if (who.wallet && who.pid.startsWith("wallet:")) return toProfile(await getRow(who.wallet)).gear ?? null;
           const { data: r } = await db.from("pvp_dev_profiles").select("gear").eq("id", who.pid).maybeSingle();
           return (r?.gear as Record<string, unknown> | null) ?? null;
-        }, json, mapSpots: MAP_SPOTS }, String(b.action), b); // [inventory]
+        }, json, mapSpots: mapPoolFor(b) }, String(b.action), b); // [inventory]
         if (HOUSE_ACTIONS.includes(String(b.action) as any)) return await houseAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [storage-houses]
         if (b.action === "casino_room") return await doubloonAction({ db, whoAmI, json }, b);
         if (CASINO_ACTIONS.includes(String(b.action) as any)) return await casinoAction({ db, whoAmI, json, acctBump, wishLucky }, String(b.action), b); // [v333] casino

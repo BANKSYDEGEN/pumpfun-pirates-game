@@ -10,7 +10,8 @@
 //    If a spot ever has to move, change its x / z here and keep the id (held maps follow; no DB change).
 //  - active:false = registered but OFF: not drawn, not interactable, not rolled, not accepted by map_dig. Flip only after the client that knows
 //    the id has shipped (SW bump) and the checks pass; then regenerate the server lists.
-//  - roll:false = never handed out by boss / kill drops (the legendary cave is streak-only).
+//  - roll:false = excluded from the frozen legacy pool. pool:2 identifies alternate normal issuance,
+//    gated on the compatible client/Edge rollout. Cave and fort remain separate special maps.
 // Frames: foot (x, z), north = -z. Town-local: lx = z + 90, lz = -640 - x.
 
 export const DIG_SPOTS = [
@@ -47,6 +48,45 @@ export const DIG_SPOTS = [
   { id: 'dig26', n: 26, area: 'islet_6b', x: -365, z: 555, active: true, roll: true, needs: 'swim|row', hint: [-380, 555] },
   { id: 'dig27', n: 27, area: 'islet_6b', x: -285, z: 554, active: true, roll: true, needs: 'swim|row', hint: [-270, 560] },
   { id: 'dig28', n: 28, area: 'pilly_stronghold', x: -452, z: 596, active: true, roll: false, needs: 'swim|row', hint: [-452, 564] },
+  // Map pool revision 2: all 36 are client-known, but never issued by the
+  // legacy roll list. Edge switches only after compatible client deployment.
+  // Ordinary old sites remain valid for held maps; cave and fort stay special.
+  {"id": "dig29", "n": 29, "area": "pilly_outer", "x": -548, "z": 600, "active": true, "roll": false, "pool": 2, "name": "Pilly west beach", "clue": "Search the dry ground at Pilly west beach. Match the stamped X to the surroundings.", "needs": "swim|row"},
+  {"id": "dig30", "n": 30, "area": "pilly_outer", "x": -472, "z": 536, "active": true, "roll": false, "pool": 2, "name": "Pilly north beach", "clue": "Search the dry ground at Pilly north beach. Match the stamped X to the surroundings.", "needs": "swim|row"},
+  {"id": "dig31", "n": 31, "area": "pilly_outer", "x": -508, "z": 652, "active": true, "roll": false, "pool": 2, "name": "Pilly southwest beach", "clue": "Search the dry ground at Pilly southwest beach. Match the stamped X to the surroundings.", "needs": "swim|row"},
+  {"id": "dig32", "n": 32, "area": "pilly_outer", "x": -276, "z": 576, "active": true, "roll": false, "pool": 2, "name": "Pilly east beach", "clue": "Search the dry ground at Pilly east beach. Match the stamped X to the surroundings.", "needs": "swim|row"},
+  {"id": "dig33", "n": 33, "area": "pilly_outer", "x": -416, "z": 652, "active": true, "roll": false, "pool": 2, "name": "Pilly south beach", "clue": "Search the dry ground at Pilly south beach. Match the stamped X to the surroundings.", "needs": "swim|row"},
+  {"id": "dig34", "n": 34, "area": "islet_6c", "x": 432, "z": 560, "active": true, "roll": false, "pool": 2, "name": "Southstar Light shore", "clue": "Search the dry ground at Southstar Light shore. Match the stamped X to the surroundings.", "needs": "swim|row"},
+  {"id": "dig35", "n": 35, "area": "islet_6d", "x": 560, "z": -432, "active": true, "roll": false, "pool": 2, "name": "Crimson Light shore", "clue": "Search the dry ground at Crimson Light shore. Match the stamped X to the surroundings.", "needs": "swim|row"},
+  {"id": "dig36", "n": 36, "area": "islet_6e", "x": -148, "z": -776, "active": true, "roll": false, "pool": 2, "name": "Northern Sandbar shore", "clue": "Search the dry ground at Northern Sandbar shore. Match the stamped X to the surroundings.", "needs": "swim|row"},
+  {"id": "dig37", "n": 37, "area": "new_coast", "x": 248, "z": -532, "active": true, "roll": false, "pool": 2, "name": "Red Rook northern coast", "clue": "Search the dry ground at Red Rook northern coast. Match the stamped X to the surroundings."},
+  {"id": "dig38", "n": 38, "area": "new_inland", "x": -428, "z": -424, "active": true, "roll": false, "pool": 2, "name": "Blue Rook eastern forest", "clue": "Search the dry ground at Blue Rook eastern forest. Match the stamped X to the surroundings."},
+  {"id": "dig39", "n": 39, "area": "new_inland", "x": -508, "z": -344, "active": true, "roll": false, "pool": 2, "name": "Blue Rook southern woodland", "clue": "Search the dry ground at Blue Rook southern woodland. Match the stamped X to the surroundings."},
+  {"id": "dig40", "n": 40, "area": "new_inland", "x": 192, "z": -340, "active": true, "roll": false, "pool": 2, "name": "Red Rook south woodland", "clue": "Search the dry ground at Red Rook south woodland. Match the stamped X to the surroundings."},
+  {"id": "dig41", "n": 41, "area": "new_inland", "x": -360, "z": -64, "active": true, "roll": false, "pool": 2, "name": "Crown Citadel outer slope", "clue": "Search the dry ground at Crown Citadel outer slope. Match the stamped X to the surroundings."},
+  {"id": "dig42", "n": 42, "area": "new_inland", "x": -308, "z": -212, "active": true, "roll": false, "pool": 2, "name": "Waterfall western bank", "clue": "Search the dry ground at Waterfall western bank. Match the stamped X to the surroundings."},
+  {"id": "dig43", "n": 43, "area": "new_inland", "x": -148, "z": -284, "active": true, "roll": false, "pool": 2, "name": "Waterfall high ridge", "clue": "Search the dry ground at Waterfall high ridge. Match the stamped X to the surroundings."},
+  {"id": "dig44", "n": 44, "area": "new_coast", "x": -312, "z": -568, "active": true, "roll": false, "pool": 2, "name": "Waterfall west tunnel exit coast", "clue": "Search the dry ground at Waterfall west tunnel exit coast. Match the stamped X to the surroundings."},
+  {"id": "dig45", "n": 45, "area": "new_coast", "x": 192, "z": -556, "active": true, "roll": false, "pool": 2, "name": "Waterfall east tunnel exit coast", "clue": "Search the dry ground at Waterfall east tunnel exit coast. Match the stamped X to the surroundings."},
+  {"id": "dig46", "n": 46, "area": "new_inland", "x": 72, "z": -428, "active": true, "roll": false, "pool": 2, "name": "Sunken Ruins forest verge", "clue": "Search the dry ground at Sunken Ruins forest verge. Match the stamped X to the surroundings."},
+  {"id": "dig47", "n": 47, "area": "new_inland", "x": 132, "z": -364, "active": true, "roll": false, "pool": 2, "name": "Rum Works northern clearing", "clue": "Search the dry ground at Rum Works northern clearing. Match the stamped X to the surroundings."},
+  {"id": "dig48", "n": 48, "area": "new_inland", "x": 52, "z": -112, "active": true, "roll": false, "pool": 2, "name": "Hangman’s Bridge bank", "clue": "Search the dry ground at Hangman’s Bridge bank. Match the stamped X to the surroundings."},
+  {"id": "dig49", "n": 49, "area": "new_inland", "x": 324, "z": 20, "active": true, "roll": false, "pool": 2, "name": "Thornwatch northern ridge", "clue": "Search the dry ground at Thornwatch northern ridge. Match the stamped X to the surroundings."},
+  {"id": "dig50", "n": 50, "area": "new_inland", "x": 276, "z": 132, "active": true, "roll": false, "pool": 2, "name": "Thornwatch southern path", "clue": "Search the dry ground at Thornwatch southern path. Match the stamped X to the surroundings."},
+  {"id": "dig51", "n": 51, "area": "new_inland", "x": 108, "z": 260, "active": true, "roll": false, "pool": 2, "name": "Yellow Rook ridge approach", "clue": "Search the dry ground at Yellow Rook ridge approach. Match the stamped X to the surroundings."},
+  {"id": "dig52", "n": 52, "area": "new_inland", "x": 200, "z": 264, "active": true, "roll": false, "pool": 2, "name": "Skull Peak east foothills", "clue": "Search the dry ground at Skull Peak east foothills. Match the stamped X to the surroundings."},
+  {"id": "dig53", "n": 53, "area": "new_coast", "x": 312, "z": 236, "active": true, "roll": false, "pool": 2, "name": "Smugglers’ Cove eastern bank", "clue": "Search the dry ground at Smugglers’ Cove eastern bank. Match the stamped X to the surroundings."},
+  {"id": "dig54", "n": 54, "area": "new_coast", "x": 136, "z": 532, "active": true, "roll": false, "pool": 2, "name": "Cape Ember lighthouse coast", "clue": "Search the dry ground at Cape Ember lighthouse coast. Match the stamped X to the surroundings."},
+  {"id": "dig55", "n": 55, "area": "new_inland", "x": -76, "z": 312, "active": true, "roll": false, "pool": 2, "name": "Doubloon Trail forest", "clue": "Search the dry ground at Doubloon Trail forest. Match the stamped X to the surroundings."},
+  {"id": "dig56", "n": 56, "area": "new_inland", "x": 276, "z": -136, "active": true, "roll": false, "pool": 2, "name": "Crimson Trail riverbank", "clue": "Search the dry ground at Crimson Trail riverbank. Match the stamped X to the surroundings."},
+  {"id": "dig57", "n": 57, "area": "new_coast", "x": -212, "z": 120, "active": true, "roll": false, "pool": 2, "name": "West forest crossroads", "clue": "Search the dry ground at West forest crossroads. Match the stamped X to the surroundings."},
+  {"id": "dig58", "n": 58, "area": "new_coast", "x": -360, "z": -544, "active": true, "roll": false, "pool": 2, "name": "Northwest Wreck Beach", "clue": "Search the dry ground at Northwest Wreck Beach. Match the stamped X to the surroundings."},
+  {"id": "dig59", "n": 59, "area": "new_coast", "x": 16, "z": -604, "active": true, "roll": false, "pool": 2, "name": "Northern coast", "clue": "Search the dry ground at Northern coast. Match the stamped X to the surroundings."},
+  {"id": "dig60", "n": 60, "area": "new_coast", "x": 360, "z": -468, "active": true, "roll": false, "pool": 2, "name": "Northeast beach", "clue": "Search the dry ground at Northeast beach. Match the stamped X to the surroundings."},
+  {"id": "dig61", "n": 61, "area": "new_coast", "x": 460, "z": -236, "active": true, "roll": false, "pool": 2, "name": "Eastern northern beach", "clue": "Search the dry ground at Eastern northern beach. Match the stamped X to the surroundings."},
+  {"id": "dig62", "n": 62, "area": "new_coast", "x": 372, "z": 160, "active": true, "roll": false, "pool": 2, "name": "Eastern bay shore", "clue": "Search the dry ground at Eastern bay shore. Match the stamped X to the surroundings."},
+  {"id": "dig63", "n": 63, "area": "new_coast", "x": -344, "z": 192, "active": true, "roll": false, "pool": 2, "name": "West Inlet shore", "clue": "Search the dry ground at West Inlet shore. Match the stamped X to the surroundings."},
+  {"id": "dig64", "n": 64, "area": "new_coast", "x": -400, "z": 260, "active": true, "roll": false, "pool": 2, "name": "Southwest coastal clearing", "clue": "Search the dry ground at Southwest coastal clearing. Match the stamped X to the surroundings."},
 ];
 
 // zones owned by others: no dig spot (and no rework prop) within `pad` m. Rects are foot-frame [x0, x1, z0, z1].
@@ -102,3 +142,8 @@ export const spotById = (id) => DIG_SPOTS.find(s => s.id === id) || null;
 export const activeDigs = () => DIG_SPOTS.filter(s => s.active && s.id !== 'cave');
 export const rollIds = () => DIG_SPOTS.filter(s => s.active && s.roll).map(s => s.id);           // server MAP_SPOTS (order = registry order)
 export const validIds = () => DIG_SPOTS.filter(s => s.active).map(s => s.id).sort((a, b) => (a === 'cave') - (b === 'cave')); // MAP_SPOTS_ALL: rolls first, cave last
+
+// Preserve the exact legacy issuance list for existing server rollouts.
+export const mapPoolV2Ids = () => DIG_SPOTS.filter(s => s.active && s.pool === 2).map(s => s.id);
+export const legacyValidIds = () => validIds().filter(id => spotById(id)?.pool !== 2);
+export const MAP_POOL_REVISION = 2;

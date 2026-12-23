@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { PirateGLB, PIRATE_GLB } from './pirateGLB.js';
 import { applyGear, normalizeGear, SKIN_SWATCHES, HAIR_SWATCHES, EYE_SWATCHES } from './pirateGear.js';
+import { fitCrewTemplate } from './pirateItems.js';
 import { crewFemale, crewAppearance, GENERIC_CREW_STYLES } from './crewV4.js';
 import { pillyDeckRange } from './crewAiPilly.js';
 import { crewLookScore,easeCrewLook } from './crewAttention.js';
@@ -75,7 +76,7 @@ function writeAppearance(data,offset,seat){const look=crewAppearance(seat.lookV 
 async function template(female,low,gear,colors){
  const nativeGear=normalizeGear({...gear,skinColor:0,hairColor:0,eyeColor:0,body:female?1:0});const key=JSON.stringify([female,low,nativeGear,colors]);if(templates.has(key))return templates.get(key);
  const progress={phase:'body'}; const promise=(async()=>{const p=await PirateGLB.create({female,lod:low?'lo':'hi'}); // canonical player URLs, no crew derivatives
-  if(!p.v7)throw new Error('Native V7 asset unavailable: refusing a legacy body as V7');p.root.updateMatrixWorld(true);const box=p.copyStandingBounds(new THREE.Box3()),k=PIRATE_STANDING_HEIGHT/(box.max.y-box.min.y);progress.phase='wardrobe';await applyGear(p,nativeGear,colors);
+  if(!p.v7)throw new Error('Native V7 asset unavailable: refusing a legacy body as V7');p.root.updateMatrixWorld(true);const box=p.copyStandingBounds(new THREE.Box3()),k=PIRATE_STANDING_HEIGHT/(box.max.y-box.min.y);progress.phase='wardrobe';await fitCrewTemplate(p, () => applyGear(p,nativeGear,colors));
   // Capture the holstered equipment with the station rig before batching.
   if(nativeGear.carryCrew===1&&(p.carry?.sword||p.carry?.musket)){try{const{placeCarryNow}=await import('./carryWeapons.js');placeCarryNow(p);}catch(e){console.warn('[crew] native carry place',e);}}
   progress.phase='bounds';p.root.updateMatrixWorld(true);

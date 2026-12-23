@@ -24,13 +24,13 @@ test("today's X positions do not move (v148 coords)", () => {
   for (const [id, [x, z]] of Object.entries(EVER.coords_v148)) { const s = R.spotById(id); assert.ok(s, id); assert.deepEqual([s.x, s.z], MOVED[id] || [x, z], id + ' moved'); }
 });
 test('new island spots are registered but OFF (not rolled, not diggable)', () => {
-  for (const s of S) if (!EVER.valid.includes(s.id)) { assert.equal(s.active, false, s.id); assert.equal(s.roll, false, s.id); }
+  for (const s of S) if (!EVER.valid.includes(s.id) && s.pool!==2) { assert.equal(s.active, false, s.id); assert.equal(s.roll, false, s.id); }
 });
 test('server lists are generated from the registry and up to date', () => {
   execFileSync(process.execPath, [new URL('../tools/gen_digspots.mjs', import.meta.url).pathname, '--check']);
   const ts = readFileSync(new URL('../supabase/functions/pvp/digSpots.ts', import.meta.url), 'utf8');
   const arr = (n) => JSON.parse(ts.match(new RegExp(`export const ${n}: string\\[\\] = (\\[.*?\\]);`))[1]);
-  assert.deepEqual(arr('MAP_SPOTS'), R.rollIds()); assert.deepEqual(arr('MAP_SPOTS_ALL'), R.validIds());
+  assert.deepEqual(arr('MAP_SPOTS'), R.rollIds()); assert.deepEqual(arr('MAP_SPOTS_ALL'), R.legacyValidIds()); assert.deepEqual(arr('MAP_SPOTS_ALL_V2'), R.validIds()); assert.deepEqual(arr('MAP_SPOTS_V2'),R.mapPoolV2Ids());
   assert.deepEqual(arr('MAP_SPOTS'), EVER.roll, 'server behaviour for existing spots changed'); assert.deepEqual(arr('MAP_SPOTS_ALL'), EVER.valid);
   assert.match(readFileSync(new URL('../supabase/functions/pvp/lib.ts', import.meta.url), 'utf8'), /export \{ MAP_SPOTS, MAP_SPOTS_ALL \} from "\.\/digSpots\.ts"/);
 });
@@ -43,7 +43,7 @@ test('no spot inside / within the pad of another owner\'s zone (except the ones 
   }
 });
 test('spots are >= 40 m apart', () => {
-  for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) assert.ok(Math.hypot(S[i].x - S[j].x, S[i].z - S[j].z) >= 40, S[i].id + ' / ' + S[j].id);
+  for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) { const mixed=(S[i].pool===2)!==(S[j].pool===2); const min=mixed?(S[i].active&&S[j].active?14:12):40; assert.ok(Math.hypot(S[i].x - S[j].x, S[i].z - S[j].z) >= min, S[i].id + ' / ' + S[j].id); }
 });
 test('rework areas: props keep >= 6 m (or the spot\'s ring) from every dig spot and stay inside their area; no area touches an exclusion zone', () => {
   for (const a of R.AREAS) {
@@ -58,5 +58,19 @@ test('jungle trailhead (locked for Timothy): frames agree, inside its area, clea
   assert.equal(T.lx, +(T.z + 90).toFixed(1)); assert.equal(T.lz, +(-640 - T.x).toFixed(1)); assert.ok(inR(T.x, T.z, a.rect), 'inside jungle_ruins');
   assert.ok(T.x - a.rect[0] < 12, 'on the plaza-side (west) edge'); assert.ok(Math.abs(Math.hypot(T.heading.dx, T.heading.dz) - 1) < 0.01);
   for (const e of R.EXCLUDE) { const d = e.rect ? dRect(T.x, T.z, e.rect) : Math.hypot(T.x - e.circle[0], T.z - e.circle[1]) - e.circle[2]; assert.ok(d >= R.EXCLUDE_PAD, e.id); }
-  for (const s of S) assert.ok(Math.hypot(s.x - T.x, s.z - T.z) >= 40, s.id);
+  for (const s of S) assert.ok(Math.hypot(s.x - T.x, s.z - T.z) >= (s.pool===2?20:40), s.id);
+});
+
+test('revision two retires every ordinary issuance location and replaces it with exactly twice as many known, unique IDs',()=>{
+ const v2=R.mapPoolV2Ids();
+ assert.equal(v2.length,EVER.roll.length*2);
+ assert.deepEqual(v2,Array.from({length:36},(_,i)=>'dig'+(29+i)));
+ assert.ok(v2.every(id=>!EVER.valid.includes(id)&&R.validIds().includes(id)));
+ assert.deepEqual(R.legacyValidIds(),EVER.valid);assert.deepEqual(R.rollIds(),EVER.roll);
+ assert.equal(S.filter(s=>s.pool===2&&s.area==='pilly_outer').length,5);
+ const edge=readFileSync(new URL('../supabase/functions/pvp/index.ts',import.meta.url),'utf8');
+ assert.match(edge,/Deno\.env\.get\("PFP_MAP_POOL_V2"\) === "1"/);
+ assert.match(edge,/b\.mapPoolRevision === 2 \? MAP_SPOTS_V2 : null/);
+ assert.match(edge,/if \(pool\) \{ const \{ data, error \} = await db\.rpc\("pvp_maps_sync"/);
+ assert.match(edge,/MAP_SPOTS_ALL_V2\.includes\(spot\)/);
 });
