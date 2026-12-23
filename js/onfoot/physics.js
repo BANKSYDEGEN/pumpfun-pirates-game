@@ -26,7 +26,7 @@ export const newBody = () => ({ y: 0, vy: 0, air: false, airT: 0, ledge: false, 
   off: 0, last: null, swim: false, wade: 0, surf: null, dip: 0, dipV: 0, landT: -9, ev: null, impact: 0, climb: 0, climbD: 0, hop: false, hopFX: false, wetFX: false, rt: 0 });
 export function placeBody(b, world, x, z, ly = null) { world.layer?.(ly); const f = floorAt(world, x, z); world.layer?.(null); // [path-fix2] ly = place at that height's layer (a follower joining you on a high bridge)
   Object.assign(b, { y: f.floor, vy: 0, air: false, airT: 0, ledge: false, jumpBuffer: 0, landAge: 0, peerY: 0, peerT: 0, ev: null, impact: 0, landT: -9,
-    off: 0, last: f.floor, swim: f.swim, wade: f.swim ? 0 : f.depth, surf: f.surf, dip: 0, dipV: 0, climb: 0, climbD: 0, hop: false, hopFX: false, wetFX: f.swim || f.depth >= 0.23, rt: 0, fxX:x, fxZ:z, fxYaw:0 }); }
+    off: 0, tread: false, last: f.floor, swim: f.swim, wade: f.swim ? 0 : f.depth, surf: f.surf, dip: 0, dipV: 0, climb: 0, climbD: 0, hop: false, hopFX: false, wetFX: f.swim || f.depth >= 0.23, rt: 0, fxX:x, fxZ:z, fxYaw:0 }); }
 // [Raul swim-anim] in deep water a jump is the surface kick: a small PHYS.hop hop (dolphin kick pose), back in with a splash
 export function jumpBody(b, h) {
   // Only a genuine walk-off grants one late input. A jump, kick or zipline drop cannot re-arm it.
@@ -49,7 +49,7 @@ export function stepBody(b, world, x, z, dt, speed = 0) { // fixed <= 1/30 s sub
   world.layer?.(null); b.ev = ev; return ev; } // [path-fix2] layer = this body's feet: a high bridge is the floor only for whoever is up on it
 function step1(b, world, x, z, dt, speed, fdt) { // fdt = the whole frame (the horizontal move it made: slope vs step)
   const roof = b.hop ? world.swimCeiling?.(x,z,b.y) : null;
-  const f = floorAt(world, x, z); b.ev = null; b.surf = f.surf;
+  const f = floorAt(world, x, z); b.ev = null; b.surf = f.surf; b.tread = false;
   // [v348] t1833u: was !(b.swim && f.swim) — a receding sea swell that briefly drops chest-deep water into wading (b.swim, !f.swim) falsely cliff-fell.
   // Skip the ledge fall whenever we WERE swimming; cliffs into water still fall (b.swim is false on the rock). Hop landings use the air branch onto the live f.floor.
   if (!b.air && !b.swim && f.floor < b.y - PHYS.step - speed * fdt * 1.25) {
@@ -89,7 +89,7 @@ function step1(b, world, x, z, dt, speed, fdt) { // fdt = the whole frame (the h
     else if (!f.swim && world.stairContact?.(x,z,f.floor)) {
       // Stone stair treads are solid at their own elevation. The generic step
       // animation would leave both player and crew below the next visible nose.
-      b.off = 0;
+      b.tread = true; b.off = 0;
     }
     else { const ride = b.swim && f.swim && Math.abs(d) < PHYS.rideMax;
       if (!ride && Math.abs(d) > Math.max(0.05, speed * fdt * PHYS.stepRate)) b.off -= d;   // a step, not a slope: ease it

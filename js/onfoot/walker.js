@@ -64,7 +64,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   function resetMotion() {
     spillX=spillZ=spillTime=0;mantleLaunch=null;
     vx = vz = 0;
-    cancelCrouch(); sprintHeld = false; w.cameraDrop = 0;
+    cancelCrouch(); sprintHeld = false; w.cameraDrop = 0; w.stairOffset = 0;
     w.body.jumpBuffer = 0; w.body.ledge = false; w.body.ev = null;
     w.landT = -9;
   }
@@ -109,6 +109,9 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       (Math.min(1, w.speed / 3.4) - (data.swimDrive || 0)) * (1 - Math.exp(-dt * 11)) : 0;
     w.ladderOver = w.ridePose === 'ladder' ? data.ladderOver || 0 : 0;
     w.pose = poseBody(pirate.object, w.body, w.x, w.z, w.yaw, w.speed, performance.now() / 1000);
+    // Restore the old smooth rise between solid treads without changing the
+    // actual feet height used for collision, networking or jump launches.
+    pirate.object.position.y += w.stairOffset || 0;
     // The knees absorb the landing. Keep the silhouette and gear close to their
     // real proportions, with at most 2.5% compression on a hard impact.
     const tl = performance.now() / 1000 - w.landT;
@@ -165,7 +168,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     w.yaw=Math.atan2(dx,dz);vx=vz=0;w.speed=0;b.jumpBuffer=0;
     return true;
   }
-  function camPos(out,free=false) { const cp = Math.cos(w.pitch); out.set(w.x - Math.sin(w.camYaw) * w.dist * cp, w.y + 1.7 - w.cameraDrop + Math.sin(w.pitch) * w.dist, w.z - Math.cos(w.camYaw) * w.dist * cp);
+  function camPos(out,free=false) { const cp = Math.cos(w.pitch); out.set(w.x - Math.sin(w.camYaw) * w.dist * cp, w.y + (w.stairOffset || 0) + 1.7 - w.cameraDrop + Math.sin(w.pitch) * w.dist, w.z - Math.cos(w.camYaw) * w.dist * cp);
     if(free)return out; // The owner-only noclip hook uses the unoccluded orbit.
     // [bridge-path-fix] (ported from post/island-rework-2) walls / cliff faces / slot walls (the walk ground jumps > 1.2 m between two samples)
     // between your head and the camera pull it in in front of them instead of popping it up over the top (the rope-bridge slots); smooth slopes still lift it
@@ -175,7 +178,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       if (cut < 1) out.set(hx + (out.x - hx) * cut, hy + (out.y - hy) * cut, hz + (out.z - hz) * cut); }
     const gy = world.ground(out.x, out.z), ws = world.water ? world.water(out.x, out.z) : null, lo = Math.max(gy, ws === null ? -1e9 : ws + 0.3); if (out.y < lo + 0.8) out.y = lo + 0.8; world.camClamp?.(out, w.x, w.y + 1.5 - w.cameraDrop, w.z); /* [clothes-aaa] walk-in shop rooms keep the camera inside */ world.layer?.(null); return out; }
   function lookFromOrbit() {
-    tgt.set(w.x, w.y + 1.5 - w.cameraDrop, w.z);
+    tgt.set(w.x, w.y + (w.stairOffset || 0) + 1.5 - w.cameraDrop, w.z);
     // In the last few centimetres of a doorway, pinning the boom can
     // make the camera and pivot coincide. Preserve the requested look.
     if (camera.position.distanceToSquared(tgt) < 0.0025) {
@@ -391,6 +394,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     }
     const shoreBump=world.shoreAirContact?.(w,dt);
     if(shoreBump){w.x=shoreBump.x;w.z=shoreBump.z;vx=vz=0;w.speed=0;}
+    const previousY=B.y, previousTread=B.tread;
     stepBody(B, world, w.x, w.z, dt, w.speed);
     if(!B.air){spillX=spillZ=spillTime=0;mantleLaunch=null;}
     if (B.ev === 'land' || B.ev === 'splash') { w.landT = B.landT; w.falls += B.impact > 9 ? 1 : 0; }
@@ -399,6 +403,16 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       // Only the regular jump path increments the peer-visible jump sequence.
       if (B.ev === 'land' && !B.wade && dt - B.landAge <= B.jumpBuffer + 1e-8) jump();
       B.jumpBuffer = B.air && !B.hop ? Math.max(0, B.jumpBuffer - dt) : 0;
+    }
+    // As before the exact-height stair pass, ease the rendered character and
+    // eye between treads. The physical body stays on the selected solid floor.
+    // Never carry an old stair correction into a jump, swim, ride or teleport.
+    if(B.air||B.swim||B.climb||w.ride||w.rest)w.stairOffset=0;
+    else {
+      let off=w.stairOffset||0;
+      if(B.tread||previousTread){const rise=B.y-previousY;if(Math.abs(rise)<.55)off-=rise;else off=0;}
+      w.stairOffset=Math.max(-.30,Math.min(.30,off))*Math.exp(-Math.min(dt,.25)*PHYS.stepEase);
+      if(Math.abs(w.stairOffset)<.0005)w.stairOffset=0;
     }
     w.y = B.y; w.air = B.air; w.vy = B.vy; w.swim = B.swim; w.wade = B.wade; w.jh = 0;
     if (w.crouch && !canCrouch()) cancelCrouch();

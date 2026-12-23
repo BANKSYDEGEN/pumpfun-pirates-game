@@ -16,6 +16,7 @@ KIT.ready=true;
 const {compilePreview,TRAITS}=await import('../../js/upgradeVisuals.js');
 const {pvpSkin}=await import('../../js/pvpSkins.js');
 const {disposeShip}=await import('../../js/ships.js');
+const {deckCrewContacts}=await import('../../js/crew.js');
 const {mountDeckSurface,isExposedFishingDeck}=await import('../../js/dock/deckWalk.js');
 const {createWalker}=await import('../../js/onfoot/walker.js');
 const {holdStairLayer}=await import('../../js/shipAccess.js');
@@ -24,10 +25,10 @@ const {holdStairLayer}=await import('../../js/shipAccess.js');
 // hull surfaces. Provider is the minimal isolated seam: no server/game/HUD.
 const dockSource=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
 const buildWorld=new Function('world','walker','deckWalk','shoreJump','ropeSwimGuard',
-  dockSource.slice(dockSource.indexOf('  const walkWorld=Object.create(world);'),
+  'const game={t:1000},lastHitT=-Infinity,HULL_COMBAT_LOCK_S=30;'+dockSource.slice(dockSource.indexOf('  const walkWorld=Object.create(world);'),
     dockSource.indexOf('  const shipSwimHull=createShipSwimHull()'))+';return walkWorld;');
 
-const mountFrame=new Function('THREE','mountDeckSurface','walker','crewLodOf','docking',
+const mountFrame=new Function('THREE','mountDeckSurface','walker','crewLodOf','docking','deckCrewContacts',
   dockSource.slice(dockSource.indexOf('  function accessFrame('),dockSource.indexOf('  function maintainPlank('))+
   ';return accessFrame;');
 
@@ -43,7 +44,7 @@ test(`native ${quality} ${TRAITS.hull[level].name} / ${skin}: cabin storage or l
     const scale=body.getWorldScale(new T.Vector3());
     const r=ship.userData.captainRoute,p=r.plan,h=p.hold,F=p.stair;
     let walker;
-    const D=mountFrame(T,mountDeckSurface,{get w(){return walker?.w;}},()=>null,{})({mesh:ship,yaw},false);
+    const D=mountFrame(T,mountDeckSurface,{get w(){return walker?.w;}},()=>null,{},deckCrewContacts)({mesh:ship,yaw},false);
     const {frame}=D;
     assert.equal(frame.scale,scale.x);
 
@@ -90,7 +91,7 @@ test(`native ${quality} ${TRAITS.hull[level].name} / ${skin}: cabin storage or l
         walker.update(dt);
         assert.ok(!W.air&&!W.swim&&!W.ride,'walks on a solid tread throughout');
         const hit=tread();
-        if(hit!==null){samples++;gap=Math.max(gap,Math.abs(actor.position.y-hit));}
+        if(hit!==null){samples++;gap=Math.max(gap,Math.abs(W.y-hit));}
       }
       walker.onKey({code:'KeyW'},false); for(let i=0;i<18;i++)walker.update(dt);
       assert.ok(steps<110&&samples>=12,`traversed the complete flight: ${steps} frames, ${samples} actual tread rays`);
@@ -127,7 +128,7 @@ for(const quality of ['low','high'])test(`native ${quality} Golden: real deck, m
   try{
     const yaw=-1.13; ship.rotation.y=yaw;ship.position.set(-36,.62,72);ship.updateMatrixWorld(true);
     let W={body:{},keys:{}};
-    const D=mountFrame(T,mountDeckSurface,{get w(){return W;}},()=>null,{})({mesh:ship,yaw},false), S=D.surface;
+    const D=mountFrame(T,mountDeckSurface,{get w(){return W;}},()=>null,{},deckCrewContacts)({mesh:ship,yaw},false), S=D.surface;
     const pilot=createWalker({camera:new T.PerspectiveCamera(),canvas:{addEventListener(){}},world:S,
       pirate:{object:new T.Group(),update(){}},low:quality==='low'});
     W=pilot.w;
@@ -224,7 +225,7 @@ for(const quality of ['low','high'])test(`native ${quality} invited Golden visit
   try{
     const yaw=.57;ship.position.set(13,.38,33);ship.rotation.y=yaw;ship.updateMatrixWorld(true);
     let walker;
-    const D=mountFrame(T,mountDeckSurface,{get w(){return walker?.w;}},()=>null,{})({mesh:ship,yaw},false);
+    const D=mountFrame(T,mountDeckSurface,{get w(){return walker?.w;}},()=>null,{},deckCrewContacts)({mesh:ship,yaw},false);
     D.visit={id:'fixture-captain',b:{id:'fixture-berth'}};
     const S=D.surface,r=S.deck.route,p=r.plan;
     const world=buildWorld({}, {get w(){return walker?.w;}},D,null,null);

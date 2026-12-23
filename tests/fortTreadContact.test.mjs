@@ -58,7 +58,7 @@ for(const id of IDs){
    if(n%3!==0)continue;
    ray.ray.origin.set(W.x,W.y+.7,W.z);
    const floor=ray.intersectObject(pack,true).find(r=>Math.abs(r.point.y-(W.body.last??W.y))<.33);
-   if(floor){matched++;gap=Math.max(gap,Math.abs(pirate.object.position.y-floor.point.y));}
+   if(floor){matched++;gap=Math.max(gap,Math.abs(W.y-floor.point.y));}
   }
   walker.onKey({code:'KeyW'},false);
   const label=`${id} direction ${dir} lane ${lane}`;

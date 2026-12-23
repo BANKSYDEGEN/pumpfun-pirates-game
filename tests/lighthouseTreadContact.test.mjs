@@ -49,7 +49,7 @@ for(const quality of ['low','high'])test(`${quality} native lighthouse walk stay
         if(q?.kind!=='stair'||frames%7!==0)continue;
         const hit=new T.Raycaster(new T.Vector3(W.x,q.y+.04,W.z),new T.Vector3(0,-1,0),0,.08)
           .intersectObject(body,false)[0];
-        if(hit){n++;peaks=Math.max(peaks,Math.abs(actor.position.y-hit.point.y));}
+        if(hit){n++;peaks=Math.max(peaks,Math.abs(W.y-hit.point.y));}
       }
     }
     walker.onKey({code:'KeyW'},false);

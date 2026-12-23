@@ -207,8 +207,13 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     const curved=w?.running&&w.speed>=4.45 ? motionCurved : null;
     const tread=battery!==null&&Math.abs(battery-w.y)<.045 ? true :
       curved!==null&&Math.abs(curved-w.y)<.14 ? world.curvedStairFooting : false;
-    const motionTread=tread||motionCurved!==null&&Math.abs(motionCurved-w.y)<.14;
+    const motionTread=!!w?.body?.tread||tread||motionCurved!==null&&Math.abs(motionCurved-w.y)<.14;
     v4.motionV8?.terrain(w,planted,motionTread);
+    // The requested classic staircase walk has no additional IK/sole
+    // correction on a solid tread; the walker's single easing owns the pose.
+    if(w?.body?.tread||Math.abs(w?.stairOffset||0)>.005){
+      groundContact?.sample(null,null,false,true);return;
+    }
     if(stairsOnly&&!tread&&!groundContact)return;
     groundContact ||= makeGroundContact();
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }

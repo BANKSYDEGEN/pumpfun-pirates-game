@@ -125,7 +125,7 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     st.sideK = approach(st.sideK, st.side, 10, dt);
     const drop = w.slide ? .35 : w.crouch ? .18 : 0;
     st.posture = (st.posture || 0) + (drop - (st.posture || 0)) * (1 - Math.exp(-dt * 15));
-    const aimY = w.y - st.posture;
+    const aimY = w.y + (w.stairOffset || 0) - st.posture;
     const want = shoulderCam(w.x, aimY, w.z, w.camYaw, p, st.sideK, st.ads), hx = w.x, hy = aimY + TPS.head, hz = w.z;
     // pull in in front of walls (world.blocked) + ground / cliffs between your head and the camera
     let cut = 1; const N = 12; for (let i = 1; i <= N; i++) { const t = i / N, x = hx + (want[0] - hx) * t, y = hy + (want[1] - hy) * t, z = hz + (want[2] - hz) * t, px = hx + (want[0] - hx) * (t - 1 / N), pz = hz + (want[2] - hz) * (t - 1 / N);

@@ -2680,8 +2680,10 @@ export async function createDock(ctx) {
       const rest=shipRest.state?.spot.cabinRest;
       if(rest){shipRest.apply();physicalCabinRest(D,rest);}
       else {
-        const treadY=!D.visit&&!D.dockJump?D.surface.aftTreadDrawY(W.x,W.z):null;
-        if(treadY!==null)liveShipPoint(D,W.x,treadY,W.z,pirate.object.position);
+        // Use the walker's old eased presentation, not a second, independently
+        // sampled stern-tread override that can jump the rendered character.
+        if(!entry&&!D.dockJump&&!W.ride&&W.stairOffset)
+          liveShipPoint(D,W.x,W.y+W.stairOffset,W.z,pirate.object.position);
         else pirate.object.position.copy(D.offset);
       }
       if(D.atSea&&!shipRest.posed)pirate.object.rotation.y=W.yaw+P().yaw-D.frame.yaw;

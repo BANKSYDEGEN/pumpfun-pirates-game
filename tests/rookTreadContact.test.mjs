@@ -52,7 +52,7 @@ for(const low of [true,false])for(const t of TOWERS)test(`${low?'Low':'High'} ${
           const old=towerFloor(W.x,W.z,W.y);
           const ray=new T.Raycaster(new T.Vector3(W.x,old+.215,W.z),new T.Vector3(0,-1,0),0,.32);
           const hit=ray.intersectObject(art,false).find(h=>h.point.y>old-.034&&h.point.y<old+.205);
-          if(hit){samples++;peak=Math.max(peak,Math.abs(actor.position.y-hit.point.y));}
+          if(hit){samples++;peak=Math.max(peak,Math.abs(W.y-hit.point.y));}
         }
       }
       walker.onKey({code:'KeyW'},false);

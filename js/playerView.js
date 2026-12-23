@@ -25,7 +25,7 @@ export function viewMode(d) {
 export function eyeHeight(w) {
   if(w.freeSwimming) return Math.min(w.y+.89, (w.body?.surf ?? Infinity)-.17);
   if(w.body?.swim) return Number.isFinite(w.body.surf) ? w.body.surf+.32 : w.y+1.1;
-  return w.y + 1.55 - (w.cameraDrop || 0);
+  return w.y + (w.stairOffset || 0) + 1.55 - (w.cameraDrop || 0);
 }
 // The ocean's coarse triangle crest can sit above its smooth physics sample.
 export function surfaceSwimEye(y, drawn) {
@@ -50,7 +50,7 @@ export function placeEye(out, d, player, mode) {
     if(mode==='deck') {
       if(d.viewRestEye?.(out))return out;
       d.pirate.object.getWorldPosition(out);
-      out.y+=eyeHeight(w)-w.y;
+      out.y+=eyeHeight(w)-w.y-(w.stairOffset||0);
       return out;
     }
     return out.set(w.x,eyeHeight(w),w.z);
