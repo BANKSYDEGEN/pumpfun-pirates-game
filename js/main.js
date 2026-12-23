@@ -1924,9 +1924,9 @@ async function startPvpEnter(watch = false) {
     if (!watch) { arrivalMark('admittedMs'); prepareHarborLayout(); }
     if (!pvp) {
       const ready = loadPvpModule().then(m => (pvp = m.createPvp(pvpCtx)));
-      const [, entry] = await entryDeadline(Promise.all([ready, loadEntryProfile(ready)]),'Loading the captain profile',25000,()=>joinEpoch()===generation);
-      await entryDeadline(ctx=>pvp.prepare(entry,ctx),'Loading the captain profile',25000,()=>joinEpoch()===generation);
-    } else await entryDeadline(ctx=>pvp.prepare(undefined,ctx),'Loading the captain profile',25000,()=>joinEpoch()===generation);
+      const [, entry] = await entryDeadline(Promise.all([ready, loadEntryProfile(ready)]),'Preparing the Harbor controller',25000,()=>joinEpoch()===generation);
+      await entryDeadline(ctx=>pvp.prepare(entry,ctx),'Checking your captain save',25000,()=>joinEpoch()===generation);
+    } else await entryDeadline(ctx=>pvp.prepare(undefined,ctx),'Checking your captain save',25000,()=>joinEpoch()===generation);
     arrivalMark('profileMs');
     await entryDeadline(shipKitReady,'Preparing your ship');
     if(joinEpoch()!==generation)return;

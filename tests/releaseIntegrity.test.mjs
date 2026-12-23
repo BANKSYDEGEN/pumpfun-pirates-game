@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {webcrypto,createHash} from 'node:crypto';
+const root=new URL('../',import.meta.url),source=readFileSync(new URL('sw.js',root),'utf8');
+const origin='https://game.test/',url=req=>new URL(req.url||req,origin).href;
+function harness(){
+ const handlers={},all=new Map(),network=[],deleted=[];
+ let mixed=null;
+ const self={location:new URL(origin+'sw.js?m=1'),registration:{scope:origin},navigator:{userAgent:'iPhone'},clients:{claim:async()=>{}},addEventListener:(k,h)=>handlers[k]=h};
+ const caches={async open(n){if(!all.has(n)){const m=new Map();all.set(n,{m,async match(x){return m.get(url(x))?.clone();},async put(x,r){m.set(url(x),r);},async keys(){return [...m.keys()].map(url=>({url}));},async add(x){this.put(x,await context.fetch(x));}});}return all.get(n);},async keys(){return [...all.keys()]},async delete(n){deleted.push(n);return all.delete(n)}};
+ const context=vm.createContext({URL,Response,Uint8Array,crypto:webcrypto,self,caches,async fetch(req){const p=new URL(url(req)).pathname.slice(1);network.push(p);let bytes=critical.has('./'+p)?readFileSync(new URL(p,root)):'unhashed shell';if(p===mixed)bytes=Buffer.concat([Buffer.from(bytes),Buffer.from('\n// altered')]);return new Response(bytes);}});
+ vm.runInContext(source,context);
+ const manifest=vm.runInContext('RELEASE_INTEGRITY',context),critical=new Set(Object.keys(manifest.files));
+ const life=async name=>{let pending;handlers[name]({waitUntil(p){pending=p}});await pending};
+ return {manifest,critical,network,deleted,caches,life,mix(p){mixed=p;},version:vm.runInContext('VERSION',context)};
+}
+test('manifest matches the release stamp and actual critical source bytes; no art or duplicated network reads',()=>{
+ const h=harness();
+ assert.equal(h.manifest.version,h.version.slice(4));assert.ok(h.critical.size>=20);
+ for(const p of h.critical){assert.ok(p==='./index.html'||p.startsWith('./js/')||p.startsWith('./css/'));assert.equal(h.manifest.files[p],createHash('sha256').update(readFileSync(new URL(p,root))).digest('hex'),p);}
+});
+test('matching new index stamp with a stale shared cave module cannot install; previous cache survives, coherent retry succeeds',async()=>{
+ const h=harness(),old=await h.caches.open('pfp-v1000');await old.put('./js/main.js',new Response('previous coherent app'));
+ h.mix('js/island/foot.js');await assert.rejects(h.life('install'),/shell integrity mismatch .\/js\/island\/foot.js/);
+ assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+ h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1000'));
+ for(const path of h.critical)assert.equal(h.network.filter(p=>p===path.slice(2)).length,1,path);
+});

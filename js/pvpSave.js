@@ -528,7 +528,31 @@ async function loadProfile0(entry) {
   if (!s && ownerAll) { // [v92] owner-only shared save: first sync adds this device's gold once (max of each upgrade)
     try { const j = await api('group_sync', { dk: deviceKey(), profile: dev, delta: 0 },entryRequest(entry)); requireEntryCurrent(entry); const g = cleanProfile({ ...dev, gold: j.gold, levels: j.levels });
       group = { base: g.gold }; writeDevice(g); return { profile: g, source: 'group', seeded: !!j.seeded }; }
-    catch (e) { requireEntryCurrent(entry); if(entry)throw e; return { profile: dev, source: 'device', error: e.message }; } }
+    catch (e) {
+      requireEntryCurrent(entry);
+      // The owner entitlement covers devices outside the historical merged
+      // group. The Edge explicitly rejects those with this exact reason.
+      // Only that affirmative absence permits the existing owner-local save:
+      // never downgrade on transport failures, expired credentials or 422s.
+      if(e.status===404 && e.body?.error==='not a group'){
+        const dk=deviceKey(), a=acct(), identity=equipIdentity();
+        const stillCurrent=()=>{requireEntryCurrent(entry);if(identity!==equipIdentity())throw new Error('identity_changed');};
+        if(a){
+          const check=await api('acct_sync',{dk,acct:a.token},entryRequest(entry));
+          stillCurrent();
+          if(check?.ok!==true||check?.owner!==true)throw new Error('Owner session not confirmed');
+        }
+        // This read confirms the existing owner-local lane. Owner shop
+        // receipts return placeholder gold=0: do NOT adopt it as a balance.
+        const receipt=await api('shop_state',{dk,profile:dev},entryRequest(entry));
+        stillCurrent();
+        if(receipt?.ok!==true||receipt?.owner!==true)throw new Error('Owner device not confirmed');
+        takeShop(receipt,dev.gear);
+        return {profile:readDevice(),source:'device',shop:shopCache()};
+      }
+      if(entry)throw e;
+      return { profile: dev, source: 'device', error: e.message };
+    } }
   if (!s && acct()) { const r = await acctSyncNow(dev, 4000); requireEntryCurrent(entry); return { profile: readDevice(), source: 'account', name: acct()?.name || '', shop: r }; } // [v106] logged in
   if (!s) { const r = await devSyncNow(dev, 4000); requireEntryCurrent(entry); return { profile: r ? readDevice() : dev, source: 'device', shop: r }; } // [v102] server copy (shop gold, owned)
   try { const j = await api('load', { token: s.token },entryRequest(entry)); requireEntryCurrent(entry); takeShop(j); const w = cleanProfile({ ...j.profile, rev: j.rev | 0 });
