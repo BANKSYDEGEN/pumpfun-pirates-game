@@ -10,12 +10,11 @@ import { PLAZA_BOARD } from '../island/foot.js';
 import { ISLAND_TOKENS } from '../config.js';
 import { leaderboard } from '../leaderboard.js';
 import { readPlayerProgress, fetchKillsTop } from '../pvpSave.js';
-import { captainBoard, KING_OF_THE_HILL_TITLE, CAPTAIN_BOARD_SORT, CAPTAIN_BOARD_EMPTY, CAPTAIN_BOARD_OFFLINE } from '../captainBoard.js';
+import { captainBoard, stormCaptainName, KING_OF_THE_HILL_TITLE, CAPTAIN_BOARD_SORT, CAPTAIN_BOARD_EMPTY, CAPTAIN_BOARD_OFFLINE } from '../captainBoard.js';
 import { PHYSICAL_BOARDS as BOARDS, BOARD_W as CW, BOARD_H as CH, drawPlazaBoard } from '../plazaBoardArt.js';
 import { copyText } from '../tokenChip.js';
 import { isBase58 } from '../safe.js'; // [security] third-party (DexScreener) values are validated before they reach a link
 
-const short = (w) => w && w.length > 10 ? `${w.slice(0, 4)}…${w.slice(-4)}` : (w || '');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => (+n || 0).toLocaleString('en-US');
 
@@ -31,7 +30,7 @@ export function combatRows(rows,n){
   });
 }
 async function rowsFor(id,n){
-  if(id==='waves')return (await leaderboard.getTop(n,'all')).map(r=>({name:r.name||short(r.wallet)||'PIRATE',sub:r.name&&r.wallet?short(r.wallet):'',v:fmt(r.score)}));
+  if(id==='waves')return (await leaderboard.getTop(n,'all')).map((r,i)=>({name:stormCaptainName(r,i+1),sub:'',v:fmt(r.score)}));
   if(id==='arena')return combatRows(await fetchKillsTop('all'),n);
   return captainBoard(await readPlayerProgress({board:true}),n);
 }

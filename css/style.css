@@ -3186,3 +3186,57 @@ html:not(.pvp) #hud #hud-inv-row { width:100%; }
 }
 /* The native lists are vertical scrollers, not multicolumn newspaper flow. */
 #title #home-board .board { columns:auto!important; overflow-x:hidden; overflow-y:auto; }
+
+/* Classic glass title polish. Keep the existing responsive layout, original
+   wordmark, typography and continuous commercial; no video blur or opacity on text. */
+#title {
+  --title-glass: rgba(13,27,35,.72);
+  --title-edge: #e6bd777a;
+  --title-ink:#fff1d5;
+  background:radial-gradient(ellipse at center,rgba(7,13,20,.035),rgba(7,13,20,.34));
+}
+#title > .title-panel {
+  background:linear-gradient(145deg,rgba(15,31,39,.68),rgba(11,21,29,.79));
+  border-color:var(--title-edge); color:var(--title-ink);
+  box-shadow:0 16px 38px #02050762,inset 0 1px 0 #f3daa018;
+  backdrop-filter:none;
+}
+#title #home-board {
+  background:linear-gradient(160deg,rgba(9,21,29,.42),rgba(7,16,23,.57));
+  border-color:#e1ba7559;box-shadow:inset 0 1px 0 #f3daa00d;
+}
+#title #home-board .lb-modes {
+  background:rgba(7,17,24,.55);border-color:#d5ac635e;
+}
+#title #home-board .lb-modes button.on {
+  background:linear-gradient(180deg,#ffe3a7,#e9b964);color:#19222a;
+  box-shadow:inset 0 1px 0 #fff1cd,0 2px 0 #8a622a;text-shadow:none;
+}
+#title :is(.faq-btn,.soc) { background:rgba(9,22,29,.48);border-color:#e0b97480;color:#ffda91; }
+#title :is(.faq-btn,.soc):hover { border-color:#ffe4ae; }
+#title .start-row button.big.mode-btn {
+  background:linear-gradient(180deg,rgba(17,35,43,.87),rgba(10,21,29,.76))!important;
+  color:#ffdc9d!important;border-color:#f8ce83!important;
+  box-shadow:0 4px 0 #040e14,0 9px 20px #0005,inset 0 1px 0 #fff1cd20!important;
+}
+@media (hover:hover) { #title .start-row button.big.mode-btn:hover { background:linear-gradient(180deg,#ffe5ae,#e5b363)!important;color:#19222a!important;box-shadow:0 4px 0 #8c6737,0 9px 20px #0004!important; } }
+#title .start-row button.big.mode-btn:is(:focus-visible,:active) {
+  background:linear-gradient(180deg,#ffe5ae,#e5b363)!important;color:#19222a!important;
+  box-shadow:0 3px 0 #8c6737!important;outline:2px solid #fff0c1!important;outline-offset:2px;
+}
+#title .lb-all-time,#gameover .lb-all-time { text-align:center;color:#f3ce8d;font-size:15px;line-height:1.15;margin:2px auto 3px;letter-spacing:.045em; }
+/* Recovery and voluntary refresh controls share the title finish. Their existing
+   click handlers, disabled states and independent recovery placement stay intact. */
+#arrival-recovery { background:linear-gradient(145deg,rgba(15,31,39,.94),rgba(12,24,32,.92))!important;border-color:#e6bd7799!important; }
+#loading.passage > .panel { background:rgba(11,25,34,.91);border-color:#e6bd7799; }
+#arrival-recovery .big,#dk-cover button,#loading.passage #boot-reload,
+#title #pfp-release-update button,#title .gfx-reload {
+  background:linear-gradient(180deg,#203743e8,#10232eea)!important;color:#ffdb9d!important;
+  border:1px solid #e7be7b!important;border-radius:999px!important;
+  font:700 14px/1.2 system-ui,sans-serif!important;letter-spacing:.025em;text-shadow:none!important;
+  box-shadow:inset 0 1px 0 #fff0c522,0 3px 8px #0005!important;
+}
+#arrival-recovery .big,#dk-cover button,#loading.passage #boot-reload,#title #pfp-release-update button { min-height:44px; }
+@media (hover:hover) { #arrival-recovery .big:not(:disabled):hover,#dk-cover button:not(:disabled):hover,#loading.passage #boot-reload:not(:disabled):hover,#title #pfp-release-update button:hover,#title .gfx-reload:hover { background:#edd098!important;color:#18242b!important; } }
+#arrival-recovery .big:focus-visible,#dk-cover button:focus-visible,#loading.passage #boot-reload:focus-visible,#title #pfp-release-update button:focus-visible,#title .gfx-reload:focus-visible { outline:2px solid #fff0c1!important;outline-offset:3px; }
+#arrival-recovery .big:disabled,#dk-cover button:disabled,#loading.passage #boot-reload:disabled { opacity:.55;cursor:default;box-shadow:none!important; }

@@ -16,6 +16,7 @@ export default [
   ["harbor","Liman"],
   ["the harbor","Liman"],
   ["captain rankings","Kaptan sıralaması"],
+  ["king of the hill", "Tepenin Kralı"],
   ["ranked by lifetime xp","Toplam XP’ye göre"],
   ["loading lifetime xp…","Toplam XP yükleniyor…"],
   ["no ranked captains yet.","Henüz sıralamada kaptan yok."],

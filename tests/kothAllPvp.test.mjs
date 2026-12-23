@@ -74,12 +74,12 @@ test('Storm Hunt keeps ALL TIME / MONTH / DAY; XP rankings are lifetime-only', (
   assert.match(pk, /readPlayerProgress\(\{ board: true \}\)/);
 });
 
-test('home and menu show Captain Rankings and combat stats; Storm Hunt retained', () => {
+test('home and menu show King of the Hill and combat stats; Storm Hunt retained', () => {
   const html = R('index.html'), pk = R('js/pvpBoard.js'), plaza = R('js/dock/plaza.js');
-  assert.match(html, />CAPTAIN RANKINGS</); // mode tab
-  assert.match(html, /board-title">CAPTAIN RANKINGS/);
+  assert.match(html, />KING OF THE HILL</); // mode tab
+  assert.match(html, /board-title">KING OF THE HILL/);
   assert.match(html, /board-title">STORM HUNT/);
-  assert.match(html, /pvp-sub">CAPTAIN RANKINGS/);
+  assert.match(html, /pvp-sub">KING OF THE HILL/);
   assert.match(pk, /r\.kills \+ ' · ' \+ r\.kd/);
   assert.match(pk, /CAPTAIN_BOARD_OFFLINE/);
   assert.match(plaza, /confirmed PvP kills shown/);

@@ -159,7 +159,7 @@ export function createFriends(api) {
   const btn = (a, n, label, cls = '', dis = false) => `<button type="button" class="fr-b ${cls}" data-a="${a}" data-n="${esc(n)}"${dis || busy ? ' disabled' : ''}>${label}</button>`;
   function drawFriends() {
     if (!loaded) return '<div class="fr-empty">Loading your crew…</div>';
-    if (!data.friends.length) return `<div class="fr-empty"><img src="assets/skull_transparent.png" alt="" width="20" height="20"> No friends yet<small>tap + ADD to find pirates by name, or add someone from the Squad Hall / Captain Rankings</small></div>`;
+    if (!data.friends.length) return `<div class="fr-empty"><img src="assets/skull_transparent.png" alt="" width="20" height="20"> No friends yet<small>tap + ADD to find pirates by name, or use King of the Hill to see the top captains</small></div>`;
     const cur = api.at?.() || null;
     return data.friends.map((f) => {
       const p = joinPlan(f, cur), sub = whereLabel(f) + (f.on && p.full ? ' · FULL' : '') + (p.here ? ' · YOU ARE HERE' : '');

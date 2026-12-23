@@ -22,3 +22,10 @@ export function captainBoard(data, limit = 50) {
   }
   return rows;
 }
+
+// UI-only name: wallet identities remain internal for score deduplication and personal-row highlighting.
+export function stormCaptainName(row,rank=1){
+  const name=typeof row?.name==='string'?row.name.trim():'';
+  return name&&name!==row?.wallet&&!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(name)?name.slice(0,20):`CAPT. #${rank}`;
+}
+

@@ -16,6 +16,7 @@ export default [
   ["harbor","港口"],
   ["the harbor","港口"],
   ["captain rankings","船长排行榜"],
+  ["king of the hill", "山丘之王"],
   ["ranked by lifetime xp","按累计经验排名"],
   ["loading lifetime xp…","正在加载累计经验…"],
   ["no ranked captains yet.","暂无上榜船长。"],

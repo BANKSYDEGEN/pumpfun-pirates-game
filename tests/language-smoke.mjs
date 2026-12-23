@@ -25,6 +25,7 @@ const shell = await readFile(new URL('../index.html',import.meta.url),'utf8');
 let base;
 for (const id of Object.keys(languages).slice(1)) {
   const pack = (await import('../js/languages/'+id+'.js')).default;
+  assert.ok(pack.some(([key,value])=>key==='king of the hill'&&value),id+' King of the Hill title');
   const map = new Map(pack);
   assert.equal(map.size,pack.length);
   const keys = [...map.keys()].sort();

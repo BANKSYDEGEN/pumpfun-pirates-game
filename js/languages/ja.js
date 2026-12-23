@@ -16,6 +16,7 @@ export default [
   ["harbor","港"],
   ["the harbor","港"],
   ["captain rankings","船長ランキング"],
+  ["king of the hill", "キング・オブ・ザ・ヒル"],
   ["ranked by lifetime xp","累計経験値順"],
   ["loading lifetime xp…","累計経験値を読み込み中…"],
   ["no ranked captains yet.","まだランク入りした船長はいません。"],

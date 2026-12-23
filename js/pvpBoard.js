@@ -7,9 +7,6 @@ import { netGate } from './netGate.js'; // [cache-queue]
 import { HOME_LIVE_MS } from './pollScale.js'; // [scale] Fix 2: title head-count every 60 s
 import { TITLE_FIRST_MS, TITLE_BURST_MS, burstMs } from './joinBurst.js'; // [scale-burst] desync 5k first peeks
 
-const MODE_KEY = 'pfp_lb_mode';
-const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const boards = new Set(), tokens = new WeakMap();
 const visible = w => w.offsetParent !== null;
 // Keep exported names used by the PvP menu and combat refresh hooks; no kill logic lives here.
@@ -56,15 +53,15 @@ export function initHomeBoard() {
   if (homeApply) return homeApply(); // already wired: just refresh
   const home = document.getElementById('home-board'); if (!home) return;
   const sw = home.querySelector('.lb-modes'), waves = home.querySelector('.lb-waves'), br = home.querySelector('.lb-br');
-  if (!PVP_ENABLED) { sw?.remove(); br?.remove(); return; }
+  if (!PVP_ENABLED) { sw?.remove(); br?.remove(); waves?.classList.remove('hidden'); return; }
   mountKillsBoard(br);
-  let mode = get(MODE_KEY) === 'br' ? 'br' : 'waves';
+  let mode = 'br'; // always open King of the Hill; tab choices last only for this page
   const apply = () => {
     sw.querySelectorAll('button').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     waves.classList.toggle('hidden', mode !== 'waves'); br.classList.toggle('hidden', mode !== 'br');
     if (mode === 'br') renderKills(br);
   };
-  sw.querySelectorAll('button').forEach(b => b.onclick = () => { mode = b.dataset.mode; set(MODE_KEY, mode); apply(); });
+  sw.querySelectorAll('button').forEach(b => b.onclick = () => { mode = b.dataset.mode; apply(); });
   homeApply = apply; apply();
 }
 devHook('PFP_PVP_BOARD', { renderKills, refreshKillsBoards, initHomeBoard });

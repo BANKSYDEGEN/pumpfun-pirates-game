@@ -16,6 +16,7 @@ export default [
   ["harbor","Puerto"],
   ["the harbor","El puerto"],
   ["captain rankings","Clasificación de capitanes"],
+  ["king of the hill", "Rey de la colina"],
   ["ranked by lifetime xp","Por experiencia total"],
   ["loading lifetime xp…","Cargando experiencia…"],
   ["no ranked captains yet.","Aún no hay capitanes en la lista."],

@@ -45,8 +45,9 @@ import { bindCrewDeckLights, setCrewQuality, crewFire, crewHit, crewSteer, rebak
 import { initEmotes, emoteTick, clearEmotes } from './emotes.js'; // [v96] quick-chat wheel // [Raul] deck crew · [v87] crew react to hits
 import { ARMORED_ENEMIES as ARMORED } from './soundProfile.js'; // [Raul] damage sounds
 import { initAudio, sfx, setMuted, muted, setLevel, setMusic, updateAmbient, onAudioState, setLoadout, setAudioQuality } from './audio.js'; // [Raul] sound upgrades
-import { leaderboard, PERIODS, LB_SIZE, DAILY_TAB } from './leaderboard.js';
-import { dailySeed, waveRng, untilNextDaily } from './daily.js'; // [daily] seeded run per UTC day
+import { leaderboard, LB_SIZE } from './leaderboard.js';
+import { stormCaptainName } from './captainBoard.js';
+import { dailySeed, waveRng } from './daily.js'; // [daily] seeded run per UTC day
 import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet, getSavedName, saveName, syncName } from './wallet.js';
 import { WALLET_VERIFY_ENABLED, WALLET_SAVE_ENABLED, ON_PORTAL, PVP_ENABLED } from './config.js'; // [wallet verify] off = walletVerify.js is never loaded
 import { requestJoin, cancelJoin, joinEpoch } from './joinQueue.js'; // [join-queue] title-screen world cap (same SEAS ARE CROWDED card)
@@ -458,7 +459,7 @@ function mountArrivalRecovery(hard, step) {
     const title=document.createElement('h2');title.style.fontSize='20px';title.style.margin='0 0 10px';card.append(title);
     const note=document.createElement('p');note.style.fontSize='14px';note.style.margin='0 0 16px';card.append(note);
     const retry=document.createElement('button');retry.type='button';retry.className='big';retry.textContent='Reload & try again';
-    retry.style.minHeight='44px';retry.style.width='100%';
+    Object.assign(retry.style,{minHeight:'44px',width:'100%',background:'#19313d',color:'#ffdb9d',border:'1px solid #e7be7b',borderRadius:'999px',font:'700 14px/1.2 system-ui,sans-serif',boxShadow:'0 3px 8px #0005',textShadow:'none'});
     retry.onclick=()=>{if(retry.disabled)return;retry.disabled=true;
       // A retry reloads the document and releases only the pending join.
       // Never clear account storage, reset profile, or start a second sync.
@@ -1727,47 +1728,21 @@ function markDailyPlayed(wallet, seed) {
 function syncDailyBtn() {}
 document.querySelectorAll('.lb-mode').forEach(el => el.textContent = `(${leaderboard.mode})`);
 
-// leaderboard period tabs (DAY / WEEK / MONTH / YEAR / ALL-TIME), remembered per device
-const TABS = [...PERIODS]; // [daily] DAILY board tab hidden
-let lbPeriod = localStorage.getItem('pfp_lb_period');
-if (!TABS.some(p => p.id === lbPeriod)) lbPeriod = 'all';
+// Storm Hunt presents only all-time standings (older per-device period selections are ignored).
 const boardTokens = new WeakMap();
-function buildTabs() {
-  document.querySelectorAll('.lb-tabs').forEach(wrap => {
-    wrap.innerHTML = '';
-    for (const p of TABS) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = p.label; b.dataset.period = p.id; b.title = p.desc;
-      b.setAttribute('role', 'tab');
-      b.onclick = () => { lbPeriod = p.id; localStorage.setItem('pfp_lb_period', p.id); try { localStorage.setItem('pfp_pk_period', p.id); } catch {} syncTabs(); refreshBoards(); };
-      wrap.appendChild(b);
-    }
-  });
-  syncTabs();
-}
-function syncTabs() {
-  document.querySelectorAll('.lb-tabs button').forEach(b => {
-    const on = b.dataset.period === lbPeriod;
-    b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
-    if (on && b.parentElement.scrollWidth > b.parentElement.clientWidth) b.parentElement.scrollLeft = b.offsetLeft - (b.parentElement.clientWidth - b.offsetWidth) / 2;
-  });
-}
 function refreshBoards() {
   if (!$('title').classList.contains('hidden')) renderBoard($('board-title'));
   if (!$('gameover').classList.contains('hidden')) renderBoard($('board-over'));
 }
 async function renderBoard(el) {
   const token = {}; boardTokens.set(el, token);
-  const period = lbPeriod, pd = TABS.find(p => p.id === period), isDaily = period === 'daily';
   let rows = [];
-  try { rows = isDaily ? await leaderboard.getDaily(dailySeed(), LB_SIZE) : await leaderboard.getTop(LB_SIZE, period); } catch (e) { console.warn(e); }
-  if (boardTokens.get(el) !== token) return; // a newer tab click won
-  let label;
-  if (isDaily) label = `(${leaderboard.lastWhere === 'online' ? 'online' : leaderboard.remote ? 'this device · daily board coming soon' : 'this device only'} · resets in ${untilNextDaily()})`;
-  else label = `(${leaderboard.lastWhere === 'online' ? 'online' : (leaderboard.remote ? 'this device · online board offline' : 'this device only')}${period === 'all' ? '' : ` · ${pd.desc}`})`;
+  try { rows = await leaderboard.getTop(LB_SIZE, 'all'); } catch (e) { console.warn(e); }
+  if (boardTokens.get(el) !== token) return;
+  const label = `(${leaderboard.lastWhere === 'online' ? 'online' : (leaderboard.remote ? 'this device · online board offline' : 'this device only')})`;
   el.closest('.board-wrap')?.querySelectorAll('.lb-mode').forEach(m => m.textContent = label);
   el.innerHTML = ''; el.scrollTop = 0;
-  if (!rows.length) { el.innerHTML = `<li class="empty">${isDaily ? 'No daily runs yet today. Tap DAILY and set the mark.' : period === 'all' ? 'No scores yet. Be the first legend of the storm.' : `No scores in the ${pd.desc} yet. Claim the top spot!`}</li>`; boardHint(el); return; }
+  if (!rows.length) { el.innerHTML = '<li class="empty">No scores yet. Be the first legend of the storm.</li>'; boardHint(el); return; }
   let mine = null;
   rows.forEach((r, i) => {
     const li = document.createElement('li');
@@ -1775,44 +1750,13 @@ async function renderBoard(el) {
     const rk = document.createElement('i'); rk.textContent = `${i + 1}.`;
     const nm = document.createElement('span');
     const b = document.createElement('b'); b.textContent = r.score;
-    if (!ON_PORTAL && r.wallet) { // [copy wallet] tap the wallet address to copy the full address
-      if (r.name) nm.append(`${r.name} · `);
-      const w = document.createElement('a'); w.className = 'lb-wallet'; w.textContent = shortWallet(r.wallet);
-      w.dataset.wallet = r.wallet; w.tabIndex = 0; w.setAttribute('role', 'button'); w.title = 'Copy wallet address'; w.setAttribute('aria-label', `Copy wallet ${r.wallet}`);
-      nm.append(w);
-    } else nm.textContent = r.name ? `${r.name} · ${shortWallet(r.wallet)}` : shortWallet(r.wallet);
+    nm.textContent = stormCaptainName(r,i+1);
     li.append(rk, nm, b);
     el.appendChild(li);
   });
   // game over: if your row is below the first 5, scroll the list (only the list) so it's in view
   if (mine && el.id === 'board-over' && mine.offsetTop + mine.offsetHeight > el.clientHeight) el.scrollTop = mine.offsetTop - (el.clientHeight - mine.offsetHeight) / 2;
   boardHint(el);
-}
-// [copy wallet] one delegated listener per board (rows are rebuilt on every render)
-async function copyText(text) {
-  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch {}
-  try { // fallback: old WebViews / iOS without clipboard permission
-    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
-    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;';
-    document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
-    const ok = document.execCommand('copy'); ta.remove(); return ok;
-  } catch { return false; }
-}
-let copyToastT = 0;
-function copyToast(msg) {
-  let t = $('copy-toast');
-  if (!t) { t = document.createElement('div'); t.id = 'copy-toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
-  t.textContent = msg; t.classList.add('on'); clearTimeout(copyToastT); copyToastT = setTimeout(() => t.classList.remove('on'), 1600);
-}
-async function copyRowWallet(a) {
-  const w = a?.dataset.wallet; if (!w) return;
-  const ok = await copyText(w);
-  copyToast(ok ? `Copied! ${shortWallet(w)}` : `Copy failed: ${w}`);
-}
-for (const id of ['board-title', 'board-over']) {
-  const el = $(id); if (!el) continue;
-  el.addEventListener('click', (e) => copyRowWallet(e.target.closest('.lb-wallet')));
-  el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.lb-wallet')) { e.preventDefault(); copyRowWallet(e.target); } });
 }
 // fade + "scroll for more" under a board that holds more than 5 rows; hidden once scrolled to the end
 function boardHint(el) {
@@ -1824,7 +1768,6 @@ function boardHint(el) {
   const more = el.scrollHeight - el.clientHeight - el.scrollTop > 2;
   el.classList.toggle('more', more); h.classList.toggle('on', more);
 }
-buildTabs();
 
 // [wave break] 13 s between waves to collect gold, with a NEXT WAVE IN countdown (game time, so pause/shop don't count; DAILY same)
 const WAVE_BREAK = 13;

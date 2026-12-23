@@ -16,6 +16,7 @@ export default [
   ["harbor","Порт"],
   ["the harbor","Порт"],
   ["captain rankings","Рейтинг капитанов"],
+  ["king of the hill", "Царь горы"],
   ["ranked by lifetime xp","По опыту за всё время"],
   ["loading lifetime xp…","Загрузка опыта…"],
   ["no ranked captains yet.","В рейтинге пока никого нет."],

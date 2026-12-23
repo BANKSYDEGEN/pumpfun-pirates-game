@@ -16,6 +16,7 @@ export default [
   ["harbor","Pelabuhan"],
   ["the harbor","Pelabuhan"],
   ["captain rankings","Peringkat kapten"],
+  ["king of the hill", "Raja Bukit"],
   ["ranked by lifetime xp","Urutan total XP"],
   ["loading lifetime xp…","Memuat total XP…"],
   ["no ranked captains yet.","Belum ada kapten di peringkat."],

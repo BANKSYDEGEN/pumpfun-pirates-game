@@ -16,6 +16,7 @@ export default [
   ["harbor","항구"],
   ["the harbor","항구"],
   ["captain rankings","선장 순위"],
+  ["king of the hill", "언덕의 왕"],
   ["ranked by lifetime xp","누적 경험치 순"],
   ["loading lifetime xp…","누적 경험치 불러오는 중…"],
   ["no ranked captains yet.","아직 순위에 오른 선장이 없습니다."],

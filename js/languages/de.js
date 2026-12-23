@@ -16,6 +16,7 @@ export default [
   ["harbor","Hafen"],
   ["the harbor","Der Hafen"],
   ["captain rankings","Kapitänsrangliste"],
+  ["king of the hill", "König des Hügels"],
   ["ranked by lifetime xp","Nach Gesamt-EP"],
   ["loading lifetime xp…","Lade Gesamt-EP…"],
   ["no ranked captains yet.","Noch keine Kapitäne gelistet."],

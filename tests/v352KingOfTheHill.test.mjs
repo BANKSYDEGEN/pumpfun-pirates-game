@@ -17,7 +17,7 @@ test('physical King of the Hill ranks lifetime XP; JOIN BATTLE and BATTLE ROYALE
   assert.match(plaza, /Join Arena \/ Spectate/); // CTA unchanged
   assert.match(layout, /KING_OF_THE_HILL_TITLE\+' · STANDINGS \/ JOIN'/);
   assert.doesNotMatch(layout, /BATTLE ROYALE LEADERBOARD/);
-  assert.match(html, />CAPTAIN RANKINGS</); // lb-modes tab
+  assert.match(html, />KING OF THE HILL</); // lb-modes tab
   assert.match(html, />BATTLE ROYALE</); // mode button unchanged
   assert.match(html, />JOIN BATTLE</);
   assert.match(R('js/pvpBoard.js'), /readPlayerProgress/);
