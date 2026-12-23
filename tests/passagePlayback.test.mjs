@@ -30,8 +30,9 @@ test('poster on boot, a deferred wide or compact montage only after title ready'
   assert.equal(t.shell.dataset.passageQuality,variant==='portrait'?'compact':variant);assert.equal(t.media[0],'assets/passage/montage-'+variant+'.mp4');
   const v=t.film();v.onplaying();assert.ok(v.classList.contains('playing'));
   t.stage('joining'); t.stage('harbor'); assert.equal(t.media.length,1);
-  if(variant!=='wide')assert.equal(t.film(),null,'compact decoder is released on enter');
-  else {assert.equal(t.film(),v,'same frozen film');assert.ok(v.paused,'decoder paused while world uploads');assert.ok(v.classList.contains('playing'));t.stage('warp');assert.equal(t.film(),v);assert.ok(v.paused); assert.ok(v.classList.contains('playing'));}
+  assert.equal(t.film(),null,'all devices release decoder and source before entry');
+  assert.equal(v.src,'');assert.ok(v.paused);
+  t.stage('warp');assert.equal(t.film(),null);
   t.stage('off');assert.equal(t.film(),null);
  }
 });

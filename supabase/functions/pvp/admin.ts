@@ -231,8 +231,9 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
   const who = await c.whoAmI(b).catch(() => null);
   if (OWNER_ACTIONS.includes(action) && !who?.owner) return json(403, { error: "Owner only." });
   if (action === "admin_world_get") { // [v346] ANY pirate (no identity needed): the owner's sky / weather + collision edits, read from the SERVER (never from a peer)
-    const { data } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();
-    return json(200, { ok: true, world: worldOf(data?.pieces), at: data?.updated_at ?? null });
+    const { data, error } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();
+    if (error) return json(503, { ok: false, error: "World settings unavailable." });
+    return json(200, { ok: true, populationV1: true, world: worldOf(data?.pieces), at: data?.updated_at ?? null });
   }
   if (!who) return json(401, { error: "no identity" });
   const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await db.rpc(fn, args); if (error) throw error; return data; };
@@ -405,7 +406,7 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
         for (let tries = 0; tries < 4; tries++) { // optimistic: only writes over the row it read (updated_at), else re-reads; the terrain rev is untouched (Build Mode never 409s)
           const { data: cur } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();
           const m = mergeWorld(cur?.pieces, b.set, now); if (m.error) return json(400, { error: m.error });
-          const at = new Date(now + tries).toISOString();
+          const at = new Date(Math.max(now + tries, (Date.parse(cur?.updated_at || "") || 0) + 1)).toISOString();
           if (!cur) { const { error } = await db.from("pvp_terrain").insert({ id: "island", cells: {}, pieces: m.pieces, paint: {}, rev: 0, log: [], updated_at: at }); if (error) { if (tries < 3) continue; throw error; } }
           else { const { data: up, error } = await db.from("pvp_terrain").update({ pieces: m.pieces, updated_at: at }).eq("id", "island").eq("updated_at", cur.updated_at).select("id"); if (error) throw error; if (!up?.length) continue; }
           terrainMemo.drop(); return json(200, { ok: true, n: m.n, world: worldOf(m.pieces), at });

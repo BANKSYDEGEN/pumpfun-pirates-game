@@ -90,22 +90,10 @@
   function sync() {
     stage = root.dataset.arrival || 'off';
     if (!allowed() || stage === 'off' || stage === 'boot' || stage === 'failed') return stop();
-    if (stage === 'warp') {
-      cancelPending();
-      // Freeze the last decoded frame through the 260 ms dissolve; 'off'
-      // removes the decoder and source immediately after. No restart here.
-      film?.pause();
-      return;
-    }
-    if (stage !== 'title') {
-      cancelPending();
-      // Never decode concurrently with initial world upload. Compact devices
-      // release the decoder entirely, desktop preserves the last presented
-      // frame for the existing warp dissolve.
-      if (compact()) stop();
-      else film?.pause();
-      return;
-    }
+    // Use the already-painted, sharp orientation-specific still from the
+    // title on every device. Releasing the video ensures neither decoding
+    // nor buffering competes with the Harbor upload; no capture allocation.
+    if (stage !== 'title') return stop();
     if (film) { if (film.isConnected && film.paused) film.play()?.catch(() => {}); return; }
     if (pending || blocked) return;
     shell.dataset.passageQuality = compact() ? 'compact' : 'wide';

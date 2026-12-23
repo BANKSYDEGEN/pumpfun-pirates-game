@@ -1,3 +1,4 @@
+import { populationEnabled } from '../worldPopulation.js';
 import {pointInPoly} from '../island/safeZones.js';
 import {prepareLowerGunners,setLowerGunnersVisible} from '../crew.js';
 import {cargoControl,commandBulkhead,advanceBulkhead} from '../gunDeck.js';
@@ -937,9 +938,9 @@ export async function createDock(ctx) {
     enabled:()=>onFoot&&harborOn()&&!deckWalk&&!ctf?.mine?.()&&!battle.me.down&&!battle.me.guard&&!battle.me.arena&&
       !walker.w.swim&&!walker.w.ride&&!walker.w.air&&!walker.w.carryK&&!restPosed()&&!ADM.god&&!ADM.noclip&&!ADM.frozen&&
       graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)<=0,
-    targets:()=>[...(patrol?.crewTargets?.()||[]),...(islandPirates?.fights?.crewTargets?.()||[])]});
+    targets:()=>[...(populationEnabled('land')?(patrol?.crewTargets?.()||[]):[]),...(populationEnabled('residents')?(islandPirates?.fights?.crewTargets?.()||[]):[])]});
 
-  const battle = createBattle({ scene, world, layout, walker, fnet, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => patrol, residents: () => islandPirates?.fights, prizeFightActive: () => mm?.prizeFightActive?.(),
+  const battle = createBattle({ scene, world, layout, walker, fnet, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => populationEnabled('land') ? patrol : null, residents: () => populationEnabled('residents') ? islandPirates?.fights : null, prizeFightActive: () => mm?.prizeFightActive?.(),
     lootBags: { dropHaul: (...a) => lootBags?.dropHaul?.(...a) },
     inHouse: () => !!houses?.inHouse,
     posed: () => restPosed(), // [bed-desk] lying in a bunk / seated at a desk: holstered, no attacks
@@ -1071,7 +1072,7 @@ export async function createDock(ctx) {
   }
   // Load the roaming pirates only after entering the on-foot world.
   function tickPiratesOnFoot(dt){
-    const active=onFoot && harborOn() && !deckWalk && !hidden();
+    const active=onFoot && harborOn() && !deckWalk && !hidden() && populationEnabled('residents');
     if(islandPirates){islandPirates.tick(dt,active);return;}
     if(!active||!npcEnabled||npcLoading)return;
     npcLoading=true;
@@ -2567,7 +2568,7 @@ export async function createDock(ctx) {
     digVisual.tick(game.t, walker.w, onFoot && game.state === 'playing' && !!s?.alive && !shipHull?.inHull &&
       !houses?.inHouse && !zip?.riding && !ladders?.climbing && !walker.freeSwim.active &&
       !battle?.me?.down && !battle?.stance && !battle?.rig?.st?.w && !pirate.object.userData.emote);
-    patrol?.tick(dt, onFoot && harborOn());
+    patrol?.tick(dt, onFoot && harborOn() && populationEnabled('land'));
     mm?.tick(dt, onFoot && !shipHull?.inHull); // [v349 money-makers]
     if (onFoot) lootBags?.tick?.(dt, { walker: walker.w }); // [backpack-pvp]
     fnet.tick(dt);
@@ -2907,7 +2908,7 @@ export async function createDock(ctx) {
     } catch (e) { console.warn('[resume] apply', e); return false; } },
     ctf, ladders, lighthouse, /* [dock-ladders] */ dockAt: (id) => { const b = layout.berths.find(q => q.id === id); if (b) dockNow(b); }, goAshore, goAboard, setSail, enterHull, leaveHull, weighAnchor, interact, zipline: zip, /* [Emerly zipline] */  openBoard, closeBoard, treasure, houses, get inventory() { return inventory; },
     // [v103] main.js drawRadar: on foot, draw the island map instead (true = drawn)
-    drawMinimap: (ctx, W, st = {}) => { mapSt = st; if (on && !onFoot && !imap.ready) imap.bakeRows(4); const ok = on && onFoot && imap.drawLocal(ctx, W, { ...minimapState(st), pillyBlips: game.state === 'playing' ? patrol?.visibleMarkers() : null }, walker.w.camYaw); radarEl?.classList.toggle('isle-tap', !!(ok || (on && !onFoot && game.state === 'playing'))); updateMapLocHud(); return ok; }, // [v108] on foot only (local, heading-up); on the ship = the original harbor radar // [sea-map] BANKSY t2739u: tap / click the ship radar for the full map at sea too
+    drawMinimap: (ctx, W, st = {}) => { mapSt = st; if (on && !onFoot && !imap.ready) imap.bakeRows(4); const ok = on && onFoot && imap.drawLocal(ctx, W, { ...minimapState(st), pillyBlips: game.state === 'playing' && populationEnabled('land') ? patrol?.visibleMarkers() : null }, walker.w.camYaw); radarEl?.classList.toggle('isle-tap', !!(ok || (on && !onFoot && game.state === 'playing'))); updateMapLocHud(); return ok; }, // [v108] on foot only (local, heading-up); on the ship = the original harbor radar // [sea-map] BANKSY t2739u: tap / click the ship radar for the full map at sea too
     islandMap: imap, openIsleMap,
     // [t1726u] ZERO Safe Zone / Safe Harbor visuals on the at-sea ship radar
     radarZones: () => false,

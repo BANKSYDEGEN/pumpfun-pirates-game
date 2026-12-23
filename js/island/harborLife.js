@@ -1,3 +1,4 @@
+import { populationEnabled } from '../worldPopulation.js';
 // Harbor residents follow the sky clock. Conversation can pause a route,
 // but these civilians never acquire a combat target.
 import * as T from 'three';
@@ -31,6 +32,10 @@ export const HARBOR_RESIDENTS = [
  {id:'hazel',role:'watch',zone:'tavern',female:true,look:['coat','none',4,1],path:[[98,-26],[99,-25.1],[102,-25.1]]},
 ];
 const DAY=24;
+// Campaign follows Bea and Barnaby; retain other named working/story
+// contacts rather than hiding a valid quest or shop as scenery.
+const protectedResidentIds=new Set(['barnaby','ada','silas','lev']);
+export const essentialHarborResident=d=>d.role==='shop'||protectedResidentIds.has(d.id);
 export function harborBudget(quality){return quality==='low'?3:quality==='ultra'?7:5;}
 export function dutyFor(role,hour,offset=0){
  const h=((hour+offset)%DAY+DAY)%DAY;
@@ -121,7 +126,7 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
  const group=new T.Group();group.name='harbor_daily_life';group.userData.live=true;parent.add(group);
  const limit=harborBudget(quality),radius=quality==='low'?42:quality==='ultra'?84:68;const init=clock()*24;
  const residents=HARBOR_RESIDENTS.map((d,i)=>makeResident(d,routeFrom(d.path,(x,z)=>layout.footToHarbor(...layout.CO.t2w(x,z))),i,init));
- let props=null,last=-1,lastBuild=-Infinity,hour=init,phaseCheck=-Infinity,frame=0;
+ let props=null,last=-1,lastBuild=-Infinity,hour=init,phaseCheck=-Infinity,frame=0,priorAmbient=true;
  const chosen=[];
  function release(a){if(a.fig){a.fig.userData.dispose?.();a.fig.removeFromParent();a.props?.dispose();a.fig=a.props=null;}a.visible=false;}
  function build(a){props??=createProps();const [outfit,hat,skin,hair]=a.def.look;const prop=props();a.props=prop;
@@ -131,7 +136,10 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
  function update(cam,t){if(!cam||!Number.isFinite(t))return;const dt=last<0?0:Math.max(0,Math.min(.1,t-last));last=t;
    if(t-phaseCheck>.5||t<phaseCheck){phaseCheck=t;hour=clock()*24;}
    for(const a of residents)stepResident(a,hour,dt);
-   if(frame++%5===0){chosen.length=0;for(const a of residents){const d2=(a.position.x-cam.x)**2+(a.position.z-cam.z)**2;// Retain a resident across the distance threshold so adjacent actors do not
+   const ambient=populationEnabled('residents'), changed=ambient!==priorAmbient;priorAmbient=ambient;
+   if(frame++%5===0||changed){chosen.length=0;for(const a of residents){
+       if(!ambient&&!essentialHarborResident(a.def))continue;
+       const d2=(a.position.x-cam.x)**2+(a.position.z-cam.z)**2;// Retain a resident across the distance threshold so adjacent actors do not
        // repeatedly evict and rebuild one another while the camera walks past.
        const r=radius+(a.fig?8:0);if(a.active&&cam.y<(a.def.zone==='hill'?40:28)&&d2<r*r)chosen.push({a,d2:a.talking?-1:Math.max(0,Math.sqrt(d2)-(a.fig?6:0))});}
      chosen.sort((a,b)=>a.d2-b.d2);chosen.length=Math.min(limit,chosen.length);const selected=new Set(chosen.map(q=>q.a));

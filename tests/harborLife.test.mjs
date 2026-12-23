@@ -57,3 +57,23 @@ test('visible Hill Street residents track moving footholds without raising the o
   assert.ok(blocks<.45*n&&floors<=blocks+n*4,'keep height-only work bounded to four Hill Street rigs');
  }finally{body.dispose();}
 });
+
+test('switching regular pirates off keeps quest and shop shifts and removes only ambience',async()=>{
+ const {essentialHarborResident}=await import('../js/island/harborLife.js');
+ const {applyPopulationWorld,POPULATION}=await import('../js/worldPopulation.js');
+ const parent=new T.Group();
+ const life=createHarborLife({parent,layout:L,quality:'high',clock:()=>.5,makeFigure:()=>new T.Group(),ground:()=>2.73,water:()=>null,blocked:()=>false});
+ const names=()=>life.residents.filter(a=>a.fig);
+ const [x,z]=convert(22,-22),cam={x,y:4,z};
+ const run=(a,b)=>{for(let i=a;i<b;i+=.05)life.update(cam,i);};
+ try{
+   applyPopulationWorld({});run(0,5);
+   assert.ok(names().some(a=>!essentialHarborResident(a.def)));
+   applyPopulationWorld({[POPULATION.residents.key]:{enabled:false}});
+   life.update(cam,5.01);assert.ok(names().every(a=>essentialHarborResident(a.def)));
+   run(5.05,10);assert.ok(names().length>0);assert.ok(names().every(a=>essentialHarborResident(a.def)));
+   for(const id of ['bea','barnaby','ada','silas','lev','otto'])assert.ok(essentialHarborResident(life.residents.find(a=>a.def.id===id).def),id);
+   applyPopulationWorld({});run(10,15);
+   assert.ok(names().some(a=>!essentialHarborResident(a.def)));
+ }finally{applyPopulationWorld({});life.dispose();}
+});

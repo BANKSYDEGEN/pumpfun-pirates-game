@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { phaseClock, phaseName } from './skyCycle.js';
 import { escHtml } from './safe.js';
+import { POPULATION, applyPopulationWorld, populationEnabled } from './worldPopulation.js';
 
 // ---------------- pure helpers (tests/v346AdminSkyAndCollisions.test.mjs) ----------------
 export const TIME_PRESETS = [['auto', '🔄 AUTO', null], ['sunrise', '🌅 SUNRISE', 0.2604], ['noon', '☀️ NOON', 0.5], ['sunset', '🌇 SUNSET', 0.7396], ['night', '🌌 NIGHT', 0.9167], ['midnight', '🌑 MIDNIGHT', 0]];
@@ -68,6 +69,10 @@ export function editShape(rec, field, value) { const o = { ...rec }, v = Number(
 // ---------------- runtime ----------------
 export const WORLD_CSS = `
 #pfp-admin .tw,#pfp-admin .cl{border:1px solid #d9a93c44;border-radius:12px;padding:7px;background:#0c0b09;margin-bottom:4px}
+#pfp-admin .pop-world{display:grid;gap:5px}
+#pfp-admin .pop-world button{width:100%;min-height:44px;white-space:normal;text-align:left;padding-inline:10px}
+#pfp-admin .pop-world button:disabled{opacity:.62;cursor:default}
+#pfp-admin .pop-world p,#pfp-admin .pop-world [role=status]{font:500 12px/1.35 system-ui;margin:2px;color:#e1d7c4}
 #pfp-admin .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #pfp-admin .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #pfp-admin .tw button,#pfp-admin .cl button{font:600 11px system-ui,sans-serif;padding:6px 4px;border-radius:9px;border:1px solid #d9a93c66;background:#1b1712;color:#f3e3b5;cursor:pointer;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -115,10 +120,12 @@ export function createWorldAdmin(o) {
   const sky = () => globalThis.__pfpSky ? { setPhase: globalThis.__pfpSky.setPhase, clearPhase: globalThis.__pfpSky.clearPhase, runFrom: globalThis.__pfpSky.cycle?.runFrom } : null;
   const skyApi = () => { const s = sky(); return s && s.runFrom ? s : null; };
   // ---- the SERVER's world -> this client (everyone) ----
+  let populationReady=false, populationBusy=false, populationMessage='';
   function applyWorld(world, fromServer = true) {
     // A newer authoritative snapshot invalidates any uncommitted local drag.
     drag = null; rec2 = null;
     st.world = { ...(world || {}) };
+    if(fromServer)applyPopulationWorld(st.world);
     const env = st.world['!env'];
     if (!(isOwner() && !st.sync && fromServer)) { // the owner in LOCAL keeps his own sky
       const e = env ? { ...DEFAULT_ENV, ...env } : { ...DEFAULT_ENV };
@@ -128,10 +135,25 @@ export function createWorldAdmin(o) {
       st.lastBolt = Math.max(st.lastBolt, b); }
     applyCols(); paint(); }
   function applyCols() { const FM = FMod(); if (!FM?.applyAdminColliders) return false; FM.applyAdminColliders(st.world); st.obN = FM.MAP_CIRCS().length + FM.MAP_BOXES().length; st.vizDirty = true; return true; }
+  const newer=at=>!st.at||(typeof at==='string'&&Date.parse(at)>=Date.parse(st.at));
   async function fetchWorld() { st.lastFetch = performance.now(); const r = await invRead('admin_world_get').catch(() => null);
-    if (r?.ok && r.world && typeof r.world === 'object') { st.at = r.at; applyWorld(r.world, true); } return r; }
-  function poke(m) { if (!m || typeof m !== 'object' || (m.k !== 'env' && m.k !== 'col')) return false; // values are never read from the poke
+    if (r?.ok && r.world && typeof r.world === 'object' && newer(r.at)) {
+      populationReady=r.populationV1===true;st.at=r.at;applyWorld(r.world,true);
+    } return r; }
+  function poke(m) { if (!m || typeof m !== 'object' || !['env','col','population'].includes(m.k)) return false;
     const wait = Math.max(0, 600 - (performance.now() - st.lastFetch)); clearTimeout(st.fetchT); st.fetchT = setTimeout(() => fetchWorld(), wait + Math.random() * 250); return true; }
+  async function togglePopulation(id){
+    if(!isOwner()||!populationReady||populationBusy||!Object.hasOwn(POPULATION,id))return;
+    const key=POPULATION[id].key, enabled=!populationEnabled(id);
+    populationBusy=true;populationMessage='Saving shared setting…';paintPopulation();
+    const r=await call('admin_world_put',{set:{[key]:{enabled}}}).catch(()=>null);
+    populationBusy=false;
+    if(r?.ok&&r.world?.[key]?.enabled===enabled){
+      if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);applyPopulationWorld(r.world);}
+      populationMessage='Shared setting saved.';send('adm',{k:'population'});
+    }else populationMessage='Could not save. Setting unchanged.';
+    paintPopulation();
+  }
   // ---- owner writes ----
   let envT = 0, envPend = false;
   function setEnv(next, now = false) { st.env = next; st.envDirty = true; applyEnv(next, skyApi(), game); paintEnv();
@@ -260,7 +282,10 @@ export function createWorldAdmin(o) {
     }, true); }
   // ---- the panel ----
   let box = null;
-  function html() { return `<h4>☀️ TIME & WEATHER <button data-w="sync" class="sync">🌐 SYNC ALL: ON</button></h4>
+  function html() { return `<h4>Harbor population</h4><div class="tw pop-world" aria-label="Global Harbor population">
+    ${Object.entries(POPULATION).map(([id,o])=>`<button type="button" data-w="population" data-id="${id}" disabled>${o.label}</button>`).join('')}
+    <p>All Harbor servers. Shops, story NPCs, pets and the Commodore are unchanged.</p><span role="status" data-wb="population"></span></div>
+    <h4>☀️ TIME & WEATHER <button data-w="sync" class="sync">🌐 SYNC ALL: ON</button></h4>
     <div class="tw"><p class="weather-scope" data-wb="scope"></p><div class="season"><button class="bolt" data-w="bolt">⚡ LIGHTNING</button><button data-w="storm" data-id="snow">❄ WINTER SNOW</button></div><div class="g3">${TIME_PRESETS.map(p => `<button data-w="time" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
       <div class="sl"><input type="range" min="0" max="999" step="1" data-wi="time" aria-label="time of day"><span class="badge" data-wb="time">12:00 · SUNNY</span></div>
       <button class="wide" data-w="freeze">⏸ FREEZE TIME</button>
@@ -310,7 +335,18 @@ export function createWorldAdmin(o) {
   function paintSelVals() { const rec = selRec(); if (!rec || !(box || box2)) return; for (const i of [...(box?.querySelectorAll('[data-wf]') || []), ...(box2?.querySelectorAll('[data-wf]') || [])]) { if (document.activeElement === i) continue; const f = i.dataset.wf; const v = f === 'rot' ? (rec.yaw || 0) * 180 / Math.PI : rec[f]; if (v !== undefined) i.value = (+v).toFixed(f === 'rot' ? 0 : 2); } }
   function paintRest() { const el = q('[data-wb="rest"]'); if (!el) return; const L = removedList();
     el.innerHTML = `<button data-w="rest" style="width:100%">↩ RESTORE REMOVED (${L.length})</button>${st.restOpen ? (L.length ? L.map(id => `<div class="r"><span>${escHtml(id)}</span><button data-w="restore" data-id="${escHtml(id)}">↩ RESTORE</button></div>`).join('') : '<div class="r">nothing removed</div>') : ''}`; }
-  function paint() { if (!box && !box2) return; paintEnv(); paintSave(); const sh = q('[data-w="show"]'), ed = q('[data-w="edit"]');
+  function paintPopulation(){
+    if(!box)return;
+    for(const b of box.querySelectorAll('[data-w="population"]')){
+      const id=b.dataset.id,on=populationEnabled(id);
+      b.textContent=POPULATION[id].label+' · '+(on?'ON':'OFF');
+      b.setAttribute('aria-pressed',String(on));b.disabled=!isOwner()||!populationReady||populationBusy;
+      b.classList.toggle('on',on);
+    }
+    const note=q('[data-wb="population"]');
+    if(note)note.textContent=populationMessage||(!populationReady?'Waiting for the server settings.':'');
+  }
+  function paint() { if (!box && !box2) return; paintPopulation(); paintEnv(); paintSave(); const sh = q('[data-w="show"]'), ed = q('[data-w="edit"]');
     if (sh) { sh.classList.toggle('on', st.show); sh.setAttribute('aria-pressed', String(st.show)); sh.textContent = st.show ? 'Hide outlines' : 'Show outlines'; }
     if (ed) { ed.classList.toggle('on', st.edit); ed.setAttribute('aria-pressed', String(st.edit)); ed.textContent = st.edit ? 'Exit edit mode' : 'Edit volumes'; }
     const tip = q('[data-wb="mode"]');
@@ -321,6 +357,7 @@ export function createWorldAdmin(o) {
     }
     paintSel(); paintRest(); paintDrag(); }
   function click(b) { const w = b.dataset.w, id = b.dataset.id;
+    if (w === 'population') return togglePopulation(id);
     if (w === 'sync') { st.sync = !st.sync; toast(st.sync ? '🌐 SYNC ALL · every pirate sees your sky' : '📍 LOCAL · only your screen'); if (st.sync) setEnv(st.env, true); else paintEnv(); return; }
     if (w === 'time') return setEnv(envStep(st.env, { k: 'time', id }));
     if (w === 'freeze') return setEnv(envStep(st.env, { k: 'freeze' }));

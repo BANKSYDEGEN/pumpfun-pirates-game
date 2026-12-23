@@ -2958,7 +2958,7 @@ html:is(.pfp-pad,.pfp-console,.pfp-desktop):is(.pfp-onfoot,.pfp-canoe) body #dk-
 
 /* Single commercial-backed title and entrance. The backdrop is decorative,
    independent of the UI, and never receives input. One continuous reel from
-   the title through admission; no second video or rendered title ship. */
+   the title, then a sharp still and truthful progress during entry. */
 #arrival-montage { position:fixed; inset:0; width:var(--app-w); height:var(--app-h);
   z-index:27; isolation:isolate; overflow:hidden; pointer-events:none;
   background:#0d2732 url('../assets/passage/montage-poster.webp') center / cover no-repeat; }
@@ -2967,11 +2967,32 @@ html:is(.pfp-pad,.pfp-console,.pfp-desktop):is(.pfp-onfoot,.pfp-canoe) body #dk-
 #arrival-montage video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
   opacity:0; pointer-events:none; transition:opacity .2s ease-out; }
 #arrival-montage video.playing { opacity:1; }
-#arrival-status { display:none; position:fixed; z-index:29; bottom:calc(var(--safe-b) + 7vh); left:50%;
-  transform:translateX(-50%); margin:0; max-width:90vw; color:#fff1cf; text-align:center;
-  font:600 clamp(16px,2.5vw,24px)/1.3 system-ui,sans-serif; text-shadow:0 2px 12px #000,0 1px 3px #000;
-  border-bottom:1px solid #efcf85; padding:12px 6px; pointer-events:none; }
-html[data-arrival="joining"] #arrival-status { display:block; }
+#arrival-status { display:none; position:fixed; z-index:30; bottom:calc(var(--safe-b) + clamp(12px,7vh,72px)); left:50%;
+  transform:translateX(-50%); margin:0; width:min(86vw,420px); box-sizing:border-box; color:#fff1cf;
+  border:1px solid #bd9558; border-radius:12px; padding:clamp(12px,2.1vmin,18px);
+  background:#10232eea; box-shadow:0 7px 24px #0007; pointer-events:none; font-family:system-ui,sans-serif; }
+#arrival-status .arrival-heading { display:flex; justify-content:space-between; align-items:center; gap:10px;
+  font:700 11px/1.2 system-ui,sans-serif; letter-spacing:.12em; color:#efcf85; }
+#arrival-elapsed { font-variant-numeric:tabular-nums; letter-spacing:normal; }
+#arrival-step { margin:8px 0 13px; font:600 clamp(15px,3.3vmin,21px)/1.25 system-ui,sans-serif; }
+#arrival-status .arrival-progress { position:relative; height:4px; overflow:hidden; border-radius:4px; background:#745b3a; }
+#arrival-status .arrival-progress span { display:block; width:32%; height:100%; border-radius:4px; background:#f9d78c; }
+html[data-arrival="joining"] #arrival-status,html[data-arrival="harbor"] #arrival-status { display:block; }
+/* The legacy cover still gates draws and mooring, but this single card owns
+   loading presentation. Preserve the existing retry controls on failure. */
+html[data-arrival="harbor"] #dk-cover.passage > :not(button) { visibility:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  html[data-arrival="joining"] #arrival-montage .arrival-reel,
+  html[data-arrival="harbor"] #arrival-montage .arrival-reel {
+    animation:arrival-still-drift 12s ease-in-out infinite alternate;
+  }
+  #arrival-status .arrival-progress span { animation:arrival-indeterminate 1.2s ease-in-out infinite alternate; }
+}
+@keyframes arrival-still-drift { from { transform:scale(1.005); } to { transform:scale(1.045) translateX(-.5%); } }
+@keyframes arrival-indeterminate { from { transform:translateX(0); } to { transform:translateX(212%); } }
+@media (prefers-reduced-motion:reduce) {
+  #arrival-status .arrival-progress span { width:100%; opacity:.7; }
+}
 html[data-arrival="joining"] #title > .panel { visibility:hidden!important; pointer-events:none; }
 #title { z-index:28; background:radial-gradient(ellipse at center,rgba(7,13,20,.13),rgba(7,13,20,.54)); }
 #loading.passage, #dk-cover.passage { background:transparent; }

@@ -115,7 +115,6 @@ function mats(skin) {
     red: toon(0xfa0d0d, null, { side: THREE.DoubleSide }),
     dark: toon(0x161616),
     ball: toon(0x22252b),
-    keg: toon(0xffffff, woodTexture({ base: 0x7a4a2a, rows: 5, seed: 95, w: 256, h: 128, nails: false })),
     glow: glowMat(P.glow ?? 0xffb04a, 2.6),
     lens: glowMat(0x9fe8ff, 2.4),
     gleam: glowMat(P.gold ?? 0xffcd77, 1.8),
@@ -124,7 +123,7 @@ function mats(skin) {
   if (kitOn()) { // [Timothy] baked plank detail and normals for upgrade timber
     dressMaterial(m.oak, 'deck', { strength: 0.45 }); dressMaterial(m.plank, 'deck', { strength: 0.45 }); dressMaterial(m.deck, 'deck', { strength: 0.5 });
   }
-  m.outlinedHi = new Set([m.oak, m.plank, m.deck, m.iron, m.steel, m.gold, m.dark, m.keg]);
+  m.outlinedHi = new Set([m.oak, m.plank, m.deck, m.iron, m.steel, m.gold, m.dark]);
   m.outlinedLo = new Set([m.oak, m.plank, m.deck, m.iron]);
   _mats.set(skin.id, m);
   return (M = m);
@@ -137,7 +136,6 @@ const tube = (curve, n, r, rs = 5) => new THREE.TubeGeometry(curve, Math.max(6, 
 const RIVET = new THREE.OctahedronGeometry(0.08);
 const box = (x, y, z, r = 0.05) => new RoundedBoxGeometry(x, y, z, 1, Math.max(0.005, Math.min(r, x / 2.2, y / 2.2, z / 2.2)));
 const lathe = (pts, segs = 8) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), segs);
-const KEG = [[0.001, 0], [0.3, 0], [0.36, 0.25], [0.36, 0.45], [0.3, 0.7], [0.001, 0.7]];
 const SPYGLASS = [[0.001,0],[0.071,0],[0.071,0.3],[0.085,0.31],[0.085,0.76],[0.104,0.77],[0.104,1.27],[0.127,1.28],[0.127,1.48],[0.143,1.49],[0.143,1.55],[0.001,1.55]];
 const _up = new THREE.Vector3(0, 1, 0);
 
@@ -313,12 +311,8 @@ function rackAt(A, ship, i, sx) { const G = ship?.userData?.gunSlots?.filter(g =
   if(!clearLookout(ship,z,.38))return null;
   const atMast = (q) => q && A.masts.some((m, mi) => !(mi === 2 && A.zB != null) && Math.abs(q.inner) - 0.38 < 0.88 && Math.abs(q.z - m.z) < 0.88); // that gunner has to stand beside his gun (where the rack would go)
   if (Math.abs((n || p || { z: z + 2 }).z - g.z) < 1.45 || rackBlocked(A, x, z) || atMast(g) || atMast(n || p)) return null; return { x, z }; }
-// [Raul] the centreline keg line only where the gunners abreast of it still have room behind their breeches (narrow hull 0 with a full row: no magazine)
-// Keep the middle passage open. Store powder to port only when a whole
-// rack fits behind the gun crews and clear of the mainmast.
-const magazineX = 0.90;
-const magFits = (A, ship) => { const z = A.zAt(A.fourthT); return clearLookout(ship,z,1.90) && z - 1.9 > A.zB + A.runB && z + 1.9 < A.masts[0].z - 1.52 && (ship?.userData?.gunSlots || []).every(g => Math.abs(g.z - z) > 2.15 || g.sx < 0 || Math.abs(g.inner) - 0.38 >= magazineX + 0.68); };
-// [Raul] mortar spot: the clearest main-deck t (off the masts + the magazine), sized so its bed stays clear of the gunners behind the
+// Decorative deck powder kegs are retired; keep the existing reload tier and clear walking aisle.
+// [Raul] mortar spot: the clearest main-deck t (off the masts + the now-open powder aisle), sized so its bed stays clear of the gunners behind the
 // breeches either side (it sat at t 0.68 between big-gun breeches, inside the gun crews)
 function mortarAt(A, ship) { const S = ship?.userData?.gunSlots || [], s0 = 1.15 * A.k; let best = null;
   for (let t = 0.54; t <= 0.8; t += 0.01) { const z = A.zAt(t); let s = s0;
@@ -334,7 +328,6 @@ function rackBlocked(A, cx, z) {
 function deckObstacles(A, lv, ship, crewReserve) {
   const out = [], C = TRAITS.cannons[lv.cannons || 0], R = TRAITS.reload[lv.reload || 0];
   const sq = (x, z, h) => out.push([x - h, x + h, z - h, z + h]);
-  if (R.magazine && magFits(A, ship)) { const z = A.zAt(A.fourthT); out.push([magazineX - 0.28, magazineX + 0.28, z - 1.85, z + 1.85]); } // keg line (keg r 0.25, hoops 0.28)
   out.push(crewReserve);
   if (C.mortar && mortarAt(A, ship)) { const M0 = mortarAt(A, ship), h = 0.95 * M0.s + 0.1; out.push([-h, h, M0.z - h, M0.z + h + 0.45 * M0.s]); }
   if (C.swivels) A.midT.forEach(t => { if(!clearBoarding(A,A.zAt(t),.45)||!clearLookout(ship,A.zAt(t),.45))return; const w = A.shape.halfW(t) * 0.92, z = A.zAt(t); for (const sx of [1, -1]) out.push([sx * w - 0.4, sx * w + 0.4, z - 0.4, z + 0.4]); }); // rail swivels
@@ -824,22 +817,7 @@ const PARTS = {
         }
       }
     });
-    if (T.magazine && magFits(A,ship)) {
-      const z=A.zAt(A.fourthT), x=magazineX, keg=lathe(KEG,seg(14,8));
-      for (const dz of [-1.6,-0.95,0.95,1.6]) {
-        const y=deck(z+dz);
-        Ly.add(M.keg,keg,[x,y,z+dz],[0,0,0],0.675);
-        // Two tapered hoops bear on the staves. A recessed bung closes
-        // the lid, leaving the powder stowage free of glowing effects.
-        for (const side of [-1,1])
-          Ly.add(trim,cyl(0.234-side*0.005,0.234+side*0.005,0.047,seg(14,8)),
-            [x,y+0.236+side*0.123,z+dz]);
-        if (!LO) {
-          Ly.add(M.plank,cyl(0.193,0.2,0.016,12),[x,y+0.475,z+dz]);
-          Ly.add(M.oak,cyl(0.034,0.036,0.013,7),[x,y+0.488,z+dz+0.103]);
-        }
-      }
-    }
+    // No loose kegs in the walking aisle. Shot racks and lockers remain.
     if (T.lockers) for (const sx of [1,-1]) {
       const locker=lockerAt(A,ship,sx);if(!locker)continue;
       const {x,z,y}=locker;

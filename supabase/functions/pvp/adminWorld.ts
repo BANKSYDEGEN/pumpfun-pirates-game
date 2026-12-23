@@ -9,8 +9,10 @@
 export const ENV_ID = "!env", NFT_AURA_ID = "!nftaura"; // retired: preserve any old record, never publish or accept writes
 export const COL_RE = /^!col_[a-z0-9]{4,24}$/, NOC_RE = /^!noc_[a-z0-9]{4,24}$/, OB_ID_RE = /^ob_[bc]_[0-9a-z-]{1,8}_[0-9a-z-]{1,8}(_\d{1,3})?$/;
 export const CMOD_RE = /^!cmod_ob_[bc]_[0-9a-z-]{1,8}_[0-9a-z-]{1,8}(_\d{1,3})?$/, CDEL_RE = /^!cdel_ob_[bc]_[0-9a-z-]{1,8}_[0-9a-z-]{1,8}(_\d{1,3})?$/;
+export const POPULATION_IDS = ["!pop_land_pilly", "!pop_roaming_pirates", "!pop_pilly_ships"] as const;
+export const isPopulationId = (id: string) => (POPULATION_IDS as readonly string[]).includes(id);
 export const WORLD_MAX = 600; // custom + edited colliders in all
-export const isWorldId = (id: string) => typeof id === "string" && (id === ENV_ID || id === NFT_AURA_ID || COL_RE.test(id) || NOC_RE.test(id) || CMOD_RE.test(id) || CDEL_RE.test(id));
+export const isWorldId = (id: string) => typeof id === "string" && (id === ENV_ID || id === NFT_AURA_ID || isPopulationId(id) || COL_RE.test(id) || NOC_RE.test(id) || CMOD_RE.test(id) || CDEL_RE.test(id));
 const fin = (v: unknown, lo: number, hi: number, dflt: number, dp = 2) => { const n = Number(v); if (!Number.isFinite(n)) return dflt; const k = 10 ** dp; return Math.max(lo, Math.min(hi, Math.round(n * k) / k)); };
 
 /** the owner's sky + weather, or null = nothing stored (everyone on the default clock) */
@@ -36,6 +38,7 @@ export function cleanShape(v: any, withY = true): Record<string, any> | null {
 /** sanitize one world piece by id; null = drop it */
 export function cleanWorld(id: string, v: any, now = Date.now()): Record<string, any> | null {
   if (id === ENV_ID) return cleanEnv(v, now);
+  if (isPopulationId(id)) return v && !Array.isArray(v) && typeof v.enabled === "boolean" && Object.keys(v).length === 1 ? { enabled: v.enabled } : null;
   if (COL_RE.test(id) || NOC_RE.test(id)) return cleanShape(v, true);
   if (CMOD_RE.test(id)) return cleanShape(v, false);
   if (CDEL_RE.test(id)) return v && typeof v === "object" && v.d ? { d: 1 } : null;
@@ -45,7 +48,7 @@ export function cleanWorld(id: string, v: any, now = Date.now()): Record<string,
 export function worldOf(pieces: Record<string, any> | null | undefined) {
   const out: Record<string, any> = {};
   for (const [id, v] of Object.entries(pieces || {})) if (isWorldId(id) && v && typeof v === "object") {
-    if (id !== NFT_AURA_ID) out[id] = v;
+    if (id !== NFT_AURA_ID && (!isPopulationId(id) || cleanWorld(id,v))) out[id] = v;
   }
   return out;
 }
@@ -57,6 +60,6 @@ export function mergeWorld(cur: Record<string, any> | null | undefined, set: any
   for (const [id, v] of ents) { if (!isWorldId(id) || id === NFT_AURA_ID) return { error: "bad id" };
     if (v === null) { delete pieces[id]; n++; continue; }
     const c = cleanWorld(id, v, now); if (!c) return { error: "bad record" }; pieces[id] = c; n++; }
-  if (Object.keys(pieces).filter((k) => k !== ENV_ID && k !== NFT_AURA_ID && isWorldId(k)).length > WORLD_MAX) return { error: "too many colliders" };
+  if (Object.keys(pieces).filter((k) => k !== ENV_ID && k !== NFT_AURA_ID && !isPopulationId(k) && isWorldId(k)).length > WORLD_MAX) return { error: "too many colliders" };
   return { pieces, n };
 }

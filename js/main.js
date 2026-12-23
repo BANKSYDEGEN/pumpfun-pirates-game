@@ -411,14 +411,24 @@ function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading
     canPunchShark: (target,safe) => updateWildlife.canPunchShark(game.t,target,safe),
     punchShark: (target,safe) => updateWildlife.punchShark(game.t,target,safe),
     openWaves: () => openWavesEntry(), camReset: () => { resetCamera(); lastTarget.set(player.x, player.y + 4 * camScale(player.mesh.userData) + 2.2 * ((player.mesh.userData.frameK || 1) - 1), player.z); } }))
-    .then(d => { dock = d; arrivalMark('worldMs'); }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); if(entryPending())failArrival('Preparing the docks',e); }).finally(() => { dockLoading = false; }); }
+    .then(d => { dock = d; arrivalMark('worldMs'); arrivalStep('Mooring your ship'); }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); if(entryPending())failArrival('Preparing the docks',e); }).finally(() => { dockLoading = false; }); }
 // [v157] BANKSY "Start them at dock": while the harbor world is still loading, a dark cover hides the sea spawn (under the name card),
 // so the first ship frame you see is already moored at your berth (js/dock/index.js spawnNow)
 // Presentation state only. Admission and the spawn cover retain their existing authority.
 let arrivalTimer = 0, arrivalWatchTimer = 0, arrivalAttemptAt = 0, arrivalHardFailed = false;
+let arrivalStepText = 'Connecting to the Harbor';
+function arrivalStep(text) {
+  if(!entryPending()||arrivalHardFailed||!text)return;
+  arrivalStepText=text;
+  const t=document.getElementById('arrival-step'),label=text+'…';
+  if(t&&t.textContent!==label)t.textContent=label;
+  const note=document.getElementById('arrival-recovery');
+  if(note&&note.children[1])note.children[1].textContent=text+'. You can keep waiting or reload to try again.';
+}
 const entryStages = new Set(['joining','harbor']);
 const entryPending = () => entryStages.has(document.documentElement.dataset.arrival);
 const entryDeadline = (work, label, ms = 25000, current = () => true) => {
+  arrivalStep(label);
   const controller=new AbortController();let timer,poll;
   const cancelled=()=>Object.assign(new DOMException('Arrival cancelled','AbortError'),{arrivalStep:label});
   const deadline=new Promise((_,reject)=>{
@@ -431,8 +441,8 @@ const entryDeadline = (work, label, ms = 25000, current = () => true) => {
 function clearArrivalRecovery() {
   clearTimeout(arrivalWatchTimer);arrivalWatchTimer=0;
   document.getElementById('arrival-recovery')?.remove();
-  const status=document.getElementById('arrival-status');
-  if(status){status.style.removeProperty('display');status.textContent='Entering game…';}
+  const clock=document.getElementById('arrival-elapsed');
+  if(clock)clock.textContent='0:00';
 }
 function mountArrivalRecovery(hard, step) {
   let card=document.getElementById('arrival-recovery');
@@ -462,15 +472,13 @@ function mountArrivalRecovery(hard, step) {
 function arrivalWatchdog() {
   arrivalWatchTimer=0;
   if(!entryPending()||arrivalHardFailed)return;
-  const stage=document.documentElement.dataset.arrival,status=document.getElementById('arrival-status');
-  // A missing/incomplete cover cannot strand the player on an unlabeled
-  // poster, even before the soft deadline fires.
-  if(status){
-    const fallback=stage==='joining'||document.getElementById('dk-cover')?.style.display!=='flex';
-    status.style.display=fallback?'block':'none';
-    if(fallback)status.textContent=stage==='joining'?'Connecting and loading your captain…':'Preparing the Harbor…';
-  }
-  if(performance.now()-arrivalAttemptAt>=30000)mountArrivalRecovery(false,stage==='joining'?'Connecting to the Harbor':'Preparing the docks');
+  // The visible stage is advanced by actual awaited operations and world
+  // callbacks, never by the timer or a guessed percentage.
+  const elapsed=Math.max(0,Math.floor((performance.now()-arrivalAttemptAt)/1000));
+  const timer=document.getElementById('arrival-elapsed');
+  const formatted=Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
+  if(timer&&timer.textContent!==formatted)timer.textContent=formatted;
+  if(elapsed>=30)mountArrivalRecovery(false,arrivalStepText);
   arrivalWatchTimer=setTimeout(arrivalWatchdog,1000);
 }
 function failArrival(step,error) {
@@ -489,7 +497,7 @@ function arrivalState(state) {
   clearTimeout(arrivalTimer);
   document.documentElement.dataset.arrival=state;
   if(entryStages.has(state)){
-    if(!entryStages.has(previous)){arrivalAttemptAt=performance.now();arrivalHardFailed=false;}
+    if(!entryStages.has(previous)){arrivalAttemptAt=performance.now();arrivalHardFailed=false;arrivalStep('Connecting to the Harbor');}
     if(!arrivalWatchTimer)arrivalWatchTimer=setTimeout(arrivalWatchdog,0);
   }else{
     clearArrivalRecovery();
@@ -508,6 +516,7 @@ let dockStep = null, dockStepText = 'Charting the coastline';
 function dockStage(text) {
   dockStepText = text;
   if (dockStep) dockStep.textContent = text;
+  arrivalStep(text);
 }
 function dockCoverTick() {
   const want = DOCK_ON && game.mode === 'pvp' && !!pvp && pvp.active && pvp.where === 'harbor' && !pvp.spectating && game.state !== 'title' && !dock?.on;
@@ -519,7 +528,7 @@ function dockCoverTick() {
     dockCoverStatus = document.createElement('span');
     dockCoverStatus.className = 'passage-title';
     dockCoverStatus.textContent = 'Entering the Harbor';
-    dockCoverStatus.setAttribute('role', 'status');
+    dockCoverStatus.setAttribute('aria-hidden','true');
     dockRetry = document.createElement('button');
     dockRetry.type = 'button';
     dockRetry.textContent = 'Reload & try again';
@@ -536,7 +545,7 @@ function dockCoverTick() {
     }
     dockStep = document.createElement('span');
     dockStep.className = 'passage-stage';
-    dockStep.setAttribute('role', 'status');
+    dockStep.setAttribute('aria-hidden','true');
     dockStep.textContent = dockStepText;
     dockCover.append(dockStep);
     const en = document.getElementById('pvp-entry');
@@ -550,6 +559,7 @@ function dockCoverTick() {
     if (changed) {
       dockCover.style.display = display;
       dockCover.setAttribute('aria-hidden', String(!want));
+      if(!want)arrivalStep('Drawing your first Harbor frame');
     }
     const failed = want && dockFailed;
     const retryChanged = failed !== dockRetryShown;
@@ -1838,7 +1848,7 @@ function startGame(mode = null) {
   game.mode = mode === 'pvp' ? 'pvp' : null; game.seed = null; game.lootRng = null; game.dropRng = null; // [pvp] PvP is its own mode
   if (game.mode === 'pvp') stepSeaWeather(0, null); // before allocation, spawning, buoyancy or joining a room
   initAudio(); setMusic(true); // [Raul] sound upgrades: shanty loop (Music slider in pause menu)
-  if (game.state === 'title') arrivalState('joining');
+  if (game.state === 'title') {arrivalState('joining');if(mode!=='pvp')arrivalStep('Preparing Storm Hunt');}
   clearWorld();
   // Reuse the prepared mesh through profile application. Fresh gameplay state
   // prevents menu movement, health or cooldowns leaking into the room.
@@ -1932,7 +1942,7 @@ async function startPvpEnter(watch = false) {
     if(joinEpoch()!==generation)return;
     pvp.spectate(watch);
     if(!watch&&DOCK_ON){dockStage('Securing your berth');await entryDeadline(pvp.prepareBerth?.(resumeBusy?harborResumeRead():null),'Securing a berth',10000);if(joinEpoch()!==generation){pvp.cancelBerthPreparation?.();return;}}
-    await entryDeadline(startGame('pvp'),'Preparing the first Harbor frame');
+    await entryDeadline(()=>startGame('pvp'),'Preparing the first Harbor frame');
     arrivalMark('shipMs');
     if (!watch && DOCK_ON) {
       if (dock) arrivalMark('worldMs');

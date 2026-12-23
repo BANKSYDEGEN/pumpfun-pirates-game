@@ -1,3 +1,4 @@
+import { populationEnabled } from './worldPopulation.js';
 import {reportVoyage} from './dock/voyageEvents.js';
 import {collectionItem,collectionEligible,parseCollection,sanitizeCollectionGear,collectionTrimWire,collectionTrimFromWire} from './collectionAuthority.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
@@ -703,11 +704,15 @@ export function createPvp(K) {
   }
   function aiTick(dt) {
     bossTick(dt);
+    if((where==='harbor'||(spec.on&&spec.harbor))&&!populationEnabled('ships'))for(const [id,b] of bots){
+      if(b.harborBoss)continue;dropShip(b);bots.delete(id);
+    }
     botT -= dt; if (botT > 0) return; botT = 2;
     const now = performance.now();
     for (const [id, b] of bots) if (!b.mesh.parent) bots.delete(id);
     for (const b of bots.values()) if (b.remote && b.alive && now - (b.seenAt || 0) > 7000) { b.alive = false; b.sinking = 0.001; b.fade = true; if (b.netState) b.netState.a = false; } // [v99] the host stopped sending it
     if (aiWanted()) {
+      if(!populationEnabled('ships')){capPiles(true);return;}
       const alive = [...bots.values()].filter(b => b.alive && !b.harborBoss && !b.remote).length; // the boss is extra
       const want = harborAiCount(copyLevel()) + (SAIL_ALL ? 6 : 0) + (room ? Math.min(HARBOR_NET.extraAiMax, livePeers().length * HARBOR_NET.extraAi) : 0); // [sail-around] +6 outer-coast AI when sail-all
       if (alive < want) { const preferIsland = SAIL_ALL && where === 'harbor'; const spawn=pickSpawn(null,preferIsland,16); if(!spawn.crowded&&spawn.pt){const [x,z]=spawn.pt; const e=K.spawnEnemy(x, z, 1, null); const id = `b${++botSeq}${myId.slice(-4)}`; e.net = { id, kind: 'bot' }; e.bar.querySelector('.name').textContent = ''; e.yaw = Math.atan2(-x, -z); if (preferIsland) islandPatrolInit(e, x, z); e.dmgBy = new Map(); scaleAi(e); bots.set(id, e); }} // [v314] every harbor AI patrols round the island
@@ -923,6 +928,7 @@ export function createPvp(K) {
     for (const w of rows.slice(0, 12)) {
       if (!Array.isArray(w) || typeof w[0] !== 'string' || w[0].length > 24 || w[0][0] !== 'b') continue;
       const [id, bossF, x, z, y, v, h, m, k, dm, rl, acc, fr, ms, gold, L, guns, hoard] = w;
+      if(!bossF&&!populationEnabled('ships'))continue;
       let e = bots.get(id);
       if (e && !e.remote) continue; // still ours (a host change in flight)
       if (!e) { if (!(+h > 0) || seenBs.has(id)) continue; e = makeProxy(id, !!bossF, +x || 0, +z || 0, clamp(+k || 1, 0.5, 4), clamp(guns | 0, 0, 12)); }

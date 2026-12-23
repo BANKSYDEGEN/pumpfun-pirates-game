@@ -86,3 +86,29 @@ test('real Pilly patrol bounds a crew-targeted strike, crew cannot modify receip
   const target=patrol.crewTargets()[0],hp=e.hp;A.ok(target);A.equal(target.canStrike,false);A.equal(target.hit(crew,100),false);A.equal(e.hp,hp);A.equal(calls,0);
  }finally{if(old===undefined)delete globalThis.document;else globalThis.document=old;}
 });
+
+test('population OFF cancels a real Pilly strike mid-windup without phantom crew damage or receipt',async()=>{
+ const T=await import('three'),{createPillyPatrol,PATROL_SITE}=await import('../js/dock/pillyPatrol.js'),{createEnemies}=await import('../js/island/moneyMakers/enemies.js');
+ const {applyPopulationWorld,populationEnabled,POPULATION}=await import('../js/worldPopulation.js');
+ const {readFileSync}=await import('node:fs');
+ const dock=readFileSync(new URL('../js/dock/index.js',import.meta.url),'utf8');
+ A.match(dock,/targets:\(\)=>\[\.\.\.\(populationEnabled\('land'\)\?\(patrol\?\.crewTargets/);
+ A.match(dock,/patrol\?\.tick\(dt, onFoot && harborOn\(\) && populationEnabled\('land'\)\)/);
+ const old=globalThis.document;globalThis.document={createElement:()=>({getContext:()=>({clearRect(){},fillRect(){}})})};
+ try{
+  const [hx,hz]=PATROL_SITE.home,p={x:hx-45,y:0,z:hz,alive:true};
+  const world={root:new T.Group(),ground:()=>0,water:()=>null,blocked:()=>false};
+  let core,crew=null,damage=0,playerDamage=0,calls=0;
+  const patrol=createPillyPatrol({sites:[PATROL_SITE],world,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>[x,z]},
+    actor:()=>p,hurt:n=>playerDamage+=n,crewDefender:(e,cap)=>crew||cap,crewHurt:(c,n)=>damage+=n,reward:{hit:()=>{calls++;return Promise.resolve({ok:false});}},low:true,
+    enemies:ctx=>{core=createEnemies(ctx);const spawn=core.spawn;core.spawn=(...args)=>spawn(args[0],args[1],args[2],{...args[3],pilly:false});return core;}});
+  const step=n=>{for(let i=0;i<n;i++)patrol.tick(.05,populationEnabled('land'));};step(2);const e=core.list[0];A.ok(e);
+  p.x=e.x-6;p.z=e.z;crew={x:e.x-.7,y:0,z:e.z,p:{},shoreDead:false};patrol.hearShot(p.x,p.z);e.cool=0;
+  for(let i=0;i<6&&!e.wind;i++)step(1);
+  A.ok(e.wind>0,"the live enemy is in the middle of a strike");
+  A.ok(patrol.crewTargets().length);A.equal(damage,0);
+  applyPopulationWorld({[POPULATION.land.key]:{enabled:false}});step(24);
+  A.equal(patrol.crewTargets().length,0);A.equal(core.list.length,0);A.equal(patrol.visibleMarkers().length,0);
+  A.equal(damage,0);A.equal(playerDamage,0);A.equal(calls,0);
+ }finally{applyPopulationWorld({});if(old===undefined)delete globalThis.document;else globalThis.document=old;}
+});
