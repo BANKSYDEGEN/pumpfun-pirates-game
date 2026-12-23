@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {groundPose,swimPose,swimElbow,swimForearmLength} from './viewMotion.js';
+import {createDigGrip,seatGrip,sealWrist} from './viewGripV9.js';
+import {groundPose,swimPose,swimElbow,swimForearmLength,freeWrist,bladeIndex,braceWeight,offGuard,swimSwordPose} from './viewMotion.js';
 import {nativeViewArms,nativeViewHook,viewArmAtlas} from './nativeViewArm.js';
 import {suitMaterial} from './onfoot/scubaSuit.js';
 import {weaponEmpty} from './onfoot/swords.js';
@@ -339,13 +340,17 @@ function wornSleeve(item,side,female,base){
     const x=-side*p.getX(i),t=(x-shoulder)/(cuff-shoulder);
     const height=(female?.795-.010*t:.736-.018*t);
     const z=start+(cuff-x)*zScale;
-    const k=(female?.93:.87)+.55*z+(tee?(female?.36:.14):0);
+    const radial=Math.atan2(p.getY(i)-height,p.getZ(i)+.006);
+    const fabric=ease(start+.014,start+.066,z)*(1-ease(.35,.59,z));
+    const pleat=fabric*(.019*Math.sin(67*z+2*radial)+.013*Math.sin(103*z-3*radial));
+    const k=((female?.93:.87)+.55*z+(tee?(female?.36:.14):0))*(1+pleat);
     pos.push(-side*(p.getZ(i)+(female?.010:.006))*k,(p.getY(i)-height)*k,z);
     const nx=-side*n.getZ(i)/k,ny=n.getY(i)/k,nz=side*n.getX(i)/zScale;
     const len=Math.hypot(nx,ny,nz)||1;
     norm.push(nx/len,ny/len,nz/len);
-    rgb.push(c.getX(i),c.getY(i),c.getZ(i));roles.push(255);tones.push(1);
-    if(atlas){atlas.push(0,0);areas.push(0,0);}
+    const fold=1+2.1*pleat;
+    rgb.push(c.getX(i)*fold,c.getY(i)*fold,c.getZ(i)*fold);roles.push(255);tones.push(1);
+    if(atlas){atlas.push(0,0);areas.push(0,Math.abs(z-start));}
     map.set(i,index);return index;
   }
   const keep=i=>(j.getY(i)===bone||j.getX(i)===bone)&&-side*p.getX(i)>.145&&p.getY(i)>.53;
@@ -469,10 +474,10 @@ function fitHookForearm(src,hook){
     p.setXYZ(i,x*q,y*q,Math.max(cup-.009,z));
     // The socket's sewn lining wraps the residual wrist, rather than
     // letting peach-coloured skin read as a second hand inside the cup.
-    if(c&&z<cup+.063&&(!mask||mask.getX(i)>.50)){
+    if(mask)mask.setY(i,mask.getY(i)-3);
+    if(c&&!mask&&z<cup+.063){
       const dark=.75+.23*ease(cup-.01,cup+.061,z);
       c.setXYZ(i,leather.r*dark,leather.g*dark,leather.b*dark);
-      if(mask)mask.setXY(i,0,0);
     }
   }
   g.computeVertexNormals();g.computeBoundingSphere();
@@ -541,7 +546,7 @@ function model(source,outline=true,root=true) {
 }
 const clamp=T.MathUtils.clamp;
 const ease=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
-const guard=[.257,-.243,-.471,-.58,-.18,.065];
+const guard=[.238,-.211,-.486,-.58,-.18,.065];
 // Local +Y is the cutting edge. Both cuts pass through the reticle at the
 // combat resolver's contact time, with a continuous velocity through contact.
 // Knots are [x,y,z,pitch,yaw,roll] in the player's view.
@@ -580,16 +585,18 @@ function helmMaterial(source,u){
   mat.customProgramCacheKey=()=>'helm-bend-3/'+source.customProgramCacheKey();
   mat.onBeforeCompile=(shader,renderer)=>{
     compile.call(source,shader,renderer);
-    shader.uniforms.elbowTurn=u.elbowTurn;shader.uniforms.helmSleeveFit=u.helmSleeveFit;
-    shader.vertexShader='uniform mat3 elbowTurn; uniform float helmSleeveFit;\n'+shader.vertexShader
+    shader.uniforms.wheelWrist=u.wheelWrist;shader.uniforms.elbowTurn=u.elbowTurn;shader.uniforms.helmSleeveFit=u.helmSleeveFit;
+    shader.vertexShader='uniform mat3 elbowTurn; uniform mat3 wheelWrist; uniform float helmSleeveFit;\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
         float bend=smoothstep(.215,.335,position.z);
         float taper=1.-helmSleeveFit*smoothstep(.065,.31,position.z);
-        objectNormal=normalize(mix(objectNormal,elbowTurn*objectNormal,bend));`)
+        float relax=smoothstep(.0,.068,position.z);
+        objectNormal=normalize(mix(wheelWrist*objectNormal,mix(objectNormal,elbowTurn*objectNormal,bend),relax));`)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vec3 pivot=vec3(0.,0.,.278);
         vec3 fitted=vec3(position.xy*taper,position.z);
-        transformed=mix(fitted,pivot+elbowTurn*(fitted-pivot),bend);`);
+        vec3 section=wheelWrist*vec3(position.xy,0.)+vec3(0.,0.,position.z);
+        transformed=mix(section,mix(fitted,pivot+elbowTurn*(fitted-pivot),bend),relax);`);
   };
   return mat;
 }
@@ -660,12 +667,12 @@ function helmHookPose(tip,size,lift){
 function helmPose(){
   const v=()=>new T.Vector3(),q=()=>new T.Quaternion();
   const wrist=v(),shoulder=v(),direction=v(),pole=v(),elbow=v(),upper=v(),forward=v().set(0,0,1);
-  const lower=q(),relative=q(),hinge=q(),rot=new T.Matrix4();
+  const lower=q(),relative=q(),hinge=q(),twist=q(),rot=new T.Matrix4();
   return function pose(root,side,m,hook){
     const sleeve=root.children[1],style=root.userData.style;
     if(style.joint?.source!==sleeve.material){
       style.joint?.material.dispose();
-      const uniforms={elbowTurn:{value:new T.Matrix3()},helmSleeveFit:{value:0}},source=sleeve.material;
+      const uniforms={wheelWrist:{value:new T.Matrix3()},elbowTurn:{value:new T.Matrix3()},helmSleeveFit:{value:0}},source=sleeve.material;
       style.joint={source,uniforms,material:helmMaterial(source,uniforms),wrist:v(),elbow:v(),shoulder:v()};
     }
     const link=style.joint,u=link.uniforms;
@@ -700,9 +707,15 @@ function helmPose(){
     lower.premultiply(relative);
     sleeve.quaternion.copy(relative.copy(root.quaternion).invert()).multiply(lower);
     sleeve.scale.setScalar(size);
+    const worn=hook?root.children[3]:root.children[0];
+    relative.copy(sleeve.quaternion).invert().multiply(worn.quaternion);
+    twist.set(0,0,relative.z,relative.w).normalize();
+    sleeve.quaternion.multiply(twist);lower.multiply(twist);
     upper.subVectors(shoulder,elbow).normalize().applyQuaternion(lower.invert());
     hinge.setFromUnitVectors(forward,upper);
     u.elbowTurn.value.setFromMatrix4(rot.makeRotationFromQuaternion(hinge));
+    relative.copy(sleeve.quaternion).invert().multiply(worn.quaternion);
+    u.wheelWrist.value.setFromMatrix4(rot.makeRotationFromQuaternion(relative));
     link.elbow.copy(elbow);link.shoulder.copy(shoulder);link.wrist.copy(wrist);
   };
 }
@@ -728,12 +741,65 @@ export function createViewHands(scene) {
     root.userData.style={plain:grip.geometry,open:root.children[2].geometry,gun:gunGrip(side),stride:runningGrip(side),rim:rimGrip(side),coat:coat(side),bare:forearm(),dive:sleeve.geometry};
     group.add(root);return root;
   });
+  const digGrip=createDigGrip(group);
+  const wristOffset=new T.Vector3();
+  let wetness=0;
   const palette=Array.from({length:4},()=>new T.Color());
   let lastAvatar,lastNative,lastTint,lastRed,lastGreen,lastBlue,lastGear,lastColors,lastDiving,lastSkin,lastCut,lastVersion,lastSkinIndex,lastDye,lastTop,lastBody,styled=false;
+  const locked=[false,false],localZ=new T.Vector3(),bone=new T.Vector3();
+  const deltaQ=new T.Quaternion(),correction=new T.Quaternion();
+  function sabreGrip(root,side){
+    const [hand,sleeve]=root.children;
+    hand.rotation.set(.055,0,-side*Math.PI/2,'ZXY');
+    hand.position.set(0,-.033,-.058).applyQuaternion(hand.quaternion).negate();
+    sleeve.position.copy(hand.position);
+  }
+  function swordWrist(root,wet){
+    // Keep the centre of the grasp exactly on the hilt as the blade turns.
+    // Share the angle with the elbow instead of folding the wrist back.
+    const [hand,sleeve]=root.children;
+    bone.copy(axis).applyQuaternion(sleeve.quaternion);
+    localZ.copy(axis).applyQuaternion(hand.quaternion);
+    const angle=localZ.angleTo(bone);
+    if(angle<.16)return;
+    const flex=Math.min(angle*.62,wet?1.14:1.05);
+    deltaQ.setFromUnitVectors(localZ,bone);
+    hand.quaternion.premultiply(correction.identity().slerp(deltaQ,flex/angle));
+    hand.position.set(0,-.033,-.058).applyQuaternion(hand.quaternion).negate();
+    sleeve.position.copy(hand.position);
+    sleeve.quaternion.premultiply(correction.identity().slerp(deltaQ.invert(),Math.max(0,1-(flex+.16)/angle)));
+  }
+  function trackedSleeve(root,camera,side){
+    const [grip,sleeve,open,hook]=root.children;
+    const palm=hook.visible?hook:open.visible?open:grip;
+    // The upper arm follows the body's yaw, never the headset's roll.
+    shoulder.set(0,0,-1).applyQuaternion(camera.quaternion);
+    shoulder.y=0;
+    if(shoulder.lengthSq()<.00001)shoulder.set(0,0,-1);
+    shoulder.normalize();
+    elbow.set(-side*.228*shoulder.z,-.32,side*.228*shoulder.x)
+      .addScaledVector(shoulder,.045).add(camera.position).sub(root.position)
+      .applyQuaternion(q.copy(root.quaternion).invert()).sub(sleeve.position);
+    const distance=elbow.length();
+    localZ.copy(axis).applyQuaternion(palm.quaternion);
+    if(distance<.001)elbow.copy(localZ);
+    // Solve back from the tracked palm, without pulling the controller,
+    // sword or hook toward the simulated shoulder. Shorten near the eyes.
+    const angle=elbow.angleTo(localZ);
+    deltaQ.setFromUnitVectors(localZ,elbow.normalize());
+    sleeve.quaternion.copy(palm.quaternion).premultiply(
+      correction.identity().slerp(deltaQ,Math.min(.40,.096/Math.max(.001,angle))));
+    sleeve.scale.z=clamp(.05+.69*distance,.115,.352)/holdSize;
+  }
   function wardrobe(data){
     const gear=data?.gear, colors=data?.gearColors, diving=!!data?.scubaVisual;
     const avatar=data?.v4, item=avatar?.items?.outfit;
-    const standard=avatar?.atlasMeshes?.find(o=>o.isSkinnedMesh&&o.geometry.attributes.uv);
+    // Choose the finished V9 body even when an extra skinned layer or a
+    // clothing coverage clone precedes it in the scene.
+    const body=avatar?.v9&&avatar._v9Body;
+    const standard=(body&&avatar.atlasMeshes?.find(o=>o.isSkinnedMesh&&
+      (o.geometry.userData.basePos||o.geometry.attributes.position)===body))||
+      avatar?.atlasMeshes?.find(o=>o.isSkinnedMesh&&o.geometry.attributes.uv);
     const mesh=diving?standard:avatar?.footMesh||standard;
     const skeleton=avatar?.footSkin==='skeleton'||data?.pirateSkin==='skeleton';
     const real=data?.pirateSkin==='skeleton'||data?.pirateSkin==='pilly' ? (diving?mesh:avatar?.footMesh) : mesh;
@@ -741,7 +807,7 @@ export function createViewHands(scene) {
     const female=!!(avatar?.female??gear?.body);
     const active=avatar?._v7Tint;
     const tint=active?.v7On?.value?.x?active.v7Skin?.value:null;
-    const refit=lastNative!==real?.geometry||lastCut!==cut||lastVersion!==version||lastBody!==female||lastTop!==gear?.outfit;
+    const refit=atlasMesh!==real||lastNative!==real?.geometry||lastCut!==cut||lastVersion!==version||lastBody!==female||lastTop!==gear?.outfit;
     if(!styled||refit||avatar!==lastAvatar||tint!==lastTint||tint?.r!==lastRed||tint?.g!==lastGreen||tint?.b!==lastBlue||
        gear!==lastGear||colors!==lastColors||diving!==lastDiving||data?.pirateSkin!==lastSkin||
        lastSkinIndex!==gear?.skinColor||lastDye!==gear?.outfitColor){
@@ -772,13 +838,13 @@ export function createViewHands(scene) {
       }
       for(let i=0;i<2;i++){
         const h=hands[i],style=h.userData.style;
-        const native=nativeViewArms(real,i?1:-1,female);
+        const native=nativeViewArms(real,i?1:-1,female,!!(body&&real===standard&&avatar.lod==='hi'&&!avatar._compactV9));
         style.native=native;style.skinMat=native?(diving?diveMat:atlasMat):mat;
         if(refit){
           style.fitted?.dispose();
           style.fitted=cut&&(!avatar?.footMesh||skeleton)?wornSleeve(item,i?1:-1,female,native?.bare||style.bare):null;
         }
-        const fore=diving?(native?.bare||style.dive):style.fitted||((bare||avatar?.footMesh)?native?.bare||style.bare:style.coat);
+        const fore=diving?(native?.bare||style.dive):style.fitted||native?.bare||((bare||avatar?.footMesh)?style.bare:style.coat);
         style.fore=fore;h.children[1].geometry=fore;
         h.children[1].material=fore.hasAttribute('aNativeMask')?style.skinMat:mat;
         for(let i=1;i<3;i++)shade(h.children[i].geometry,palette);
@@ -796,23 +862,30 @@ export function createViewHands(scene) {
   const gripAnchor=new T.Vector3(),hookBend=new T.Vector3(),offsetBias=new T.Vector3();
   const defaultRear=new T.Vector3(0,.004,0),defaultFront=new T.Vector3();
   function update(camera,battle,w,mode,t,vr,m,appearance) {
+    locked.fill(false);
     for(const root of hands){
       const hand=root.children[0],sleeve=root.children[1],style=root.userData.style;
+      if(style.seal&&sleeve.material===style.seal.material)sleeve.material=style.seal.source;
       if(style.joint&&sleeve.material===style.joint.material)sleeve.material=style.joint.source;
       sleeve.position.set(0,0,0);hand.position.set(0,0,0);
+      root.children[2].position.set(0,0,0);root.children[2].rotation.set(0,0,0);
+      if(root.children[2].morphTargetInfluences)root.children[2].morphTargetInfluences[0]=0;
       if(hand.morphTargetInfluences)hand.morphTargetInfluences[0]=0;
     }
     wardrobe(appearance);
     group.visible=true;
     const rig=battle?.rig, st=rig?.st;
-    const busy=m?.kind==='ladder'||m?.kind==='boarding'||m?.kind==='mantle'||m?.kind==='gun'||m?.kind==='wheel';
+    const dig=!vr&&m?.kind==='ground'?m.dig:null;
+    const climb=m?.kind==='ladder'||m?.kind==='boarding';
+    const busy=!!dig||m?.kind==='ladder'||m?.kind==='boarding'||m?.kind==='mantle'||m?.kind==='gun'||m?.kind==='wheel';
     const swimming=m?.kind==='swim';
     const gun=!busy&&!swimming&&battle?.zone===2;
     const blade=!busy&&(swimming?!!battle?.swimSword:battle?.zone===1);
     const activeGear=appearance?.gear;
     const equippedHook=activeGear?.hook;
     const hook=equippedHook&&equippedHook!=='none'?(activeGear.hookSide==='L'?0:1):-1;
-    const arm=blade&&(rig?.swordHand==='L'||(!rig?.swordHand&&hook===1))?0:1;
+    const arm=blade?bladeIndex(activeGear,rig):1;
+    const brace=blade?braceWeight(st?.act,battle.swordTiming):0;
     const gripSide=arm?1:-1;
     for(let i=0;i<2;i++){
       const h=hands[i],hasHook=i===hook;
@@ -826,16 +899,31 @@ export function createViewHands(scene) {
       const jogging=!vr&&!blade&&!gun&&m?.kind==='ground';
       const style=h.userData.style;
       h.children[1].geometry=realHook?fitHookForearm(style.fore,realHook):style.fore;
-      const shape=onGun?'gun':jogging?'stride':'plain';
+      const tracked=vr&&(i?vr.right:vr.left);
+      const squeeze=tracked?clamp(tracked.squeeze??(tracked.b?.[1]?1:0),0,1):0;
+      const closed=!!dig||climb||(blade&&(i===arm||!swimming&&!vr))||!!(vr&&style.native);
+      const shape=blade&&i===arm&&style.native?'sabre':onGun?(style.native&&!i?'support':'gun'):closed&&style.native?'grasp':jogging?'stride':'plain';
       h.children[0].geometry=style.native?.[shape]||style[shape];
       h.children[0].material=style.native?style.skinMat:mat;
       if(style.native){h.children[2].geometry=style.native.open;h.children[2].material=style.skinMat;}
       else if(h.children[2].geometry!==style.open){h.children[2].geometry=style.open;h.children[2].material=mat;}
       h.children[0].scale.setScalar(1);
-      const open=!hasHook&&!onGun&&!(blade&&i===arm)&&(vr?!(i?vr.right:vr.left).b?.[1]:!gun&&(!blade||swimming)&&
-        (m?.kind==='swim'||m?.kind==='mantle'||(m?.slide>.2&&i===0)||((m?.kind==='ladder'||m?.kind==='boarding')&&!m.rungs[i].closed)));
+      const open=!dig&&!hasHook&&!onGun&&!(blade&&i===arm)&&(vr?squeeze<=.01&&!climb:!gun&&(!blade||swimming)&&
+        (m?.kind==='swim'||m?.kind==='mantle'||(m?.slide>.2&&i===0)||((m?.kind==='ladder'||m?.kind==='boarding')&&!style.native&&!m.rungs[i].closed)));
       h.children[0].visible=!open&&!hasHook;h.children[2].visible=open;h.children[3].visible=!!realHook;
-      h.children[0].rotation.set(0,onGun?0:(i?1:-1)*.044,0);
+      h.children[0].rotation.set(0,0,0);
+      if(style.native&&!hasHook){
+        const node=h.children[open?2:0];
+        if(node.geometry.morphAttributes.position){
+          if(!node.morphTargetInfluences)node.updateMorphTargets();
+          const loose=vr?((blade&&i===arm)||onGun||open?0:swimming&&tracked.lastGrip?.94:1-squeeze):
+            climb?m.rungs[i].release??(m.rungs[i].closed?0:1):
+            swimming&&open?.035+.14*Math.max(0,-Math.sin(m.stroke+(m.dive?.84:Math.PI)*i)):
+            blade&&i!==arm?.21-.15*brace:
+            jogging&&!dig?clamp((m.flight||0)*(.62-.16*m.air)+.36*m.knee+.23*(1-m.run),0,.84):0;
+          node.morphTargetInfluences[0]=loose;
+        }
+      }
       const width=style.native?1:lastBody?.91:1;
       h.children[1].scale.set(width,width,1);
     }
@@ -852,7 +940,7 @@ export function createViewHands(scene) {
           held.rotation.y=Math.PI;held.position.set(0,.012,trigger);
         }else held=model(item);
         hands[arm].add(held);
-        if(!gun){held.scale.setScalar(.83);held.position.y=.062;}
+        if(!gun){held.scale.set(.70,.83,.70);held.position.y=.063;held.rotation.y=Math.PI;}
       }
     }
     const gripR=gun&&weaponEmpty('musket',rig?.musketId,'grip_r');
@@ -866,6 +954,9 @@ export function createViewHands(scene) {
     }
     const recoil=clamp(st?.recoil||0,0,1), phase=reloadPhase(st);
     const frameWidth=clamp((camera.aspect||1)/.94,.47,1);
+    digGrip.prepare(dig,hook,frameWidth,camera);
+    wetness=swimming?1:Math.max(0,wetness-dt*.19);
+    if(atlasMat)atlasMat.userData.armUniforms.armWet.value=wetness;
     const service=ease(.08,.32,phase)*(1-ease(.69,.99,phase));
     const ads=gun?(battle.tps?.st?.ads||0):0;
     const kick=recoil*recoil;
@@ -875,7 +966,29 @@ export function createViewHands(scene) {
         root.visible=h.tracked;
         const sleeve=root.children[1];
         sleeve.quaternion.copy(root.children[0].quaternion);sleeve.scale.z=.48;
-        if(h.tracked){root.position.copy(h.position);root.quaternion.copy(h.quaternion);}
+        if(h.tracked){
+          root.position.copy(h.position);
+          // The pointing ray controls the bore. Palm roll and the sabre
+          // follow the grip space, independent of camera pitch and gait.
+          root.quaternion.copy(gun&&i===1?h.quaternion:h.palmQ||h.quaternion);
+          if(blade&&i===arm&&root.userData.style.native)
+            sabreGrip(root,i?1:-1);
+          else if(gun&&i===1&&hook!==i&&root.userData.style.native){
+            const palm=root.children[0];
+            palm.rotation.set(.13,.19,-1.26,'YXZ');
+            palm.position.set(0,-.024,-.076).applyQuaternion(palm.quaternion).negate();
+            sleeve.position.copy(palm.position);
+          }else if(h.grip&&!h.optical&&i!==hook){
+            // Controller position is in the palm. Move the cuff back along
+            // its own axis. An optical wrist already has the correct origin.
+            root.position.addScaledVector(target.copy(axis).applyQuaternion(root.quaternion),.066);
+          }
+          if(h.optical){
+            if(blade&&i===arm&&root.userData.style.native)
+              root.quaternion.multiply(q.copy(root.children[0].quaternion).invert());
+            root.position.sub(target.copy(sleeve.position).applyQuaternion(root.quaternion));
+          }
+        }
       }
       if(gun&&held){
         // Grip remains tracked in metres. Tuck the heel when raising the gun
@@ -897,7 +1010,7 @@ export function createViewHands(scene) {
       wall=T.MathUtils.damp(wall,w?.eyeWall||0,21,dt);
       const moving=Math.min(1,(w?.speed||0)/6);
       const sway=Math.sin(t*8)*.014*moving, breath=.005*Math.sin(t*2.4);
-      if(blade&&st?.act)swordPose(st.act,battle.swordTiming,swing);
+      if(blade&&!swimming&&st?.act)swordPose(st.act,battle.swordTiming,swing);
       for(let i=1;i>=0;i--){
         const root=hands[i],side=i?1:-1;
         root.visible=true;
@@ -946,35 +1059,37 @@ export function createViewHands(scene) {
           root.position.copy(handPosition).applyQuaternion(right.quaternion).add(right.position);
           root.rotation.set(.39*reach,-.57*reach-.095*(1-reach),.74*reach+.23*(1-reach),'YXZ');
           root.quaternion.premultiply(right.quaternion);
+        }else if(blade&&i===arm&&swimming){
+          swimSwordPose(root,i,m,st?.act,battle.swordTiming,frameWidth,draw);
         }else if(blade&&i===arm){
           const a=st?.act?swing:guard;
           const resting=st?.act?0:1;
           root.position.set(gripSide*a[0]*frameWidth+lag*resting,a[1]+(bob-.21*draw-.087*wall)*resting,a[2]+.062*wall*resting);
           root.rotation.set(a[3]-(draw*.55+wall*.42)*resting,gripSide*a[4],gripSide*a[5],'YXZ');
-          if(swimming){
-            root.position.x+=gripSide*.026;root.position.y-=.062;
-            root.position.z=Math.max(-.55,root.position.z);
-            if(resting)root.position.y+=.017*Math.sin(m.stroke);
-          }
           if(resting&&m&&!swimming){
             root.position.y+=.028*m.run*Math.sin(m.stride)-.075*m.knee-.045*m.slide;
             root.rotation.z-=gripSide*.36*m.slide;root.rotation.x-=.17*m.run;
           }
+        }else if(dig){
+          digGrip.point(root,i);
         }else if(m?.kind==='mantle'){
-          const brace=Math.sin(Math.PI*m.mantle);
-          root.position.set(side*(.245-.018*brace),-.306+.117*brace,-.46-.215*brace);
+          const brace=Math.sin(Math.PI*clamp(m.mantle+(i?.032:-.032),0,1));
+          const press=ease(.41,.86,m.mantle);
+          root.position.set(side*(.245-.018*brace),-.306+.161*brace-.09*press,-.46-.163*brace+.081*press);
           root.rotation.set(.25-.73*brace,-side*.16,side*.33,'YXZ');
         }else if(m?.kind==='swim'){
-          swimPose(root,i,m);
+          swimPose(root,i,m,brace,true);
+        }else if(blade&&m?.kind==='ground'){
+          offGuard(root,i,m,brace);
         }else if(m?.kind==='ground'&&!blade){
-          groundPose(root,i,m);
+          groundPose(root,i,m,true);
         }else if(w?.swim||w?.ridePose==='ladder'){
           const phase=t*(w.swim?3.4:4.5)+i*Math.PI;
           root.position.set(.25*side,-.18+.17*Math.sin(phase),-.45-.15*Math.cos(phase));
           root.rotation.set(.2,-side*.28,.23*side);
         }else{
           const brace=blade&&st?.act?Math.sin(Math.PI*clamp(st.act.t/battle.swordTiming.dur,0,1)):0;
-          root.position.set(side*(.26+.035*brace),-.294+bob+.06*brace,-.449-.05*side*Math.cos(t*8)*moving);
+          root.position.set(side*(.26+.035*brace),-.251+bob+.06*brace,-.476-.05*side*Math.cos(t*8)*moving);
           root.rotation.set(.12,-side*.16,side*.29);
         }
       }
@@ -982,17 +1097,38 @@ export function createViewHands(scene) {
       // moves the wrist without rotating the elbow across the player's sight.
       for(let i=0;i<2;i++){
         const root=hands[i],sleeve=root.children[1];
-        if(!gun&&!(blade&&i===arm))root.position.x*=frameWidth;
-        if(gun)elbow.set((i?.386:-.322)*(.52+.48*frameWidth),-.51,-.053);
-        else if(!blade&&m?.kind==='ground'){
-          const side=i?1:-1,pump=m.run*side*Math.sin(m.stride-.43);
-          elbow.set(side*(.323-.018*pump)*frameWidth,-.563+.026*pump,.025-.068*pump);
-        }else if(swimming)swimElbow(elbow,root.position,i?1:-1,frameWidth);
-        else elbow.set((i?.345:-.345)*frameWidth,-.60,.02);
-        elbow.sub(root.position);
-        sleeve.scale.z=swimming?swimForearmLength(elbow.length())/holdSize:clamp(elbow.length()/holdSize,.24,1.74);
-        orient.setFromUnitVectors(axis,elbow.normalize());
-        sleeve.quaternion.copy(root.quaternion).invert().multiply(orient);
+        if(!gun&&!dig&&!(blade&&i===arm))root.position.x*=frameWidth;
+        const side=i?1:-1,hooked=hook===i;
+        if(dig)seatGrip(root,side,hooked,hooked?side*.80:0);
+        else if(blade&&i===arm&&root.userData.style.native)
+          sabreGrip(root,side);
+        else if(gun&&!hooked&&root.userData.style.native){
+          // Independent trigger and support wrists. The weapon retains
+          // its authoritative parent, scale and optic alignment.
+          const hand=root.children[0];
+          hand.rotation.set(i?.16:.24,i?.21:-1.04,i?-1.26:2.97,'YXZ');
+          hand.position.set(0,i?-.024:-.030,-.076).applyQuaternion(hand.quaternion).negate();
+          if(i){hand.position.y-=.016;hand.position.x+=.009;}
+          else{hand.position.y+=.018;hand.position.x+=.014;}
+          sleeve.position.copy(hand.position);
+        }
+        const free=!gun&&!dig&&!(blade&&i===arm)&&!m?.contacts?.[i];
+        if(free){
+          const length=freeWrist(root,i,m,frameWidth,blade,brace);
+          sleeve.scale.z=(swimming?swimForearmLength(length):clamp(length,.21,.58))/holdSize;
+          sleeve.quaternion.identity();
+        }else{
+          if(gun)elbow.set((i?.386:-.322)*(.52+.48*frameWidth),-.51,-.053);
+          else if(swimming)swimElbow(elbow,root.position,side,frameWidth);
+          else elbow.set((i?.345:-.345)*frameWidth,-.60,.02);
+          wristOffset.copy(sleeve.position).applyQuaternion(root.quaternion);
+          elbow.sub(root.position).sub(wristOffset);
+          sleeve.scale.z=swimming?swimForearmLength(elbow.length())/holdSize:clamp(elbow.length()/holdSize,.24,1.74);
+          orient.setFromUnitVectors(axis,elbow.normalize());
+          sleeve.quaternion.copy(root.quaternion).invert().multiply(orient);
+          if(blade&&i===arm&&root.userData.style.native)
+            swordWrist(root,swimming);
+        }
         root.position.applyQuaternion(camera.quaternion).add(camera.position);
         root.quaternion.premultiply(camera.quaternion);
       }
@@ -1008,6 +1144,7 @@ export function createViewHands(scene) {
         if(!root.visible)continue;
         const hold=contact&&(!vr||(h.b[1]&&h.position.distanceTo(m.reach[i])<.205));
         if(hold){
+          locked[i]=true;
           root.position.copy(m.reach[i]);
           root.rotation.set(m.kind==='wheel'?-.13:.08,-side*.12,side*(m.kind==='wheel'?.92:1.33),'YXZ');
           root.quaternion.premultiply(face);
@@ -1029,19 +1166,27 @@ export function createViewHands(scene) {
                 hand.rotation.set(.10-.11*m.rimLift[i],0,0);
               }else hand.rotation.set(-.11*m.rimLift[i],0,0);
             }
+          }else if(climb&&(hooked||root.userData.style.native)){
+            const release=vr?0:m.rungs[i].release||0;
+            root.rotation.set(.12-.39*release,-side*.09,side*.05,'YXZ');
+            root.quaternion.premultiply(face);
+            seatGrip(root,side,hooked,hooked?side*.67:0,.08,release);
           }else root.children[0].rotation.x=.10;
-          if(vr&&!hooked){root.children[0].visible=true;root.children[2].visible=false;}
+          if(vr&&!hooked){
+            root.children[0].visible=true;root.children[2].visible=false;
+            if(m.kind!=='wheel'&&root.children[0].morphTargetInfluences)root.children[0].morphTargetInfluences[0]=0;
+          }
           if(m.kind==='wheel'&&m.helmFrame){
             solveWheel(root,side,m,hooked);
             continue;
           }
         }
-        if(hold||vr){
+        if(hold){
           // Aim from the wrist toward an elbow below the shoulder. Avoid the
           // eyes when looking back or bringing controllers near the face.
           shoulder.set(.275*side,-.48,-.075).applyQuaternion(vr?camera.quaternion:face).add(camera.position);
-          elbow.copy(shoulder).sub(root.position);
           const sleeve=root.children[1];
+          elbow.copy(shoulder).sub(root.position).sub(wristOffset.copy(sleeve.position).applyQuaternion(root.quaternion));
           const length=elbow.length();
           sleeve.scale.z=clamp(length/holdSize,.15,1.62);
           if(length>.001){
@@ -1056,12 +1201,12 @@ export function createViewHands(scene) {
       // Exclusive even after rim/mantle/tracked-grip overrides. An asset
       // that is not ready leaves a cuff, never a skin or substitute hand.
       root.children[0].visible=root.children[2].visible=false;
-      if(tip.visible&&!vr&&!gun&&(swimming||(!blade&&m?.kind==='ground'))){
+      if(tip.visible&&!vr&&!gun&&!dig&&!(blade&&hook===arm)&&(swimming||(!blade&&m?.kind==='ground'))){
         // The genuine cup and hook share a pivot. Turn the wrist slightly
         // outward on free strokes so the metal curve doesn't disappear behind
         // the cup in an eye-on-axis pose. Never turn authored station contacts.
         const flip=hook?1:-1;
-        tip.rotation.set(m.kind==='swim'?.48:.06,flip*(m.kind==='swim'?.48:.10),flip*.16);
+        tip.rotation.set(.028,flip*.04,flip*(swimming?.53:.24));
       }
       if(gun&&held?.visible&&tip.visible){
         // On VR keep independent 6DoF hands, except for the wrist which
@@ -1089,6 +1234,12 @@ export function createViewHands(scene) {
           tip.position.set(0,0,0);
         }
       }
+    }
+    for(let i=0;i<2;i++){
+      const root=hands[i];
+      if(!root.visible)continue;
+      if(vr&&!locked[i])trackedSleeve(root,camera,i?1:-1);
+      if(!vr&&m?.kind!=='wheel')sealWrist(root);
     }
     // Transmit only the local display transform to the cosmetic tracer. Keep
     // combat origin, cover, cooldowns and the network weapon rig unchanged.

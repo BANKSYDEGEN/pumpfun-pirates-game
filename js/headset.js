@@ -1,6 +1,6 @@
 import { STRIKES } from './island/areas/fishTune.js';
 import * as THREE from 'three';
-import {broadsideTime} from './viewMotion.js';
+import {broadsideTime,bladeIndex} from './viewMotion.js';
 
 // Loaded only on browsers that report immersive-vr. Controller input feeds the
 // same game actions as the existing walker and helm. No separate damage path.
@@ -18,15 +18,56 @@ export function snapDirection(x,latched){
 }
 function hand(){
   return {previous:new THREE.Vector3(),pull:0,downward:0,lastGrip:false,pad:null,source:null,ray:null,grip:null,b:[],pressed:[],motion:new THREE.Vector3(),last:null,
+    squeeze:0,pinch:false,optical:false,palmQ:new THREE.Quaternion(),
+    anatomy:{position:new THREE.Vector3(),orientation:new THREE.Quaternion()},
     position:new THREE.Vector3(),quaternion:new THREE.Quaternion(),tracked:false};
+}
+// With an optical hand, reconstruct a palm frame from the wrist and MCP
+// joints. Keep its dorsal normal on +Y and the extended fingers on -Z.
+// Incomplete joint samples fall back to the runtime's controller poses.
+const sideAxis=new THREE.Vector3(),upAxis=new THREE.Vector3(),backAxis=new THREE.Vector3();
+const handBasis=new THREE.Matrix4(),jointPoint=new THREE.Vector3();
+function joints(h,src,frame,ref){
+  if(!src?.hand||!frame.getJointPose)return false;
+  const at=name=>{
+    const joint=src.hand.get(name);
+    return joint&&frame.getJointPose(joint,ref)?.transform.position;
+  };
+  const wrist=at('wrist'),index=at('index-finger-phalanx-proximal')||at('index-finger-metacarpal');
+  const pinky=at('pinky-finger-phalanx-proximal')||at('pinky-finger-metacarpal');
+  const middle=at('middle-finger-phalanx-proximal');
+  if(!wrist||!index||!pinky||!middle)return false;
+  backAxis.subVectors(wrist,middle);
+  const length=backAxis.length();
+  if(length<.025||length>.17)return false;
+  backAxis.normalize();
+  sideAxis.subVectors(pinky,index).multiplyScalar(src.handedness==='left'?-1:1);
+  upAxis.crossVectors(backAxis,sideAxis);
+  if(upAxis.lengthSq()<.00002)return false;
+  upAxis.normalize();sideAxis.crossVectors(upAxis,backAxis);
+  h.anatomy.position.copy(wrist);
+  h.anatomy.orientation.setFromRotationMatrix(handBasis.makeBasis(sideAxis,upAxis,backAxis));
+  const tip=at('middle-finger-tip'),thumb=at('thumb-tip'),finger=at('index-finger-tip');
+  if(tip)h.squeeze=1-THREE.MathUtils.smoothstep(jointPoint.copy(tip).distanceTo(wrist)/length,.84,1.72);
+  if(thumb&&finger)h.pinch=jointPoint.copy(thumb).distanceTo(finger)<(h.pinch?.033:.020);
+  else h.pinch=false;
+  h.grip=h.anatomy;
+  return true;
 }
 function sample(h,src,frame,ref) {
   h.source=src;h.pad=src?.gamepad;
   h.ray=src?.targetRaySpace?frame.getPose(src.targetRaySpace,ref)?.transform:null;
   h.grip=src?.gripSpace?frame.getPose(src.gripSpace,ref)?.transform:null;
+  const button=h.pad?.buttons?.[1];
+  h.squeeze=clamp(button?.value||Number(!!button?.pressed),0,1);
+  h.optical=joints(h,src,frame,ref);
+  if(!h.optical)h.pinch=false;
   h.tracked=!!(h.grip||h.ray);
+  if(!h.tracked)h.squeeze=0;
   for(let i=0;i<6;i++){
-    const button=h.pad?.buttons?.[i], v=h.tracked&&!!(button?.pressed||button?.value>.6);
+    const button=h.pad?.buttons?.[i];
+    const v=h.tracked&&!!(button?.pressed||button?.value>.6||
+      (h.optical&&((i===0&&h.pinch)||(i===1&&h.squeeze>(h.b[1]?.44:.66)))));
     h.pressed[i]=v&&!h.b[i];h.b[i]=v;
   }
 }
@@ -97,6 +138,7 @@ export function createHeadset(ctx,onEnd,stations){
   const look=new THREE.Vector3(),pointing=new THREE.Vector3(), saved=new THREE.Vector3();
   let session=null,live=false,closing=false,neutral=true,latched=false,sailLatch=false,calibrated=false;
   let rotation=0,shipHeading=0,normalShadows,menu=false,menuIndex=0,menuLatch=false,commands=[];
+  let lastBlade=null;
   let steering=0,prevJoy=null,prevAim=null,ui=null,hasPose=false,swingReady=false,swingAt=0,gripX=null;
   const relative=new THREE.Vector3(),rawLook=new THREE.Vector3();
   const cordStart=new THREE.Vector3(),cordBack=new THREE.Vector3();
@@ -138,7 +180,7 @@ export function createHeadset(ctx,onEnd,stations){
     stepPush=swimPush=0;pullRate=1;
     steering=0;gripX=null;
     clearFoot();
-    right.last=null;swingReady=false;
+    left.last=right.last=lastBlade=null;swingReady=false;
   };
   const recenter=()=>{calibrated=false;};
   function finish(){
@@ -156,7 +198,7 @@ export function createHeadset(ctx,onEnd,stations){
   async function start(){
     if(session) return;
     // Request during the actual button click. Do not await an import first.
-    const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+    const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});
     session=s;normalShadows=renderer.shadowMap.enabled;
     try{
       ui ||= overlay(scene);
@@ -199,9 +241,13 @@ export function createHeadset(ctx,onEnd,stations){
     rows.push(['Recenter',recenter],['Exit VR',stop]);
     return rows;
   }
+  function weaponHand(d){
+    const gear=d?.pirate?.viewLook?.gear||d?.pirate?.object?.userData?.gear||d?.battle?.rig?.fig?.userData?.gear;
+    return bladeIndex(gear,d?.battle?.rig)?right:left;
+  }
   function input(frame,dt,m){
     const d=dock(), w=d?.walker?.w, p=player(),sea=m==='helm';
-    hasPose=false;
+    hasPose=false;left.tracked=right.tracked=false;
     if(!live||!frame||closing||session.visibilityState==='hidden'||session.visibilityState==='visible-blurred'){
       clear();return;
     }
@@ -245,7 +291,10 @@ export function createHeadset(ctx,onEnd,stations){
     if(!sea||!right.tracked||!right.b[1]||stations?.boarding)pullCord('');
     const water=m==='foot'&&w?.body?.swim&&!w.ride;
     const ladder=w?.ridePose==='ladder'&&!!w.ride&&!sea;
-    for(const h of [left,right])strokeInput(h,local,rawLook,dt,!menu&&(water||ladder||stations?.boarding),relative);
+    const blade=m==='foot'&&!w.ride&&(water?d.battle?.swimSword:d.battle?.zone===1)?weaponHand(d):null;
+    // A sword stroke can never propel the swimmer. Leave the other hand
+    // (including a hook) and the left stick available for forward travel.
+    for(const h of [left,right])strokeInput(h,local,rawLook,dt,h!==blade&&!menu&&(water||ladder||stations?.boarding),relative);
     if(lx||ly||rx||ry||left.pressed.some(Boolean)||right.pressed.some(Boolean))ctx.activity();
     if(left.pressed[5]){
       menu=!menu;menuIndex=0;menuLatch=true;clear();
@@ -316,20 +365,34 @@ export function createHeadset(ctx,onEnd,stations){
       else if(m==='foot'&&!w.ride)d.viewCrouch();
     }
     if(left.pressed[4]&&m==='foot')d.viewCycle();
-    if(left.pressed[1]&&!water&&!ladder&&!w.ride?.isZipline&&d.viewAction(1)){d.viewPress(1);return;}
+    if(blade!==left&&left.pressed[1]&&!water&&!ladder&&!w.ride?.isZipline&&d.viewAction(1)){d.viewPress(1);return;}
     const battle=d.battle;
     if(battle?.tps?.st){prevAim=battle.tps.st;prevAim.adsHeld=left.b[0]&&battle.tps.on;}
+    const weapon=blade||right;
+    const source=blade?.grip&&blade.source;
+    if(source!==lastBlade||!source){
+      left.last=right.last=null;swingReady=false;lastBlade=source;
+    }
     let swing=false;
-    if(right.grip&&!water&&!w.ride&&battle?.zone===1){
+    if(source){
       const now=performance.now();
-      right.motion.copy(right.grip.position);
-      const elapsed=right.last?(now-right.last)/1000:0;
-      const speed=elapsed>0&&elapsed<.1?right.motion.distanceTo(saved)/elapsed:0;
-      saved.copy(right.motion);right.last=now;
-      if(speed<.6)swingReady=true;
-      if(right.b[1]&&speed>1.9&&swingReady&&now>swingAt){swing=true;swingReady=false;swingAt=now+360;}
-    }else right.last=null;
-    if(m==='foot' && (right.pressed[0]||swing))battle?.attack?.();
+      // Motion relative to the head excludes room-scale steps. Establish
+      // a quiet sample after a hand swap, lost tracking or a long frame.
+      blade.motion.copy(blade.grip.position).sub(local);
+      const elapsed=blade.last!==null?(now-blade.last)/1000:0;
+      const gap=blade.motion.distanceTo(saved);
+      const valid=elapsed>0&&elapsed<.10&&gap<.26;
+      const speed=valid?gap/elapsed:0;
+      saved.copy(blade.motion);blade.last=now;
+      if(!valid)swingReady=false;
+      else if(speed<.6)swingReady=true;
+      if(blade.b[1]&&speed>1.9&&swingReady&&now>swingAt)swing=true;
+      if(swing||blade.pressed[0]){swingReady=false;swingAt=now+360;}
+    }
+    if(m==='foot'&&(weapon.pressed[0]||swing)){
+      const accepted=battle?.attack?.();
+      if(blade&&accepted)pulse(blade===right?1:0,.26,42);
+    }
   }
   function clearFoot(){
     if(rideW){delete rideW.xrClimb;rideW=null;}
@@ -354,6 +417,7 @@ export function createHeadset(ctx,onEnd,stations){
       const pose=h.grip||h.ray;if(!pose)continue;
       h.position.copy(pose.position).applyMatrix4(origin.matrixWorld);
       h.quaternion.copy(origin.quaternion).multiply(r.copy((h.ray||pose).orientation));
+      h.palmQ.copy(origin.quaternion).multiply(r.copy(pose.orientation));
     }
   }
   function hud(m){
@@ -361,11 +425,13 @@ export function createHeadset(ctx,onEnd,stations){
     const d=dock(),p=player(),atSea=m==='helm', me=d?.battle?.me, a=d?.viewAction?.(0,{ambient:true});
     const hp=Math.ceil(!atSea&&me?.onFoot?me.hp:p.hp);
     const weapon=['Unarmed','Sword','Musket'][d?.battle?.zone||0];
+    const trigger=weaponHand(d)===left?'LT':'RT';
     const title=atSea?'HELM   /   SAIL '+p.sail:m==='deck'?'ON DECK':m==='canoe'?'CANOE':weapon.toUpperCase();
     const prompt=a?'A   '+a:atSea?'Triggers   Fire port / starboard':m==='canoe'?'Left stick   Paddle     Y   Actions':'X   Weapon     B   Jump     RT   Attack';
     const w=d?.walker?.w,cd=side=>{const sec=broadsideTime(p,side);return sec?sec.toFixed(1)+'s':'Ready';};
     let detail=atSea?'B   Anchor      Y   Actions':'Grip L   Secondary      Y   Actions';
     let caption=title+'     ·     '+hp+' HP',hint=prompt;
+    if(m==='foot'&&weapon==='Sword'&&!a)hint='X   Weapon     B   Jump     '+trigger+'   Slash';
     if(atSea&&stations?.boarding){caption='BOARDING';hint='A   Skip climb';detail='Grip and pull down   ·   Release for auto climb';}
     else if(atSea&&d?.docking?.mode!=='docked'){
       caption=(stations?.side==='port'?'PORT GUN':stations?.side==='star'?'STARBOARD GUN':'HELM')+'   ·   Sail '+p.sail+'   ·   '+hp+' HP';
@@ -380,7 +446,11 @@ export function createHeadset(ctx,onEnd,stations){
       const depth=d.walker.freeSwim?.depth||0;
       caption=(w.freeSwimming?'DIVE   '+depth.toFixed(1)+' m':'SWIM')+(Number.isFinite(oxygen)?'    O₂ '+Math.ceil(oxygen)+' s':'')+'     ·     '+hp+' HP';
       hint=a?'A   '+a:'Pull both grips or use left stick';
-      detail='Swim with grips   ·   Y   '+(d?.viewAction?.(1)||'Actions');
+      detail='X   Sword   ·   Y   '+(d?.viewAction?.(1)||'Actions');
+      if(d?.battle?.swimSword){
+        hint=trigger+'   Slash shark   ·   X   Sheathe';
+        detail='Pull with the free hand or use the left stick';
+      }
     }else if(m==='deck')detail='Y   Return to helm or open actions';
     const fish=!atSea&&headsetFishingCue(d?.viewFishing);
     if(fish){caption=(m==='canoe'?'CANOE':'')+' FISHING';[hint,detail]=fish;}

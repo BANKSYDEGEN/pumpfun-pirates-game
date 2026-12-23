@@ -14,39 +14,114 @@ export function rung(step,spacing,i,out) {
   out.y=(2*swing-2*u)*spacing;
   out.z=Math.sin(Math.PI*swing)*.125;
   out.index=2*index+i+(swing>.97?2:0);
+  out.release=Math.sin(Math.PI*swing);
   out.closed=swing<.03||swing>.97;
   return out;
 }
-export function swimPose(h,i,m) {
-  const side=i?1:-1;
-  // Phase the hands apart underwater too. Wrists stay in front of their own
-  // shoulder, and the pull travels out/down rather than crossing the mask.
-  const a=m.stroke+(m.dive?i*.84:i*Math.PI);
-  const reach=(1-Math.cos(a))*.5, pull=Math.sin(a);
-  const drive=m.drive||0, vertical=m.vertical||0;
-  const x=(m.dive?.222:.241)+(.027+.024*drive)*pull+.024*(1-reach);
-  const y=-.315+(.052+.037*drive)*reach+.024*Math.sin(2*a);
-  h.position.set(side*x,y+.041*vertical*reach,-.285-(.114+.051*drive)*reach);
-  h.rotation.set(.28-.58*reach+.31*vertical,-side*(.18+.31*pull),side*(.28+.33*reach),'YXZ');
+const back=new T.Vector3(0,0,1),aim=v(),twist=new T.Euler(),offset=new T.Quaternion();
+// Read the current gear first, even during a weapon model or outfit change.
+export function bladeIndex(gear,rig){
+  if(gear?.hook&&gear.hook!=='none')return gear.hookSide==='L'?1:0;
+  return (gear?.hook===undefined&&rig?.swordHand==='L')?0:1;
 }
-// Swim view is wrist-to-elbow, not wrist-to-shoulder. The forearm has a
-// world-length ceiling so camera aspect and reach can't grow the sleeves.
-export const swimForearmLength=(d)=>clamp(d,.22,.335);
+export const swimForearmLength=d=>clamp(d,.22,.335);
 export function swimElbow(out,wrist,side,width){
-  return out.set(side*(.334*width+Math.abs(wrist.x)*.10),wrist.y-.225,wrist.z+.185);
+  // A high elbow starts the pull. Keep the wrist above the elbow, even on
+  // the way back, with a small lateral sweep instead of a hinged hand.
+  const reach=s(-wrist.z,.29,.45);
+  return out.set(side*(.388-.031*reach)*width,wrist.y-.082-.048*reach,wrist.z+.232+.018*reach);
+}
+export function swimPose(h,i,m,brace=0,defer=false){
+  const side=i?1:-1,a=m.stroke+(m.dive?i*.84:i*Math.PI);
+  const reach=(1-Math.cos(a))*.5,pull=Math.sin(a),drive=m.drive||0;
+  const catchWeight=reach*Math.max(0,-pull),effort=m.quiet?.4:1;
+  const x=(m.dive?.220:.232)+(.022+.021*drive)*pull+.035*(1-reach);
+  const y=-.232+(.058+.043*drive)*reach+.013*Math.sin(2*a)+.019*catchWeight*effort;
+  h.position.set(side*(x+.036*brace),y+.033*(m.vertical||0)*reach-.041*brace,
+    -.302-(.101+.047*drive)*reach+.037*brace);
+  if(!defer)freeWrist(h,i,m,1,false,brace);
 }
 // Presentation only. The walker owns the floor, slide steering, air time and speed.
+// A free hand leads from the elbow. Roll about the forearm changes palm
+// direction without breaking the line through the wrist and knuckles.
+// Evaluate in eye space after aspect correction. Return the actual arm length.
+export function freeWrist(h,i,m,width,guarded,brace){
+  const side=i?1:-1,p=h.position,kind=m?.kind;
+  let roll=.53,flex=.022,yaw=.02;
+  if(kind==='swim'){
+    swimElbow(aim,p,side,width);
+    const a=m.stroke+(m.dive?i*.84:i*Math.PI),pull=Math.sin(a);
+    const catchWeight=Math.max(0,-pull)*(.5-.5*Math.cos(a));
+    roll=.36+.21*pull-.26*catchWeight;
+    flex=.035-.115*catchWeight;
+    yaw=.022+.028*pull;
+  }else if(guarded){
+    aim.set(side*.393*width,-.373-.034*brace,-.184);
+    roll=1.10+.19*brace;flex=.043; yaw=.034;
+  }else if(kind==='ground'){
+    const flight=m.flight||0,run=m.run||0,slide=m.slide||0;
+    const pump=run*side*Math.sin(m.stride-.43),fall=s(-m.air,-.12,.79);
+    aim.set(side*(.369+.039*flight-.019*pump+.076*slide)*width,
+      -.46+.027*pump+.039*flight+.025*slide,-.108-.074*pump-.045*flight);
+    roll=.89+.26*run+.09*pump-(.42+.27*fall)*flight-.66*slide;
+    flex=.017+.028*pump-.04*flight+.035*m.knee;
+  }else{
+    aim.set(side*.398*width,-.412,-.08);
+    if(kind==='mantle')roll=.18;
+  }
+  aim.sub(p);
+  const length=aim.length();
+  h.quaternion.setFromUnitVectors(back,aim.normalize())
+    .multiply(offset.setFromEuler(twist.set(flex,side*yaw,side*roll,'YXZ')));
+  return length;
+}
+export function braceWeight(act,timing){
+  if(!act||!timing)return 0;
+  const {hitAt:hit,dur}=timing;
+  return s(act.t,0,hit)*(1-s(act.t,hit,dur));
+}
+// Counterbalance a cut with a high, compact fist. Avoid the path of a
+// backhand and absorb the landing through the elbow.
+export function offGuard(h,i,m,brace){
+  const side=i?1:-1,run=m.run||0,step=m.stride||0;
+  const pump=(m.quiet?.42:1)*side*Math.sin(step)*(.024*run+.009*m.walk);
+  h.position.set(side*(.232+.064*brace-.016*run-pump*.35),
+    -.195+.026*brace+pump+.041*m.flight-.034*m.knee+.008*Math.sin(m.time*2.35),
+    -.421+.050*brace-.042*m.flight-.037*m.slide-pump*1.5);
+}
+// Short diagonal underwater cut, with forward extension at the actual
+// shark contact frame. Ease back to the moving guard as the water arrests it.
+export function swimSwordPose(h,i,m,act,timing,width,draw=0){
+  const side=i?1:-1,force=m.quiet?.42:1;
+  const a=m.stroke+(m.dive?.84:Math.PI);
+  const beat=Math.sin(a)*force,lift=Math.cos(a)*force;
+  const hit=timing?.hitAt||.2,dur=timing?.dur||.42;
+  const t=act?clamp(act.t,0,dur):0;
+  const reverse=act?.seq%2===0?-1:1;
+  const drive=s(t,.14*hit,hit)*(1-s(t,hit,hit+.94*(dur-hit)));
+  const window=.55*Math.min(hit,dur-hit);
+  const cross=s(t,hit-window,hit+window);
+  const sweep=reverse*(s(t,0,hit-window)*(1-cross)
+    -cross*(1-s(t,hit+window,dur)));
+  const rest=1-drive;
+  const stall=draw*rest;
+  h.position.set(side*width*(.224+.017*beat*rest-.143*drive+.055*sweep),
+    -.199+(.021*lift+.015*(m.vertical||0))*rest+.026*drive+.038*sweep-.18*stall,
+    -.455+.026*beat*rest-.095*drive+.042*sweep+.034*stall);
+  h.rotation.set(-.86+.055*lift*rest-.426*drive+.27*sweep-.31*stall,
+    side*(-.103*rest+.12*sweep),side*(.064+.068*drive-.44*sweep+.045*beat*rest),'YXZ');
+}
 export function createMotion(){
-  const m={time:0,stride:0,stroke:0,drive:0,run:0,walk:0,air:0,slide:0,vertical:0,land:0,impact:0,knee:0,
+  const m={time:0,stride:0,stroke:0,drive:0,run:0,walk:0,air:0,flight:0,slide:0,vertical:0,land:0,impact:0,knee:0,
     recoil:0,fireSide:'',step:0,eyes:0,water:null,waterOffset:0,wasAir:false,reach:[v(),v()],
     contacts:[false,false],rungs:[{},{}],kind:'',heading:0,lean:0,grip:0,station:'',exit:0};
   m.reset=()=>{
-    m.water=null;m.wasAir=false;m.impact=m.recoil=m.run=m.walk=m.air=m.slide=m.eyes=m.grip=0;
+    m.water=null;m.wasAir=false;m.impact=m.recoil=m.run=m.walk=m.flight=m.air=m.slide=m.eyes=m.grip=0;
     m.waterOffset=m.lean=m.vertical=m.drive=0;m.kind='';m.station='';m.lastKind='';
   };
   m.tick=(dt,t,w,data,mode,vr,quiet)=>{
     dt=clamp(dt,0,.08);
-    m.time=t;m.contacts.fill(false);m.lastKind=m.kind;
+    m.time=t;m.dig=null;m.contacts.fill(false);m.lastKind=m.kind;
     const foot=mode==='foot'||mode==='deck';
     const swim=foot&&!!(w?.body?.swim||w?.freeSwimming);
     const ladder=foot&&w?.ridePose==='ladder',zip=foot&&!!w?.ride?.isZipline;
@@ -61,6 +136,7 @@ export function createMotion(){
       vr?.pulse(0,.28*m.impact,45);vr?.pulse(1,.28*m.impact,45);
     }
     m.land+=dt;m.wasAir=air;
+    m.flight=damp(m.flight,air?1:0,dt,air?17:12);
     if(m.kind!=='ground')m.impact=0;
     m.knee=m.impact*Math.sin(Math.PI*clamp(m.land/.26,0,1))*Math.exp(-m.land*4);
     m.air=damp(m.air,air?clamp((w.vy||0)/7,-1,1):0,dt,16);
@@ -110,7 +186,7 @@ export function createMotion(){
 }
 // Follow an arc from the elbow. The lead hand comes in a little before
 // reaching its highest point. The trailing hand drops past the lower corner.
-export function groundPose(root,i,m){
+export function groundPose(root,i,m,defer=false){
   const side=i?1:-1, run=m.run, walk=m.walk*(1-run), step=m.stride;
   const reach=side*Math.sin(step);
   // Fold the elbow on the forward stroke; the backswing hangs naturally.
@@ -120,8 +196,15 @@ export function groundPose(root,i,m){
   const swing=(m.quiet?.56:1)*(.038*walk+.086*run);
   const brace=.072*m.knee;
   root.position.set(side*(.289-.02*run-swing*.38*forward+.054*m.slide),
-    -.425+.026*walk+.071*run+lift*swing+.022*run*lead+.048*m.air-brace+.138*m.slide,
-    -.350-.033*walk-.049*run-swing*1.20*reach-.050*lead*run-.157*m.slide-.055*m.air);
-  root.rotation.set(.025+.18*run+lift*swing*1.42-.21*m.slide+.22*m.air,
-    side*(-.09-.13*run-.078*reach*run),side*(.11+.12*run+.54*m.slide-.064*forward*run),'YXZ');
+    -.353+.076*walk+.114*run+lift*swing+.017*run*lead+.036*m.air-brace+.115*m.slide,
+    -.387-.041*walk-.049*run-swing*.98*reach-.026*lead*run-.129*m.slide-.045*m.air);
+  const jump=(m.flight||0)*(m.quiet?.54:1);
+  if(jump||m.knee){
+    // Gather on takeoff, flare at the apex, reach out before the landing.
+    const fall=s(-m.air,-.12,.79),flare=1-Math.abs(m.air);
+    root.position.x+=side*(jump*(.032*flare-.052*fall)-.02*m.knee);
+    root.position.y+=jump*(.131+.034*fall+.021*side*m.air)+.054*m.knee;
+    root.position.z-=jump*(.074+.070*fall)+.083*m.knee;
+  }
+  if(!defer)freeWrist(root,i,m,1,false,0);
 }

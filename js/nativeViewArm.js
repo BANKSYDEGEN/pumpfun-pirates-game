@@ -4,7 +4,7 @@ import * as T from 'three';
 
 const cache=new WeakMap();
 const smooth=T.MathUtils.smoothstep;
-const kinds={open:0,plain:.38,stride:.53,gun:.66,rim:.70};
+const kinds={open:0,plain:.32,stride:.56,gun:.85,support:.77,grasp:1,sabre:1,rim:.70};
 const C=(a,b,t)=>a+(b-a)*t;
 const key=name=>name.replace(/\W/g,'').toLowerCase();
 function weight(j,w,i,a,b){
@@ -25,7 +25,41 @@ function slice(verts,plane,dir){
   }
   return out;
 }
-function part(mesh,side,female){
+// Split the original triangles once for full detail characters. The inserted
+// points lie on atlas edges in bind space, so seams and paint stay registered.
+// Build the edge table once, before any of the different finger poses.
+function refine(points){
+  const edge=new Map(),sub=[];
+  function mid(a,b){
+    let m=edge.get(a);
+    if(m?.has(b))return m.get(b);
+    if(edge.get(b)?.has(a))return edge.get(b).get(a);
+    if(!m){m=new Map();edge.set(a,m);}
+    const v=a.map((x,i)=>(x+b[i])*.5);
+    m.set(b,v);return v;
+  }
+  for(let i=0;i<points.length;i+=3){
+    const a=points[i],b=points[i+1],c=points[i+2],ab=mid(a,b),bc=mid(b,c),ca=mid(c,a);
+    sub.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+  }
+  return sub;
+}
+// Respect UV seams in the indices while smoothing shading across split normals.
+// Use the original bind data to keep neighbouring fingers independent.
+function finishNormals(g){
+  const {normal:n,aNativeBind:b,position:p}=g.attributes,lookup=new Map(),keys=[];
+  g.computeVertexNormals();
+  for(let i=0;i<n.count;i++){
+    const k=Math.round(b.getX(i)*10000)*1e8+Math.round(b.getY(i)*10000)*1e4+Math.round(b.getZ(i)*10000);
+    if(!lookup.has(k))lookup.set(k,{axis:new T.Vector3(),first:i});
+    const {axis:a,first}=lookup.get(k);
+    if(first!==i)p.setXYZ(i,p.getX(first),p.getY(first),p.getZ(first));
+    a.x+=n.getX(i);a.y+=n.getY(i);a.z+=n.getZ(i);keys.push(a);
+  }
+  for(const {axis} of lookup.values())axis.normalize();
+  for(let i=0;i<n.count;i++)if(keys[i].lengthSq()>.8)n.setXYZ(i,keys[i].x,keys[i].y,keys[i].z);
+}
+function part(mesh,side,female,ultra){
   const geo=mesh.geometry,a=geo.attributes,ind=geo.userData.baseIndex||geo.index;
   const {position:p,normal:n,uv,skinIndex:j,skinWeight:w,color:c,_tint:tag}=a;
   if(!p||!n||!j||!w||!ind)return null;
@@ -65,12 +99,12 @@ function part(mesh,side,female){
     const x=ind.getX(i),y=ind.getX(i+1),z=ind.getX(i+2);
     if(!flags[x]||!flags[y]||!flags[z])continue;
     const v=[vertex(x),vertex(y),vertex(z)];
-    const arm=slice(slice(v,low,1),wrist+.017,-1),hand=slice(v,wrist-.012,1);
+    const arm=slice(slice(v,low,1),wrist+.001,-1),hand=slice(v,wrist-.001,1);
     for(let k=1;k<arm.length-1;k++)faces.arm.push(arm[0],arm[k],arm[k+1]);
     for(let k=1;k<hand.length-1;k++)faces.hand.push(hand[0],hand[k],hand[k+1]);
   }
   const rgb=[],tone=[],norm=[],p0=[],tex=[],mask=[],bind=[];
-  function geometry(vertices,hand,flex){
+  function geometry(vertices,hand,flex,pose){
     rgb.length=tone.length=norm.length=p0.length=tex.length=mask.length=bind.length=0;
     const role=[],index=[],seen=new Map();
     for(const v of vertices){
@@ -84,14 +118,49 @@ function part(mesh,side,female){
       // reach farther toward the elbow, not in a visible seam at the wrist.
       const axial=handScale+tail*(4.8*t-4.2*t*t)/span;
       let z=distance*handScale+tail*t*t*(2.4-1.4*t);
-      // Curl the real distal fingers under the palm; the wrist and thumb
-      // root stay invariant across grips and retain their complete texture.
-      const f=hand?flex*smooth(-z,.023,.140):0;
-      if(f>0){
-        const cos=Math.cos(f),sin=Math.sin(f),l=z+.028;
-        z=l*cos-y*sin-.028;y=y*cos+l*sin;
-        const q=ny;ny=q*cos-nz*sin;nz=nz*cos+q*sin;
+      // Bend in bind space. The short, inboard thumb crosses the palm
+      // independently. Fold the distal joint first, then the middle and
+      // proximal joints, so no wrist vertices are moved even at full curl.
+      const d=-z, across=side*x;
+      if(hand&&flex&&d>.018&&pose!=='rim'){
+        const thumb=smooth(-across,female?.047:.036,female?.065:.052)*(1-smooth(d,.083,.107));
+        const index=(1-thumb)*(1-smooth(across,-.023,-.003));
+        const curl=flex*(1-thumb)*(1-(pose==='gun'?.68*index:0));
+        const offset=.016*smooth(across,.021,.053);
+        const center=female?.004:-.006;
+        for(let j=2;j>=0;j--){
+          const pivot=(j===2?.126:j===1?.099:.067)-offset;
+          const a=-curl*(j===2?.82:j===1?1.11:.84)*smooth(d,pivot-.008,pivot+.010);
+          if(!a)continue;
+          const cos=Math.cos(a),sin=Math.sin(a),l=z+pivot,h=y-center;
+          z=l*cos+h*sin-pivot;y=center+h*cos-l*sin;
+          const q=ny;ny=q*cos+nz*sin;nz=nz*cos-q*sin;
+        }
+        const opposition=flex*thumb*smooth(d,.019,.088);
+        x+=side*.035*opposition;y-=(female?.036:.013)*opposition;z+=.009*opposition;
+        if(pose==='sabre'){
+          // Wrap the four fingers around the grip. Preserve the original
+          // section of each finger as it turns across the far side.
+          const angle=3.38*smooth(d-.32*offset,.031,.172);
+          const thickness=(v[1]-center)*.66;
+          const radius=.035+T.MathUtils.clamp(thickness,-.012,.016);
+          const blend=smooth(d,.034,.066)*(1-thumb);
+          y=C(y,-.033+radius*Math.cos(angle),blend);
+          z=C(z,-.058-radius*Math.sin(angle),blend);
+          y+=.005*opposition;z+=.013*opposition;
+        }
       }
+      // A little warmth at the knuckles, with the original atlas and dye.
+      if(hand&&nativeMap){
+        const joint=smooth(y,-.009,.018)*Math.exp(-Math.pow((d-.074)/.015,2));
+        g*=1-.058*joint;b*=1-.078*joint;
+        const crease=smooth(-y,.0,.018)*Math.exp(-Math.pow((d-.057)/.018,2));
+        const shade=1-.135*flex*smooth(-y,.015,.056)-.067*crease;
+        r*=shade;g*=shade;b*=shade;
+      }
+      // Nest only the overlapping ends beneath the adjoining surface.
+      const tuck=1-.13*smooth(hand?z:-z,.001,.011);
+      x*=tuck;y*=tuck;
       const mag=Math.hypot(nx,ny,nz/axial)||1;
       p0.push(x,y,z);norm.push(nx/mag,ny/mag,-nz/axial/mag);
       rgb.push(r,g,b);tex.push(u,vv);mask.push(nativeMap?1:0,tint);
@@ -110,8 +179,20 @@ function part(mesh,side,female){
     return out;
   }
   if(faces.hand.length<90||faces.arm.length<90||faces.hand.length+faces.arm.length>9000)return null;
-  const out={source:mesh,map:nativeMap,bare:geometry(faces.arm,false,0)};
-  for(const [name,flex] of Object.entries(kinds))out[name]=geometry(faces.hand,true,flex);
+  if(ultra){
+    faces.hand=refine(faces.hand);
+    faces.arm=refine(faces.arm);
+  }
+  const out={source:mesh,map:nativeMap,ultra,bare:geometry(faces.arm,false,0)};
+  for(const [name,flex] of Object.entries(kinds))out[name]=geometry(faces.hand,true,flex,name);
+  // Same index order on both ends. The release follows the animation
+  // continuously without rebuilding vertices or changing the source pose.
+  for(const name of ['grasp','stride']){
+    out[name].morphAttributes.position=[out.open.attributes.position];
+    out[name].morphAttributes.normal=[out.open.attributes.normal];
+  }
+  out.open.morphAttributes.position=[out.plain.attributes.position];
+  out.open.morphAttributes.normal=[out.plain.attributes.normal];
   // The two grip poses use the same source triangles, UVs and wrist.
   // Arc the distal hand around the rim. Extend it again between grips.
   const hand=out.rim,raw=out.open.attributes.position,grip=hand.attributes.position;
@@ -119,7 +200,7 @@ function part(mesh,side,female){
     const d=-raw.getZ(i),y=raw.getY(i),k=smooth(d,.004,.138);
     // The palm rises over the aft bevel, then the tips turn down across
     // the front lip. Keep the native wrist and thumb root in place.
-    const a=.90-2.18*k;
+    const a=(.90-2.18*k)*(ultra?smooth(d,.001,.039):1);
     const lift=.071*smooth(d,.002,.091)-.054*smooth(d,.105,.154);
     const reach=.90*d+.012*smooth(d,.083,.148);
     const x=raw.getX(i);
@@ -144,16 +225,19 @@ function part(mesh,side,female){
     }
     grip.setXYZ(i,x,yy,zz);
   }
-  hand.computeVertexNormals();
+  if(ultra){
+    finishNormals(out.bare);
+    for(const name of Object.keys(kinds))finishNormals(out[name]);
+  }else{hand.computeVertexNormals();out.sabre.computeVertexNormals();}
   hand.morphAttributes.position=[raw];hand.morphAttributes.normal=[out.open.attributes.normal];
   return out;
 }
-export function nativeViewArms(mesh,side,female){
+export function nativeViewArms(mesh,side,female,ultra=false){
   if(!mesh?.isSkinnedMesh)return null;
-  let pair=cache.get(mesh.geometry);
-  if(!pair){pair=[];cache.set(mesh.geometry,pair);}
-  const i=side<0?0:1;
-  if(pair[i]===undefined)pair[i]=part(mesh,side,female);
+  let pair=cache.get(mesh);
+  if(!pair||pair.geo!==mesh.geometry){pair=[];pair.geo=mesh.geometry;cache.set(mesh,pair);}
+  const i=(side<0?0:1)+(ultra?2:0);
+  if(pair[i]===undefined)pair[i]=part(mesh,side,female,ultra);
   return pair[i];
 }
 // Exact already-equipped item geometry/material, refitted by a rigid change
@@ -196,25 +280,50 @@ export function viewArmAtlas(mesh){
   // Vertex colors on Costume meshes are their real original material, not a skin dye.
   const map=source?.map;
   const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.79,side:T.DoubleSide});
-  const uniforms={armAtlas:{value:map||null},armDye:{value:new T.Color()},armDyeOn:{value:0}};
+  const uniforms={armWet:{value:0},armAtlas:{value:map||null},armDye:{value:new T.Color()},armDyeOn:{value:0}};
   m.userData.armUniforms=uniforms;
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms);
-    s.vertexShader='attribute vec2 aNativeUv; attribute vec2 aNativeMask; varying vec2 vNativeUv; varying vec2 vNativeMask; varying vec3 vHandGrain;\n'+
-      s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vNativeUv=aNativeUv;vNativeMask=aNativeMask;vHandGrain=position;');
-    s.fragmentShader='uniform sampler2D armAtlas; uniform vec3 armDye; uniform float armDyeOn; varying vec2 vNativeUv; varying vec2 vNativeMask; varying vec3 vHandGrain;\n'+
+    s.vertexShader='attribute vec2 aNativeUv; attribute vec2 aNativeMask; varying vec2 vNativeUv; varying vec2 vNativeMask; varying vec3 vHandGrain; varying float vCup;\n'+
+      s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vNativeUv=aNativeUv;vCup=1.-step(-.5,aNativeMask.y);vNativeMask=aNativeMask+vec2(0.,vCup*3.);vHandGrain=position;');
+    s.fragmentShader='varying float vCup; uniform float armWet; uniform sampler2D armAtlas; uniform vec3 armDye; uniform float armDyeOn; varying vec2 vNativeUv; varying vec2 vNativeMask; varying vec3 vHandGrain;\n'+
       s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       ${map?`vec3 paint=texture2D(armAtlas,vNativeUv).rgb;
         float gray=dot(paint,vec3(.2126,.7152,.0722))/.43;
         paint=mix(paint,armDye*gray,armDyeOn*vNativeMask.y);
         diffuseColor.rgb*=mix(vec3(1.),paint,vNativeMask.x);`:''}
-      float handDetail=1.-smoothstep(.0014,.0055,length(fwidth(vHandGrain)));
-      vec2 threads=vec2(vHandGrain.z+.4*vHandGrain.y,vHandGrain.x-.4*vHandGrain.y);
-      float fibers=sin(780.*threads.x)*sin(680.*threads.y);
-      float folds=sin(141.*threads.y+2.2*sin(42.*threads.x));
-      float fabric=1.-vNativeMask.x;
-      diffuseColor.rgb*=1.+handDetail*mix(.018*fibers,.046*fibers+.027*folds,fabric);`);
+      // Filter the weave at distance. Bind-space pigment and a broad
+      // warm falloff retain the painted proportions under hard deck light.
+      float footprint=length(fwidth(vHandGrain));
+      float detail=1.-smoothstep(.001,.0048,footprint);
+      vec2 weave=vec2(vHandGrain.z+.36*vHandGrain.y,vHandGrain.x-.4*vHandGrain.y);
+      float fibers=sin(1030.*weave.x+2.*sin(85.*weave.y))*sin(890.*weave.y);
+      float folds=sin(141.*weave.y+2.2*sin(42.*weave.x));
+      float cloth=1.-vNativeMask.x;
+      float hem=abs(vNativeMask.y-.022);
+      float thread=cloth*(1.-smoothstep(.00045,.0016+footprint,hem))*smoothstep(-.45,.33,sin(843.*weave.y));
+      diffuseColor.rgb+=vec3(.20,.13,.062)*thread*detail;
+      float skin=vNativeMask.x*vNativeMask.y;
+      vec3 seed=fract(floor(vHandGrain*780.)*vec3(.1031,.1030,.0973));
+      seed+=dot(seed,seed.yxz+33.33);
+      float grain=fract((seed.x+seed.y)*seed.z)-.5;
+      float warmth=.5+.5*sin(46.*weave.x+sin(68.*weave.y));
+      diffuseColor.rgb*=1.+cloth*(.068*fibers*detail+.026*folds)+skin*grain*detail*.033;
+      diffuseColor.rgb*=mix(vec3(1.),vec3(1.014,.981,.955),warmth*skin);
+      diffuseColor.rgb*=1.-armWet*(.06*skin+.16*cloth);
+      // Fit a continuous leather lining in local coordinates. Interpolating
+      // darkened skin vertices across long triangles left streaks up the arm.
+      float socket=vCup*(1.-smoothstep(.069,.073,vHandGrain.z));
+      float piping=1.-smoothstep(.0015,.0035,abs(vHandGrain.z-.061));
+      vec3 lining=mix(vec3(.067,.029,.014)*(1.+.13*grain),vec3(.52,.25,.075),piping);
+      diffuseColor.rgb=mix(diffuseColor.rgb,lining,socket);`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor=clamp(.81-.14*skin+.06*cloth+grain*.048*detail-armWet*(.14+.11*skin),.36,.96);`)
+      .replace('#include <opaque_fragment>',`
+        float wrap=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.);
+        outgoingLight+=diffuseColor.rgb*vec3(.13,.065,.036)*wrap*skin;
+        #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey=()=>map?'real-arm-atlas-twill':'real-arm-colour-twill';
+  m.customProgramCacheKey=()=>map?'v9-arm-atlas-2':'v9-arm-colour-2';
   return m;
 }

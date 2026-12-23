@@ -6,6 +6,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const DIG_MOTION_END = 1.92;
 export const DIG_IMPACTS = Object.freeze([.40, 1.03]);
+// Kept off userData so cloning or serializing the pirate never follows the tool.
+const inProgress=new WeakMap();
+export const localDigFrame=actor=>inProgress.get(actor);
 const POSE = [
   // seconds, blade x / clearance / forward, shaft x / backward, lean
   [0,    -.10,.37,.45, .11,-.22,.03],
@@ -66,6 +69,7 @@ export function createDigVisual({parent,pirate,ground,low=false,toolHand=()=>'R'
     dust.material.color.set(0xf3e3ca);dust.name='local_dig_sand';dust.userData.noFreeze=true;dust.frustumCulled=false;dust.visible=false;parent.add(dust);
   }
   function stopPose(){
+    if(action?.actor)inProgress.delete(action.actor);
     if(action?.p){
       if(action.sword && action.sword===action.p.carry?.sword)action.sword.visible=action.swordVisible;
       action.p.root.quaternion.copy(action.initial);
@@ -166,12 +170,16 @@ export function createDigVisual({parent,pirate,ground,low=false,toolHand=()=>'R'
         if(!action.p){
           const r=rig(p);if(!r){stopPose();return;}
           if(!tool)create();
+          action.actor=pirate.object;
+          action.frame={tool,time:k,hand:'R'};
+          inProgress.set(action.actor,action.frame);
           action.p=p;action.r=r;action.initial=p.root.quaternion.clone();
           action.save=Object.fromEntries(keys.map(n=>[n,r.B[n].quaternion.clone()]));
           action.hand=toolHand();
           p.addPost('localDig',post,6);
         }
         action.phase=k;action.w=w;
+        action.frame.time=k;action.frame.hand=action.hand;
       }
     }
     if(!dust)return;

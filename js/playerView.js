@@ -2,6 +2,7 @@ import { tr, onLanguageChange } from './i18n.js';
 import * as THREE from 'three';
 import {createMotion,broadsideTime} from './viewMotion.js';
 import {createStations,wheelFov} from './viewStations.js';
+import {localDigFrame} from './dock/digVisual.js';
 import { createViewHands } from './viewHands.js';
 
 const limit = THREE.MathUtils.clamp;
@@ -463,7 +464,7 @@ export function createPlayerView(ctx) {
     dir.toArray(eyeRay.direction);
   }
   const lensGuard=createAvatarLensGuard(camera);
-  let applied=false, oldNear, oldFov, oldZoom, oldView, oldActor, wasVisible;
+  let applied=false, oldNear, oldFov, oldZoom, oldView, oldActor, wasVisible, hiddenShovel;
   function apply(){
     const d=dock(), p=player();
     if(!active||!play()||d?.viewSuspended||viewMode(d)!==mode){reticle.hidden=true;return;}
@@ -540,10 +541,15 @@ export function createPlayerView(ctx) {
     if(oldActor){wasVisible=oldActor.visible;oldActor.visible=false;}
     if(!sea&&d?.walker?.w?.cabinRestPitch){hands?.hide();if(xr())vr.hud(mode);return;}
     hands ||= createViewHands(scene);
+    motion.dig=!sea&&!xr()&&motion.kind==='ground'?localDigFrame(oldActor):null;
+    if(motion.dig?.tool?.visible){
+      hiddenShovel=motion.dig.tool;hiddenShovel.visible=false;
+    }
     hands.update(camera,mode==='foot'?d?.battle:null,d?.walker?.w,mode,game.t,xr()?vr:null,motion,sea ? oldActor?.userData : d?.pirate?.viewLook || oldActor?.userData);
     if(xr())vr.hud(mode);
   }
   function restore(){
+    if(hiddenShovel){hiddenShovel.visible=true;hiddenShovel=null;}
     if(oldActor)oldActor.visible=wasVisible;
     oldActor=null;
     if(!applied)return;
