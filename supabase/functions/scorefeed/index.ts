@@ -37,42 +37,81 @@ function bestPerWallet(rows: Array<Wave & { created_at?: string }>, n: number) {
   return out;
 }
 
-async function load() {
-  const now = Date.now();
+// Keep the old full response as the default. The title and Harbor's
+// actual all-time boards now opt into the two rows they need. Daily needs
+// one additional independent slice; historical period clients stay intact.
+type Scope = "full" | "all" | "daily";
+const scopeOf = (req: Request): Scope => {
+  const scope = new URL(req.url).searchParams.get("scope");
+  return scope === "all" || scope === "daily" ? scope : "full";
+};
+async function loadAll() {
+  const [all, kAll] = await Promise.all([
+    rest(`leaderboard_best?select=wallet,name,score,wave,sunk&order=score.desc&limit=${LB}`),
+    rpc("pvp_kills_top", { p_period: "all", p_limit: KOTH }),
+  ]);
+  return { waves: waves(all), koth: kAll ?? [] };
+}
+async function loadDaily(seed: string) {
+  const daily = await rest(`leaderboard_daily?select=wallet,name,score,wave,sunk&seed=eq.${encodeURIComponent(seed)}&order=score.desc,created_at.asc&limit=${LB}`);
+  return { seed, rows: waves(daily) };
+}
+async function loadRanges(now: number) {
   const dayIso = new Date(now - 86_400_000).toISOString();
   const monthIso = new Date(now - 30 * 86_400_000).toISOString();
-  const seed = new Date().toISOString().slice(0, 10); // UTC YYYY-MM-DD, same as js/daily.js dailySeed
   const scores = (since: string) =>
     `scores?select=wallet,name,score,wave,sunk,created_at&created_at=gte.${encodeURIComponent(since)}&mode=is.null&order=score.desc,created_at.asc&limit=${SCORES_CAP}`;
-  const [all, monthRows, dayRows, daily, kAll, kMonth, kDay] = await Promise.all([
-    rest(`leaderboard_best?select=wallet,name,score,wave,sunk&order=score.desc&limit=${LB}`),
-    rest(scores(monthIso)),
-    rest(scores(dayIso)),
-    rest(`leaderboard_daily?select=wallet,name,score,wave,sunk&seed=eq.${encodeURIComponent(seed)}&order=score.desc,created_at.asc&limit=${LB}`),
-    rpc("pvp_kills_top", { p_period: "all", p_limit: KOTH }),
+  const [monthRows, dayRows, kMonth, kDay] = await Promise.all([
+    rest(scores(monthIso)), rest(scores(dayIso)),
     rpc("pvp_kills_top", { p_period: "month", p_limit: KOTH }),
     rpc("pvp_kills_top", { p_period: "day", p_limit: KOTH }),
   ]);
-  return {
-    ok: true,
-    tz: TZ,
-    seed,
-    waves: { all: waves(all), month: bestPerWallet(monthRows, LB), day: bestPerWallet(dayRows, LB) },
-    daily: { seed, rows: waves(daily) },
-    koth: { all: kAll ?? [], month: kMonth ?? [], day: kDay ?? [] },
+  return { waves: { month: bestPerWallet(monthRows, LB), day: bestPerWallet(dayRows, LB) }, koth: { month: kMonth ?? [], day: kDay ?? [] } };
+}
+// Independent slices retain the same 15 s age limit, including when a full
+// request joins an in-flight scoped request. A full response does not extend
+// the underlying slices' freshness. Day keys roll at UTC midnight.
+let serial = 0;
+function sliceMemo<T>() {
+  type Hit = { key: string; at: number; id: number; payload: T };
+  let hit: Hit | null = null;
+  let work: { key: string; p: Promise<Hit> } | null = null;
+  return async (key: string, load: () => Promise<T>): Promise<Hit> => {
+    if (hit?.key === key && Date.now() - hit.at < SHARED_MS) return hit;
+    if (work?.key === key) return work.p;
+    const pending = load().then((payload) => {
+      const value = { key, at: Date.now(), id: ++serial, payload };
+      if (work?.p === pending) hit = value;
+      return value;
+    }).finally(() => { if (work?.p === pending) work = null; });
+    work = { key, p: pending };
+    return pending;
   };
 }
-
-let hit: { at: number; payload: Awaited<ReturnType<typeof load>> } | null = null;
-let work: Promise<Awaited<ReturnType<typeof load>>> | null = null;
-async function shared() {
-  if (hit && Date.now() - hit.at < SHARED_MS) return hit.payload;
-  if (work) return work;
-  work = load().then((payload) => { hit = { at: Date.now(), payload }; return payload; }).finally(() => { work = null; });
-  return work;
+const sharedAll = sliceMemo<Awaited<ReturnType<typeof loadAll>>>();
+const sharedDaily = sliceMemo<Awaited<ReturnType<typeof loadDaily>>>();
+const sharedRanges = sliceMemo<Awaited<ReturnType<typeof loadRanges>>>();
+async function shared(scope: Scope) {
+  const now = Date.now(), seed = new Date(now).toISOString().slice(0, 10);
+  const base = { ok: true, tz: TZ, seed };
+  if (scope === "all") {
+    const a = await sharedAll("all", loadAll);
+    return { key: `${seed}:${a.id}`, payload: { ...base, waves: { all: a.payload.waves }, koth: { all: a.payload.koth } } };
+  }
+  if (scope === "daily") {
+    const d = await sharedDaily(seed, () => loadDaily(seed));
+    return { key: `${seed}:${d.id}`, payload: { ...base, daily: d.payload } };
+  }
+  const [a, d, w] = await Promise.all([
+    sharedAll("all", loadAll), sharedDaily(seed, () => loadDaily(seed)), sharedRanges("ranges", () => loadRanges(now)),
+  ]);
+  return {
+    key: `${seed}:${a.id}:${d.id}:${w.id}`,
+    payload: { ...base, waves: { all: a.payload.waves, ...w.payload.waves }, daily: d.payload, koth: { all: a.payload.koth, ...w.payload.koth } },
+  };
 }
-
-let packedOut: { key: string; body: string; etag: string; gz: ArrayBuffer | null } | null = null;
+type Packed = { body: string; etag: string; gz: ArrayBuffer | null };
+const packedOut = new Map<Scope, { key: string; work: Promise<Packed> }>();
 async function gzip(s: string) {
   try {
     const cs = new CompressionStream("gzip");
@@ -82,14 +121,18 @@ async function gzip(s: string) {
     return await new Response(cs.readable).arrayBuffer();
   } catch { return null; }
 }
-async function pack(key: string, make: () => unknown) {
-  if (packedOut?.key === key) return packedOut;
-  const body = JSON.stringify(make());
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
-  const etag = '"' + [...d.slice(0, 12)].map((x) => x.toString(16).padStart(2, "0")).join("") + '"';
-  const p = { key, body, etag, gz: await gzip(body) };
-  packedOut = p;
-  return p;
+function pack(scope: Scope, key: string, make: () => unknown): Promise<Packed> {
+  const old = packedOut.get(scope);
+  if (old?.key === key) return old.work;
+  const work = (async () => {
+    const body = JSON.stringify(make());
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+    const etag = '"' + [...d.slice(0, 12)].map((x) => x.toString(16).padStart(2, "0")).join("") + '"';
+    return { body, etag, gz: await gzip(body) };
+  })();
+  packedOut.set(scope, { key, work });
+  work.catch(() => { if (packedOut.get(scope)?.work === work) packedOut.delete(scope); });
+  return work;
 }
 function reply(req: Request, p: { body: string; etag: string; gz: ArrayBuffer | null }, h: Record<string, string>) {
   const hh: Record<string, string> = { ...h, "Cache-Control": `public, max-age=${CLIENT_MAX_AGE}`, ETag: p.etag, Vary: "Origin, Accept-Encoding" };
@@ -102,13 +145,13 @@ function reply(req: Request, p: { body: string; etag: string; gz: ArrayBuffer | 
 Deno.serve(async (req) => {
   const o = req.headers.get("origin"), allowed = o === "https://game.pumpfunpirates.com" || /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(o || "");
   const h: Record<string, string> = { "Content-Type": "application/json", Vary: "Origin", "Access-Control-Allow-Methods": "GET, OPTIONS", "Cache-Control": "no-store" };
-  if (allowed) h["Access-Control-Allow-Origin"] = o!;
+  if (allowed) { h["Access-Control-Allow-Origin"] = o!; h["Access-Control-Allow-Headers"] = "If-None-Match"; h["Access-Control-Expose-Headers"] = "ETag"; }
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
   if (req.method !== "GET") return new Response("{}", { status: 405, headers: h });
   const down = { ...h, "Retry-After": "15" };
   try {
-    const payload = await shared();
-    return reply(req, await pack("live|" + payload.seed + "|" + (hit?.at || 0), () => payload), h);
+    const scope = scopeOf(req), { key, payload } = await shared(scope);
+    return reply(req, await pack(scope, key, () => payload), h);
   } catch {
     return new Response(JSON.stringify({ ok: false, error: "Boards offline" }), { status: 503, headers: down });
   }

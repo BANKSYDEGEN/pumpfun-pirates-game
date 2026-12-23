@@ -25,7 +25,7 @@ test('clear disconnects in-flight generations and late old request cannot overwr
  assert.equal(q.gets.length,2);const newest={ok:true,koth:{all:[{name:'new'}]}};
  q.gets[1].resolve(response(newest));assert.deepEqual(await fresh,newest.koth.all);
  q.gets[0].resolve(response({ok:true,koth:{all:[{name:'old'}]}}));await old;
- assert.deepEqual(await q.fetchScorefeed(),newest);assert.deepEqual(await q.fetchKillsTop('all'),newest.koth.all);assert.equal(q.gets.length,2);
+ assert.deepEqual(await q.fetchScorefeed('all'),newest);assert.deepEqual(await q.fetchKillsTop('all'),newest.koth.all);assert.equal(q.gets.length,2);
 });
 test('failed public reads still fall back by requested period and next attempt recovers',async()=>{
  const q=score(),a=q.fetchKillsTop('day'),b=q.fetchKillsTop('month');assert.equal(q.gets.length,1);
@@ -75,4 +75,27 @@ test('level-only cache never pretends to contain the board; name change during p
  let b=q.readPlayerProgress({board:true});assert.equal(q.requests.length,2);assert.equal(q.requests[1].body.limit,50);q.requests[1].resolve(level());assert.deepEqual(await b,level());
  q=progress();a=q.readPlayerProgress({board:true});b=q.readPlayerProgress();q.name('new pirate');q.requests[0].resolve(level());await a;
  await new Promise(r=>setImmediate(r));assert.equal(q.requests.length,2);q.requests[1].resolve({...level(6),board:[]});assert.equal((await b).level,6);
+});
+test('all-time views coalesce on scoped URL, daily stays independent and full is never replaced by a subset',async()=>{
+ const q=score(),waves=q.fetchScorefeed('all'),arena=q.fetchKillsTop('all'),daily=q.fetchScorefeed('daily'),full=q.fetchScorefeed();
+ assert.equal(q.gets.length,3);assert.deepEqual(q.gets.map(x=>x.url),['score?scope=all','score?scope=daily','score']);
+ const a={ok:true,waves:{all:[{score:100}]},koth:{all:[{kills:4}]}},d={ok:true,daily:{seed:'2026-12-23',rows:[]}},f={...a,...d,waves:{...a.waves,month:[],day:[]},koth:{...a.koth,month:[],day:[]}};
+ q.gets[0].resolve(response(a));q.gets[1].resolve(response(d));q.gets[2].resolve(response(f));
+ assert.deepEqual(await waves,a);assert.deepEqual(await arena,a.koth.all);assert.deepEqual(await daily,d);assert.deepEqual(await full,f);
+ assert.deepEqual(await q.fetchScorefeed(),f);assert.equal(q.gets.length,3);
+});
+test('narrow callers share a fresh/in-flight full response, but a failed full does not poison narrower scope',async()=>{
+ let q=score(),full=q.fetchScorefeed(),all=q.fetchScorefeed('all'),daily=q.fetchScorefeed('daily');
+ assert.equal(q.gets.length,1);const f={ok:true,waves:{all:[],month:[],day:[]},koth:{all:[],month:[],day:[]},daily:{seed:'x',rows:[]}};
+ q.gets[0].resolve(response(f));assert.deepEqual(await full,f);assert.deepEqual(await all,f);assert.deepEqual(await daily,f);
+ assert.deepEqual(await q.fetchScorefeed('daily'),f);assert.equal(q.gets.length,1);
+ q=score();full=q.fetchScorefeed();all=q.fetchScorefeed('all');q.gets[0].resolve(response(null,503));assert.equal(await full,null);
+ await new Promise(r=>setImmediate(r));assert.equal(q.gets.length,2);assert.equal(q.gets[1].url,'score?scope=all');q.gets[1].resolve(response(f));assert.deepEqual(await all,f);
+});
+test('scoped conditional ETags remain isolated and invalidation cannot repopulate from old deferred scope',async()=>{
+ const q=score(),old=q.fetchScorefeed('daily');q.clearScorefeedCache();const fresh=q.fetchScorefeed('daily');
+ q.gets[1].resolve(response({ok:true,daily:{seed:'new',rows:[]}},200,'"daily-new"'));q.gets[0].resolve(response({ok:true,daily:{seed:'old',rows:[]}},200,'"daily-old"'));
+ await fresh;await old;q.at(30000);const a=q.fetchScorefeed('all'),d=q.fetchScorefeed('daily');
+ assert.equal(q.gets[2].options.headers['If-None-Match'],undefined);assert.equal(q.gets[3].options.headers['If-None-Match'],'"daily-new"');
+ q.gets[2].resolve(response({ok:true,waves:{all:[]}},200,'"all"'));q.gets[3].resolve(response(null,304));assert.equal((await d).daily.seed,'new');assert.ok((await a).waves);
 });

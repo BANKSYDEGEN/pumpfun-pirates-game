@@ -1412,8 +1412,11 @@ export function createPvp(K) {
     if (!room || !shot.length) return;
     const w = shot.map(b => [r2(b.p.x), r2(b.p.y), r2(b.p.z), r2(b.v.x), r2(b.v.y), r2(b.v.z), r2(b.delay), b.side === 'star' ? 1 : 0, b.i | 0]); // [v95] + side, gun index
     if (shooter === P()) room.send('shot', { o: myId, b: w }, { now: where === 'harbor' }); // our volleys (harbor: at once, the state is only 1 Hz)
-    else if (where === 'harbor' && isHost && shooter.net?.kind === 'bot' && !shooter.remote) // [v99] the host's AI volleys: at once when aimed at another pirate (their client applies the hits)
-      room.send('shot', { o: shooter.net.id, b: w, ...(fleetAll?{fleetAll:1}:{}) }, { now: shooter.tgt?.net?.kind === 'player' });
+    else if (where === 'harbor' && isHost && shooter.net?.kind === 'bot' && !shooter.remote) { // [v99] the host's AI volleys: at once when aimed at another pirate (their client applies the hits)
+      const link=room,epoch=link.fleetEpoch;
+      link.send('shot',{o:shooter.net.id,b:w,...(fleetAll?{fleetAll:1}:{})},{now:shooter.tgt?.net?.kind==='player',coalesceAi:true,
+        validAi:()=>room===link&&link.fleetEpoch===epoch&&where==='harbor'&&isHost&&!shooter.remote});
+    }
   }
   function onLocalFire() { me.lastFireAt = performance.now(); markInput(); if (me.protect > 0) { me.protect = 0; } if (me.ret) me.ret.until = Math.max(me.ret.until, performance.now() + RET_QUIET); } // firing restarts the return countdown
   // [v96] quick-chat: send a preset id (the wheel already limits you to 1 / 2 s); receive: preset ids only, ≤1 per 1.5 s per pirate

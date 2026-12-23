@@ -67,7 +67,27 @@ export class Batcher { // exported for tests
     const floor = Math.max(this.cfg.minHz || 0, this.cfg.farHz ?? this.cfg.soloHz ?? 1);
     return this.nearestM() > nearM ? Math.min(r, floor) : r;
   }
-  send(ev, payload, o = {}) { this.q.push([ev, payload]); if (o.now) this.flush(true); return true; }
+  queueAiFlush() {
+    if(!this.aiFlushPending){
+      const token=this.aiFlushPending={};
+      queueMicrotask(()=>{if(this.aiFlushPending!==token)return;this.aiFlushPending=null;this.q=this.q.filter(row=>this.aiCurrent(row));if(this.q.some(row=>this.aiMeta?.has(row)))this.flush(true);});
+    }
+  }
+  aiCurrent(row) {
+    const meta=this.aiMeta?.get(row);
+    return !meta || (performance.now()<=meta.until&&meta.valid());
+  }
+  send(ev, payload, o = {}) {
+    const row=[ev,payload];this.q.push(row);
+    // Host AI may fire several actual broadside events in one animation
+    // task. Put them in the existing batch, not separate all-room packets.
+    // Ordinary/immediate player and control events still flush synchronously.
+    if(this.harbor&&ev==='shot'&&o.now&&o.coalesceAi===true&&typeof o.validAi==='function'){
+      (this.aiMeta||=new WeakMap()).set(row,{valid:o.validAi,until:performance.now()+100,retried:false});
+      if(this.q.length<40)this.queueAiFlush();else this.flush(true);
+    }else if(o.now)this.flush(true);
+    return true;
+  }
   tick() {
     const now = performance.now();
     // Once an idle send is suppressed, don't rebuild the entire state at 20 Hz.
@@ -75,6 +95,8 @@ export class Batcher { // exported for tests
     if (now - this.last >= 1000 / this.hz() - 8) this.flush(false);
   }
   flush(force) {
+    this.aiFlushPending=null;
+    if(this.aiMeta)this.q=this.q.filter(row=>this.aiCurrent(row));
     const now = performance.now(), st = this.provider ? this.provider() : null;
     this.checkedAt = now;
     let s, sig, dyn, full;
@@ -108,7 +130,21 @@ export class Batcher { // exported for tests
     if (s) msg.s = s;
     if (this.q.length) msg.e = this.q.splice(0, 40);
     this.last = now;
-    if (!this.rawSend(msg)) { this.forceStatic = true; return; }
+    if (!this.rawSend(msg)) {
+      this.forceStatic=true;
+      // Only retry AI rows after a definitive local 'not sent' result, once
+      // in this same task, with the exact old authority and short expiry.
+      // No retries after actually sending, no cross-room/host replay; the
+      // established failure semantics for non-AI events remain unchanged.
+      const retry=(msg.e||[]).filter(row=>{
+        const meta=this.aiMeta?.get(row);
+        if(!meta||meta.retried||!this.aiCurrent(row))return false;
+        meta.retried=true;return true;
+      });
+      if(retry.length)this.q.unshift(...retry);
+      if(this.q.some(row=>this.aiMeta?.has(row)&&this.aiCurrent(row)))this.queueAiFlush();
+      return;
+    }
     if (s) {
       if (full) { this.lastStatic = sig; this.lastStaticT = now; this.forceStatic = false; }
       this.lastDyn = dyn;
@@ -116,6 +152,9 @@ export class Batcher { // exported for tests
     }
     this.sent++;
     for (const [ev] of msg.e || []) this.byEv['s:' + ev] = (this.byEv['s:' + ev] || 0) + 1;
+    // A queued AI row may sit behind >40 ordinary events. Drain the
+    // existing ordered backlog in same-task batches until it is sent.
+    if(this.q.some(row=>this.aiMeta?.has(row)&&this.aiCurrent(row)))this.queueAiFlush();
   }
   receive(m) { // one batched message from another client
     if (!m || !isNetId(m.i) || m.i === this.myId) return; // [security H5] only base36 ids (6-20): an id is never markup
@@ -131,7 +170,7 @@ export class Batcher { // exported for tests
   dispatch(ev, p, from) { this.byEv['r:' + ev] = (this.byEv['r:' + ev] || 0) + 1; const fn = this.handlers.get(ev); if (fn) { try { fn(p, from); } catch (e) { console.warn('[pvp] handler', ev, e); } } }
   stats() { const secs = (performance.now() - this.t0) / 1000; return { secs, sent: this.sent, recv: this.recv, sentPerSec: this.sent / secs, recvPerSec: this.recv / secs, byEv: { ...this.byEv }, hz: this.hz() }; }
   resetStats() { this.sent = this.recv = 0; this.byEv = {}; this.t0 = performance.now(); }
-  stop() { clearInterval(this.timer); }
+  stop() { this.aiFlushPending=null;if(this.aiMeta)this.q=this.q.filter(row=>!this.aiMeta.has(row));clearInterval(this.timer); }
 }
 
 // ---------------- Supabase Realtime (free-plan fallback) ----------------

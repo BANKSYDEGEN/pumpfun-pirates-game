@@ -674,36 +674,53 @@ export function fetchMe() {
 }
 const topCache = new Map();
 // [scale-scorefeed] one GET for every Storm Hunt + KOTH board; fail open to the old pvp POST / PostgREST path.
-let scorefeedMemo = null, scorefeedWork = null, scorefeedGeneration = 0;
-export async function fetchScorefeed() {
+const scorefeedMemo = new Map(), scorefeedWork = new Map();
+let scorefeedGeneration = 0;
+export async function fetchScorefeed(scope = 'full') {
   if (!SCOREFEED_URL) return null;
-  if (scorefeedMemo?.data && Date.now() - scorefeedMemo.at < 30000) return scorefeedMemo.data;
-  if (scorefeedWork) return scorefeedWork;
-  // Several visible boards can ask on the same frame. Share their public
-  // read, but a rename/score invalidation must start a new generation.
-  const generation = scorefeedGeneration, prior = scorefeedMemo;
+  scope = scope === 'all' || scope === 'daily' ? scope : 'full';
+  const fresh = m => m?.data && Date.now() - m.at < 30000;
+  const own = scorefeedMemo.get(scope);
+  if (fresh(own)) return own.data;
+  if (scorefeedWork.has(scope)) return scorefeedWork.get(scope);
+  // A fresh full read contains either narrower view, but never let a
+  // limited response pretend to contain unrequested historical boards.
+  if (scope !== 'full') {
+    const full = scorefeedMemo.get('full');
+    if (fresh(full)) return full.data;
+    const broad = scorefeedWork.get('full'), generation = scorefeedGeneration;
+    if (broad) {
+      const data = await broad.catch(() => null);
+      if (data?.ok && generation === scorefeedGeneration) return data;
+      if (scorefeedWork.has(scope)) return scorefeedWork.get(scope);
+      const newer = scorefeedMemo.get(scope);
+      if (fresh(newer)) return newer.data;
+    }
+  }
+  const generation = scorefeedGeneration, prior = scorefeedMemo.get(scope);
+  const url = scope === 'full' ? SCOREFEED_URL : SCOREFEED_URL + (SCOREFEED_URL.includes('?') ? '&' : '?') + 'scope=' + scope;
   const work = (async () => {
     const h = {}; if (prior?.etag) h['If-None-Match'] = prior.etag;
-    const r = await fetch(SCOREFEED_URL, { headers: h, cache: 'default' });
+    const r = await fetch(url, { headers: h, cache: 'default' });
     if (r.status === 404 || r.status === 400) return null;
     if (r.status === 304 && prior?.data) {
-      if (generation === scorefeedGeneration) scorefeedMemo = { ...prior, at: Date.now() };
+      if (generation === scorefeedGeneration) scorefeedMemo.set(scope, { ...prior, at: Date.now() });
       return prior.data;
     }
     if (!r.ok) return null;
     const data = await r.json(); if (!data?.ok) return null;
-    if (generation === scorefeedGeneration) scorefeedMemo = { at: Date.now(), etag: r.headers.get('ETag'), data };
+    if (generation === scorefeedGeneration) scorefeedMemo.set(scope, { at: Date.now(), etag: r.headers.get('ETag'), data });
     return data;
   })();
-  scorefeedWork = work;
-  try { return await work; } finally { if (scorefeedWork === work) scorefeedWork = null; }
+  scorefeedWork.set(scope, work);
+  try { return await work; } finally { if (scorefeedWork.get(scope) === work) scorefeedWork.delete(scope); }
 }
-export const clearScorefeedCache = () => { scorefeedMemo = null; scorefeedWork = null; scorefeedGeneration++; };
+export const clearScorefeedCache = () => { scorefeedMemo.clear(); scorefeedWork.clear(); scorefeedGeneration++; };
 export async function fetchKillsTop(period = 'all') {
   const c = topCache.get(period); if (c && Date.now() - c.at < 45000) return c.rows; // [cache-queue] 20 s -> 45 s (the server caches it ~30 s too)
   const generation = scorefeedGeneration;
   const remember = rows => { if (generation === scorefeedGeneration) topCache.set(period, { at: Date.now(), rows }); return rows; };
-  try { const f = await fetchScorefeed(); const rows = f?.koth?.[period]; if (Array.isArray(rows)) return remember(rows); } catch {}
+  try { const f = await fetchScorefeed(period === 'all' ? 'all' : 'full'); const rows = f?.koth?.[period]; if (Array.isArray(rows)) return remember(rows); } catch {}
   if (!PVP_FN_URL) return [];
   const j = await api('top', { period }); const rows = Array.isArray(j.rows) ? j.rows : [];
   return remember(rows);

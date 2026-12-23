@@ -114,7 +114,7 @@ export class SupabaseAdapter {
     return h;
   }
   async getTop(n = LB_SIZE, period = 'all') {
-    try { const f = await fetchScorefeed(); const rows = f?.waves?.[period]; if (Array.isArray(rows)) return rows.slice(0, n); } catch {}
+    try { const f = await fetchScorefeed(period === 'all' ? 'all' : 'full'); const rows = f?.waves?.[period]; if (Array.isArray(rows)) return rows.slice(0, n); } catch {}
     const since = periodSince(period);
     if (!since) {
       const r = await fetch(`${this.url}/rest/v1/${LEADERBOARD_VIEW}?select=wallet,name,score,wave,sunk&order=score.desc&limit=${n}`, { headers: this._h() });
@@ -163,7 +163,7 @@ export class SupabaseAdapter {
     return { ok: true, verified: true };
   }
   async getDaily(seed, n = LB_SIZE) {
-    try { const f = await fetchScorefeed(); if (f?.daily?.seed === seed && Array.isArray(f.daily.rows)) return f.daily.rows.slice(0, n); } catch {}
+    try { const f = await fetchScorefeed('daily'); if (f?.daily?.seed === seed && Array.isArray(f.daily.rows)) return f.daily.rows.slice(0, n); } catch {}
     const r = await fetch(`${this.url}/rest/v1/${LEADERBOARD_DAILY_VIEW}?select=wallet,name,score,wave,sunk&seed=eq.${encodeURIComponent(seed)}&order=score.desc,created_at.asc&limit=${n}`, { headers: this._h() });
     if (!r.ok) throw await httpErr(r, 'daily board read');
     return r.json();
