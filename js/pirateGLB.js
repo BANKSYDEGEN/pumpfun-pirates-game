@@ -90,7 +90,7 @@ function loader() {
   _loader = new GLTFLoader(); _loader.setDRACOLoader(draco); _loader.setMeshoptDecoder(MeshoptDecoder); return _loader;
 }
 export function loadPirateGLB(url) {
-  if (!_cache.has(url)) _cache.set(url, loader().loadAsync(new URL(url, document.baseURI).href).then(capTex).catch((e) => { _cache.delete(url); if (/pirate_(male|female)_v7_(hi|lo)\.glb$/.test(url)) return loadPirateGLB(url.replace('_v7_', '_v6_')); throw e; })); // [v112] retry a failed load next time
+  if (!_cache.has(url)) _cache.set(url, loader().loadAsync(new URL(url, document.baseURI).href).then(gl=>capTex(gl,url)).catch((e) => { _cache.delete(url); if (/pirate_(male|female)_v7_(hi|lo)\.glb$/.test(url)) return loadPirateGLB(url.replace('_v7_', '_v6_')); throw e; })); // [v112] retry a failed load next time
   return _cache.get(url);
 }
 // [perf3] the v5 pirate atlases are 2048 px (22 MB of GPU memory each with mips, six of them). Cap baked GLB maps at 1024 px:
@@ -111,14 +111,16 @@ function capImage(img, cap) { // canvas copy at <= cap px (RGB art: no alpha to 
   return c;
 }
 const _capped = new WeakMap();
-function capTex(gl) {
+function capTex(gl,url) {
   if (typeof document === 'undefined') return gl;
+  // Only base-colour trouser maps feed the later CPU sash classifier.
+  const pantsReadback = /\/(?:classic_pants|canvas_pants|sailor_trousers|leather_breeches)_(?:male|female)_(?:hi|lo)\.glb$/.test(url);
   const bitmaps = typeof ImageBitmap !== 'undefined' ? new Set() : null;
   gl.scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap']) {
     const cap = o.userData?.v7 ? (TEX_CAP === 1024 ? V7_CAP : TEX_CAP) : ITEM_CAP; // [opt] V7 bodies keep 1024/2048; phone item GLBs cap at 512px (4x less VRAM)
     const t = m[k], img = t?.image; if (!img?.width || Math.max(img.width, img.height) <= cap) continue;
     try { let c = _capped.get(img); if (!c) { const f = cap / Math.max(img.width, img.height); c = document.createElement('canvas'); c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
-        const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(img, 0, 0, c.width, c.height); _capped.set(img, c); }
+        const cx = pantsReadback && k==='map' ? c.getContext('2d',{willReadFrequently:true}) : c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(img, 0, 0, c.width, c.height); _capped.set(img, c); }
       t.image = c; t.needsUpdate = true;
       if (bitmaps && img instanceof ImageBitmap) bitmaps.add(img); } catch (e) { console.warn('[pirate] texture cap', e); } } });
   if (bitmaps) for (const bm of bitmaps) { try { bm.close(); } catch {} }
