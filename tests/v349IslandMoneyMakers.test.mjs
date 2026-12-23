@@ -213,7 +213,18 @@ test('hooks: dock / battle / walker / zipline / houses / inventory are 1-line ho
 test('props: every money-maker prop builds (THREE, no downloads) and sits on its own footprint', async () => {
   globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }) }) };
   const P = await import('../js/island/moneyMakers/props.js');
-  for (const f of ['wantedBoard', 'fightMaster', 'crateStack', 'rumStall', 'spicePlot', 'copperStill', 'crabPot', 'wreckChest', 'clam', 'diveBuoy', 'carriedCrate']) { const o = P[f](); assert.ok(o.isObject3D || o.isGroup, f); }
+  for (const f of ['wantedBoard', 'fightMaster', 'crateStack', 'rumStall', 'spicePlot', 'copperStill', 'crabPot', 'wreckChest', 'clam', 'carriedCrate']) { const o = P[f](); assert.ok(o.isObject3D || o.isGroup, f); }
   const plot = P.spicePlot(); plot.userData.setStage(2); const ore = P.oreVein('gold', 0xffcd3c, 0xffe27a); ore.userData.setCharges(0); assert.ok(ore.userData.gems.every(g => !g.visible));
-  const M = src('js/island/moneyMakers/index.js'); for (const k of ['wanted', 'fight', 'horde', 'rum', 'crates', 'buyers', 'dive', 'pots', 'mine']) assert.match(M, new RegExp(`\\b${k}: `));
+  const M = src('js/island/moneyMakers/index.js'); for (const k of ['wanted', 'fight', 'horde', 'rum', 'crates', 'buyers', 'pots', 'mine']) assert.match(M, new RegExp(`\\b${k}: `));
+});
+
+test('obsolete surface and timed dive stations are retired; free-swim pearl props remain',async()=>{
+  const P=await import('../js/island/moneyMakers/props.js');
+  const code=src('js/island/moneyMakers/index.js'),ui=src('js/island/moneyMakers/ui.js'),dock=src('js/dock/index.js');
+  assert.equal(P.diveBuoy,undefined);assert.doesNotMatch(code,/diveBuoy|mm_dive_buoy|createSalvageDive|salvage_glint|startDive|pryTap/);
+  assert.doesNotMatch(code,/spot\('dive_|case 'dive'|SITES\.dive|wreck_a/);
+  assert.match(code,/for \(const d of LAGOON_TREASURE_SITES\)/);
+  assert.match(code,/clam.name=d.id/);
+  assert.doesNotMatch(ui,/mm-o2|mm-dive-water/);
+  assert.match(dock,/deepTreasureActions\(swimming,deepTreasure.prompt\(\)\)/);
 });

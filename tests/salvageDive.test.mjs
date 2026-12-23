@@ -5,7 +5,9 @@ import { fakeDom } from './helpers/fakeDom.mjs';
 const dom = fakeDom();
 const { createWalker } = await import('../js/onfoot/walker.js');
 const { createSalvageDive } = await import('../js/island/moneyMakers/dive.js');
-const { SITES } = await import('../js/island/moneyMakers/index.js');
+// Retired stations are historical low-level fixtures, never registered in the game.
+const SITES = {dive:[{ id: 'wreck_a', x: 1135, z: 460, kind: 'chest', where: 'Dead Man\'s Cove wreck' }, { id: 'wreck_b', x: 1152, z: 448, kind: 'chest', where: 'Dead Man\'s Cove wreck' },
+    { id: 'wreck_c', x: 1146, z: 468, kind: 'clam', where: 'Dead Man\'s Cove wreck' }, { id: 'lagoon_a', x: 680, z: 15, kind: 'clam', where: 'Lagoon' }, { id: 'lagoon_b', x: 690, z: 26, kind: 'clam', where: 'Lagoon' }]};
 const F = await import('../js/island/foot.js');
 const toF = F.CO.fromHarbor;
 const sim = (oxygen=null) => {

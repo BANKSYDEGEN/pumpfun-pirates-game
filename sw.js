@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1096'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v1097'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -158,7 +158,7 @@ const SHELL = [
   "./js/island/riverCurrent.js", "./js/onfoot/freeSwim.js",
   "./js/island/areas/jungleRun.js",
   "./js/island/moneyMakers/rumCounter.js",
-  "./js/island/moneyMakers/dive.js", "./js/island/moneyMakers/index.js", "./js/island/moneyMakers/ui.js",
+  "./js/island/moneyMakers/index.js", "./js/island/moneyMakers/ui.js",
   "./js/island/coast.js", // [Emerly] main.js + pvp.js import the coast flag (pure data)
   // [v100] ships v2 kit, v4 pirates, the coast harbor town, docking + on foot
   "./js/captainSlot.js",
@@ -798,14 +798,14 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1096",
+  "version": "v1097",
   "files": {
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "85663af72c7eb0d9d48d7c732e4bed914e9e776f3064777fa9eba17ff51e2107",
-    "./index.html": "9b0f9cb2daf38139febea116a223f5616c7db488b09b0945e56e511d1c87f740",
+    "./index.html": "9e151436eb19d6c5e7eec8e3f4c02a9b29df951950a18f6f60e0ff6a219e0c2b",
     "./js/adminWorld.js": "7178ef5bdd4624966a07e2365c0ee80f03a55ee28a1623fbf5719cc8671cd575",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "520ad7d442d06ae964549d16e792f0e301a288b3c83ce67b0796009ea92fa0ea",
+    "./js/buildVersion.js": "466fb8c67769aa99b3f6c0480c2bc7ca9f40b087acd4367d10b9d4381bb3c74c",
     "./js/captainQuarters.js": "c3315a56d30f3065045699caf0121ea8529619582f058ab6f422947dc604b329",
     "./js/dock/berthSync.js": "65d37b4048f1b27c10bd8b8f5c62f0711eac5d3e33daa9a1d08d0c31a1f754e8",
     "./js/dock/deckWalk.js": "ba204cca149b913d3a1e3d25b5c42067cf7948d35bb4aea35c68052abe6c0595",
@@ -819,6 +819,9 @@ const RELEASE_INTEGRITY = {
     "./js/island/fallsPassage.js": "22a1f0dc66321cf65f8225b378e62a6087d44c5d690087c76cb56252c289ae72",
     "./js/island/foot.js": "19a0739cdea75faea0c3189d0cfe7529e7a22f59e7149e22d6628f93a558083e",
     "./js/island/harborLife.js": "13b5839df1923ee07fca525879fdf0b9a214286da2c5f3fbdcf6c349bd7f997e",
+    "./js/island/moneyMakers/index.js": "d54a0c7c3c14493783c4301d43fd5020a3fd8f3cdccc19768609b6553f8d05b1",
+    "./js/island/moneyMakers/props.js": "c00db65e1847ad92cb0b67e79dc715e52a746487d8e54d8a216523fed6415a32",
+    "./js/island/moneyMakers/ui.js": "42a1d9cf98f60bc8b50898f92e5785bd9f3ebdbfde9d00a56a6fc701e8604415",
     "./js/island/skullDescent.js": "54613bb1899ce77128897b6e9fe7762397bc60f88acfc614b4429e5014adfcdb",
     "./js/island/skullVault.js": "97f3709d18221c59f3cac0c7daffd13371f7a3b8d4bb2bfccbd3903afa54332b",
     "./js/joinQueue.js": "848d93517b572d1be40fef9e56c469fab6cce3bbe24190258e4ca24597630907",

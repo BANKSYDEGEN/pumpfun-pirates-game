@@ -2,7 +2,7 @@ import {captureVoyage} from '../../dock/voyageEvents.js';
 import { getPulse } from '../../pulse.js';
 import { GUILD_ON } from '../guildSwitch.js';
 import { guildEvents } from '../guildEvents.js';
-import { createSalvageDive } from './dive.js';
+import { LAGOON_TREASURE_SITES } from '../../dock/deepTreasure.js';
 import { batchShopFront } from './staticBatch.js';
 import { formatGoldAmount } from '../../goldFormat.js';
 import { deviceXp } from '../../deviceXp.js';
@@ -52,8 +52,6 @@ export const SITES = {
   crates: { windmill: { x: toHarbor(C.SMUGGLER_DOOR.x,C.SMUGGLER_DOOR.z)[0], z: toHarbor(C.SMUGGLER_DOOR.x,C.SMUGGLER_DOOR.z)[1], ry: Math.PI, name: 'Gallows Windmill' } },
   buyers: { fort: { x: 474, z: 104, ry: Math.PI / 2, name: 'Fort Quartermaster' }, jungle: { x: 884, z: -228, ry: Math.PI / 2, name: 'Jungle Crate Drop' }, harbor: { ...(inShop('rent_4', 'HARBOR FENCE') || { x: 300, z: 140, ry: -Math.PI / 2 }), name: 'Harbor Fence' } },   // [v372] harbor fence: hill-street shop L3
   raiders: { x: 1096, z: 446, r: 9 }, stalkers: { x: 930, z: -300, r: 9 },
-  dive: [{ id: 'wreck_a', x: 1135, z: 460, kind: 'chest', where: 'Dead Man\'s Cove wreck' }, { id: 'wreck_b', x: 1152, z: 448, kind: 'chest', where: 'Dead Man\'s Cove wreck' },
-    { id: 'wreck_c', x: 1146, z: 468, kind: 'clam', where: 'Dead Man\'s Cove wreck' }, { id: 'lagoon_a', x: 680, z: 15, kind: 'clam', where: 'Lagoon' }, { id: 'lagoon_b', x: 690, z: 26, kind: 'clam', where: 'Lagoon' }],
   // [crab-crates-beach] t2465u/t2470u/t2471u/t2472u: 6 crab pots on the flat sand lobe south of Cannon Headland
   // (user-map player-arrow spot: shoreline facing the two islets). Dry crab-band sand, gentle slope. maxPots/loot unchanged.
   pots: [
@@ -178,11 +176,11 @@ export function createMoneyMakers(ctx) {
   for (const [k, s] of Object.entries(SITES.buyers).filter(([k]) => k === 'harbor')) { fitted(s, () => put(P.buyerPost(s.name.toUpperCase(), '#5a2a2a'), s.x, s.z, s.ry, s.y));
     const ringM = put(P.ring(s.door ? 2.4 : C.CRATE.deliverR, 0xffcd77), s.x, s.z, 0, s.y); ringM.position.y += 0.08; const bc = put(P.beacon(), s.door ? s.door.x : s.x, s.door ? s.door.z : s.z, 0, s.door ? s.door.y : null); ringM.visible = bc.visible = false; buyerMk[k] = { ring: ringM, beacon: bc };
     spot('buyer_' + k, 'buyer', s.x, s.z, C.CRATE.deliverR, `${s.name.toUpperCase()} · DELIVER CRATE`, { to: k }); }
-  // Deep lagoon free-swim exploration replaces its two timed stations.
-  // Preserve offshore wreck minigame props, prompts, rules and receipts.
-  for (const d of SITES.dive) { if (d.id === 'lagoon_a' || d.id === 'lagoon_b') {const clam=P.clam();clam.name=d.id;clam.scale.setScalar(2.5);put(clam,d.x,d.z,d.x%3);continue;}
-    put(d.kind === 'chest' ? P.wreckChest() : P.clam(), d.x, d.z, d.x % 3); const bub = P.diveBuoy(); const wy = world.water(d.x, d.z); put(bub, d.x + 1.2, d.z, 0, (wy ?? G(d.x, d.z)));
-    spot('dive_' + d.id, 'dive', d.x, d.z, 3.4, d.kind === 'chest' ? 'DIVE · SEARCH THE WRECK' : 'DIVE · SEARCH THE CLAM BED', { d }); }
+  // Only current free-swim lagoon pearl spots use these authored clam props.
+  // The obsolete offshore station markers and timed dive prompts are gone.
+  for (const d of LAGOON_TREASURE_SITES) {
+    const clam=P.clam();clam.name=d.id;clam.scale.setScalar(2.5);put(clam,d.x,d.z,d.x%3);
+  }
   const potM = {};
   for (const p of SITES.pots) { const o = put(P.crabPot(), p.x, p.z, 0); const lb = P.label(''); lb.position.y = 1.55; o.add(lb); potM[p.id] = { o, lb }; spot('pot_' + p.id, 'pot', p.x, p.z, 2.4, 'SET CRAB POT', { p }); }
   const mineM = {};
@@ -415,22 +413,7 @@ export function createMoneyMakers(ctx) {
         const from = d.mine ? (d.route ? ROUTES.find(r => r.id === d.route) : null) : null; const route = from || ROUTES.find(r => r.tier === d.tier) || ROUTES[0];
         takeCrate(route, { run: d.mine ? d.run : rid('loot'), pvpM: d.pvpM || 0 }); say(`📦 LOOTED A CONTRABAND CRATE<small>deliver to the ${SITES.buyers[route.to].name}</small>`); } } }
 
-  // ======================= 4. DIVING / CRAB POTS / MINING =======================
-  let diveMarker = null;
-  const diveUi = { ...ui.o2, show(on) {
-    if (on && !diveMarker) {
-      diveMarker = new THREE.Mesh(new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({color:0x9fffe0}));
-      diveMarker.name='salvage_glint'; diveMarker.visible=false; root.add(diveMarker);
-    }
-    ui.o2.show(on);
-  } };
-  const diver = createSalvageDive({ walker, world, pirate, camera:ctx.camera, marker: () => diveMarker, ui:diveUi, toast:say, oxygen:ctx.oxygen,
-    async gather(d) {
-      const r = await api.call('isl_gather', { src: 'dive', spot: d.id, kind: d.kind });
-      if (r?.ok) { api.onKill('salvage'); say(`🤿 ${itemsTxt(r.items)}<small>in your inventory · sell at the Treasure Trader</small>`, 2600, awardedCrewCue('dive', r)); refreshInv(); }
-      else say(why(r));
-    } });
-  const dive = diver.state, startDive = diver.start, pryTap = diver.act;
+  // ======================= 4. CRAB POTS / MINING =======================
   // crab pots
   const potKey = (id) => `crab:${id}`;
   async function usePot(p) { const t = api.timers()[potKey(p.id)];
@@ -609,7 +592,6 @@ export function createMoneyMakers(ctx) {
 
   // ======================= interact + tick =======================
   function interact(q) {
-    if (dive.on) return;
     switch (q.mm) {
       case 'board': openBoard(); break;
       case 'coliseum': openColiseum(); break;
@@ -617,7 +599,6 @@ export function createMoneyMakers(ctx) {
       case 'rum_works': visitWorks(); break;
       case 'crate': if (carry) say('YOU ARE ALREADY HAULING ONE'); else ui.open(crateView(q.from)); break;
       case 'buyer': deliver(q.to); break;
-      case 'dive': startDive(q.d); break;
       case 'pot': usePot(q.p); break;
       case 'mine': mineAt(q.m); break;
       case 'plot': usePlot(q.cid); break;
@@ -644,7 +625,7 @@ export function createMoneyMakers(ctx) {
       M.lb.visible = onFoot && M.running && dx*dx+dy*dy+dz*dz <= 24*24;
     }
     if (ui.view?.works && (!onFoot || !atWorks())) ui.close();
-    if (!onFoot) { diver.stop(); if (wasOn) { wasOn = false; if (carry) dropCrate('aboard'); endHorde(false, 'you went aboard'); pve.clear(); ui.setHud(''); } return; }
+    if (!onFoot) { if (wasOn) { wasOn = false; if (carry) dropCrate('aboard'); endHorde(false, 'you went aboard'); pve.clear(); ui.setHud(''); } return; }
     syncPeerCrates();
     if (!wasOn) { wasOn = true; api.refresh().then(() => labels()).catch(() => {}); }
     tickCamps(dt); pve.tick(dt); tickHorde(); tickCrate(dt); tickDrops(); swinging = Math.max(0, swinging - dt);
@@ -659,8 +640,8 @@ export function createMoneyMakers(ctx) {
   }
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && ui.isOpen) { ui.close(); e.preventDefault(); } });
   // ---------------- test / QA hooks (window.PFP_MM.t) ----------------
-  globalThis.PFP_MM.t = { api, ui, SITES, ROUTES, spots, houses, pve, horde, duel, get carry() { return carry; }, dive, openBoard, openColiseum, openRum: () => counter.open(), openCrates: (f) => ui.open(crateView(f)), openStill: (cid) => { if (atWorks() && owns(cid)) ui.open(stillView(cid)); },
-    takeCrate: (id) => takeCrate(ROUTES.find(r => r.id === id)), dropCrate, deliver, startHorde, endHorde, startDive, pryTap, usePot, usePlot, mineAt, interact, sell,
+  globalThis.PFP_MM.t = { api, ui, SITES, ROUTES, spots, houses, pve, horde, duel, get carry() { return carry; }, openBoard, openColiseum, openRum: () => counter.open(), openCrates: (f) => ui.open(crateView(f)), openStill: (cid) => { if (atWorks() && owns(cid)) ui.open(stillView(cid)); },
+    takeCrate: (id) => takeCrate(ROUTES.find(r => r.id === id)), dropCrate, deliver, startHorde, endHorde, usePot, usePlot, mineAt, interact, sell,
     setBoard(b) { board = { wanted: b.wanted || [], duels: b.duels || [], claims: b.claims || [] }; wanted.userData.setPosters(board.wanted.slice(0, 3)); },
     ff(sec) { for (const t of Object.values(api.st.timers)) t.t0 -= sec * 1000; api.save(); labels(); }, labels };
   function atTavernBar(){
@@ -683,5 +664,5 @@ export function createMoneyMakers(ctx) {
     }
     return nearest?{drop:nearest}:{};
   }
-  return { interact, tick, openBarRum, voyageActivity, voyageBusy:()=>!!(horde.on||carry||(duel.id&&duel.status==='live')), crateTarget: () => carry ? SITES.buyers[carry.to] : null, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
+  return { interact, tick, openBarRum, voyageActivity, voyageBusy:()=>!!(horde.on||carry||(duel.id&&duel.status==='live')), crateTarget: () => carry ? SITES.buyers[carry.to] : null, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: () => null, cancelDive: () => {}, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
 }

@@ -114,11 +114,6 @@ export function clam() {
   const g = new THREE.Group(); const a = ball(0.32, 0xc7a7b8, {}, 8); a.scale.set(1, 0.32, 0.85); g.add(at(a, 0, 0.1, 0)); const b = ball(0.32, 0xb08aa0, {}, 8); b.scale.set(1, 0.3, 0.85); b.rotation.x = -0.5; g.add(at(b, 0, 0.22, -0.08));
   g.add(at(ball(0.07, 0xf8f4ff, { emissive: 0x333344 }), 0, 0.17, 0.05)); return g;
 }
-export function diveBuoy() { // floats on the surface over a dive spot
-  const g = new THREE.Group(); g.name = 'mm_dive_buoy'; const b = ball(0.38, 0xd8322f, {}, 10); b.scale.y = 0.75; g.add(at(b, 0, 0.12, 0)); g.add(at(cyl(0.3, 0.3, 0.12, 0xf1e2bd, 10), 0, 0.3, 0));
-  g.add(at(cyl(0.04, 0.04, 1.1, WOODD, 5), 0, 0.85, 0)); const f = plane(0.5, 0.34, signTex([{ t: '🤿', s: 60 }], { w: 96, h: 64, bg: '#d8322f', border: '#f1e2bd' })); g.add(at(f, 0.26, 1.2, 0));
-  const r = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.25, 28), new THREE.MeshBasicMaterial({ color: 0xdff7ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })); r.rotation.x = -Math.PI / 2; g.add(at(r, -1.2, 0.04, 0)); return g;
-}
 export function crabPot() {
   const g = new THREE.Group(); g.name = 'mm_crab_pot';
   const cage = cyl(0.42, 0.48, 0.55, ROPE, 8, { wireframe: true }); g.add(at(cage, 0, 0.28, 0)); g.add(at(cyl(0.48, 0.48, 0.05, WOODD, 8), 0, 0.03, 0)); g.add(at(cyl(0.42, 0.42, 0.05, WOODD, 8), 0, 0.55, 0));
