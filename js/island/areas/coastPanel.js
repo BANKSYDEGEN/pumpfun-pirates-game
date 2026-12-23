@@ -62,7 +62,7 @@ export function openCoastPanel(id,book,hooks={}){
  const signal=id==='cape_ember',host=document.createElement('div');
  host.id='south-coast-game';const ui=host.attachShadow({mode:'open'});
  ui.innerHTML=`<style>${theme}</style><dialog aria-labelledby="title">
- <header><button id="exit" aria-label="Leave challenge">×</button><small>${signal?'Cape Ember · Silas Wick':'Bell & Bone · Salvage yard'}</small>
+ <header><button id="exit" aria-label="Leave challenge">×</button><small>${signal?'Cape Ember · Silas Wick':'Pilly Island · Salvage yard'}</small>
  <h2 id="title">${signal?'Call and response':'Raise the bell'}</h2></header>
  <main><p id="line">${signal?'Watch my lamps, then tap them in the same order.':'Turn all three pointers to the gold marks at the top. Each handle also moves the drum to its right. The last handle turns the first drum twice.'}</p>
  <div class="scores"><span id="total"></span><span id="record"></span></div>
@@ -87,7 +87,7 @@ export function openCoastPanel(id,book,hooks={}){
  dlg.oncancel=e=>{e.preventDefault();close();};dlg.onclose=close;
  function log(){
   el('#score').textContent='Coastal Circuit'+(book.size===seals.length?' complete':'')+' · '+book.size+'/'+seals.length;
-  el('ol').innerHTML=seals.map((s,i)=>'<li class="'+(book.has(s)?'sealed':'')+'">'+(book.has(s)?'✓ ':'')+['Thornwatch','Cape Ember','Bell & Bone','Southstar','Crimson'][i]+'</li>').join('');
+  el('ol').innerHTML=seals.map((s,i)=>'<li class="'+(book.has(s)?'sealed':'')+'">'+(book.has(s)?'✓ ':'')+['Thornwatch','Cape Ember','Pilly Island','Southstar','Crimson'][i]+'</li>').join('');
   const best=book.best(id);el('#record').textContent=best==null?'No record yet':signal?'Best '+(best/1000).toFixed(1)+' s':'Best '+best+' turns';
  }
  function status(t){el('#status').textContent=t;}

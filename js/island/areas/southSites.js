@@ -2,7 +2,7 @@
 export const SOUTH_ON=typeof location==='undefined'||!/[?&]southCoast=0(?:&|$)/.test(location.search);
 export const THORN={id:'thornwatch',name:'Thornwatch',x:304,z:68,y:16.25,pad:16,fade:31,clear:18,icon:'thornwatch',w:17.2,d:20,entry:[5.4,11]};
 export const EMBER={id:'cape_ember',name:'Cape Ember',x:132,z:516,y:6.94,pad:11,fade:25,clear:14,icon:'cape_ember',w:13,d:11,entry:[0,1.85]};
-export const BELL={id:'bell_bone',name:'Bell & Bone',x:-330,z:560,y:6.12267828,pad:11,fade:15,clear:12,icon:'bell_bone',w:13,d:11,entry:[0,3]};
+export const BELL={id:'bell_bone',name:'Pilly Island',x:-330,z:560,y:6.12267828,pad:11,fade:15,clear:12,icon:'bell_bone',w:13,d:11,entry:[0,3]};
 function islandLight(id,name,x,z,yaw){
  return {id,name,x,z,yaw,light:true,clear:12,entry:[8.8*Math.cos(yaw),-8.8*Math.sin(yaw)]};
 }

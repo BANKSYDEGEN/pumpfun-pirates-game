@@ -368,7 +368,7 @@ export const CHAPTERS = [
         steps: [
           { type: 'frags', clue: { kind: 'riddle', title: 'THREE PLACES A SAILOR SITS',
             text: '<b>One</b> sits where the water never stops falling.<br><b>One</b> sits in the fisherman\'s cave, behind the green water.<br><b>One</b> sits where the villagers draw their water and make their wishes.<br>Each left a symbol. Find all three, any order.' },
-            parts: [{ at: 'poi:falls', r: 6, label: 'SEARCH · A SCRATCHED SYMBOL', find: 'A MOON ☾, BY THE FALLING WATER' }, { at: '^lagoon_grotto$', off: [1.6, 0], label: 'SEARCH · A SCRATCHED SYMBOL', find: 'AN ANCHOR ⚓, IN THE GROTTO' },
+            parts: [{ at: 'poi:falls', r: 6, label: 'SEARCH · A SCRATCHED SYMBOL', find: 'A MOON ☾, BY THE FALLING WATER' }, { at: 'poi:lagoon_grotto', off: [1.6, 0], label: 'SEARCH · A SCRATCHED SYMBOL', find: 'AN ANCHOR ⚓, IN THE GROTTO' },
               { at: ['^cottage_well$', '^wish_fountain$', 'poi:gate'], off: [1.6, 0], label: 'SEARCH · A SCRATCHED SYMBOL', find: 'A SKULL ☠, BY THE WELL' }],
             obj: 'Find <b>three scratched symbols</b>, any order', tip: 'The waterfall, Grandpa Gill\'s grotto at the lagoon, and the village well (or the wishing fountain). You may need to swim.' },
           { type: 'game', game: 'reel', diff: 2, at: '^lagoon_fish$', title: 'THE MISSING SPINDLE', label: 'FISH · BRASS SPINDLE',
@@ -611,7 +611,7 @@ export const CHAPTERS = [
         brief: 'A little bird under his name. I taught Tom to draw that bird. When the fog came in, he’d draw it on our kitchen window for our girl. There’s another one scratched into the lamp behind the falls.',
         pass: 'That was his answer. Twelve still breathing. They’re in a prison hulk off the east shore, waiting for a ship with the keeper’s flag.',
         steps: [
-          { type: 'game', game: 'lockpick', diff: 2, at: ['^lagoon_grotto$', 'poi:falls'], off: [2,0], r: 4, label: 'OPEN · GLASS LANTERN', title: 'THE FROZEN HINGE',
+          { type: 'game', game: 'lockpick', diff: 2, at: ['poi:lagoon_grotto', 'poi:falls'], off: [2,0], r: 4, label: 'OPEN · GLASS LANTERN', title: 'THE FROZEN HINGE',
             clue: { kind: 'riddle', title: 'WREN’S KITCHEN WINDOW', text: 'Find the grotto behind the falling water. The little bird on the lantern faces its hinge. Ease the pins free without cracking the glass.' },
             obj: 'Open the lamp <b>behind the falls</b>' },
           { type: 'game', game: 'cipher', title: 'THE FAMILY MARK', symbols: ['☀','☾','⚓','✦','▲','☠'], answer: ['☾','✦','▲','⚓'],

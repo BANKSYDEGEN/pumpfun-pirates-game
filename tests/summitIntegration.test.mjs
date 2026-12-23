@@ -24,8 +24,8 @@ function validate(root){
 }
 
 test('lagoon registration supplies a continuous deck with height-scoped rails and dry approaches',()=>{
-  const decks=[],boxes=[],interact=[];
-  lagoon.register({H:F.H, INTERACT:interact, poi(){},addCirc(){},
+  const decks=[],boxes=[],interact=[],pois=[];
+  lagoon.register({H:F.H, INTERACT:interact, poi(...p){pois.push(p)},addCirc(){},
     addBox(...args){boxes.push(args)},addDeck(d){decks.push(d)}});
   const d=decks.find(x=>x.id==='zip_summit_pad');
   assert.ok(d&&d.hw>=2 && d.hl>=13);
@@ -54,7 +54,8 @@ test('lagoon registration supplies a continuous deck with height-scoped rails an
     }
     assert.ok(validate(buildSummitDetails({H:F.H,low}))<(low?17000:46000));
   }
-  assert.ok(interact.some(i=>i.id==='lagoon_grotto'));
+  assert.ok(pois.some(([id,,x,z])=>id==='lagoon_grotto'&&x===-206&&z===-195),'story location');
+  assert.ok(!interact.some(i=>i.id==='lagoon_grotto'),'no pickup prompt');
 });
 
 test('both surface LODs meet the falling sheet and follow the river weather and clock',()=>{

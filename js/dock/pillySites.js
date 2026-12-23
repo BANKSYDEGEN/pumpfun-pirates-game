@@ -14,9 +14,9 @@ const camps = [
   ['Thornwatch Approach',215,125],
 ];
 const fort=[
-  ['Bell & Bone West Guard',-496,596],
-  ['Bell & Bone Treasury',-452,596],
-  ['Bell & Bone Yard Guard',-408,596],
+  ['Pilly Island West Guard',-496,596],
+  ['Pilly Island Treasury',-452,596],
+  ['Pilly Island Yard Guard',-408,596],
 ];
 const offsets=[[-8,-8],[8,-8],[8,8],[-8,8]];
 const sites=(list,start=0)=>Object.freeze(list.map(([label,x,z],i)=>Object.freeze({

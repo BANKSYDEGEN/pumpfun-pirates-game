@@ -26,7 +26,7 @@ test('cast and journal remain fixed, the outfitter prompt sits inside its own sh
  lagoon.register({addBox(){},H:()=>22.62,poi:(...p)=>pois.push(p),addDeck:d=>decks.push(d),addCirc:(...p)=>circs.push(p),INTERACT});
  assert.deepEqual(decks[0],{id:'lagoon_dock',x:-205,z:-80,hw:1.6,hl:17.5,yaw:0,y:22.72});
  assert.ok(circs.some(([x,z,r])=>x===-199.5&&z===-61.5&&r===.6));
- assert.deepEqual(INTERACT.map(({id,x,z,r})=>[id,x,z,r]),[['lagoon_fish',-205,-95.8,2.6],['lagoon_gill',-199.5,-60.1,2.6],['lagoon_gilly_shop',-196,-64.8,1.8],['lagoon_grotto',-206,-195,2.6]]);
+ assert.deepEqual(INTERACT.map(({id,x,z,r})=>[id,x,z,r]),[['lagoon_fish',-205,-95.8,2.6],['lagoon_gill',-199.5,-60.1,2.6],['lagoon_gilly_shop',-196,-64.8,1.8]]);
 });
 
 test('the new shop interaction still dispatches the fishing gear vendor', async()=>{

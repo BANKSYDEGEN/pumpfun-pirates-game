@@ -38,8 +38,12 @@ test('walk the waterfall, west and east connections in both directions',t=>{
   const scene=new T.Scene(),mat=new T.MeshLambertMaterial(),MATS=new Proxy({},{get:()=>mat});
   const floor=F.createFoot({scene,MATS,OUT:MATS,low,atlas:{R:new Proxy({},{get:()=>[0,0,1,1]})},
     uTime:{value:0},uWaves:{value:0},decorHulls:false});
+  const grotto=F.FOOT_POIS.find(p=>p.id==='lagoon_grotto');
+  assert.deepEqual([grotto?.x,grotto?.z],[-206,-195],'story anchor still resolves after removing the interaction');
   floor.setLayer(21);
-  assert.ok(F.hitCollider(-206,-196.8),'pearl chest remains solid');
+  assert.ok(!F.hitCollider(-206,-196.8),'no centre obstacle');
+  assert.ok(!D.prop(-206,-196.8),'no hidden vault prop');
+  assert.ok(!floor.blocked(-206,-196.8,-206,-196.6),'open on the old pickup spot');
   assert.ok(!floor.blocked(-202,-198.94,-202,-198.78));
   assert.ok(!floor.blocked(-209,-198.94,-209,-198.35),'old back wall is open');
   assert.ok(floor.blocked(-215.4,-199,-214,-199),'new side wall');
@@ -53,7 +57,7 @@ test('walk the waterfall, west and east connections in both directions',t=>{
   const walker=createWalker({camera,canvas:element(),world,
     pirate:{object:body,update(){}},touch:low,low,canExplore:()=>true});
   const w=walker.w;
-  // Approach through open water, walk around either side of the chest,
+  // Swim in along the centre line and both side lanes,
   // pass the old wall, then turn around and swim back out.
   const terrain=F.TERRAIN,original=terrain.dump(),cliff={...original};
   for(const x of [-212,-208,-204,-200]){
@@ -62,7 +66,7 @@ test('walk the waterfall, west and east connections in both directions',t=>{
   }
   for(const saved of [original,cliff])try{
     terrain.replace(saved);
-    for(const side of [-1,1]){
+    for(const side of [0,-1,1]){
       const x=-206+3.2*side;
       const trail=[[x,-173],[x,-188],[x,-201],[-206,-207],[-206,-217]];
       walker.enter(x,-173,Math.PI);
@@ -121,7 +125,7 @@ test('walk the waterfall, west and east connections in both directions',t=>{
   t.diagnostic(JSON.stringify({low,frames,worst,faces}));
 });
 
-test('chest alcove and both north portals are open at eye level with a solid roof',()=>{
+test('entrance hall and both north portals are open at eye level with a solid roof',()=>{
   const mesh=g=>new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide}));
   const hit=(a,[x,y,z],[u,v,w],limit)=>new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(u,v,w),0,limit).intersectObjects(a);
   for(const step of [1,2]){
@@ -203,7 +207,7 @@ test('non-folding floor, protected surface layer and continuous walls',()=>{
   assert.equal(D.camera(-206,22.6,-201,-206,25.4,-193),1,'clear third person view across the old wall');
 });
 
-test('persisted cliff edits cannot bury the chest or the hall at any detail tier',()=>{
+test('persisted cliff edits cannot bury the centre of the hall at any detail tier',()=>{
   const E=F.TERRAIN,original=E.dump(),edited={...original};
   for(const x of [-212,-208,-204,-200]){
     edited[E.IDX(...E.cell(x,-200))]=-150;

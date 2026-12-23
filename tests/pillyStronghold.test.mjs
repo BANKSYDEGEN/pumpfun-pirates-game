@@ -29,7 +29,7 @@ test('all three camps have four walkable, stable, non-safe lanes',()=>{
     }
   }
 });
-test('four approaches connect to the dig and keep the seven other Bell & Bone sites accessible',()=>{
+test('four approaches connect to the dig and keep the seven other Pilly Island sites accessible',()=>{
   const todo=[[-452,596]],seen=new Set(['-452,596']);
   for(let i=0;i<todo.length;i++){
     const [x,z]=todo[i];
@@ -103,7 +103,7 @@ for(const low of [true,false]){
 test('only earned charts point to dig28, with an exact gate bearing and an active server ID',()=>{
   assert.equal(rollIds().includes('dig28'),false);assert.ok(validIds().includes('dig28'));
   const d=describeTreasure({spot:'dig28',source:'stronghold',tier:'legendary'},spotById('dig28'));
-  assert.ok(d.clue.includes('32 m S of the north gate'));assert.match(d.source,/Bell & Bone/);
+  assert.ok(d.clue.includes('32 m S of the north gate'));assert.match(d.source,/Pilly Island/);
   const sql=read('supabase/migrations/20261223091000_bell_bone_stronghold.sql');
   assert.ok(sql.includes(sites.map(s=>'['+s.home+']').join(',')));
   assert.ok(sql.includes("if hp_left=0 and p_spawn>=40")&&sql.includes("interval '5 minutes'"));
@@ -132,4 +132,96 @@ test('actual Edge chest routine adds one tier bonus, stacks duplicates and keeps
     }
     assert.deepEqual(new Map(fort.map(({item,qty})=>[item,qty])),want);
   }
+});
+
+const fortDecks=()=>F.AREA_DECKS.filter(d=>d.id?.startsWith('pilly_fort_'));
+const court=6.5, rampart=court+7.2;
+function sampleWalk(points,feet,condition){
+  let prev=null;
+  try{
+    for(const [x,z] of points){
+      F.setLayer(feet);
+      const u=x-452,v=z+596,contact={y:null};
+      const y=F.areaDeckAt(u,v,contact)??F.H(u,v);
+      assert.ok(!F.hitCollider(u,v,.45,prev?.[0],prev?.[1]),'collision at '+[x,z,feet]);
+      assert.ok(Math.abs(feet-y)<.26,'unexpected floor change at '+[x,z,feet,y]);
+      condition(y,x,z,contact);feet=y;prev=[u,v];
+    }
+    return feet;
+  }finally{F.setLayer(null);}
+}
+test('four stairways meet the wall in both directions, across all 32 treads',()=>{
+  const flights=fortDecks().filter(d=>d.exactContact);
+  assert.equal(flights.length,4);
+  for(const d of flights){
+    const b=Math.sign(d.z-596);
+    for(const offset of [-1.88,0,1.88]){
+      const path=Array.from({length:183},(_,i)=>[d.x+452+offset,b*(12.8+i*.1)]);
+      const tops=new Set();
+      const check=(y,x,z,c)=>{if(c.y!==null)tops.add(c.y.toFixed(3));};
+      assert.equal(sampleWalk(path,court,check),rampart);
+      assert.equal(tops.size,32);
+      assert.equal(sampleWalk(path.reverse(),rampart,check),court);
+    }
+  }
+});
+test('walk the complete circuit in either direction above four open ground routes',()=>{
+  const points=[];
+  for(const a of [-1,1]){
+    for(let i=0;i<630;i++)points.push([a*(63-i/5),a*30.25]);
+    for(let i=0;i<303;i++)points.push([-a*63,a*(30.25-i/5)]);
+  }
+  for(const route of [points,[...points].reverse()]){
+    sampleWalk(route,rampart,(y,x,z)=>assert.equal(y,rampart,'drop at '+[x,z]));
+  }
+  for(const b of [-1,1])for(const offset of [-2,0,2]){
+    for(const route of [
+      Array.from({length:71},(_,i)=>[offset,b*(38-i*.2)]),
+      Array.from({length:71},(_,i)=>[b*(71-i*.2),offset]),
+    ])sampleWalk(route,court,y=>assert.equal(y,court));
+  }
+});
+test('Pilly Island has four bastions, a clear sign, upper cover and no ghost gate floors',()=>{
+  assert.equal(fortDecks().filter(d=>d.id.includes('bastion')).length,4);
+  const b=fort.build({low:true});
+  assert.equal(b.near.userData.signs.filter(s=>s==='PILLY ISLAND').length,4);
+  b.onDispose();
+  try{
+    F.setLayer(rampart);
+    assert.equal(F.hitCollider(-452,596-33.6),true);
+    assert.equal(F.hitCollider(-452+58,596-33.55),true);
+    assert.equal(F.hitCollider(-452+66.1,596-33.1),true);
+    assert.equal(F.areaDeckAt(-452,596-31),rampart);
+    F.setLayer(court);
+    assert.equal(F.areaDeckAt(-452,596-31),null);
+    assert.equal(F.hitCollider(-452,596-31),false);
+    assert.ok(strongholdHit([-452+31,court+1,596],[0,0,1],.1,27)>0);
+    assert.ok(strongholdHit([-452,rampart+.5,596-30.25],[0,0,-1],.1,12)>0);
+  }finally{F.setLayer(null);}
+});
+
+test('raised merlons and tapered gun barrels provide solid cover without closing firing gaps',()=>{
+  const t=i=>106*((i+.5)/Math.floor(106/2.75)-.5);
+  try{
+    F.setLayer(rampart+1.1);
+    assert.equal(F.hitCollider(-452+t(29),596-33.63,.35),true,'solid merlon');
+    assert.equal(F.hitCollider(-452+(t(29)+t(30))/2,596-33.63,.35),false,'open crenel');
+    const shot=strongholdHit([-452+58,rampart+1.5,596-40],[0,0,1],.1,12);
+    assert.ok(shot>2.5&&shot<3.8,'north cannon muzzle should be the first cover: '+shot);
+  }finally{F.setLayer(null);}
+});
+
+test('fort reward hint follows existing server flags and population, never implies unavailable guards',async()=>{
+ const {applyPopulationWorld}=await import('../js/worldPopulation.js');
+ const prev=globalThis.window;
+ try{
+   const ctx=fort.build({low:true}),toast=[];
+   globalThis.window={PFP_INV_FLAGS:{bell_stronghold:false,island_gold:true}};
+   const step=()=>{ctx.player([-452,545],{toast:s=>toast.push(s)});ctx.player([-452,596],{toast:s=>toast.push(s)});};
+   step();assert.equal(toast.at(-1),'PILLY ISLAND · FORT');
+   globalThis.window.PFP_INV_FLAGS={bell_stronghold:true,island_gold:false};step();assert.equal(toast.at(-1),'PILLY ISLAND · FORT');
+   globalThis.window.PFP_INV_FLAGS={bell_stronghold:true,island_gold:true};applyPopulationWorld({'!pop_land_pilly':{enabled:false}});step();assert.equal(toast.at(-1),'PILLY ISLAND · FORT');
+   applyPopulationWorld({});step();assert.match(toast.at(-1),/Defeat 4 different guards/);
+   ctx.onDispose();
+ }finally{applyPopulationWorld({});globalThis.window=prev;}
 });

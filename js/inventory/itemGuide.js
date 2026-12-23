@@ -28,7 +28,7 @@ const fishTips = {
 // Sources are possible finds, not claims about how this particular copy arrived.
 const finds = {
   silver_ring: ['A silver band hidden in common chests.', 'Search the jungle ruins for a fresh chance each day.', 'jewelry'],
-  river_pearl: ['A pearl from Gill’s Lagoon.', 'Look behind the waterfall or try your luck at Gill’s dock.', 'fishing', 'grotto'],
+  river_pearl: ['A pearl from Gill’s Lagoon.', 'Try your luck fishing at Gill’s dock.', 'fishing'],
   gold_bar: ['A solid ingot from a common or rare chest.', 'Trade the bar to turn it into spendable Booty.', 'bullion'],
   pearl_necklace: ['A strand of pearls from a common or rare chest.', 'Jungle ruin chests can hold one too.', 'jewelry'],
   ruby: ['A red gem that can turn up in any tier of treasure chest.', 'Check the jungle ruin chests again tomorrow.', 'gem'],

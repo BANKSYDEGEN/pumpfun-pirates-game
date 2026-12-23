@@ -46,9 +46,12 @@ test('Survey covers all public stations, light centres, Rooks, bridges, dock geo
     assert.deepEqual([q.x,q.z],[p.x+p.entry[0],p.z+p.entry[1]]);
   }
 });
-test('Bell & Bone has one walkable beach, the existing yard and seven reachable maps',async()=>{
+test('Pilly Island has one walkable beach, the existing yard and seven reachable maps',async()=>{
   const {describeTreasure}=await import('../js/dock/treasure.js');
   const {spotById}=await import('../js/island/digSpots.js');
+  assert.equal(pos('pilly_stronghold').name,'Pilly Fort');
+  assert.equal(pos('bell_bone').name,'Pilly Island');
+  assert.equal(plan.decks.filter(d=>d.id?.startsWith('pilly_fort_')).length,12);
   const bell=pos('bell_bone'),winch=F.INTERACT.find(s=>s.id==='bell_bone');
   assert.deepEqual([bell.x,bell.z,winch.x,winch.z],[-330,560,-330,563]);
   assert.ok(Math.abs(F.H(winch.x,winch.z)-winch.y)<.01);
@@ -80,7 +83,7 @@ test('Bell & Bone has one walkable beach, the existing yard and seven reachable 
     assert.deepEqual([d.x,d.z],[s.x,s.z]);
     assert.ok(reaches(d.x,d.z)&&!F.hitCollider(d.x,d.z)&&F.waterAt(d.x,d.z)===null,id);
     const desc=describeTreasure({spot:id},d);
-    assert.equal(desc.title,'Bell & Bone');
+    assert.equal(desc.title,'Pilly Island');
     assert.deepEqual(desc.landmark,{x:bell.x,z:bell.z});
   }
 });
@@ -138,7 +141,7 @@ test('Production ship, rotating local radar, M, private pins and reward parchmen
   assert.equal(radar.pin.id,'cape_ember');assert.notEqual(sheet(true),old);
   texts.length=0;sheet(false);
   assert.ok(texts.includes('PUMPFUN PIRATES'));
-  for(const name of ['BELL & BONE','CAPE EMBER','THORNWATCH','CRIMSON WHARF','SOUTHSTAR LIGHT','CRIMSON LIGHT'])assert.ok(texts.includes(name),name);
+  for(const name of ['PILLY ISLAND','CAPE EMBER','THORNWATCH','CRIMSON WHARF','SOUTHSTAR LIGHT','CRIMSON LIGHT'])assert.ok(texts.includes(name),name);
 });
 
 test('Fractional screen positions never collide with the landmark’s own box',()=>{

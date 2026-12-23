@@ -227,6 +227,29 @@ export function drawPlan(g,map,id,k,{detail=false,survey=null}={}){
       for(let j=1;j<n;j++){const t=j/n,z=-b+2*b*t;line(g,-mix(maxA,maxB,t),z,-mix(minA,minB,t),z,p.ivory,.78*w);}
       g.restore();continue;
     }
+    // Draw the same platforms the walker uses. Each long curtain has a
+    // passage beneath it, while the four broad squares are the gun towers.
+    if(d.id?.startsWith('pilly_fort_')&&!d.steps){
+      const tower=d.id.startsWith('pilly_fort_bastion_');
+      g.beginPath();g.rect(-a,-b,2*a,2*b);fill(g,p.pave);stroke(g,p.edge,Math.max(.52,1.26*w));
+      if(tower){
+        if(k>.48){
+          g.beginPath();g.rect(1.8-a,1.8-b,2*a-3.6,2*b-3.6);stroke(g,p.edge,Math.max(.43,w));
+          dot(g,0,0,2.2,p.edge);
+          if(k>=1.25)for(const v of [-1,1])for(const u of [-1,1])
+            dot(g,(a-1.8)*u,(b-1.8)*v,1.25,p.edge);
+        }
+      }else{
+        const wide=a>b,l=wide?a:b,h=wide?b:a;
+        if(!wide)g.rotate(Math.PI/2);
+        if(k>1.1)for(let j=-l+2;j<l-1;j+=4){
+          if(Math.abs(j)<6)continue;
+          for(const u of [-1,1])line(g,j-1,u*(h-.62),j+1,u*(h-.62),p.edge,Math.max(.64,.86*w));
+        }
+        g.beginPath();g.rect(-4.5,-h,9,h*2);fill(g,p.ivory);stroke(g,p.edge,Math.max(.46,w));
+      }
+      g.restore();continue;
+    }
     const slab=d.id==='plaza_slab';
     g.beginPath();g.rect(-a,-b,2*a,2*b);fill(g,d.steps||slab?p.pave:p.tile);stroke(g,p.edge,Math.max(.55,1.35*w));
     if(slab){

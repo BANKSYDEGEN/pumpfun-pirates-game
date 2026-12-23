@@ -37,7 +37,7 @@ export function atlasPlan(FM,layout,spots,world={},buildings=mapBuildings(FM,FM.
   for(const d of areas){
     if(/^lagoon_stone_/.test(d.id))stones.push([d.x,d.z,d.r]);
     if(d.id==='rb_climb'&&d.path)road(d.path,d.hw*2);
-    if(/^(lagoon_(dock|cast_head|gilly_)|fort_(stair|landing)|rb_(hb_east|castle|west)|rope_bridge_steps|thornwatch_1)/.test(d.id)&&d.hw&&d.hl)deck(d);
+    if(/^(pilly_fort_|lagoon_(dock|cast_head|gilly_)|fort_(stair|landing)|rb_(hb_east|castle|west)|rope_bridge_steps|thornwatch_1)/.test(d.id)&&d.hw&&d.hl)deck(d);
   }
   for(const b of [FM.BRIDGE,...(FM.HIGH_BRIDGES||[])])if(b?.L&&(b===FM.BRIDGE||b.id==='thornwatch_bridge'||b.L>100)){
     decks.push({id:b.id==='thornwatch_bridge'?b.id:b===FM.BRIDGE?'rope_crossing':'high_crossing',x:(b.ax+b.bx)/2,z:(b.az+b.bz)/2,
@@ -56,7 +56,7 @@ export function atlasPlan(FM,layout,spots,world={},buildings=mapBuildings(FM,FM.
   }
   const names={lighthouse:'Harbor Light',sandbar_lh:'Sandbar Light',southstar_lh:'Southstar Light',crimson_lh:'Crimson Light'};
   for(const p of FM.LIGHTHOUSES||[])add(p.id,'light',names[p.id]||p.name||'Lighthouse',p,0);
-  add('pilly_stronghold','bastion','Pilly Stronghold',point('pilly_stronghold'),0);
+  add('pilly_stronghold','bastion','Pilly Fort',point('pilly_stronghold'),0);
   for(const s of STATIONS)if(FM.CO?.COAST_ON||point(s.id))add(s.id,({thornwatch:'bastion',cape_ember:'ember',bell_bone:'salvage'})[s.id],s.name,s,0);
   if(layout.decks?.some(d=>d.remote))add('crimson_wharf','quay',WHARF_NAME,{x:QUAY.start-5,z:QUAY.z},0);
   for(const side of ['red','blue','yellow']){

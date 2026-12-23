@@ -46,14 +46,23 @@ test('controller keeps treasure Y and shark defense RT usable at the same time',
   assert.equal(padAction('foot',BTN.RT,{}, {sharkPunch:false}),'attack');
   assert.equal(padAction('sea',BTN.RT,{}, {sharkPunch:true}),'fireStar');
 });
-test('existing dry waterfall chest confirms actual pearl, opens once and resets safely across accounts',async()=>{
+test('the open hall has no chest, prompt, blocker or reward callback',async()=>{
   const {default:lagoon}=await import('../js/island/areas/lagoon.js');
-  const q={id:'lagoon_grotto'},b={chest:{open:()=>opened++,reset:()=>reset++}};
-  let opened=0,reset=0,claims=0,scope='test:one',reply={ok:true,item:'val:river_pearl'},y=21;
-  const api={me:()=>({y}),findReceiptIdentity:()=>scope,claimGrottoPearl:async()=>{claims++;return reply;}};
-  y=25;assert.match(await lagoon.activate(q,1,api,b),/STEP BEHIND/);assert.equal(claims,0);
-  y=21;assert.match(await lagoon.activate(q,2,api,b),/1 × River Pearl/);assert.equal(opened,1);
-  assert.match(await lagoon.activate(q,3,api,b),/EMPTY/);assert.equal(claims,1);
-  scope='test:two';reply={ok:false,error:'offline'};assert.match(await lagoon.activate(q,4,api,b),/COULD NOT/);assert.equal(opened,1);assert.equal(reset,1);
-  reply={ok:false,error:'found today'};assert.match(await lagoon.activate(q,5,api,b),/EMPTY/);assert.equal(opened,2);assert.equal(claims,3);
+  const q={id:'lagoon_grotto'},INTERACT=[],circles=[];
+  lagoon.register({H:F.H,INTERACT,poi(){},addBox(){},addDeck(){},addCirc(...p){circles.push(p)}});
+  assert.ok(!INTERACT.some(p=>p.id===q.id));
+  assert.ok(!circles.some(([x,z,r])=>Math.hypot(x+206,z+196.8)<=r));
+  assert.equal(lagoon.label(q,{}),null);
+  const api={me:()=>({y:21}),claimGrottoPearl:()=>assert.fail('retired chest claim')};
+  assert.equal(await lagoon.activate(q,1,api,{}),null);
+});
+test('old pearl receipts leave the fishing journal completable',async()=>{
+  const {default:lagoon}=await import('../js/island/areas/lagoon.js');
+  const {store}=await import('../js/island/areas/common.js');
+  const get=store.get,pearls=['p_grotto','p1','p2','p3','p4','p5'];
+  try{
+    store.get=()=>({pearls});
+    assert.match(lagoon.activate({id:'lagoon_gill'},1,{},{}),/RIVER PEARLS 5\/5/);
+    assert.equal(pearls.length,6);
+  }finally{store.get=get;}
 });

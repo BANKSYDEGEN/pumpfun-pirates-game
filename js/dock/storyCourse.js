@@ -21,9 +21,9 @@ export const COURSES = {
     [-271, 111, 'Outer patrol'], [-86, -100, 'West channel'],
   ]) : route([90, 36], [
     [51, 245, 'Cannon Headland'], [223, 616, 'South watch'],
-    // The old third gate is now on Bell & Bone's west beach. Run the
+    // The old third gate is now on Pilly Island's west beach. Run the
     // same four-gate course through the cleared channel to the north.
-    [420, 570, 'Bell & Bone channel'], [624, 497, 'Twin passage'],
+    [420, 570, 'Pilly Island Channel'], [624, 497, 'Twin passage'],
   ]),
   escape: westOnly ? route([25, -243], [
     [-137, -283, 'North watch'], [-294, -105, 'Outer reef'], [-287, 108, 'West watch'],

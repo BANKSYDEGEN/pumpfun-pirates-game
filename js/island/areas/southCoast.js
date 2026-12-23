@@ -55,7 +55,7 @@ function register(s,h){
  }
  if(s===EMBER)h.addCirc(s.x,s.z,.43);
  h.INTERACT.push({id:s.id,area:s.id,x:s.x+s.entry[0],y:s.y,z:s.z+s.entry[1],r:2.25,
-  label:s===EMBER?'E · TALK TO SILAS WICK · SIGNAL DRILL':'E · BELL & BONE · SALVAGE WINCH'});
+  label:s===EMBER?'E · TALK TO SILAS WICK · SIGNAL DRILL':'E · PILLY ISLAND · SALVAGE WINCH'});
 }
 // Automatic stamps use the actual grounded height and annulus. Walking beneath
 // the tower or approaching by sea never signs the lightkeeper's book.

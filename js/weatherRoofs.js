@@ -75,6 +75,11 @@ export function createCaveWeather(FM,worldToFoot){
     bytes[k]=lo>>8;bytes[k+1]=lo&255;bytes[k+2]=hi>>8;bytes[k+3]=hi&255;
   }
   if(passage){
+    // Empty/unsheltered samples also need a visited bit: their packed
+    // value is zero and overlapping stamp windows otherwise query them
+    // again for every nearby centre-line station. This transient bitset
+    // is under 94 KiB and never uploaded to the GPU.
+    const seen=new Uint8Array(Math.ceil(width*rows*4/8));
     // Only sample near the centre lines, once per sub-pixel, including
     // the wider octagonal fork. Keep the narrow openings clear of weather.
     const stamp=([px,,pz],radius)=>{
@@ -82,7 +87,9 @@ export function createCaveWeather(FM,worldToFoot){
       for(let j=Math.max(0,cz-radius);j<Math.min(2*rows,cz+radius+1);j++)
       for(let i=Math.max(0,cx-radius);i<Math.min(2*width,cx+radius+1);i++){
         const k=((h+(j>>1))*width+(i>>1))*4+(j&1)*2+(i&1);
-        if(bytes[k])continue;
+        const bit=(k-h*width*4),chunk=bit>>3,flag=1<<(bit&7);
+        if(seen[chunk]&flag)continue;
+        seen[chunk]|=flag;
         const X=i*.5-325.75,Z=j*.5-559.75;
         const bed=passage.bed(X,Z);
         if(bed!=null)bytes[k]=Math.round(bed*8)+1;

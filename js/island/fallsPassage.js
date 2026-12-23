@@ -1,4 +1,4 @@
-// Island metres. The daily pearl chest remains at (-206,21,-196.8).
+// Island metres. Keep the centre of the hall clear from the waterline to the tunnel.
 import {gallerySurvey,buildPortal,portalSurface} from './skullDescent.js';
 
 export const FALLS_DOOR={x:-206,y:21,z:-216};
@@ -207,7 +207,6 @@ export function createFallsPassage(read){
   }
   function prop(x,z){
     if(z> -216){
-      if((x+206)**2+(z+196.8)**2<1.16**2)return true;
       for(const p of hall.gems)if((origin.x-x-p[0])**2+(origin.z-z-p[2])**2<.85**2)return true;
     }
     const ps=sockets.get(cell(x,z));

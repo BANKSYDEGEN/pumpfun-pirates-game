@@ -2062,12 +2062,6 @@ export async function createDock(ctx) {
     rumble: (w, s, ms) => padRumble(w, s, ms), key: () => (padActive() ? '▶' : touch ? 'TAP' : fishingKeyLabel()) }; // [fish2] the reel bar says the button you use
   const areaApi = { ...areaFish, toast: (m, ms) => toast(m, ms), teleport(fx, fz, yaw) { const [x, z] = layout.footToHarbor(fx, fz), w = walker.w; w.x = x; w.z = z; if (yaw !== undefined) { w.yaw = yaw; w.camYaw = yaw; } w.y = world.ground(x, z); walker.snapCam?.(); },
     findReceiptIdentity:()=>ctx.pvp?.()?.myId??null,
-    async claimGrottoPearl() {
-      const inv = ctx.pvp?.()?.inv; if(!inv?.call)return null;
-      const r = await inv.call('inv_find',{item:'val:river_pearl',spot:'lagoon_p_grotto'});
-      if(r?.ok)try{inventory?.refresh?.()?.catch?.(()=>{});}catch{}
-      return r;
-    },
     // [castle-flag-daily] fort mast claims holder daily gold (server holder_claim unchanged)
     holder: () => { const h = ctx.pvp?.()?.holder; return h ? { on: !!h.on, claimed: !!h.claimed, checked: !!h.checked } : null; },
     claimDaily: () => { const pv = ctx.pvp?.(); if (!pv?.claimHolderGold) return Promise.reject(new Error('pvp offline')); return pv.claimHolderGold({ fromFlag: true, quiet: true }); } };
@@ -2529,7 +2523,7 @@ export async function createDock(ctx) {
             const label=(q.src?.area&&world.foot.areas?.label(q.src))||treasure.label(q)||q.label;
             const nativeFish=q.src?.id==='lagoon_fish';
             const quiet=nativeFish&&['CAST YOUR LINE','CAST AGAIN'].includes(label);
-            const collects=q.kind==='idol_shard'||q.kind==='dig'||q.kind==='cave'||['lagoon_grotto','jungle_ruin_chest','j_moss','j_idol','j_ledge'].includes(q.src?.id||q.id);
+            const collects=q.kind==='idol_shard'||q.kind==='dig'||q.kind==='cave'||['jungle_ruin_chest','j_moss','j_idol','j_ledge'].includes(q.src?.id||q.id);
             best={label,quietCast:quiet?'dock':null,...(nativeFish?{tag:'dockFish',key:fishingKeyLabel(),pad:'▶'}:collects?{tag:'collect'}:{}),fn:()=>interact(q)};
           }
         }

@@ -1,40 +1,120 @@
-// Bell & Bone. All art and collision below use the same east/south offsets
-// from the treasury. The graded ground is the floor, including under the dig.
+// Pilly Island. All geometry, walkable surfaces and cover are in Foot metres
+// from the existing dig28 treasury. Keep its map and salvage IDs stable.
 import {buildGuildHall,beginGuildHall,tickGuild,disposeGuildHall} from '../guildFinish.js';
 import {hitBox} from './roostSite.js';
+import {populationEnabled} from '../../worldPopulation.js';
 
 const X=-452,Y=6.5,Z=596, sides=[-1,1], pad=[-524,-380,556,636,Y,12];
-export const inStronghold=(x,z)=>x>=pad[0]&&x<=pad[1]&&z>=pad[2]&&z<=pad[3];
-const solids=[];
+const insideCourt=(x,z)=>x>=pad[0]&&x<=pad[1]&&z>=pad[2]&&z<=pad[3];
+// Keep the palm line along the beach except in the gate approaches.
+export const inStronghold=(x,z)=>insideCourt(x,z)||
+  (Math.abs(x-X)<9&&Math.abs(z-Z)<55)||(Math.abs(z-Z)<6&&Math.abs(x-X)<83);
+const top=7.2, start=13.5, run=28-start, count=32, tread=run/count, rise=top/count;
+const solids=[],decks=[],flights=[],shotSteps=[];
 function part(type,x,z,w,d,h,lo=-.35){solids.push({type,x,z,w,d,h,lo});}
+function platform(id,x,z,w,d){
+  // Only select this floor when standing on the walls, never below a gate.
+  decks.push({id:'pilly_fort_'+id,x:X+x,z:Z+z,hw:w/2,hl:d/2,y:Y+top,minLayer:Y+top-.96});
+}
+function stair(a,b){
+  const x=31*a;
+  flights.push([x,b]);
+  decks.push({id:'pilly_fort_stair_'+a+'_'+b,x:X+x,z:Z+b*(start+run/2),yaw:b>0?0:Math.PI,
+    hw:2.8,hl:run/2,y:Y,y1:Y+top,ya:Y,exactContact:true,
+    contactTreads:Array.from({length:count},(_,i)=>Y+(i+1)*rise)});
+  for(let i=0;i<count;i++){
+    shotSteps.push({x,z:b*(start+(i+.5)*tread),w:5.6,d:tread,h:rise*(i+1),lo:-.1});
+  }
+  for(const s of sides)for(let i=0;i<8;i++){
+    part('rail',x+s*2.79,b*(start+(i+.5)*run/8),.42,run/8,(i+1)*top/8+.69);
+  }
+}
+// The square bastions intersect the four curtain walks. The two middle
+// spans in each wall are open underneath, with a clear 9 m passage.
 for(const a of sides){
+  const side=a<0?'west':'east',end=a<0?'north':'south';
+  platform(end,0,a*31,106.1,6);
+  platform(side,a*64,0,6,40.1);
+  part('bridge',0,a*31,9,6,top,4.8);
+  part('bridge',a*64,0,6,9,top,4.8);
+  part('outer',0,a*33.63,106,.74,top+.84,top);
+  part('outer',a*66.63,0,.74,40,top+.84,top);
+  part('inner',0,a*28.26,55,.52,top+.91,top);
+  part('inner',a*61.26,0,.52,40,top+.91,top);
   for(const b of sides){
-    part('watch',a*62,b*29,10,10,13);
-    part('wall',a*31,b*32,52,2,5.1);
-    part('wall',a*65,b*14,2,20,5.1);
-    part('gate',a*6,b*32,3,4,8);
+    platform('bastion_'+a+'_'+b,61*a,28*b,16,16);
+    part('bastion',61*a,28*b,16,16,top);
+    part('wall',28.75*a,31*b,48.5,6,top);
+    part('wall',64*a,12.25*b,6,15.5,top);
+    part('inner',43.75*a,28.26*b,18.5,.52,top+.91,top);
+    part('outer',61*a,35.6*b,16,.8,top+.84,top);
+    part('outer',68.6*a,28*b,.8,16,top+.84,top);
+    part('inner',57*a,20.25*b,8,.5,top+.91,top);
+    part('inner',53.25*a,24*b,.5,8,top+.91,top);
+    part('outer',53.3*a,35*b,.6,2,top+.84,top);
+    part('outer',68*a,20.32*b,2,.64,top+.84,top);
+    part('sentry',66.1*a,33.1*b,4.15,4.15,top+5.36,top);
+    part('gun',58*a,33.55*b,2.1,3.2,top+1.57,top);
+    part('gun',66.55*a,25*b,3.2,2.1,top+1.57,top);
+    part('gatepost',6.35*a,34.67*b,3.7,1.34,top+3.2);
     part('pier',a*6,b*4,1.5,1.5,6.9);
     part('stores',a*22,b*14,4,7,2.2);
     part('cover',a*44,b*20,9,2,1.6);
-    part('cargo',a*55,b*18,3,3,2.7);
+    part('cargo',a*55,b*16,3,3,2.7);
     part('cover',a*11,b*22,7,2,1.6);
+    stair(a,b);
   }
-  part('lintel',0,a*32,9,3.6,7.2,4.8);
   part('vault',a*6,0,1.4,7,4.4);
   part('loot',a*4.4,0,1.7,5.2,1.3);
   part('beam',0,a*4,11,1.35,6.7,5.4);
 }
 part('ceiling',0,0,14,10,7,6.65);
 
+// Merlons and their gaps leave firing lanes across the parapet. They share
+// the raised lip's horizontal movement boundary and have individual shot boxes.
+const battlements=[];
+for(const q of solids)if(q.type==='outer'&&Math.max(q.w,q.d)>3){
+  const wide=q.w>q.d,len=Math.max(q.w,q.d),n=Math.floor(len/2.75);
+  for(let i=0;i<n;i++){
+    const t=len*((i+.5)/n-.5),x=q.x+(wide?t:0),z=q.z+(wide?0:t);
+    if(wide&&Math.abs(z)>35&&Math.abs(Math.abs(x)-58)<1.8)continue;
+    if(!wide&&Math.abs(x)>68&&Math.abs(Math.abs(z)-25)<1.8)continue;
+    if(wide&&Math.abs(z)<34&&Math.abs(x)<8.6)continue;
+    battlements.push({x,z,w:wide?1.64:.82,d:wide?.82:1.64,h:top+1.86,lo:top+.84});
+  }
+}
+// The fixed barrel extends beyond its carriage, including the breech.
+// Approximate the actual tapered tube with short axis-aligned pieces,
+// so a visual muzzle is cover but the existing walk lane stays open.
+const gunBarrels=[];
+for(const q of solids)if(q.type==='gun'){
+  const side=q.w>3,dir=Math.sign(side?q.x:q.z);
+  for(let i=0;i<5;i++){
+    const lo=-1.38+(4.78*i)/5,hi=-1.38+(4.78*(i+1))/5,v=(lo+hi)/2;
+    const radius=.58-(.58-.39)*i/5;
+    gunBarrels.push({x:q.x+(side?dir*v:0),z:q.z+(side?0:dir*v),w:side?hi-lo:radius*2,d:side?radius*2:hi-lo,
+      lo:top+1.3+lo*.06-radius,h:top+1.3+hi*.06+radius});
+  }
+}
+const cover=[...solids,...battlements,...gunBarrels];
+for(const s of sides)cover.push({x:0,z:s*34.46,w:9.1,d:1.2,h:9.32,lo:top});
 export function strongholdHit(o,d,min,max){
   const x=o[0]-X,y=o[1]-Y,z=o[2]-Z;
-  if(hitBox(x,y,z,...d,68,35,-.4,13,min,max)==null)return null;
-  let closest=null;
-  for(const q of solids){
-    const a=hitBox(x-q.x,y,z-q.z,...d,q.w/2,q.d/2,q.lo,q.h,min,closest??max);
-    if(a!=null)closest=a;
+  if(hitBox(x,y,z,...d,70,37,-.4,16,min,max)==null)return null;
+  let nearest=null;
+  for(const q of cover){
+    const a=hitBox(x-q.x,y,z-q.z,...d,q.w/2,q.d/2,q.lo,q.h,min,nearest??max);
+    if(a!=null)nearest=a;
   }
-  return closest;
+  for(let i=0;i<flights.length;i++){
+    const [cx,b]=flights[i];
+    if(hitBox(x-cx,y,z-b*(start+run/2),...d,2.8,run/2,-.1,top,min,nearest??max)==null)continue;
+    for(let j=i*count;j<(i+1)*count;j++){
+      const q=shotSteps[j],a=hitBox(x-q.x,y,z-q.z,...d,2.8,tread/2,q.lo,q.h,min,nearest??max);
+      if(a!=null)nearest=a;
+    }
+  }
+  return nearest;
 }
 
 const rock=0x767066, ash=0x494448, sandstone=0xccaa75, chalk=0xffefbe, coal=0x1b2226,
@@ -78,68 +158,173 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
       if(detail)R('wood',pine,[x-w*.46,.2,z+a*d/2],[x+w*.46,h-.2,z+a*d/2],.15,4);
     }
   }
+  function battery(x,z,w){
+    // Fixed coastal guns on timber trucks. Barrels clear the firing notches.
+    const side=w>3,dir=Math.sign(side?x:z);
+    const at=(u,v,h)=>[x+(side?dir*v:u),top+h,z+(side?u:dir*v)];
+    const timber=(u,v,h,a,b,c)=>B('wood',oak,...at(u,v,h),side?b:a,c,side?a:b);
+    timber(0,0,.59,1.65,2.4,.31);
+    for(const s of sides){
+      timber(s*.68,-.18,.84,.28,2.3,.66);
+      if(!far)for(const v of [-.8,.75]){
+        R('wood',beam,at(s*.72,v,.46),at(s*1.04,v,.46),.45,10);
+        R('brass',gold,at(s*1.04,v,.46),at(s*1.09,v,.46),.17,8);
+      }
+    }
+    const point=v=>at(0,v,1.3+v*.06);
+    R('iron',coal,point(-1.38),point(3.4),.58,low?8:14,.39);
+    for(const v of [-1.24,-.58,.46,2.85,3.28])R('brass',v<0?copper:gold,point(v),point(v+.12),.64-(v+1.25)*.036,10);
+    R('iron',0x090c11,point(3.4),point(3.43),.29,12);
+    R('brass',copper,point(-1.62),point(-1.38),.18,8,.28);
+  }
+  function stoneFace(x,z,w,d){
+    const wide=w>d;
+    const along=wide?w:d,len=along/2;
+    const side=Math.sign(wide?z:x);
+    const face=(k,c,t,y,off,a,h,b)=>B(k,c,x+(wide?t:side*off),y,z+(wide?side*off:t),wide?a:b,h,wide?b:a);
+    for(const [y,h,extent,c] of [[.68,1.65,.23,ash],[1.55,.31,.32,sandstone],[5.9,.26,.14,sandstone],[6.78,.46,.34,ash]])
+      face('stone',c,0,y,3,along,h,extent*2);
+    if(far)return;
+    const n=Math.round(along/6.3);
+    for(let j=0;j<n;j++){
+      const t=-len+(j+.5)*along/n;
+      face('stone',ash,t,3.92,3,1.18,2.12,.23);
+      face('shadow',coal,t,3.89,3.14,.55,1.84,.14);
+      face('stone',sandstone,t,4.99,3.15,1.5,.25,.45);
+      face('stone',sandstone,t,2.86,3.16,1.48,.23,.45);
+      if(j>0){
+        const off=t-along/(2*n);
+        face('stone',0x8d7f67,off,3.18,3,1.34,6.38,1.15);
+        face('stone',sandstone,off,5.63,3.09,1.65,.36,1.28);
+        face('stone',ash,off,.64,3,1.85,1.57,1.6);
+      }
+      if(detail)for(const s of sides)face('stone',ash,t+1.9*s,6.37,3.05,.55,.54,.74);
+    }
+  }
+  function gate(x,z,w,d){
+    const northSouth=w>d,s=Math.sign(northSouth?z:x);
+    const piece=(kind,c,u,y,v,a,h,b)=>B(kind,c,x+(northSouth?u:s*v),y,z+(northSouth?s*v:u),northSouth?a:b,h,northSouth?b:a);
+    piece('stone',rock,0,6,0,9,2.4,6);
+    piece('stone',sandstone,0,4.98,0,9.2,.36,6.38);
+    piece('stone',sandstone,0,7.06,0,9.2,.28,6.28);
+    for(const i of sides){
+      piece('stone',ash,4.85*i,2.37,0,.72,5.1,6.3);
+      piece('stone',sandstone,4.87*i,4.56,0,.75,.48,6.7);
+      if(!far)for(let j=0;j<5;j++)piece('stone',0xa48f70,4.81*i,.5+j*.85,0,.66,.56,6.5);
+    }
+    if(!far)for(let i=-5;i<=5;i++){
+      piece('iron',coal,i*.72,4.69,1.78,.13,.55,.18);
+      piece('brass',copper,i*.72,4.45,1.78,.15,.14,.2);
+    }
+    piece('wood',beam,0,6,3.29,9,1.72,.6);
+    piece('paint',spruce,0,6,3.6,8.85,1.48,.13);
+    for(const i of sides)piece('brass',gold,0,6+i*.8,3.62,8.99,.13,.18);
+    if(!far)P.sign('PILLY ISLAND',x+(northSouth?0:s*3.69),6,z+(northSouth?s*3.69:0),8.72,1.42,chalk,spruce,northSouth?(s<0?Math.PI:0):s*Math.PI/2);
+    if(northSouth){
+      piece('stone',rock,0,8.18,3.46,9.1,1.95,1.2);
+      piece('stone',sandstone,0,9.17,3.47,9.2,.31,1.6);
+      for(let j=-1;j<=1;j++)piece('stone',rock,j*3.22,9.68,3.47,1.72,.88,1.12);
+      for(let j=-2;j<=2;j++)piece('iron',coal,j*1.72,8.3,4.1,.39,.88,.13);
+    }
+  }
+  function lookout(x,z){
+    const a=Math.sign(x),b=Math.sign(z);
+    B('stone',ash,x,top+1.09,z,4.2,2.18,4.2);
+    B('stone',sandstone,x,top+2.12,z,4.5,.38,4.5);
+    B('paint',spruce,x,top+3.63,z,3.95,2.9,3.95);
+    for(const i of sides){
+      B('shadow',coal,x,top+3.62,z+2*i,3.2,1.68,.16);
+      B('shadow',coal,x+i*2,top+3.62,z,.16,1.68,3.2);
+      if(!far)for(const j of [-1,0,1]){
+        B('wood',oak,x+j*1.86,top+3.6,z+i*2,.26,2.72,.37);
+        B('wood',oak,x+i*2,top+3.6,z+j*1.86,.37,2.72,.26);
+      }
+    }
+    roof(x,top+5.21,z,5.84,5.84,3.3);
+    flag(x,top+8.3,z,1.21);
+    if(!far)lamp(x-1.43*a,top+2.76,z-2.14*b);
+  }
+  for(const {x,z,w,d,lo,h} of battlements){
+    B('stone',rock,x,(lo+h)/2,z,w,h-lo,d);
+    if(!far)B('stone',sandstone,x,h+.055,z,w+.12,.16,d+.12);
+  }
+  // Tread tops match the contact profile in register(). The low mesh
+  // uses the very same steps, with only the fine nosings removed.
+  for(const [x,b] of flights){
+    const n=far?8:count;
+    for(let j=0;j<n;j++){
+      const z=b*(start+(j+.5)*run/n),h=top*(j+1)/n;
+      B('stone',j%2?0x978c7d:0x9f927e,x,h/2-.04,z,5.6,h+.08,run/n);
+      if(detail)B('stone',sandstone,x,h-.064,z-b*(tread/2-.048),5.36,.125,.095);
+    }
+    for(const side of sides){
+      const u=x+side*2.79;
+      R('stone',sandstone,[u,.77,b*start],[u,top+.77,b*28],.26,4);
+      B('stone',ash,u,.72,b*start,.76,1.51,.78);
+      B('stone',sandstone,u,1.47,b*start,.9,.2,.92);
+    }
+  }
   for(const {type,x,z,w,d,h,lo} of solids){
     switch(type){
-      case 'watch':{
-        B('stone',rock,x,5,z,10,10.8,10);
-        B('stone',ash,x,1,z,10.5,2.6,10.5);
-        B('stone',sandstone,x,8.5,z,10.9,.63,10.9);
-        B('wood',beam,x,9.55,z,11.6,1.45,11.6);
-        B('paint',spruce,x,11.5,z,9.9,3,9.9);
-        for(const a of sides){
-          B('shadow',coal,x,11.74,z+a*5,8.7,1.58,.14);
-          B('shadow',coal,x+a*5,11.74,z,.14,1.58,8.7);
-          if(!far)for(const i of [-1,0,1]){
-            B('wood',oak,x+i*4.54,11.63,z+a*5,.51,3.4,.53);
-            B('wood',oak,x+a*5,11.63,z+i*4.54,.53,3.4,.51);
-            B('iron',coal,x+3*i,6.3,z+a*5,.46,1.84,.16);
-            B('iron',coal,x+a*5,6.3,z+3*i,.16,1.84,.46);
-          }
-          if(!far)for(const b of sides){
-            B('stone',sandstone,x+a*4.7,5.47,z+b*4.7,.94,6,.94);
-            if(detail)for(let i=0;i<5;i++)B('brick',rock,x+a*4.7,3+i*1.2,z+b*4.7,1.1,.46,1.1);
-          }
+      case 'wall':
+      case 'bastion':{
+        B('stone',rock,x,3.19,z,w,7.1,d);
+        B('stone',sandstone,x,6.88,z,w+.04,.42,d+.04);
+        B('stone',0x9c8971,x,7.14,z,w,.12,d);
+        if(type==='wall'){stoneFace(x,z,w,d);break;}
+        B('stone',ash,x,.73,z,16.5,1.8,16.5);
+        B('stone',sandstone,x,1.61,z,16.62,.28,16.62);
+        B('stone',ash,x,6.35,z,16.52,.44,16.52);
+        for(const a of sides)for(const b of sides){
+          B('stone',0xad956f,x+a*7.62,3.96,z+b*7.62,1.2,4.8,1.2);
+          if(detail)for(let j=0;j<5;j++)B('stone',rock,x+a*7.62,2.22+j*.9,z+b*7.62,1.4,.41,1.4);
         }
-        roof(x,13,z,12.6,12.6,4.9);flag(x,17.6,z,1.3);break;
-      }
-      case 'wall':{
-        const wide=w>d,len=Math.max(w,d);
-        B('stone',ash,x,1,z,w,2.7,d);
-        B('stone',sandstone,x,2.32,z,w+.18,.31,d+.18);
-        B('wood',oak,x,3.68,z,wide?w:1.24,2.74,wide?1.24:d);
-        if(far)break;
-        const n=Math.round(len/(low?2.1:1.04));
-        for(let i=0;i<n;i++){
-          const t=len*((i+.5)/n-.5),u=x+(wide?t:0),v=z+(wide?0:t),top=5.08+.18*Math.cos(i*13.3);
-          if(detail)R('wood',[oak,pine,beam,oak][i%4],[u,2.45,v],[u,top,v],.64,6,.6);
-          R('wood',i%3?pine:oak,[u,top-.18,v],[u,top+.98,v],.61,5,.035);
-        }
-        for(const j of [2.9,4.51])B('wood',beam,x,j,z,w-.27,.34,d-.27);
-        for(let i=0;i<len;i+=5){
-          const t=i-len/2+.65;
-          B('stone',rock,x+(wide?t:0),1.48,z+(wide?0:t),wide?1.03:2.6,3.4,wide?2.6:1.03);
+        if(!far)for(let j=-1;j<=1;j++){
+          const a=Math.sign(x),b=Math.sign(z);
+          B('iron',coal,x+a*8,4,z+j*4.6,.13,1.95,.63);
+          B('iron',coal,x+j*4.6,4,z+b*8,.63,1.95,.13);
+          B('stone',sandstone,x+a*8,5.04,z+j*4.6,.59,.24,1.5);
+          B('stone',sandstone,x+j*4.6,5.04,z+b*8,1.5,.24,.59);
         }
         break;
       }
-      case 'gate':case 'pier':{
+      case 'outer':case 'inner':
+        B('stone',rock,x,(lo+h)/2,z,w,h-lo,d);
+        B('stone',sandstone,x,h-.048,z,w+.068,.16,d+.068);
+        break;
+      case 'rail':{
+        const b=Math.sign(z),m=(Math.abs(z)-start)*top/run;
+        B('stone',ash,x,m/2-.28,z,w,m+.96,d);
+        B('stone',rock,x,m+.22,z,w+.035,1.12,d*1.08,0,-b*Math.atan(top/run));
+        break;
+      }
+      case 'sentry':lookout(x,z);break;
+      case 'gun':battery(x,z,w);break;
+      case 'bridge':gate(x,z,w,d);break;
+      case 'gatepost':{
+        const s=Math.sign(z);
+        B('stone',ash,x,5,z,3.7,10.78,1.34);
+        for(const y of [.81,4.94,7.08,10.18])B('stone',sandstone,x,y,z,4.06,.46,1.77);
+        for(const u of sides)B('stone',rock,x+1.25*u,10.9,z,1.13,1.13,1.36);
+        B('cloth',jade,x,7.27,z+s*.99,2.45,4.87,.14);
+        B('brass',gold,x,5.03,z+s*1.08,2.52,.17,.17);
+        for(const u of sides)B('brass',gold,x+u*1.11,7.3,z+s*1.08,.09,4.5,.14);
+        R('paint',chalk,[x,7.3,z+s*1.12],[x+.59,7.89,z+s*1.12],.46,9);
+        R('paint',mint,[x-.59,6.71,z+s*1.12],[x,7.3,z+s*1.12],.46,9);
+        lamp(x,3.72,z+s*1.13);flag(x,10.32,z,.82);
+        break;
+      }
+      case 'pier':{
         B('stone',rock,x,h/2-.2,z,w,h+.4,d);
         for(const y of [.48,h-1.22,h-.22])B('stone',sandstone,x,y,z,w+.3,.57,d+.3);
         B('cloth',jade,x,h*.58,z+Math.sign(z)*d/2,w*.68,h*.51,.1);
         lamp(x,3.6,z+Math.sign(z)*(d/2+.28));
-        if(type==='gate'){roof(x,h,z,3.9,4.8,2.4);flag(x,10.2,z,.85);}
         break;
       }
-      case 'lintel':case 'beam':{
+      case 'beam':
         B('wood',beam,x,(lo+h)/2,z,w,h-lo,d);
-        if(type==='lintel'){
-          B('paint',spruce,x,6,z,w+.15,1.7,d+.17);
-          for(const i of sides){
-            B('brass',gold,x,6+i*.87,z,w+.26,.15,d+.26);
-            if(!far)P.sign('PILLY STRONGHOLD',x,6,z+i*1.93,8.8,1.6,chalk,spruce,i<0?Math.PI:0);
-          }
-        }else if(!far)P.sign('TREASURY',0,6.08,z+Math.sign(z)*.71,6.4,1.26,gold,spruce,z<0?Math.PI:0);
+        if(!far)P.sign('TREASURY',0,6.08,z+Math.sign(z)*.71,6.4,1.26,gold,spruce,z<0?Math.PI:0);
         break;
-      }
       case 'ceiling':roof(x,6.9,z,16.3,11.7,6.6);flag(-1.7,12.5,0,1.65);break;
       case 'vault':{
         B('stone',ash,x,h/2,z,w,h,d);
@@ -182,8 +367,12 @@ function ready(ctx,near){
   let inside=false;
   return {near,far,tick(t){tickGuild(t);},
     player(p,api){
-      const entered=inStronghold(...p);
-      if(!inside&&entered)api.toast?.('PILLY STRONGHOLD<br><small>Defeat 4 different guards in 5 minutes for a daily treasury chart.</small>',4600);
+      const entered=insideCourt(...p);
+      if(!inside&&entered){
+        const flags=globalThis.window?.PFP_INV_FLAGS;
+        const active=flags?.bell_stronghold===true&&flags?.island_gold===true&&populationEnabled('land');
+        api.toast?.('PILLY ISLAND · FORT'+(active?'<br><small>Defeat 4 different guards in 5 minutes for a daily treasury chart.</small>':''),4600);
+      }
       inside=entered;
     },
     onDispose(){disposeGuildHall(near);disposeGuildHall(far);}
@@ -192,8 +381,15 @@ function ready(ctx,near){
 export const pillyStronghold={
   id:site.id,rect:pad.slice(0,4),terrain:{pads:[pad]},nearRadius:[100,152],loadRadius:[147,202],farShowFloor:660,
   register(h){
-    h.poi(site.id,'Pilly Stronghold',X,Z,{clear:10});
-    for(const q of solids)h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h});
+    h.poi(site.id,'Pilly Fort',X,Z,{clear:10});
+    for(const d of decks)h.addDeck({...d});
+    for(const q of solids){
+      // Body supports end below the coping so a short ascending stride
+      // reaches the wall before its capsule meets the stone fascia.
+      const support=q.type==='wall'||q.type==='bridge'||q.type==='bastion';
+      h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h-(support ? .52 : 0)});
+    }
+    for(const q of [...battlements,...gunBarrels])h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h});
   },
   buildFar(){return position(buildGuildHall(site,true,true));},
   build(ctx){return ready(ctx,position(buildGuildHall(site,ctx.low,false)));},

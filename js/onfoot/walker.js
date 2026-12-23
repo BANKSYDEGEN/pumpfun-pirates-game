@@ -386,9 +386,9 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       // Water carried us over the actual wet lip. Follow the normal fall
       // arc instead of planting feet on the near-vertical next grid cell.
       B.air=true;B.airT=0;B.ledge=false;B.off=0;B.last=null;B.vy=0;
-      // The sheet lands 21 m beyond the lip. Over the body's 1.6 s drop
+      // The sheet lands 21 m beyond the lip. Over the body's 1.7 s drop
       // (including drag) carry the swimmer clear of the vaulted overhang.
-      const carry=15.2/Math.hypot(drift.x,drift.z);
+      const carry=14.92/Math.hypot(drift.x,drift.z);
       spillX=drift.x*carry;spillZ=drift.z*carry;spillTime=1.8;
     }else if(B.air&&spillTime>0){
       const h=Math.min(dt,spillTime);step(spillX*h,spillZ*h);spillTime-=h;

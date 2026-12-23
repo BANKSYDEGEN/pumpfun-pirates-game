@@ -5,11 +5,11 @@ import { registerFishery, buildFishery } from './gillyLanding.js';
 // [island-rework] AREA 4: FRESHWATER LAGOON (central lake under the falls). Plan: docs/island_rework/PLAN.md §1.4
 //   - fishing dock on the south shore: cast, wait for the bite, REEL IN in the window; 8 species -> fish journal (cosmetic, local)
 //   - Grandpa Gill (NPC) at the dock: your journal + biggest catch; the fish market (gold) waits on BANKSY (flags.js)
-//   - swim through the waterfall into the vault: once-a-day chest + the first River Pearl
-//   - River Pearls (6): one in the grotto, five rare catches. Lily pads instanced; dock / grotto / NPC lazy-built (index.js)
+//   - the waterfall leads into the hall. The grotto POI anchors two story objectives.
+//   - five rare fishing pearls. Old journal entries stay in saved data.
 import * as THREE from 'three';
 import { registerSummit } from './summitDetails.js';
-import { Kit, M, box, cyl, ball, hash, W, C, npc, openChest, store, today, instanced, sm } from './common.js';
+import { Kit, M, box, cyl, ball, hash, W, C, npc, store, today, instanced, sm } from './common.js';
 import { AREA_GOLD_ON, PENDING } from './flags.js';
 import { LAGOON_ART, buildLagoonArt, buildGrottoRock, dockDressing } from './lagoonArt.js'; // [lagoon-rework] hill strata, cooler falls, path + dock dressing (&lagoonart=0 = off)
 import { GILL_DOCK_ON, gillTimber, gillSign, gillyPirate } from './lagoonDock.js';
@@ -23,35 +23,7 @@ export const FISH = [ // [id, name, weight, cm range, colour]
   ['minnow', 'Lagoon Minnow', 30, [6, 14], 0xc9d6df], ['perch', 'Mossy Perch', 24, [15, 32], 0x6f9a3a], ['snapper', 'Rainbow Snapper', 16, [20, 45], 0xff6b6b],
   ['eel', 'Spotted Eel', 12, [40, 110], 0x5a5a3a], ['pike', 'Pirate Pike', 9, [45, 95], 0x3a7a6a], ['carp', 'Golden Carp', 5, [30, 70], 0xffc93c],
   ['koi', 'Ghost Koi', 3, [35, 80], 0xf4f4ff], ['leviathan', 'Lagoon Leviathan', 1, [150, 260], 0x2a3a8a]];
-const PEARLS = ['p_grotto', 'p1', 'p2', 'p3', 'p4', 'p5'];
-let grottoInFlight=false, grottoConfirmedDay='', grottoReceiptScope=null;
-const grottoOpened=(api)=>grottoConfirmedDay===today()&&(!api||grottoReceiptScope===api.findReceiptIdentity?.());
-function syncGrottoReceipt(api,b){
-  // An opened chest is a server receipt for this account and UTC day, not a shared local flag.
-  if(grottoConfirmedDay&&!grottoOpened(api)){grottoConfirmedDay='';grottoReceiptScope=null;b?.chest?.reset?.();}
-}
-async function claimGrottoPearl(api, b, t){
-  syncGrottoReceipt(api,b);
-  const me=api?.me?.();
-  if(!Number.isFinite(me?.y)||Math.abs(me.y-GROTTO.y)>1.20)return 'STEP BEHIND THE WATERFALL TO OPEN THIS CHEST';
-  if(grottoInFlight)return 'CHECKING THE CHEST…';
-  if(grottoOpened(api))return 'THE CHEST IS EMPTY<br><small>it refills tomorrow</small>';
-  if(typeof api?.claimGrottoPearl!=='function')return 'THE CHEST IS SEALED<br><small>sign in to the pirate network and try again</small>';
-  grottoInFlight=true;
-  const scope=api.findReceiptIdentity?.();
-  let r=null;
-  try { r=await api.claimGrottoPearl(); }catch{}finally{grottoInFlight=false;}
-  const found=r?.why==='found today'||r?.error==='found today';
-  if(!r?.ok&&!found)return r?.error==='slow down'?'WAIT A MOMENT BEFORE OPENING THE CHEST AGAIN':'THE CHEST COULD NOT BE CLAIMED<br><small>check your connection and try again</small>';
-  if(scope!==api.findReceiptIdentity?.())return null;
-  grottoReceiptScope=scope;grottoConfirmedDay=today();b?.chest?.open(t);
-  if(!found)store.upd(o=>{
-    o.pearls ||= [];
-    if(!o.pearls.includes('p_grotto'))o.pearls.push('p_grotto');
-  }); // journal only; the confirmed server receipt controls inventory/deduplication
-  return found?'THE CHEST IS EMPTY<br><small>it refills tomorrow</small>'
-    :'RIVER PEARL CLAIMED<br><small>1 × River Pearl in your inventory · sell at Treasure Trader</small>';
-}
+const PEARLS = ['p1', 'p2', 'p3', 'p4', 'p5'];
 
 let DOCK_Y = 21.6;
 const st = { mode: 'idle', t0: 0, tb: 0, token: 0, bob: null };                       // fishing state (one rod: yours)
@@ -78,12 +50,10 @@ export default {
       for(const x of [GROTTO.x0+side,GROTTO.x1-side])
         h.addBox(x,(back+mouth)/2,.24,mouth-back+.12,0,span);
     }
-    h.addCirc(-206, GROTTO.z0 + 2.2, 0.75);                                    // the grotto chest
     h.INTERACT.push({ id: 'lagoon_fish', area: 'lagoon', x: DOCK.x, z: DOCK.z1 + 1.2, r: 2.6, label: 'E · CAST' });
     h.INTERACT.push({ id: 'lagoon_gill', area: 'lagoon', x: GILL.x, z: GILL.z + 1.4, r: 2.6, label: 'E · GRANDPA GILL' });
     // Separate store counter from Gill’s story/journal waypoint.
     h.INTERACT.push({ id: 'lagoon_gilly_shop', area: 'lagoon', x: LANDING_ON ? VENDOR[0] : DOCK.x, z: LANDING_ON ? VENDOR[1] : DOCK.z0 + 3, r: 1.8, label: 'E · GILLY’S FISHING SHOP' });
-    h.INTERACT.push({ id: 'lagoon_grotto', area: 'lagoon', x: -206, z: GROTTO.z0 + 4, r: 2.6, y: GROTTO.y, yReach: 1.20, label: 'E · OPEN THE CHEST' });
     registerSummit(h);
   },
   build({ MATS, OUT, low, H, waterfallHeight = H, uTime, ocean }) {
@@ -139,8 +109,6 @@ export default {
       }
       gilly=gillyPirate({near,low,H:LANDING_ON?()=>DOCK_Y:H,GILL,MATS,OUT});
     }
-    // chest (animated lid) in the grotto; opened today -> open
-    const ch = openChest(MATS, OUT, { c: 0x3a6a8a, band: C.GOLD }); ch.grp.position.set(-206, GROTTO.y, GROTTO.z0 + 2.2); near.add(ch.grp); if (grottoOpened()) ch.open(0);
     // Lily pads on the water (instanced, near set only)
     const pads = []; const avoid = (x, z) => Math.hypot(x - DOCK.x, z - DOCK.z0) < 7;
     for (let i = 0; i < (low ? 24 : 48); i++) { const a = hash(i, 21) * Math.PI * 2, r = 12 + hash(i, 22) * 34, x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r; if (avoid(x, z) || (Math.abs(x - DOCK.x) < 5 && z > DOCK.z1 - 10)) continue;
@@ -157,21 +125,20 @@ export default {
     if (!COAST_ON) W(kf, box(GROTTO.x1 - GROTTO.x0, 7, 1.2), 0x3a3631, M((GROTTO.x0 + GROTTO.x1) / 2, GROTTO.y + 3.4, GROTTO.z0 - 0.4), false);
     far.add(kf.build(MATS, OUT));
     let art = null; if (LAGOON_ART) try { art = buildLagoonArt({ MATS, OUT, low, H, waterfallHeight, uTime, ocean, near, far, LAKE, DOCK, DOCK_Y, GROTTO, lanterns, landing:LANDING_ON, dockHasSign:!!design, PATH: this.terrain.paths[0].pts }); } catch (e) { console.warn('[lagoon-art]', e); } // [lagoon-rework]
-    return { near, far, chest: ch, art, fishing: fs2, onDispose() { st.token++; st.mode = 'idle'; art?.dispose();gilly?.dispose();fishery?.dispose();fs2?.dispose(); }, tick(t, cam) { fishery?.tick(t,cam);gilly?.tick(cam);ch.tick(t); art?.tick(t,cam); if (fs2) { fs2.tick(t, Math.min(0.1, Math.max(0, t - (lastFishFrame ?? t)))); lastFishFrame = t; } else fishTick(t); } };
+    return { near, far, art, fishing: fs2, onDispose() { st.token++; st.mode = 'idle'; art?.dispose();gilly?.dispose();fishery?.dispose();fs2?.dispose(); }, tick(t, cam) { fishery?.tick(t,cam);gilly?.tick(cam); art?.tick(t,cam); if (fs2) { fs2.tick(t, Math.min(0.1, Math.max(0, t - (lastFishFrame ?? t)))); lastFishFrame = t; } else fishTick(t); } };
   },
-  label(q, b) { if (q.id === 'lagoon_fish' && FISH2) return b?.fishing?.label() || 'GETTING THE ROD…'; if (q.id === 'lagoon_fish') return st.mode === 'bite' ? 'REEL IN!' : st.mode === 'wait' ? 'WAIT FOR THE BITE…' : st.mode === 'land' ? 'LANDING IT…' : 'CAST YOUR LINE'; if (q.id === 'lagoon_grotto') return grottoInFlight?'CHECKING THE CHEST…':grottoOpened()?'GROTTO CHEST · OPENED TODAY':'OPEN THE GROTTO CHEST'; return null; },
+  label(q, b) { if (q.id === 'lagoon_fish' && FISH2) return b?.fishing?.label() || 'GETTING THE ROD…'; if (q.id === 'lagoon_fish') return st.mode === 'bite' ? 'REEL IN!' : st.mode === 'wait' ? 'WAIT FOR THE BITE…' : st.mode === 'land' ? 'LANDING IT…' : 'CAST YOUR LINE'; return null; },
   activate(q, t, api, b) {
     if (q.id === 'lagoon_fish') return confirmedRod()&&api?.me?.()?.fishAllowed ? (FISH2 ? (b?.fishing?.press(t) ?? null) : fish(t, api)) : null;
     if (q.id === 'lagoon_gilly_shop') {
       return Promise.resolve(globalThis.openShop?.({vendor:'gilly',tab:'gear',slot:'scuba',item:'scuba:scuba_kit',from:'island'}))
         .then(ok=>ok?null:'GILLY’S SHOP IS UNAVAILABLE<br><small>Check your connection and try again</small>');
     }
-    if (q.id === 'lagoon_gill') { const s = store.get(), j = s.fish || {}, n = Object.keys(j).length, big = Object.entries(j).sort((a, b) => b[1].cm - a[1].cm)[0], pearls = (s.pearls || []).length;
+    if (q.id === 'lagoon_gill') { const s = store.get(), j = s.fish || {}, n = Object.keys(j).length, big = Object.entries(j).sort((a, b) => b[1].cm - a[1].cm)[0], pearls = PEARLS.filter(id => s.pearls?.includes(id)).length;
       return `GRANDPA GILL<br><small>"${n ? 'Not bad, young pirate!' : 'Get a pole at my shop and equip it in Inventory before casting!'}"<br>FISH JOURNAL ${n}/${FISH.length} · RIVER PEARLS ${pearls}/${PEARLS.length}${big ? `<br>biggest: ${FISH.find(f => f[0] === big[0])[1]} ${big[1].cm} cm` : ''}<br>${AREA_GOLD_ON ? '' : 'the fish market opens soon'}</small>`; }
-    if (q.id === 'lagoon_grotto') return claimGrottoPearl(api,b,t);
     return null;
   },
-  onPlayer(p, t, api, b) { syncGrottoReceipt(api,b); if (FISH2) { const me = api?.me?.(); b?.fishing?.player(me ? { ...me, x: p[0], z: p[1] } : null, api); return; }
+  onPlayer(p, t, api, b) { if (FISH2) { const me = api?.me?.(); b?.fishing?.player(me ? { ...me, x: p[0], z: p[1] } : null, api); return; }
     if (st.mode !== 'idle' && (!api?.me?.()?.fishAllowed || Math.hypot(p[0] - DOCK.x, p[1] - DOCK.z1) > 6)) cancelOldCast(); },
 };
 let _now = 0;
@@ -205,7 +172,7 @@ const OLD_FISH_NAMES = Object.fromEntries(FISH.map(([id,name]) => [id,name]));
 // Unchanged cosmetic journal/pearl progression, but only on a confirmed catch.
 const JOURNAL = {
   add(c) { let isNew = false, rec = false, pearl = null; store.upd(o => { o.fish = o.fish || {}; const e = o.fish[c.id]; isNew = !e; rec = !!e && c.cm > e.cm; if (!e || c.cm > e.cm) o.fish[c.id] = { cm: c.cm, at: today() }; o.caught = (o.caught || 0) + 1;
-      o.pearls = o.pearls || []; if (Math.random() < 0.04) { const p = PEARLS.slice(1).find(id => !o.pearls.includes(id)); if (p) { o.pearls.push(p); pearl = p; } } });
+      o.pearls = o.pearls || []; if (Math.random() < 0.04) { const p = PEARLS.find(id => !o.pearls.includes(id)); if (p) { o.pearls.push(p); pearl = p; } } });
     if (pearl) window.dispatchEvent?.(new CustomEvent('pfp-find', { detail: { item: 'val:river_pearl', spot: 'lagoon_' + pearl } }));
     const s = store.get(); return { isNew, rec, pearl, n: Object.keys(s.fish || {}).length, of: FISH.length }; },
 

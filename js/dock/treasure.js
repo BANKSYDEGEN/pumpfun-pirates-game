@@ -31,7 +31,7 @@ const WHY = {
   'wrong spot': 'NOTHING HERE<br><small>this map points somewhere else · tap INVENTORY</small>',
   'already dug': 'ALREADY DUG UP', 'not your map': 'THAT MAP IS GONE',
 };
-const SRC = { stronghold: 'from the Bell & Bone garrison', boss: 'from the Commodore', kill: 'from a battle kill', streak: 'from a 3-kill streak' };
+const SRC = { stronghold: 'from the Pilly Island garrison', boss: 'from the Commodore', kill: 'from a battle kill', streak: 'from a 3-kill streak' };
 import { escHtml } from '../safe.js';
 const AREAS_TEXT = {
   west_inlet:['West Inlet','Follow the western inlet to the sand where land meets sea.'],
@@ -41,8 +41,8 @@ const AREAS_TEXT = {
   east_bay:['East Bay','Follow the eastern bay to the marked stretch of coast.'],
   town_shore:['Harbor Shore','Search the shore west of the harbor town.'],
   skull_cave:['Skull Cave','A legendary secret lies at the cave beneath Skull Peak.'],
-  pilly_stronghold:['Pilly Stronghold','On Bell & Bone, enter the treasury beneath the green pennants.'],
-  islet_6b:['Bell & Bone','Find the salvage yard on the east end of Bell & Bone.'],
+  pilly_stronghold:['Pilly Fort','On Pilly Island, enter the fort and look for the treasury beneath the green pennants.'],
+  islet_6b:['Pilly Island','Find the salvage yard on the east end of Pilly Island.'],
   islet_6c:['Southeast Islet','Head offshore toward the south-eastern islet.'],
   islet_6d:['Northeast Islet','Head offshore toward the north-eastern islet.'],
   islet_6e:['Northern Islet','Go beyond the northern coast to the isolated small islet.']

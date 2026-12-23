@@ -1,4 +1,4 @@
-// Bell & Bone on the Southern Islet. Trussed over an open workbench, the two
+// Pilly Island salvage yard. Trussed over an open workbench, the two
 // falls share the shaft behind the three pawls. The approach faces local +Z.
 const coral=0xc54e34, teal=0x124c4e, kelp=0x092f34, sea=0x168585, mint=0x4dcbb4,
   chalk=0xffe1a6, ochre=0xe39c35, gold=0xe6b150, brass=0xa87132, brassDark=0x6c4125,
@@ -148,7 +148,7 @@ export function salvageQuay(P,{low=false,far=false}={}){
  B('wood',dark,0,4.16,-.336,6.69,1.276,.294);
  B('brass',brass,0,4.16,-.16,6.608,1.18,.076);
  B('paint',kelp,0,4.16,-.111,6.50,1.071,.053);
- P.sign('BELL & BONE',0,4.16,-.076,5.005,1.03,chalk,kelp);
+ P.sign('PILLY ISLAND',0,4.16,-.076,5.005,1.03,chalk,kelp);
  for(const s of both)P.crest(s*2.846,4.16,-.07,.701,gold,kelp);
  // Three separate pawls face the operator. Their enamel inlays repeat the
  // three control colours at sea level, when viewed just above the handles.
