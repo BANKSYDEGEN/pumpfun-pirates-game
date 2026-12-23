@@ -235,7 +235,9 @@ export async function createDock(ctx) {
   const uTime = { value: 0 };
   const stackSurface = typeof islands?.harborStackSurface === 'function' ? islands.harborStackSurface.bind(islands) : null;
   ctx.onLoadStage?.('Preparing the docks');
-  const world = await buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface, skullImg: ctx.skullImg, isWinter: () => !!game.snow });
+  const world = await buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface, skullImg: ctx.skullImg,
+    isWinter: () => game.holiday==='christmas', holiday: () => game.holiday,
+    holidayTime: () => Date.now()+(game.holidayOffset||0), rehearsal: () => game.holidayRehearsal });
   ctx.onLoadStage?.('Securing your berth');
   setParrotWorld(world);
   const zone = createSafeZone(layout.safe, layout.graceS);

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export function rng(seed = 1) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 const hex = (c) => '#' + new THREE.Color(c).getHexString();
 function shade(c, k) { const col = new THREE.Color(c); if (k >= 0) col.lerp(new THREE.Color(1, 1, 1), k); else col.multiplyScalar(1 + k); return '#' + col.getHexString(); }
-function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+function canvas(w, h, options) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', options)]; }
 function tex(c, { repeat = false, aniso = 4 } = {}) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
@@ -163,7 +163,9 @@ const _deckWood = new Map();
 export function deckPlankTexture(art) {
   const key=!!art;
   if(_deckWood.has(key))return _deckWood.get(key);
-  const [c,g]=canvas(512,256), w=c.width, h=c.height, r=rng(9381), rows=6;
+  // saltDeck reads this source into its CPU-backed pore bake. Keep the
+  // source CPU-backed too, avoiding a forced GPU raster/readback barrier.
+  const [c,g]=canvas(512,256,{willReadFrequently:true}), w=c.width, h=c.height, r=rng(9381), rows=6;
   const base=art?0xb89b75:0x987f65;
   const shift=[.13,.45,.79,.24,.56,.91];
   for(let row=0;row<rows;row++){

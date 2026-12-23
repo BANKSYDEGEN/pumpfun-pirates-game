@@ -233,7 +233,7 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
   if (action === "admin_world_get") { // [v346] ANY pirate (no identity needed): the owner's sky / weather + collision edits, read from the SERVER (never from a peer)
     const { data, error } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();
     if (error) return json(503, { ok: false, error: "World settings unavailable." });
-    return json(200, { ok: true, populationV1: true, world: worldOf(data?.pieces), at: data?.updated_at ?? null });
+    return json(200, { ok: true, populationV1: true, holidayV1: true, serverNow: c.now ? c.now() : Date.now(), world: worldOf(data?.pieces), at: data?.updated_at ?? null });
   }
   if (!who) return json(401, { error: "no identity" });
   const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await db.rpc(fn, args); if (error) throw error; return data; };

@@ -4,15 +4,16 @@ import { createTrimmings, winterMaterials } from './winterCraft.js';
 import { winterHill } from './winterHill.js';
 import { winterDistricts } from './winterDistricts.js';
 import { winterSailors } from './winterSailors.js';
+import { holidayRoutes } from './holidayRoutes.js';
 
 export function winterSites(options) {
-  return [...winterHill(options),winterSailors(options),...winterDistricts(options)];
+  return [...winterHill(options),winterSailors(options),...winterDistricts(options),...holidayRoutes(options)];
 }
 
 // Record the builder's individual strands so even a long shopping street can
 // yield between spans. Upload a single pair of finished buffers per district.
-function begin(site,low) {
-  const batch=createTrimmings(low), tasks=[], recorder={};
+function begin(site,low,makeBatch) {
+  const batch=makeBatch(low), tasks=[], recorder={};
   for(const key of Object.keys(batch))recorder[key]=(...args)=>tasks.push([key,args]);
   site.build(recorder);
   return {batch,tasks,cursor:0};
@@ -26,8 +27,11 @@ function removeSite(site) {
 }
 
 export function createWinterWonderland(options) {
-  const {parent,low}=options;
-  const sites=winterSites(options);
+  return streamDistricts(options,winterSites(options),createTrimmings);
+}
+
+// Every season gets the same distance, CPU, memory and tavern-fog limits.
+export function streamDistricts({parent,low},sites,makeBatch) {
   const clock={value:0},materials=winterMaterials(clock,low);
   const reach=low?155:248, trimReach=low?74:112;
   // Tavern winter strings belong to the building silhouette, not to the distant
@@ -71,7 +75,7 @@ export function createWinterWonderland(options) {
     }
     if(!next)return;
     const until=performance.now()+(low?2:3);
-    const job=next.job ||= begin(next,low);
+    const job=next.job ||= begin(next,low,makeBatch);
     while(job.cursor<job.tasks.length){
       const [key,args]=job.tasks[job.cursor++];
       job.batch[key](...args);

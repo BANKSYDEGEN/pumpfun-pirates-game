@@ -15,6 +15,7 @@ export const WORLD_MAX = 600; // custom + edited colliders in all
 export const isWorldId = (id: string) => typeof id === "string" && (id === ENV_ID || id === NFT_AURA_ID || isPopulationId(id) || COL_RE.test(id) || NOC_RE.test(id) || CMOD_RE.test(id) || CDEL_RE.test(id));
 const fin = (v: unknown, lo: number, hi: number, dflt: number, dp = 2) => { const n = Number(v); if (!Number.isFinite(n)) return dflt; const k = 10 ** dp; return Math.max(lo, Math.min(hi, Math.round(n * k) / k)); };
 
+const HOLIDAY_IDS = new Set(["auto","off","christmas","newyear","valentine","easter","july","halloween"]);
 /** the owner's sky + weather, or null = nothing stored (everyone on the default clock) */
 export function cleanEnv(v: any, now = Date.now()): Record<string, any> | null {
   if (!v || typeof v !== "object") return null;
@@ -23,7 +24,9 @@ export function cleanEnv(v: any, now = Date.now()): Record<string, any> | null {
   const phase = ((fin(v.phase, -10, 10, 0.5, 4) % 1) + 1) % 1;
   const t = Math.round(fin(v.t, now - 7 * 864e5, now + 60000, now, 0));
   const bolt = Math.max(0, Math.min(1e9, Math.floor(Number(v.bolt) || 0))), bt = Math.round(fin(v.bt, 0, now + 60000, 0, 0));
-  return { mode, phase: Math.round(phase * 10000) / 10000, t, storm, bolt, bt };
+  // Preserve the old wire shape for an automatic calendar or a legacy client.
+  const holiday = HOLIDAY_IDS.has(v.holiday) && v.holiday !== "auto" ? {holiday:v.holiday} : {};
+  return { ...holiday, mode, phase: Math.round(phase * 10000) / 10000, t, storm, bolt, bt };
 }
 /** one collider record (custom blocker / pass zone / moved built-in), or null when it isn't valid */
 export function cleanShape(v: any, withY = true): Record<string, any> | null {
@@ -59,7 +62,12 @@ export function mergeWorld(cur: Record<string, any> | null | undefined, set: any
   const pieces: Record<string, any> = { ...(cur || {}) }; let n = 0;
   for (const [id, v] of ents) { if (!isWorldId(id) || id === NFT_AURA_ID) return { error: "bad id" };
     if (v === null) { delete pieces[id]; n++; continue; }
-    const c = cleanWorld(id, v, now); if (!c) return { error: "bad record" }; pieces[id] = c; n++; }
+    const c = cleanWorld(id, v, now); if (!c) return { error: "bad record" };
+    // Existing weather-only clients omit the new field. Keep a saved
+    // holiday override unless a holiday-aware owner explicitly changes it.
+    if (id === ENV_ID && !Object.hasOwn(v, "holiday") && HOLIDAY_IDS.has(pieces[id]?.holiday) && pieces[id].holiday !== "auto")
+      c.holiday = pieces[id].holiday;
+    pieces[id] = c; n++; }
   if (Object.keys(pieces).filter((k) => k !== ENV_ID && k !== NFT_AURA_ID && !isPopulationId(k) && isWorldId(k)).length > WORLD_MAX) return { error: "too many colliders" };
   return { pieces, n };
 }

@@ -256,7 +256,7 @@ export function createHarborStackWalk(sample, swim, slope, seaAt) {
   return { height, water, blocked };
 }
 
-export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface = null, skullImg = null, isWinter = null }) {
+export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface = null, skullImg = null, isWinter = null, holiday = null, holidayTime = Date.now, rehearsal = null }) {
   const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, FM = layout.FM;
   const t0 = performance.now();
@@ -266,12 +266,14 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   weatherShelter.rooms=roofShelter.rooms;
   const weather=createOutdoorWeather({shelter:createSurfaceShelter(),FM,worldToFoot:layout.harborToFoot,caveWeather});
   let wonderland=null, winterImport=null, winterFactory=null, retryWinterAt=0;
+  let display=null, activeHoliday=null, loadDisplay=null, makeDisplay=null, retryDisplay=0;
   function clearWinterLights(){
     wonderland?.dispose();
     wonderland=null;
   }
   const setSurfaceWeather=(rain,winter,dt)=>{
-    if(!winter && wonderland)clearWinterLights(); // also works inside a house or ship
+    if(wonderland && !isWinter?.())clearWinterLights();
+    if(display && holiday?.()!==activeHoliday)clearDisplay(); // also works inside a house or ship
     return weather.step(dt,rain,winter,weatherShelter.rooms);
   };
   // ---- the main island, placed by the layout frame (foot world -> harbor world) ----
@@ -669,7 +671,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     winterTree=attachHarborHolidayTree({parent:foot.root,x,z,yaw:layout.CO.t2wYaw(0),low:LOW,
       groundY:()=>ground(hx,hz),isWinter});
   }
-  // Fetch decorations only for the live snow preset. A late module response
+  // Fetch Christmas decorations independently of precipitation. A late module response
   // never creates art on its own (the event may already be over).
   function tickWinterLights(cam,t){
     if(!isWinter?.() || !layout.CO?.COAST_ON || !FM.PV?.PLAZA_V2){
@@ -685,8 +687,36 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
         .finally(()=>{winterImport=null;});
       return;
     }
-    wonderland=winterFactory({parent:foot.root,CO:layout.CO,FM,foot,ground:foot.H||FM.H,low:LOW});
+    wonderland=winterFactory({parent:foot.root,CO:layout.CO,FM,foot,layout,ground:foot.H||FM.H,low:LOW});
     wonderland.update(cam,t);
+  }
+  // Keep the non-Christmas geometry out of the normal island load. Changing
+  // the dropdown while importing never shows an earlier selection.
+  function clearDisplay(){
+    display?.dispose();
+    display=activeHoliday=null;
+  }
+  function tickHoliday(cam,t){
+    const theme=holiday?.();
+    if(display && activeHoliday!==theme)clearDisplay();
+    if(!theme || theme==='off' || theme==='christmas' || !layout.CO?.COAST_ON || !FM.PV?.PLAZA_V2)return;
+    if(!makeDisplay){
+      if(!loadDisplay && t>=retryDisplay){
+        loadDisplay=import('../island/holidayDisplay.js')
+          .then(m=>{makeDisplay=m.createHolidayDisplay;})
+          .catch(e=>{retryDisplay=t+30;console.warn('[holiday] decorations unavailable',e);})
+          .finally(()=>{loadDisplay=null;});
+      }
+      return;
+    }
+    if(!display){
+      const {lx,lz}=HARBOR_HOLIDAY_SITE;
+      const [x,z]=layout.CO.t2w(lx,lz), [hx,hz]=layout.footToHarbor(x,z);
+      display=makeDisplay({theme,parent:foot.root,CO:layout.CO,FM,foot,layout,ground:foot.H||FM.H,low:LOW,
+        plaza:{x,z,yaw:layout.CO.t2wYaw(0),groundY:()=>ground(hx,hz)}});
+      activeHoliday=theme;
+    }
+    display.update(cam,t,holidayTime(),rehearsal?.());
   }
   let harborLife=null, harborLifeLoad=false;
   const harborLifeOn=typeof location==='undefined'||!/[?&]harborlife=0(?:&|$)/.test(location.search);
@@ -697,7 +727,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if(!harborLifeNear(lx,lz,cam.y))return;
     harborLifeLoad=true;import('../island/harborLife.js').then(({createHarborLife})=>{harborLife=createHarborLife({parent:root,layout,quality:LOW?'low':quality,ground,water,blocked});}).catch(e=>console.warn('[harbor life]',e));
   }
-  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); eastUpdate?.(fx,fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); tickWinterLights(_cf,t); tickHarborLife(cam,t,fx,fz); }
+  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); eastUpdate?.(fx,fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); tickWinterLights(_cf,t); tickHoliday(_cf,t); tickHarborLife(cam,t,fx,fz); }
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.kind==='spyglass' ? 'spyglass' : q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
 

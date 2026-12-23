@@ -7,6 +7,7 @@
 // ZERO TRUST: the owner writes through the server (admin_world_put: owner-only, sanitized, pvp_terrain.pieces). The Realtime 'adm' poke
 // { k: 'env' | 'col' } carries NO values: every pirate re-reads admin_world_get from the SERVER and applies only what it says.
 import * as THREE from 'three';
+import { HOLIDAYS, holidayChoice, resolveHoliday, holidayHint } from './holidayCalendar.js';
 import { phaseClock, phaseName } from './skyCycle.js';
 import { escHtml } from './safe.js';
 import { POPULATION, applyPopulationWorld, populationEnabled } from './worldPopulation.js';
@@ -25,10 +26,12 @@ export function seasonalSnowAt(now = Date.now()) {
 }
 export function applyWeather(env, game, now = Date.now()) {
   const e = env || DEFAULT_ENV, automatic = e.storm == null;
-  const winter = automatic && seasonalSnowAt(now);
+  const choice = holidayChoice(e.holiday), theme = resolveHoliday(choice, now);
+  const winter = automatic && (choice === 'auto' ? seasonalSnowAt(now) : theme === 'christmas');
   const storm = automatic ? (winter && game?.mode === 'pvp' ? SNOW_PRESET : null)
     : clamp(+e.storm, 0, 1);
   if (game) {
+    game.holiday = theme;
     game.snow = winter || e.storm === SNOW_PRESET;
     game.stormOverride = storm;
     if (storm !== null) game.storm = storm;
@@ -43,7 +46,7 @@ const wrap = (p) => (((Number(p) || 0) % 1) + 1) % 1;
 export const sliderToPhase = (v) => clamp(Math.round(Number(v) || 0), 0, 1000) / 1000;
 export const phaseToSlider = (p) => Math.round(wrap(p) * 1000) % 1000;
 export const phaseBadge = (p) => `${phaseClock(p)} · ${phaseName(p).toUpperCase()}`;
-export const DEFAULT_ENV = Object.freeze({ mode: 'auto', phase: 0.5, t: 0, storm: null, bolt: 0, bt: 0 });
+export const DEFAULT_ENV = Object.freeze({ holiday: 'auto', mode: 'auto', phase: 0.5, t: 0, storm: null, bolt: 0, bt: 0 });
 /** where the sky is under an env at `now` (auto = the shared UTC clock) */
 export function envPhase(env, now = Date.now()) { const e = env || DEFAULT_ENV;
   if (e.mode === 'hold') return wrap(e.phase);
@@ -51,6 +54,7 @@ export function envPhase(env, now = Date.now()) { const e = env || DEFAULT_ENV;
   return wrap(now / SKY_CYCLE_MS); }
 /** the owner's next env after one control: { k: 'time', id } | { k: 'slider', v } | { k: 'freeze' } | { k: 'storm', v } | { k: 'bolt' } */
 export function envStep(cur, act, now = Date.now()) { const e = { ...DEFAULT_ENV, ...(cur || {}) };
+  if (act.k === 'holiday') return { ...e, holiday: holidayChoice(act.id) };
   if (act.k === 'time') { const p = TIME_PRESETS.find(x => x[0] === act.id); if (!p) return e; if (p[2] === null) return { ...e, mode: 'auto', phase: envPhase(e, now), t: now };
     return { ...e, mode: e.mode === 'run' ? 'run' : 'hold', phase: p[2], t: now }; }
   if (act.k === 'slider') return { ...e, mode: e.mode === 'run' ? 'run' : 'hold', phase: sliderToPhase(act.v), t: now };
@@ -63,7 +67,7 @@ export function envStep(cur, act, now = Date.now()) { const e = { ...DEFAULT_ENV
 /** make this client's sky + weather follow an env (sky = js/skyCycle.js API, game = main.js game) */
 export function applyEnv(env, sky, game, now = Date.now()) { const e = env || DEFAULT_ENV;
   if (sky) { if (e.mode === 'hold') sky.setPhase(wrap(e.phase)); else if (e.mode === 'run') sky.runFrom(wrap(e.phase), e.t || now); else sky.clearPhase(); }
-  applyWeather(e, game, now);
+  applyWeather(e, game, now + (game?.holidayOffset || 0));
   return e; }
 export const freezeLabel = (env) => (env?.mode === 'hold' ? '▶ RUN CLOCK' : '⏸ FREEZE TIME');
 export const timeActive = (env) => { const e = env || DEFAULT_ENV; if (e.mode === 'auto') return 'auto'; const p = TIME_PRESETS.find(x => x[2] !== null && Math.abs(wrap(e.phase) - x[2]) < 0.0015); return e.mode === 'hold' && p ? p[0] : null; };
@@ -102,6 +106,11 @@ export const WORLD_CSS = `
 #pfp-admin .sl input[type=range]{flex:1;min-width:0;accent-color:#ffd36b}
 #pfp-admin .badge{font:700 11px system-ui;min-width:104px;text-align:center;padding:3px 6px;border-radius:999px;background:#2a1f0c;border:1px solid #d9a93c88;color:#ffe3a0}
 #pfp-admin .tw .wide{width:100%;margin-bottom:6px}
+#pfp-admin .holiday-row{display:flex;align-items:center;gap:12px;margin-top:8px;color:#ffdc8d;font:700 12px system-ui}
+#pfp-admin .holiday-row select{flex:1;min-width:0;max-width:100%;border-radius:8px;border:1px solid #c79449;background:#142633;color:#fff3db;font:600 14px system-ui;padding:8px 10px;cursor:pointer}
+#pfp-admin .holiday-row select:focus-visible{outline:2px solid #90f8ed}
+#pfp-admin .tw .holiday-note{margin:5px 0 9px;color:#c8e3e7;font:12px/1.45 system-ui}
+#pfp-admin .tw [hidden]{display:none}
 #pfp-admin h4 .sync{font-size:10px}
 #pfp-admin h4 .sync.on{border-color:#63e6f0;color:#a8f6ff}
 #pfp-admin .sv{font:600 10px system-ui;color:#8fe3a0;letter-spacing:.04em}
@@ -141,7 +150,7 @@ export function createWorldAdmin(o) {
   const sky = () => globalThis.__pfpSky ? { setPhase: globalThis.__pfpSky.setPhase, clearPhase: globalThis.__pfpSky.clearPhase, runFrom: globalThis.__pfpSky.cycle?.runFrom } : null;
   const skyApi = () => { const s = sky(); return s && s.runFrom ? s : null; };
   // ---- the SERVER's world -> this client (everyone) ----
-  let populationReady=false, populationBusy=false, populationMessage='';
+  let populationReady=false, holidayReady=false, populationBusy=false, populationMessage='';
   function applyWorld(world, fromServer = true) {
     // A newer authoritative snapshot invalidates any uncommitted local drag.
     drag = null; rec2 = null;
@@ -157,9 +166,13 @@ export function createWorldAdmin(o) {
     applyCols(); paint(); }
   function applyCols() { const FM = FMod(); if (!FM?.applyAdminColliders) return false; FM.applyAdminColliders(st.world); st.obN = FM.MAP_CIRCS().length + FM.MAP_BOXES().length; st.vizDirty = true; return true; }
   const newer=at=>!st.at||(typeof at==='string'&&Date.parse(at)>=Date.parse(st.at));
-  async function fetchWorld() { st.lastFetch = performance.now(); const r = await invRead('admin_world_get').catch(() => null);
+  async function fetchWorld() { const began=Date.now(); st.lastFetch = performance.now(); const r = await invRead('admin_world_get').catch(() => null);
     if (r?.ok && r.world && typeof r.world === 'object' && newer(r.at)) {
-      populationReady=r.populationV1===true;st.at=r.at;applyWorld(r.world,true);
+      // Estimate server epoch at the midpoint of this request. Skip stalled responses.
+      const end=Date.now();
+      if(Number.isFinite(r.serverNow) && end-began>=0 && end-began<4000)
+        game.holidayOffset=Math.round(r.serverNow-(began+end)/2);
+      populationReady=r.populationV1===true;holidayReady=r.holidayV1===true;st.at=r.at;applyWorld(r.world,true);
     } return r; }
   function poke(m) { if (!m || typeof m !== 'object' || !['env','col','population'].includes(m.k)) return false;
     const wait = Math.max(0, 600 - (performance.now() - st.lastFetch)); clearTimeout(st.fetchT); st.fetchT = setTimeout(() => fetchWorld(), wait + Math.random() * 250); return true; }
@@ -176,11 +189,49 @@ export function createWorldAdmin(o) {
     paintPopulation();
   }
   // ---- owner writes ----
-  let envT = 0, envPend = false;
-  function setEnv(next, now = false) { st.env = next; st.envDirty = true; applyEnv(next, skyApi(), game); paintEnv();
-    if (!st.sync) { st.envDirty = false; return; } envPend = true; clearTimeout(envT); envT = setTimeout(flushEnv, now ? 0 : 250); }
-  async function flushEnv() { if (!envPend) return; envPend = false; const r = await call('admin_world_put', { set: { '!env': st.env } });
-    st.envDirty = envPend; if (r?.ok) { st.world['!env'] = r.world?.['!env'] ?? { ...st.env }; send('adm', { k: 'env' }); } else toast(`sky sync: ${r?.error || 'offline'}`); }
+  let envT=0, pending=null, writing=null;
+  function setEnv(next, now=false) {
+    st.env=next;
+    if(st.sync){
+      // Hold the actual shared snapshot. A local preview may start before debounce expires.
+      pending={...next};
+      if(!holidayReady)delete pending.holiday;
+      st.envDirty=true;
+      clearTimeout(envT);
+      envT=setTimeout(flushEnv,now?0:250);
+    }
+    applyEnv(next,skyApi(),game);
+    if(game.holidayRehearsal && game.holiday!==st.rehearsalTheme)game.holidayRehearsal=0;
+    paintEnv();
+  }
+  async function flushEnv(){
+    if(writing) return writing;
+    writing=(async()=>{
+      while(pending){
+        const sent=pending; pending=null;
+        const r=await call('admin_world_put',{set:{'!env':sent}}).catch(()=>null);
+        if(r?.ok){
+          const saved=r.world?.['!env']??sent;
+          if(newer(r.at)){st.world['!env']=saved; if(r.at)st.at=r.at;}
+          if(holidayChoice(saved.holiday)!==holidayChoice(sent.holiday)){
+            toast('Holiday sync unavailable on this server.');
+            if(st.sync && !pending){
+              st.env={...DEFAULT_ENV,...saved};
+              applyEnv(st.env,skyApi(),game);paintEnv();
+            }
+          }
+          send('adm',{k:'env'});
+        }else{
+          if(st.sync && !pending && holidayChoice(sent.holiday)!==holidayChoice(st.world['!env']?.holiday)){
+            st.env={...st.env,holiday:holidayChoice(st.world['!env']?.holiday)};
+            applyEnv(st.env,skyApi(),game);paintEnv();
+          }
+          toast(`Sky sync failed · ${r?.error||'offline'}`);
+        }
+      }
+    })();
+    try { await writing; } finally { writing=null;st.envDirty=!!pending; }
+  }
   function bolt() { const next = envStep(st.env, { k: 'bolt' }); game.adminBolt = 1; if (st.sync) { st.myBolt = next.bolt; st.lastBolt = next.bolt; setEnv(next, true); } else st.env = next; }
   // ---- collisions: records + save ----
   const pend = new Map(); let colT = 0;
@@ -307,7 +358,14 @@ export function createWorldAdmin(o) {
     ${Object.entries(POPULATION).map(([id,o])=>`<button type="button" data-w="population" data-id="${id}" disabled>${o.label}</button>`).join('')}
     <p>All Harbor servers. Shops, story NPCs, pets and the Commodore are unchanged.</p><span role="status" data-wb="population"></span></div>
     <h4>☀️ TIME & WEATHER <button data-w="sync" class="sync">🌐 SYNC ALL: ON</button></h4>
-    <div class="tw"><p class="weather-scope" data-wb="scope"></p><div class="season"><button class="bolt" data-w="bolt">⚡ LIGHTNING</button><button data-w="storm" data-id="snow">❄ WINTER SNOW</button></div><div class="g3">${TIME_PRESETS.map(p => `<button data-w="time" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
+    <div class="tw"><p class="weather-scope" data-wb="scope"></p>
+      <label class="holiday-row">HOLIDAY<select data-wi="holiday" aria-label="Island holiday">
+        ${Object.entries(HOLIDAYS).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}
+      </select></label>
+      <p class="holiday-note" data-wb="holiday" aria-live="polite"></p>
+      <button type="button" class="wide" data-w="rehearse" hidden>Preview ball drop · 60s</button>
+      <button type="button" class="wide" data-w="discard" hidden>Discard preview and rejoin shared weather</button>
+      <div class="season"><button class="bolt" data-w="bolt">⚡ LIGHTNING</button><button data-w="storm" data-id="snow">❄ WINTER SNOW</button></div><div class="g3">${TIME_PRESETS.map(p => `<button data-w="time" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
       <div class="sl"><input type="range" min="0" max="999" step="1" data-wi="time" aria-label="time of day"><span class="badge" data-wb="time">12:00 · SUNNY</span></div>
       <button class="wide" data-w="freeze">⏸ FREEZE TIME</button>
       <div class="g3">${STORM_PRESETS.map(p => `<button data-w="storm" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
@@ -328,9 +386,21 @@ export function createWorldAdmin(o) {
     box.querySelectorAll('[data-w="time"]').forEach(b => b.classList.toggle('on', b.dataset.id === ta)); box.querySelectorAll('[data-w="storm"]').forEach(b => b.classList.toggle('on', b.dataset.id === sa));
     const ts = q('[data-wi="time"]'); if (ts && document.activeElement !== ts) ts.value = String(phaseToSlider(ph)); const tb = q('[data-wb="time"]'); if (tb) tb.textContent = phaseBadge(ph) + (e.mode === 'run' ? ' ▶' : e.mode === 'hold' ? ' ⏸' : '');
     const fz = q('[data-w="freeze"]'); if (fz) { fz.textContent = freezeLabel(e); fz.classList.toggle('on', e.mode === 'hold'); }
-    const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && document.activeElement !== ss) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = sa === 'snow' ? '❄ WINTER SNOW' : e.storm === null || e.storm === undefined ? (seasonalSnowAt(now) ? '❄ WINTER AUTO' : `STORM AUTO · ${Math.round(cur * 100)}%`) : `STORM ${Math.round(e.storm * 100)}%`;
+    const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && document.activeElement !== ss) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = sa === 'snow' ? '❄ WINTER SNOW' : e.storm === null || e.storm === undefined ? (game.snow ? '❄ WINTER AUTO' : `STORM AUTO · ${Math.round(cur * 100)}%`) : `STORM ${Math.round(e.storm * 100)}%`;
     const sy = q('[data-w="sync"]'); if (sy) { sy.textContent = st.sync ? '🌐 SYNC ALL: ON' : '📍 LOCAL ONLY'; sy.classList.toggle('on', st.sync); sy.setAttribute('aria-pressed',String(st.sync)); }
-    const scope=q('[data-wb="scope"]'), text=st.sync ? 'Changes are shared with players.' : 'Preview on this device only.';
+    const scope=q('[data-wb="scope"]'), text=st.sync ? (holidayReady?'Changes are shared with players.':'Weather is shared. Holiday override is local until the server supports it.') : (holidayReady?'Local preview. Turning Sync All back on shares your selection.':'Local holiday preview. Turning Sync All back on discards the preview and shares weather only.');
+    const choice=holidayChoice(e.holiday), when=now+(game.holidayOffset||0), active=resolveHoliday(choice,when);
+    const select=q('[data-wi="holiday"]'), note=q('[data-wb="holiday"]');
+    if(select && select.value!==choice)select.value=choice;
+    const hint=(choice==='auto'?'Automatic · ':'Override · ')+HOLIDAYS[active]+' · '+holidayHint(active,when);
+    if(note && note.textContent!==hint)note.textContent=hint;
+    const demo=q('[data-w="rehearse"]'), discard=q('[data-w="discard"]');
+    if(demo){
+      demo.hidden=st.sync || !['newyear','july'].includes(active);
+      const label=active==='july'?'Preview fireworks · 25s':'Preview ball drop and fireworks · 60s + 25s';
+      if(demo.textContent!==label)demo.textContent=label;
+    }
+    if(discard)discard.hidden=st.sync;
     if(scope&&scope.textContent!==text)scope.textContent=text;
     const snow=q('[data-w="storm"][data-id="snow"]');if(snow)snow.setAttribute('aria-pressed',String(sa==='snow'));
   }
@@ -379,7 +449,20 @@ export function createWorldAdmin(o) {
     paintSel(); paintRest(); paintDrag(); }
   function click(b) { const w = b.dataset.w, id = b.dataset.id;
     if (w === 'population') return togglePopulation(id);
-    if (w === 'sync') { st.sync = !st.sync; toast(st.sync ? '🌐 SYNC ALL · every pirate sees your sky' : '📍 LOCAL · only your screen'); if (st.sync) setEnv(st.env, true); else paintEnv(); return; }
+    if(w==='rehearse' && !st.sync && ['newyear','july'].includes(game.holiday)){
+      const drop=game.holiday==='newyear';
+      st.rehearsalTheme=game.holiday;
+      game.holidayRehearsal=Date.now()+(game.holidayOffset||0)+(drop?60000:0);
+      return toast(drop?'Harbor Plaza · Local countdown started':'Local fireworks started');
+    }
+    if(w==='discard' && !st.sync){
+      game.holidayRehearsal=0;
+      st.sync=true;
+      st.env={...DEFAULT_ENV,...(pending||st.world['!env'])};
+      applyEnv(st.env,skyApi(),game);paintEnv();
+      return fetchWorld();
+    }
+    if (w === 'sync') { game.holidayRehearsal=0; st.sync = !st.sync; if(st.sync&&!holidayReady)st.env={...st.env,holiday:holidayChoice(st.world['!env']?.holiday)}; toast(st.sync ? '🌐 SYNC ALL · every pirate sees your sky' : '📍 LOCAL · only your screen'); if (st.sync) setEnv(st.env, true); else paintEnv(); return; }
     if (w === 'time') return setEnv(envStep(st.env, { k: 'time', id }));
     if (w === 'freeze') return setEnv(envStep(st.env, { k: 'freeze' }));
     if (w === 'storm') return setEnv(envStep(st.env, { k: 'stormPreset', id }));
@@ -403,6 +486,13 @@ export function createWorldAdmin(o) {
       if (n.y0 !== undefined) { const h = n.y1 - n.y0; n.y0 = +(me.y - 0.3).toFixed(2); n.y1 = +(n.y0 + h).toFixed(2); } return setSel(n); }
     if (w === 'nudge') { const rec = selRec(); if (!rec) return; const n = { ...rec }, s = id[0] === '+' ? 0.5 : -0.5, a = id[1]; if (a === 'y') { if (n.y0 === undefined) return; n.y0 += s; n.y1 += s; } else n[a] = +(n[a] + s).toFixed(2); return setSel(n); } }
   function input(el, final) { const k = el.dataset.wi, f = el.dataset.wf;
+    if (k === 'holiday'){
+      if(el.value!==holidayChoice(st.env.holiday)){
+        if(st.sync&&!holidayReady){st.sync=false;toast('Holiday override preview · server not ready');}
+        setEnv(envStep(st.env,{k:'holiday',id:el.value}),true);
+      }
+      return;
+    }
     if (k === 'time') return setEnv(envStep(st.env, { k: 'slider', v: el.value }));
     if (k === 'storm') return setEnv(envStep(st.env, { k: 'storm', v: (Number(el.value) || 0) / 100 }));
     if (f) { if (removal || !canEdit()) return; const rec = selRec(); if (!rec) return; const n = editShape(rec, f, el.value); if (final) setSel(n); else liveSet(n); } }
@@ -411,8 +501,10 @@ export function createWorldAdmin(o) {
   function frame(now) {
     // Check calendar rollover while already playing, even if the world fetch
     // is offline. Never rewrite the owner's saved env or reset the sky clock.
-    if (game.mode !== weatherMode || now - lastWeatherCheck >= 30000) {
-      lastWeatherCheck = now; weatherMode = game.mode; applyWeather(st.env, game);
+    if (game.mode !== weatherMode || now - lastWeatherCheck >= 1000) {
+      lastWeatherCheck = now; weatherMode = game.mode; const epoch=Date.now()+(game.holidayOffset||0);
+      applyWeather(st.env, game, epoch);
+      if(game.holidayRehearsal && (game.holiday!==st.rehearsalTheme || epoch>game.holidayRehearsal+25000))game.holidayRehearsal=0;
     }
     if (now - st.lastFetch > 60000 && (dock()?.on || (game.mode === 'pvp' && game.state === 'playing'))) fetchWorld();
     const FM = FMod(); if (!FM) return;
