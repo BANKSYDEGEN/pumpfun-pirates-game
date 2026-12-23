@@ -460,6 +460,7 @@ export function initGamepad(opts = {}) {
     }else if (Math.abs(s.ry) > 0.1) scrollLayer(root, s.ry * 22);
     if (root.id === 'casino-ui' && Math.abs(s.rx) > 0.1) { const board = root.querySelector('.cas-board-wrap'); if (board) board.scrollLeft += s.rx * 22; }
     const pr = (b) => s.b[b] && !p.b[b];
+    if(wheel&&pr(BTN.Y)&&root.querySelector('[data-crew-tab]')){root.querySelector('[data-crew-tab]').click();setRing(root.querySelector('.ew-opt'));return;}
     if (padKbIsLayer(root)) { // [pad-keyboard] face + shoulder buttons type; A still clicks a key
       if (pr(BTN.B)) { padKbConsume('B'); rumble(0.1, 0, 25); }
       else if (pr(BTN.X)) { padKbConsume('X'); rumble(0.1, 0, 25); }
@@ -516,7 +517,7 @@ export function initGamepad(opts = {}) {
     else if (root?.id === 'tm-map' && ring?.matches('.tm-chart > canvas')) t += ` · ${tr('right stick pan')}`;
     else if (root?.id === 'pad-kb') t = padKbHint(g);
     else if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;
-    else if (root?.id === 'emote-wheel') t = `STICK PICK · ${g('A')} SEND · ${g('B')} CLOSE`;
+    else if (root?.id === 'emote-wheel') t = `STICK PICK · ${g('A')} SELECT · ${g('B')} CLOSE`+(root.querySelector('[data-crew-tab]')?` · ${g('Y')} CREW/CHAT`:'');
     else { if (root?.id === 'inv-panel') t += ` · ${g('Y')} ACTIONS`; if (root?.querySelectorAll?.('[role=tab]').length > 1) t += ` · ${g('LB')} ${g('RB')} TABS`; if (root?.id === 'hs-panel') t += ` · ${g('Y')} MOVE ALL`; }
     if (t !== hintTxt) { hintTxt = t; hintEl.textContent = t; } hintEl.classList.add('on');
   }

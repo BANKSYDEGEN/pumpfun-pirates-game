@@ -1,3 +1,4 @@
+import {pointInPoly} from '../island/safeZones.js';
 import {prepareLowerGunners,setLowerGunnersVisible} from '../crew.js';
 import {cargoControl,commandBulkhead,advanceBulkhead} from '../gunDeck.js';
 import { tr, label as localLabel, language } from '../i18n.js';
@@ -106,6 +107,7 @@ import { createPatrolRewards } from './pillyRewards.js';
 import { createRookCTF } from './rookCTF.js';
 import { buildSafeZoneMarks, buildDockBoundaryBuoys } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
+import { createShoreRoster,createShoreCrewCombat } from '../onfoot/shoreCrew.js';
 import { createCrewFight } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
 import { ownerAllSkins, shopCache, accountInfo, invApi, captureInventoryOwner, walletSession, holderStatus } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
 
@@ -376,7 +378,7 @@ export async function createDock(ctx) {
     crewF?.exit();petF?.exit();pillyF?.exit();onFoot=false;deckWalk=D;D.fromHelm=false;
     document.documentElement.classList.add('pfp-ondeck');
     D.surface.layer(W.y);
-    const ride=climb(D,W,pirate.object,ropeRoute(D,ladder,landing),-ladder.side*Math.PI/2,null,{
+    const ride=climb(D,W,pirate.object,ropeRoute(D,ladder,landing),-ladder.side*Math.PI/2,()=>replenishOwnCrew(D.mesh),{
       manual:true,automaticUp:true,rope:true,faceCamera:!renderer.xr?.isPresenting,wetMountDraw,wetStartY,wetWaterline:!landing.dry,abort:()=>finishShipLadderToWater(D,W,D.frame.yaw+ladder.side*Math.PI/2,ladder,landing)
     });
     D.wetRopeLast=null;
@@ -767,7 +769,10 @@ export async function createDock(ctx) {
   const signs = createBerthSigns({ scene, berths: layout.berths, low: LOW }), peerNames = new Map();
   const berthNameForSign = b => berthOccupantRawName(b, docking, ctx.pvp()?.name, peerNames); // [berth-signs] peer id -> last synced name
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)
-  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0)=>battle?.followerStance(obj,fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
+  let crewStorage;try{crewStorage=globalThis.localStorage;}catch{}
+  const shoreRoster=createShoreRoster({scope:()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';},store:crewStorage,notice:toast});
+  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', shoreRoster, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0)=>battle?.followerStance(obj,fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
+  addEventListener('pfp-xp-identity',()=>crewF?.syncShoreIdentity?.());
   const zip = createZipline({ scene, world, layout, walker, pirate, crew: crewF, toast: (m, ms) => toast(m, ms), low: LOW }); // [Emerly zipline-v2] pirate grip + crew train
   const petF = new URLSearchParams(location.search).get('pets') === '0' ? null : createPetFollower({ scene, world, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Raul items redo 2] ?pets=0 = the pet stays by your boots
   const pillyF = !PILLY_ENABLED || new URLSearchParams(location.search).get('pilly') === '0' ? null : createPilly({ scene, world, low: LOW }); let pillyS = null; // [Pilly] own slot: walks beside you WITH your parrot / pet
@@ -913,7 +918,7 @@ export async function createDock(ctx) {
   const crewFight = createCrewFight({ THREE, scene, sfx: ctx.sfx, ground: (x, z) => world.ground(x, z), rayTrees: world.rayTrees, inSafe: (x, z) => insideSafeZoneH(x, z),
     isSquadMate: (id) => isSquadMateDock(id),
     ships: { test: (...a) => ctx.pvp?.()?.gunShipTest?.(...a) || null, hit: (...a) => ctx.pvp?.()?.gunShipHit?.(...a) || 0, aim: () => ctx.pvp?.()?.gunAimCyls?.() || [] }, // [v347] t1821u shoot ships from the island
-    crewOf: (id) => (id === 'me' ? (onFoot && crewF?.active ? crewF.list.filter((c) => !c.spectating && (c.p.object.visible || c.fight)) : []) : (fnet.peers.get(id)?.crew?.list || []).filter(c=>!c.spectating)),
+    crewOf: (id) => (id === 'me' ? (onFoot && crewF?.active ? crewF.list.filter((c) => !c.spectating && !c.shoreFight && (c.p.object.visible || c.fight)) : []) : (fnet.peers.get(id)?.crew?.list || []).filter(c=>!c.spectating)),
     captainOf: (id) => (id === 'me' ? (onFoot ? walker.w : null) : (fnet.peers.get(id) || null)) });
   function respawnOnShip() {
     const s=P(); if(!on||!inHarbor()||!s?.alive||s.sinking)return false;
@@ -921,12 +926,19 @@ export async function createDock(ctx) {
     const boat=canoe?.state;
     const away=['canoe','beached','afloat'].includes(canoe?.mode)&&Number.isFinite(boat?.ax)&&Number.isFinite(boat?.az);
     if(away)Object.assign(s,{x:boat.ax,z:boat.az,yaw:Number.isFinite(boat.ayaw)?boat.ayaw:s.yaw});
-    canoe?.clearAll?.(s,controls);goAboard(true);queueQuartersWake(s);
+    canoe?.clearAll?.(s,controls);goAboard(true);queueQuartersWake(s);replenishOwnCrew(s.mesh);
     ctx.updateHud?.();return true;
   }
   let patrol = null, islandPirates = null, npcLoading = false;
   const npcEnabled = !/[?&]npcai=0(?:&|$)/.test(location.search);
   let mm = null;
+  const shoreCombat=createShoreCrewCombat({world,followers:()=>crewF,player:()=>walker.w,
+    safe:(x,z)=>insideSafeZoneH(x,z)||pointInPoly(...layout.harborToFoot(x,z)),canOrder:crewOrderAvailable,
+    enabled:()=>onFoot&&harborOn()&&!deckWalk&&!ctf?.mine?.()&&!battle.me.down&&!battle.me.guard&&!battle.me.arena&&
+      !walker.w.swim&&!walker.w.ride&&!walker.w.air&&!walker.w.carryK&&!restPosed()&&!ADM.god&&!ADM.noclip&&!ADM.frozen&&
+      graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)<=0,
+    targets:()=>[...(patrol?.crewTargets?.()||[]),...(islandPirates?.fights?.crewTargets?.()||[])]});
+
   const battle = createBattle({ scene, world, layout, walker, fnet, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => patrol, residents: () => islandPirates?.fights, prizeFightActive: () => mm?.prizeFightActive?.(),
     lootBags: { dropHaul: (...a) => lootBags?.dropHaul?.(...a) },
     inHouse: () => !!houses?.inHouse,
@@ -1029,6 +1041,7 @@ export async function createDock(ctx) {
       return {x:w.x, y:w.y, z:w.z, alive:true};
     },
     hurt: (n) => battle.takePatrolHit(n),
+    crewDefender:(e,p,allow)=>shoreCombat.defender(e,p,allow),crewHurt:(c,n)=>shoreCombat.hurt(c,n),
     shot: (...coords) => battle.patrolShotFx(...coords),
   });
   let idolShards = null; try { idolShards = createIdolShards({ scene, world, layout, toast: (m, ms) => toast(m, ms), low: LOW, isOn: harborOn, onFoot: () => onFoot }); } catch (e) { console.warn('[shards]', e); } // [story-missions] not part of the story flag
@@ -1075,7 +1088,8 @@ export async function createDock(ctx) {
               ADM.god||ADM.frozen||ADM.noclip||battle.me.guard>0||
               graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)>0};
         },
-        hurt:(n,a)=>battle.takePatrolHit(n,a.def.name.toUpperCase()),say:toast
+        hurt:(n,a)=>battle.takePatrolHit(n,a.def.name.toUpperCase()),say:toast,
+        crewDefender:(e,p,allow)=>shoreCombat.defender(e,p,allow),crewHurt:(c,n)=>shoreCombat.hurt(c,n)
       });
       addEventListener('pfp-xp-identity',()=>islandPirates.reset());
     }).catch(err=>console.warn('[island pirates]',err));
@@ -1899,10 +1913,22 @@ export async function createDock(ctx) {
     finally{paintStandOpening=false;}
   }
 
+  function crewOrderAvailable(){return !!(on&&onFoot&&harborOn()&&!deckWalk&&!ctf?.mine?.()&&crewF?.active&&!battle.me.down&&
+    crewF.list.some(c=>!c.spectating)&&!walker.w.swim&&!walker.w.ride&&!restPosed());}
+  function issueCrewOrder(order){
+    if(!crewOrderAvailable())return false;
+    // Command is local; it cannot call combat receipts or send an emote.
+    if(!shoreCombat.command(order))return false;
+    toast(order==='attack'?'CREW · ATTACK HOSTILE ENEMIES':order==='protect'?'CREW · PROTECT CAPTAIN':'CREW · REGROUP',1400);return true;
+  }
+  function replenishOwnCrew(mesh){
+    const own=P();if(!own?.alive||own.sinking||own.mesh!==mesh||deckWalk?.visit)return false;
+    return crewF?.recoverShore?.()||false;
+  }
   function boardLocal(instant){
     const s=P(),W=walker.w,boat=canoe?.state;
     const source=onFoot?W:{x:boat?.cx??s.x,y:boat?.y??s.mesh.position.y,z:boat?.cz??s.z};
-    goAboard(instant,{ship:s.mesh,x:source.x,y:source.y,z:source.z});
+    replenishOwnCrew(s.mesh);goAboard(instant,{ship:s.mesh,x:source.x,y:source.y,z:source.z});
   }
   function goAboard(instant = false, from = null) {
     const fin = () => { leaveLandScope(); tavern?.reset(); if(deckWalk)stopDeckWalk(); deckReturn=false; onFoot = false; pirate.object.userData.emote = null; for (const c of crewF?.list || []) c.p.object.userData.emote = null; mm?.cancelDive(); showFreeSwim(false); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); // [Raul emotes] no half-played emote next time ashore
@@ -2431,7 +2457,7 @@ export async function createDock(ctx) {
             canoe?.clearAll?.(s);mm?.cancelDive();showFreeSwim(false);
             crewF?.exit();petF?.exit();pillyF?.exit();viewBoard=null;deckReturn=false;
             rebaseShoreContact(D,W,hit,camera);
-            onFoot=false;deckWalk=D;D.fromHelm=false;D.surface.layer(W.y);
+            onFoot=false;deckWalk=D;D.fromHelm=false;D.surface.layer(W.y);replenishOwnCrew(D.mesh);
             document.documentElement.classList.add('pfp-ondeck');setActs(null,null);shoreJump=null;return;
           }
         }
@@ -2550,7 +2576,7 @@ export async function createDock(ctx) {
     ctf?.tick(on&&inHarbor());
     tavern?.after(dt);
     stands.drawOverflow(scene, camera, myId(), fnet.peers);
-    if (onFoot) crewFight.tick(dt); else if (crewFight.active) crewFight.clear(); // [backpack-pvp] after every crew moved
+    if (onFoot) {shoreCombat.tick(dt);crewFight.tick(dt);} else {shoreCombat.clear();if (crewFight.active) crewFight.clear();} // [backpack-pvp] after every crew moved
     if (!onFoot) lootBags?.tick?.(dt, { ship: P(), sailing: !canoe || canoe.mode !== 'canoe', canoe: canoe?.mode === 'canoe' ? { x: canoe.state.cx, z: canoe.state.cz } : null }); // sea crates bob + scoop while sailing
     if (bcLink) bcLink.tick();
   }
@@ -2821,7 +2847,7 @@ export async function createDock(ctx) {
     get voyageFilm(){return story?.showing?.()===true;},
     get story() { return story; }, get idolShards() { return idolShards; }, // [story-missions]
     get tavern() { return tavern?.pub || null; },
-    layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
+    layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, crewOrderAvailable,issueCrewOrder, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },
     getUnderwaterView, getUnderwaterWarmup, isSurfaceSeaSwim,
     presentAura:(eye,first)=>nftAura.presentSelf(eye,first&&game.state==='playing'),

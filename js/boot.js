@@ -25,8 +25,11 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
   // older iOS, phones with limited memory and a graphics recovery boot.
   var os = /(?:iPhone|iPad|iPod).*?OS (\d+)[_.]/i.exec(ua);
   var memory = navigator.deviceMemory;
-  globalThis.__pfpPosterOnly = !!(safe || (phone &&
-    ((os && Number(os[1]) <= 15) || (memory > 0 && memory <= 4))));
+  // Unknown-memory Safari must not opt into a decoder during startup.
+  // Only an explicitly capable phone may use the optional title movie.
+  var videoCapable = memory >= 8 && (navigator.hardwareConcurrency || 0) >= 6 &&
+    (!os || Number(os[1]) >= 17) && choice !== 'low';
+  globalThis.__pfpPosterOnly = !!(safe || (phone && !videoCapable));
   var autoLow = (navigator.hardwareConcurrency || 8) <= 4 || (consoleDevice && !/Xbox Series/i.test(ua));
   var suffix = phone || safe || choice === 'low' || (autoLow && choice !== 'high' && choice !== 'ultra') ? '_lo' : '';
   function hint(name, kind) {
@@ -42,13 +45,13 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
 
 // Recover from real startup errors. Slow downloads keep their progress.
 (function () {
-  var KEY = 'pfp_boot_retry', booted = function () { var l = document.getElementById('loading'); return (!!l && l.classList.contains('hidden')) || (function () { try { return document.documentElement.classList.contains('pfp-booted'); } catch (e) { return false; } })(); };
+  var KEY = 'pfp_boot_retry', booted = function () { try { return document.documentElement.classList.contains('pfp-booted'); } catch (e) { return false; } };
   var fail = function () {
     if (booted() || window.__pfpBootFail) return; window.__pfpBootFail = 1;
     var n = 0; try { n = +(sessionStorage.getItem(KEY) || 0); sessionStorage.setItem(KEY, n + 1); } catch (e) {}
     var go = function () { location.reload(); };
     if (n < 2) { var w = window.caches ? caches.keys().then(function (k) { return Promise.all(k.filter(function (x) { return /^pfp-v\d+$/.test(x); }).map(function (x) { return caches.delete(x); })); }) : Promise.resolve(); w.then(go, go); return; }
-    var p = document.querySelector('#loading .panel'); if (p) { p.innerHTML = '<h1>Ship needs a refresh</h1><p>Could not load the latest version.</p><button class="big" type="button" id="boot-reload">RELOAD</button>';
+    var p = document.querySelector('#loading .panel'); if (p) { document.getElementById('loading').classList.remove('hidden'); p.innerHTML = '<h1>Ship needs a refresh</h1><p>Could not load the latest version.</p><button class="big" type="button" id="boot-reload">RELOAD</button>';
       var b = document.getElementById('boot-reload'); if (b) b.addEventListener('click', function () { try { sessionStorage.removeItem(KEY); } catch (e) {} location.reload(); }); }
   };
   // [Emerly gamepad] no WebGL at all (the PlayStation 5's hidden browser, some TV / kiosk browsers): say so instead of the reload loop.
@@ -87,6 +90,7 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
     if (booted() || window.__pfpBootFail) return;
     var panel = document.querySelector('#loading .panel');
     if (!panel || !panel.appendChild) return;
+    document.getElementById('loading').classList.remove('hidden');
     var status = document.createElement('p'), retry = document.createElement('button');
     status.textContent = 'Still loading. You can keep waiting or try again.';
     retry.className = 'big'; retry.type = 'button'; retry.textContent = 'RELOAD';

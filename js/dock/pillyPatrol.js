@@ -26,7 +26,7 @@ export function patrolLane(home,anchor,leash=24) {
 }
 const distance = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 
-function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded }) {
+function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded, crewDefender=null, crewHurt=null }) {
   if (!PILLY_PATROL_ON) return null;
   const [hx, hz] = layout.footToHarbor(...site.home);
   const stops = site.stops.map(p => layout.footToHarbor(...p));
@@ -37,7 +37,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   const outside = (x, z) => !pointInPoly(...layout.harborToFoot(x,z));
   const walk = (x, z, e) => ring(x,z) && outside(x,z) && world.water(x,z) == null && world.deckAt?.(x,z) == null &&
     !world.blocked(x,z,e?.x,e?.z) && (!e || Math.abs(world.ground(x,z)-world.ground(e.x,e.z)) < 0.65);
-  const openActor = (p) => p && p.alive && ring(p.x,p.z) && outside(p.x,p.z) &&
+  const openActor = (p) => p && (p.alive||p.p&&!p.shoreDead) && ring(p.x,p.z) && outside(p.x,p.z) &&
     world.water(p.x,p.z) == null && world.deckAt?.(p.x,p.z) == null;
   const respawnBySlot = new Map();
   let now = 0, spawnIn = 0, nextSpawn = 0, nextWarning = 0, nextSwingNotice = 0, gunMat;
@@ -63,7 +63,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     e.yaw=Math.atan2(p.x-e.x,p.z-e.z);
     const dx=(p.x-e.x)/d,dz=(p.z-e.z)/d, y=world.ground(e.x,e.z)+1.27;
     const dy=((p.y??world.ground(p.x,p.z))+1.15-y)/d;
-    e.aim={dx,dz,dy,at:now+PATROL_SHOT.aim};
+    e.aim={dx,dz,dy,at:now+PATROL_SHOT.aim,target:p.p?p:null};
     e.fireAfter=now+PATROL_SHOT.aim+PATROL_SHOT.cooldown;
     if (!e.pilly?.setWeaponPose && !e.musket) {
       gunMat ||= new THREE.MeshLambertMaterial({vertexColors:true});
@@ -90,13 +90,17 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     const end=hit?a:travel;
     e.flashUntil=now+.17;
     shot?.(x,y,z,x+dx*end,y+dy*end,z+dz*end);
-    if (hit) hurt?.(PATROL_SHOT.dmg);
+    if (hit) {if(p.p)crewHurt?.(p,PATROL_SHOT.dmg);else hurt?.(PATROL_SHOT.dmg);}
   }
   const pve = enemies({
     root:world.root, ground:world.ground, low, emitKills:false, me:actor,
     blocked:(x,z,e)=>!walk(x,z,e),
     separation: expanded ? PATROL_SEPARATION : undefined,
-    directive(e,p,dt) {
+    directive(e,cap,dt) {
+      // Only a living eligible captain activates a camp. A nearby living crew
+      // member can draw attacks. Windup/aim stays locked to the original victim.
+      const p=openActor(cap)?(e.aim?e.aim.target||cap:e.wind>0?e.windTarget||cap:crewDefender?.(e,cap,c=>openActor(c)&&see(e,c))||cap):null;
+      e.nextVictim=p;
       const valid = openActor(p) && (p.y == null || Math.abs(world.ground(p.x,p.z)-p.y)<1.5);
       const dd = valid ? distance(p,e.x,e.z) : Infinity;
       if (!valid) { e.alertUntil=0; e.wind=e.swing=0; e.aim=null; e.flashUntil=0; }
@@ -112,7 +116,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         e.wind -= dt;
         if (e.wind < 1e-9) e.wind = 0;
         if (e.wind <= 0 && valid && inRaiderArc(e,p,.08) && !e.hitT && see(e,p) &&
-            !world.blocked((e.x+p.x)*.5,(e.z+p.z)*.5,e.x,e.z)) hurt?.(e.K.dmg);
+            !world.blocked((e.x+p.x)*.5,(e.z+p.z)*.5,e.x,e.z)) {if(p.p)crewHurt?.(p,e.K.dmg);else hurt?.(e.K.dmg);}
         return { x:e.x, z:e.z, chase:false, hold:true };
       }
       if (e.swing > 0) return { x:e.x, z:e.z, chase:false, hold:true };
@@ -155,7 +159,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
       return { x:q[0], z:q[1], chase:false };
     },
     windup(e) {
-      e.wind=WINDUP;
+      e.wind=WINDUP;e.windTarget=e.nextVictim?.p?e.nextVictim:null;
       if (now >= nextSwingNotice) { nextSwingNotice=now+2; say?.('PILLY WINDING UP · STEP BACK',900); }
       return WINDUP;
     },
@@ -281,6 +285,18 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     }
     return any;
   }
+  function crewTargets(){
+    if(!openActor(actor()))return [];
+    return pve.list.filter(e=>!e.dead&&e.alertUntil>now&&ring(e.x,e.z)&&outside(e.x,e.z))
+      .map(e=>({actor:e,canStrike:!reward,hit:(c,n)=>{
+        if(!pve.list.includes(e)||e.dead||!openActor(c)||distance(c,e.x,e.z)>2.05||!see(e,c)||!(n>0))return false;
+        // Production patrol HP is receipt-backed. Companion strikes cannot
+        // impersonate captain hits, claim kills, emit XP or mint Booty.
+        if(reward)return false;
+        if(pve.damage(e,n,'crew')&&e.dead)defeated(e);
+        return true;
+      }}));
+  }
   function aimables(){
     const p=actor();
     if(!openActor(p))return [];
@@ -293,7 +309,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     return pve.list.filter(e=>!e.dead && e.hp>0 && e.pilly?.root && distance(p,e.x,e.z)<=29 && see(e,p))
       .map(e=>({x:e.x,z:e.z}));
   }
-  return { tick, clear, hearShot, trace, hit, sword, aimables, visibleMarkers, count:()=>pve.list.length, owns:e=>pve.list.includes(e) };
+  return { tick, clear, hearShot, trace, hit, sword, crewTargets, aimables, visibleMarkers, count:()=>pve.list.length, owns:e=>pve.list.includes(e) };
 }
 
 // Keep at most four actors on Low/phones and six on desktop. The primary
@@ -337,5 +353,5 @@ export function createPillyPatrol(opts) {
   const invoke=(name,...args)=>active.map(id=>camps.get(id)?.[name]?.(...args));
   return {tick,clear,hearShot:(...a)=>invoke('hearShot',...a),trace:(...a)=>invoke('trace',...a).filter(Boolean).sort((a,b)=>a.a-b.a)[0]||null,
     hit:(h,...a)=>active.map(id=>camps.get(id)).find(c=>c.owns(h.e))?.hit(h,...a),
-    sword:(...a)=>invoke('sword',...a).some(Boolean),aimables:()=>invoke('aimables').flat(),visibleMarkers:()=>invoke('visibleMarkers').flat()};
+    sword:(...a)=>invoke('sword',...a).some(Boolean),crewTargets:()=>invoke('crewTargets').flat(),aimables:()=>invoke('aimables').flat(),visibleMarkers:()=>invoke('visibleMarkers').flat()};
 }

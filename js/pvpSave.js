@@ -112,7 +112,9 @@ async function api(action, body = {}, opts = {}) {
   const collectionRequest=COLLECTION_RECEIPTS.has(action)?equipIdentity():null;
   const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action)&&!opts.skipPoll, () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, signal:opts.signal, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive, signal:opts.signal });
   let j = null; try { j = await r.json(); } catch {}
+  if(opts.signal?.aborted)throw new DOMException('Request stopped','AbortError');
   if (opts.beforeApply) await opts.beforeApply();
+  if(opts.signal?.aborted)throw new DOMException('Request stopped','AbortError');
   if (collectionRequest!==null&&collectionRequest!==equipIdentity())
     throw Object.assign(new Error('identity_changed'),{status:409,staleCollection:true});
   if (opts.receiptCurrent&&!opts.receiptCurrent())throw new Error('identity_changed');
@@ -257,12 +259,18 @@ function devSyncNow(p, ms = 0) {
 }
 export const shopCache = () => ({ crewOutfitTone:serverCatalog?.crewOutfitTone===true,owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner || ownerAll, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner() });
 // fresh shop state from the server (device: syncs this save first so the gold is current). null = offline.
-export async function shopState(profile) {
+function requireEntryCurrent(entry){
+  if(entry?.signal?.aborted||entry?.current?.()===false)throw new DOMException('Arrival cancelled','AbortError');
+}
+function entryRequest(entry){
+  return entry?{signal:entry.signal,beforeApply:()=>requireEntryCurrent(entry)}:{};
+}
+export async function shopState(profile,entry) {
   await ownerReady; const s = session();
-  try { if (!s && !group && !ownerAll && acct()) { const r = await acctSyncNow(profile); if (r?.catalog) return shopCache(); } // [v106] logged in: the account's save
-    else if (!s && !group && !ownerAll) { const r = await devSyncNow(profile); if (r?.catalog) return shopCache(); }
-    const j = await api('shop_state', { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(ownerAll&&profile?{profile}:{}) }); if(!j?.catalog)clearCollectionAccount();takeShop(j,profile?.gear); return shopCache(); }
-  catch (e) { console.warn('[shop] state', e.message); return null; }
+  try { if (!s && !group && !ownerAll && acct()) { const r = await acctSyncNow(profile,entry?4000:0); requireEntryCurrent(entry); if (r?.catalog) return shopCache(); } // [v106] logged in: the account's save
+    else if (!s && !group && !ownerAll) { const r = await devSyncNow(profile,entry?4000:0); requireEntryCurrent(entry); if (r?.catalog) return shopCache(); }
+    const j = await api('shop_state', { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(ownerAll&&profile?{profile}:{}) },entryRequest(entry)); requireEntryCurrent(entry); if(!j?.catalog)clearCollectionAccount();takeShop(j,profile?.gear); return shopCache(); }
+  catch (e) { requireEntryCurrent(entry); console.warn('[shop] state', e.message); return null; }
 }
 // An already-open pocket view can cross identity in another tab. Fetch only
 // the current shop receipt; never send the old in-memory profile as a save.
@@ -503,27 +511,30 @@ export async function loadEntryProfile(ready) {
 }
 
 // Load: the device save, or (when a wallet is linked) the wallet's save if it has progress. Never throws.
-export async function loadProfile(ticket) {
+export async function loadProfile(ticket,entry) {
+  requireEntryCurrent(entry);
   const started = entrySyncs.get(ticket);
   entrySyncs.delete(ticket);
-  const r = (started && await started()) || await loadProfile0();
-  if (r?.profile && !confirmedCollection() && Object.values(r.profile.gear || {}).some(collectionItem)) await shopState(r.profile);
+  const r = (started && await started()) || await loadProfile0(entry);
+  requireEntryCurrent(entry);
+  if (r?.profile && !confirmedCollection() && Object.values(r.profile.gear || {}).some(collectionItem)) await shopState(r.profile,entry);
+  requireEntryCurrent(entry);
   if (r?.profile && v6Legacy(r.profile) && r.source !== 'wallet') writeDevice(r.profile);
   return r;
 }
-async function loadProfile0() {
-  await ownerReady;
+async function loadProfile0(entry) {
+  await ownerReady; requireEntryCurrent(entry);
   const dev = readDevice(), s = session(); group = null;
   if (!s && ownerAll) { // [v92] owner-only shared save: first sync adds this device's gold once (max of each upgrade)
-    try { const j = await api('group_sync', { dk: deviceKey(), profile: dev, delta: 0 }); const g = cleanProfile({ ...dev, gold: j.gold, levels: j.levels });
+    try { const j = await api('group_sync', { dk: deviceKey(), profile: dev, delta: 0 },entryRequest(entry)); requireEntryCurrent(entry); const g = cleanProfile({ ...dev, gold: j.gold, levels: j.levels });
       group = { base: g.gold }; writeDevice(g); return { profile: g, source: 'group', seeded: !!j.seeded }; }
-    catch (e) { return { profile: dev, source: 'device', error: e.message }; } }
-  if (!s && acct()) { const r = await acctSyncNow(dev, 4000); return { profile: readDevice(), source: 'account', name: acct()?.name || '', shop: r }; } // [v106] logged in
-  if (!s) { const r = await devSyncNow(dev, 4000); return { profile: r ? readDevice() : dev, source: 'device', shop: r }; } // [v102] server copy (shop gold, owned)
-  try { const j = await api('load', { token: s.token }); takeShop(j); const w = cleanProfile({ ...j.profile, rev: j.rev | 0 });
-    if (isBlank(w) && !isBlank(dev)) { await api('save', { token: s.token, profile: dev, seed: true }).catch(() => {}); return { profile: dev, source: 'device', wallet: s.wallet }; }
+    catch (e) { requireEntryCurrent(entry); if(entry)throw e; return { profile: dev, source: 'device', error: e.message }; } }
+  if (!s && acct()) { const r = await acctSyncNow(dev, 4000); requireEntryCurrent(entry); return { profile: readDevice(), source: 'account', name: acct()?.name || '', shop: r }; } // [v106] logged in
+  if (!s) { const r = await devSyncNow(dev, 4000); requireEntryCurrent(entry); return { profile: r ? readDevice() : dev, source: 'device', shop: r }; } // [v102] server copy (shop gold, owned)
+  try { const j = await api('load', { token: s.token },entryRequest(entry)); requireEntryCurrent(entry); takeShop(j); const w = cleanProfile({ ...j.profile, rev: j.rev | 0 });
+    if (isBlank(w) && !isBlank(dev)) { await api('save', { token: s.token, profile: dev, seed: true },entryRequest(entry)).catch(() => {}); requireEntryCurrent(entry); return { profile: dev, source: 'device', wallet: s.wallet }; }
     writeDevice(w); return { profile: w, source: 'wallet', wallet: s.wallet }; }
-  catch (e) { if (e.status === 401) ls.set(SESSION_KEY, null); return { profile: dev, source: 'device', error: e.message }; }
+  catch (e) { requireEntryCurrent(entry); if(entry)throw e; if (e.status === 401) ls.set(SESSION_KEY, null); return { profile: dev, source: 'device', error: e.message }; }
 }
 // After walletSignIn(): wallet save wins when it has progress, else seed it from this device. Returns the profile to use.
 export async function linkWallet(serverProfile, deviceProfile, link = null) {

@@ -14,7 +14,8 @@ export const validEmote = (e) => Number.isInteger(e) && e >= 0 && e < EMOTES.len
 const $ = (id) => document.getElementById(id);
 const bubbles = new Map(); // ship -> { el, until }
 const _v = new THREE.Vector3();
-let K = null, last = -1e9, open = false, wheelOpener = null;
+let K = null, last = -1e9, open = false, wheelOpener = null, crewPage=false;
+const CREW_ORDERS=[{t:"Attack",i:"⚔",order:"attack"},{t:"Protect captain",i:"🛡",order:"protect"},{t:"Regroup",i:"⚓",order:"regroup"}];
 
 export function showEmote(ship, e, { anchor = null } = {}) {
   if (!ship || !validEmote(e)) return false;
@@ -43,7 +44,7 @@ function setWheel(on) {
   if (open && !wasOpen) wheelOpener = document.activeElement;
   w.classList.toggle('hidden', !open);
   launcher?.setAttribute('aria-expanded', open ? 'true' : 'false');
-  if (open && !wasOpen) focusWheelItem(w, 0);
+  if (open && !wasOpen) {crewPage=false;drawWheel(w);focusWheelItem(w, 0);}
   if (!open && wasOpen) {
     if (ownedFocus) {
       const back = wheelOpener?.isConnected && wheelOpener !== document.body ? wheelOpener : launcher;
@@ -51,6 +52,21 @@ function setWheel(on) {
     }
     wheelOpener = null;
   }
+}
+function drawWheel(w){
+ const crewAvailable=!!K?.crewAvailable?.(),items=crewPage?CREW_ORDERS:EMOTES;
+ w.innerHTML='<div class="ew-back"></div><div class="ew-ring">'+items.map((m,i)=>{
+  const a=i/items.length*Math.PI*2-Math.PI/2;
+  return '<button type="button" role="menuitem" class="ew-opt" data-padpos '+(crewPage?'data-order="'+m.order+'"':'data-e="'+i+'"')+' style="--x:'+Math.cos(a).toFixed(3)+';--y:'+Math.sin(a).toFixed(3)+'"><b>'+m.i+'</b><span>'+m.t+'</span><i>'+(i+1)+'</i></button>';
+ }).join('')+(crewAvailable||crewPage?'<button type="button" class="ew-hub ew-page" data-padpos data-crew-tab role="menuitem" aria-label="'+(crewPage?'Quick chat':'Crew orders')+'">'+(crewPage?'QUICK<br>CHAT':'CREW<br>ORDERS')+'<small>C / △</small></button>':'<div class="ew-hub">QUICK<br>CHAT</div>')+'</div>';
+}
+function toggleCrewPage(w){
+ if(!open||!crewPage&&!K?.crewAvailable?.())return false;
+ crewPage=!crewPage;drawWheel(w);focusWheelItem(w,0);return true;
+}
+function activateWheel(o){
+ if(o?.dataset.order){if(K?.crewOrder?.(o.dataset.order)){setWheel(false);return true;}return false;}
+ return sendEmote(+o?.dataset.e);
 }
 function focusWheelItem(w, index) {
   const items = w.querySelectorAll('.ew-opt');
@@ -80,20 +96,19 @@ export function initEmotes(k) {
   if (!$('emote-bubbles')) { const d = document.createElement('div'); d.id = 'emote-bubbles'; document.body.appendChild(d); }
   const btn = document.createElement('button'); btn.id = 'btn-emote'; btn.type = 'button'; btn.title = 'Quick chat (T)'; btn.setAttribute('aria-label', 'Quick chat');
   btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-haspopup','menu'); btn.setAttribute('aria-controls','emote-wheel'); btn.innerHTML = '<span>💬</span>'; hud.appendChild(btn);
-  const w = document.createElement('div'); w.id = 'emote-wheel'; w.className = 'hidden'; w.setAttribute('role', 'menu'); w.setAttribute('aria-label','Quick chat');
-  w.innerHTML = `<div class="ew-back"></div><div class="ew-ring">${EMOTES.map((m, i) => { const a = i / EMOTES.length * Math.PI * 2 - Math.PI / 2;
-    return `<button type="button" role="menuitem" class="ew-opt" data-e="${i}" style="--x:${Math.cos(a).toFixed(3)};--y:${Math.sin(a).toFixed(3)}"><b>${m.i}</b><span>${m.t}</span><i>${i + 1}</i></button>`; }).join('')}
-    <div class="ew-hub">QUICK<br>CHAT</div></div>`;
+  const w = document.createElement('div'); w.id = 'emote-wheel'; w.className = 'hidden'; w.setAttribute('role', 'menu'); w.setAttribute('aria-label','Quick chat and crew orders');
+  drawWheel(w);
   hud.appendChild(w);
   // the wheel eats its own pointer events so the phone camera spin / drag never sees them
   const stop = (ev) => { ev.stopPropagation(); };
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'mousedown', 'wheel', 'contextmenu']) { w.addEventListener(t, stop); btn.addEventListener(t, stop); }
   btn.addEventListener('click', (ev) => { ev.preventDefault(); setWheel(!open); });
-  w.addEventListener('click', (ev) => { const o = ev.target.closest('.ew-opt'); if (o) sendEmote(+o.dataset.e); else if (ev.target.classList.contains('ew-back')) setWheel(false); });
+  w.addEventListener('click', (ev) => { const o = ev.target.closest('.ew-opt'); if (o) activateWheel(o); else if(ev.target.closest('[data-crew-tab]'))toggleCrewPage(w); else if (ev.target.classList.contains('ew-back')) setWheel(false); });
   addEventListener('keydown', (e) => {
     const tag = e.target?.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable || e.repeat) return;
     if (e.code === 'KeyT' && !isBound('KeyT')) { if (K.canEmote()) { e.preventDefault(); setWheel(!open); } return; }
     if (!open) return;
+    if(e.code==='KeyC'&&toggleCrewPage(w)){e.preventDefault();e.stopImmediatePropagation();return;}
     const nav = { ArrowLeft:-1, ArrowUp:-1, ArrowRight:1, ArrowDown:1 };
     if (e.code === 'Tab' || e.code === 'Home' || e.code === 'End' || e.code in nav) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -102,7 +117,7 @@ export function initEmotes(k) {
       focusWheelItem(w, e.code === 'Home' ? 0 : e.code === 'End' ? items.length - 1 : current < 0 ? (dir > 0 ? 0 : items.length - 1) : current + dir);
       return;
     }
-    const d = /^(Digit|Numpad)([1-8])$/.exec(e.code); if (d) { e.preventDefault(); e.stopImmediatePropagation(); sendEmote(+d[2] - 1); return; }
+    const d = /^(Digit|Numpad)([1-8])$/.exec(e.code); if (d) { e.preventDefault(); e.stopImmediatePropagation(); activateWheel(w.querySelectorAll('.ew-opt')[+d[2]-1]); return; }
     if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setWheel(false); }
   }, true);
 }

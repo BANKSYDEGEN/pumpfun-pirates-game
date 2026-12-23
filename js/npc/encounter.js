@@ -10,7 +10,7 @@ const finite = p => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const face = (a,b) => Math.atan2(b.x-a.x,b.z-a.z);
 const outside = (p,safe) => finite(p) && !safe(p.x,p.z);
 
-export function createEncounter({world, safe, player, hurt, notice, remember}) {
+export function createEncounter({world, safe, player, hurt, notice, remember, crewDefender=null, crewHurt=null}) {
   const {ground, blocked, water} = world;
   const dry = (x,z) => Number.isFinite(ground(x,z)) && water(x,z)==null && world.deckAt?.(x,z)==null;
   const eligible = p => p?.alive && !p.protected && outside(p,safe) && dry(p.x,p.z);
@@ -61,6 +61,15 @@ export function createEncounter({world, safe, player, hurt, notice, remember}) {
     }
     return true;
   }
+  function crewHit(a,c,n){
+    const p=player();
+    if(!actors.has(a)||!targetable(a)||!eligible(p)||!eligible({...c,alive:!c.shoreDead})||
+       !a.anger||dist(c,a)>DUEL.reach||!clear(c,a)||!(n>0&&Number.isFinite(n)))return false;
+    a.hp=Math.max(0,a.hp-n);a.wind=0;a.flinch=.2;a.cool=Math.max(.36,a.cool);a.anger=DUEL.reset;
+    if(!a.hp){a.mode='down';a.down=DUEL.respawn;a.anger=0;a.moving=false;notice?.(a,'down');}
+    return true;
+  }
+  const crewTargets=()=>eligible(player())?[...actors].filter(a=>targetable(a)&&a.anger>0).map(a=>({actor:a,hit:(c,n)=>crewHit(a,c,n)})):[];
   function sword(p,f,s) {
     if(!eligible(player())||!outside(p,safe))return false;
     let struck=false;
@@ -110,20 +119,26 @@ export function createEncounter({world, safe, player, hurt, notice, remember}) {
       if(!a.anger||!eligible(p)||!targetable(a)||dist(a,p)>DUEL.pursuit||
           Math.min(dist(p,a.start),dist(p,a.end))>DUEL.pursuit+10){disengage(a);return;}
       if(a.flinch>0)return;
-      const d=dist(a,p);
+      const target=a.wind>0?(a.strikeTarget||p):(crewDefender?.(a,p,c=>clear(a,c))||p);
+      const valid=target===p||(!target.shoreDead&&eligible({...target,alive:true}));
+      const d=valid?dist(a,target):Infinity;
       if(a.wind>0){
         a.wind=Math.max(0,a.wind-dt);
         if(!a.wind){
-          const forward=(p.x-a.x)*Math.sin(a.yaw)+(p.z-a.z)*Math.cos(a.yaw);
-          if(d<=DUEL.reach && (d<.2||forward>=d*.51) && clear(a,p))hurt(DUEL.damage,a);
+          const forward=(target.x-a.x)*Math.sin(a.yaw)+(target.z-a.z)*Math.cos(a.yaw);
+          if(valid&&d<=DUEL.reach && (d<.2||forward>=d*.51) && clear(a,target)){
+            if(target===p)hurt(DUEL.damage,a);else crewHurt?.(target,DUEL.damage);
+          }
+          a.strikeTarget=null;
           a.mode='recover';
         }
         return;
       }
-      a.yaw=face(a,p);
+      a.yaw=face(a,target);
       if(d>1.7){
-        a.mode='pursue';walk(a,p,dt,4.75);
-      }else if(!a.cool&&clear(a,p)){
+        a.mode='pursue';walk(a,target,dt,4.75);
+      }else if(!a.cool&&clear(a,target)){
+        a.strikeTarget=target===p?null:target;
         a.wind=DUEL.wind;a.cool=DUEL.reload;a.mode='strike';notice?.(a,'wind');
       }
       return;
@@ -138,7 +153,7 @@ export function createEncounter({world, safe, player, hurt, notice, remember}) {
   }
   const aimables=()=>eligible(player())?[...actors].filter(targetable)
     .map(a=>[a.x,a.z,DUEL.radius,a.y+.02,a.y+1.83,'resident']):[];
-  return {spawn,actors,disengage,step,sword,trace,aimables,hit:(hit,n)=>provoke(hit?.pirate,n,'musket')};
+  return {spawn,actors,disengage,step,sword,trace,aimables,crewTargets,hit:(hit,n)=>provoke(hit?.pirate,n,'musket')};
 }
 
 // Pilly never inherit neutral allegiance. Keep the marksman on

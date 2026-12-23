@@ -201,7 +201,7 @@ export function createPvp(K) {
   // SPECTATE: receive-only. No ship, never broadcasts a state (so other clients never see, count, target or map us),
   // never host, never saves. The hidden local player is used as a camera rig that follows a captain or the overview.
   const spec = { want: false, on: false, mode: 'leader', target: null, rig: null, camLock: 0, emptyT: 0, hudOff: false, maxDist: 0, wired: false };
-  let room = null, roomIdx = 0, active = false, isHost = false, hostId = null, hudT = 0, saveT = 0, botT = 0, botSeq = 0, pileSeq = 0;
+  let room = null, roomIdx = 0, active = false, arrivalAborted=false, isHost = false, hostId = null, hudT = 0, saveT = 0, botT = 0, botSeq = 0, pileSeq = 0;
   // [v98] one lobby / room per mode. SOLO = the free-for-all arena, SQUADS = 2v2 teams. Same profile (skins, upgrades, gold, board).
   // [security M1 + H2] a Realtime ticket per channel: proves this tab's lobby seat (seatId) to the server, which notes it for the kill
   // board and (once enabled) hands back a private-channel token. null = keep the public channel (see net.js).
@@ -249,8 +249,10 @@ export function createPvp(K) {
   if (!name) name = pirateName(); // not saved: Waves keeps its own (empty) name until you type one
 
   // ---------------- profile / save ----------------
-  async function prepare(entry) {
-    const r = await loadProfile(entry); profile = r.profile;adoptCollectionEquipped(shopCache()); wallet = r.wallet || ''; setOwnedSkins(profile.skins.owned); gearChanged();
+  async function prepare(entry,arrival) {
+    const r = await loadProfile(entry,arrival);
+    if(arrival?.signal?.aborted||arrival?.current?.()===false)throw new DOMException('Arrival cancelled','AbortError');
+    profile = r.profile;adoptCollectionEquipped(shopCache()); wallet = r.wallet || ''; setOwnedSkins(profile.skins.owned); gearChanged();
     // Group-owner startup has no shop catalog in its legacy shared-save
     // reply. Restore the separate cosmetic without blocking Harbor entry.
     if(r.source==='group'||shopCache().crewOutfitTone)crewTone.read();
@@ -466,7 +468,7 @@ export function createPvp(K) {
     },
   });
   addEventListener('pfp-save-now', () => { if (active) save({ now: true, force: true }); }); // [v106] right before LOG OUT: the latest gold lands on the account
-  function save(opts = {}) { if (!active && !opts.force) return; profile = snapshot(); saveProfile(profile, opts).then(r => { if (r && r.ok === false && r.status === 401) { wallet = ''; renderMenu(); } }); }
+  function save(opts = {}) { if (arrivalAborted||(!active && !opts.force)) return; profile = snapshot(); saveProfile(profile, opts).then(r => { if (r && r.ok === false && r.status === 401) { wallet = ''; renderMenu(); } }); }
   // [v342] BANKSY t1810u/t1811u casino gold: flush this device's save to the server BEFORE a wager (gold earned at sea is there first) ...
   function flushNow() { if (!profile) return Promise.resolve(null); profile = snapshot(); return saveProfile(profile, { now: true }).catch(() => null); }
   // ... and take the server's balance after it (casino_play moved it there): every sync path re-bases, nothing is debited / credited twice
@@ -2546,7 +2548,17 @@ export function createPvp(K) {
   }
 
   // ---------------- lifecycle ----------------
+  // Startup failure is not a completed voyage. Release the pending seat
+  // without calling leave(), which would snapshot a half-applied profile.
+  function abortArrival(){
+    if(arrivalAborted)return;
+    arrivalAborted=true;active=false;hb.gen++;hb.grace=false;hb.firstStartupBeat=false;hb.busy=false;
+    try{cancelBerthPreparation();}catch{}
+    try{room?.close();}catch{}room=null;
+    try{net.lobby('leave',lobbyOpts({keepalive:true}));}catch{}
+  }
   async function begin() {
+    if(arrivalAborted)return;
     active = true; wireUi(); document.documentElement.classList.add('pvp');
     me.life = 0; me.kills = me.deaths = me.gold = 0; me.dead = false; me.protect = 99; feed.length = 0;
     const pl = P(); pl.x = 0; pl.z = 0;
@@ -2606,7 +2618,7 @@ export function createPvp(K) {
     }
     return r;
   }
-  const api = { prepareBerth,consumeBerthPlan,cancelBerthPreparation,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
+  const api = { prepareBerth,consumeBerthPlan,cancelBerthPreparation,abortArrival,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,

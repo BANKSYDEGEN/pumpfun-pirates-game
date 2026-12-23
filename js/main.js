@@ -411,17 +411,92 @@ function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading
     canPunchShark: (target,safe) => updateWildlife.canPunchShark(game.t,target,safe),
     punchShark: (target,safe) => updateWildlife.punchShark(game.t,target,safe),
     openWaves: () => openWavesEntry(), camReset: () => { resetCamera(); lastTarget.set(player.x, player.y + 4 * camScale(player.mesh.userData) + 2.2 * ((player.mesh.userData.frameK || 1) - 1), player.z); } }))
-    .then(d => { dock = d; arrivalMark('worldMs'); }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); }).finally(() => { dockLoading = false; }); }
+    .then(d => { dock = d; arrivalMark('worldMs'); }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); if(entryPending())failArrival('Preparing the docks',e); }).finally(() => { dockLoading = false; }); }
 // [v157] BANKSY "Start them at dock": while the harbor world is still loading, a dark cover hides the sea spawn (under the name card),
 // so the first ship frame you see is already moored at your berth (js/dock/index.js spawnNow)
 // Presentation state only. Admission and the spawn cover retain their existing authority.
-let arrivalTimer = 0;
+let arrivalTimer = 0, arrivalWatchTimer = 0, arrivalAttemptAt = 0, arrivalHardFailed = false;
+const entryStages = new Set(['joining','harbor']);
+const entryPending = () => entryStages.has(document.documentElement.dataset.arrival);
+const entryDeadline = (work, label, ms = 25000, current = () => true) => {
+  const controller=new AbortController();let timer,poll;
+  const cancelled=()=>Object.assign(new DOMException('Arrival cancelled','AbortError'),{arrivalStep:label});
+  const deadline=new Promise((_,reject)=>{
+    timer=setTimeout(()=>{reject(Object.assign(new Error('Arrival deadline'),{name:'TimeoutError',arrivalStep:label}));controller.abort();},ms);
+    poll=setInterval(()=>{if(!current()){reject(cancelled());controller.abort();}},250);
+  });
+  const task=Promise.resolve().then(()=>typeof work==='function'?work({signal:controller.signal,current}):work);
+  return Promise.race([task,deadline]).catch(error=>{try{if(!error.arrivalStep)error.arrivalStep=label;}catch{}throw error;}).finally(()=>{clearTimeout(timer);clearInterval(poll);});
+};
+function clearArrivalRecovery() {
+  clearTimeout(arrivalWatchTimer);arrivalWatchTimer=0;
+  document.getElementById('arrival-recovery')?.remove();
+  const status=document.getElementById('arrival-status');
+  if(status){status.style.removeProperty('display');status.textContent='Entering game…';}
+}
+function mountArrivalRecovery(hard, step) {
+  let card=document.getElementById('arrival-recovery');
+  if(!card){
+    card=document.createElement('section');card.id='arrival-recovery';card.setAttribute('role','status');
+    // A standalone DOM fallback, independent of title, renderer, dock cover
+    // and their CSS. It remains visible if any first-frame code throws.
+    Object.assign(card.style,{position:'fixed',left:'50%',top:'50%',transform:'translate(-50%,-50%)',zIndex:'2147483000',
+      width:'min(88vw,390px)',maxHeight:'86dvh',overflow:'auto',boxSizing:'border-box',padding:'20px',
+      background:'#152631',color:'#fff1cf',border:'1px solid #e6be74',borderRadius:'14px',
+      boxShadow:'0 16px 44px #000a',textAlign:'center',fontFamily:'system-ui,sans-serif'});
+    const title=document.createElement('h2');title.style.fontSize='20px';title.style.margin='0 0 10px';card.append(title);
+    const note=document.createElement('p');note.style.fontSize='14px';note.style.margin='0 0 16px';card.append(note);
+    const retry=document.createElement('button');retry.type='button';retry.className='big';retry.textContent='Reload & try again';
+    retry.style.minHeight='44px';retry.style.width='100%';
+    retry.onclick=()=>{if(retry.disabled)return;retry.disabled=true;
+      // A retry reloads the document and releases only the pending join.
+      // Never clear account storage, reset profile, or start a second sync.
+      try{cancelJoin();}catch{}
+      const next=new URL(location.href);next.searchParams.set('noresume','1');location.replace(next.href);
+    };
+    card.append(retry);document.body.append(card);
+  }
+  card.firstElementChild.textContent=hard?'The Harbor did not finish loading':'The Harbor is still loading';
+  card.children[1].textContent=(step?step+'. ':'')+(hard?'Reload to try again. Your saved progress is unchanged.':'You can keep waiting or reload to try again.');
+}
+function arrivalWatchdog() {
+  arrivalWatchTimer=0;
+  if(!entryPending()||arrivalHardFailed)return;
+  const stage=document.documentElement.dataset.arrival,status=document.getElementById('arrival-status');
+  // A missing/incomplete cover cannot strand the player on an unlabeled
+  // poster, even before the soft deadline fires.
+  if(status){
+    const fallback=stage==='joining'||document.getElementById('dk-cover')?.style.display!=='flex';
+    status.style.display=fallback?'block':'none';
+    if(fallback)status.textContent=stage==='joining'?'Connecting and loading your captain…':'Preparing the Harbor…';
+  }
+  if(performance.now()-arrivalAttemptAt>=30000)mountArrivalRecovery(false,stage==='joining'?'Connecting to the Harbor':'Preparing the docks');
+  arrivalWatchTimer=setTimeout(arrivalWatchdog,1000);
+}
+function failArrival(step,error) {
+  if(arrivalHardFailed)return;
+  arrivalHardFailed=true;
+  try{cancelJoin();}catch{}
+  try{pvp?.abortArrival?.();}catch{}
+  if(window.__pfpLoad)window.__pfpLoad.failure={step,kind:error?.name||'Error',elapsed:Math.max(0,Math.round(performance.now()-arrivalAttemptAt))};
+  console.warn('[arrival] '+step,error);
+  arrivalState('failed');mountArrivalRecovery(true,step);
+}
 function arrivalState(state) {
-  if (document.documentElement.dataset.arrival === state) return;
+  if(arrivalHardFailed&&entryStages.has(state))return;
+  const previous=document.documentElement.dataset.arrival;
+  if(previous===state)return;
   clearTimeout(arrivalTimer);
-  document.documentElement.dataset.arrival = state;
+  document.documentElement.dataset.arrival=state;
+  if(entryStages.has(state)){
+    if(!entryStages.has(previous)){arrivalAttemptAt=performance.now();arrivalHardFailed=false;}
+    if(!arrivalWatchTimer)arrivalWatchTimer=setTimeout(arrivalWatchdog,0);
+  }else{
+    clearArrivalRecovery();
+    if(state==='title'||state==='off')arrivalHardFailed=false;
+  }
   if (state === 'warp') arrivalTimer = setTimeout(() => {
-    if (document.documentElement.dataset.arrival === 'warp') document.documentElement.dataset.arrival = 'off';
+    if (document.documentElement.dataset.arrival === 'warp') arrivalState('off');
   }, 270);
 }
 function arrivalFirstFrame() {
@@ -1790,7 +1865,7 @@ function startGame(mode = null) {
   resetCamera();
   updateHud();
   rotateTimer = 0; updateRotateHint();
-  if (game.mode === 'pvp') { pvp.begin(); return; } // [pvp] no waves, no tutorial: drop straight in
+  if (game.mode === 'pvp') { return pvp.begin(); } // [pvp] no waves, no tutorial: drop straight in
   // [v330] t1752u: from the Harbor / Island straight into Storm Hunt: switch the dock world off NOW (its own per-frame check only runs while
   // the game is 'playing', so the island / harbor stayed drawn behind the how-to-play card) -> open sea for wave 1.
   if (leftPvp && dock) { try { dock.ship(0); } catch (e) { console.warn('[waves] dock off', e); } }
@@ -1814,7 +1889,7 @@ function loadPvpModule() {
   return pvpModulePromise;
 }
 async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only, no ship)
-  if (pvpJoinPending) return;
+  if (pvpJoinPending||arrivalHardFailed) return;
   pvpJoinPending = true;
   if (!watch) {
     enteredAt = performance.now();
@@ -1835,10 +1910,10 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
     const admitted = await admission;
     restore();
     if (admitted === 'enter') await startPvpEnter(watch);
-  } finally {
+  } catch(e){failArrival('Connecting to the Harbor',e);} finally {
     restore();pvpJoinPending = false;
     b?.removeAttribute('aria-busy');
-    if (game.state === 'title') arrivalState('title');
+    if (game.state === 'title'&&!arrivalHardFailed) arrivalState('title');
   }
 }
 async function startPvpEnter(watch = false) {
@@ -1849,22 +1924,22 @@ async function startPvpEnter(watch = false) {
     if (!watch) { arrivalMark('admittedMs'); prepareHarborLayout(); }
     if (!pvp) {
       const ready = loadPvpModule().then(m => (pvp = m.createPvp(pvpCtx)));
-      const [, entry] = await Promise.all([ready, loadEntryProfile(ready)]);
-      await pvp.prepare(entry);
-    } else await pvp.prepare();
+      const [, entry] = await entryDeadline(Promise.all([ready, loadEntryProfile(ready)]),'Loading the captain profile',25000,()=>joinEpoch()===generation);
+      await entryDeadline(ctx=>pvp.prepare(entry,ctx),'Loading the captain profile',25000,()=>joinEpoch()===generation);
+    } else await entryDeadline(ctx=>pvp.prepare(undefined,ctx),'Loading the captain profile',25000,()=>joinEpoch()===generation);
     arrivalMark('profileMs');
-    await shipKitReady;
+    await entryDeadline(shipKitReady,'Preparing your ship');
     if(joinEpoch()!==generation)return;
     pvp.spectate(watch);
-    if(!watch&&DOCK_ON){dockStage('Securing your berth');await pvp.prepareBerth?.(resumeBusy?harborResumeRead():null);if(joinEpoch()!==generation){pvp.cancelBerthPreparation?.();return;}}
-    startGame('pvp');
+    if(!watch&&DOCK_ON){dockStage('Securing your berth');await entryDeadline(pvp.prepareBerth?.(resumeBusy?harborResumeRead():null),'Securing a berth',10000);if(joinEpoch()!==generation){pvp.cancelBerthPreparation?.();return;}}
+    await entryDeadline(startGame('pvp'),'Preparing the first Harbor frame');
     arrivalMark('shipMs');
     if (!watch && DOCK_ON) {
       if (dock) arrivalMark('worldMs');
       else dockLoad();
     }
-  } catch (e) { console.warn('[pvp] could not start', e); banner('PVP UNAVAILABLE', 'try again in a moment'); }
-  finally { if (b) { b.disabled = false; b.replaceChildren(...label); } if (game.state === 'title') arrivalState('title'); }
+  } catch (e) { if(joinEpoch()===generation)failArrival(e?.arrivalStep||'Starting the Harbor',e); }
+  finally { if (b) { b.disabled = false; b.replaceChildren(...label); } if (game.state === 'title'&&!arrivalHardFailed) arrivalState('title'); }
 }
 
 function toTitle() {
@@ -2553,7 +2628,13 @@ if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) se
     } catch {}
   } })();
 }, { timeout: 600 }), warmDesktop() ? 0 : 450);
-renderer.setAnimationLoop(frame);
+renderer.setAnimationLoop(() => {
+  if(arrivalHardFailed)return;
+  try{frame();}catch(error){
+    if(entryPending()){failArrival('Drawing the first Harbor frame',error);return;}
+    throw error;
+  }
+});
 
 // PWA: offline cache
 // (skipped on portal CDNs: itch.io's html*.itch.zone (folder URLs 403, itch serves its own copy) and Newgrounds'
@@ -2583,6 +2664,7 @@ initTutorial({ game }); // [tutorial] after initShop so the shop '?' button can 
 devHook('PFP_HEALTH', healthDrops); // [health drops] test hook
 // [v96] quick-chat wheel: T / the 💬 button; arena callouts go over the realtime room (js/pvp.js), Waves + harbor stay local
 initEmotes({ camera, getPlayer: () => player, canEmote: () => game.state === 'playing' && !document.documentElement.classList.contains('pvp-spec'),
+  crewAvailable:()=>!!dock?.crewOrderAvailable?.(), crewOrder:order=>dock?.issueCrewOrder?.(order),
   send: (e) => { if (game.mode === 'pvp') pvp?.emote?.(e); }, foot: (e) => dock?.footEmote?.(e) || null }); // [Raul emotes] on land: body motion + bubble over the head
 // [pvp] what js/pvp.js may touch in the game
 const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock() { return dock; }, getPlayer: () => player, spawnEnemy, refitGuns, damage, floatShip, moveShip, getBall, freeBall, disposeShip, toLocal, popup, banner, updateHud,

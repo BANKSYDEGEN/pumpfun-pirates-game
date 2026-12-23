@@ -8,6 +8,8 @@
 //  - lost (> 40 m behind, e.g. after a long run or a fast jump): they quietly regroup behind you
 //  - cheap: one v4 Low pirate each (2 draw calls + their gear), hidden beyond 70 m, no per-frame allocation
 import { loadPirate } from './pirate.js';
+import { attachBlade } from './shoreCrewBlade.js';
+import * as THREE from 'three';
 import { dryDockContext,dryDockSupport,dryDockFollowerStart } from './dockFollowerFooting.js';
 import { WALK } from './walker.js';
 import { PHYS, newBody, placeBody, jumpBody, stepBody, wadeFactor, poseBody, waterFX, bodyFX, climbing, SWIM_SURGE } from './physics.js'; // [Raul] they fall, wade + swim like you
@@ -65,10 +67,11 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // [Emerly] keepOut(x, z, i) -> null | [x, z]: places the crew must not walk into (the SWORD PIT / MUSKET RANGE, js/onfoot/battle.js);
 // a target inside one becomes that place's waiting spot for follower i (outside the gate), and they never step across its edge.
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
-export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null }) {
-  const n = count ?? (low ? 2 : 3), base = [], crew = [];
+export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null }) {
+  // Three actual combat slots on every local quality; remote/cosmetic legacy budgets remain intact.
+  const n = count ?? (shoreRoster ? 3 : low ? 2 : 3), base = [], crew = [];
   const treadCrew=!gearOf&&!!world.batteryFooting;
-  let seats = null, scubaOutfit=false;
+  let seats = null, scubaOutfit=false, shoreBladeMat=null;
   const TR = makeTrail(STEP, TRAIL_N), trail = TR.trail; // [x, z] newest first, ~STEP m apart
   // [v109b] the crew wears YOUR resolved clothes colours: your picked clothes colour (outfitColor) or your ship skin's when it's 0 / SHIP,
   // + your hat colour. Always read from pirateGear (getLocalGear + getLocalColors), never from the event detail (the BR profile's copy
@@ -83,7 +86,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     // NPC followers receive scene light on Low; the player's own gear
     // and existing High materials keep the original render path.
     const p = loadPirate({ look: LOOKS[i], low, outline: false, worldLitWardrobe: low }); p.setScubaOutfit(scubaOutfit); applyGear(p.object, gear, cur.c); trimAccessoryShadows(p.object); p.object.visible = false; scene.add(p.object);
-    const c = { p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
+    const c = { shoreSlot:i, shoreDead:!!shoreRoster&&!shoreRoster.health(i), p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
     crew.push(c); if (i<n) base.push(c);
   }
   // The dock already has an equipped captain and a complete ship crew. Do
@@ -112,6 +115,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   }
   function startFollower(c, i) {
     const W = walker.w, distance = 1.2 + i * 0.9;
+    if(shoreRoster){c.shoreDead=!shoreRoster.health(i);c.shoreFall=0;if(c.shoreDead){c.p.object.visible=false;return;}}
     let x = W.x - Math.sin(W.yaw) * distance, z = W.z - Math.cos(W.yaw) * distance;
     if(!gearOf&&dryDockContext(world,W))[x,z]=dryDockFollowerStart(world,W,distance,i);
     else if (world.blocked(x, z, W.x, W.z)) { x = W.x; z = W.z; }
@@ -175,13 +179,19 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   function update(dt, camera) {
     if (!active) return;
     if ((chkT -= dt) <= 0) { chkT = 0.5; redress(); } // ship skin / colour changes (cheap string compare, re-dress only on a change)
-    if (seats) { shorePaintTick = null; for (let i=0;i<crew.length;i++) if (seats[i]) {mirror?.(crew[i].p.object,dt,true);seatCrew(crew[i],seats[i],camera,dt);} return; }
+    if (seats) { shorePaintTick = null; for (let i=0;i<crew.length;i++) if (seats[i] && !crew[i].shoreDead) {mirror?.(crew[i].p.object,dt,true);seatCrew(crew[i],seats[i],camera,dt);} return; }
     const W = walker.w, now = performance.now(); dryDock=!gearOf&&dryDockContext(world,W);
     // breadcrumbs
     TR.push(W.x, W.z);
-    if (W.jumps !== lastJumps) { lastJumps = W.jumps; base.forEach((c, i) => setTimeout(() => { if (active && !seats) jumpBody(c.body, FOLLOWER_HOP); }, 120 + i * 140)); }
+    if (W.jumps !== lastJumps) { lastJumps = W.jumps; base.forEach((c, i) => setTimeout(() => { if (active && !seats && !c.shoreDead) jumpBody(c.body, FOLLOWER_HOP); }, 120 + i * 140)); }
     base.forEach((c, i) => {
+      if(c.shoreDead){
+        c.shoreFall=Math.max(0,(c.shoreFall||0)-dt);c.p.object.visible=c.shoreFall>0;
+        if(c.shoreFall>0)c.p.object.rotation.x=-1.45*Math.min(1,(1.15-c.shoreFall)*5);
+        return;
+      }
       env.back = BACK[i]; env.side = SIDE[i]; env.i = i;
+      if(c.shoreBladePose&&!c.shoreFight){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}
       const suppress=c.zip||c.body.swim||c.p.object.userData.canoeSeat||crewSafe?.(c.x,c.z);
       mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0);
       if (c.zip) { if(treadCrew)c.p.groundFrame?.(null,null,true); // [Emerly zipline-v2] riding the cable: zipline.js owns x/y/z + grip; no trail / no 40 m teleport
@@ -192,7 +202,17 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         c.x += c.zipVx * dt; c.z += c.zipVz * dt; c.zipVx *= Math.exp(-dt * 0.55); c.zipVz *= Math.exp(-dt * 0.55);
         if (!c.body.air || Math.hypot(c.zipVx, c.zipVz) < 0.4) { c.zipVx = c.zipVz = null; }
       }
-      if (c.fight) { if(treadCrew)c.p.groundFrame?.(null,null,true); stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; const far0 = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far0; place(c); if (!far0) c.p.update(dt, c.speed, c.pose); return; } // [backpack-pvp] crewFight.js owns x / z / yaw while they fight
+      if (c.fight) {
+        if(c.shoreFight){
+          const rig=c.p.viewLook.v4;
+          if(rig&&c.shoreBladeRig!==rig){
+            const pose=c.shoreBladePose={anger:0,wind:0,cool:0,flinch:0};
+            shoreBladeMat??=new THREE.MeshLambertMaterial({vertexColors:true});
+            attachBlade(pose,rig,rig.root,shoreBladeMat);c.shoreBladeRig=rig;
+          }
+          if(c.shoreBladePose)Object.assign(c.shoreBladePose,{anger:1,wind:c.shoreWind||0,cool:c.shoreStrike>0?.79+.31*Math.sin(Math.PI*c.shoreStrike/.31):0,flinch:0});
+        }
+        if(treadCrew)c.p.groundFrame?.(null,null,true); stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; const far0 = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far0; place(c); if (!far0) c.p.update(dt, c.speed, c.pose); return; } // [backpack-pvp] crewFight.js owns x / z / yaw while they fight
       if (followStep(c, W, dt, env) === 'tp') { if(treadCrew)c.p.groundFrame?.(null,null,true); return place(c); } // lost (> 40 m behind): regroup on your trail
       stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; bodyFX(fx, c.body, c.x, c.z, c.speed, dt, world.water); fx?.update();
       const far = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far;
@@ -211,5 +231,11 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     }
   }
   function dispose() { staging = false; active = false; for (const c of crew) { c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
-  return { enter, exit, update, dispose, prepareNext, setSeats, setScubaOutfit, get list() { return seats ? crew : base; }, get active() { return active; } };
+  function hurtShore(c,n){if(!shoreRoster||!base.includes(c)||c.shoreDead||!shoreRoster.hurt(c.shoreSlot,n))return false;
+    if(!shoreRoster.health(c.shoreSlot)){c.shoreDead=true;c.shoreFall=1.15;if(c.shoreBladePose){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}c.shoreFight=false;c.fight=null;c.speed=0;c.zip=null;c.p.object.userData.shoreCrewStrike=0;}
+    return true;
+  }
+  function syncShoreIdentity(){if(!shoreRoster)return;for(const c of base){const dead=!shoreRoster.health(c.shoreSlot);c.shoreDead=dead;c.shoreFall=0;c.shoreFight=false;c.fight=null;if(dead)c.p.object.visible=false;else c.p.object.rotation.x=0;}}
+  function recoverShore(){if(!shoreRoster)return false;const recovered=shoreRoster.recover();for(const c of base){c.shoreDead=false;c.shoreFall=0;c.p.object.rotation.x=0;}return recovered;}
+  return { enter, exit, update, dispose, prepareNext, setSeats, setScubaOutfit, hurtShore,recoverShore,syncShoreIdentity,get list() { return shoreRoster?(seats ? crew : base).filter(c=>!c.shoreDead):(seats ? crew : base); }, get active() { return active; } };
 }
