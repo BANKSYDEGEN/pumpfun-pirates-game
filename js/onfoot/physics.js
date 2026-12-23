@@ -52,7 +52,7 @@ function step1(b, world, x, z, dt, speed, fdt) { // fdt = the whole frame (the h
   const f = floorAt(world, x, z); b.ev = null; b.surf = f.surf; b.tread = false;
   // [v348] t1833u: was !(b.swim && f.swim) — a receding sea swell that briefly drops chest-deep water into wading (b.swim, !f.swim) falsely cliff-fell.
   // Skip the ledge fall whenever we WERE swimming; cliffs into water still fall (b.swim is false on the rock). Hop landings use the air branch onto the live f.floor.
-  if (!b.air && !b.swim && f.floor < b.y - PHYS.step - speed * fdt * 1.25) {
+  if (!b.air && !b.swim && f.floor < b.y - PHYS.step - speed * fdt * 1.25 && !world.stairContinuity?.(x,z,f.floor)) {
     b.ledge = !b.climb; b.air = true; b.airT = 0; b.vy = 0; b.off = 0; b.last = null; b.ev = 'fall';
   }
   if (b.air) {

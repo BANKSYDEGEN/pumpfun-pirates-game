@@ -306,6 +306,23 @@ export function mountDeckSurface(meta,frame,w,seats,contacts){
       (q.stage===(F===L?'deck':'room')&&fc.a<=0&&Math.abs(q.y-F.top)<.04)||
       (q.stage==='hold'&&fc.a>=fc.run&&Math.abs(q.y-F.low)<.01);
   }
+  // Keep the original step easing, but distinguish a real descending
+  // aft riser from a cliff. The displayed/body Y can lag behind a stair's
+  // actual grounded floor at 60 Hz; that lag is not a ledge.
+  function stairContinuity(x,z,floor){
+    const actor=w(),last=actor?.body?.last,drop=last-floor;
+    if(jumpFloor!==null||actor?.body?.air||!Number.isFinite(drop)||drop<-.002)return false;
+    const [a,b]=local(x,z),q=deck.at(a,b,(floor-frame.y)/sy);
+    if(!q||Math.abs(frame.y+q.y*sy-floor)>.002)return false;
+    for(const [f,stage,apron] of [[deck.route.lower,'stairs','deck'],[deck.route.upper,'upperStairs','quarter']]){
+      if(!f?.count||drop>f.riser*sy+.035||b<f.toZ-.10||b>f.fromZ+.22)continue;
+      const lx=stage==='stairs'?Math.abs(a):a;
+      const [min,max]=f.stairBounds?.(b)??[f.x-f.width*.5,f.x+f.width*.5];
+      if(lx<min+.18||lx>max-.18)continue;
+      if(q.stage===stage||q.stage===apron&&b>=f.fromZ-.03&&Math.abs(q.y-f.y)<.05)return true;
+    }
+    return false;
+  }
   // The walker eases step elevation for movement. Render the local captain
   // on the actual stern treads instead, easing tightly across each nosing
   // and handing back on the real adjoining apron. No collision uses this.
@@ -500,7 +517,7 @@ export function mountDeckSurface(meta,frame,w,seats,contacts){
     return cancel;
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);
-  return {start,ground,stand:ground,blocked,stairContact,aftTreadDrawY,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump,
+  return {start,ground,stand:ground,blocked,stairContact,stairContinuity,aftTreadDrawY,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump,
     // An enlarged Golden rail needs the same brief horizontal clearance
     // window as smaller hulls. Do not change any ordinary jump height.
     quarterJumpHeight:()=>{

@@ -667,6 +667,7 @@ export async function createDock(ctx) {
   walkWorld.stairContact=(x,z,floor)=>deckWalk
     ? !deckWalk.visit&&!deckWalk.dockJump&&deckWalk.surface.stairContact(x,z,floor)
     : world.stairContact(x,z,floor);
+  walkWorld.stairContinuity=(x,z,floor)=>!!(deckWalk&&!deckWalk.visit&&!deckWalk.dockJump&&deckWalk.surface.stairContinuity?.(x,z,floor));
   const shipSwimHull=createShipSwimHull(), blockedOnLand=walkWorld.blocked, clampOutsideCamera=walkWorld.camClamp;
   // The own/guest deck and both kinds of cabin resolve their own layers.
   const animalBlocks=(x,y,z)=>ctx.marineContacts?.blocked(x,y,z,walker.w)||coastContacts.blocked(x,y,z,walker.w);
