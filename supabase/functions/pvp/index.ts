@@ -21,6 +21,7 @@ import { rouletteAction, ROULETTE_ACTIONS } from "./roulette.ts"; // [Emerly] LI
 import { adminAction, ADMIN_ACTIONS } from "./admin.ts";
 import { describedRoom } from "./roomGen.ts"; // [sims-build] owner "describe a room" -> 2 m kit pieces
 import { isWorldId } from "./adminWorld.ts"; // [v346] owner world overrides: terrain_put keeps the stored ones (only admin_world_put writes them) // [admin-menu] migration 045: the owner Admin Menu (owner-only actions return 403)
+import { readPublicHarborDirectory } from "./publicHarbor.ts";
 import { ttlMemo, etagOf, BOARD_TTL_MS, terrainMemo, type TerrainPub } from "./memo.ts"; // [cache-queue] shared reads: one DB read per isolate per TTL
 import { lootAction, LOOT_ACTIONS } from "./loot.ts"; // [backpack-pvp] migration 044: PvP loot bags
 import { islandAction, ISLAND_ACTIONS } from "./island.ts"; // [v349 money-makers] migration 053: bounties, coliseum, crates, gathering, cottage rum
@@ -62,6 +63,7 @@ async function fleetMode(){
 // [cache-queue] the kills board is the same for everyone (30 s); the island terrain row is read once per 30 s per isolate for
 // non-owners (the owner always reads it fresh, and terrain_put / admin world writes drop it at once in this isolate)
 const topMemo = ttlMemo<unknown[]>(BOARD_TTL_MS);
+const publicHarborMemo=ttlMemo<Awaited<ReturnType<typeof readPublicHarborDirectory>>>(10000,{max:1});
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const rand = (k: number) => { const a = new Uint8Array(k); crypto.getRandomValues(a); return a; };
 const sha256 = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
@@ -260,6 +262,10 @@ Deno.serve(async (req) => {
     if (typeof b.action === "string" && b.action.startsWith("acct_")) {
       const r = await acctAction({ db, ip: ipHash, devId, sha256, newToken: () => b64url(rand(32)), whoAmI, sessionWallet, devSync, devProfile, devCols, shopView, ownedSet, upgValue, prestigeOf }, b.action, b);
       if (r) return json(r.status, r.body);
+    }
+    if(b.action==="harbor_directory_v1"){
+      try{return json(200,await publicHarborMemo.get("public",()=>readPublicHarborDirectory(db)));}
+      catch{return json(503,{error:"Harbor directory unavailable"});}
     }
     if(String(b.action)==="fleet_status_v4"){
       const f=await fleetMode();if(!f)return json(503,{error:"fleet status unavailable"});

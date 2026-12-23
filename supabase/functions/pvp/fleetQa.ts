@@ -31,17 +31,22 @@ export async function fleetQaAction(c:Context,b:Record<string,unknown>){
  if(!Number.isInteger(copy)||copy<1||copy>60||!UUID.test(epoch)||(topic&&topic!=="pfp-fleet1-"+copy+"-"+epoch&&!/^pfp-fleet-cap-[a-f0-9]{64}$/.test(topic)))return c.json(400,{error:"invalid fleet topic"});
  const {data:rate,error:re}=await c.db.rpc("pvp_rl_hit",{p_key:"fleet_ticket:"+who.pid,p_window_s:60,p_max:30});if(re)throw re;
  if(rate!==true)return c.json(429,{error:"slow down"});
- const {data,error}=await c.db.rpc("pvp_fleet_ticket_v4",{p_pid:who.pid,p_net:net,p_seat:seat,p_prefix:prefix,p_copy:copy,p_epoch:epoch});
- if(error)throw error;
- if(data!==true)return c.json(403,{error:"not admitted"});
  // Explicitly configured capability-public mode, NEVER a failed-private
  // fallback. It remains equivalent to the older public gameplay trust model.
  if(c.capabilityPublic&&!c.secret){
   const {data:cap,error:ce}=await c.db.rpc("pvp_fleet_capability_v4",{p_pid:who.pid,p_net:net,p_seat:seat,p_prefix:prefix,p_copy:copy,p_epoch:epoch});
   if(ce)throw ce;
+  // The capability RPC itself invokes pvp_fleet_ticket_v4 with these
+  // exact arguments in the same SQL statement. Do not repeat that
+  // admission query across a second database round trip.
+  if(cap==null)return c.json(403,{error:"not admitted"});
   if(typeof cap!=="string"||!/^pfp-fleet-cap-[a-f0-9]{64}$/.test(cap)||(topic&&topic!==cap&&topic!=="pfp-fleet1-"+copy+"-"+epoch))return c.json(403,{error:"invalid capability"});
   return c.json(200,{ok:true,state:"play",transport:"capability-public",private:false,topic:cap,epoch,ledgerRoom:null});
  }
+ // Private JWT issuance still requires the explicit fresh-seat check.
+ const {data,error}=await c.db.rpc("pvp_fleet_ticket_v4",{p_pid:who.pid,p_net:net,p_seat:seat,p_prefix:prefix,p_copy:copy,p_epoch:epoch});
+ if(error)throw error;
+ if(data!==true)return c.json(403,{error:"not admitted"});
  if(topic!=="pfp-fleet1-"+copy+"-"+epoch)return c.json(400,{error:"invalid private topic"});
  // A real hosted staging run remains required. No public ledger writes while
  // this compatible-room route is dormant/test-only.

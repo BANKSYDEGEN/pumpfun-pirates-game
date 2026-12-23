@@ -29,6 +29,7 @@ import { setAvatar, nftSrc } from './avatar.js';
 import * as THREE from 'three';
 import { crewFire, crewHit, crewLodOf } from './crew.js'; // [Raul] remote broadsides animate their gun crews
 import { arrivals, nearRank, mooredStep, canKeepSeat } from './dock/remoteWork.js';
+import { readPublicHarborDirectory } from './harborDirectory.js';
 import { createNet, createHarborNet, createFleetAwareHarborNet } from './transport.js';
 import { netGate } from './netGate.js'; // [cache-queue] SEAS ARE CROWDED: harbor seat + lobby backoff
 import { JOIN_BURST_MS, burstMs } from './joinBurst.js'; // [scale-burst] first beat / lobby / rank jitter
@@ -911,7 +912,7 @@ export function createPvp(K) {
   }
   const serverPicker = hbNet && SERVER_PICKER_ON ? createServerPicker({
     info: () => ({ prefix: hbNet.prefix, copy: hb.copy | 0, copies: hb.copies, cap: hb.cap || HARBOR_NET.cap, wantCopy: hb.wantCopy | 0, n: hb.n | 0, pirates: hb.pirates | 0 }),
-    switchTo: switchServer, toast: (m) => K.banner?.('⚓ SERVER', String(m).slice(0, 60)),
+    readDirectory: readPublicHarborDirectory, switchTo: switchServer, toast: (m) => K.banner?.('⚓ SERVER', String(m).slice(0, 60)),
   }) : null;
   try { const op = ownPrefix(localStorage.getItem('pfp_hb_server') || ''); if (hbNet && op && !QS.get('pvproom')) hbNet.setPrefix(op); } catch {} // your OWN server sticks until AUTO PUBLIC
   function hbLeave(keepalive=false) {if(hbNet?.protocol===1){clearLocalAi(true);lastFleetEpoch=null;}hb.fleetAdmission=null;try{globalThis.PFP_VOICE?.resetMic?.();}catch{}hb.grace=false;hb.firstStartupBeat=false;hb.gen++;if(where!=='spec')hbDisconnect();const seat=hbSeatId;hbSeatId=newHarborSeat();const leaving=hbNet&&(hb.copy||hb.busy||keepalive)?hbNet.call('leave',{seat,keepalive}):null;hb.copy=hb.n=hb.beatAt=0;hb.busy=false;return leaving;}

@@ -4,6 +4,7 @@ import { readPlayerProgress } from './pvpSave.js';
 import { captainBoard, CAPTAIN_BOARD_OFFLINE, CAPTAIN_BOARD_EMPTY, CAPTAIN_BOARD_SORT } from './captainBoard.js';
 import { PVP_ENABLED, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { netGate } from './netGate.js'; // [cache-queue]
+import { readPublicHarborDirectory } from './harborDirectory.js';
 import { HOME_LIVE_MS } from './pollScale.js'; // [scale] Fix 2: title head-count every 60 s
 import { TITLE_FIRST_MS, TITLE_BURST_MS, burstMs } from './joinBurst.js'; // [scale-burst] desync 5k first peeks
 
@@ -70,21 +71,26 @@ devHook('PFP_PVP_BOARD', { renderKills, refreshKillsBoards, initHomeBoard });
 // Every HOME_LIVE_MS (60 s) while the home screen is visible; any error hides the line. A tab-show still refreshes at once.
 {
   const solo = 'pfp-pvp-' + ((IS_PROD_HOST ? null : new URLSearchParams(location.search).get('pvproom')) || 'v1').replace(/[^a-z0-9]/gi, '').slice(0, 16);
-  const prefixNow = () => { let m = 'solo'; try { m = localStorage.getItem('pfp_spec_mode') === 'squads' ? 'squads' : 'solo'; } catch {} return m === 'squads' ? 'pfp-pvp-' + solo.slice(8, 22) + 'sq' : solo; }; // [v98] follows the SOLO / SQUADS spectate switch
+  const selectedMode=()=>{try{const m=localStorage.getItem('pfp_spec_mode');return m==='harbor'||m==='squads'?m:'solo';}catch{return 'solo';}};
+  const prefixNow = () => { let m=selectedMode(); return m === 'squads' ? 'pfp-pvp-' + solo.slice(8, 22) + 'sq' : solo; }; // [v98] follows the SOLO / SQUADS spectate switch
   const seat = 'home-' + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8);
-  let busy = false;
+  let busy = false, repeatSelection=false;
   const tick = async () => {
     const el = document.getElementById('home-live'), title = document.getElementById('title');
     if (!el || !PVP_ENABLED || !SUPABASE_URL || busy || document.hidden || !title || title.classList.contains('hidden')) return;
     if (netGate.wait('home') > 0) return; // [cache-queue] busy servers: the title head-count backs off (6 s -> 60 s) instead of every 10 s
-    busy = true;
+    busy = true;const mode=selectedMode(),stillSelected=()=>mode===selectedMode()&&!document.hidden&&!title.classList.contains('hidden');
     try {
-      let hbm = false; try { hbm = localStorage.getItem('pfp_spec_mode') === 'harbor'; } catch {}
-      if (hbm) { // [v99] HARBOR: pirates sailing the shared harbor copies (read-only peek, holds no seat)
+      if (mode==='harbor') { // [v99] HARBOR: pirates sailing the shared harbor copies (read-only peek, holds no seat)
         const hp = 'pfp-harbor' + ((IS_PROD_HOST ? null : new URLSearchParams(location.search).get('pvproom')) ? '-' + solo.slice(8) : '');
-        const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/pvp_harbor`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-          body: JSON.stringify({ p_seat: seat, p_prefix: hp, p_op: 'peek' }) });
-        const j = r.ok ? await r.json() : null; if (!j || j.state === 'error') throw Object.assign(new Error('harbor'), { status: r.ok ? 200 : r.status });
+        let j;
+        if(hp==='pfp-harbor')j=await readPublicHarborDirectory();
+        else { // existing explicitly selected development namespaces only
+          const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/pvp_harbor`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+            body: JSON.stringify({ p_seat: seat, p_prefix: hp, p_op: 'peek' }) });
+          j = r.ok ? await r.json() : null; if (!j || j.state === 'error') throw Object.assign(new Error('harbor'), { status: r.ok ? 200 : r.status });
+        }
+        if(!stillSelected())return;
         const shared = (j.copies || []).filter(c => c[1] >= 2).length;
         el.textContent = `⚓ ${j.pirates | 0} in the harbor${shared ? ` · ${shared} shared ${shared === 1 ? 'copy' : 'copies'}` : ''}`; el.classList.remove('hidden'); netGate.ok('home'); return;
       }
@@ -92,11 +98,12 @@ devHook('PFP_PVP_BOARD', { renderKills, refreshKillsBoards, initHomeBoard });
         body: JSON.stringify({ p_seat: seat, p_prefix: prefixNow(), p_op: 'poll' }) });
       const j = r.ok ? await r.json() : null;
       if (!j || j.state === 'error' || j.players == null) throw Object.assign(new Error('lobby'), { status: r.ok ? 200 : r.status });
+      if(!stillSelected())return;
       el.textContent = `⚔ ${j.players | 0}/${j.cap || 4} in arena · ⚓ ${j.queue | 0} in queue${j.spectators ? ` · 👁 ${j.spectators}` : ''}`; el.classList.remove('hidden'); netGate.ok('home');
-    } catch (e) { el.classList.add('hidden'); netGate.fail('home', { quiet: true, status: e?.status || 0 }); }
-    finally { busy = false; }
+    } catch (e) { if(stillSelected()){el.classList.add('hidden'); netGate.fail('home', { quiet: true, status: e?.status || 0 });} }
+    finally { busy = false;if(repeatSelection){repeatSelection=false;void tick();} }
   };
-  window.PFP_HOME_LIVE = () => tick(); // [v98] the spectate switch re-reads the count at once
+  window.PFP_HOME_LIVE = () => {if(busy){repeatSelection=true;return;}return tick();}; // explicit mode switch, never an extra background poll
   // [scale-burst] first peek at 1.5 s + 0..8 s jitter; each later tick is HOME_LIVE_MS after the previous one, so a
   // synchronized page-load does not realign every 60 s the way a shared interval starting at page load did.
   const schedule = (first) => setTimeout(async () => { await tick(); schedule(false); }, first ? TITLE_FIRST_MS + burstMs(TITLE_BURST_MS) : HOME_LIVE_MS);

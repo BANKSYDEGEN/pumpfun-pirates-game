@@ -100,6 +100,7 @@ html.hb-hub-open #srv-modal.on{z-index:201}
 export function createServerPicker(api) {
   let el = null, btn = null, styleEl = null, fr = null; // [v356 friends] fr = { rows() -> [{ n, label, ok, why }], join(name), open() } (set by js/dock/index.js)
   let lastRefusal = '', opener = null;
+  let directory=null,directoryState='idle',directoryGeneration=0;
   function localizePrivateJoin() {
     const input = el?.querySelector('[data-code]'), join = el?.querySelector('[data-join]');
     if (input) { input.setAttribute('aria-label', tr('Server code')); input.placeholder = tr('CODE'); }
@@ -139,6 +140,38 @@ export function createServerPicker(api) {
     btn = document.createElement('button'); btn.id = 'srv-btn'; btn.type = 'button'; btn.className = 'ghost'; btn.textContent = 'Switch / private servers'; btn.title = 'Choose / create a server';
     btn.addEventListener('click', (e) => { e.stopPropagation(); open(e.currentTarget); }); host.appendChild(btn);
   }
+  function publicList(i) {
+    // Current heartbeat copies belong to the current prefix AND protocol.
+    // Never present a private code's copies as public destinations.
+    const fallback=i.prefix===PUBLIC_PREFIX?i.copies:[];
+    const rows=publicRows(directory?.copies??fallback,{cap:8,cur:i.prefix===PUBLIC_PREFIX?i.copy:0});
+    const status=directoryState==='loading'?'Updating public harbors…':directoryState==='unavailable'?'Public harbor list unavailable.':!rows.length?'No other public harbors right now':'';
+    return rows.map(r=>'<div class="sv-row'+(r.here?' here':'')+'"><span>'+escHtml(r.text)+(r.here?' · YOU':'')+'</span><button type="button" class="sv" data-pick="'+r.copy+'" '+(r.here||r.full?'disabled':'')+'>'+(r.here?'HERE':r.full?'FULL':'JOIN')+'</button></div>').join('')+(status?'<div class="sv-row"><span>'+escHtml(status)+'</span></div>':'');
+  }
+  function wirePublicList(host){
+    host?.querySelectorAll('[data-pick]').forEach(b=>{b.onclick=()=>go(planSwitch('pick',b.dataset.pick));});
+  }
+  function repaintPublicList(){
+    const host=el?.querySelector('[data-list]');if(!host)return;
+    const selected=host.contains(document.activeElement)?document.activeElement?.getAttribute('data-pick'):null;
+    host.innerHTML=publicList(api.info());wirePublicList(host);
+    if(selected!==null){
+      const target=[...host.querySelectorAll('[data-pick]')].find(b=>!b.disabled&&b.getAttribute('data-pick')===selected)||el.querySelector('[data-x]');
+      target?.focus({preventScroll:true});
+    }
+  }
+  function refreshPublicDirectory(){
+    if(typeof api.readDirectory!=='function')return;
+    const generation=++directoryGeneration;
+    Promise.resolve().then(()=>api.readDirectory()).then(value=>{
+      if(generation!==directoryGeneration||!el?.classList.contains('on'))return;
+      directory=value?.ok===true&&Array.isArray(value.copies)?value:null;
+      directoryState=directory?'ready':'unavailable';repaintPublicList();
+    },()=>{
+      if(generation!==directoryGeneration||!el?.classList.contains('on'))return;
+      directory=null;directoryState='unavailable';repaintPublicList();
+    });
+  }
   function render() {
     ensure(); if (!el) return;
     const visible = el.classList.contains('on'), oldBox = visible ? el.querySelector('.sv-box') : null;
@@ -149,13 +182,13 @@ export function createServerPicker(api) {
     const draft = oldBox?.querySelector('[data-code]');
     const previousCode = oldBox?.querySelector('[data-cur]')?.textContent;
     const oldScroll = oldBox?.scrollTop || 0;
-    const i = api.info(), rows = publicRows(i.copies, { cap: i.cap || 8, cur: codeOfPrefix(i.prefix) ? 0 : i.copy }), code = codeOfPrefix(i.prefix);
+    const i = api.info(), code = codeOfPrefix(i.prefix);
     el.innerHTML = `<div class="sv-box"><h2>⚓ CHOOSE SERVER <button type="button" data-x aria-label="Close">✕</button></h2>
       <p class="sv-feedback" role="status" aria-atomic="true"></p>
       <div class="sv-cur" data-cur>${escHtml(serverLabel(i))}</div>
       ${friendsHtml()}
       <h3>ACTIVE PUBLIC SERVERS</h3>
-      <div data-list>${rows.length ? rows.map((r) => `<div class="sv-row${r.here ? ' here' : ''}"><span>${escHtml(r.text)}${r.here ? ' · YOU' : ''}</span><button type="button" class="sv" data-pick="${r.copy}" ${r.here || r.full ? 'disabled' : ''}>${r.here ? 'HERE' : r.full ? 'FULL' : 'JOIN'}</button></div>`).join('') : '<div class="sv-row"><span>No other public harbors right now</span></div>'}</div>
+      <div data-list>${publicList(i)}</div>
       <button type="button" class="sv big" data-new>+ NEW PUBLIC SERVER</button>
       <h3>OWN / PRIVATE SERVER</h3>
       <div class="sv-own"><button type="button" class="sv" data-create>CREATE OWN SERVER</button>
@@ -168,7 +201,7 @@ export function createServerPicker(api) {
     el.querySelector('[data-x]').onclick = close;
     el.querySelectorAll('[data-fjoin]').forEach((b) => { b.onclick = async () => { if (!fr) return; const r = await fr.join(b.dataset.fjoin); if (r?.ok) close(); else render(); }; });
     el.querySelector('[data-fopen]')?.addEventListener('click', () => fr?.open?.(() => el.classList.contains('on') ? el.querySelector('[data-fopen]') : null));
-    el.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => go(planSwitch('pick', b.dataset.pick)); });
+    wirePublicList(el.querySelector('[data-list]'));
     el.querySelector('[data-new]').onclick = () => go(planSwitch('new'));
     el.querySelector('[data-create]').onclick = () => go(planSwitch('create'));
     el.querySelector('[data-join]').onclick = (e) => {
@@ -224,13 +257,15 @@ export function createServerPicker(api) {
     ensure(); if (!el || el.classList.contains('on')) return;
     const active = document.activeElement;
     opener = trigger || (active && active !== document.body ? active : btn);
+    directory=null;directoryState=typeof api.readDirectory==='function'?'loading':'idle';
     render(); el.classList.add('on');
     el.querySelector('[data-x]')?.focus({ preventScroll: true });
+    refreshPublicDirectory();
   }
   function close() {
     if (!el?.classList.contains('on')) return;
     const active = document.activeElement, returnFocus = el.contains(active) || active === document.body;
-    el.classList.remove('on');
+    el.classList.remove('on');directoryGeneration++;
     if (returnFocus && opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true });
     opener = null;
   }

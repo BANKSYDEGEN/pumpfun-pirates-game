@@ -17,8 +17,8 @@ test('cache update reuses pinned Three.js files without reusing app code',async(
   const s=src('sw.js');
   const block=s.slice(s.indexOf('    await pool(VENDOR_FILES'),s.indexOf('    const phone = isPhone();',s.indexOf('    await pool(VENDOR_FILES')));
   const oldCacheChecks=[],writes=[],network=[];
-  const bundle='./vendor/three-0.165.0/build/three.module.min.js', fresh='./vendor/three-0.165.0/new.js', app='./js/boot.js';
-  const context={VENDOR_FILES:[bundle,fresh,app],POOL:8,
+  const bundle='./vendor/three-0.165.0/build/three.module.min.js', fresh='./vendor/three-0.165.0/new.js', app='./js/boot.js', verified='./js/verified-shell.js';
+  const context={VENDOR_FILES:[bundle,fresh,app,verified],shellPaths:new Set([verified]),POOL:8,
     pool:async (files,_,fn)=>{for(const f of files)await fn(f);},
     oldCaches:[{match:async u=>{oldCacheChecks.push(u);return u===bundle?{pinned:true}:null;}}],
     c:{put:async (u,v)=>writes.push([u,v]),add:async u=>network.push(u)},
@@ -26,7 +26,7 @@ test('cache update reuses pinned Three.js files without reusing app code',async(
   await vm.runInNewContext('(async()=>{'+block+'})()',context);
   assert.deepEqual(oldCacheChecks,[bundle,fresh]);
   assert.deepEqual(writes,[[bundle,{pinned:true}]]);
-  assert.deepEqual(network,[fresh,app]);
+  assert.deepEqual(network,[fresh,app]); // verified shell overlap is never fetched or overwritten again
 });
 
 test('Ultra keeps SMAA and the same grade without multisampling or a second grade pass',()=>{
