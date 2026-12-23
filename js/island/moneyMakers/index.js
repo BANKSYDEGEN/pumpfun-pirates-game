@@ -61,6 +61,20 @@ export const SITES = {
   ],
   mine: [{ id: 'iron', x: 975.1, z: 340.5, ry: Math.PI / 2, kind: 'iron' }, { id: 'saltpeter', x: 984.9, z: 344.5, ry: -Math.PI / 2, kind: 'saltpeter' }, { id: 'gold', x: 981.8, z: 349.7, ry: Math.PI, kind: 'gold' }],
 };
+// The legacy slots are the same server timer/reward IDs. On the expanded
+// Skull Cave, use one real, reachable mine stand per kind instead of
+// creating low-poly boulders at world.ground() on the roof above the hall.
+export function skullMineSites(layout) {
+  const D=layout.FM?.SKULL_DESCENT,S=layout.FM?.SKULL;
+  if(!D?.mines||!S)return SITES.mine;
+  const nodes=D.mines.flatMap(m=>m.nodes);
+  return SITES.mine.map(m=>{
+    const node=nodes.find(n=>n.kind===m.kind);
+    if(!node)return null;
+    const [a,y,b]=node.stand,[x,z]=layout.footToHarbor(S.x-a,S.z-b);
+    return {...m,x,z,scopeFloor:S.y+y,yReach:.9,nativeOre:node.id};
+  }).filter(Boolean);
+}
 export const ROUTES = [
   { id: 'windmill_std', from: 'windmill', to: 'harbor', tier: 'standard' },
   { id: 'windmill_cut', from: 'windmill', to: 'harbor', tier: 'cutthroat' },
@@ -185,7 +199,7 @@ export function createMoneyMakers(ctx) {
   const potM = {};
   for (const p of SITES.pots) { const o = put(P.crabPot(), p.x, p.z, 0); const lb = P.label(''); lb.position.y = 1.55; o.add(lb); potM[p.id] = { o, lb }; spot('pot_' + p.id, 'pot', p.x, p.z, 2.4, 'SET CRAB POT', { p }); }
   const mineM = {};
-  for (const m of SITES.mine) { const K = C.MINE.kinds[m.kind]; const o = put(P.oreVein(m.kind, K.color, K.glow), m.x, m.z, m.ry); mineM[m.id] = { o }; spot('mine_' + m.id, 'mine', m.x, m.z, 2.6, `MINE ${m.kind.toUpperCase()} VEIN`, { m }); }
+  for (const m of skullMineSites(layout)) { const K = C.MINE.kinds[m.kind]; const o = m.nativeOre ? null : put(P.oreVein(m.kind, K.color, K.glow), m.x, m.z, m.ry); mineM[m.id] = { o, site:m }; spot('mine_' + m.id, 'mine', m.x, m.z, 2.6, `MINE ${m.kind.toUpperCase()} VEIN`, { m, scopeFloor:m.scopeFloor, yReach:m.yReach }); }
   const plotM = {};
   try { const cs = houses?.cottages?.() || [], doors = houses?.doors || [];
     for (const c of cs) { const door = doors.find(d => d.id === c.id); if (!door) continue; const [hx, hz] = layout.footToHarbor(c.x, c.z); const ps = plotSpot({ x: hx, z: hz }, door);
@@ -423,10 +437,10 @@ export function createMoneyMakers(ctx) {
     const r = await api.call('isl_timer_finish', { kind: 'crab', slot: p.id }); if (r?.ok) { if (!r.practice) delete api.st.timers[potKey(p.id)]; api.save(); api.onKill('salvage'); say(`🦀 HAULED ${itemsTxt(r.items)}<small>sell at the Fish Market</small>`, 2600, awardedCrewCue('pots', r)); refreshInv(); } else say(why(r)); }
   // mining
   let swinging = 0;
-  async function mineAt(m) { if (swinging > 0) return; swinging = C.MINE.swingS; try { pirate.emote?.(4); const motion=pirate.object?.userData?.emote; if(motion?.e===4)motion.mine=true; } catch {} try { sfx?.hit?.(0.6); } catch {}
+  async function mineAt(m) { m=mineM[m?.id]?.site; const w=W(); if (swinging > 0||!m||Math.hypot(w.x-m.x,w.z-m.z)>2.6||(m.nativeOre&&Math.abs(w.y-m.scopeFloor)>m.yReach)) return; swinging = C.MINE.swingS; try { pirate.emote?.(4); const motion=pirate.object?.userData?.emote; if(motion?.e===4)motion.mine=true; } catch {} try { sfx?.hit?.(0.6); } catch {}
     const r = await api.call('isl_gather', { src: 'mine', spot: m.id, kind: m.kind });
-    if (r?.ok) { api.onKill('salvage'); const left = r.left ?? null; mineM[m.id].o.userData.setCharges(left ?? 2); say(`⛏️ ${itemsTxt(r.items)}${left != null ? `<small>${left} swing${left === 1 ? '' : 's'} left in this vein</small>` : ''}`, 1800); refreshInv(); }
-    else { if (/deplet|mined out|empty/i.test(String(r?.error))) mineM[m.id].o.userData.setCharges(0); say(why(r)); } }
+    if (r?.ok) { api.onKill('salvage'); const left = r.left ?? null; mineM[m.id].o?.userData.setCharges(left ?? 2); say(`⛏️ ${itemsTxt(r.items)}${left != null ? `<small>${left} swing${left === 1 ? '' : 's'} left in this vein</small>` : ''}`, 1800); refreshInv(); }
+    else { if (/deplet|mined out|empty/i.test(String(r?.error))) mineM[m.id].o?.userData.setCharges(0); say(why(r)); } }
 
   // ======================= 5. COTTAGE SPICE PLOTS + COPPER STILL + RUM STALL =======================
   const owns = (cid) => { try { return !!houses?.owned?.[cid] || !!ctx.isOwner?.(); } catch { return false; } };

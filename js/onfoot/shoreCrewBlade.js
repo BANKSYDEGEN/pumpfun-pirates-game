@@ -21,7 +21,8 @@ export function attachBlade(a,p,fig,material){
     eul(q,R,'spine',-.09-.19*flinch+.2*sweep,-.43*cock+.44*sweep,.09*cock);
     eul(q,R,'head',.1*flinch,.19*cock-.2*sweep,0);
     for(const k in q)B[k].quaternion.slerp(q[k],.89);
-    p.root.updateMatrixWorld(true);
+    // The hand socket below refreshes its ancestor chain. The rest of
+    // the dressed rig is updated once by the renderer, not twice here.
     hand.set(-B['forearm.R'].position.length()*.88,0,0);
     B['forearm.R'].localToWorld(hand);fig.worldToLocal(hand);blade.position.copy(hand);
     blade.rotation.set(.65-.89*cock+1.11*sweep,.28-.9*sweep,.31+.39*cock+.64*sweep,'YXZ');

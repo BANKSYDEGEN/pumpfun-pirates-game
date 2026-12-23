@@ -134,6 +134,15 @@ const weather=`
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.81,.49,.174),gateSat(thread)*smoothstep(.1,.43,grit.a));
     diffuseColor.rgb*=.78+.72*rockNoise+.125*sin(qGate.y*271.);
     hStone=.003*rockNoise;
+  }else if(surface==9.){
+    // Exposed crown bedding: match the rocky walking slope rather than a
+    // uniformly green cap. The mottled seams break up its broad rear face.
+    float bedLine=qGate.y*.66+qGate.x*.06+.21*sin(qGate.x*.68+qGate.z*.45)+.42*(bed.r-.5);
+    float bedding=(1.-smoothstep(.017,.087,abs(fract(bedLine)-.5)))*smoothstep(.25,.74,pores.r);
+    float damp=smoothstep(.53,.82,bed.g+.25*(pores.r-.5));
+    diffuseColor.rgb*=mix(vec3(.83,.88,.90),vec3(.77,.76,.64),damp*.54);
+    diffuseColor.rgb*=clamp(.99+1.45*rockNoise-.49*fissure-.36*pits-.49*bedding,.26,1.60);
+    hStone=.087*rockNoise-.040*fissure-.043*bedding;
   }else{
     diffuseColor.rgb*=.98+rockNoise*.67+.21*(grit.g-.5);
     if(surface==5.)totalEmissiveRadiance+=burning*2.45;

@@ -1081,6 +1081,23 @@ if(skullSpur)fitSkullSpur(SKULL,H,(x,z,y)=>{
   setMouthHeight(x,z,y);
   skullRoof.set(q,Hg[q]);
 },G);
+// Fair the short eastern edge of the authored brow into the lower hillside.
+// Saved cells still use PEAK_EDIT_BASE/skullRoof, so the owner’s existing
+// absolutes override these default grades unchanged. Keep the walkable east
+// ledge at x>=108 and the jaw/ceiling west of x=100 entirely untouched.
+if(skullSpur)for(let z=192;z<=228;z+=G){
+  const a=H(96,z),b=H(108,z),w=.80*(1-sm(216,232,z));
+  for(const x of [100,104]){
+    const q=IDX((x-X0)/G,(z-Z0)/G);
+    // Only operate on cliff samples authored by fitSkullSpur. The previous
+    // reference in skullRoof remains the saved edit datum.
+    if(!skullRoof.has(q))continue;
+    const h=H(x,z),linear=a+(b-a)*(x-96)/12;
+    const gain=x===100?w*(.23+.77*sm(192,204,z)):w;
+    const y=h+(Math.min(h,linear)-h)*gain;
+    if(y<h-.015)setMouthHeight(x,z,y);
+  }
+}
 if(SKULL_DESCENT)gradeMouths(H,setMouthHeight);
 if(FALLS_PASSAGE)gradeNorth(H,setMouthHeight);
 // Apply only after every authored shoreline and underwater site is fitted.

@@ -149,7 +149,7 @@ export function fitSkullSpur(s,read,write,step){
 // shoulders. Its collision and visible rock share the same triangles.
 export function addSkullShelf(T,gate,index){
   const pos=[],ink=[],info=[],ix=[];
-  const n=64,rows=12;
+  const n=64,rows=17;
   for(let i=0;i<=n;i++){
     const x=-14+33*i/n,a=Math.abs(x),s=x<0?-1:1;
     const ridge=.69*Math.sin(.46*x)+.49*Math.sin(1.43*x+.42)+.17*Math.cos(3.7*x);
@@ -157,17 +157,17 @@ export function addSkullShelf(T,gate,index){
     const y=27.3-.037*x*x-9.6*off+.72*ridge;
     const top=37.8-.012*x*x-(s<0?16:9)*wing+.42*ridge;
     const nose=9.7+ridge*.76+off*2.2-(s<0?10:6)*wing;
-    // From the recessed soffit to the mossy upper slope, then close the
-    // rear below the native crest, including at the lowest detail level.
+    // From the recessed soffit to the upper slope. Carry the rear
+    // INTO the native hillside, not a vertical exposed cap at z=-9.
     const section=[[-8,.20],[1,.03],[nose-2.4,0],[nose-.68,.065],
       [nose,.20],[nose-.82,.31],[nose-.42,.38],[nose-1.18,.51],
-      [nose-2.33,.56],[3.1,.81],[-3.8,1],[-9,.94]];
+      [nose-2.33,.56],[3.1,.81],[-3.8,1],[-8,.87],[-12,.67],[-16,.46],[-20,.27],[-24,.06],[-24,-.20]];
     for(let j=0;j<rows;j++){
       const [z,v]=section[j],b=Math.sin(1.24*x+.31*j)+.47*Math.sin(x*3.69+j*1.52);
       // Above the drip line, match the open slope. Surface 9 samples the
       // same weathering map as the cave without its deep interior shadow.
-      const light=[.14,.23,.34,.6,.9,.62,.94,.94,.99,1,1,.93][j];
-      const c=new T.Color(0x817562).lerp(new T.Color(0x747a49),ease(6,10,j+ridge-.12*a))
+      const light=[.14,.23,.34,.6,.9,.62,.94,.94,.99,1,1,.97,.94,.91,.88,.85,.79][j];
+      const c=new T.Color(0x817562).lerp(new T.Color(0x808172),.39*ease(6,10,j+ridge-.12*a))
         .multiplyScalar(light*(1+.13*b));
       pos.push(x,mix(y,top,v)+(j>=9?.09:.23)*b,z+.32*b);
       ink.push(c.r,c.g,c.b);info.push(255,255,9);

@@ -102,7 +102,7 @@ function createProps(){
  const cordGeo=new T.BufferGeometry();cordGeo.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(6),3));const cord=new T.Line(cordGeo,lineMat);cord.frustumCulled=false;root.add(rod,mug,box,cord);root.visible=false;return {root,rod,mug,box,cord,dispose:()=>cordGeo.dispose()};}
  return prop;
 }
-function installActivity(p,fig,a,props){
+export function installActivity(p,fig,a,props){
  const r=rig(p);if(!r)return;const {B,R,dir}=r,S=Object.fromEntries(['upperarm.R','forearm.R','upperarm.L','forearm.L','head'].map(k=>[k,new T.Quaternion()]));
  const hand=new T.Vector3(),right=new T.Vector3(),left=new T.Vector3(),tip=new T.Vector3();let elapsed=0,last='';
  function handPoint(side,into){const b=B['forearm.'+side];const s=side==='R'?-1:1;into.set(s*b.position.length()*.88,0,0);b.localToWorld(into);fig.worldToLocal(into);return into;}
@@ -116,7 +116,11 @@ function installActivity(p,fig,a,props){
   else if(carry){arm(S,R,dir,'R',.34,-.43,.8,1.22);arm(S,R,dir,'L',.34,-.43,.8,1.22);}
   else {const g=Math.max(0,Math.sin(elapsed*.8))**3;arm(S,R,dir,'R',.6,-.74+.28*g,.22+.6*g,.4+.8*g);eul(S,R,'head',.13+.08*Math.sin(elapsed*.9),.24*Math.sin(elapsed*.48),0);B.head.quaternion.slerp(S.head,.72);}
   const bones=fish||carry?['upperarm.R','forearm.R','upperarm.L','forearm.L']:['upperarm.R','forearm.R'];for(const k of bones)B[k].quaternion.slerp(S[k],.86);
-  p.root.updateMatrixWorld(true);handPoint('R',right);
+  // Shop gestures don't hold a prop. The renderer will update the bones.
+  // For other activities localToWorld/worldToLocal refresh precisely the
+  // ancestor chains of the hands and figure, not the whole dressed rig.
+  if(shop)return;
+  handPoint('R',right);
   if(fish){props.rod.position.copy(right);props.rod.rotation.x=.95+.12*Math.sin(elapsed*1.1);props.rod.updateMatrix();tip.set(0,1.83,0).applyMatrix4(props.rod.matrix);const a=props.cord.geometry.attributes.position;a.setXYZ(0,tip.x,tip.y,tip.z);a.setXYZ(1,tip.x,-1.5,tip.z+3.4);a.needsUpdate=true;}
   else if(drink)props.mug.position.copy(right);
   else if(carry){handPoint('L',left);props.box.position.copy(hand.copy(right).add(left).multiplyScalar(.5));props.box.position.z+=.08;}
