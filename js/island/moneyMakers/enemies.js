@@ -236,7 +236,7 @@ export function createEnemies(ctx) {
         e.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - e.yaw), Math.cos(Math.atan2(dx, dz) - e.yaw)) * Math.min(1, dt * 8);
       }
       // separate from the others (no stacking)
-      if (!hold) for (const q of list) if (q !== e && !q.dead) { const sx = e.x - q.x, sz = e.z - q.z, sd = Math.hypot(sx, sz); if (sd > 0.01 && sd < 0.9) { const n = (0.9 - sd) * 0.5 / sd, nx = e.x + sx * n, nz = e.z + sz * n;
+      if (!hold) for (const q of list) if (q !== e && !q.dead) { const sx = e.x - q.x, sz = e.z - q.z, sd = Math.hypot(sx, sz); const spacing=ctx.separation??0.9; if (sd > 0.01 && sd < spacing) { const n = (spacing - sd) * 0.5 / sd, nx = e.x + sx * n, nz = e.z + sz * n;
         if ((!ctx.directive && e.kind !== 'stalker' && !hordeHasFloor(e)) || !blocked(nx, nz, e)) { e.x = nx; e.z = nz; } } }
       e.walk += moving ? dt * (chase ? 9 : 5) : 0;
       o.position.set(e.x, ctx.ground(e.x, e.z), e.z); o.rotation.y = e.yaw;

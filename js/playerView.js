@@ -398,7 +398,7 @@ export function createPlayerView(ctx) {
     dtView=dt;
     const poolEye=d?.poolShotEye&&viewMode(d)==='foot';
     const desired=opts.first||xr()||poolEye;
-    if(!desired&&d?.deckAtSea&&!d?.deckWake)d.viewWalkDeck();
+    if(!desired&&d?.deckAtSea&&!d?.deckWake&&!d?.deckSeaManual)d.viewWalkDeck();
     if(!desired&&play()&&!d?.viewSuspended)useDistance(d,viewMode(d));
     // Only the captain's physical cabin supplies a fitted resting eye in flat-screen view.
     const cabinEye=opts.first&&!xr()&&d?.ownCabinRestEye;

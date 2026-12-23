@@ -1,8 +1,8 @@
 // [shore-pad] BANKSY 3:00–3:04 AM Dec 7: the sailing-to-shore-to-hull loop on a pad.
 // Pure helpers (node-tested). At sea, A / Cross = auto-slow + drop anchor + enter hull (ANCHOR & HULL);
-// Y / Triangle = auto-slow + drop anchor + launch canoe (ANCHOR & CANOE), from any speed.
+// R3 = auto-slow + drop anchor + launch canoe (ANCHOR & CANOE), from any speed.
 // Cannons stay on the triggers / bumpers, so A and Y never fire a broadside. Square / X drops or weighs
-// the anchor without leaving the helm, and is SET SAIL when moored. Berthed Triangle still walks ashore.
+// the anchor without leaving the helm. Cross sets sail when moored; Triangle exits the helm.
 // A at a DOCK prompt still docks (promptA beats the underway fallback).
 
 export const ANCHOR_DECEL_S = 0.4; // quick ease-out before the canoe / hatch
@@ -21,23 +21,23 @@ export function shorePadPlan({
 } = {}) {
   if (inHull) {
     if (posed) return { A: 'GET UP', B: 'GET UP', stick: 'WALK (GETS YOU UP)' };
-    if (hullDoor) return { A: 'LEAVE HULL', Y: 'LEAVE HULL', B: 'INVENTORY / BACK', stick: 'WALK' };
-    if (hullStation) return { A: hullStation, B: 'BACK / CLOSE', stick: 'WALK' };
+    if (hullDoor) return { Y: 'LEAVE HULL', B: 'INVENTORY / BACK', stick: 'WALK' };
+    if (hullStation) return { Y: hullStation, B: 'BACK / CLOSE', stick: 'WALK' };
     return { stick: 'WALK', B: 'INVENTORY' };
   }
   if (inCanoe) {
-    if (nearShore && nearShip && !docked) return { A: 'GO TO ISLAND', X: 'RETURN TO SHIP', stick: 'PADDLE' };
+    if (nearShore && nearShip && !docked) return { A: 'GO TO ISLAND', Y: 'RETURN TO SHIP', stick: 'PADDLE' };
     if (nearShore) return { A: 'GO TO ISLAND', stick: 'PADDLE' };
     if (nearShip && !docked) return { A: 'RETURN TO SHIP', stick: 'PADDLE' };
     return { stick: 'PADDLE' };
   }
-  if (onFoot && (beached || nearCanoe)) return { A: 'BOARD CANOE', stick: 'WALK' };
-  if (onFoot && nearShip && !docked) return { A: 'RETURN TO SHIP', stick: 'WALK' };
-  if (docked && !onFoot) return { Y: 'GO ASHORE', A: 'ENTER HULL', X: 'SET SAIL' };
+  if (onFoot && (beached || nearCanoe)) return { Y: 'BOARD CANOE', stick: 'WALK' };
+  if (onFoot && nearShip && !docked) return { Y: 'RETURN TO SHIP', stick: 'WALK' };
+  if (docked && !onFoot) return { Y: 'EXIT HELM', A: 'SET SAIL' };
   if (atSea && !onFoot) {
-    if (canDock) return { A: 'DOCK', Y: 'ANCHOR & CANOE', X: 'DROP ANCHOR', down: 'SAILS DOWN' };
-    if (anchored) return { A: 'ENTER HULL', Y: 'LAUNCH CANOE', X: 'WEIGH ANCHOR' };
-    return { A: 'ANCHOR & HULL', Y: 'ANCHOR & CANOE', X: 'DROP ANCHOR', down: 'SAILS DOWN' };
+    if (canDock) return { A: 'DOCK', Y: 'EXIT HELM', R3: 'ANCHOR & CANOE', X: 'DROP ANCHOR', down: 'SAILS DOWN' };
+    if (anchored) return { A: 'ENTER HULL', Y: 'EXIT HELM', R3: 'LAUNCH CANOE', X: 'WEIGH ANCHOR' };
+    return { A: 'ANCHOR & HULL', Y: 'EXIT HELM', R3: 'ANCHOR & CANOE', X: 'DROP ANCHOR', down: 'SAILS DOWN' };
   }
   return {};
 }

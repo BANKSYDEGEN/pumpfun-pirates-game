@@ -613,7 +613,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const hauling = !!walker.w.carryK;
     const pd = padActive();
     const lv = me.stance === Z_RANGE ? myLv() : 0; // [musket-levels] the drawn musket's level, in its rarity colour
-    const sig = show ? `${me.stance}|${me.arena}|${me.down > 0}|${safeLock ? 1 : 0}|${hauling ? 1 : 0}|${inWater() ? 1 : 0}|${pd ? padGlyph('RB') : weaponKeyLabel()}|${lv}` : '';
+    const sig = show ? `${me.stance}|${me.arena}|${me.down > 0}|${safeLock ? 1 : 0}|${hauling ? 1 : 0}|${inWater() ? 1 : 0}|${pd ? padGlyph('X') : weaponKeyLabel()}|${lv}` : '';
     if (sig === stanceSig) return; stanceSig = sig;
     stanceBar.classList.toggle('on', !!show); if (!show) return;
     stanceBar.classList.toggle('safe-locked', safeLock);
@@ -623,9 +623,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     stanceBar.querySelector('.bt-ico').textContent = hauling ? '📦' : (STANCE_ICON[me.stance] || '🤚');
     { const b = stanceBar.querySelector('.bt-lv'); stanceBar.classList.toggle('lv', lv > 0); if (b && lv > 0) { const t = muskTierOf(lv); b.textContent = 'LV ' + lv; b.style.background = RARITY_COLOR[t] || '#c9c9c9'; b.title = `${t} musket · level ${lv}`; } }
     const tab = stanceBar.querySelector('.bt-tab');
-    if (tab) tab.textContent = hauling ? 'HAUL' : pd ? padGlyph('RB') : weaponKeyLabel(); stanceBar.title = `${pd ? padGlyph('RB') : weaponKeyLabel()} · cycle Unarmed → Musket → Sword`; // R1/RB switches weapons unless aiming to swap shoulder.
+    if (tab) tab.textContent = hauling ? 'HAUL' : pd ? padGlyph('X') : weaponKeyLabel(); stanceBar.title = `${pd ? padGlyph('X') : weaponKeyLabel()} · cycle Unarmed → Musket → Sword`; // Square / X switches weapons; R1/RB only swaps shoulder while aiming.
     if(hauling) stanceBar.title='Hands full — deliver or drop the crate to use weapons';
-    if(inWater()&&!hauling){if(tab)tab.textContent=pd?padGlyph('RB'):'2';stanceBar.title='2 / '+padGlyph('RB')+': draw equipped swim sword';}
+    if(inWater()&&!hauling){if(tab)tab.textContent=pd?padGlyph('X'):'2';stanceBar.title='2 / '+padGlyph('X')+': draw equipped swim sword';}
     stanceBar.disabled = me.down > 0 || hauling;
   }
   // Equip rules only. The existing outgoing/incoming hit validators still own
@@ -663,7 +663,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       say('⚔️ SWIM SWORD<small>'+ (touch?'Tap SLASH SHARK':padActive()?padGlyph('RT')+' = slash shark':'F / CLICK = slash shark') + ' when close</small>',1300);
       return true;
     }
-    if (!auto) say(s ? `${STANCE_LABEL[s]} DRAWN${s === Z_RANGE && myLv() ? ` <b style="color:${RARITY_COLOR[muskTierOf(myLv())]}">· LV ${myLv()} ${muskTierOf(myLv()).toUpperCase()}</b>` : ''}<small>${touch ? (s === 1 ? 'tap SWING' : 'tap FIRE') : (s === 1 ? 'R / CLICK = SWING' : 'R / CLICK = FIRE')} · ${keyName(binds('weapon')[0] || 'KeyQ')} = switch · X = holster</small>` : `🤚 UNARMED<small>weapons holstered · ${keyName(binds('weapon')[0] || 'KeyQ')} = Musket</small>`, 1100);
+    if (!auto) say(s ? `${STANCE_LABEL[s]} DRAWN${s === Z_RANGE && myLv() ? ` <b style="color:${RARITY_COLOR[muskTierOf(myLv())]}">· LV ${myLv()} ${muskTierOf(myLv()).toUpperCase()}</b>` : ''}<small>${touch ? (s === 1 ? 'tap SWING' : 'tap FIRE') : (s === 1 ? 'R / CLICK = SWING' : 'R / CLICK = FIRE')} · ${padActive()?padGlyph('X'):keyName(binds('weapon')[0] || 'KeyQ')} = switch${padActive()?'':' · X = holster'}</small>` : `🤚 UNARMED<small>weapons holstered · ${padActive()?padGlyph('X'):keyName(binds('weapon')[0] || 'KeyQ')} = Musket</small>`, 1100);
     return true;
   }
   function cycleStance() { return setStance(inWater() ? (me.stance===Z_PIT?0:Z_PIT) : nextStance(me.stance)); }

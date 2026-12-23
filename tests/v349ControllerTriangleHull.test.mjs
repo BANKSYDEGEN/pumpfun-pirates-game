@@ -15,7 +15,7 @@ test('v349 MAP.sea: Cross / A enters hull; Triangle / Y goes ashore', () => {
   assert.equal(BTN.Y, 3, 'standard Gamepad Y / Triangle index');
   assert.equal(MAP.sea[BTN.Y], 'goAshore|promptC');
   assert.equal(MAP.sea[BTN.A], 'enterHull|promptA');
-  assert.equal(MAP.foot[BTN.Y], 'zipTurn|leaveHullDoor|promptC|weapon', 'on foot Triangle exits the cabin door, or changes weapon');
+  assert.equal(MAP.foot[BTN.Y], 'zipTurn|leaveHullDoor|promptA|promptB|promptC', 'on foot Triangle takes helm, opens door, or interacts');
 });
 
 test('v349 resolve: enterHull only when canEnterHull; else map when harbor', () => {
@@ -36,9 +36,9 @@ test('t2343u contextual swap preserves prompt, jump and UI fallbacks', () => {
   assert.equal(resolve(MAP.sea[BTN.Y], { canGoAshore: false, harbor: false }), null);
   assert.equal(resolve(MAP.foot[BTN.A], { prompt: [false], canEnterHull: true }), 'jump');
   assert.equal(resolve(MAP.foot[BTN.A], { prompt: [true], canEnterHull: true }), 'jump');
-  assert.equal(resolve(MAP.foot[BTN.X],{prompt:[true]}),'promptA');
+  assert.equal(resolve(MAP.foot[BTN.Y],{prompt:[true]}),'promptA');
   assert.equal(MAP.ui[BTN.A], 'click');
-  assert.match(D, /label: 'GO ASHORE', key: 'E', pad: 'Y'/);
+  assert.match(D, /label:'EXIT HELM', key:'E', pad:'Y'/);
 });
 
 test('v349 glyphs: PlayStation △, Xbox Y, Nintendo X (positional Y face)', () => {
@@ -52,12 +52,12 @@ test('v349 glyphs: PlayStation △, Xbox Y, Nintendo X (positional Y face)', () 
 test('v349 MAP_HELP.sea documents Cross for hull and Triangle for shore', () => {
   const y = MAP_HELP.sea.find((row) => row[0] === 'Y');
   assert.ok(y, 'MAP_HELP.sea has a Y row');
-  assert.match(y[1], /take canoe/i);
+  assert.match(MAP_HELP.sea.find(row=>row[0]==='R3')[1], /take canoe/i);
   assert.match(y[1], /go ashore/i);
   assert.match(MAP_HELP.sea.find(row => row[0] === 'A')[1], /enter hull/i);
-  assert.match(y[1], /moored|anchored/i);
+  assert.match(y[1], /helm/i);
   assert.doesNotMatch(y[1], /island map/i);
-  assert.match(G, /go ashore \(port berth\) · take canoe to shore \(anchored at sea\)/);
+  assert.match(G, /Anchor & canoe \/ take canoe to shore/);
 });
 
 test('v349 gamepad wiring: resolve gate, doAction enterHull, context.canEnterHull, promptKey padBtn', () => {
@@ -71,16 +71,16 @@ test('v349 gamepad wiring: resolve gate, doAction enterHull, context.canEnterHul
 
 test('v349 dock: canEnterHull + enterHull hooks; ENTER HULL pad:A; keyboard keys preserved', () => {
   assert.match(D, /canEnterHull:\s*\(\)\s*=>/);
-  assert.match(D, /enterHull:\s*\(\)\s*=>\s*\{\s*if \(game\.state === 'playing'\) enterHull\(\);/);
+  assert.match(D, /enterHull:\s*\(\)\s*=>\s*\{\s*if \(game\.state === 'playing' && !firstDockHelm\(\)\) enterHull\(\);/);
   assert.match(D, /docking\.mode === 'docked' \|\| \(docking\.mode === 'sea' && !!P\(\)\?\.anchor\)/);
   // keyboard keys unchanged (existing hull/dock tests also assert these)
   assert.ok(D.includes("{ label: 'ENTER HULL', key: 'H'"));
-  assert.ok(D.includes("label: 'ENTER HULL', key: 'E'"));
+  assert.ok(D.includes("label: 'ANCHOR & HULL', key: 'E'"));
   assert.match(D, /pad:\s*'Y'/);
-  assert.match(D, /promptKey\(s\.key \|\| 'E', i, s\.pad \|\| \(s\.label === 'ENTER HULL' \? 'A' : null\)\)/);
+  assert.match(D, /promptKey\(s\.key \|\| 'E', i, contextualPad \|\| \(s\.label === 'ENTER HULL' \? 'A' : null\)\)/);
   // GO ASHORE / SET SAIL / LAUNCH CANOE / WEIGH ANCHOR keyboard keys stay
-  assert.match(D, /label: 'GO ASHORE', key: 'E'/);
-  assert.match(D, /label: 'SET SAIL', key: 'W'/);
+  assert.match(D, /exitMooredHelm: \(\) => \{/);
+  assert.match(D, /label:'SET SAIL', key:sailKey/);
   assert.match(D, /key: 'Q'/); // LAUNCH CANOE / CHANGE SKIN
   assert.match(D, /label: 'WEIGH ANCHOR', key: 'W'/);
 });
@@ -183,23 +183,23 @@ test('v349 sw.js VERSION = pfp-v349', () => {
 test('t2351u: port Triangle walks ashore without canoe; anchored Triangle takes canoe', () => {
   // Execute the actual pad hook with minimal dock state, without loading the world.
   const hook = D.match(/goAshore: \(\) => \{([\s\S]*?)\n      \},\n      enterHull:/)[1];
-  const run = new Function('game', 'actA', 'actB', 'SAIL_ALL', 'P', 'canoe', 'controls', 'press', hook);
+  const run = new Function('game', 'actA', 'actB', 'SAIL_ALL', 'P', 'canoe', 'controls', 'press', 'firstDockHelm', hook);
   const ship = { anchor: false }, calls = [], controls = {};
   const canoe = { act: (tag, ctx) => calls.push([tag, ctx]) };
   const shore = { label: 'GO ASHORE', fn() {} }, launch = { tag: 'launchCanoe', fn() {} };
-  run({ state: 'playing' }, shore, null, true, () => ship, canoe, controls, a => calls.push(a));
+  run({ state: 'playing' }, shore, null, true, () => ship, canoe, controls, a => calls.push(a),()=>false);
   assert.deepEqual(calls, [shore], 'port berth dispatches normal walk-off prompt, never canoe.act');
   assert.equal(ship.anchor, false, 'port walk-off does not alter ship anchor');
   calls.length = 0;
-  run({ state: 'playing' }, { label: 'ENTER HULL' }, launch, true, () => ship, canoe, controls, a => calls.push(a));
+  run({ state: 'playing' }, { label: 'ENTER HULL' }, launch, true, () => ship, canoe, controls, a => calls.push(a),()=>false);
   assert.deepEqual(calls, [launch]);
   calls.length = 0;
-  run({ state: 'paused' }, shore, launch, true, () => ship, canoe, controls, a => calls.push(a));
+  run({ state: 'paused' }, shore, launch, true, () => ship, canoe, controls, a => calls.push(a),()=>false);
   assert.deepEqual(calls, []);
-  assert.match(D, /label: 'GO ASHORE', key: 'E', pad: 'Y', primary: true, fn: goAshore/);
+  assert.match(D, /label:'EXIT HELM', key:'E', pad:'Y'/);
   assert.doesNotMatch(D, /padLabel: SAIL_ALL \? 'TAKE CANOE'/);
   assert.match(D, /padLabel: 'GO TO SHORE · CANOE'/);
-  assert.ok(D.indexOf("} else if (canoe?.mode === 'canoe')") < D.indexOf("else if (docking.mode === 'docked') setActs"), 'canoe prompts override moored ship prompts');
+  assert.ok(D.indexOf("} else if (canoe?.mode === 'canoe')") < D.indexOf("else if (firstDockHelm()) {"), 'canoe prompts override moored ship prompts');
   assert.match(D, /!onFoot && !inCanoe && !inHull && docking.mode === 'docked'/, 'paddling W cannot set sail on the moored ship');
 });
 
@@ -216,7 +216,7 @@ test('t2343u map uses touchpad 17 or Start; Triangle has no map consumer', () =>
       assert.equal(resolve(padAction(mode, BTN.VIEW, pad, {harbor:true}), {harbor:true}), 'pause');
       assert.equal(resolve(padAction(mode, BTN.START, pad, {harbor:false}), {harbor:false}), 'pause');
     }
-    assert.doesNotMatch(padAction(mode, BTN.Y, ps, {}), /map/);
+    assert.doesNotMatch(padAction(mode, BTN.Y, ps, {}) || '', /map/);
   }
   assert.equal(MAP.map[BTN.Y], undefined);
   assert.match(G, /recenter: pr\(BTN.A\), close:/);

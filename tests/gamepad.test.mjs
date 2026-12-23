@@ -60,7 +60,7 @@ test('pickPad: the pad last used, else the first connected one; null slots skipp
 test('the map: every mode has the standard layout BANKSY asked for', () => {
   assert.equal(MAP.sea[BTN.RT], 'fireStar'); assert.equal(MAP.sea[BTN.LT], 'firePort'); assert.equal(MAP.sea[BTN.A], 'enterHull|promptA'); assert.equal(MAP.sea[BTN.START], 'pause');
   assert.equal(MAP.foot[BTN.RT], 'attack'); assert.equal(MAP.foot[BTN.LT], '+ads'); assert.equal(MAP.foot[BTN.A], 'jump');
-  assert.equal(MAP.foot[BTN.X], 'promptA|promptB', 'Square / X interacts');
+  assert.equal(MAP.foot[BTN.X], 'weapon', 'Square / X selects weapon');
   assert.equal(MAP.ui[BTN.A], 'click'); assert.equal(MAP.ui[BTN.B], 'back'); assert.equal(MAP.ui[BTN.LB], 'tabPrev'); assert.equal(MAP.ui[BTN.RB], 'tabNext');
   assert.equal(MAP.spec[BTN.LB], 'specPrev'); assert.equal(MAP.spec[BTN.RB], 'specNext');
   const special = new Set(['menu', 'questLog', 'promptA', 'promptB', 'ads', 'swap', 'camBehind', 'inventory', 'sprint', 'jump', 'invite', 'hideHud', 'weapon', 'enterHull', 'goAshore', 'leaveHullDoor', 'promptC', 'zipTurn', 'viewPreset', 'setSailMoored', 'crouch']); // [t1734u] weapon → dock.cycleWeapon // [gold-hud] HOME → toggleHudHidden // [invite-discreet] VIEW → openInvites // [v349] Y → enterHull when moored/anchored // [v350 t1838u] Y → leaveHullDoor at cabin door
@@ -153,7 +153,7 @@ test('driver at sea: hot-plug, RT fires starboard (MOUSE R), stick steers (A key
     unplug(0); drv.tick(0.016); assert.ok(D.sent.includes('-KeyA'), 'unplugging releases held keys'); assert.equal(G.padActive(), false);
   });
 });
-test('driver on foot: stick walk/look, Cross jumps, Square interacts, R1 cycles weapon, RT attacks when armed or in area', async () => {
+test('driver on foot: stick walk/look, Cross jumps, Triangle interacts, Square cycles weapon, RT attacks when armed or in area', async () => {
   await withDriver(async ({ G, D, drv, plug, mk }) => {
     const log = []; let prompt = [false, false], area = false, armed = false;
     G.registerPadDock({ on: () => true, onFoot: () => true, prompts: () => prompt, press: (i) => log.push('press' + i), zone: () => area, armed: () => armed, tps: () => null, harbor: true,
@@ -163,11 +163,11 @@ test('driver on foot: stick walk/look, Cross jumps, Square interacts, R1 cycles 
     assert.deepEqual(log.find(e => e[0] === 'move'), ['move', 0, -1, true]); assert.ok(log.find(e => e[0] === 'look')[1] > 0);
     log.length = 0; plug(mk({ press: [BTN.A] })); drv.tick(0.016); assert.ok(log.includes('jump') && !log.includes('press0'), 'no prompt: A jumps');
     plug(mk()); drv.tick(0.016); prompt = [true, false]; log.length = 0; plug(mk({ press: [BTN.A] })); drv.tick(0.016); assert.ok(log.includes('jump') && !log.includes('press0'), 'prompt up: Cross still jumps');
-    plug(mk());drv.tick(.016);log.length=0;plug(mk({press:[BTN.X]}));drv.tick(.016);assert.ok(log.includes('press0')&&!log.includes('jump'));
+    plug(mk());drv.tick(.016);log.length=0;plug(mk({press:[BTN.Y]}));drv.tick(.016);assert.ok(log.includes('press0')&&!log.includes('jump'));
     assert.equal(G.promptKey('E', 0), 'A'); assert.equal(G.promptKey('W', 1), 'X');
     // [t1734u] Square / X = cycle weapon (not jump)
-    log.length = 0; plug(mk()); drv.tick(0.016); plug(mk({ press: [BTN.RB] })); drv.tick(0.016);
-    assert.ok(log.includes('weapon') && !log.includes('jump'), 'R1 cycles Unarmed → Musket → Sword');
+    log.length = 0; plug(mk()); drv.tick(0.016); plug(mk({ press: [BTN.X] })); drv.tick(0.016);
+    assert.ok(log.includes('weapon') && !log.includes('jump'), 'Square cycles Unarmed → Musket → Sword');
     D.sent.length = 0; plug(mk({ rt: 1 })); drv.tick(0.016); assert.deepEqual(D.sent.splice(0), [], 'RT unarmed outside area: nothing');
     plug(mk()); drv.tick(0.016); armed = true; plug(mk({ rt: 1 })); drv.tick(0.016); assert.deepEqual(D.sent.splice(0), ['+KeyR', '-KeyR'], 'armed open-world: RT = R');
     plug(mk()); drv.tick(0.016); armed = false; area = true; plug(mk({ rt: 1 })); drv.tick(0.016); assert.deepEqual(D.sent.splice(0), ['+KeyR', '-KeyR'], 'in an area: RT = R (swing / fire)');
@@ -182,16 +182,16 @@ test('driver: a real key press switches prompts back to the keyboard; our own sy
     assert.ok(src('js/gamepad.js').includes("const human = (e) => { if (!e.isTrusted || !active) return; if (performance.now() - lastPadT < 250) return; setActive(false); };"));
   });
 });
-test('R1 weapon cycle + armed RT: MAP_HELP, resolve, dock hooks, battle badge', () => {
+test('Square weapon cycle + armed RT: MAP_HELP, resolve, dock hooks, battle badge', () => {
   const g = src('js/gamepad.js'), d = src('js/dock/index.js'), b = src('js/onfoot/battle.js');
-  assert.match(g, /\[BTN\.RB\]: 'weapon'/);
-  assert.match(g, /change weapon · hold aim to swap shoulder/);
+  assert.match(g, /\[BTN\.X\]: 'weapon'/);
+  assert.match(g, /hold aim to swap shoulder/);
   assert.match(g, /n === 'attack' && !\(ctx\.area \|\| ctx\.armed\)/);
   assert.match(g, /n === 'weapon'/);
   assert.match(d, /armed: \(\) => \(battle\?\.stance \|\| 0\) > 0/);
   assert.match(d, /cycleWeapon: \(\) => dockWeaponStanceAllowed\(on, onFoot, walker.active, inCanoe\(\)\) && battle\?\.cycleStance/);
   assert.match(b, /cycleStance/);
-  assert.match(b, /padGlyph\('RB'\)/);
+  assert.match(b, /padGlyph\('X'\)/);
 });
 
 test('wiring: main.js polls in frame(), consoles are never phones, touch sticks off on consoles, sw precaches + bumps, crew untouched', () => {
@@ -220,15 +220,15 @@ test('padLine: the hint line names the pad buttons for each brand', () => {
 });
 
 
-test('[pad-parity] zipline: TURN BACK has its own button (Y), X stays the weapon switch; promptC (3rd prompt) is on Y', () => {
-  assert.equal(MAP.foot[BTN.Y], 'zipTurn|leaveHullDoor|promptC|weapon'); assert.equal(MAP.foot[BTN.LEFT], 'viewPreset'); assert.equal(MAP.sea[BTN.Y], 'goAshore|promptC');
+test('[pad-parity] zipline: TURN BACK has its own button (Y), X stays the weapon switch; additional prompt routes stay reachable', () => {
+  assert.equal(MAP.foot[BTN.Y], 'zipTurn|leaveHullDoor|promptA|promptB|promptC'); assert.equal(MAP.foot[BTN.LEFT], 'promptC'); assert.equal(MAP.sea[BTN.Y], 'goAshore|promptC');
   const rid = { prompt: [true, true, false], riding: true };
   assert.equal(resolve(padAction('foot',BTN.X,{}, {...rid,alternateFoot:true}), rid), 'weapon', 'riding: X never turns the rider round');
   assert.equal(resolve(MAP.foot[BTN.RIGHT], rid), null);
   assert.equal(resolve(MAP.foot[BTN.Y], rid), 'zipTurn');
-  assert.equal(resolve(MAP.foot[BTN.X], { prompt: [false, true, false] }), 'promptB', 'off the zipline X is still the 2nd prompt');
+  assert.equal(resolve(padAction('foot',BTN.Y,{}, {prompt:[false,true,false]}),{prompt:[false,true,false]}), 'promptB', 'Triangle takes first available prompt');
   assert.equal(resolve(MAP.foot[BTN.Y], { prompt: [false, false, true] }), 'promptC');
-  assert.equal(resolve(MAP.foot[BTN.Y], { prompt: [false, false, false] }), 'weapon');
+  assert.equal(resolve(MAP.foot[BTN.Y], { prompt: [false, false, false] }), null);
   assert.equal(resolve('zipTurn', {}), null);
 });
 test('[pad-parity] source wiring: more overlays are focus layers, zipline hooks, in-page confirm, hysteresis', () => {
@@ -295,7 +295,7 @@ test('self-driven story minigames release movement and consume held exit input',
   });
 });
 
-test('R3 edges crouch on foot, R1 switches weapon or shoulder while aiming; riding never changes view', async () => {
+test('R3 edges crouch on foot, Square switches weapon; R1 swaps shoulder while aiming; riding never changes view', async () => {
   await withDriver(async ({ G, drv, plug, mk }) => {
     const log = [];
     let riding = false, aiming = false;
@@ -306,7 +306,7 @@ test('R3 edges crouch on foot, R1 switches weapon or shoulder while aiming; ridi
     });
     const tick = (...press) => { plug(mk({press})); drv.tick(.016); };
     tick(BTN.R3); tick(BTN.R3); tick();
-    tick(BTN.RB); tick();
+    tick(BTN.X); tick();
     aiming = true;
     tick(BTN.R3); tick(); plug(mk({press:[BTN.RB],lt:1}));drv.tick(.016);tick();
     riding = true;
@@ -314,21 +314,21 @@ test('R3 edges crouch on foot, R1 switches weapon or shoulder while aiming; ridi
     aiming = false;
     tick(BTN.R3);
     assert.deepEqual(log, ['low', 'weapon', 'low', 'swap']);
-    assert.equal(MAP.sea[BTN.R3], 'viewPreset');
+    assert.equal(MAP.sea[BTN.L3], 'viewPreset');
     assert.equal(MAP.ui[BTN.RB], 'tabNext');
     assert.match(padHelpHtml('ps'), /slide while sprinting/);
   });
 });
 
-test('R3 at helm and D-pad left on foot cycle once; L3+R3 on foot does not change view', async () => {
+test('L3 cycles once at helm and foot; R3 is independently crouch', async () => {
   let count=0,foot=false,crouch=0;
   await withDriver(async ({G,drv,plug,mk,game})=>{
     G.registerPadDock({onFoot:()=>foot,on:()=>true,canCrouch:()=>foot,crouch:()=>crouch++});
     const set=(press)=>{plug(mk({press}));drv.tick(.016);};
-    set([]);set([BTN.R3]);assert.equal(count,1);set([BTN.R3]);assert.equal(count,1);set([]);
-    foot=true;set([BTN.L3,BTN.R3]);assert.equal(count,1);assert.equal(crouch,1);set([]);
-    set([BTN.LEFT]);assert.equal(count,2);set([BTN.LEFT]);assert.equal(count,2);set([]);
-    game.state='paused';set([BTN.LEFT]);assert.equal(count,2);
+    set([]);set([BTN.L3]);assert.equal(count,1);set([BTN.L3]);assert.equal(count,1);set([]);
+    foot=true;set([BTN.L3,BTN.R3]);assert.equal(count,2);assert.equal(crouch,1);set([]);
+    set([BTN.L3]);assert.equal(count,3);set([BTN.L3]);assert.equal(count,3);set([]);
+    game.state='paused';set([BTN.L3]);assert.equal(count,3);
   },{toggleView:()=>count++});
 });
 

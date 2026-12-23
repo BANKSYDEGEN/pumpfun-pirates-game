@@ -88,12 +88,14 @@ function controlsBody(input) {
     return `<div class="ht-controls">${[
       ctl('L-STICK', 'Walk'),
       ctl('R-STICK', 'Look'),
-      ctl(g('A'), 'Hull'),
-      ctl(g('Y'), 'Ashore'),
-      ctl(g('X'), 'Sail'),
+      ctl(g('A'), 'Jump / Set sail'),
+      ctl(g('Y'), 'Interact / Helm'),
+      ctl(g('X'), 'Weapon / Anchor'),
       ctl(g('B'), 'Bag'),
       ctl(g('TOUCHPAD') === 'TOUCHPAD' ? g('START') : g('TOUCHPAD'), 'Map'),
-      ctl('L3', 'Sprint'),
+      ctl('L3', 'View'),
+      ctl('L-STICK FULL', 'Sprint'),
+      ctl('R3', 'Crouch / Canoe at sea'),
     ].join('')}</div>`;
   }
   const sprint = k('sprint'), jump = k('jump'), inv = k('inventory'), map = k('map');

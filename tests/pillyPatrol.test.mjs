@@ -92,7 +92,10 @@ test('musket notice, capped trace and cosmetic KO are isolated from story and Pv
   const battle=read('js/onfoot/battle.js'), dock=read('js/dock/index.js');
   assert.match(battle,/localPatrol\?\.hearShot\(x,z\);/);
   assert.match(battle,/localPatrol\?\.trace\(x,z,f,Math\.min\(best,S\.range\),vOk\)/);
-  const ko=battle.slice(battle.indexOf('function takePatrolHit'),battle.indexOf('function nearRespawn'));
+  const start=battle.indexOf('function takePatrolHit');
+  const end=battle.indexOf('\n  const esc =',start);
+  assert.ok(start>=0 && end>start,'isolate takePatrolHit body after ship respawn refactor');
+  const ko=battle.slice(start,end);
   assert.doesNotMatch(ko,/dispatchEvent|dropHaul|\bkd\b|fetch/);
   assert.match(dock,/w\.swim \|\| zip\?\.riding \|\| ladders\?\.climbing/);
 });

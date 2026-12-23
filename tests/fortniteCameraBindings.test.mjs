@@ -21,7 +21,7 @@ test('legacy saved camera and V bindings migrate without losing an ordinary key'
 });
 test('camera V has no application competition from voice, admin, dock/zipline',()=>{
  for(const path of ['js/dock/index.js','js/adminMenu.js','js/voiceChat.js','js/dock/zipline.js'])assert.doesNotMatch(src(path),/['"]KeyV['"]/);
- assert.match(src('index.html'),/R3 at helm \/ D-pad ◀ on foot/);
+ assert.match(src('index.html'),/L3 on controller/);
  assert.match(src('js/onfoot/walker.js'),/!w.eyeView && !padActive\(\)/);
 });
 test('PlayStation Cross means A, Square X; moored Cross sails and Triangle leaves, no Square double-command',()=>{
@@ -29,22 +29,22 @@ test('PlayStation Cross means A, Square X; moored Cross sails and Triangle leave
  assert.equal(glyphFor('ps','A'),'✕');assert.equal(glyphFor('ps','Y'),'△');
  assert.equal(padAction('sea',BTN.A,{},context),'setSailMoored');
  assert.equal(padAction('sea',BTN.X,{},context),null);
- assert.equal(padAction('sea',BTN.R3,{},context),'viewPreset');
+ assert.equal(padAction('sea',BTN.L3,{},context),'viewPreset');
  assert.equal(padAction('sea',BTN.A,{},{}),'enterHull|promptA');
  assert.match(src('js/dock/index.js'),/exitMooredHelm:\s*\(\)/);
  assert.match(src('js/dock/index.js'),/label:'SET SAIL'.*pad:'A'/);
  assert.match(src('js/dock/index.js'),/label:'EXIT HELM', key:'E', pad:'Y'/);
 });
-test('Fortnite ground controls keep Cross jump, Square interact, R3 crouch and camera isolated',()=>{
+test('Fortnite ground controls keep Cross jump, Triangle interact, Square weapon, R3 crouch and L3 camera',()=>{
  const ctx={canCrouch:true,prompt:[true,true,false],tps:true};
  const action=(n,s={},x=ctx)=>resolve(padAction('foot',n,s,x),x);
- assert.equal(action(BTN.A),'jump');assert.equal(action(BTN.X),'promptA');
- assert.equal(action(BTN.R3),'crouch');assert.equal(action(BTN.LEFT),'viewPreset');
- assert.equal(action(BTN.L3),'+sprint');assert.equal(action(BTN.RB),'weapon');
+ assert.equal(action(BTN.A),'jump');assert.equal(action(BTN.X),'weapon');
+ assert.equal(action(BTN.R3),'crouch');assert.equal(action(BTN.LEFT),null);
+ assert.equal(action(BTN.L3),'viewPreset');assert.equal(action(BTN.RB),null);
  const aim=[];aim[BTN.LT]=true;assert.equal(action(BTN.RB,{b:aim}),'swap');
  assert.equal(action(BTN.R3,{}, {...ctx,canCrouch:false}),null);
  assert.equal(action(BTN.RIGHT,{}, {...ctx,fishing:true}),'fish');
- assert.equal(action(BTN.Y,{}, {...ctx,fishing:true}),'promptB');
- assert.equal(action(BTN.X,{}, {...ctx,alternateFoot:true}),'promptB');
+ assert.equal(action(BTN.Y,{}, {...ctx,fishing:true}),'promptA');
+ assert.equal(action(BTN.Y,{}, {...ctx,alternateFoot:true}),'promptB');
  assert.equal(action(BTN.A,{}, {...ctx,alternateFoot:true}),'promptA');
 });

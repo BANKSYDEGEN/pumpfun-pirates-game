@@ -1,4 +1,4 @@
-// Forty logical roaming Pilly across ten dry, contested camps. Only the nearest camp streams its four actors.
+// Forty logical roaming Pilly across ten dry, contested camps. Nearby groups stream under a fixed device budget.
 import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot } from '../raiderMotion.js';
 import { pillyApproach } from '../npc/encounter.js';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
@@ -21,6 +21,17 @@ export const PATROL_TOTAL = PATROL_SITES.reduce((n,s)=>n+s.stops.length,0);
 export const PATROL_SHOT = Object.freeze({ min:5.4, max:19, aim:.82, cooldown:3.8, halfWidth:.48, dmg:8 });
 export const PILLY_PATROL_ON = typeof location === 'undefined' || !/[?&]patrol=0(?:&|$)/.test(location.search);
 const STIR = 9, WINDUP = .48, TIMEOUT = 6.5;
+export const PATROL_STREAM = Object.freeze({wake:88,sleep:104,lowWake:70,lowSleep:86,highMax:6,lowMax:4});
+export const PATROL_SEPARATION = 1.6;
+// Give each stable slot its own patrol lane; never funnel four actors through
+// the same waypoint. Terrain/collision is checked against the live world.
+export function patrolLane(home,anchor,leash=24) {
+  const dx=anchor[0]-home[0],dz=anchor[1]-home[1],d=Math.hypot(dx,dz)||1;
+  const ux=dx/d,uz=dz/d,out=Math.max(0,Math.min(4,leash-d-1));
+  return [anchor,[anchor[0]-uz*4,anchor[1]+ux*4],
+    [anchor[0]+ux*out,anchor[1]+uz*out],
+    [anchor[0]+uz*4,anchor[1]-ux*4]];
+}
 const distance = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 
 function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded }) {
@@ -28,6 +39,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   const [hx, hz] = layout.footToHarbor(...site.home);
   const stops = site.stops.map(p => layout.footToHarbor(...p));
   const radius = site.leash;
+  const lanes=stops.map(q=>patrolLane([hx,hz],q,radius));
   const ring = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x-hx,z-hz) <= radius;
   // Fixed world safety mask even with the global PvP debug override enabled.
   const outside = (x, z) => !pointInPoly(...layout.harborToFoot(x,z));
@@ -91,6 +103,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   const pve = enemies({
     root:world.root, ground:world.ground, low, emitKills:false, me:actor,
     blocked:(x,z,e)=>!walk(x,z,e),
+    separation: expanded ? PATROL_SEPARATION : undefined,
     directive(e,p,dt) {
       const valid = openActor(p) && (p.y == null || Math.abs(world.ground(p.x,p.z)-p.y)<1.5);
       const dd = valid ? distance(p,e.x,e.z) : Infinity;
@@ -124,15 +137,29 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         const aim=pillyApproach(e,p,dd,walk);
         return { x:aim.x, z:aim.z, chase:true };
       }
-      let q=stops[e.route];
+      // Each Pilly wanders independently around its own anchor. Choose
+      // only reachable local legs; skip obstructed terrain, never a mate's lane.
+      const route=expanded?lanes[e.slot]:stops;
+      const openLeg=q=>{
+        const span=distance(e,...q),n=Math.max(1,Math.ceil(span/.8));
+        let prev=e;
+        for(let i=1;i<=n;i++){
+          const x=e.x+(q[0]-e.x)*i/n,z=e.z+(q[1]-e.z)*i/n;
+          if(!walk(x,z,prev))return false;
+          prev={x,z};
+        }
+        return true;
+      };
+      let q=route[e.route];
       if (distance(e,...q)<1.1 || now >= e.turnAt || !walk(...q)) {
-        e.turnAt=now+10;
-        for (let i=1;i<=stops.length;i++) {
-          const n=(e.route+i)%stops.length;
-          if (walk(...stops[n])) { e.route=n; q=stops[n]; break; }
+        e.turnAt=now+7+(e.slot||0)*1.1;
+        for (let i=1;i<=route.length;i++) {
+          const n=(e.route+i)%route.length;
+          if (expanded?openLeg(route[n]):walk(...route[n])) { e.route=n; q=route[n]; break; }
         }
       }
-      if (!walk(...q)) q=[e.hx,e.hz];
+      if (!walk(...q)) q=expanded?stops[e.slot]:[e.hx,e.hz];
+      if(expanded && !walk(...q)) q=[e.x,e.z];
       return { x:q[0], z:q[1], chase:false };
     },
     windup(e) {
@@ -164,19 +191,19 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     }
   }
   const clear = () => { if (pve.list.length) pve.clear();for(const d of drops)d.mesh.removeFromParent();drops.length=0; };
-  function tick(dt, active) {
+  function tick(dt, active, capacity=expanded?4:low?1:2) {
     now+=dt;
     const p=active?actor():null;
-    if (!p || !p.alive || distance(p,hx,hz)>(expanded?84:site.sleep)) { clear(); return; }
+    if (!p || !p.alive || distance(p,hx,hz)>(expanded?(low?PATROL_STREAM.lowSleep:PATROL_STREAM.sleep):site.sleep)) { clear(); return; }
     const d=distance(p,hx,hz);
-    if (d<(expanded?64:site.wake) && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<(expanded?4:low?1:2)) {
+    if (d<(expanded?(low?PATROL_STREAM.lowWake:PATROL_STREAM.wake):site.wake) && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<capacity) {
       nextSpawn=now+1;
-      const ids=pve.list.length?[2,3,0,1]:[0,1,2,3];
+      const ids=expanded?stops.map((_,i)=>i).sort((a,b)=>distance(p,...stops[b])-distance(p,...stops[a])):pve.list.length?[2,3,0,1]:[0,1,2,3];
       for (const i of ids) {
         const q=stops[i];
-        if (distance(p,...q)<(expanded?12:site.minSpawn) || (respawnBySlot.get(i)||0)>now || !walk(...q) || pve.list.some(e=>e.slot===i||distance(e,...q)<4)) continue;
+        if (distance(p,...q)<(expanded?8:site.minSpawn) || (respawnBySlot.get(i)||0)>now || !walk(...q) || pve.list.some(e=>e.slot===i||distance(e,...q)<4)) continue;
         const e=pve.spawn('raider',...q,{home:[hx,hz],leash:radius,tag:'local_patrol'});
-        if (e) Object.assign(e, { slot:i, spawnId:site.firstId+i, route:(i+1)%stops.length, turnAt:now+10, alertUntil:0, wind:0, aim:null, fireAfter:now+1.25, marksman:!pve.list.some(n=>n!==e && n.marksman && !n.dead) });
+        if (e) Object.assign(e, { slot:i, spawnId:site.firstId+i, route:expanded?1:(i+1)%stops.length, turnAt:now+7+i*1.1, alertUntil:0, wind:0, aim:null, fireAfter:now+1.25, marksman:!pve.list.some(n=>n!==e && n.marksman && !n.dead) });
         break;
       }
     }
@@ -274,28 +301,49 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     return pve.list.filter(e=>!e.dead && e.hp>0 && e.pilly?.root && distance(p,e.x,e.z)<=29 && see(e,p))
       .map(e=>({x:e.x,z:e.z}));
   }
-  return { tick, clear, hearShot, trace, hit, sword, aimables, visibleMarkers };
+  return { tick, clear, hearShot, trace, hit, sword, aimables, visibleMarkers, count:()=>pve.list.length, owns:e=>pve.list.includes(e) };
 }
 
-// Stream one camp at a time. The forty stable slots remain identical on all tiers.
+// Keep at most four actors on Low/phones and six on desktop. The primary
+// encounter fills up to four; a nearby second encounter can fill spare budget.
+// Never evict individual wounded actors just to make a distant group denser.
 export function createPillyPatrol(opts) {
   if(!PILLY_PATROL_ON)return null;
   const sites=opts.sites||PATROL_SITES, expanded=sites.length>1;
   if(!expanded)return createCamp({...opts,site:sites[0],expanded:false});
   const centers=sites.map(site=>opts.layout.footToHarbor(...site.home)), camps=new Map();
-  let current=-1;
-  function clear(){for(const c of camps.values())c.clear();current=-1;}
-  function tick(dt,active){
-    const p=active?opts.actor():null;
+  const wake=opts.low?PATROL_STREAM.lowWake:PATROL_STREAM.wake;
+  const sleep=opts.low?PATROL_STREAM.lowSleep:PATROL_STREAM.sleep;
+  const max=opts.low?PATROL_STREAM.lowMax:PATROL_STREAM.highMax;
+  let active=[],current=-1;
+  function clear(){for(const c of camps.values())c.clear();active=[];current=-1;}
+  function tick(dt,on){
+    const p=on?opts.actor():null;
     if(!p?.alive){clear();return;}
     const d=centers.map(([x,z])=>distance(p,x,z));
-    let nearest=d.indexOf(Math.min(...d));
-    if(current>=0&&d[current]<84&&(d[current]<60||d[nearest]+12>=d[current]))nearest=current;
-    if(d[nearest]>=84){clear();return;}
-    if(nearest!==current){if(current>=0)camps.get(current)?.clear();current=nearest;}
-    if(!camps.has(current))camps.set(current,createCamp({...opts,site:sites[current],expanded:true}));
-    for(const [id,c] of camps)c.tick(dt,id===current);
+    const ranked=d.map((_,i)=>i).sort((a,b)=>d[a]-d[b]);
+    let nearest=ranked[0];
+    if(current>=0&&d[current]<sleep&&(d[current]<60||d[nearest]+12>=d[current]))nearest=current;
+    if(d[nearest]>=sleep){clear();return;}
+    current=nearest;
+    // On mobile retain one full group; desktop uses one additional nearby
+    // camp without raising the active model ceiling above six.
+    const ids=[current];
+    if(!opts.low){
+      const next=ranked.find(i=>i!==current&&d[i]<(active.includes(i)?sleep:wake));
+      if(next!==undefined)ids.push(next);
+    }
+    for(const id of active)if(!ids.includes(id))camps.get(id)?.clear();
+    active=ids;
+    for(const id of active)if(!camps.has(id))camps.set(id,createCamp({...opts,site:sites[id],expanded:true}));
+    for(const [id,c] of camps)if(!active.includes(id))c.tick(dt,false);
+    for(const id of active){
+      const c=camps.get(id),other=active.reduce((n,i)=>n+(i===id?0:camps.get(i).count()),0);
+      c.tick(dt,true,Math.min(id===current?4:2,Math.max(0,max-other)));
+    }
   }
-  const invoke=(name,...args)=>camps.get(current)?.[name]?.(...args);
-  return {tick,clear,hearShot:(...a)=>invoke('hearShot',...a),trace:(...a)=>invoke('trace',...a)||null,hit:(...a)=>invoke('hit',...a),sword:(...a)=>!!invoke('sword',...a),aimables:()=>invoke('aimables')||[],visibleMarkers:()=>invoke('visibleMarkers')||[]};
+  const invoke=(name,...args)=>active.map(id=>camps.get(id)?.[name]?.(...args));
+  return {tick,clear,hearShot:(...a)=>invoke('hearShot',...a),trace:(...a)=>invoke('trace',...a).filter(Boolean).sort((a,b)=>a.a-b.a)[0]||null,
+    hit:(h,...a)=>active.map(id=>camps.get(id)).find(c=>c.owns(h.e))?.hit(h,...a),
+    sword:(...a)=>invoke('sword',...a).some(Boolean),aimables:()=>invoke('aimables').flat(),visibleMarkers:()=>invoke('visibleMarkers').flat()};
 }
