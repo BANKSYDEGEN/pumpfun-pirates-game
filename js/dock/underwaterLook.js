@@ -1,5 +1,6 @@
-import { Color, ShaderMaterial, BackSide, Mesh, Group, BufferGeometry, Float32BufferAttribute, Points, AdditiveBlending, DoubleSide, Vector2 } from 'three';
+import { Color, ShaderMaterial, BackSide, Mesh, Group, BufferGeometry, Float32BufferAttribute, Points, AdditiveBlending, DoubleSide, Vector2, Vector4 } from 'three';
 import { beginSeabedLight, endSeabedLight, seabedSun } from '../dive/seabedLight.js';
+import { DIVE_WINDOW } from '../ocean.js';
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const blend=(a,b,t)=>a+(b-a)*t;
 
@@ -27,7 +28,7 @@ export function makeGodRays(low) {
       void main(){
         vec2 cell=aAnchor+modelMatrix[3].xz;float seed=hash(cell);
         vec2 jitter=vec2(seed,hash(cell+31.7))-.5;
-        float depth=position.y*34.,width=mix(.26,.63,seed)*(1.+depth*.033);
+        float depth=position.y*34.,width=mix(.58,1.16,seed)*(1.+depth*.038);
         vec3 local=vec3(aAnchor.x+jitter.x*3.8+position.x*width,-depth,aAnchor.y+jitter.y*3.8+position.z*width);
         local.xz-=uSlope*depth;
         vec4 eye=modelViewMatrix*vec4(local,1.);
@@ -41,12 +42,12 @@ export function makeGodRays(low) {
       #include <logdepthbuf_pars_fragment>
       void main(){
         #include <logdepthbuf_fragment>
-        float x=vUv.x+.047*sin(uTime*.72+vSeed*9.+vDepth*.16);
-        float core=exp(-6.7*x*x), fringe=exp(-1.9*x*x);
-        float strand=.67+.33*sin(x*19.+vSeed*13.+uTime*.85);
-        float end=smoothstep(.3,1.65,vDepth)*(1.-smoothstep(25.,34.,vDepth));
+        float x=vUv.x+.07*sin(uTime*.56+vSeed*9.+vDepth*.19);
+        float core=max(0.,1.-x*x);
+        float strand=.79+.21*sin(x*8.+vSeed*13.+uTime*.65+vDepth*.23);
+        float end=smoothstep(.12,2.8,vDepth)*(1.-smoothstep(21.,34.,vDepth));
         float nearFade=smoothstep(1.1,4.2,vRange),farFade=1.-smoothstep(18.,33.,vRange);
-        float alpha=(core*.73+fringe*.18)*strand*end*nearFade*farFade*exp(-.027*vDepth)*uAlpha;
+        float alpha=core*core*strand*end*nearFade*farFade*exp(-.045*vDepth)*uAlpha;
         gl_FragColor=vec4(uTint,alpha);
       }`,
   });
@@ -130,6 +131,7 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
   const base=new Color(), mixed=new Color(), seaColor=new Color(0x1f7d99), lakeColor=new Color(0x2e8275), riverColor=new Color(0x327566);
   const deep=new Color(0x072942), light=new Color(0x88d4dc), bounced=new Color(0x1f555b), coolSun=new Color(0x58bfd4);
   const under=new WeakMap();
+  const windowParams=new Vector4();
   let warming=new WeakSet(), ready=new WeakSet();
   let immersed=false,amount=0,lastX=0,lastZ=0,lastKind='',clock=0;
   let dropletT=0;
@@ -138,6 +140,8 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
   if (typeof scene?.add === 'function') {
     fxGroup = new Group();
     fxGroup.name = 'underwater_atmosphere';
+    // Blend near-camera shafts after both translucent water surfaces.
+    fxGroup.renderOrder = 4;
     fxGroup.visible = false;
     particles = makeUnderwaterParticles(low);
     fxGroup.add(particles);
@@ -166,34 +170,44 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
   function underside(mesh,sea,cove){
     let m=under.get(mesh.material);
     if(m)return m;
-    const src=mesh.material,tint=new Color();
+    const src=mesh.material;
     const p=sea?'vWorld':/\bvarying\s+vec3\s+vW\b/.test(src.vertexShader)?'vW':'vP';
-    const hasFogDepth=sea||!!src.fog&&src.vertexShader.includes('<fog_vertex>');
-    const viewDepth=hasFogDepth?'vFogDepth':'1.0/max(gl_FragCoord.w,.0001)';
+    // Cove and legacy river vertices are in the island's rotated local frame.
+    const world=p==='vP'?'(modelMatrix*vec4(vP,1.)).xyz':p;
     m=new ShaderMaterial({side:BackSide, depthWrite:false, transparent:true, forceSinglePass:true, fog:!sea,
       defines:src.defines, vertexShader:src.vertexShader,
-      uniforms:{...src.uniforms,uUnderTint:{value:tint},uUnderClarity:{value:0},uCamDepth:{value:0}},
-      fragmentShader:[
-        'uniform float uTime,uUnderClarity,uCamDepth; uniform vec3 uUnderTint;',
-        'varying vec3 ' + p + '; ' + (hasFogDepth ? 'varying float vFogDepth;' : '') + (cove ? 'varying vec2 vD;' : ''),
-        'void main(){',
-        '  float viewZ=' + viewDepth + ';',
-        '  float up=uCamDepth/max(viewZ,.001), lim=smoothstep(.05,.73,up);',
-        '  vec2 q=' + p + '.xz;',
-        '  float rip=sin(q.x*1.28+q.y*.83+uTime*1.4)*sin(q.y*1.66-q.x*.49-uTime*.9);',
-        '  float haze=exp(-viewZ*viewZ*.004);',
-        '  vec3 col=uUnderTint*(1.0+haze*(.13+.48*lim+.12*rip));',
-        '  float alpha=uUnderClarity*(.68+.24*lim);',
-        ...(cove ? ['  alpha *= smoothstep(0.,.14,vD.x)*(1.-smoothstep(.987,1.02,vD.y));'] : []),
-        '  gl_FragColor=vec4(col,alpha);',
-        '  #include <tonemapping_fragment>',
-        '  #include <colorspace_fragment>',
-        '}'
-      ].join('\n')});
+      uniforms:{...src.uniforms,uDiveTint:{value:base},uDiveWindow:{value:windowParams},uImmersion:{value:0},uDaylight:{value:0}},
+      fragmentShader: /* glsl */`
+        ${DIVE_WINDOW}
+        uniform float uImmersion, uDaylight;
+        varying vec3 ${p};
+        ${p==='vP'?'uniform mat4 modelMatrix;':''}
+        ${cove?'varying vec2 vD;':''}
+        void main(){
+          vec3 delta = ${world} - cameraPosition;
+          float dist = max(length(delta),.001);
+          vec3 ray = delta/dist;
+          vec3 n = diveNormal(ray);
+          float facing = dot(n,ray);
+          float aperture = diveAperture(facing);
+          float travel = dist*uDiveWindow.z;
+          // Keep nearby hulls and the live sky visible overhead. At grazing
+          // angles the surface instead returns light scattered in the water.
+          float transmit = aperture * .93 * exp(-.014*travel);
+          float alpha = uImmersion*(1.-transmit)*smoothstep(.08,.45,ray.y);
+          float folds = clamp(.5+3.6*(n.x-n.z),0.,1.);
+          float light = uDaylight*exp(-.039*travel)*smoothstep(.10,.75,ray.y);
+          float rim = 4.*aperture*(1.-aperture);
+          vec3 col = uDiveTint + vec3(.021,.17,.19)*light*(.38+.62*folds+1.22*rim);
+          ${cove?'alpha *= smoothstep(0.,.14,vD.x)*(1.-smoothstep(.987,1.02,vD.y));':''}
+          gl_FragColor=vec4(col,alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`});
     under.set(src,m);return m;
   }
   function warm(sample,camera){
-    if(!renderer?.compileAsync||!sample||typeof requestIdleCallback!=='function')return;
+    if(!renderer?.compileAsync||!sample)return;
     const sea=sample.kind==='sea', cove=sample.kind==='cove';
     const mesh=sea?ocean:cove?sample.coveWater:sample.freshWater;
     if(!mesh)return;
@@ -204,7 +218,7 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
     const submit=deadline=>{
       if(readyForContext!==ready)return;
       if(globalThis.document?.hidden||renderer.getContext().isContextLost()){warming.delete(src);return;}
-      if(!renderer.extensions.has('KHR_parallel_shader_compile')&&deadline.timeRemaining()<10){
+      if(deadline&&!deadline.didTimeout&&!renderer.extensions.has('KHR_parallel_shader_compile')&&deadline.timeRemaining()<10){
         warming.delete(src);return;
       }
       const stub=new Mesh(mesh.geometry,underside(mesh,sea,cove));
@@ -212,7 +226,8 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
         renderer.compileAsync(stub,camera,scene).then(()=>{readyForContext.add(src);},()=>pendingForContext.delete(src));
       }catch{warming.delete(src);}
     };
-    requestIdleCallback(submit);
+    if(typeof requestIdleCallback==='function')requestIdleCallback(submit,{timeout:1200});
+    else setTimeout(submit,0);
   }
   function resetPrograms(){warming=new WeakSet();ready=new WeakSet();}
   renderer?.domElement?.addEventListener('webglcontextrestored',resetPrograms);
@@ -239,9 +254,12 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
     const sea=sample.kind==='sea', cove=sample.kind==='cove', salt=sea||cove;
     base.copy(salt?seaColor:fresh).lerp(deep,D);
     originalFog.copy(fog.color);
-    fog.color.lerp(base,amount);fog.density=blend(density,(salt ? .040+D*.026 : .078+D*.052),amount);
+    fog.color.lerp(base,amount);fog.density=blend(density,(salt ? .035+D*.013 : .068+D*.043),amount);
     scene.background=mixed.copy(oldBg?.isColor?oldBg:originalFog).lerp(base,amount);
-    sky.visible=false;
+    const skyU=sky.material?.uniforms, savedWindow=skyU?.uDiveWindow?.value, savedTint=skyU?.uDiveTint?.value;
+    const storm=clamp(skyU?.uStorm?.value||0,0,1);
+    const ripple = sea ? 1+.58*storm : cove ? .32 : .48;
+    windowParams.set(sample.depth,ripple,(salt?1:1.7)*(1+.36*storm),skyU?.uTime?.value??clock);
     originalHemi.copy(hemi.color);originalGround.copy(hemi.groundColor);originalSun.copy(sun.color);
     const a=hemi.intensity,b=sun.intensity;
     const lightState=seabedSun(sky,sun),surface=Number.isFinite(sample.surface)?sample.surface:p.y+sample.depth;
@@ -267,11 +285,17 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
         // actual wave surface and do not follow the camera between cells.
         godRays.position.set(Math.floor(p.x/pitch)*pitch-p.x,surface-p.y,Math.floor(p.z/pitch)*pitch-p.z);
         const u=godRays.userData.mat.uniforms;u.uTime.value=clock;
-        u.uAlpha.value=amount*(salt?.39:.19)*sunLift;
+        u.uAlpha.value=amount*(salt ? .082 : .05)*sunLift;
         u.uSlope.value.set(lightState.sx,lightState.sz);
       }
     }
     try{
+      // Only the window-aware dome is safe below water. It is already
+      // compiled for normal play, even while the underside warms up.
+      if(savedWindow&&savedTint){
+        skyU.uDiveWindow.value=windowParams;
+        skyU.uDiveTint.value=base;
+      } else sky.visible=false;
       // The raised, sealed swimming pond is not connected to the global
       // wave plane below it. At trough-to-crest transitions the latter can
       // intersect the carved bed, presenting rolling seawater inside the pond.
@@ -279,7 +303,7 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
       if(openFloor)openFloor.visible=true;
       if(prev&&(!renderer||ready.has(prev))){
         const m=underside(water,sea,cove);
-        m.uniforms.uUnderTint.value.copy(base);m.uniforms.uUnderClarity.value=amount;m.uniforms.uCamDepth.value=sample.depth;
+        m.uniforms.uImmersion.value=amount;m.uniforms.uDaylight.value=lightState.day;
         water.material=m;
       }
       return frame();
@@ -289,6 +313,10 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
       endSeabedLight();
       if(prev)water.material=prev;
       if(cove&&ocean)ocean.visible=oceanWasVisible;
+      if(savedWindow&&savedTint){
+        skyU.uDiveWindow.value=savedWindow;
+        skyU.uDiveTint.value=savedTint;
+      }
       sky.visible=skyVisible;scene.background=oldBg;fog.color.copy(originalFog);fog.density=density;
       hemi.color.copy(originalHemi);hemi.groundColor.copy(originalGround);sun.color.copy(originalSun);
       hemi.intensity=a;sun.intensity=b;

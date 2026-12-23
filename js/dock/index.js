@@ -1533,8 +1533,8 @@ export async function createDock(ctx) {
   }
   const P = () => ctx.getPlayer();
   const inHarbor = () => game.mode === 'pvp' && !!ctx.pvp() && ctx.pvp().where === 'harbor' && !ctx.pvp().spectating && ['playing', 'paused', 'shop'].includes(game.state);
-  // the harbor zone (clear water round the coast, curated islets, the coast colliders, no grid rocks on the land): sailing it OR spectating it
-  let zoneOn = null; const setZone = (v) => { v = !!v; if (v === zoneOn) return; zoneOn = v; islands.setHarbor(v ? { clearR: SAIL_ALL ? 1350 : 470, islets: ctx.islets, island: sets, land: (x, z) => layout.FM.H(...layout.harborToFoot(x, z)) > -6 } : null); };
+  // Sailors and spectators share the harbor's coastline, dock colliders and offshore lights.
+  let zoneOn = null; const setZone = (v) => { v = !!v; if (v === zoneOn) return; zoneOn = v; islands.setHarbor(v ? { clearR: SAIL_ALL ? 1350 : 470, island: sets, land: (x, z) => layout.FM.H(...layout.harborToFoot(x, z)) > -6 } : null); };
   // [v330] BANKSY t1754u "Do the old open sea map for waves and arena": a few harbor / island pieces hang straight off the scene (not under
   // world.root), so they floated over the open sea in Storm Hunt and the Battle Royale arena: the zipline towers + cables, the SWORD PIT /
   // MUSKET RANGE rings, the cottage name plaques and fallback cottage shells. They follow the island now (shown only while the harbor world

@@ -76,9 +76,7 @@ export function makeChest(opts) { const c = (opts?.map ? mapChestTemplate() : ch
 export function chestTime(t) { if (_chest) _chest.userData.beamMat.uniforms.uTime.value = t; if (_mapBeam) _mapBeam.uniforms.uTime.value = t; }
 
 // ---------- horizon islands ----------
-// A ring of craggy sea stacks that follows the camera (pure backdrop, no collisions), one with a lighthouse.
-// [solid rocks] Islands / sea stacks / the lighthouse are SOLID and fixed in the world (they used to ride along with the
-// camera as a backdrop). Layout is a deterministic grid (same on every PvP client): each CELL may hold one island design,
+// Sea stacks are solid and fixed in the world. The grid is deterministic across clients. Each cell may hold one design,
 // jittered and rotated by a hash of the cell. Only the 3x3 cells around the camera are drawn (shared-geometry clones from a
 // small pool). Every rock has a waterline circle used for ship push-out (slide + speed damping, no damage), AI avoidance,
 // cannonball stops and spawn checks. Cheap: a cell lookup + a handful of circle tests per ship per frame.
@@ -148,17 +146,17 @@ export function createIslands(quality) {
   }
   // ---- world layout (pure function of the cell: identical for every client) ----
   const cellInfo = new Map();
-  // [Raul] harbor zone (PvP queue harbor only, see setHarbor): no grid rocks within clearR of the origin (open water, the old
-  // lighthouse stack goes; the lighthouse now stands on the PUMPFUN PIRATES island), a few curated islets just past the arena
-  // edge, plus the island's own world circles. Deterministic, so every client agrees.
+  // Harbor terrain supplies the islands. Only lighthouse foundations need a sea stack here.
   let zone = null;
   function cell(ci, cj) {
     const key = `${ci},${cj}`; let c = cellInfo.get(key); if (c !== undefined) return c;
     c = null;
     if (hash2(ci, cj, 1) < 0.62) {
       const x = (ci + 0.5 + (hash2(ci, cj, 2) - 0.5) * 0.5) * ISLAND_CELL, z = (cj + 0.5 + (hash2(ci, cj, 3) - 0.5) * 0.5) * ISLAND_CELL;
-      if (Math.hypot(x, z) > CLEAR_R + 60 && !(zone && Math.hypot(x, z) < zone.clearR)) {
-        const d = Math.floor(hash2(ci, cj, 4) * DESIGNS) % DESIGNS, rot = hash2(ci, cj, 5) * Math.PI * 2, cs = Math.cos(rot), sn = Math.sin(rot);
+      const d = Math.floor(hash2(ci, cj, 4) * DESIGNS) % DESIGNS, distance = Math.hypot(x, z);
+      // Reject bare stacks before building either the mesh instance or its collision circles.
+      if (distance > CLEAR_R + 60 && (!zone || (designs[d].lighthouse && distance >= zone.clearR))) {
+        const rot = hash2(ci, cj, 5) * Math.PI * 2, cs = Math.cos(rot), sn = Math.sin(rot);
         // world circles (Object3D.rotation.y maps local (x,z) -> (x cos + z sin, -x sin + z cos))
         const circles = designs[d].circles.map(k => ({ x: x + k.x * cs + k.z * sn, z: z - k.x * sn + k.z * cs, r: k.r, h: k.h - 0 }));
         // [v108] harbor: no grid rock (or rock lighthouse) inside the island's land (one stood in the forest east of town)
@@ -189,22 +187,14 @@ export function createIslands(quality) {
       live.set(key, { obj, d: c.d, beam: designs[c.d].lighthouse ? obj.getObjectByName('lighthouse') : null });
     }
   }
-  const isletObjs = [];
-  function islet(d, x, z, rot, sc) { // a curated rock islet (non-lighthouse design), world circles from the design
-    const obj = designs[d].isl.clone(); obj.position.set(x, -2, z); obj.rotation.y = rot; obj.scale.setScalar(sc);
-    const c = Math.cos(rot), s = Math.sin(rot), circles = designs[d].circles.map(k => ({ x: x + (k.x * c + k.z * s) * sc, z: z + (-k.x * s + k.z * c) * sc, r: k.r * sc, h: k.h * sc }));
-    return { obj, circles, bound: { x, z, r: Math.max(...circles.map(k => Math.hypot(k.x - x, k.z - z) + k.r)) } };
-  }
-  // zone: null (solo / arena: the original world) or { clearR, islets: [[design, x, z, rot, scale]...], island: { circles, bound } }
+  // The harbor supplies either one island or a list of clustered dock and island colliders.
   const isleC = new Set();
   function setHarbor(zn) {
-    for (const o of isletObjs) group.remove(o); isletObjs.length = 0;
     for (const [key, o] of live) { group.remove(o.obj); pool[o.d].push(o.obj); live.delete(key); }
-    cellInfo.clear(); lastCell = '';
+    cellInfo.clear(); isleC.clear(); lastCell = '';
     if (!zn) { zone = null; return; }
-    const sets = (zn.islets || []).map(([d, x, z, rot, sc]) => { const i = islet(d, x, z, rot, sc || 1); isletObjs.push(i.obj); group.add(i.obj); return i; });
-    isleC.clear(); if (zn.island) for (const S of [].concat(zn.island)) for (const k of S.circles || []) isleC.add(k); // [v347] the walkable harbor island's coarse circles
-    if (zn.island) sets.push(...[].concat(zn.island)); // [Emerly] one set or a list of clustered sets (dock layout colliders)
+    const sets = zn.island ? [].concat(zn.island) : [];
+    for (const S of sets) for (const k of S.circles || []) isleC.add(k);
     zone = { clearR: zn.clearR || 0, sets, land: zn.land || null, wildlifeLand: zn.wildlifeLand || null };
   }
   const shipR = (s) => { const u = s.mesh?.userData; return u ? Math.max(u.beam || 4, (u.hitLen || u.len || 14) * 0.42) : 6; };

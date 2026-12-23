@@ -325,11 +325,8 @@ const updateWildlife = seaLife(scene, islands, wildlifeWater, FXQ, (x,z,size,dis
   if(d2>38*38 || dy>-.35 || dx*dolphinView.x+dy*dolphinView.y+dz*dolphinView.z<.65*Math.sqrt(d2))return;
   ocean.addDolphin(x,y,z,heading,scale,d2);
 }, spray.burst, { defer: true, balanced: FXQ === 'high' });
-// [Raul] PUMPFUN PIRATES island in the PvP queue harbor (preview): loaded on first harbor visit, shown + solid only while you
-// sail the harbor (never solo / Waves / the arena). The harbor zone also clears the old rocks (and the old lighthouse stack)
-// inside r 470 for open water and frames the edge with a few curated islets. ?harborIsland=0 = the original harbor.
+// Load the island on the first PvP harbor visit. Solo, Waves and arena use the open-sea layout.
 const HARBOR_ISLAND_ON = new URLSearchParams(location.search).get('harborIsland') !== '0';
-const HARBOR_ISLETS = [[3, 492, -96, 0.6, 0.9], [6, -118, 488, 2.1, 0.85], [0, -470, 150, 4.0, 1.0], [7, -360, -340, 1.2, 0.9], [4, 70, -490, 5.1, 0.95]];
 const harborIsle = { obj: null, loading: false, on: false };
 // [Emerly] docking + on foot (js/dock/*, js/onfoot/*): the layout-driven waterfront on Raul's coast (js/island/coast.js), replaces Dock Town. ?dock=0 = off
 const DOCK_ON = HARBOR_ISLAND_ON && COAST_ON && new URLSearchParams(location.search).get('dock') !== '0'; // gated on Raul's coast flag (on by default; ?coast=0 = old harbor)
@@ -409,7 +406,7 @@ function prepareHarborLayout() {
   import('./dock/index.js').catch(() => {});
 }
 function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading = true;
-  import('./dock/index.js').then(m => m.createDock({ onLoadStage: dockStage, scene, camera, controls, renderer, ocean, islands, game, quality, canvas, skullImg, islets: HARBOR_ISLETS.filter(i => i[1] < 200), getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
+  import('./dock/index.js').then(m => m.createDock({ onLoadStage: dockStage, scene, camera, controls, renderer, ocean, islands, game, quality, canvas, skullImg, getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
     marineContacts: updateWildlife.contacts,
     canPunchShark: (target,safe) => updateWildlife.canPunchShark(game.t,target,safe),
     punchShark: (target,safe) => updateWildlife.punchShark(game.t,target,safe),
@@ -590,7 +587,7 @@ function harborIslandTick(t) {
       .catch(e => console.warn('[island] harbor island failed', e)).finally(() => { harborIsle.loading = false; });
   }
   const o = harborIsle.obj, on = want && !!o;
-  if (on !== harborIsle.on) { harborIsle.on = on; if (o) o.setVisible(on); islands.setHarbor(on ? { clearR: 470, islets: HARBOR_ISLETS, island: { circles: o.circles, bound: o.bound, avoidDisc: o.bound }, wildlifeLand: o.wildlifeLand } : null); }
+  if (on !== harborIsle.on) { harborIsle.on = on; if (o) o.setVisible(on); islands.setHarbor(on ? { clearR: 470, island: { circles: o.circles, bound: o.bound, avoidDisc: o.bound }, wildlifeLand: o.wildlifeLand } : null); }
   if (on) o.update(t, camera.position);
 }
 

@@ -817,6 +817,9 @@ export function createOcean(quality, stormLook = false) {
         #ifndef LOW_Q
         float opticalFootprint = smoothstep(.065,.48,waterFootprint);
         #endif
+        // Opacity still uses these when the optional storm shader skips
+        // the clear-sky reflection block entirely.
+        float skyMix = 0.0, sunGlintAlpha = 0.0;
         #ifdef TEMPEST_FILM
         float stormLens = smoothstep(.43,.79,st) * openSea;
         if (stormLens < .998) {
@@ -826,7 +829,7 @@ export function createOcean(quality, stormLook = false) {
         vec3 skyLo = mix(uSkyHorizon, vec3(0.055, 0.085, 0.11), st);
         vec3 skyHi = mix(uSkyZenith, vec3(0.11, 0.14, 0.19), st);
         float r = clamp(reflect(-V, n).y * 2.0, 0.0, 1.0);
-        float skyMix = mix(0.05 + fres * 0.6, 0.07 + fres * 0.68, farAmt);
+        skyMix = mix(0.05 + fres * 0.6, 0.07 + fres * 0.68, farAmt);
         vec3 reflection = mix(skyLo,skyHi,smoothstep(0.0,1.0,r));
         #ifdef ULTRA_Q
         vec3 ray = reflect(-V,n);
@@ -864,7 +867,6 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
         skyMix = mix(skyMix,clamp(skyMix*(1.0-.22*surfaceNear*(1.0-seaGlance)) + mirrorShoulder*(.24-.12*st),0.0,.89),openSea);
         reflection = mix(reflection,reflection*mix(vec3(.78,.87,.92),vec3(.96,.98,1.0),rollingMirror),openSea*.64);
 `}        col=mix(col,reflection,skyMix);
-        float sunGlintAlpha = 0.0;
         #ifndef LOW_Q
         // Pixel-resolved sun return on both desktop tiers; toward the
         // horizon broaden the lobe rather than adding a second painted band.
@@ -1235,6 +1237,28 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
   return { mesh, uniforms, addSplash, clearSplashes, bindCoast, addSwimmer, clearSwimmers, updateShoreSwimmers, addDolphin, clearDolphin, ...(harborClarity ? { setReefSchool } : {}) };
 }
 
+// The sky and the back of the water use the same Snell window. Evaluate it
+// at the ray's intersection with the local mean surface, in world space.
+// This keeps both layers aligned as the eye rolls or moves between waves.
+export const DIVE_WINDOW = /* glsl */`
+  uniform vec4 uDiveWindow; // camera depth, ripple strength, extinction scale, wave clock
+  uniform vec3 uDiveTint;
+  vec3 diveNormal(vec3 ray) {
+    float t = uDiveWindow.w;
+    vec2 p = cameraPosition.xz + ray.xz * (uDiveWindow.x / max(.32, ray.y));
+    vec2 longWave = sin(mat2(.72,-.39,.41,.95)*p + vec2(-.96,.87)*t);
+    vec2 chop = sin(mat2(2.8,1.68,-1.15,3.15)*p + longWave.yx*1.4 + vec2(1.53,-1.94)*t);
+    vec2 fine = sin(mat2(7.8,-5.34,4.32,9.18)*p + 2.1*chop.yx + vec2(-3.2,2.64)*t);
+    float resolve = 1.-smoothstep(14.,33.,uDiveWindow.x/max(.32,ray.y));
+    vec2 slope = .054*longWave + .039*chop + .022*fine*resolve;
+    return normalize(vec3(slope.x*uDiveWindow.y, 1., slope.y*uDiveWindow.y));
+  }
+  float diveAperture(float incidence) {
+    // cos(asin(1/1.333)) ~= .661. Unresolved wavelets soften the boundary.
+    return smoothstep(.614, .733, incidence);
+  }
+`;
+
 // [v343] AAA Caribbean sky: sunny day + sunrise/sunset Mie glow + starry night + moon, storm-blended.
 // Procedural FBM clouds + star cells in ONE dome shader (zero textures, zero extra draws). Driven by js/skyCycle.js.
 export const SKY_R = 6500;
@@ -1252,6 +1276,7 @@ export function createSky(stormLook = false) {
     uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uStarVis: { value: 0 },
     ...(stormLook ? {uTempestLight:{value:new THREE.Vector4(-.52,.35,.79,1.)}} : {}),
     uCloudWarm: { value: 0 }, uGolden: { value: 0 },
+    uDiveWindow: { value: new THREE.Vector4(0,0,0,0) }, uDiveTint: { value: new THREE.Color() },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
@@ -1263,6 +1288,7 @@ export function createSky(stormLook = false) {
       uniform vec3 uSunColor; uniform float uSunVis; uniform float uMoonVis; uniform float uStarVis;
       uniform float uCloudWarm; uniform float uGolden;
       varying vec3 vDir;
+      ${DIVE_WINDOW}
       ${stormLook ? 'uniform vec4 uTempestLight;\n' + TEMPEST_LIGHT : ''}
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float hash3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -1271,6 +1297,21 @@ export function createSky(stormLook = false) {
       float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<5;i++){ v+=a*noise(p); p*=2.03; a*=.5; } return v; }
       void main(){
         vec3 d = normalize(vDir);
+        float through = 1., path = 0.;
+        if (uDiveWindow.x > 0.) {
+          // Skip cloud and star work outside the window, including the whole
+          // lower sky. The scene clear color there is the underwater fog.
+          if (d.y < .32) discard;
+          vec3 n = diveNormal(d);
+          float incidence = dot(n,d);
+          through = diveAperture(incidence);
+          if (through <= 0.) discard;
+          path = uDiveWindow.x * uDiveWindow.z / d.y;
+          // Trace from water into air. Clamp the radical across the soft
+          // critical-angle band so grazing samples never normalize zero.
+          vec3 tangent = 1.333*(d - incidence*n);
+          d = normalize(tangent + n*sqrt(max(.001,1.-dot(tangent,tangent))));
+        }
         float y = d.y;
         float y01 = max(y, 0.0);
         // --- base atmosphere gradient (zenith → mid → horizon), live from skyCycle
@@ -1366,6 +1407,9 @@ export function createSky(stormLook = false) {
         // Twilight's scattered light swamps the stars while the disc is up.
         float twilight = 1.0 - smoothstep(-0.19, 0.010, uSunDir.y);
         float starGate = uStarVis * twilight * (1.0 - cloudAmt * 0.95) * smoothstep(0.01, 0.09, y01);
+        // Suppress sub-pixel star glitter through moving water. Moon and
+        // twilight radiance still come from the shared atmosphere above.
+        if (uDiveWindow.x > 0.) starGate *= .14*exp(-.46*path);
         if (starGate > 0.001) {
           // cube-map face UV from largest abs axis (uniform density, zero pole pinch)
           vec3 ad = abs(d);
@@ -1433,6 +1477,10 @@ export function createSky(stormLook = false) {
           lowerHorizon=tempestHorizon(lowerHorizon,uFogColor,stormLens);
           #endif
           col = mix(lowerHorizon, uFogColor, down);
+        }
+        if (uDiveWindow.x > 0.) {
+          vec3 transmission = exp(-vec3(.092,.030,.022)*path);
+          col = mix(uDiveTint, col, through*transmission);
         }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
