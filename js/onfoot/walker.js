@@ -22,10 +22,10 @@ export const JUMP = FOOT_JUMP;
 export const jumpArc = (t) => { const v = Math.sqrt(2 * JUMP.g * JUMP.h), y = v * t - JUMP.g * t * t / 2; return y > 0 ? y : 0; }; // height t s after take-off (peers)
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 
-export function createWalker({ camera, canvas, world, pirate, touch, low = false, canExplore }) {
+export function createWalker({ camera, canvas, world, pirate, touch, low = false, canExplore, canDeepDive }) {
   let fx = null;
   const w = { body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, camYaw: 0, pitch: 0.28, dist: WALK.camD[1], keys: {}, joy: { x: 0, y: 0, on: false }, active: false, drags: new Map(), look: 0, jh: 0, vy: 0, air: false, jumps: 0, landT: -9, jumpQ: false, falls: 0, swim: false, wade: 0, pose: null };
-  const cam = new THREE.Vector3(), tgt = new THREE.Vector3(), drift = { x: 0, z: 0, spill: false }, freeSwim = createFreeSwim({ w,world,camera,low,swimSpeed:PHYS.swim[0],swimMultiplier:()=>adminMovementMul('swim'),canExplore });
+  const cam = new THREE.Vector3(), tgt = new THREE.Vector3(), drift = { x: 0, z: 0, spill: false }, freeSwim = createFreeSwim({ w,world,camera,low,swimSpeed:PHYS.swim[0],swimMultiplier:()=>adminMovementMul('swim'),canExplore,canDeepDive });
   // Steering velocity belongs to this walker. Clear it whenever another controller
   // takes ownership, and after a teleport, a stopped stick or a blocked move.
   let spillX=0,spillZ=0,spillTime=0,mantleLaunch=null;

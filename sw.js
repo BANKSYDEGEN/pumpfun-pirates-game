@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1127'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v1128'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -801,15 +801,15 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1127",
+  "version": "v1128",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "b11cb52709f4f27b8d08d020174eaedd591c4dd418b97b0c6ea3fa0f9b51f526",
-    "./index.html": "237d5618616a53161eaab2493c3eba5dd35d5c7d39a97be3ee98a272149fc517",
+    "./index.html": "36f6c0dd33c184aa8754106b851a93eccaa4733c12fcb9ae7dd90de5e52fab91",
     "./js/adminWorld.js": "078ea8f56de24728cf4bca762771533c685dacac71892994342a7ae442e3da42",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "9d0dd30acda7e512cbfca3820d239796d6d16caf612f9ce00e70f72e7ecbb1b0",
+    "./js/buildVersion.js": "1d336241cb34ba92cf7e971f08c6bbf91caf469572f839f504b21b8769bf3c74",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "c3315a56d30f3065045699caf0121ea8529619582f058ab6f422947dc604b329",
     "./js/coastalRig.js": "c14aa0118352baa1cd60aae8e6a143b442dc3425f27c94e1f4c6421f868be27c",
@@ -827,7 +827,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/digVisual.js": "f0bf7a6b8d528c0804e074fa5bbc8d0262cdb4699741352c31c3a8977676ced9",
     "./js/dock/harborShipModel.js": "b8c7c823725e450b3b415a6385a2f2ae82bf8ef0ab51076dcc7876c3f69af710",
     "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
-    "./js/dock/index.js": "09cf945f3edb77bfd7a3361f930e6797850a502c10224c84bf4075d998003eae",
+    "./js/dock/index.js": "9ccd953c70168a06562fe522c2f60964d3bbd5315f2ff67d901b2b765e493380",
     "./js/dock/nftAura.js": "adf998fbe41719ff9d98d01db04cb29285bc85d77005d5857851831b75b7e769",
     "./js/dock/pillyPatrol.js": "c064e1148b48a5e2efce9f739c150c1798aad99f466e82946e4d4bb6315c90fb",
     "./js/dock/pillyRewards.js": "46d462f715d79dabc64e7544c774d0c1bd7c56a641d20457186354c9cfbdb05f",
@@ -906,6 +906,7 @@ const RELEASE_INTEGRITY = {
     "./js/onfoot/battle.js": "dd04d8928b4ff6a29de780c006b8678615055170d358533c532768d39ac9b98c",
     "./js/onfoot/dockFollowerFooting.js": "83616faf2cc0a293cc2343ee88b87d23071f352940407551aa268a0db9211af4",
     "./js/onfoot/followers.js": "664889185eb3f1c30c3009aa62fd266d5aa34ae5c8ed74fad62e2bd6c3a51385",
+    "./js/onfoot/freeSwim.js": "d9c1c4fde4cec6c9bdbe6c5797fed73e1016802f6ca7045ac6d691b2d3f93e3a",
     "./js/onfoot/melee.js": "6a4f2bd375ebd41102ca4f6ce8df8c74353516edc80b10b9e4ecdfcacc8fb1fc",
     "./js/onfoot/net.js": "c4f02d36541580ebd733e3cab335a4ed8c54f38e0bd81193a7b71f1056bca75f",
     "./js/onfoot/physics.js": "70d69440c14a4aea9bd2b191fee8ea1976db053d5d8e4ed2c894b5133e0ffc31",
@@ -913,7 +914,7 @@ const RELEASE_INTEGRITY = {
     "./js/onfoot/shoreCrewBlade.js": "44ed699f7d042dd36184f8a9276db2296f9b474d0c269348ecba6fbf010d3a60",
     "./js/onfoot/tps.js": "a27e7088d261fe9c6fb15b73b89dec9c452b9701d99d928c56c5607ba27440fb",
     "./js/onfoot/v8Motion.js": "9d81e622734e68987e92e36357fe4442529e754fba8ce223c2cc7f5623319929",
-    "./js/onfoot/walker.js": "751749940aecc1dd7005df0d72fe953e8da770cebc55d58f40ca58c598408274",
+    "./js/onfoot/walker.js": "294a8e04f897d78b9e9e4986c502dbab3a9fbe4aef95377533e16fd8e569a32f",
     "./js/passage.js": "8f3210fa523d5e82a2c198b5e25a75283500f7ef75108de464cbd4d7ee6779fc",
     "./js/pillyFleet.js": "cec31280c42d94940c8d808c4f34dcc7dadff9cc9d565d4428ce423b57581fad",
     "./js/pillyFleetGate.js": "59984d12d7a12ccfe8f9d7bc7b91e7aa1b684bf1fef2f58069d69ec17e5f460b",

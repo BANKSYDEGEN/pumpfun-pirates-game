@@ -1,24 +1,25 @@
 // Local exploration, not the salvage ride: no claims, damage, breath clock or changes to water levels.
 import { FOOT_SWIM } from '../island/coast.js';
 export const DIVE_LOOK_LIMIT=1.35;
-const MIN_DEPTH=1.96, EYE_UNDER=1.82, BED_GAP=.14, MAX_DEPTH=22;
+const MIN_DEPTH=1.96, EYE_UNDER=1.82, BED_GAP=.14, MAX_DEPTH=22, MAX_SCUBA_DEPTH=70;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const toward=(v,target,delta)=>v+clamp(target-v,-delta,delta);
 const key=(k,a,b)=>Number(!!(k[a]||k[b]));
 export const FREE_SWIM_ON=!(typeof location!=='undefined'&&/[?&]freeswim=0(?:&|$)/.test(location.search));
-export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplier = () => 1, canExplore = () => true }) {
+export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplier = () => 1, canExplore = () => true, canDeepDive = () => false }) {
   const a={water:0,bed:0}, trial={water:0,bed:0}, path={water:0,bed:0}, current={x:0,z:0};
-  let depth=0,target=0,surfacing=false,overhead=false,priorMul=1,manualDeep=false;
+  let depth=0,target=0,surfacing=false,overhead=false,priorMul=1,manualDeep=false,forcedRise=false;
   const solid=(x,y,z,eye=false)=>!!world.diveBlocked?.(x,y,z,eye);
   function reset() {
-    w.freeSwimming=false;depth=0;target=0;surfacing=false;overhead=false;priorMul=1;manualDeep=false;
+    w.freeSwimming=false;depth=0;target=0;surfacing=false;overhead=false;priorMul=1;manualDeep=false;forcedRise=false;
   }
   function waterCell(x,z,out) {
     const water=world.water?.(x,z);
     if(!Number.isFinite(water))return false;
+    // The dock sets this only for server-confirmed equipped scuba in sea water.
     const bed=world.ground(x,z);
     if(!Number.isFinite(bed))return false;
-    out.water=water;out.bed=bed;return true;
+    out.water=water;out.bed=bed;out.deep=water-bed>MAX_DEPTH&&canDeepDive(x,z)===true;return true;
   }
   function canEnter() {
     if(!FREE_SWIM_ON||!canExplore(w.x,w.z)||!w.active||!w.body.swim||w.air||w.body.climb||w.ride||w.rest||w.freeSwimming||w.carryK||w.camHook)return false;
@@ -28,7 +29,7 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
   }
   function enter() {
     if(!canEnter())return false;
-    depth=clamp(a.water-w.y,FOOT_SWIM.float,Math.min(MAX_DEPTH,a.water-a.bed-BED_GAP));
+    depth=clamp(a.water-w.y,FOOT_SWIM.float,Math.min(a.deep?MAX_SCUBA_DEPTH:MAX_DEPTH,a.water-a.bed-BED_GAP));
     target=2.65;surfacing=false;w.freeSwimming=true;w.jumpQ=false;w.surge=0;w.sk=1;
     return true;
   }
@@ -37,8 +38,10 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
     surfacing=true;manualDeep=false;target=FOOT_SWIM.float;return true;
   }
   function diveDeeper() {
-    if(!w.freeSwimming||!canExplore(w.x,w.z))return false;
-    surfacing=false;manualDeep=true;target=Math.min(MAX_DEPTH,Math.max(EYE_UNDER,depth)+1.65);return true;
+    if(!w.freeSwimming||forcedRise||!canExplore(w.x,w.z))return false;
+    world.layer?.(w.y);
+    try{if(!waterCell(w.x,w.z,a))return false;}finally{world.layer?.(null);}
+    surfacing=false;manualDeep=true;target=Math.min(a.deep?MAX_SCUBA_DEPTH:MAX_DEPTH,Math.max(EYE_UNDER,depth)+1.65);return true;
   }
   function swimStep(dt) {
     if(!w.freeSwimming)return false;
@@ -49,6 +52,7 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
         reset();return 'surface'; // shore edits / low swell / teleports recover through the usual walker
       }
       const allowed=canExplore(w.x,w.z);
+      if(!a.deep&&depth>MAX_DEPTH+.001){forcedRise=true;rise();}
       if(w.jumpQ||!allowed){w.jumpQ=false;rise();}
       const K=w.keys,J=w.joy;
       const joy=J?.on&&Math.hypot(J.x,J.y)>.12;
@@ -81,7 +85,7 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
         const tryMove=(x,z)=>{
           if(!canExplore(x,z)||!waterCell(x,z,trial)||Math.abs(trial.water-a.water)>.42||trial.water-trial.bed<MIN_DEPTH||
              trial.bed+BED_GAP>w.y+.15||world.blocked(x,z)||solid(x,w.y,z))return false;
-          w.x=x;w.z=z;a.water=trial.water;a.bed=trial.bed;return true;
+          w.x=x;w.z=z;a.water=trial.water;a.bed=trial.bed;a.deep=trial.deep;return true;
         };
         for(let i=0;i<n;i++){
           if(tryMove(w.x+sx,w.z+sz)
@@ -95,10 +99,14 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
           if(!moves)w.speed*=.55;
         }
       }
-      const bottom=a.water-a.bed-BED_GAP,maxDepth=Math.min(bottom,MAX_DEPTH);
+      const bottom=a.water-a.bed-BED_GAP;
+      if(!a.deep&&depth>MAX_DEPTH+.001){forcedRise=true;rise();}
+      // Losing kit at depth must not teleport the diver. Keep the current depth
+      // as a temporary upper bound and surface at the existing ascent rate.
+      const maxDepth=Math.min(bottom,forcedRise?Math.max(MAX_DEPTH,depth):a.deep?MAX_SCUBA_DEPTH:MAX_DEPTH);
       const minDepth=FOOT_SWIM.float;
       const limit=clamp(target,minDepth,maxDepth);
-      depth=steer?clamp(depth+tilt*w.speed*dt,minDepth,maxDepth)
+      depth=steer&&!forcedRise?clamp(depth+tilt*w.speed*dt,minDepth,maxDepth)
         :toward(depth,limit,(surfacing?3.4:2.45)*dt*mul);
       depth=Math.min(maxDepth,depth);
       // The roof is a volume above the diver, never a fake rise in the seabed.
@@ -112,7 +120,7 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
         nextY=y;
       }
       w.y=nextY;depth=a.water-nextY;w.body.surf=a.water;
-      if(steer||manualDeep&&(nextY!==wantY||Math.abs(depth-limit)<.002)){
+      if((steer&&!forcedRise)||manualDeep&&(nextY!==wantY||Math.abs(depth-limit)<.002)){
         // Hold the depth actually reached, not an unfulfilled look/bed target.
         target=depth;manualDeep=false;
       }
@@ -145,7 +153,7 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
   function prompts() {
     if (!w.freeSwimming) return null;
     return {a:{label:surfacing?(overhead?'SWIM OUT TO SURFACE':'SURFACING…'):'SURFACE',key:'E',primary:true,fn:rise},
-      b:canExplore(w.x,w.z)?{label:'DIVE DEEPER',key:'Q',fn:diveDeeper}:null};
+      b:!forcedRise&&canExplore(w.x,w.z)?{label:'DIVE DEEPER',key:'Q',fn:diveDeeper}:null};
   }
   return {canEnter,enter,rise,diveDeeper,reset,swimStep,view,prompts,get active(){return !!w.freeSwimming;},get depth(){return depth;},get rising(){return surfacing;}};
 }
