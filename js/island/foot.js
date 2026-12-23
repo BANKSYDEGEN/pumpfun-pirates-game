@@ -2,7 +2,7 @@ import { THORN_BRIDGE, thornTrail } from './thornTrail.js';
 import { buildThornBridge } from './thornBridge.js';
 import {walkField,plankPose,gradeWalks} from './walkField.js';
 import { SOUTH_ON, COAST_LIGHTS, STATIONS, southLight, sandbarSpec, gradeSouth, clearSouth } from './areas/southSites.js';
-import { inStronghold, strongholdHit } from './areas/pillyStronghold.js';
+import { inStronghold, strongholdHit, PILLY_BATTERY } from './areas/pillyStronghold.js';
 import { southHit } from './areas/southCoast.js';
 import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
 import { LANDING_ON, GILLY_BOUNDS, gradeShore, FISH_PATHS } from './areas/gillySite.js';
@@ -3842,7 +3842,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; root.add(coast); }
   const tradeRow=coast && PV2 && TRADE_ROW_ON ? createTradeRow(root,low,PV.STREET_Y) : null;
   const fishStream=coast && fishStreamOn ? createFishMarketStream(coast,low,PV.FISH_MARKET.lx,PV.FISH_MARKET.lz,PV.STREET_Y) : null;
-  const battery = coast ? BT.createGuns(root, MATS, OUT, low, FORT_WALKIN ? FORT_BATTERY : []) : null; // [Timothy] the headland battery's 6 playable guns (two moving batches)
+  const battery = coast ? BT.createGuns(root, MATS, OUT, low, FORT_WALKIN ? FORT_BATTERY : [], PILLY_BATTERY) : null;
   if (coast && PLAZA_V2_SIGNS) { const sg = PV.buildPlazaSigns(PLAZA_V2_SIGNS); if (sg) root.add(sg); const sh = PV.buildBerthPreview(); if (sh) root.add(sh); } // [Timothy] v2 sign labels (1 draw call)
   if (coast && PLAZA_V2_SIGNS && PV.buildVillagePools) { const vp = PV.buildVillagePools(); if (vp) root.add(vp); } if (coast && PV.buildVillageArt) { const va = PV.buildVillageArt(MATS, OUT, { low, sync: typeof location !== "undefined" && /[?&]villagesync=1/.test(location.search) }); if (va) { root.add(va.group); va.done.then(g => { globalThis.__villageArt = g.userData.build; }); } }   // [village-opt] village art + near-only interiors, built in time slices after the coast // [post-village v3] painted light pools
   if (coast && PLAZA_V2_SIGNS) { const ps = PV.buildPlazaShops((x,z) => streetGravelY(...worldToTown(x,z))); if (ps) root.add(ps); } // [Timothy] Blender storefront models (plazaShops.js; null = blockout shells)
@@ -4233,8 +4233,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     for (const g of lhs) tickLighthouse(g, t, opts.camW || cam, opts.storm || 0);
     areas.update(cam, t, all);
     // Distant castle proxies carry their own simple gun silhouettes.
-    if(battery?.meshes?.length>2) {
-      battery.meshes[2].visible=battery.meshes[3].visible=areas.fortDetailed;
+    if(battery){
+      for(const m of battery.roofBatch)m.visible=areas.fortDetailed;
+      for(const m of battery.islandBatch)m.visible=areas.islandBatteryVisible;
     }
     for (const d of digs) if (d.t >= 0) { const k = Math.min(1, (t - d.t) / 2.2); d.mound.scale.setScalar(Math.max(0.01, 1 - k)); d.cg.position.y = -1.6 + 1.7 * sm(0, 0.7, k); d.lid.rotation.x = -1.6 * sm(0.6, 1, k); d.mound.visible = k < 1; }
   }

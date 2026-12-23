@@ -157,8 +157,12 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
     chooseFalls();
   }
   const owner = (q) => S.find(s => s.a.id === q.area);
+  const islandFort = S.find(s=>s.a.id==='pilly_stronghold');
   const citadel = S.find(s => s.a.id === 'hilltop_fort');
   return { update, stats, focusLandmark,
+    get islandBatteryVisible(){
+      return !!(islandFort?.b?.near?.visible||islandFort?.b?.far?.visible||islandFort?.preview?.visible);
+    },
     get fortDetailed(){return !!citadel?.b?.near?.visible;},
     greetCaptain(t) { owner({area:'jungle_ruins'})?.b?.pirate?.talk(t); },
     activate(q, t, api) { const s = owner(q); return s ? s.a.activate(q, t, api, s.b) : null; },

@@ -1,8 +1,8 @@
 // Purely cosmetic. No network-declared ownership, no lights/shadows/postprocessing.
-// One shared sprite sheet/material and at most one extra draw per verified nearby pirate.
+// One shared sprite texture and at most one extra draw per verified nearby pirate.
 import * as THREE from 'three';
 import { AURA_COLORS } from '../collectionAuthority.js';
-const MAX_TTL=180000, NET=/^[a-z0-9]{6,20}$/;
+const MAX_TTL=180000, NET=/^[a-z0-9]{6,20}$/, CHEST=1.14;
 const ttl=n=>Math.max(0,Math.min(MAX_TTL,Number.isFinite(n)?n:0));
 function makeGlow(low){
  const c=document.createElement('canvas'), n=c.width=c.height=low?64:128;
@@ -54,21 +54,47 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
  let key='', selfOn=true, ownUntil=0, remote=new Map(), pending=false,next=-Infinity,asked=[],epoch=0,material,ornaments=new Map();
  let localSprite=null,localMat=null,ownerMat=null,screen=null,active=false,proofWallet='',proofNext=0,proofPending=false;
  const origin=new THREE.Vector3(),far2=(low?24:42)**2;
+ const axis=new THREE.Vector3(),view=new THREE.Quaternion();
  function hideSelf(){if(localSprite)localSprite.visible=false;if(screen)screen.visible=false;}
  const hide=()=>{hideSelf();for(const s of ornaments.values())s.visible=false;};
  function closeTo(obj,camera){
   return !!obj?.visible&&!!camera&&camera.position.distanceToSquared(obj.getWorldPosition(origin))<=far2;
  }
- function scaled(s,t,id){const b=1+.022*Math.sin(t*.0028+(id%7));s.scale.set(1.91*b,2.25*b,1);}
+ function fitGlow(s,obj,camera,t){
+  // The local sprite lives in the scene. Peers inherit their chest offset
+  // from the pirate directly, and closeTo has refreshed their world matrix.
+  if(s===localSprite){
+   if(obj.userData.captain){
+    obj.getWorldPosition(s.position);s.position.y+=CHEST;
+   }else obj.localToWorld(s.position.set(0,CHEST,0));
+  }
+  axis.setFromMatrixColumn(obj.matrixWorld,1).normalize();
+  if(obj.userData.captain)axis.set(0,1,0); // keep the helm's world-height offset
+  const pulse=1+.022*Math.sin(t*.0028+(obj.id%7));
+  let angle=0,height=2.25,width=1.91;
+  if(axis.y<.9999){
+   // A sprite faces the camera even when its parent pitches forward. Align
+   // its plumes with the visible body and shorten them when viewed end-on.
+   axis.applyQuaternion(camera.getWorldQuaternion(view).invert());
+   const span=Math.hypot(axis.x,axis.y);
+   angle=span>.001?Math.atan2(-axis.x,axis.y):0;
+   height=1.25+span;
+   width+=.4*(1-span); // keep the edges visible around the scuba tank
+  }
+  s.material.rotation=angle;
+  s.scale.set(width*pulse,height*pulse,1);
+ }
+ function removeGlow(s){s.removeFromParent();s.material.dispose();}
  function paint(obj,allowed,camera,t){
   let s=ornaments.get(obj);
   if(!allowed||!closeTo(obj,camera)){if(s)s.visible=false;return;}
   if(!s){
    material??=makeMaterial(low);if(!material)return;
-   s=new THREE.Sprite(material);s.name='verified-pirate-nft-aura';s.position.y=1.14;s.renderOrder=2;
+   // Rotation belongs to the material. Swimmers can face different ways.
+   s=new THREE.Sprite(material.clone());s.name='verified-pirate-nft-aura';s.position.y=CHEST;s.renderOrder=2;
    obj.add(s);ornaments.set(obj,s);
   }
-  scaled(s,t,obj.id);s.visible=true;
+  fitGlow(s,obj,camera,t);s.visible=true;
  }
  function reset(k){key=k;ownUntil=0;remote.clear();asked=[];next=-Infinity;epoch++;hide();}
  function verified(w,t){const p=signedProof(w,t);return !!w&&(p==='held'||p!=='none'&&ownUntil>t);}
@@ -86,7 +112,6 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
    screen.material.uniforms.uTint.value.setHex(color);screen.material.uniforms.uPhase.value=t*.003;screen.material.uniforms.uStrength.value=preview?.5:1;
    screen.visible=true;return;
   }
-  o.getWorldPosition(origin);
   // The local captain is always relevant, even at the wider default helm zoom.
   if(preview){ownerMat??=makeGlow(low);if(!ownerMat)return;}
   else if(!localMat){material??=makeMaterial(low);if(!material)return;localMat=material.clone();}
@@ -95,8 +120,8 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
    localSprite=new THREE.Sprite(tint);localSprite.renderOrder=2;scene.add(localSprite);
   }
   localSprite.name=preview?'local-owner-aura-preview':'local-verified-pirate-aura';
-  localSprite.material=tint;tint.color.setHex(color);localSprite.position.copy(origin);localSprite.position.y+=1.14;
-  scaled(localSprite,t,o.id);
+  localSprite.material=tint;tint.color.setHex(color);
+  fitGlow(localSprite,o,camera,t);
   localSprite.visible=true;
  }
  function tick(on,camera,t=now()){
@@ -121,7 +146,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
    paint(obj,(remote.get(pid)||0)>t,camera,t);
   }
   if(!scene&&localObj)paint(localObj,selfVisible&&verified(w,t),camera,t);
-  for(const [obj,s] of ornaments)if(!current.has(obj)){s.removeFromParent();ornaments.delete(obj);}
+  for(const [obj,s] of ornaments)if(!current.has(obj)){removeGlow(s);ornaments.delete(obj);}
   if(!canPoll||pending||next>t)return;
   const list=[];
   for(const [pid,p] of live){
@@ -144,7 +169,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
  }
  function clear(){
   active=false;reset('');
-  for(const s of ornaments.values())s.removeFromParent();
+  for(const s of ornaments.values())removeGlow(s);
   ornaments.clear();localSprite?.removeFromParent();localSprite=null;localMat?.dispose();localMat=null;ownerMat?.map?.dispose();ownerMat?.dispose();ownerMat=null;
   screen?.removeFromParent();screen?.geometry.dispose();screen?.material.dispose();screen=null;
   material?.map?.dispose();material?.dispose();material=null;

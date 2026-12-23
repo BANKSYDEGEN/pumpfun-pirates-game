@@ -1,5 +1,6 @@
 // Cannon Hill. Town-local x runs along the quay, +z points to sea.
 // The static stonework and foot contacts share the stair tread profile.
+import { updatePillyGunCover } from './areas/pillyStronghold.js';
 import { deckGun,gunDimensions } from '../navalGuns.js';
 import { RAMP,rampY,hillWorks } from './batteryWorks.js';
 export { RAMP,rampY,stairTreadAt,HILL_BOUNDS } from './batteryWorks.js';
@@ -242,7 +243,7 @@ export function buildArt(o) {
 
 // Reuse the ship casting with identical old station and muzzle geometry.
 // The stock cannon range, aim response, reload and network payload remain in dock/battery.
-export function createGuns(root,MATS,OUT,low,roof=[]){
+export function createGuns(root,MATS,OUT,low,roof=[],island=[]){
   const model=deckGun(gunDimensions(1.18,1,.61,.505),!!low,true,true);
   const tip=2.45,pivotY=1.2,pivotZ=.15;
   const size=new THREE.Vector3(tip/model.tip,pivotY/model.axis,pivotY/model.axis);
@@ -276,14 +277,32 @@ export function createGuns(root,MATS,OUT,low,roof=[]){
     return {...q,x,y:BATTERY.y,z,sx,sz,rest,yaw:rest,pitch:AIM.rest,recoil:0,ty:rest,tp:AIM.rest,cool:0};
   });
   guns.push(...roof.map(q=>({...q,yaw:q.rest,pitch:AIM.rest,recoil:0,ty:q.rest,tp:AIM.rest,cool:0})));
+  // Separate instancing bounds keep island guns independent of Crown Citadel LOD.
+  // Existing hill and citadel IDs retain their previous network indices.
+  const islandBatch=[];
+  const firstIsland=guns.length;
+  if(island.length){
+    bounds.makeEmpty();
+    for(const q of island){
+      bounds.expandByPoint(new THREE.Vector3(q.x,q.y,q.z));
+      guns.push({...q,i:guns.length,yaw:q.rest,pitch:AIM.rest,recoil:0,ty:q.rest,tp:AIM.rest,cool:0});
+    }
+    bounds.getCenter(mid);const r=mid.distanceTo(bounds.max)+4;
+    islandBatch.push(batch(model.geometry,'pilly_battery_carriage',island.length,mid.x,mid.y,mid.z,r),
+      batch(model.barrel,'pilly_battery_barrel',island.length,mid.x,mid.y,mid.z,r));
+  }
+  if(island.length)model.barrel.computeBoundingBox();
   const base=new THREE.Matrix4(),tube=new THREE.Matrix4(),turn=new THREE.Matrix4();
   function pose(g){
     const sy=Math.sin(g.yaw),cy=Math.cos(g.yaw),z=pivotZ-g.recoil*.9;
     base.makeRotationY(g.yaw-Math.PI/2).setPosition(g.x+sy*z,g.y,g.z+cy*z);
     tube.copy(base);tube.elements[13]+=pivotY;
     tube.multiply(turn.makeRotationZ(g.pitch)).scale(size);
-    const a=g.roof?roofBatch[0]:trucks,b=g.roof?roofBatch[1]:barrel,i=g.roof?g.i-GUNS.length:g.i;
+    const a=g.pilly?islandBatch[0]:g.roof?roofBatch[0]:trucks;
+    const b=g.pilly?islandBatch[1]:g.roof?roofBatch[1]:barrel;
+    const i=g.pilly?g.i-firstIsland:g.roof?g.i-GUNS.length:g.i;
     a.setMatrixAt(i,base.scale(size));b.setMatrixAt(i,tube);
+    if(g.pilly)updatePillyGunCover(g,tube,model.barrel.boundingBox);
     a.instanceMatrix.needsUpdate=b.instanceMatrix.needsUpdate=true;
   }
   function muzzle(g,outP,outD){
@@ -300,7 +319,7 @@ export function createGuns(root,MATS,OUT,low,roof=[]){
     }
   }
   guns.forEach(pose);
-  return {guns,meshes:[trucks,barrel,...roofBatch],update,muzzle,pose};
+  return {guns,meshes:[trucks,barrel,...roofBatch,...islandBatch],roofBatch,islandBatch,update,muzzle,pose};
 }
 
 // ---- [cannon-hill] the REAL PUMPFUN PIRATES flag (BANKSY "make the flag real pumpfun pirate flag"): the project's Jolly Roger

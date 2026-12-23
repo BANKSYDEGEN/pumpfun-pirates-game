@@ -13,7 +13,7 @@ if(!mode){
     const out=execFileSync(process.execPath,[fileURLToPath(import.meta.url)],{
       env:{...process.env,PILLY_FORT_WALK_FIXTURE:quality},encoding:'utf8'
     });
-    assert.match(out,/24 routes with exact Pilly Fort contact/);
+    assert.match(out,/24 routes with exact Pilly Fort contact and 8 successful gun visits/);
   });
 }else await run(mode==='low');
 async function run(low){
@@ -26,7 +26,7 @@ globalThis.fetch=async()=>{throw Error('offline CPU QA')};
 const F=await import('../js/island/foot.js'), CO=await import('../js/island/coast.js');
 const {AREA_LOG}=await import('../js/island/areas/index.js');
 const {createWalker}=await import('../js/onfoot/walker.js');const {placeBody}=await import('../js/onfoot/physics.js');
-const {pillyStronghold:fort}=await import('../js/island/areas/pillyStronghold.js');
+const {pillyStronghold:fort,PILLY_BATTERY}=await import('../js/island/areas/pillyStronghold.js');
 if(process.env.PILLY_FORT_SAVED_FIXTURE){const saved=JSON.parse(readFileSync(process.env.PILLY_FORT_SAVED_FIXTURE,'utf8'));F.TERRAIN.replace(saved.cells);}
 const mat=new T.MeshLambertMaterial(), MATS=new Proxy({}, {get:()=>mat});
 const scene=new T.Scene(),R=new Proxy({}, {get:()=>[0,0,1,1]});
@@ -69,5 +69,26 @@ for(const id of IDs){
  }
 }
 assert.equal(routes,24);
-console.log('24 routes with exact Pilly Fort contact');
+const {createBattery}=await import('../js/dock/battery.js');
+const layout={interact:[],footToHarbor:(x,z)=>[x,z]};
+const battery=createBattery({scene,world:{...world,footGroup:f.root??f.group,foot:{battery:f.battery}},layout,camera,fx:{muzzle(){},showSight(){},hit(){},smoke(){}}});
+let visits=0;
+for(const s of PILLY_BATTERY){
+ const g=f.battery.guns.find(g=>g.x===s.x&&g.z===s.z),dx=Math.sin(g.rest),dz=Math.cos(g.rest);
+ const tx=g.sx,tz=g.sz,x=tx-2*dx,z=tz-2*dz,theta=g.rest;
+ W.y=g.y;world.layer(W.y);walker.enter(x,z,theta);placeBody(W.body,world,x,z,g.y);W.y=W.body.y;W.look=Infinity;W.camYaw=W.yaw=theta;
+ walker.onKey({code:'KeyW'},true);
+ let n=0;
+ while(n++<160&&Math.hypot(tx-W.x,tz-W.z)>.18)walker.update(low?1/30:1/60);
+ walker.onKey({code:'KeyW'},false);
+ assert.ok(n<160&&Math.hypot(tx-W.x,tz-W.z)<.18,'walk to real gun '+g.i);
+ assert.ok(Math.abs(W.y-g.y)<.015,'gun floor '+g.i);
+ for(let j=0;j<70;j++)battery.tick(1/35,walker,true);
+ assert.equal(battery.manned,g.i);
+ assert.ok(battery.fire(battery.points[g.i],W),'actual walker can fire '+g.i);
+ assert.equal(battery.netState().bc[1],g.i);
+ battery.clear();visits++;
+}
+assert.equal(visits,8);
+console.log('24 routes with exact Pilly Fort contact and 8 successful gun visits');
 }

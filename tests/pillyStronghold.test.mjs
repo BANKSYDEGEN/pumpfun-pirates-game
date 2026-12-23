@@ -189,7 +189,8 @@ test('Pilly Island has four bastions, a clear sign, upper cover and no ghost gat
   try{
     F.setLayer(rampart);
     assert.equal(F.hitCollider(-452,596-33.6),true);
-    assert.equal(F.hitCollider(-452+58,596-33.55),true);
+    assert.equal(F.hitCollider(-452+58,596-34.72),true);
+    assert.equal(F.hitCollider(-452+58,596-32.92),false);
     assert.equal(F.hitCollider(-452+66.1,596-33.1),true);
     assert.equal(F.areaDeckAt(-452,596-31),rampart);
     F.setLayer(court);
@@ -200,14 +201,19 @@ test('Pilly Island has four bastions, a clear sign, upper cover and no ghost gat
   }finally{F.setLayer(null);}
 });
 
-test('raised merlons and tapered gun barrels provide solid cover without closing firing gaps',()=>{
+test('raised merlons and moving gun barrels provide solid cover without closing firing gaps',async()=>{
+  const {createGuns}=await import('../js/island/battery.js');const {PILLY_BATTERY}=await import('../js/island/areas/pillyStronghold.js');const T=await import('three');
+  const art=createGuns(new T.Group(),null,null,true,[],PILLY_BATTERY);
   const t=i=>106*((i+.5)/Math.floor(106/2.75)-.5);
   try{
     F.setLayer(rampart+1.1);
     assert.equal(F.hitCollider(-452+t(29),596-33.63,.35),true,'solid merlon');
     assert.equal(F.hitCollider(-452+(t(29)+t(30))/2,596-33.63,.35),false,'open crenel');
     const shot=strongholdHit([-452+58,rampart+1.5,596-40],[0,0,1],.1,12);
-    assert.ok(shot>2.5&&shot<3.8,'north cannon muzzle should be the first cover: '+shot);
+    assert.ok(shot>2.3&&shot<3.8,'north cannon muzzle should be the first cover: '+shot);
+    const g=art.guns.find(g=>g.pilly&&g.x===-452+58&&g.z===596-34.72);
+    g.yaw=g.rest+.8;art.pose(g);const moved=strongholdHit([-452+58,rampart+1.5,596-40],[0,0,1],.1,12);
+    assert.ok(moved===null||moved>shot+.5,'cover follows the swivelling barrel: '+moved);
   }finally{F.setLayer(null);}
 });
 

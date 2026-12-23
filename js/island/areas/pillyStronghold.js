@@ -1,6 +1,8 @@
 // Pilly Island. All geometry, walkable surfaces and cover are in Foot metres
 // from the existing dig28 treasury. Keep its map and salvage IDs stable.
 import {buildGuildHall,beginGuildHall,tickGuild,disposeGuildHall} from '../guildFinish.js';
+import * as T from 'three';
+import {makePillTexture} from '../../commodoreCloth.js';
 import {hitBox} from './roostSite.js';
 import {populationEnabled} from '../../worldPopulation.js';
 
@@ -11,6 +13,18 @@ export const inStronghold=(x,z)=>insideCourt(x,z)||
   (Math.abs(x-X)<9&&Math.abs(z-Z)<55)||(Math.abs(z-Z)<6&&Math.abs(x-X)<83);
 const top=7.2, start=13.5, run=28-start, count=32, tread=run/count, rise=top/count;
 const solids=[],decks=[],flights=[],shotSteps=[];
+const gunStations=[],gunCover=new Map();
+export function updatePillyGunCover(g,matrix,box){
+  const row=gunCover.get(g.x+":"+g.z)??{inverse:new T.Matrix4(),box};
+  row.inverse.copy(matrix).invert();row.box=box;gunCover.set(g.x+":"+g.z,row);
+}
+// Change only the geometry and placement here. The same instanced battery
+// as Cannon Hill supplies the carriage, pivot, recoil and ballistic origin.
+function station(x,z,ax,az){
+  gunStations.push(Object.freeze({x:X+x,z:Z+z,y:Y+top,
+    sx:X+x-ax*1.8,sz:Z+z-az*1.8,rest:Math.atan2(ax,az),roof:true,pilly:true}));
+  part('gun',x,z,1.34,1.34,top+1.43,top);
+}
 function part(type,x,z,w,d,h,lo=-.35){solids.push({type,x,z,w,d,h,lo});}
 function platform(id,x,z,w,d){
   // Only select this floor when standing on the walls, never below a gate.
@@ -47,15 +61,21 @@ for(const a of sides){
     part('wall',28.75*a,31*b,48.5,6,top);
     part('wall',64*a,12.25*b,6,15.5,top);
     part('inner',43.75*a,28.26*b,18.5,.52,top+.91,top);
-    part('outer',61*a,35.6*b,16,.8,top+.84,top);
-    part('outer',68.6*a,28*b,.8,16,top+.84,top);
+    // Full traverse and depression through a 4.6 m embrasure. Leave
+    // a boot-height stone curb in the opening and a clear lane behind it.
+    for(const [lo,hi] of [[53,55.7],[60.3,69]]){
+      part('outer',(lo+hi)*a/2,35.6*b,hi-lo,.8,top+.84,top);
+      part('outer',68.6*a,(lo+hi-66)*b/2,.8,hi-lo,top+.84,top);
+    }
+    part('sill',58*a,35.6*b,4.6,.8,top+.21,top);
+    part('sill',68.6*a,25*b,.8,4.6,top+.21,top);
     part('inner',57*a,20.25*b,8,.5,top+.91,top);
     part('inner',53.25*a,24*b,.5,8,top+.91,top);
     part('outer',53.3*a,35*b,.6,2,top+.84,top);
     part('outer',68*a,20.32*b,2,.64,top+.84,top);
     part('sentry',66.1*a,33.1*b,4.15,4.15,top+5.36,top);
-    part('gun',58*a,33.55*b,2.1,3.2,top+1.57,top);
-    part('gun',66.55*a,25*b,3.2,2.1,top+1.57,top);
+    station(58*a,34.72*b,0,b);
+    station(67.72*a,25*b,a,0);
     part('gatepost',6.35*a,34.67*b,3.7,1.34,top+3.2);
     part('pier',a*6,b*4,1.5,1.5,6.9);
     part('stores',a*22,b*14,4,7,2.2);
@@ -72,6 +92,7 @@ part('ceiling',0,0,14,10,7,6.65);
 
 // Merlons and their gaps leave firing lanes across the parapet. They share
 // the raised lip's horizontal movement boundary and have individual shot boxes.
+export const PILLY_BATTERY=Object.freeze(gunStations);
 const battlements=[];
 for(const q of solids)if(q.type==='outer'&&Math.max(q.w,q.d)>3){
   const wide=q.w>q.d,len=Math.max(q.w,q.d),n=Math.floor(len/2.75);
@@ -83,28 +104,26 @@ for(const q of solids)if(q.type==='outer'&&Math.max(q.w,q.d)>3){
     battlements.push({x,z,w:wide?1.64:.82,d:wide?.82:1.64,h:top+1.86,lo:top+.84});
   }
 }
-// The fixed barrel extends beyond its carriage, including the breech.
-// Approximate the actual tapered tube with short axis-aligned pieces,
-// so a visual muzzle is cover but the existing walk lane stays open.
-const gunBarrels=[];
-for(const q of solids)if(q.type==='gun'){
-  const side=q.w>3,dir=Math.sign(side?q.x:q.z);
-  for(let i=0;i<5;i++){
-    const lo=-1.38+(4.78*i)/5,hi=-1.38+(4.78*(i+1))/5,v=(lo+hi)/2;
-    const radius=.58-(.58-.39)*i/5;
-    gunBarrels.push({x:q.x+(side?dir*v:0),z:q.z+(side?0:dir*v),w:side?hi-lo:radius*2,d:side?radius*2:hi-lo,
-      lo:top+1.3+lo*.06-radius,h:top+1.3+hi*.06+radius});
-  }
-}
-const cover=[...solids,...battlements,...gunBarrels];
+// Keep static carriage blockers, but ray cover follows the rendered swivelling tube.
+const cover=[...solids,...battlements];
+const origin=new T.Vector3(),direction=new T.Vector3();
 for(const s of sides)cover.push({x:0,z:s*34.46,w:9.1,d:1.2,h:9.32,lo:top});
-export function strongholdHit(o,d,min,max){
+export function strongholdHit(o,d,min,max,ignoreGun=null){
   const x=o[0]-X,y=o[1]-Y,z=o[2]-Z;
   if(hitBox(x,y,z,...d,70,37,-.4,16,min,max)==null)return null;
   let nearest=null;
   for(const q of cover){
     const a=hitBox(x-q.x,y,z-q.z,...d,q.w/2,q.d/2,q.lo,q.h,min,nearest??max);
     if(a!=null)nearest=a;
+  }
+  for(const [key,row] of gunCover){
+    if(ignoreGun&&key===ignoreGun.x+":"+ignoreGun.z)continue;
+    origin.fromArray(o).applyMatrix4(row.inverse);
+    direction.fromArray(d);const e=row.inverse.elements,dx=direction.x,dy=direction.y,dz=direction.z;
+    direction.set(e[0]*dx+e[4]*dy+e[8]*dz,e[1]*dx+e[5]*dy+e[9]*dz,e[2]*dx+e[6]*dy+e[10]*dz);
+    const b=row.box,cx=(b.min.x+b.max.x)/2,cz=(b.min.z+b.max.z)/2;
+    const hit=hitBox(origin.x-cx,origin.y,origin.z-cz,direction.x,direction.y,direction.z,(b.max.x-b.min.x)/2,(b.max.z-b.min.z)/2,b.min.y,b.max.y,min,nearest??max);
+    if(hit!==null)nearest=hit;
   }
   for(let i=0;i<flights.length;i++){
     const [cx,b]=flights[i];
@@ -132,12 +151,7 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
   // Two-tone capsule standards face both approaches.
   function flag(x,y,z,k=1){
     R('wood',beam,[x,y,z],[x,y+6*k,z],.12*k,6);
-    B('cloth',spruce,x+2.5*k,y+4.2*k,z,5*k,3.1*k,.13);
-    for(const h of [2.72,5.68])B('cloth',gold,x+2.5*k,y+h*k,z,5*k,.11*k,.16);
-    const pt=t=>[x+(2.47+t)*k,y+(4.2+.58*t)*k,z];
-    R('paint',mint,pt(-1.03),pt(0),.59*k,10);
-    R('paint',chalk,pt(0),pt(1.03),.59*k,10);
-    for(const s of sides)R('paint',s===1?chalk:mint,pt(s*1.02),pt(s*1.39),.59*k,10,.19*k);
+    R('brass',gold,[x,y+5.91*k,z],[x,y+6.24*k,z],.18*k,8,.08*k);
   }
   function roof(x,y,z,w,d,rise){
     B('wood',beam,x,y,z,w,.44,d);
@@ -157,25 +171,6 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
       for(const b of sides)B('wood',beam,x+a*(w/2-.13),h/2,z+b*(d/2-.13),.34,h,.34);
       if(detail)R('wood',pine,[x-w*.46,.2,z+a*d/2],[x+w*.46,h-.2,z+a*d/2],.15,4);
     }
-  }
-  function battery(x,z,w){
-    // Fixed coastal guns on timber trucks. Barrels clear the firing notches.
-    const side=w>3,dir=Math.sign(side?x:z);
-    const at=(u,v,h)=>[x+(side?dir*v:u),top+h,z+(side?u:dir*v)];
-    const timber=(u,v,h,a,b,c)=>B('wood',oak,...at(u,v,h),side?b:a,c,side?a:b);
-    timber(0,0,.59,1.65,2.4,.31);
-    for(const s of sides){
-      timber(s*.68,-.18,.84,.28,2.3,.66);
-      if(!far)for(const v of [-.8,.75]){
-        R('wood',beam,at(s*.72,v,.46),at(s*1.04,v,.46),.45,10);
-        R('brass',gold,at(s*1.04,v,.46),at(s*1.09,v,.46),.17,8);
-      }
-    }
-    const point=v=>at(0,v,1.3+v*.06);
-    R('iron',coal,point(-1.38),point(3.4),.58,low?8:14,.39);
-    for(const v of [-1.24,-.58,.46,2.85,3.28])R('brass',v<0?copper:gold,point(v),point(v+.12),.64-(v+1.25)*.036,10);
-    R('iron',0x090c11,point(3.4),point(3.43),.29,12);
-    R('brass',copper,point(-1.62),point(-1.38),.18,8,.28);
   }
   function stoneFace(x,z,w,d){
     const wide=w>d;
@@ -299,7 +294,7 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
         break;
       }
       case 'sentry':lookout(x,z);break;
-      case 'gun':battery(x,z,w);break;
+      case 'sill':B('stone',sandstone,x,(lo+h)/2,z,w,h-lo,d);break;
       case 'bridge':gate(x,z,w,d);break;
       case 'gatepost':{
         const s=Math.sign(z);
@@ -309,8 +304,6 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
         B('cloth',jade,x,7.27,z+s*.99,2.45,4.87,.14);
         B('brass',gold,x,5.03,z+s*1.08,2.52,.17,.17);
         for(const u of sides)B('brass',gold,x+u*1.11,7.3,z+s*1.08,.09,4.5,.14);
-        R('paint',chalk,[x,7.3,z+s*1.12],[x+.59,7.89,z+s*1.12],.46,9);
-        R('paint',mint,[x-.59,6.71,z+s*1.12],[x,7.3,z+s*1.12],.46,9);
         lamp(x,3.72,z+s*1.13);flag(x,10.32,z,.82);
         break;
       }
@@ -361,11 +354,62 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
     B('brass',gold,Math.cos(a)*2.56,.027,Math.sin(a)*2.56,i%3?.16:.55,.06,.59,-a);
   }
 }};
-function position(g){g.position.set(X,Y,Z);return g;}
+// One double-sided draw for all colours. The normal Pilly ships draw
+// makePillTexture in main.js. Do not substitute the Commodore's special skin.
+let colours;
+export function fortStandards(){
+  const v=[[-1.7,12.5,0,1.65]];
+  for(const a of sides)for(const b of sides){
+    v.push([a*66.1,top+8.3,b*33.1,1.21],[a*6.35,10.32,b*34.67,.82]);
+  }
+  return v;
+}
+export function flagGeometry(){
+  const positions=[],uv=[],idx=[],amplitude=[];
+  function cloth(x,y,z,w,h,moving){
+    const n=moving?10:1,start=positions.length/3;
+    for(let j=0;j<=n;j++){
+      const u=j/n,sway=moving?u*.48:0;
+      for(let row=0;row<2;row++){
+        positions.push(x+w*u,y+h*row-(moving?.23*u*u:0),z+sway*Math.sin(8*u));
+        uv.push(u,row);amplitude.push(sway);
+      }
+      if(j===n)break;
+      const a=start+j*2;idx.push(a,a+2,a+1,a+1,a+2,a+3);
+    }
+  }
+  for(const [x,y,z,k] of fortStandards()){
+    const w=5*k,h=w*340/512;cloth(x,y+5.8*k-h,z,w,h,true);
+  }
+  for(const a of sides)for(const b of sides)cloth(6.35*a-1.045,6.62,b*35.83,2.09,2.09*340/512,false);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('fly',new T.Float32BufferAttribute(amplitude,1));
+  g.setIndex(idx);g.computeVertexNormals();return g;
+}
+function position(g){
+  g.position.set(X,Y,Z);
+  if(!colours&&typeof document!=='undefined'&&document.createElement('canvas').getContext?.('2d')?.arc){
+    colours=new T.MeshLambertMaterial({map:makePillTexture(),side:T.DoubleSide});
+    colours.userData.shared=true;
+    const clock=colours.userData.clock={value:0};
+    colours.onBeforeCompile=shader=>{
+      shader.uniforms.flyTime=clock;
+      shader.vertexShader='attribute float fly; uniform float flyTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ntransformed.z += fly * sin(position.x*1.5 - flyTime*3.8); transformed.y += fly*.28*cos(position.x*2.1 - flyTime*4.7);');
+    };
+  }
+  if(colours){
+    const cloth=new T.Mesh(flagGeometry(),colours);
+    cloth.name='pilly_fleet_colours';cloth.userData.noMerge=true;g.add(cloth);
+  }
+  return g;
+}
 function ready(ctx,near){
   const far=ctx.farPreview||pillyStronghold.buildFar();
   let inside=false;
-  return {near,far,tick(t){tickGuild(t);},
+  return {near,far,tick(t){tickGuild(t);if(colours)colours.userData.clock.value=t%4096;},
     player(p,api){
       const entered=insideCourt(...p);
       if(!inside&&entered){
@@ -389,7 +433,7 @@ export const pillyStronghold={
       const support=q.type==='wall'||q.type==='bridge'||q.type==='bastion';
       h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h-(support ? .52 : 0)});
     }
-    for(const q of [...battlements,...gunBarrels])h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h});
+    for(const q of battlements)h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h});
   },
   buildFar(){return position(buildGuildHall(site,true,true));},
   build(ctx){return ready(ctx,position(buildGuildHall(site,ctx.low,false)));},

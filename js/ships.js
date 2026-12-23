@@ -48,36 +48,8 @@ export function makeSkullTexture(skullImg, { w = 512, h = 340, bg = '#0b0b0b', p
   return t;
 }
 
-// Parody "rug pill" flag: a cracked green/white capsule. Deliberately NOT the real pump.fun logo.
-export function makePillTexture() {
-  const w = 512, h = 340;
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  g.fillStyle = '#1d2a22'; g.fillRect(0, 0, w, h);
-  g.globalAlpha = 0.07; g.fillStyle = '#fff';
-  for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 1);
-  g.globalAlpha = 1;
-  g.save();
-  g.translate(w / 2, h / 2); g.rotate(-Math.PI / 5.5);
-  const L = 330, R = 62;
-  const capsule = (x0, x1) => { g.beginPath(); g.moveTo(x0, -R); g.lineTo(x1, -R); g.arc(x1, 0, R, -Math.PI / 2, Math.PI / 2); g.lineTo(x0, R); g.arc(x0, 0, R, Math.PI / 2, -Math.PI / 2); g.closePath(); };
-  g.save(); g.beginPath(); g.rect(-400, -200, 400 - 8, 400); g.clip();
-  capsule(-L / 2 + R, L / 2 - R); g.fillStyle = '#f2f2f2'; g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(-L / 2 + R, -R + 14, L - 2 * R, 12); g.restore();
-  g.save(); g.translate(14, 6); g.rotate(0.12); g.beginPath(); g.rect(8, -200, 400, 400); g.clip();
-  capsule(-L / 2 + R, L / 2 - R); g.fillStyle = '#4ee37a'; g.fill();
-  g.fillStyle = 'rgba(200,255,215,0.7)'; g.fillRect(-L / 2 + R, -R + 14, L - 2 * R, 12); g.restore();
-  g.lineWidth = 8; g.strokeStyle = '#0d0d0d';
-  g.save(); g.beginPath(); g.rect(-400, -200, 400 - 8, 400); g.clip(); capsule(-L / 2 + R, L / 2 - R); g.stroke(); g.restore();
-  g.save(); g.translate(14, 6); g.rotate(0.12); g.beginPath(); g.rect(8, -200, 400, 400); g.clip(); capsule(-L / 2 + R, L / 2 - R); g.stroke(); g.restore();
-  g.beginPath(); g.moveTo(-4, -R - 4); [[6, -30], [-6, -8], [8, 14], [-4, 36], [6, R + 4]].forEach(([x, y]) => g.lineTo(x, y));
-  g.lineWidth = 6; g.stroke();
-  g.restore();
-  g.fillStyle = '#1d2a22'; for (let y = 0; y < h; y += 18) { g.beginPath(); g.moveTo(w, y); g.lineTo(w - 14, y + 9); g.lineTo(w, y + 18); g.fill(); }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+// Shared by the patrol fleet and the eight-gun Pilly Island battery.
+export {makePillTexture} from './commodoreCloth.js';
 
 // ---------- color schemes ----------
 export const SCHEMES = {
