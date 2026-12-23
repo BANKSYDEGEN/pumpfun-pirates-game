@@ -62,16 +62,17 @@ test('a gesture unlocks sound without fetching the recording catalog or building
   assert.equal(requests.length,0);
   tick();
   assert.deepEqual(requests.map(r=>r.url.split('/').pop()),['music_shanty.mp3','amb_sea.mp3']);
-  audio.sfx.emote(5); audio.sfx.emote(5);
+  audio.sfx.thunder(); audio.sfx.thunder();
   assert.equal(held.length,2);
   await release(); tick();
-  assert.match(requests[2].url,/vo_retreat_male_1\.mp3$/);
+  assert.match(requests[2].url,/thunder_1\.mp3$/);
   while (held.length || idle.length) {
     assert.ok(held.length<=2);
     await release(); tick();
   }
   const {loaded,want}=audio.audioDebug();
   assert.equal(loaded.length,want);
+  assert.ok(!requests.some(r=>/\/(vo_|npc\/|captains\/)/.test(r.url)));
   assert.equal(new Set(requests.map(r=>r.url)).size,want);
   assert.ok(requests.every(r=>r.priority==='low' && statSync(new URL('../'+r.url,import.meta.url)).size>0));
 });

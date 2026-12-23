@@ -1,9 +1,9 @@
 // [Raul emotes] PUMPFUN PIRATES body emotes ON LAND (BANKSY: "keep the current emotes but give them motions for those emotes when on land").
 // The quick-chat wheel (js/emotes.js) is unchanged; a pick made while you walk the island also plays a body motion on your pirate, your
-// shore crew (Arr! / Yo ho ho! only, the lines their voices already join) and on your pirate in every other harbor client (the existing
+// shore crew (Arr! / Yo ho ho! only, with a short delay) and on your pirate in every other harbor client (the existing
 // 'emo' room message, no new field). Procedural bone poses on the shared v4 armature (v4 + v5 bodies, hi + lo), same rig + helpers as
 // js/onfoot/swimPose.js, run after the mixer through PirateGLB.addPost (order 1, after the swim layer) and blended in / out (~0.15 s).
-//  - land only: in the water, mid-air, in the pull-up or the surface kick it fades straight out (the voice + bubble still play)
+//  - land only: in the water, mid-air, in the pull-up or the surface kick it fades straight out (the bubble remains visible)
 //  - moving: UPPER emotes keep playing on spine / head / arms over the walk / run clip; FULL emotes (the jig) cancel when you move
 //  - all 8: 0 Arr! fist pump · 1 Follow me! point + wave · 2 Boss incoming! startle + point · 3 Need help! arms wave x3 · 4 Attack! lunge ·
 //    5 Retreat! wave back over the shoulder · 6 GG bow (cancels when you walk) · 7 Yo ho ho! jig (cancels when you walk); 100 = the crew's nod

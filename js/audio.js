@@ -1,6 +1,6 @@
+import { connectNpcSpeech, endNpcLine, activeNpc } from './npcSpeech.js';
 // Sound kit: WebAudio synthesis + (v101) recorded samples from Post's sound overhaul (assets/audio/, CC0 / CC-BY, see
-// assets/audio/CREDITS.md). Recordings stream after the first uncovered gameplay frame; until a sample has decoded (or if it fails, or with
-// ?oldaudio=1) every event falls back to the original synth sound, so nothing is ever silent.
+// assets/audio/CREDITS.md). Effects stream after the first gameplay frame. NPC lines load only on interaction.
 // [Raul] sound upgrades: rebuilt for mobile + richer sounds that change with the Shipwright upgrades.
 //
 // Mobile / iOS Safari notes (why sound could be silent on phones before):
@@ -45,8 +45,7 @@ function create() {
   comp = makeLimiter(ctx, ctx.destination); // glue compressor + brick-wall-ish limiter: 7 overlapping booms never clip
   master = ctx.createGain(); sfxBus = ctx.createGain(); musicBus = ctx.createGain(); ambBus = ctx.createGain(); musicDuck = ctx.createGain();
   sfxBus.connect(master); musicBus.connect(musicDuck).connect(master); ambBus.connect(master); master.connect(comp);
-  // [v145] BANKSY "emote sounds are very quiet": voices sat ~6 dB under the cannons / hits (-23 vs -17 dBFS speech RMS). They now get their
-  // own bus: levelled +5 dB louder into a speech compressor (peaks held, the master limiter still guards clipping) on the sfx bus
+  // NPC speech uses the effects fader. Live microphone audio is separate.
   const vc = ctx.createDynamicsCompressor(); vc.threshold.value = -18; vc.knee.value = 6; vc.ratio.value = 4; vc.attack.value = 0.003; vc.release.value = 0.15;
   voiceBus = ctx.createGain(); voiceBus.gain.value = 1.8; vc.connect(voiceBus).connect(sfxBus); voiceBus.in = vc;
   applyLevels();
@@ -88,7 +87,7 @@ function disarm() { if (!armed) return; armed = false; EVTS.forEach(e => removeE
 arm();
 document.addEventListener('visibilitychange', () => {
   if (!ctx) return;
-  if (document.hidden) { ctx.suspend?.().catch(() => {}); htmlAudio?.pause(); }
+  if (document.hidden) { endNpcLine(); ctx.suspend?.().catch(() => {}); htmlAudio?.pause(); }
   else { ctx.resume().catch(() => {}); pumpSamples(); if (!muted) htmlAudio?.play().catch(() => {}); arm(); } // resume may need the next tap on iOS
 });
 addEventListener('pageshow', () => { if (ctx && ctx.state !== 'running') { ctx.resume().catch(() => {}); arm(); } });
@@ -98,6 +97,7 @@ export function initAudio() { unlock(); }
 
 // ---------- levels / mute ----------
 function applyLevels() {
+  if (muted || !settings.sfx || !settings.master) endNpcLine();
   if (!master) return;
   const t = ctx.currentTime;
   master.gain.setTargetAtTime(muted ? 0 : settings.master, t, 0.03);
@@ -118,7 +118,7 @@ export function setLevel(which, v) {
   applyLevels(); notify();
 }
 // shop.js calls this whenever upgrade levels change
-export function setLoadout(levels) { profile = soundProfile(levels); crewLevel = (levels && levels.reload) | 0; }
+export function setLoadout(levels) { profile = soundProfile(levels); }
 
 // ---------- voices (cap simultaneous sounds) ----------
 const MAX_VOICES = 28;
@@ -162,7 +162,7 @@ function ring({ t, base, partials = [1, 2.76, 5.4, 8.93], dur = 1.2, vol = 0.1, 
 // ---------- recorded samples (v101) ----------
 // Post's picks, compared slot by slot against the synth through a phone-speaker simulation: only the slots where the
 // recording won are listed here. v102 (round 4): phone-first light / medium / heavy hits, sinking, debris, sea ambience,
-// low-HP heartbeat + bell, Waves defeat stinger and all 8 emote lines are recorded. v104 audio (round 5): thunder, the
+// low-HP heartbeat + bell, Waves defeat stinger are recorded. v104 audio (round 5): thunder, the
 // wave / boss horns and the legendary upgrade fanfare are recorded too. Coins, shop, upgrade, equip, heal and the
 // reload-ready ratchet keep the synth (it measured as loud or louder on phones; see audio-dev round 4 / round 5).
 const AUD = './assets/audio/';
@@ -173,23 +173,13 @@ const SAMPLES = {
   impactLight: ['impact_light_1', 'impact_light_2'], impactMedium: ['impact_medium_1', 'impact_medium_2'], impactHeavy: ['impact_heavy_1', 'impact_heavy_2'], // v102 phone-first hits
   debris: ['debris_1', 'debris_2'], sink: ['sink_1'], sinkBig: ['sink_big'], lowBeat: ['lowhp_beat'], lowBell: ['lowhp_bell'], ambSea: ['amb_sea'], defeat: ['defeat'],
   splashNear: ['splash_near_1', 'splash_near_2', 'splash_near_3'], splashMid: ['splash_mid'], splashFar: ['splash_far'],
-  arrM: ['vo_arrr_male_1', 'vo_arrr_male_2', 'vo_arrr_male_3', 'vo_arrr_male_4'], arrF: ['vo_arrr_female_1', 'vo_arrr_female_2', 'vo_arrr_female_3', 'vo_arrr_female_4'],
-  fireM: ['vo_fire_male_1', 'vo_fire_male_2', 'vo_fire_male_3'], fireF: ['vo_fire_female_1', 'vo_fire_female_2', 'vo_fire_female_3'],
-  laughM: ['vo_laugh_male_1', 'vo_laugh_male_2'], laughF: ['vo_laugh_female_1', 'vo_laugh_female_2'], // round 6: vo_laugh_female_3 dropped (ASR hears words in it)
-  // v102 + round 6: the other quick-chat lines, real recordings (CC0 / CC-BY, see CREDITS.md), every take under 1.5 s
-  followM: ['vo_follow_male_1', 'vo_follow_male_2', 'vo_follow_male_3'], followF: ['vo_follow_female_1', 'vo_follow_female_2', 'vo_follow_female_3'],
-  bossM: ['vo_boss_male_1', 'vo_boss_male_2'], bossF: ['vo_boss_female_1'],
-  helpM: ['vo_help_male_1', 'vo_help_male_2'], helpF: ['vo_help_female_1', 'vo_help_female_2', 'vo_help_female_3', 'vo_help_female_4'],
-  attackM: ['vo_attack_male_1', 'vo_attack_male_2', 'vo_attack_male_3', 'vo_attack_male_4'], attackF: ['vo_attack_female_1', 'vo_attack_female_2'],
-  retreatM: ['vo_retreat_male_1', 'vo_retreat_male_2'], retreatF: [],
-  ggM: ['vo_gg_male_1', 'vo_gg_male_2', 'vo_gg_male_3', 'vo_gg_male_4'], ggF: ['vo_gg_female_1'],
   victory: ['victory'], shanty: ['music_shanty'],
   // round 5: phone-first thunder (3 strikes), wave + boss horns (real conch / alpenhorn / horn + frame drums), legendary fanfare
   thunder: ['thunder_1', 'thunder_2', 'thunder_3'], hornWave: ['horn_wave'], hornBoss: ['horn_boss'], legendary: ['upgrade_legendary'],
 };
 const EAGER_SAMPLES = typeof location !== 'undefined' && /[?&]musicdefer=0\b/.test(location.search);
 // per-slot trims (linear), loudness-matched against the synth they replace (see the v101 notes in the commit)
-const LVL = { cannon: 0.83, enemy: 1.9, impact: 0.85, splashNear: 0.3, splash: 0.6, voice: 1, /* [v145] was 0.45: see voiceBus */ victory: 0.55, shanty: 0.30,
+const LVL = { cannon: 0.83, enemy: 1.9, impact: 0.85, splashNear: 0.3, splash: 0.6, victory: 0.55, shanty: 0.30,
   light: 1.894, medium: 1.831, heavy: 2.606, debris: 0.937, sink: 0.579, sinkBig: 0.983, beat: 0.642, bell: 0.688, amb: 10.995, defeat: 0.495,
   thunder: 0.719, hornWave: 0.556, hornBoss: 1.122, legendary: 0.589 };
 // [ocean-vol] BANKSY t2750u "lower the ocean sound effects volume": looping sea wash + wind-on-water bed is 45% quieter (×0.55). One-shot splashes, rain, cannons, UI, music, and the master/SFX sliders are unchanged.
@@ -211,7 +201,7 @@ function loadSamples() {
 }
 function pumpSamples() {
   if (!queue || idleScheduled || muted || document.hidden || ctx.state !== 'running' || !settings.master) return;
-  const cap = audioQ.phone || audioQ.lite || navigator.connection?.saveData ? 1 : 2;
+  const cap = audioQ.phone || audioQ.lite || globalThis.navigator?.connection?.saveData ? 1 : 2;
   const song = shantyQueued && settings.music > 0;
   if (loading >= cap || (!song && (!queue.length || !settings.sfx))) return;
   if (!EAGER_SAMPLES) {
@@ -245,7 +235,6 @@ function pick(k) { // round-robin-ish: random, never the same file twice in a ro
   let i = Math.floor(Math.random() * L.length); if (L.length > 1 && L[i] === _last[k]) i = (i + 1) % L.length;
   _last[k] = L[i]; return bufs[L[i]];
 }
-const has = (k) => SAMPLES[k].some(n => bufs[n]);
 // one buffer voice: source -> (lowpass) -> gain -> (pan) -> out. Real voice count via onended.
 function playBuf(buf, { t = ctx.currentTime, vol = 1, rate = 1, pan = 0, out = sfxBus, lp = 0, fadeAt = 0, onend } = {}) {
   const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate;
@@ -268,50 +257,14 @@ function boomSample(t, v, dist, P) {
   return true;
 }
 
-// ---------- crew voices: emote lines + stacked crew (GUN CREW upgrade = crew size; audio only) ----------
-const VOICE_CAP = 8; let liveVoices = 0;
-let crewLevel = 0, audioQ = { phone: false, lite: false };
+let audioQ = { phone: false, lite: false };
 export function setAudioQuality(q = {}) { audioQ = { ...audioQ, ...q }; }
-// [v112] your own callouts use the voice of your BODY pick (pirateGear look 'body': 0 male = default, 1 female), live on change
-let myVoice = (() => { try { return JSON.parse(localStorage.getItem('pfp_captain_v1') || 'null')?.body === 1 ? 'f' : 'm'; } catch { return 'm'; } })();
-if (typeof window !== 'undefined') addEventListener('pfp-gear-local', (e) => { const b = e.detail?.body; if (b === 0 || b === 1) myVoice = b ? 'f' : 'm'; });
-// quick-chat line -> recorded key(s), first one with loaded takes wins (Attack! falls back to the Fire! takes)
-const LINE_KEY = { 0: ['arr'], 1: ['follow'], 2: ['boss'], 3: ['help'], 4: ['attack', 'fire'], 5: ['retreat'], 6: ['gg'], 7: ['laugh'] };
-const STACK = { arr: 1, fire: 1, attack: 1, laugh: 1 }; // the whole crew joins these; the others are the captain's call (1 voice)
-const crewSize = () => { const n = [1, 2, 2, 3, 4, 5, 6][Math.max(0, Math.min(6, crewLevel | 0))]; return Math.min(n, audioQ.lite ? 2 : audioQ.phone ? 3 : 6); };
-const SPREAD = [0, -0.45, 0.4, -0.7, 0.7, -0.2];
-// play one stacked callout. key = 'arr' | 'fire' | 'laugh'; n voices; lead = 'm' | 'f'; v = volume
-// [v112] round 6 re-trimmed takes came in 3-8 dB quieter than v110's (fire_male_2 -24.5 dB mean vs -16.8): emotes drowned under sea + music.
-// Level every voice take to one speech loudness at decode time (gated RMS over the speech frames), peak-safe, so a quiet take can't vanish again.
-const _vNorm = new WeakMap(), V_TARGET = 0.2;   // [v145] 0.16 -> 0.2 into the voice compressor (peaks: the compressor, not a per-take cap)
-function voiceNorm(buf) {
-  let g = _vNorm.get(buf); if (g) return g;
-  const d = buf.getChannelData(0), F = 1024; let e = 0, nf = 0, pk = 0;
-  for (let i = 0; i + F <= d.length; i += F) { let s = 0; for (let j = i; j < i + F; j++) { const x = d[j]; s += x * x; const a = x < 0 ? -x : x; if (a > pk) pk = a; } s /= F; if (s > 1e-4) { e += s; nf++; } } // frames above -40 dBFS only
-  const rms = nf ? Math.sqrt(e / nf) : V_TARGET;
-  g = Math.max(0.4, Math.min(4, V_TARGET / rms)); _vNorm.set(buf, g); return g;   // [v145] loud takes come down too (one level for all)
-}
-// [v146] strict voices: a female pirate only ever uses female takes, a male only male ones (no female "Retreat!" take exists yet:
-// that line is bubble only for her, never a male take). crew = your deck crew's voices in seat order ('m' | 'f' from each crew
-// member's body), so the chorus behind you matches who is on deck; without it the crew mix (~42% women) is guessed.
-function crewCall(key, n, lead, v, rate0 = 1, crew = null) {
-  const kM = key + 'M', kF = key + 'F', hm = has(kM), hf = has(kF);
-  if (lead === 'f' ? !hf : !hm) { requestSample(lead === 'f' ? kF : kM); return false; }
-  const comp = Math.sqrt(Math.pow(n, Math.log(2) / Math.log(6)) / n); // 1 -> 6 voices grows ~+3 LU, not +8
-  const t0 = ctx.currentTime + 0.02; let tt = t0, played = 0;
-  for (let i = 0; i < n; i++) {
-    if (liveVoices >= VOICE_CAP) break;
-    const g = i === 0 ? lead : crew && crew.length ? crew[(i - 1) % crew.length] : (Math.random() < 0.42 ? 'f' : 'm');
-    if (g === 'f' ? !hf : !hm) continue;
-    const buf = pick(g === 'f' ? kF : kM); if (!buf) continue;
-    if (i === 1 || i === 2) tt = t0 + 0.02 + Math.random() * 0.06; else if (i > 2) tt = t0 + 0.08 + Math.random() * 0.05;
-    const rate = (i === 0 ? rate0 : 1 + (Math.random() * 2 - 1) * 0.03);
-    liveVoices++; played++;
-    playBuf(buf, { t: tt, vol: LVL.voice * v * comp * voiceNorm(buf) * (i ? Math.pow(10, -Math.random() * 4 / 20) : 1), rate, pan: SPREAD[i] * (n > 1 ? 1 : 0), out: voiceBus?.in || sfxBus, fadeAt: key === 'laugh' ? 2.1 : 0 /* v105: the v101 laugh takes kept (3.5 dB louder on phones than the round-4 trims), so their 2.1 s fade too */, onend: () => { liveVoices = Math.max(0, liveVoices - 1); } });
-  }
-  return played > 0;
-}
-let _nextFireCall = 0;
+connectNpcSpeech({
+  enabled: () => !offline && !NO_SAMPLES && !muted && settings.sfx > 0 && settings.master > 0 && !document.hidden && ctx?.state === 'running',
+  small: () => audioQ.phone || audioQ.lite || globalThis.navigator?.connection?.saveData,
+  decode,
+  play: buf => playBuf(buf, {vol: .76, out: voiceBus.in}),
+});
 
 // ---------- sounds ----------
 // ---------- black-powder cannons ----------
@@ -461,33 +414,6 @@ function horn(t, notes, dur, vol, lp = 900) {
 function drum(t, v = 1, f = 110) { tone({ t, dur: 0.35, f0: f * 1.6, f1: f * 0.5, vol: 0.55 * v }); noise({ t, dur: 0.12, f0: 2000, f1: 300, vol: 0.18 * v }); }
 function arp(t, notes, step, vol, type = 'triangle', dur = 0.35) { notes.forEach((fr, i) => tone({ t: t + i * step, dur, f0: fr, vol, type, a: 0.008 })); }
 
-// [v96] quick-chat: a gruff procedural pirate "voice": sawtooth syllables through two vowel formants (no hosted audio).
-// syllable = [start, dur, f0, f1, vowel]
-const VOW = { a: [760, 1250], o: [520, 900], e: [480, 1850], i: [330, 2200], u: [380, 820] };
-const LINES = [
-  [[0, 0.62, 128, 82, 'a']],                                                                   // Arr!
-  [[0, 0.17, 140, 150, 'o'], [0.2, 0.17, 150, 132, 'o'], [0.42, 0.32, 165, 195, 'e']],         // Follow me!
-  [[0, 0.2, 180, 190, 'o'], [0.24, 0.16, 190, 200, 'i'], [0.43, 0.14, 200, 205, 'o'], [0.6, 0.3, 215, 240, 'i']], // Boss incoming!
-  [[0, 0.2, 150, 165, 'i'], [0.25, 0.38, 195, 150, 'e']],                                     // Need help!
-  [[0, 0.16, 160, 172, 'a'], [0.19, 0.34, 200, 138, 'a']],                                    // Attack!
-  [[0, 0.15, 150, 150, 'i'], [0.18, 0.42, 172, 118, 'i']],                                    // Retreat!
-  [[0, 0.17, 135, 138, 'i'], [0.22, 0.28, 140, 115, 'i']],                                    // GG
-  [[0, 0.22, 128, 150, 'o'], [0.28, 0.22, 150, 172, 'o'], [0.56, 0.4, 175, 118, 'o']],         // Yo ho ho!
-];
-function pirateVoice(e, v = 1, pitch = 1) {
-  const { c } = C, t = c.currentTime + 0.02, line = LINES[e] || LINES[0], vol = 0.9 * v;
-  const g = c.createGain(); g.gain.value = 1; g.connect(C.out);
-  for (const [dt, dur, f0, f1, w] of line) {
-    const s = t + dt, o = c.createOscillator(), vib = c.createOscillator(), vg = c.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * pitch, s); o.frequency.linearRampToValueAtTime(f1 * pitch, s + dur);
-    vib.frequency.value = 6.5; vg.gain.value = 4 * pitch; vib.connect(vg).connect(o.frequency);           // a little gravel in the throat
-    const env = c.createGain(); env.gain.setValueAtTime(0.0001, s); env.gain.linearRampToValueAtTime(vol, s + 0.03); env.gain.setValueAtTime(vol, s + dur * 0.72); env.gain.linearRampToValueAtTime(0.0001, s + dur);
-    for (const [k, F] of VOW[w].entries()) { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = F * (0.94 + 0.12 * (pitch - 0.9)); b.Q.value = k ? 9 : 6; o.connect(b).connect(env); }
-    env.connect(g); o.start(s); vib.start(s); o.stop(s + dur + 0.05); vib.stop(s + dur + 0.05);
-  }
-  noise({ t, dur: 0.18, f0: 1400, f1: 500, vol: 0.05 * v, type: 'bandpass', q: 1.2 });                // breath
-  if (e === 7) [0, 0.28, 0.56].forEach(d => tone({ t: t + d, dur: 0.12, f0: 180, f1: 90, vol: 0.18 * v }));  // stomp
-}
 export const sfx = {
   // Bell plus two short, local reflections. Journal timings work without audio.
   voyageBell: east => {
@@ -500,22 +426,11 @@ export const sfx = {
       if(pan)setTimeout(()=>{try{pan.disconnect()}catch{}},1500);
     }
   },
-  // own = your callout (your crew joins in, crew size = GUN CREW); remote pirates: 1 voice in their body's voice
-  // [v145] BANKSY "male voices when male character and female for female": body = 'm' | 'f' from the emoter's v5 body (gear.body)
-  emote: (e = 0, v = 1, pitch = 1, own = false, body = null, crew = null) => {
-    if (!live() || !voice(2, 1.2)) return;
-    const vv = Math.min(1, v), lead = own ? myVoice : body === 'f' || body === 'm' ? body : 'm';
-    for (const key of LINE_KEY[e | 0] || []) if (crewCall(key, own && STACK[key] ? crewSize() : 1, lead, vv, own ? 1 : 1 + (pitch - 1) * 0.25, own ? crew : null)) return;
-    if ((LINE_KEY[e | 0] || []).some((k) => has(k + 'M') || has(k + 'F'))) return;   // [v146] recorded line, no take in this voice: bubble only
-    pirateVoice(e | 0, vv, Math.max(0.75, Math.min(1.3, pitch)));   // the takes failed to load (or ?oldaudio=1): the v96 synth
-  },
   // generic cannon (kept for compatibility); v = distance volume
   cannon: (v = 1) => { if (!live() || !voice(1, 3)) return; boom(ENEMY_GUN, ctx.currentTime, v, 1 - v); },
   // the player's broadside: n = guns actually firing; sound follows the CANNONS tier
   broadside: (n = 4, v = 1) => {
     if (!live()) return; broadside(n, profile.cannon, v, 2, 0);
-    // crew "Fire!" callout now and then (not every shot): at most once per 8 s, 40 % of broadsides
-    const t = ctx.currentTime; if (t > _nextFireCall && Math.random() < 0.4) { _nextFireCall = t + 8; crewCall('fire', crewSize(), myVoice, 0.55 * v); }
   },
   // enemy broadside: same black-powder style; far away = darker, wetter, longer echo; at most 4 booms; bosses deeper
   enemyBroadside: (n = 3, v = 1, boss = false) => { if (!live() || v < 0.04) return; broadside(n, boss ? BOSS_GUN : ENEMY_GUN, v * 0.85, 1, Math.min(1, (1 - v) * 1.15), boss ? 4 : 3); },
@@ -818,4 +733,4 @@ export async function renderCannonClip(tier = 0, { guns = 4, sampleRate = 44100,
 }
 
 // test hook (headless checks): sample load state + a tap point; no effect on play
-export const audioDebug = () => ({ ctx, master, musicBus, myVoice, loaded: Object.keys(bufs), want: Object.values(SAMPLES).flat().length, liveVoices, noSamples: NO_SAMPLES, lvl: LVL, oceanAmb: OCEAN_AMB });
+export const audioDebug = () => ({ ctx, master, musicBus, loaded: Object.keys(bufs), want: Object.values(SAMPLES).flat().length, npcSpeaker: activeNpc(), noSamples: NO_SAMPLES, lvl: LVL, oceanAmb: OCEAN_AMB });

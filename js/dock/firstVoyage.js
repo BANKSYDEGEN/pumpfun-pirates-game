@@ -1,3 +1,4 @@
+import { npcLine, endNpcLine } from '../npcSpeech.js';
 import * as THREE from 'three'
 import {watchPlate} from './voyageMedia.js'
 import {finalTrial} from './voyageRules.js'
@@ -63,7 +64,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  function account(){
  const next=chapterKey(scope())
  if(next===owner)return
- clearSignal();closePuzzle();returnToTalk=false;filmFocus=null;owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
+ endNpcLine('voyage');clearSignal();closePuzzle();returnToTalk=false;filmFocus=null;owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
  films?.account(owner);cast?.clear()
  try{state=restoreVoyage(JSON.parse(localStorage.getItem(owner)))}catch{}
  }
@@ -253,6 +254,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  }
  const conversation=()=>starterAt()||offerAt()
  function dismissOffer(restoreTalk=false){
+  endNpcLine('voyage')
   returnToTalk=restoreTalk&&panel.contains(document.activeElement)
   offerOpen=false;panel.setAttribute('data-offer-open','0');last=''
  }
@@ -288,6 +290,9 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  const o=conversation()
  if(at!==state.at||owner!==expectedOwner||!o?.near)return false
  offerOpen=true;last='';if(o.mode==='turnin')shirtError='';cast?.speak();renderOffer(o)
+ // Only direct conversations can start speech. Rendering, hints and replays are silent.
+ if(o.castId!=='foreman') npcLine('voyage',o.mode==='offer'?route[at][0]:o.mode,
+   ()=>!stopped&&offerOpen&&live()&&at===state.at&&owner===expectedOwner&&!films?.guard()&&!!conversation()?.near)
  if(o.mode==='pickup'&&!shirtOptions&&!shirtWork)starterRequest(o)
  focusJournalControl(panel.querySelector('[data-offer-focus=busy]')||panel.querySelector('button:not(:disabled)'))
  return true
@@ -450,7 +455,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  if(action==='patrol')toast(state.encounters.length===3?'OUTER CHANNEL · 04:00 · Take the order to Otto':'Order strip '+state.encounters.length+'/3 · '+['OUTER','CHANNEL'][state.encounters.length-1],2800)
  else if(casePending(prev)&&state.map){closePuzzle();toast('CASE OPEN · Take the chart to Grandpa Gill',2600)}
  else if(prev.at!==state.at)toast('FIRST VOYAGE · '+route[state.at][1],2300)
- if(prev.at!==state.at){closePuzzle();book=reading=false;destination=null;offerOpen=offerNear=false;available=null;collapsed=true;lastNear=null}
+ if(prev.at!==state.at){endNpcLine('voyage');closePuzzle();book=reading=false;destination=null;offerOpen=offerNear=false;available=null;collapsed=true;lastNear=null}
  last=''
  }
  function press(action,at,tower,expectedStep,puzzle,stamp){
@@ -726,7 +731,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  function update(dt){
  if(stopped)return
  if(!live()){clearSignal();closePuzzle();films?.finish();cast?.clear();panel.hidden=true;destination=null;available=null;dismissOffer();offerNear=false;return}
-  if(films&&(films.pending||films.guard())){account();films.tick(state.at);if(films.guard()){panel.hidden=true;return}}
+  if(films&&(films.pending||films.guard())){account();films.tick(state.at);if(films.guard()){endNpcLine('voyage');panel.hidden=true;return}}
  updateSignal(dt)
  clock-=dt;if(clock>0)return;clock=.09
  account()
@@ -793,7 +798,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
 
  }
  const unsubscribe=receiveVoyage((action,extra)=>{if(typeof action==='string'&&!/^(accept$|shirt-|case-|tow-|lead-|last-)/.test(action))emit(action,extra)},()=>chapterKey(scope()))
- function dispose(){clearSignal();stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
+ function dispose(){endNpcLine('voyage');clearSignal();stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
  return {tick,dispose,active:()=>live()&&(missionAccepted(state)||casePending(state)||offerNear),showing:()=>!!films?.guard(),
   padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(padPuzzle()&&locate().near&&!blocked()){collapsed=false;puzzlePad=puzzleFocus=true;last='';return}if(!missionAccepted(state)&&!casePending(state))return;collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
   talk:()=>openOffer(state.at,owner),dismissOffer:()=>dismissOffer(true),get offerOpen(){return offerOpen&&offerNear},

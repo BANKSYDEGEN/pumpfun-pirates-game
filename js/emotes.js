@@ -1,12 +1,8 @@
-// [v96] PUMPFUN PIRATES quick-chat wheel: 8 preset pirate callouts (ids only, never free text). Picking one shows a speech
-// bubble over your ship for ~3 s and plays a pirate voice line (js/audio.js sfx.emote: real recorded takes for all 8 lines, synth only if the files fail to load).
-// Battle Royale arena: js/pvp.js broadcasts { i, e } over the existing Supabase realtime room (rate-limited both ends).
-// Waves + the harbor: local only. Cosmetic: no gameplay, stats or gold effect.
+// Eight fixed quick-chat IDs. The speech bubble and pose are visual only.
+// Live microphone audio and facial movement are managed separately by voice chat.
 import { devHook } from './env.js'; // [security L] console/test hook: local dev servers only
 import * as THREE from 'three';
-import { sfx } from './audio.js';
 import { isKey } from './keybinds.js';
-import { crewLodOf } from './crew.js'; import { crewFemale } from './crewV4.js'; // [v146] your crew's chorus in each crew member's own voice
 
 export const EMOTES = [
   { t: 'Arr!', i: '🏴‍☠️' }, { t: 'Follow me!', i: '🧭' }, { t: 'Boss incoming!', i: '💀' }, { t: 'Need help!', i: '🆘' },
@@ -20,27 +16,22 @@ const bubbles = new Map(); // ship -> { el, until }
 const _v = new THREE.Vector3();
 let K = null, last = -1e9, open = false, wheelOpener = null;
 
-export function showEmote(ship, e, { vol = 1, pitch = 1, own = false, body = null, crew = null, anchor = null } = {}) { // [Raul emotes] anchor = the on-foot pirate (bubble over the head)
+export function showEmote(ship, e, { anchor = null } = {}) {
   if (!ship || !validEmote(e)) return false;
   let b = bubbles.get(ship);
   if (!b) { const el = document.createElement('div'); el.className = 'emote-bubble'; $('emote-bubbles')?.appendChild(el); b = { el }; bubbles.set(ship, b); }
   b.el.textContent = `${EMOTES[e].i} ${EMOTES[e].t}`; b.until = performance.now() + 3000; b.anchor = anchor;
-  try { let g = anchor?.userData?.v4; if (!g?.talk) anchor?.traverse?.(o => { if (!g?.talk && o.userData?.v4?.talk) g = o.userData.v4; }); g?.talk?.(2.6); } catch {}   // [v364 face rig] the V7 pirate's mouth moves with the voice line
   b.el.classList.remove('pop'); void b.el.offsetWidth; b.el.classList.add('pop');
-  if (vol > 0.03) sfx.emote?.(e, vol, pitch, own, body, crew); // [v101] own = your crew joins in (real recorded voices)
   return true;
 }
-// your own pick: rate limit, bubble over your ship, voice, then K.send (pvp broadcast when in a room)
+// your own pick: rate limit, pose, bubble, then K.send (pvp broadcast when in a room)
 export function sendEmote(e) {
   if (!K || !validEmote(e)) return false;
   const pl = K.getPlayer(), now = performance.now();
   if (!K.canEmote() || !pl?.alive) return false;
   if (now - last < EMOTE_GAP) { flashWait(); return false; }
-  last = now; const anchor = K.foot?.(e) || null; showEmote(pl, e, { own: true, crew: crewVoices(pl), anchor }); K.send?.(e); setWheel(false); return true;
+  last = now; const anchor = K.foot?.(e) || null; showEmote(pl, e, { anchor }); K.send?.(e); setWheel(false); return true;
 }
-// [v146] the deck crew's voices, seat order (crewV4: each seat's body is male / female from its seat hash): 'm' | 'f' per gunner
-function crewVoices(pl) { try { const m = pl?.mesh, lod = crewLodOf(m?.userData?.body || m); const seats = lod?.userData?.seats;
-  return Array.isArray(seats) ? seats.filter(c => !c.cap && c.v != null).map(c => (crewFemale(c.v) ? 'f' : 'm')) : null; } catch { return null; } }
 function flashWait() { const b = $('btn-emote'); if (!b) return; b.classList.remove('wait'); void b.offsetWidth; b.classList.add('wait'); }
 
 function setWheel(on) {

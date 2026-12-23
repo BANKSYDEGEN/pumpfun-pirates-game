@@ -151,7 +151,7 @@ const values=new Map(),nodes=[];let actionReceiver=null
 const document={querySelector:()=>null,getElementById:()=>null,createElement:element}
 function element(tag=''){
  return {
-  tag,style:{},hidden:true,children:[],attrs:{},dataset:{},scrollTop:0,clientTop:0,clientHeight:800,
+  tag,style:{getPropertyValue(k){return this[k]||''},setProperty(k,v){this[k]=v},removeProperty(k){delete this[k]}},hidden:true,children:[],attrs:{},dataset:{},scrollTop:0,clientTop:0,clientHeight:800,
   getBoundingClientRect(){return {top:0,bottom:40,left:0,right:252,width:252,height:40}},
   append(...children){this.children.push(...children)},
   contains(node){return this===node||this.children.some(child=>child.contains(node))},
@@ -181,7 +181,7 @@ function element(tag=''){
 document.body=element('body');document.activeElement=document.body
 document.body.append=(...children)=>nodes.push(...children)
 Object.assign(stubs,{document,localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},receiveVoyage:fn=>{actionReceiver=fn;return ()=>actionReceiver=null},chapterKey:key=>'pfp.chapterOne.harbor.v1.'+key,innerWidth:375,innerHeight:667})
-Object.assign(stubs,lights,watch,leads,{lighthouseGallery,sceneFor})
+Object.assign(stubs,lights,watch,leads,await import('../js/npcSpeech.js'),{lighthouseGallery,sceneFor})
 const factory=Function(...Object.keys(stubs),src+'; return installVoyage')(...Object.values(stubs))
 const w={x:10,z:12,y:1,active:true},spot=id=>({id,x:10,z:12,r:3})
 let who='test',active=true,busy=false,moored=false,gear={},calls=0

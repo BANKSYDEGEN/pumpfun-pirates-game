@@ -1,3 +1,4 @@
+import { npcLine, endNpcLine } from '../npcSpeech.js';
 import {gfxFlags} from '../phoneMode.js';
 import {npcUltraEnabled} from '../npc/ultraNpcDetail.js';
 import { tr, language } from '../i18n.js';
@@ -356,6 +357,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // card: { who (contact id), kicker, title, quote, objective, ok, no, onOk, onNo, stats, reward }
   function openCard(o) {
     if (mgBusy) return;
+    endNpcLine('story');
     const oldFocus = cardOpen?._returnFocus || document.activeElement;
     o._returnFocus = oldFocus && !card.contains(oldFocus) ? oldFocus : null;
     const c = C[o.who]; cardOpen = o; const alt = o.alt !== undefined ? o.alt : (!o.remote ? startAlt(c) : null); o._alt = alt; document.documentElement.classList.add('story-talk'); const ok = keyHint('ok'), no = keyHint('no');   // o.remote = a message / call (no camera swing)
@@ -369,9 +371,10 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     card.querySelectorAll('button').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); if (b.dataset.a === 'cancel') { closeCard('x'); o.cancel?.(); return; } closeCard(b.dataset.a === 'ok' ? true : b.dataset.a === 'alt' ? 'alt' : b.dataset.a === 'x' ? 'x' : false); }));
     card.classList.add('on');
     (card.querySelector('[data-a="x"],[data-a="no"]') || card.querySelector('[role="dialog"]')).focus({ preventScroll: true });
+    if (o.quote && !o.remote) npcLine('story', c.id, () => cardOpen === o);
     freeze(); if (!o.remote) talkCam(c); if (!o.remote) try { c.p?.talk?.(Math.min(6, 1.5 + String(o.quote).length / 40)); } catch {} try { sfx?.coin?.(); } catch {}
   }
-  function closeCard(ok) { const o = cardOpen; if (!o) return; cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (o._returnFocus?.isConnected && document.activeElement === document.body) o._returnFocus.focus({ preventScroll: true }); if (ok === 'x') return; if (ok === 'alt') return afterStep(60, () => o._alt?.on?.()); (ok ? o.onOk : o.onNo)?.(); }
+  function closeCard(ok) { const o = cardOpen; if (!o) return; endNpcLine('story'); cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (o._returnFocus?.isConnected && document.activeElement === document.body) o._returnFocus.focus({ preventScroll: true }); if (ok === 'x') return; if (ok === 'alt') return afterStep(60, () => o._alt?.on?.()); (ok ? o.onOk : o.onNo)?.(); }
   addEventListener('keydown', (e) => { if (!cardOpen) return;
     if (e.code === 'Tab') {
       const controls = Array.from(card.querySelectorAll('button:not(:disabled),summary')).filter(el => el.getClientRects().length);

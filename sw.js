@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1085'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v1086'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -345,6 +345,7 @@ const SHELL = [
   "./js/enemyTypes.js",
   "./css/shop.css",
   "./js/audio.js",
+  "./js/npcSpeech.js",
   "./js/soundProfile.js",
   "./assets/audio/cannon_1.mp3",
   "./assets/audio/cannon_2.mp3",

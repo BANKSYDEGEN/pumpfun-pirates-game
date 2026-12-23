@@ -1,3 +1,4 @@
+import { npcLine, endNpcLine } from './npcSpeech.js';
 import { tr, onLanguageChange } from './i18n.js';
 import {collectionRows,collectionItem,collectionEligible,parseCollection,canShowPersonalAura,AURA_COLORS,auraPreference,auraProof,setAuraPreference} from './collectionAuthority.js';
 import { walletSession } from './pvpSave.js';
@@ -28,7 +29,7 @@ function renderPetStore() {
   const it = GEAR_ITEMS.find(it => it.slot === 'parrot' && it.id === 'parrot_green');
   petCounter ||= createPetCounter(root, { close: closeShop, retry: loadPetBalance, purchase: async () => {
     const visit=shopVisit, source=provider, r=await source.buy('gear',gearKey(it),{price:it.price});
-    if (open && visit===shopVisit && source===provider && view.vendor==='pets') state=r?.state||state;
+    if (open && visit===shopVisit && source===provider && view.vendor==='pets') { state=r?.state||state; if (r?.ok) keeperReceipt(visit,source,'pets'); }
     return r;
   }});
   petCounter.update(state,petFailed,it.price);
@@ -79,10 +80,15 @@ let provider = null, state = null, open = false, view = { vendor: 'shop', tab: '
 let confirmReturnFocus = null, shopReturnFocus = null;
 let wardrobeToneClose=null, previewStop = null, gridKey = '', filterText = '', filterMode = 'all', newPreview = null;
 const stopPreview = () => { previewStop?.(); previewStop = null; };
+let physicalCounter = false;
+function keeperReceipt(visit, source, vendor) {
+  if (physicalCounter && open && visit === shopVisit && source === provider && vendor === view.vendor && state?.source !== 'mock')
+    npcLine('keeper', vendor, () => physicalCounter && open && visit === shopVisit && source === provider && view.vendor === vendor && state?.source !== 'mock');
+}
 let shopVisit = 0, petFailed = false, petBalance = null, petCounter = null;
 const disposePetCounter = () => { petCounter?.remove(); petCounter = null; };
 export const setShopProvider = (p) => {
-  provider = p; state = null; shopVisit++; petBalance = null;
+  endNpcLine('keeper'); physicalCounter=false; provider = p; state = null; shopVisit++; petBalance = null;
   if (open && view.vendor === 'pets') { disposePetCounter(); petFailed = false; render(); loadPetBalance(); }
 };
 function loadPetBalance() {
@@ -481,7 +487,9 @@ function renderMuskUpg() {
   det.innerHTML = `<h3>MUSKET UPGRADES</h3><p class="muted">Reload ${lv.reload}/3 · Range ${lv.range}/3 · Accuracy ${lv.acc}/3${skinOn ? ' · ✨ GILDED skin on' : ''}</p><p class="muted">These shop tiers don’t add damage. Your musket’s rank caps the tiers that apply: common ${RANK_CAP.common} · rare ${RANK_CAP.rare} · epic+ ${RANK_CAP.epic}.</p>` +
     (x ? `<p><b>${esc(x.kind === 'acc' ? x.it.name : x.t.name + ' ' + 'I'.repeat(x.n))}</b> · ${esc(x.kind === 'acc' ? (GUN_ACC.find(a => a.slot === x.it.acc)?.fx || '') + ' · Fit on the equipped musket from Inventory. Appearance styles shown there do not change this effect.' : x.t.fmt(x.t.mul[x.n - 1]))}</p>${st(x) === 'buy' ? `<button type="button" class="ishop-act big" data-mb>${state.owner ? 'GET · FREE' : 'BUY · ' + fmtGold(x.price)}</button>` : ''}` : '<p class="muted">pick an upgrade or accessory</p>');
   const b = $('[data-mb]', det); if (b) b.onclick = async () => { b.disabled = true; b.textContent = '…';
+    const visit=shopVisit, source=provider, vendor=view.vendor;
     const r = x.kind === 'acc' ? await provider.buyAcc?.(x.key) : await provider.buy('gear', x.key); if (r?.state) state = r.state;
+    if (r?.ok) keeperReceipt(visit,source,vendor);
     if (!r?.ok) toast(String(({ 'not enough gold': 'not enough Booty', 'not enough Booty': 'not enough Booty' }[r?.error] || r?.error || 'could not buy')).toUpperCase()); else toast(x.kind === 'acc' ? `${x.it.name} · IN YOUR INVENTORY` : 'UPGRADED'); renderMuskUpg(); };
   $('.ishop-foot', root).textContent = state.source === 'mock' ? 'PREVIEW · mock data, nothing is spent' : 'Paid from your Battle Royale Booty · musket upgrades work in the MUSKET RANGE';
 }
@@ -585,8 +593,10 @@ function confirmBuy(x, trigger) {
   box.classList.remove('hidden'); $('[data-c="no"]', cb).focus({ preventScroll: true });
   $('[data-c="no"]', cb).onclick = () => hideConfirm();
   $('[data-c="yes"]', cb).onclick = async (e) => { e.target.disabled = true; e.target.textContent = '…';
+    const visit=shopVisit, source=provider, vendor=view.vendor;
     let r;try{r=await provider.buy(x.kind,x.key,{price:x.it.price});}catch(e){r={ok:false,error:e.message};}state=r.state||state;
     if (!r.ok) { $('.ishop-err', cb).textContent = String(r.error || 'could not buy').toUpperCase(); e.target.disabled = false; e.target.textContent = 'CONFIRM'; return; }
+    keeperReceipt(visit,source,vendor);
     hideConfirm(false); render(); toast(x.it?.crew ? `Your crew can wear ${x.name} (CREW ROOM)` : `${x.name} is yours`); };
 }
 function hideConfirm(restore = true) {
@@ -624,6 +634,7 @@ export async function openShop(opts = {}) {
   const slot = sTab || ((V.slots.includes(opts.slot) || extraSlots.includes(opts.slot)) ? opts.slot : slot0);
   view = { vendor: v, tab, slot, trimCategory: isTrimSlot(slot) ? trimCategory(String(opts.item || '').split(':').pop()) : null, sel: opts.item || null, title: typeof opts.title === 'string' ? opts.title : null };
   gridKey = ''; filterText = ''; filterMode = 'all';
+  endNpcLine('keeper'); physicalCounter=opts.from==='island';
   const visit = ++shopVisit;
   if (V.pets) {
     state = null; petFailed = false; petBalance = null;
@@ -645,7 +656,7 @@ export async function openShop(opts = {}) {
   return true;
 }
 export function closeShop() {
-  if (!open) return; shopVisit++;wardrobeToneClose?.();wardrobeToneClose=null; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(false); document.documentElement.classList.remove('shop-open');
+  if (!open) return; endNpcLine('keeper'); physicalCounter=false;shopVisit++;wardrobeToneClose?.();wardrobeToneClose=null; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(false); document.documentElement.classList.remove('shop-open');
   releaseGearPreviews();
   if (skinMod) try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: false } })); } catch {}
