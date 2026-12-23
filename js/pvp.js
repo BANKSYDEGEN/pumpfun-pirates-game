@@ -534,6 +534,7 @@ export function createPvp(K) {
     return true;
   }
   function toHarbor(title, sub) { // leave the arena (rotation, AFK, lost seat, RETURN TO HARBOR); upgrades, gold, K/D stay; bounty resets
+    try{globalThis.PFP_VOICE?.resetMic?.();}catch{}
     resetBounty(); me.ret = null;
     if (room) { room.send('bye', { i: myId }, { now: true }); room.close(); }
     room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid);
@@ -884,7 +885,7 @@ export function createPvp(K) {
     switchTo: switchServer, toast: (m) => K.banner?.('⚓ SERVER', String(m).slice(0, 60)),
   }) : null;
   try { const op = ownPrefix(localStorage.getItem('pfp_hb_server') || ''); if (hbNet && op && !QS.get('pvproom')) hbNet.setPrefix(op); } catch {} // your OWN server sticks until AUTO PUBLIC
-  function hbLeave(keepalive=false) {hb.grace=false;hb.firstStartupBeat=false;hb.gen++;if(where!=='spec')hbDisconnect();const seat=hbSeatId;hbSeatId=newHarborSeat();const leaving=hbNet&&(hb.copy||hb.busy||keepalive)?hbNet.call('leave',{seat,keepalive}):null;hb.copy=hb.n=hb.beatAt=0;hb.busy=false;return leaving;}
+  function hbLeave(keepalive=false) {try{globalThis.PFP_VOICE?.resetMic?.();}catch{}hb.grace=false;hb.firstStartupBeat=false;hb.gen++;if(where!=='spec')hbDisconnect();const seat=hbSeatId;hbSeatId=newHarborSeat();const leaving=hbNet&&(hb.copy||hb.busy||keepalive)?hbNet.call('leave',{seat,keepalive}):null;hb.copy=hb.n=hb.beatAt=0;hb.busy=false;return leaving;}
   // host order in a copy: who joined it first (hj, their own clock: everyone compares the same numbers), then the lowest id
   function electHarborHost() {
     if (!spec.on && performance.now() < hb.listenUntil) return;
@@ -2597,6 +2598,7 @@ export function createPvp(K) {
   }
   function leave(unloading = false) {
     if (!active) return;
+    try{globalThis.PFP_VOICE?.resetMic?.();}catch{}
     if (!unloading) partyLeave(); sqReset(); sqVis();
     if (spec.on) { net.lobby('leave', lobbyOpts({ keepalive: true })); if (spec.harbor) hbNet?.call('leave', { seat: hbSeatId, keepalive: true }); specOff(); if (unloading) return; active = false; harborUi(); document.documentElement.classList.remove('pvp'); room?.close(); room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid); isHost = false; hostId = null; return; }
     const pl = P();

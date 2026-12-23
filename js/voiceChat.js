@@ -55,7 +55,7 @@ export function createVoiceChat(ctx) {
   const toast = (m, ms) => { try { ctx.toast?.(m, ms); } catch {} };
   const doc = typeof document !== 'undefined' ? document : null;
   let on = ls.get(KEY, '1') !== '0';
-  let micOn = false, stream = null, asking = null, micDenied = false, micProblem = '';
+  let micOn = false, stream = null, asking = null, micDenied = false, micProblem = '', micScope = null, micEpoch = 0;
   const links = new Map();   // id -> { pc, audio, gain, src, el, at, polite, makingOffer, ignoreOffer, pending: [], lastG }
   const hello = new Map();   // id -> last heartbeat time (peers with proximity chat on)
   let room = null, wired = null, lastHi = 0, btn = null, stat = null, statT = 0, actx = null, analyser = null, anBuf = null, talkUntil = 0, micSource = null, micFace = null;
@@ -71,6 +71,22 @@ export function createVoiceChat(ctx) {
 
   // ---------- room + positions ----------
   const inRoom = () => { const p = pv(); return !!(p && p.room && p.active !== false && (p.where === 'harbor' || p.where === 'arena') && !p.spectating); };
+  // The Harbor intentionally has no shared room while alone. A current
+  // confirmed seat may arm a mic without creating a websocket or a peer.
+  // Bind consent to the exact server+seat generation, never another Harbor.
+  function voiceScope() {
+    const p = pv();
+    if (!p || p.active === false || p.spectating || globalThis.navigator?.onLine === false) return null;
+    if (p.where === 'harbor' && p.hb) {
+      const h = p.hb, now = performance.now(), instance = p.harborInstance;
+      if (!instance || !(h.copy > 0) || !(h.n > 0) || !Number.isFinite(h.lastSeat) || now-h.lastSeat >= 17500) return null;
+      return `harbor:${instance}:${h.gen}`;
+    }
+    return inRoom() ? p.room : null;
+  }
+  const micReady = () => !!(micScope && micScope === voiceScope());
+  const micTransmitting = () => !!(micOn && micReady() && inRoom() && room === pv()?.room && room?.open !== false);
+  function syncMicTrack() { for (const t of stream?.getAudioTracks?.() || []) t.enabled = micTransmitting(); }
   function send(ev, payload, r = room) { try { if (r && typeof r.send === 'function') r.send(ev, payload, { now: true }); } catch {} }
   function peerName(id) { const p = pv(); return cleanN(p?.peers?.get?.(id)?.name || dk()?.fnet?.peers?.get?.(id)?.name || ''); }
   function localPos() {
@@ -154,17 +170,24 @@ export function createVoiceChat(ctx) {
     if (stream) return Promise.resolve(stream);
     if (asking) return asking;
     if (!micSupported()) { micProblem = 'NO MIC'; status('Microphone not available in this browser'); return Promise.resolve(null); }
-    asking = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
-      .then((s) => { stream = s; micDenied = false; micProblem = ''; for (const t of s.getAudioTracks()) t.enabled = micOn; hookAnalyser(s); addMicToLinks(); return s; })
-      .catch((e) => { micDenied = true; const nm = String(e?.name || ''); micProblem = nm === 'NotFoundError' ? 'NO MIC' : 'BLOCKED'; status(micProblem === 'NO MIC' ? 'No microphone found' : 'Microphone blocked. Check browser permissions.', 2800); return null; })
-      .finally(() => { asking = null; drawBtn(); });
-    return asking;
+    const epoch = micEpoch;
+    const request = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
+      .then((s) => {
+        // Disable newly granted tracks before wiring. A late consent response
+        // after a server switch, mute or departure is discarded, not reused.
+        for (const t of s.getAudioTracks()) t.enabled = false;
+        if (epoch !== micEpoch || !on || !micReady()) { for (const t of s.getTracks()) t.stop(); return null; }
+        stream = s; micDenied = false; micProblem = ''; hookAnalyser(s); addMicToLinks(); return s;
+      })
+      .catch((e) => { if(epoch !== micEpoch || !micReady())return null; micDenied = true; const nm = String(e?.name || ''); micProblem = nm === 'NotFoundError' ? 'NO MIC' : 'BLOCKED'; status(micProblem === 'NO MIC' ? 'No microphone found' : 'Microphone blocked. Check browser permissions.', 2800); return null; })
+      .finally(() => { if(asking === request) { asking = null; drawBtn(); } });
+    asking = request; return request;
   }
   function hookAnalyser(s) {
     try { const ac = audioCtx(); if (!ac) return; micSource = ac.createMediaStreamSource(s); analyser = ac.createAnalyser(); analyser.fftSize = 512; micSource.connect(analyser); anBuf = new Uint8Array(analyser.fftSize); micFace = makeVoiceFaceMeter(ac,micSource,{analyser,owned:true}); } catch { analyser = null; }
   }
   function talking() {
-    if (!micOn || !stream || !analyser) return false;
+    if (!micTransmitting() || !stream || !analyser) return false;
     try { analyser.getByteTimeDomainData(anBuf); let sum = 0; for (let i = 0; i < anBuf.length; i++) { const v = (anBuf[i] - 128) / 128; sum += v * v; } if (Math.sqrt(sum / anBuf.length) > 0.045) talkUntil = performance.now() + 350; } catch {}
     return performance.now() < talkUntil;
   }
@@ -178,19 +201,23 @@ export function createVoiceChat(ctx) {
       } catch {}
     }
   }
-  function applyMic() { for (const t of stream?.getAudioTracks?.() || []) t.enabled = micOn; drawBtn(); }
-  function stopMic() { if (stream) { try { for (const t of stream.getTracks()) t.stop(); } catch {} } stream = null; micFace?.dispose(); micFace=null; try{micSource?.disconnect();}catch{} micSource=null; analyser = null; anBuf=null; talkUntil=0; micOn = false; }
+  function applyMic() { syncMicTrack(); drawBtn(); }
+  function stopMic() { ++micEpoch; micScope=null; asking=null; if (stream) { try { for (const t of stream.getTracks()) { t.enabled=false; t.stop(); } } catch {} } stream = null; micFace?.dispose(); micFace=null; try{micSource?.disconnect();}catch{} micSource=null; analyser = null; anBuf=null; talkUntil=0; micOn = false; }
   async function setMic(v) {
     if (!on) { status('Proximity chat is off (Settings)'); return; }
     if (!supported()) { status('Voice chat is not supported in this browser'); return; }
     unlock();
     if (v) {
-      if (!inRoom()) { status('Join the Harbor to talk with nearby pirates'); return; }
+      const scope = voiceScope();
+      if (!scope) { status('Join a live Harbor or arena to talk with nearby pirates'); return; }
+      if (micScope && micScope !== scope) stopMic();
+      micScope = scope; const epoch = micEpoch;
       drawBtn(true);
       const s = await getMic();
-      if (!s || !on || !inRoom()) { stopMic(); drawBtn(); return; }
-      micOn = true; applyMic(); status('🎙 Mic on: nearby pirates can hear you', 1600);
-    } else { micOn = false; applyMic(); status('🔇 Mic muted', 1200); }
+      if(epoch !== micEpoch)return;
+      if (!s || !on || !micReady()) { stopMic(); drawBtn(); return; }
+      micOn = true; applyMic(); status(micTransmitting()?'🎙 Mic on: nearby pirates can hear you':'🎙 Mic ready: voice starts when another pirate joins your Harbor', 2200);
+    } else { stopMic(); drawBtn(); status('🔇 Mic muted', 1200); }
   }
   const toggleMic = () => setMic(!micOn);
 
@@ -277,14 +304,16 @@ export function createVoiceChat(ctx) {
     drawSet();
     const p = pv(), now = performance.now();
     const r = inRoom() ? p.room : null;
+    if (micScope && !micReady()) stopMic();
     if (r !== room) { // changed / left room: drop everything from the old one
       if (room && on) send('vc_bye', { f: p?.myId }, room);
       dropAll(); hello.clear(); room = r;
     }
     if (room) wire(room);
+    syncMicTrack();
     if (!on || !room || !supported()) {
       if (links.size) dropAll();
-      if ((!on || !room || !supported()) && stream) stopMic();
+      if ((!on || !supported() || !micReady()) && (stream || asking)) stopMic();
       drawBtn(); return;
     }
     if (now - lastHi > HI_MS) { lastHi = now; send('vc_hi', { f: p.myId, on: 1 }); }
@@ -309,7 +338,7 @@ export function createVoiceChat(ctx) {
   // Never transmit mouth data, never listen to a muted or stale peer.
   registerVoiceFaceSource(key => {
     if(!on||!room||!inRoom()||room!==pv()?.room)return null;
-    if(key===LOCAL_VOICE_FACE)return micOn&&liveAudioTrack(stream,true)?micFace?.read()||null:null;
+    if(key===LOCAL_VOICE_FACE)return micTransmitting()&&liveAudioTrack(stream,true)?micFace?.read()||null:null;
     const c=links.get(key);
     if(!c||c.pc.connectionState!=='connected'||!peerLive(key)||!liveAudioTrack(c.audio.srcObject)||
       isMuted(peerName(key))||squadVoiceWith(key)||c.lastG<=.01)return null;
@@ -324,7 +353,7 @@ export function createVoiceChat(ctx) {
     // A click can deliberately enable voice; a missing room/device cannot capture.
     const p = pv();
     const show = !!p && !p.spectating && (p.where === 'harbor' || p.where === 'arena');
-    const available = supported() && inRoom();
+    const available = supported() && !!voiceScope();
     if (!btn && show) {
       css(); btn = doc.createElement('button'); btn.id = 'px-mic'; btn.type = 'button';
       btn.setAttribute('aria-label','Proximity microphone');
@@ -336,22 +365,22 @@ export function createVoiceChat(ctx) {
       else doc.body.appendChild(btn);
       for (const ev of ['pointerdown','touchstart','mousedown']) btn.addEventListener(ev,(e)=>e.stopPropagation(),{passive:true});
       btn.addEventListener('keydown', e=>{ if(e.code==='Space'||e.code==='Enter')e.stopPropagation(); }); // preserve native focused Space/Enter
-      btn.onclick = (e)=>{e.stopPropagation();e.preventDefault();if (!supported() || !inRoom() || !micSupported() || asking) return; if (!on) setOn(true); toggleMic();};
+      btn.onclick = (e)=>{e.stopPropagation();e.preventDefault();if (!supported() || !voiceScope() || !micSupported() || asking) return; if (!on) setOn(true); toggleMic();};
     }
     if (!btn) return;
     if (btn.hidden === show) btn.hidden = !show;
     if (!show) return;
-    const live = on && available && micOn && !!stream, wait = available && on && (!!busy || !!asking);
+    const live = on && available && micOn && !!stream && micReady(), transmitting = live && micTransmitting(), wait = available && on && (!!busy || !!asking);
     const listenOnly = !micSupported();
     const n = [...links.values()].filter(c=>c.pc.connectionState==='connected').length;
-    const label = !available ? 'UNAVAILABLE' : listenOnly ? tr('Listen only').toLocaleUpperCase(language()) : !on ? 'OFF' : wait ? 'WAITING' : live ? 'MIC ON' : micProblem || 'MUTED';
-    const talk = live && talking(), key = `${label}:${n}:${live}:${talk}:${available}:${on}:${listenOnly?language():''}`;
+    const label = !available ? 'UNAVAILABLE' : listenOnly ? tr('Listen only').toLocaleUpperCase(language()) : !on ? 'OFF' : wait ? 'WAITING' : live ? (transmitting?'MIC ON':'READY') : micProblem || 'MUTED';
+    const talk = transmitting && talking(), key = `${label}:${n}:${live}:${talk}:${available}:${on}:${listenOnly?language():''}`;
     if (key === micHUD) return;
     micHUD = key;
     btn.disabled = !available || listenOnly || wait;
     btn.classList.toggle('live',live);btn.classList.toggle('talk',talk);
     btn.classList.toggle('busy',wait);btn.classList.toggle('mic-problem',!wait&&!live&&!!micProblem);
-    const desc = !available ? (supported() ? 'Microphone unavailable until connected to a live Harbor or arena.' : 'Voice chat is not supported in this browser.') : listenOnly ? tr('Microphone unavailable in this browser. You can still hear nearby pirates.') : !on ? 'Proximity voice is off. Press to enable voice and unmute your microphone.' : wait ? 'Waiting for the browser microphone prompt.' : live ? 'Mic on. Nearby pirates can hear you. Press to mute.' :
+    const desc = !available ? (supported() ? 'Microphone unavailable until connected to a live Harbor or arena.' : 'Voice chat is not supported in this browser.') : listenOnly ? tr('Microphone unavailable in this browser. You can still hear nearby pirates.') : !on ? 'Proximity voice is off. Press to enable voice and unmute your microphone.' : wait ? 'Waiting for the browser microphone prompt.' : live ? (transmitting?'Mic on. Nearby pirates can hear you. Press to mute.':'Mic ready. No shared voice connection yet. Nearby pirates can hear you when they join this Harbor. Press to mute.') :
       micProblem === 'NO MIC' ? 'No microphone detected. Connect one and try again.' :
       micProblem === 'BLOCKED' ? 'Microphone blocked. Check this site’s microphone permission and try again.' :
       'Mic muted. Press to unmute and talk to nearby pirates.';
@@ -400,13 +429,13 @@ export function createVoiceChat(ctx) {
     doc.addEventListener('keydown', (e) => {
       if (!isKey('voice', e.code) || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target; if (t && (t.isContentEditable || t.closest?.('[role="textbox"]') || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
-      if (!on || !inRoom() || anyModalOpen() || doc.documentElement.classList.contains('pfp-chat-open') || doc.querySelector('#pfp-admin.on, #seas-crowded:not(.hidden)')) return;
-      e.preventDefault(); toggleMic();
+      if (!voiceScope() || asking || anyModalOpen() || doc.documentElement.classList.contains('pfp-chat-open') || doc.querySelector('#pfp-admin.on, #seas-crowded:not(.hidden)')) return;
+      e.preventDefault(); if(!on)setOn(true); toggleMic();
     });
     addEventListener('pagehide', () => { try { if (room && on) send('vc_bye', { f: pv()?.myId }); dropAll(); stopMic(); } catch {} });
     setInterval(tick, 500);
     setInterval(() => { if (links.size) updateGains(); if (btn && !btn.hidden) drawBtn(); }, 120);
   }
-  return { setOn, setMic, toggleMic, get on() { return on; }, get micOn() { return micOn; }, get links() { return links.size; }, _links: links, _hello: hello, tick, peerDist,
+  return { setOn, setMic, toggleMic, resetMic:()=>{stopMic();drawBtn();}, get on() { return on; }, get micOn() { return micOn; }, get links() { return links.size; }, _links: links, _hello: hello, tick, peerDist,
     debug: () => [...links.entries()].map(([id, c]) => ({ id, name: peerName(id), state: c.pc.connectionState, gain: c.lastG, dist: Math.round(peerDist(id)) })) };
 }

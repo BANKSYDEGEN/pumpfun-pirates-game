@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1103'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v1104'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -799,15 +799,15 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1103",
+  "version": "v1104",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "e39f5158fc5139f0dc615c09b88de54f461c94190a8a7aa5a6d0d30682e543cd",
-    "./index.html": "34375c5667951b5fe0c5042928ef53cdc122b802c96be09ebadef18a32bac210",
+    "./index.html": "b363152a1b08c0126eea013977ba0d2fcb3db9548ba2fbdcc5b99ee9b9a66628",
     "./js/adminWorld.js": "7178ef5bdd4624966a07e2365c0ee80f03a55ee28a1623fbf5719cc8671cd575",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "b5dd2946b98b421edfcae5094a20f7c10b0fb7f6c33ce4348a80f9c54669dec4",
+    "./js/buildVersion.js": "4025ddc23342adb7b909f928bf499b2d51bbe5ef4029ea3f82fc470a5585a311",
     "./js/captainQuarters.js": "c3315a56d30f3065045699caf0121ea8529619582f058ab6f422947dc604b329",
     "./js/coastalRig.js": "c14aa0118352baa1cd60aae8e6a143b442dc3425f27c94e1f4c6421f868be27c",
     "./js/coastalSwim.js": "07e112c54fd58cfe38460a9de679cd2c4dad3abc7df60c5df4f6417afb6a90d8",
@@ -863,7 +863,7 @@ const RELEASE_INTEGRITY = {
     "./js/pirateV9.js": "afe8c7658cfe6f4294515d42301543389d897fab2aaf7b32f5a2b790512ab2a1",
     "./js/preloadList.js": "dd4038b26cc7cecf8fbd91da9d4d6b4e60c7f3dc7a9f393dd7fe9f6d9ea933ac",
     "./js/privateerPreviewRig.js": "e2e769e234b0e1cec0f9e3e626a870d65962f11198dd6260999b96003153de90",
-    "./js/pvp.js": "2dd38d223e26c3e9ba40dccf56ef108097ae21462b6924ccf0995bd8c623f6bb",
+    "./js/pvp.js": "b315e88e8c96f8c89319a73d16fcdff85658faf10965134834592b7f654cf81a",
     "./js/pvpSave.js": "75e3e2812e76de8c5c9f1d9c0700c454a26034374089c8380f0d23eb8b2ab53a",
     "./js/quartersFinish.js": "4ccd935e6b66c9418e844d69e6f4215fed73ea113af14b14567370138a999d8a",
     "./js/seaLife.js": "c841cffc17eaecb65a3afae976ce42ad4b27d955bf1d45d4049b14b71d08ef92",
@@ -879,7 +879,7 @@ const RELEASE_INTEGRITY = {
     "./js/transport.js": "434e9ee62c157364df17aa4dab0367e7f3543ca40bafbc95e5c1bdd6b0c4afeb",
     "./js/updateNotice.js": "84b1ca32378bbccb2bfd9b8cd5b7626aa8d7ba9159009f8e0c5d7a11d7903a93",
     "./js/upgradeVisuals.js": "513324ac5fe80bd653aae184df33502d52f3f72d0e81f99cad411e8d922a61ff",
-    "./js/voiceChat.js": "88203cd87a6dadd196de05c23e59110e3ef21e368487d33d389425cc587540c8",
+    "./js/voiceChat.js": "15eb4c7a67508d7933af4ea98e1cc5fbf607da58a0221954d2526ba32f9b04a2",
     "./js/weatherRoofs.js": "714aade2b1b58288241a1ca2562f4f9549db75a98041fff00f9f389480c4c525",
     "./js/wildlifeContact.js": "149adfc2514b4fbabf6d9c39c8d0fe7c776874b8138e5091fbf119630fdc7d29",
     "./js/worldPopulation.js": "397fa8776e01a178a860ec0a87c7d7fb0181e049de345392427e982d2847f074"
