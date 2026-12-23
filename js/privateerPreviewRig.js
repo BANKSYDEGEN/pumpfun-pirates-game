@@ -17,7 +17,7 @@ export async function createPreviewRig({female=false,lod='lo'}={}){
   await choose('outfit',find('cut',cut));await choose('base',pants);await choose('boots',boots);
   await choose('head',find('hat',hat));await choose('trim',find('trim',trim));
   rig.play(pose);rig.update(.03);
-  return {female,lod,cut,hat,trim,pants,boots,parts:[...(rig.items.head?['preview_privateer_hat']:[]),...(rig.items.trim?['preview_privateer_accessory']:[])],triangles:rig.stats().tris};
+  return {female,lod,version:rig.v9?9:rig.v8?8:7,cut,hat,trim,pants,boots,parts:[...(rig.items.head?['preview_privateer_hat']:[]),...(rig.items.trim?['preview_privateer_accessory']:[])],triangles:rig.stats().tris};
  }
  function dispose(){if(disposed)return;disposed=true;for(const slot of Object.keys(rig.items||{}))unequip(rig,slot);rig.mixer.stopAllAction();rig.mixer.uncacheRoot(rig.scene);rig.root.removeFromParent();
  // Base GLB geometry and texture buffers may be shared with actual players;

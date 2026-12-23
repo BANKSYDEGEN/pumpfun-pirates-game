@@ -84,7 +84,7 @@ export function openNewWardrobePreview({parent=null,context='clothes'}={}){
   try{
    if(!renderer){const {mountCollectionRenderer}=await import('./privateerPreviewRig.js');if(closed||req!==revision)return;stage.replaceChildren();renderer=mountCollectionRenderer(stage,{low:true})}
    const info=await renderer.show(selection);if(closed||req!==revision||!info)return;
-   say('Visual mix only · drag to rotate · low detail');if(innerWidth<=760)stage.scrollIntoView({block:'nearest',inline:'nearest'});renderButton.textContent='Return to item photo';rendering=false;
+   say('Visual mix only · drag to rotate · '+(info.version===9?'V9 ': '')+(info.lod==='hi'?'high detail':'compact detail'));if(innerWidth<=760)stage.scrollIntoView({block:'nearest',inline:'nearest'});renderButton.textContent='Return to item photo';rendering=false;
   }catch{if(!closed&&req===revision){closeRenderer();showPhoto(thumb(picked,selection.body));say('3D preview unavailable on this device. Item photo remains available.');}}
   finally{if(!closed&&req===revision){renderButton.disabled=false;rendering=false}}
  }

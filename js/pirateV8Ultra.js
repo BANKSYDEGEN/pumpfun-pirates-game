@@ -207,7 +207,7 @@ const femaleCache=new WeakMap();
 export function femaleUltraGeometry(g) {
   if(femaleCache.has(g))return femaleCache.get(g);
   const {position:P,_hairCover:C,_v8Plait:L}=g.attributes;
-  if(!P||!C||!L||!g.index||!g.attributes.normal||P.count!==27268)return null;
+  if(!P||!C||!L||!g.index||!g.attributes.normal||![27268,8346].includes(P.count))return null;
   const out=new BufferGeometry();
   out.name=g.name;out.setIndex(g.index);out.groups=g.groups;out.drawRange=g.drawRange;
   for(const [k,a] of Object.entries(g.attributes))out.setAttribute(k,a);

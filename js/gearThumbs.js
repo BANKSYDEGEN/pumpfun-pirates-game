@@ -21,7 +21,8 @@ import { v8CoatAsset, v8DeckAsset } from './pirateItems.js';
 import { applyGear, normalizeGear, raulItemOf, getWardrobeRenderer } from './pirateGear.js';
 
 const LOW = (() => { try { return /quality=low/.test(location.search) || matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
-// [v6-store-clothes] <slot>_<id>.png = male V6, <slot>_<id>_f.png = female V6 (tools: /tmp bake on the live V6 bodies)
+// Canonical gear art: the existing male/female PNG paths now hold real V9 fitted-body renders.
+// Ship-only and standalone companion art retain their independent assets.
 const PNG = (slot, id) => new URL(`../assets/pirates/thumbs/${slot}_${id}.png`, import.meta.url).href;
 export const thumbFallback = PNG;
 const SHIP_SLOTS = new Set(['flag', 'figure']);   // [Raul shop items 2] ship items: the pre-baked PNG only (no pirate to dress)
@@ -49,15 +50,16 @@ const phoneAsset = () => typeof navigator !== 'undefined' && (/Android|iPhone|iP
 const lodOf = (o) => o.lod || (gfxFlags.previewQuality === 'low' || (!gfxFlags.previewQuality && LOW) ? 'lo' : 'hi');
 function assetKey(slot, id, o) {
   if (slot === 'map') return 'map';
-  const lod = lodOf(o), version = pirateLookRevision({ lod, phone: phoneAsset(), compact:gfxFlags.compact||gfxFlags.phoneMode,ultra:gfxFlags.ultra&&!gfxFlags.phoneMode,pcHigh:gfxFlags.nativeTex&&!gfxFlags.phoneMode, query: typeof location !== 'undefined' ? location.search : '' });
+  const lod = lodOf(o), version = pirateLookRevision({ lod, compactV9:true, phone: phoneAsset(), compact:gfxFlags.compact||gfxFlags.phoneMode,ultra:gfxFlags.ultra&&!gfxFlags.phoneMode,pcHigh:gfxFlags.nativeTex&&!gfxFlags.phoneMode, query: typeof location !== 'undefined' ? location.search : '' });
   const v8=version>=8;
-  const p = { lod, v8, female: (o.body | 0) === 1 };
+  const p = { lod, v8, v9:version===9, female: (o.body | 0) === 1 };
   const activated = { ...(o.wear || {}), [slot]: id };
   const assets = ['outfit', 'pants', 'boots'].map((slot) => {
     const rid = raulItemOf(slot, activated[slot], o);
     return v8CoatAsset(p, rid, lod === 'lo') || v8DeckAsset(p, rid, lod === 'lo') || '';
   });
-  return `v${version}-${lod}:${assets.join(',')}`;
+  const detail=version===9&&(lod==='lo'||phoneAsset()||gfxFlags.compact||gfxFlags.phoneMode)?'compact':'full';
+  return `v${version}-${lod}-${detail}:${assets.join(',')}`;
 }
 // framing per slot (pirate space: y up, +z = the pirate's front, +x = his left; height 1.75 m)
 //   c = look-at point, d = camera direction, r = half the shown height
@@ -168,7 +170,8 @@ function setup(lod, body, borrow=false) {
     const rim = new THREE.DirectionalLight(0xbfd8ff, 0.9); rim.position.set(-2, 2, -3); scene.add(rim);
     cam = new THREE.PerspectiveCamera(28, 1, 0.05, 20);
   }
-  const profileKey=[lod,body|0,!!gfxFlags.ultra,!!gfxFlags.compact,!!gfxFlags.phoneMode,!!gfxFlags.nativeTex].join('/');
+  const version=pirateLookRevision({lod,compactV9:true,phone:phoneAsset(),compact:gfxFlags.compact||gfxFlags.phoneMode,ultra:gfxFlags.ultra&&!gfxFlags.phoneMode,pcHigh:gfxFlags.nativeTex&&!gfxFlags.phoneMode,query:typeof location!=='undefined'?location.search:''});
+  const profileKey=[version,lod,body|0,!!gfxFlags.ultra,!!gfxFlags.compact,!!gfxFlags.phoneMode,!!gfxFlags.nativeTex].join('/');
   if (figP && figLod === profileKey) return figP;
   // Crew and desktop item details share this renderer, not the first mannequin's LOD.
   if (fig) { fig.removeFromParent(); fig.userData.dispose?.(); }
@@ -213,7 +216,7 @@ const dressKey = (slot, id, o) => `${slot}:${id}|${lookOf(slot, o)}|${assetKey(s
 async function dressFor(slot, id, o) {
   dressing++; try {
   await setup(lodOf(o), o.body,!!o.borrow);
-  // [v280 crew holes] mannequin is a V6 body: classic pants cover the lo underwear hem gap unless this card IS the pants/boots (or &crewholes=0).
+  // Framing-only coverage: keep classic pants beneath item close-ups unless these cards show pants/boots or explicitly use a crew uniform.
   const cover = (typeof location === 'undefined' || !/[?&]crewholes=0(?:&|$)/.test(location.search)) && slot !== 'pants' && slot !== 'boots' && !o.wear?.pants;
   await applyGear(fig, normalizeGear({ ...(o.wear || {}), [slot]: id, hatColor: o.hatColor | 0, hookSide: o.hookSide, legSide: o.legSide, skinColor: o.skinColor | 0, hairColor: o.hairColor | 0, body: o.body | 0, eyeColor: o.eyeColor | 0, outfitColor: o.outfitColor | 0, capeColor: o.capeColor | 0, pantsColor: o.pantsColor | 0, bootsColor: o.bootsColor | 0, ...(cover ? { pants: 'classic_pants' } : null) }), o.colors || (o.skin?{skin:o.skin}:null));
   fig.userData.thumbKey = dressKey(slot, id, o);

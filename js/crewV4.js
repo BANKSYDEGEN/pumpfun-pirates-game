@@ -3,7 +3,7 @@
 // Stable generic outfit/dye variants never grant items or alter the player's saved Crew Shop uniform.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { loadPirateGLB, TINTS, femaleHairCover } from './pirateGLB.js';
+import { loadPirateGLB, TINTS, femaleHairCover, compactV9BodyProfile } from './pirateGLB.js';
 import { sharedBodyClips } from './onfoot/retarget.js';
 import { SKIN_SWATCHES, HAIR_SWATCHES, EYE_SWATCHES } from './pirateGear.js';
 import { skullTexture, ITEM_BY_ID } from './pirateItems.js';
@@ -75,6 +75,16 @@ function bake(gltf, clipName, time, slot) {
   let body = null, face = null; const extra = [];
   scene.traverse(o => { if (o.isSkinnedMesh && o.geometry.attributes._tint && !body) body = o; else if (!gltf.bodyOnly && o.isSkinnedMesh && /^v5_(face|tattoo)/.test(o.name)) extra.push(o); else if (!gltf.bodyOnly && o.isMesh && !o.isSkinnedMesh && !face) face = o; });
   if (!body) scene.traverse(o => { if (o.isSkinnedMesh && !body) body = o; });
+  // The cloned bake rig intentionally strips userData. Resolve the verified
+  // V9 shape from its original approved compact body, and only rebind the
+  // clone. This keeps every merged crew draw and frame budget unchanged.
+  if(!gltf.bodyOnly){
+    let original=null;
+    gltf.scene.traverse(o=>{if(!original&&o.isSkinnedMesh&&o.geometry===body.geometry)original=o;});
+    const profile=compactV9BodyProfile(original,slot===2);
+    if(!profile)throw new Error('Compact crew V9 source not verified');
+    body.geometry=profile.view;
+  } // fitted PirateGLB already uses V9; keep its clothing hide index intact
   body.skeleton.update();
   const sources = [body, ...extra];
   const corners = mesh => mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count;
@@ -190,7 +200,7 @@ export function initCrewV4({ lod = 'lo' } = {}) { // [crew holes] lod from pirat
       tpl[sex] = { idle: finish(idle, k, y0), cannon: finish(gun, k, y0), k, y0 }; tex[slot === 0 ? 0 : 1] = idle.tex[0]; tex[2] ||= skullTexture(); tex[3] ||= idle.tex[3] || skullTexture(); tex[slot === 0 ? 4 : 5] = idle.tex[2] || null; // [v123] v5 has no face decal: slot tF0 = the hat skull
     }
     for (const t of tex) if (t) { t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }
-    V4 = { version: 7, ready: false, tpl, tex, hipY, shY, eyeY, generic: [] };
+    V4 = { version: 9, ready: false, tpl, tex, hipY, shY, eyeY, generic: [] };
     // One-time cached V7 clothing bakes, never live per-seat skeletons. No ownership or wire data changes.
     for (const style of GENERIC_CREW_STYLES) { const chunks = await crewGearV4(style, null, { parallelFit: true }); if (chunks) V4.generic.push(chunks); }
     V4.ready = true; return V4;

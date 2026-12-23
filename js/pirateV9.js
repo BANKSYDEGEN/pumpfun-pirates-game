@@ -5,16 +5,22 @@ import { maleV8Geometry as maleV9Geometry, femaleUltraGeometry as femaleV9Geomet
 export {createV9Motion,maleV9Geometry,femaleV9Geometry};
 export const V9_NAME='V9 Characters';
 
-export function v9Ready(p){
-  if(!p?.v9||p.lod!=='hi'||p._look!==9||!p._performance||!p.motionV9)return false;
+// The compact derivative must contain real V9 body/shoulder data. It may
+// omit the expensive full-detail animation layer, but a renamed old rig
+// cannot pass this check.
+export function v9VisualReady(p){
+  if(!p?.v9||p._look!==9)return false;
   const b=p.atlasMeshes?.[0],g=b?.geometry;
   if(!g?.attributes._v8Hollow || !b.skeleton || !p._v9Body)return false;
   // The clothing mask may clone the position buffer for hair or coverage.
   // Its original points and the shoulder weights must still come from V9.
   if((g.userData.basePos||g.attributes.position)!==p._v9Body)return false;
-  if(p.female)return !!(p._braidMotion&&p._femaleProfile?.bare.position===p._v9Body&&g.attributes._v8Plait&&g.attributes._hairCover);
-  return !!p._maleMotion && p._maleProfile?.bare.position===p._v9Body &&
+  if(p.female)return !!(p._femaleProfile?.bare.position===p._v9Body&&g.attributes._v8Plait&&g.attributes._hairCover);
+  return !!p._maleProfile&&p._maleProfile.bare.position===p._v9Body &&
     g.attributes.skinWeight===p._maleProfile.bare.skinWeight;
+}
+export function v9Ready(p){
+  return !!(v9VisualReady(p)&&p.lod==='hi'&&!p._compactV9&&p._performance&&p.motionV9&&(p.female?p._braidMotion:p._maleMotion));
 }
 export function requireV9(p){
   if(!v9Ready(p))throw Error('V9 character data unavailable. A high-detail rig with facial animation and hair motion is required.');

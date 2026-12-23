@@ -7,7 +7,7 @@ import { PIRATE_STANDING_HEIGHT, deckStature, deckInverseAxes, compensateDeckBas
 // (idle/cannon/steer → Idle, walk → Walk). Not a pet: no follow/wander/badge/face/ownership.
 // Lazy load only — never imported from onfoot/pilly.js, never in preloadList.
 import * as THREE from 'three';
-import {pillyUltra,makePillyV9} from './pillyV9.js';
+import {pillyUltra,makePillyV9,pillyCompactColor,applyPillyCompact} from './pillyV9.js';
 import { raiderPose, LAND_PILLY_HIT_R } from './raiderMotion.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -76,11 +76,11 @@ function bakeLite(root, cells = 0, bound = true) {
   // cells > 0: vertex-clustering decimation (one O(n) pass, per material so eyes/mouth survive) for LOW / phones
   const box = new THREE.Box3().setFromObject(root), cell = cells ? Math.max(1e-4, (box.max.y - box.min.y) / cells) : 0, map = new Map();
   let mi = 0;
-  const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  const v = new THREE.Vector3(), nm = new THREE.Matrix3(), dye = new THREE.Color();
   root.traverse((o) => {
     if (!o.isMesh) return;
     const g = o.geometry, P = g.attributes.position, N = g.attributes.normal;
-    const c = (Array.isArray(o.material) ? o.material[0] : o.material)?.color || new THREE.Color(1, 1, 1);
+    const material = Array.isArray(o.material) ? o.material[0] : o.material, c = material?.color || new THREE.Color(1, 1, 1);
     nm.getNormalMatrix(o.matrixWorld); mi++;
     const remap = new Array(P.count);
     for (let i = 0; i < P.count; i++) {
@@ -97,8 +97,9 @@ function bakeLite(root, cells = 0, bound = true) {
         map.set(key, remap[i] = pos.length / 3);
       } else remap[i] = pos.length / 3;
       pos.push(v.x, v.y, v.z);
+      pillyCompactColor(material?.name, (v.y-box.min.y)/Math.max(.0001,box.max.y-box.min.y),dye.copy(c));
       if (N) { v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nrm.push(v.x, v.y, v.z); } else nrm.push(0, 1, 0);
-      col.push(c.r, c.g, c.b);
+      col.push(dye.r, dye.g, dye.b);
     }
     const n = g.index ? g.index.count : P.count, at = (i) => remap[g.index ? g.index.getX(i) : i];
     for (let i = 0; i + 2 < n; i += 3) {
@@ -110,6 +111,7 @@ function bakeLite(root, cells = 0, bound = true) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.userData.pillyVisual='compact-palette';
   geo.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
   return { geo, mat: LITE_MAT || (LITE_MAT = new THREE.MeshLambertMaterial({ vertexColors: true })), tris: idx.length / 3 };
 }
@@ -162,6 +164,7 @@ function createNear(state, T) {
     state.group.add(root);
     let v9=null;
     if(pillyUltra(state.low))try{v9=makePillyV9(root,T.root,{seed:seat.info[2]});}catch(e){console.warn('[Pilly V9] retained original crew',e);}
+    if(!v9)applyPillyCompact(root);
     return { seat, root, mixer, clip: '', action: null, motion: {},v9 };
   });
 }
@@ -512,6 +515,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   }
   let v9=null;
   if(mixer&&pillyUltra(low))try{v9=makePillyV9(body,T.root,{seed:(g.id%37)/37});}catch(e){console.warn('[Pilly V9] retained original raider',e);}
+  if(mixer&&!v9)applyPillyCompact(body);
   g.userData.pillyRaider = true;
   const play = (n) => {
     if (!mixer || cur === n || !actions[n]) return;

@@ -71,13 +71,13 @@ export function blankBodyGeometry(src, fem, mask) {
   P.needsUpdate = true; g.computeBoundingSphere(); g.userData.mannequin = true;
   return g;
 }
-async function blankBody(p, fem, low) {
+async function blankBody(p, fem, low, finishDetail = false) {
   let body = null; p.root.traverse(o => { if (o.isSkinnedMesh && o.geometry?.attributes?._tint && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o; });
   if (!body) return;
   const k = (fem ? 'f' : 'm') + (low ? 'lo' : 'hi');
   if (!_geo[k]) _geo[k] = (async () => { let cfg = null; try { cfg = JSON.parse(body.userData.v7tint || 'null'); } catch {}
     const mask = await maskPixels(cfg?.mask || ('assets/pirates/v7_' + (fem ? 'female' : 'male') + '_tint' + (low ? '_lo' : '') + '.webp')); return blankBodyGeometry(body.geometry, fem, mask); })();
-  const g = await _geo[k]; const mat = mannequinMaterial(body.material, k, p.v8); body.geometry = g; body.material = mat; body.userData.blank = true;
+  const g = await _geo[k]; const mat = mannequinMaterial(body.material, k, finishDetail && p.v8); body.geometry = g; body.material = mat; body.userData.blank = true;
   return mat;
 }
 export function disposeBlankForms() { for (const k of Object.keys(_geo)) { Promise.resolve(_geo[k]).then(g => g?.dispose?.()); delete _geo[k]; }
@@ -139,11 +139,11 @@ export function addMaleShopDisplays(parent, id, low = false, look = null) {
     try {
     await applyGear(p, { ...d.gear, body: d.female ? 1 : 0, pants: 'classic_pants', boots: 'boots_classic' });
     if (paced && gone) { p.dispose?.(); return null; }
-    if (blank) { const sm = await blankBody(p, !!d.female, true);
+    if (blank) { const sm = await blankBody(p, !!d.female, true, !low);
       if (paced && gone) { p.dispose?.(); return null; }
       if (sm && look && !sm.userData.clothesLook) look(sm);
       if (look) {
-        const linen = p.v8 && d.female && d.gear.outfit === 'shirt' ? p.items.outfit?.obj : null;
+        const linen = !low && p.v8 && d.female && d.gear.outfit === 'shirt' ? p.items.outfit?.obj : null;
         p.root.traverse(o => {
           if (!o.isMesh || !o.material || o.userData.blank) return;
           const finish = m => litClone(m, look, o === linen);
@@ -281,18 +281,21 @@ export function addAccessoryShopHeads(lod, low, look = null, emptySockets = fals
   let pending=null, gone=false;
   const casts=[], replacements=[], upd=lod.update.bind(lod);
   const start=()=>pending||=(async()=>{
-    const {loadPirateGLB,PIRATE_GLB,pirateLookRevision}=await import('../pirateGLB.js');
+    const {loadPirateGLB,PIRATE_GLB,pirateLookRevision,compactV9BodyProfile}=await import('../pirateGLB.js');
     // Phone: use the existing decimated sculpt from the precached crew
     // assets, not runtime vertex clustering, which tears some atlas seams.
     // Only read it here: no vessel rig, body selection or wardrobe is changed.
     const glbs=await Promise.all(['male','female'].map(s=>loadPirateGLB(low
       ? `assets/pirates/pirate_${s}_v7_crew.glb` : PIRATE_GLB[s].lo)));
     if(gone)return;
-    const v8=pirateLookRevision({lod:'lo',phone:low,v8Display:!low,query:typeof location==='undefined'?'':location.search})===8;
+    const revision=pirateLookRevision({lod:'lo',phone:low,v8Display:!low,compactV9:true,query:typeof location==='undefined'?'':location.search});
+    const v8=!low&&revision>=8;
     for(const [k,gl] of glbs.entries()){
       let body=null;gl.scene.traverse(o=>{if(o.isSkinnedMesh&&o.geometry.attributes._tint)body=o;});
       if(!body)throw new Error('No pirate sculpt');
-      const geo=castShopHead(body.geometry,k===1);
+      const profile=revision===9?compactV9BodyProfile(body,k===1):null;
+      if(revision===9&&!profile)throw new Error('Unverified compact V9 head');
+      const geo=castShopHead(profile?.view||body.geometry,k===1);
       if(!geo)throw new Error('No head cast');
       const material=mannequinMaterial(body.material,k?'f':'m',v8,false);if(look)look(material);
       casts.push({geo,material});
@@ -315,7 +318,7 @@ export function addAccessoryShopHeads(lod, low, look = null, emptySockets = fals
       for(const [k,{geo,material}] of casts.entries()){
         const row=slots.filter(d=>+d.female===k);if(!row.length)continue;
         const mesh=new THREE.InstancedMesh(geo,material,row.length), mark=new THREE.Object3D();
-        mesh.name='accessory_pirate_head_'+(k?'female':'male');mesh.userData.lookRevision=v8?8:7;
+        mesh.name='accessory_pirate_head_'+(k?'female':'male');mesh.userData.lookRevision=revision;
         mesh.castShadow=!low;mesh.receiveShadow=!low;
         row.forEach((d,i)=>{mark.position.set(d.x,d.y,d.z);mark.rotation.y=d.yaw;
           mark.scale.setScalar(d.height/geo.boundingBox.max.y);mark.updateMatrix();mesh.setMatrixAt(i,mark.matrix);});

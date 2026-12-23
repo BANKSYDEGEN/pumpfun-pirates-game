@@ -2,6 +2,27 @@ import * as T from 'three';
 import {gfxFlags} from './phoneMode.js';
 export const pillyUltra=low=>!low&&(gfxFlags.ultra||gfxFlags.nativeTex)&&!gfxFlags.compact&&!gfxFlags.phoneMode;
 export const pillyParts={White:0,Green:1,Eye:2,Shine:3,Cheek:4,Mouth:5};
+// V9 colors sampled in linear light from the full bare shader below. Static
+// instances bake these values into their existing color buffer; the single
+// mobile animated marksman uses cached materials with the same palette, never
+// the full per-fragment face shader or an additional rig.
+const compactPalette=[[[.805,.823,.793],[.96,.96,.93]],[[.009,.22,.109],[.059,.61,.19]],[[.005,.009,.02],[.011,.035,.045]],[[.98,1,1],[.98,1,1]],[[1,.275,.338],[.95,.515,.501]],[[.016,.006,.012],[.016,.006,.012]]];
+export function pillyCompactColor(name,y,color){
+ const pair=compactPalette[pillyParts[(name||'').split('.')[0]]];
+ if(!pair)return color;
+ const k=name.split('.')[0],t=T.MathUtils.smoothstep(y,k==='White'?.62:k==='Green'?.06:0,k==='White'?.98:k==='Green'?.62:1);
+ return color.setRGB(...pair[0].map((a,i)=>T.MathUtils.lerp(a,pair[1][i],t)));
+}
+const compactMaterials=new WeakMap();
+export function applyPillyCompact(root){
+ root.traverse(o=>{
+  if(!o.isMesh||!o.material?.color||pillyParts[o.material.name.split('.')[0]]==null)return;
+  const src=o.material;let mat=compactMaterials.get(src);
+  if(!mat){mat=src.clone();pillyCompactColor(src.name,src.name.startsWith('White')?.85:.4,mat.color);compactMaterials.set(src,mat);}
+  o.material=mat;
+ });
+ root.userData.characterVersion=9;root.userData.pillyVisual='compact-palette';
+}
 const decoded=new WeakMap();
 function decode(root){
  if(decoded.has(root))return decoded.get(root);

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { maleV8Geometry, maleMotion, stepMaleMotion, applyMaleMotion, femaleUltraGeometry, applyFemaleMotion, stepFemaleMotion, createPerformance, stepPerformance, cueFace, cueMouth, applyFaceRig } from './pirateV8Ultra.js';
 import { femaleHairCover, FEMALE_HAIR_DEFAULT } from './femaleHair.js';
 export { femaleHairCover };
-import { createV9Motion, v9Ready, requireV9 } from './pirateV9.js';
+import { createV9Motion, v9Ready, v9VisualReady, requireV9 } from './pirateV9.js';
 import { sharedBodyClips } from './onfoot/retarget.js';
 import { locomotionClip } from './onfoot/locomotion.js';
 import { gfxFlags } from './phoneMode.js';
@@ -145,7 +145,11 @@ function v7FaceMask(fem) { return v7MaskTexture('assets/pirates/v7_' + (fem ? 'f
 // rendering revision, not a new saved body type. Phone/Low keep the exact V7
 // path. Nearby desktop shop displays explicitly opt in on their existing Low
 // geometry; ?pirateLook=v7 remains the desktop comparison / downgrade switch.
-export function pirateLookRevision({ lod = 'hi', phone = false, body = null, alternate = false, v8Display = false, ultra=false, pcHigh=false, compact=false, query = '' } = {}) {
+export function pirateLookRevision({ lod = 'hi', phone = false, body = null, alternate = false, v8Display = false, ultra=false, pcHigh=false, compact=false, compactV9=false, query = '' } = {}) {
+  // The real compact V9 derivative is opt-in for production canonical models.
+  // Preserve explicit historical comparison tools and unrelated alternate rigs.
+  const requested=body || new URLSearchParams(query).get('pirateLook');
+  if(compactV9&&!alternate&&(!body||['v7','v8','v9'].includes(body))&&requested!=='v7'&&requested!=='v8')return 9;
   if (phone || (lod !== 'hi' && !(lod === 'lo' && v8Display)) || alternate || (body != null && body !== 'v7' && body !== 'v8' && body !== 'v9')) return 7;
   const pick = body || new URLSearchParams(query).get('pirateLook');
   if(pick==='v7')return 7;
@@ -313,7 +317,7 @@ function v7Material(src, p, low, tint) {
   v7MaskTexture(key);
   // [Emerly V7 female] her Meshy normal map rides along on High (keeps the sculpted hair / cloth relief of the approved render)
   const m = new THREE.MeshLambertMaterial({ name: 'v7body', map: src.map, normalMap: (!low && cfg && src.normalMap) || null, side: THREE.DoubleSide });
-  const v8 = !!p.v8, solid = !!p._solidHair;
+  const v8 = !!p.v8 && !p._compactV9, solid = !!p._solidHair; // compact keeps the cheap lighting path; its actual geometry is V9
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, p._v7Tint, { v7Mask: { value: _v7Masks[key] } });
     s.vertexShader = 'varying vec3 vBind7; varying vec3 vFwd7;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBind7 = position;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n vec3 fw7 = vec3(0., 0., 1.);\n #ifdef USE_SKINNING\n fw7 = (skinMatrix * vec4(fw7, 0.)).xyz;\n #endif\n vFwd7 = normalize(normalMatrix * fw7);');
@@ -676,7 +680,7 @@ const v8PlaitFlow = typeof location === 'undefined' || new URLSearchParams(locat
 // The byte attribute is shared by fitting, skin weights and the swing shader.
 export function femaleV8PlaitMask(src) {
   const P = src.getAttribute('position'), T = src.getAttribute('_tint'), I = src.getIndex();
-  if (!P || !T || !I || P.count !== 27268 || P.count !== T.count) return null;
+  if (!P || !T || !I || ![27268,8346].includes(P.count) || P.count !== T.count) return null;
   const n = P.count, ids = new Map(), rep = new Int32Array(n).fill(-1);
   const parent = new Int32Array(n);
   const root = i => {
@@ -750,6 +754,17 @@ function femaleV8HairGeometry(src, motionOnly = false) {
   return geometry;
 }
 
+// Shared with intentionally static compact crew/mannequin bakes. Returns the
+// actual V9 profile without mutating the caller's source mesh or skeleton.
+export function compactV9BodyProfile(mesh,female=false) {
+  if(!mesh?.isSkinnedMesh||!mesh.userData?.v7)return null;
+  if(!female)return mesh.userData.sourceLocked?maleV8Geometry(mesh):null;
+  const g=femaleV8HairGeometry(mesh.geometry,true),cover=femaleHairCover(g);
+  if(!cover)return null;
+  g.setAttribute('_hairCover',cover);
+  return femaleUltraGeometry(g);
+}
+
 // GLTF source objects already live in the loader cache. A cloned rig starts
 // in the same authored pose, so measure that bare body once per asset/look,
 // not once per hull captain and crew wardrobe. No animated bounds use this.
@@ -763,9 +778,13 @@ export class PirateGLB {
     this.decals = []; this.tinted = []; this.action = null; this.clip = null;
     // body: 'v5' | 'v6' | null (null = __PIRATE_BODY_V5 ? v5 : live PIRATE_GLB). bodyURL is only used for the lightweight V7 ship-crew derivative; normal player selection is unchanged.
     const useV5 = body === 'v5' || (!body && !v4 && !!globalThis.__PIRATE_BODY_V5);
-    this._look = pirateLookRevision({ lod, phone: PHONE_TEX, body, v8Display, ultra:gfxFlags.ultra&&!gfxFlags.phoneMode,pcHigh:gfxFlags.nativeTex&&!gfxFlags.phoneMode,compact:gfxFlags.compact||gfxFlags.phoneMode, alternate: !!(v4 || useV5 || bodyURL),
+    const crewURL='assets/pirates/pirate_'+(female?'female':'male')+'_v7_crew.glb';
+    const approvedCrew=bodyURL===crewURL&&lod==='lo';
+    this._look = pirateLookRevision({ lod, phone: PHONE_TEX, body, v8Display, ultra:gfxFlags.ultra&&!gfxFlags.phoneMode,pcHigh:gfxFlags.nativeTex&&!gfxFlags.phoneMode,compact:gfxFlags.compact||gfxFlags.phoneMode,compactV9:true, alternate: !!(v4 || useV5 || bodyURL&&!approvedCrew),
       query: typeof location !== 'undefined' ? location.search : '' });
     this._explicitV9=body==='v9'&&this._look===9;
+    this._compactV9=this._look===9&&(lod==='lo'||PHONE_TEX||gfxFlags.phoneMode||gfxFlags.compact||approvedCrew);
+    this._approvedCrewV9=approvedCrew;
     this._url = bodyURL || (v4 ? PIRATE_GLB_V4 : useV5 ? PIRATE_GLB_V5 : PIRATE_GLB)[female ? 'female' : 'male'][lod];   // [V6] tools/gear_viewer.html?body=v5: V5 vs V6 review shots
     this.ready = loadPirateGLB(this._url).then((g) => this._init(g, colors));
   }
@@ -784,18 +803,18 @@ export class PirateGLB {
     scene.traverse((o) => {
       if (!o.isMesh) return;
       if (this.v7 && o.userData.v7) {
-        if (wantV9 && !this.female && o.isSkinnedMesh && o.userData.sourceLocked && this._url === PIRATE_GLB.male.hi) {
+        if (wantV9 && !this.female && o.isSkinnedMesh && o.userData.sourceLocked && (this._url === PIRATE_GLB.male[this.lod] || this._approvedCrewV9)) {
           const profile=maleV8Geometry(o);
           if(profile) {
             this._maleProfile=profile;this._v9Body=profile.bare.position;
             o.geometry=profile.view;o.userData.v8Shoulder=true;
-            this._maleMotion=maleMotion(o.skeleton.bones.find(b=>b.name==='root'));
+            if(!this._compactV9)this._maleMotion=maleMotion(o.skeleton.bones.find(b=>b.name==='root'));
           }
         }
         const lowPlait = low && this._lowPlaitLocal && lowPlaitPreview && v8PlaitFlow && this._url === PIRATE_GLB.female.lo;
-        if (this.female && (v8HairRefine||this._explicitV9) && o.isSkinnedMesh && this._url === PIRATE_GLB.female[this.lod]) {
+        if (this.female && (v8HairRefine||wantV9) && o.isSkinnedMesh && (this._url === PIRATE_GLB.female[this.lod] || this._approvedCrewV9)) {
           o.geometry = femaleV8HairGeometry(o.geometry, low || !this.v8);
-          if (((this.v8 && !low) || lowPlait) && (v8PlaitFlow||this._explicitV9) && o.geometry.hasAttribute('_v8Plait')) this._plaitFlow ||= { phase: 0, energy: 0, offset: { value: new THREE.Vector4(0,.0115,0,0) } };
+          if (!this._compactV9 && ((this.v8 && !low) || lowPlait) && (v8PlaitFlow||wantV9) && o.geometry.hasAttribute('_v8Plait')) this._plaitFlow ||= { phase: 0, energy: 0, offset: { value: new THREE.Vector4(0,.0115,0,0) } };
         }
         if (this.female && o.isSkinnedMesh &&
             (this._url === PIRATE_GLB.female[this.lod] || this._url === 'assets/pirates/pirate_female_v7_crew.glb')) {
@@ -805,16 +824,18 @@ export class PirateGLB {
             this._solidHair = true;
           }
         }
-        if (wantV9 && this.female && !low &&
-            o.isSkinnedMesh && this._solidHair && this._url===PIRATE_GLB.female.hi && this._plaitFlow) {
+        if (wantV9 && this.female &&
+            o.isSkinnedMesh && this._solidHair && (this._url===PIRATE_GLB.female[this.lod]||this._approvedCrewV9) && (this._compactV9||this._plaitFlow)) {
           const finished=femaleUltraGeometry(o.geometry);
           if(finished){
             this._femaleProfile=finished;this._v9Body=finished.bare.position;
             o.geometry=finished.view;o.userData.v8Shoulder=true;
             const bones=o.skeleton.bones;
-            this._braidMotion=maleMotion(bones.find(b=>b.name==='root'));
-            this._braidMotion.thigh=bones.find(b=>b.name.replace(/[^a-z]/gi,'')==='thighL');
-            this._braidMotion.sway=0;
+            if(!this._compactV9){
+              this._braidMotion=maleMotion(bones.find(b=>b.name==='root'));
+              this._braidMotion.thigh=bones.find(b=>b.name.replace(/[^a-z]/gi,'')==='thighL');
+              this._braidMotion.sway=0;
+            }
           }
         }
         if(this._maleMotion || this._braidMotion)this._performance ||= createPerformance();
@@ -851,10 +872,15 @@ export class PirateGLB {
       this.motionV9=this.motionV8=createV9Motion(this);
       this.v9=!!this.motionV9;
     }
-    if(wantV9&&!v9Ready(this)){
-      if(this._explicitV9)requireV9(this);
+    // Compact uses the actual V9 shoulder/body profile and fitted clothes,
+    // without a second animation layer, normal map, or higher triangle count.
+    if(wantV9&&this._compactV9)this.v9=!!this._v9Body;
+    if(wantV9&&!(this._compactV9?v9VisualReady(this):v9Ready(this))){
+      if(this._explicitV9)throw Error('V9 character geometry unavailable');
       this._look=8;this.v9=false;
     }
+    this.characterDetail=this.v9?(this._compactV9?'compact':'full'):'legacy';
+    this.root.userData.characterDetail=this.characterDetail;
     this.characterVersion=this._look;
     this.characterName='V'+this._look+' '+(this.female?'Female':'Male');
     this.root.userData.characterVersion=this.characterVersion;
