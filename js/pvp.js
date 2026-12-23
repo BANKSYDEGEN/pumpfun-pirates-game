@@ -1342,7 +1342,7 @@ export function createPvp(K) {
   };
   function botTarget(e) {
     // harbor AI hunts the nearest pirate within 220 m (alone: only ever YOU), never other AI ships, never a protected / unmanned offshore-anchored ship
-    const unmanned = (s) => !!(s && (s._offshore || s._canoeAway || (K.dock?.onFoot && s.anchor) || (K.dock?.canoeing && s.anchor) || K.dock?.inHull));
+    const unmanned = (s) => !!(s && (s === P() ? unmannedLocal() : s._offshore || s._canoeAway));
     const pl = P(); let best = NO_TARGET, bd = e.islandPatrol ? 280 : 220;
     if (!ADM.invisible && pl.alive && !me.dead && me.protect <= 0 && !unmanned(pl)) { const d = Math.hypot(pl.x - e.x, pl.z - e.z); if (d < bd) { bd = d; best = pl; } }
     if (room && where === 'harbor') for (const p of livePeers()) { const s = p.ship; if (!s?.alive || s.prot || !p.st?.a || unmanned(s)) continue; const d = Math.hypot(s.x - e.x, s.z - e.z); if (d < bd) { bd = d; best = s; } }
@@ -1443,7 +1443,7 @@ export function createPvp(K) {
   const ballY1 = (s) => { const ud = s.mesh?.userData || {}, deck = ud.deckY, depth = ud.depth || 3, top = Number.isFinite(deck) ? deck + 1.2 : depth * 0.75 + 1.4; return (s.y || 0) + Math.max(2.2, Math.min(top, 6.5)); };
   const inside = (s, p) => { const [lx, lz] = K.toLocal(s, p.x, p.z), u = s.mesh.userData; return Math.abs(lx) < u.beam / 2 + 0.7 && Math.abs(lz) < (u.hitLen || u.len) / 2 + 0.6 && p.y > s.y - 1.5 && p.y < ballY1(s); };
   // [backpack-pvp] Option B helpers
-  const unmannedLocal = () => { const d = K.dock, pl = P(); return !!(d?.on && (d.inHull || d.docking?.mode === 'docked' || (pl?.anchor && (d.onFoot || d.canoeing)) || pl?._offshore || pl?._canoeAway)); };
+  const unmannedLocal = () => { const d = K.dock; return !!(d?.on && (d.docking?.mode === 'docked' || d.ownerAway())); };
   function shipProtectedHarbor(s) {
     if (!s || !s.alive) return true;
     if (s.prot) return true;
@@ -1555,6 +1555,7 @@ export function createPvp(K) {
     if (Math.hypot(fp.x - pl.x, fp.z - pl.z) > SC.SHIP_RANGE + 30 || inSafeH(fp.x, fp.z)) return; // nobody snipes out of an Island Safe Zone
     const d = clamp(Math.round(+m.d || 0), 0, m.k === 'c' ? SC.GUN_HIT_MAX : Math.ceil(SC.HULL_DMG[1] * 1.6)); if (!d) return;
     if (m.k !== 'c') { localDamage(d, m.s, null, ownerObj(m.s)); return; }
+    if (!K.dock?.ownerAtHelm?.()) return; // no imaginary captain at the wheel while walking the ship
     if (ADM.god) return; // [admin-menu] GOD MODE
     if (now - cap.at > 20000) cap.hp = SC.CAPTAIN_HP; cap.at = now; cap.hp -= d; me.lastDamageAt = now; me.lastBy = m.s;
     K.popup(new THREE.Vector3(pl.x, (pl.y || 0) + 6, pl.z), `🩸 CAPTAIN -${d}`, 'hit'); sfx.playerHit?.(0.7);
@@ -1629,8 +1630,9 @@ export function createPvp(K) {
   }
   function flushHits() { if (hitQueue.length && room) room.send('hit', { s: hitQueue.sid, h: hitQueue.slice(0, 12), ...(hitQueue.g != null ? { g: hitQueue.g } : {}) }); hitQueue = []; hitQueue.sid = null; hitQueue.g = null; }
   function localDamage(raw, by, p, shooterObj = null) {
-    if (ADM.god) { const g = P(); g.hp = g.maxHp; return; } // [admin-menu] GOD MODE
-    const pl = P(); if (me.dead || !pl.alive || me.protect > 0) return;
+    const pl = P(); if (me.dead || !pl.alive || me.protect > 0 || K.dock?.invuln?.(pl)) return;
+    // Reject the hit before changing attribution, combat timers, HP or rewards.
+    if (ADM.god) { pl.hp = pl.maxHp; return; } // [admin-menu] GOD MODE
     const amt = Math.max(1, Math.round(raw * (1 - (pl.armor || 0))));
     me.lastDamageAt = performance.now(); me.lastBy = by;
     K.damage(pl, amt, p || new THREE.Vector3(pl.x, pl.y + 3, pl.z), shooterObj);

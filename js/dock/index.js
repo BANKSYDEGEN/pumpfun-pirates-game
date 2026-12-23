@@ -2789,6 +2789,17 @@ export async function createDock(ctx) {
     ch.onmessage = (ev) => { if (!on) return; const m = ev.data; if (Number.isInteger(m?.emo)) { const a = api.peerEmote(m.i, m.emo); if (a) showEmote(a, m.emo, { anchor: a, vol: 0 }); return; } handlePeer(m); }; // [Raul emotes] 'emo' on the 2-tab test channel
     bcLink = { tick() { const now = performance.now(); if (now - last < 250) return; last = now; ch.postMessage({ i: myId(), n: ctx.pvp()?.name || 'PIRATE', ...footNetState(), ...tavern?.netState(), ...(battery?.netState() || {}), ...(battle?.netState() || {}), gr: gearToWire(getLocalGear()), sk: ctx.pvp()?.skinId || 'classic' }); }, emo: (e) => ch.postMessage({ i: myId(), emo: e }) };
   }
+  // Actual local captain attachment, not crew, ship motion or a peer's wire flag.
+  // A visitor is aboard ANOTHER hull; an exterior recovery rope and a
+  // crossed rail jump have not attached the captain to their own deck.
+  function ownerAway(){
+    if(!on)return false;
+    if(deckWalk)return !!(deckWalk.visit||deckWalk.mesh!==P()?.mesh||walker.w.ride?.exteriorRope||
+      deckWalk.overboardPending||deckWalk.dockJump?.crossed);
+    if(shipHull?.inHull)return false; // the legacy enclosed cabin is still aboard
+    return !!(onFoot||canoe?.mode==='canoe');
+  }
+  function ownerAtHelm(){return on&&!ownerAway()&&!deckWalk&&!shipHull?.inHull;}
   function atEastMooring(s){
     return s===P() && !!docking.berth?.remote && docking.mode==='docked';
   }
@@ -2996,7 +3007,8 @@ export async function createDock(ctx) {
     canFire(s) { if (!on) return true; if(s===P() && docking.berth?.remote && docking.mode!=='sea')return false; const ok = zone.canFire(s, game.t);
       if (!ok && s === P() && !onFoot && performance.now() - lastShot > 1200) { lastShot = performance.now(); toast(zone.inside(s.x, s.z) ? 'SAFE HARBOR · NO FIRING' : 'NO FIRING · JUST LEFT SAFE HARBOR', 1200); }
       return ok; },
-    invuln: (s) => on && (atEastMooring(s) || zone.inside(s.x, s.z) || !!shipHull?.inHull),
+    ownerAway, ownerAtHelm,
+    invuln: (s) => on && !!s && (atEastMooring(s) || zone.inside(s.x, s.z) || (s===P()&&ownerAway())),
     isSafe: (s) => on && !!s && (atEastMooring(s) || zone.inside(s.x, s.z)),
     aiSteer: (e, desired) => on ? zone.steer(e, desired) : desired,
     netState: () => (on ? { cqVisit:allowVisitors&&docking.mode==='docked'&&P()?.alive&&!P()?.sinking?1:0, ...footNetState((battle?.fastHz?.() || 0) > 1), ...tavern?.netState(), ...(battery?.netState() || {}), ...(battle?.netState() || {}), ...(houses?.netState?.() || {}), ...(mm?.netState?.() || {}) } : {}), // [v349] + mc (smuggler crate) // [Timothy] + 'bc'/'ba'/'bh' · [storage-houses] + ih
