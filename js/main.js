@@ -194,7 +194,7 @@ const screenCap = (w, h) => renderPixelRatio(w, h, PR_WANTED, ULTRA, phoneBudget
 const PR0 = screenCap(innerWidth, innerHeight);
 const HI_DPR = PR0 >= 1.5; // [sharp] at high-DPI, drop MSAA (FXAA optional via ?fxaa=1; default is none, which stays sharper)
 // HIGH renders into its own multisampled scene target: a second MSAA canvas is unused.
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !phoneBudget && !HIGH && !LOW_PICK && !HI_DPR, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, stencil: true, antialias: !phoneBudget && !HIGH && !LOW_PICK && !HI_DPR, powerPreference: 'high-performance' });
 setWardrobeRenderer(renderer);
 // Set the size and ratio together. Separate setters resize twice when a
 // large display rotates or the viewport moves between monitors.
@@ -304,7 +304,9 @@ if (HIGH) {
 
 const stormLook = FXQ !== 'low' && !isMobile && new URLSearchParams(location.search).get('stormlook') === '1';
 const ocean = createOcean(FXQ, stormLook); ocean.mesh.renderOrder = 2; scene.add(ocean.mesh); // after ships' water masks (see ships.js)
-const wakes = createWakes(FXQ, ocean.uniforms.uWaves); scene.add(wakes.mesh); // [aaa water] after the ocean
+const wakes = createWakes(FXQ, ocean.uniforms.uWaves); scene.add(wakes.mesh);
+const wakeSurface = ocean.mesh.material;
+const wakeStencil = renderer.getContext().getContextAttributes()?.stencil === true; // [aaa water] after the ocean
 const sky = createSky(stormLook);
 if (stormLook) ocean.uniforms.uTempestLight = sky.uniforms.uTempestLight;
 scene.add(sky.mesh);
@@ -600,13 +602,13 @@ if (HIGH) {
   try {
     const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { OutputPass }, aa] = await postModules;
     // Ultra preserves HDR, bloom and SMAA; do not resolve a multisampled target between fullscreen passes.
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(canvas.width, canvas.height, { type: THREE.HalfFloatType, samples: (HI_DPR && !ULTRA) ? 0 : sceneSamples(ULTRA) })); // On High only, 2x MSAA replaces SMAA unless high DPR already provides extra samples.
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(canvas.width, canvas.height, { type: THREE.HalfFloatType, stencilBuffer: wakeStencil, samples: (HI_DPR && !ULTRA) ? 0 : sceneSamples(ULTRA) })); // On High only, 2x MSAA replaces SMAA unless high DPR already provides extra samples.
     // Pass physical sizes to the composer. Rotation and ratio changes then
     // resize each HDR target at most once, with no oversized intermediate.
     composer.setPixelRatio(1);
     // Only the scene target needs MSAA/depth. Fullscreen post passes need neither.
     // Pin read/write roles at frame start (none of these passes has temporal history).
-    composer.renderTarget1.samples = 0; composer.renderTarget1.depthBuffer = false;
+    composer.renderTarget1.samples = 0; composer.renderTarget1.depthBuffer = false; composer.renderTarget1.stencilBuffer = false;
     composer.addPass(new RenderPass(scene, camera));
     // [v112] NaN / Inf guard (BANKSY: Ultra went black when a ship sank): one bad pixel in the half-float scene target (a NaN normal, a
     // huge additive burst) gets smeared over the whole frame by the bloom blur mips -> black screen. Clamp every channel to a finite
@@ -2153,6 +2155,7 @@ function skipOffscreenMoorings() {
   }
 }
 function drawGameFrame() {
+  wakes.projectOn(wakeSurface, wakeStencil && ocean.mesh.visible && ocean.mesh.material === wakeSurface);
   if (playerView.presenting) {
     if(playerView.immersive)renderer.render(scene,playerView.xrCamera);
     return;

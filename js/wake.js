@@ -41,14 +41,14 @@ export function createWakes(quality, wavesUniform) {
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NV * 3), 3)); // unused, keeps three happy
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   const uniforms = {
-    uTime: { value: 0 }, uWaves: wavesUniform, uFlash: { value: 0 }, uStorm: { value: 0 },
+    uTime: { value: 0 }, uProjection: { value: 0 }, uWaves: wavesUniform, uFlash: { value: 0 }, uStorm: { value: 0 },
     uFogColor: { value: FOG_COLOR.clone() }, uFogDensity: { value: 0.0042 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     defines: low ? { LOW_Q: 1 } : sternDetail ? { STERN_DETAIL: 1 } : {},
     vertexShader: /* glsl */`
-      uniform float uTime; uniform vec4 uWaves[4];
+      uniform float uTime; uniform float uProjection; uniform vec4 uWaves[4];
       attribute vec2 aPos; attribute vec2 aSide; attribute vec4 aInfo; attribute float aLat; // aInfo: birth, speed, path distance, half beam
       varying vec2 vXZ; varying float vLatM; varying float vArm; varying float vW; varying float vAge; varying float vSpd; varying float vS; varying float vB; varying float vFog;
       void main() {
@@ -59,7 +59,7 @@ export function createWakes(quality, wavesUniform) {
         vec2 xz = aPos + aSide * aLat * W;
         float h = 0.0;
         for (int i = 0; i < 4; i++) { float k = uWaves[i].w; h += uWaves[i].z * sin(k * dot(uWaves[i].xy, xz) - sqrt(9.8 * k) * uTime); }
-        vec4 mv = viewMatrix * vec4(xz.x, h + 0.1 + 0.02 * W * abs(aLat), xz.y, 1.0); // lift the wide outer parts so the swell can't poke through between vertices
+        vec4 mv = viewMatrix * vec4(xz.x, h + (1.0 - uProjection) * (0.1 + 0.02 * W * abs(aLat)), xz.y, 1.0); // retain the historical lift only on the depth-tested fallback
         vXZ = xz; vLatM = aLat * W; vArm = arm; vW = W; vAge = age; vSpd = sp; vS = aInfo.z; vB = B; vFog = -mv.z;
         gl_Position = projectionMatrix * mv;
       }`,
@@ -128,6 +128,34 @@ export function createWakes(quality, wavesUniform) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false; mesh.renderOrder = 3;
 
+  // The ocean and ribbon have different triangulation, despite sharing the
+  // same analytic waves. Their interpolated depths cross, punching angular
+  // holes through foam. Mark only visible ocean pixels after opaque hull/
+  // terrain depth tests, then project the existing ribbon into that mask.
+  // The underside/inland and unsupported-stencil paths retain the old draw.
+  let projectedSurface = null;
+  function projectOn(surface, enabled) {
+    const next = enabled ? surface : null;
+    if (next === projectedSurface) return;
+    if (projectedSurface) projectedSurface.stencilWrite = false;
+    projectedSurface = next;
+    if (next) Object.assign(next, {
+      stencilWrite: true, stencilRef: 1, stencilWriteMask: 1,
+      stencilFuncMask: 1, stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
+    });
+    mat.depthTest = !next;
+    mat.stencilWrite = !!next;
+    mat.stencilRef = 1;
+    mat.stencilWriteMask = 0;
+    mat.stencilFuncMask = 1;
+    mat.stencilFunc = THREE.EqualStencilFunc;
+    mat.stencilFail = mat.stencilZFail = mat.stencilZPass = THREE.KeepStencilOp;
+    uniforms.uProjection.value = next ? 1 : 0;
+    mesh.renderOrder = next ? 2.01 : 3;
+  }
+
   function resetSlot(si, x, z) {
     const b = si * K; px.fill(x, b, b + K); pz.fill(z, b, b + K); birth.fill(-1e4, b, b + K); spd.fill(0, b, b + K); dist.fill(0, b, b + K);
   }
@@ -191,5 +219,5 @@ export function createWakes(quality, wavesUniform) {
   function clear() {
     for (let i = 0; i < SLOTS; i++) { slots[i].owner = null; slots[i].dirty = true; birth.fill(-1e4, i * K, i * K + K); }
   }
-  return { mesh, uniforms, update, clear };
+  return { mesh, uniforms, update, clear, projectOn };
 }
