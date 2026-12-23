@@ -14,8 +14,8 @@ export const today = () => new Date().toISOString().slice(0, 10);
 const LEGACY_SPAWNS = [
   ['Sandbar lighthouse', -744.5, -442], ['Skull Peak treasure cave', 80.5, 175], ['Gallows Rum Works', 110.5, -327], ['Waterfall + lagoon', -201.5, -189],
   ['Dig site 1', -347, 170.5], ['Dig site 2', -21, 436], ['Dig site 3', 403, -460], ['Dig site 4', -325, -580], ['Dig site 5', 424.5, 94.5], ['Dig site 6', -619, -258],
-  ['Dig site 16', -448, 418], ['Dig site 17', -318, 545], ['Dig site 18', 417, 548], ['Dig site 19', 555, -410], ['Dig site 20', -143, -755], ['Dig site 21', -489, 415],
-  ['Dig site 22', -323, 588], ['Dig site 23', 432, 587], ['Dig site 24', 573, -441.5], ['Dig site 25', -471, 452], ['Dig site 26', -358, 555], ['Dig site 27', -278, 554],
+  ['Dig site 16', -542, 565], ['Dig site 17', -318, 545], ['Dig site 18', 417, 548], ['Dig site 19', 555, -410], ['Dig site 20', -143, -755], ['Dig site 21', -552, 645],
+  ['Dig site 22', -323, 588], ['Dig site 23', 432, 587], ['Dig site 24', 573, -441.5], ['Dig site 25', -440, 649], ['Dig site 26', -358, 555], ['Dig site 27', -278, 554],
   ['Town gate', -434, -81], ["Grandpa Gill's fishing dock", -200.5, -68.5], ['Grotto behind the falls', -208.5, -189], ['West lagoon bank', -262, -154.5],
   ['Jungle trailhead', 9, -401.5], ['Sunken Ruins', 50, -447.5], ['High ledge', 52, -479], ['Gallows Valley west gate', 73, -357],
   ['Gallows Valley east gate', 154, -307], ['The Overlook', -252.5, -290.5], ['Ridge View', -135.5, -350.5], ['Ruin Steps', -15, -400],
@@ -26,6 +26,9 @@ const LEGACY_SPAWNS = [
 ];
 
 // UTC cutover keeps the live day's original receipt/placement mapping until midnight.
+// Removed southwest islet coordinates above/below move to dry Pilly Island.
+// Candidate indices, daily slot order and server receipts stay stable; today's
+// only selected moved candidate is old dig25, still jungle_shard_0.
 // If deploying after this date, verify the active day before changing the cutover.
 // Slots are server daily IDs (not candidate indices); never reset or migrate claims.
 export const SHARD_SURVEY_START = '2026-12-24';
@@ -43,14 +46,14 @@ export const SPAWNS = Object.freeze([
   Object.freeze(["Pilly Island, southern shore", -342, 600]),
   Object.freeze(["Pilly Island, west shore", -382, 552]),
   Object.freeze(["Pilly Island, east shore", -278, 560]),
-  Object.freeze(["Southwestern Islet, north bank", -486, 408]),
-  Object.freeze(["Southwestern Islet, south bank", -462, 448]),
-  Object.freeze(["Cape Ember, northern slope", 106, 488]),
+  Object.freeze(["Pilly Island, northwest shore", -512, 540]),
+  Object.freeze(["Pilly Island, southwest shore", -526, 647]),
+  Object.freeze(["Cape Ember, northern slope", 130, 503]),
   Object.freeze(["Cape Ember, south bank", 146, 552]),
-  Object.freeze(["Blue Rook, forest clearing", -478, -376]),
+  Object.freeze(["Blue Rook, forest clearing", -475, -382]),
   Object.freeze(["Blue Rook, western ridge", -534, -408]),
   Object.freeze(["Blue Rook, eastern ridge", -438, -384]),
-  Object.freeze(["Red Rook, forest clearing", 242, -440]),
+  Object.freeze(["Red Rook, forest clearing", 242, -441]),
   Object.freeze(["Red Rook, western ridge", 194, -456]),
   Object.freeze(["Red Rook, eastern ridge", 298, -392]),
   Object.freeze(["Temple Jungle, ruins verge", 34, -448]),
@@ -75,9 +78,9 @@ export const SPAWNS = Object.freeze([
   Object.freeze(["Thornwatch, northern verge", 322, 40]),
   Object.freeze(["Thornwatch, southern fork", 226, 120]),
   Object.freeze(["Thornwatch, eastern hillside", 354, 88]),
-  Object.freeze(["Doubloon Trail, Skull Peak approach", 74, 168]),
+  Object.freeze(["Doubloon Trail, Skull Peak approach", 53, 154]),
   Object.freeze(["East Skull foothills", 202, 216]),
-  Object.freeze(["Skull Peak, western clearing", 50, 200]),
+  Object.freeze(["Skull Peak, western clearing", 82, 194]),
   Object.freeze(["Smugglers’ Cove, western shore", 210, 304]),
   Object.freeze(["Smugglers’ Cove, eastern ridge", 298, 256]),
   Object.freeze(["Doubloon Trail, southern forest", -62, 336]),
