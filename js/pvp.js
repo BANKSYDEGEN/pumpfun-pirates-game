@@ -766,9 +766,20 @@ export function createPvp(K) {
   function applyHarborSeat(r,now){
     Object.assign(hb,{lastSeat:now,copy:r.copy|0,n:r.n|0,s:r.s|0,pirates:r.pirates|0,copies:Array.isArray(r.copies)?r.copies:[],cap:r.cap||hb.cap,wantCopy:0});
     hb.fleetAdmission=readFleetAdmission(r,hb.copy,now);
+    const modern=hbNet?.protocol===1,prefix=hbNet?.prefix;
+    const epoch=modern?hb.fleetAdmission?.epoch:null;
+    const valid=!!prefix&&hb.copy>0&&(!modern||(r.fleet_admission?.prefix===prefix&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(epoch||'')));
+    const ctfRoom=valid?prefix+':'+hb.copy+(modern?':f'+epoch.replaceAll('-',''):''):null;
+    hb.ctfScope=ctfRoom?Object.freeze({key:ctfRoom+'|'+hbSeatId,room:ctfRoom,live:modern&&r.ctf_live===true,seat:hbSeatId,prefix,copy:hb.copy,protocol:modern?1:0}):null;
     if(hbNet?.protocol===1&&lastFleetEpoch&&hb.fleetAdmission?.epoch!==lastFleetEpoch){clearLocalAi(true);try{globalThis.PFP_VOICE?.resetMic?.();}catch{}}
     if(fleetQa)lastFleetEpoch=hb.fleetAdmission?.epoch||null;
     leaseV2=r.berth_v2===true;confirmedBerth=leaseV2&&r.lease_ok===true?r.berth??null:null;
+  }
+  function ctfScope(){
+    const s=hb.ctfScope,t=performance.now()-hb.lastSeat;
+    if(!s||!active||where!=='harbor'||spec.on||hb.copy!==s.copy||hbNet?.prefix!==s.prefix||
+       (hbNet?.protocol===1?1:0)!==s.protocol||hbSeatId!==s.seat||t<0||t>=17500)return null;
+    return hb.grace&&s.live?{...s,live:false}:s;
   }
   async function prepareBerth(resume=null){
     spawnBerthPlan=null;firstBerthSea=false;leaseWanted=null;leaseV2=false;confirmedBerth=null;preparedResume=resume;
@@ -2682,7 +2693,7 @@ export function createPvp(K) {
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,
-    requestReturn, get returning() { return me.ret; }, hb, hunter, get harborInstance(){return where==='harbor'&&hbNet?.prefix?hbNet.prefix+(hb.copy>0?'-'+hb.copy:''):null;}, get ctfSeat(){return where==='harbor'&&active&&hb.copy>0&&performance.now()-hb.lastSeat<17500?hbSeatId:null;}, get hbShared() { return where === 'harbor' && !!room; }, HB_PREFIX,
+    requestReturn, get returning() { return me.ret; }, hb, hunter, get harborInstance(){return where==='harbor'&&hbNet?.prefix?hbNet.prefix+(hb.copy>0?'-'+hb.copy:''):null;}, get ctfSeat(){return ctfScope()?.seat||null;}, get ctfScope(){return ctfScope();}, get hbShared() { return where === 'harbor' && !!room; }, HB_PREFIX,
     // [v339] harbor session auto-resume (js/main.js pfp_harbor_resume_v1): which server you were on, and put you back on it after a phone reload
     harborInfo: () => ({ protocol:hbNet?.protocol||0, fleetCapable:fleetQa, prefix: hbNet?.prefix || '', copy: hb.copy | 0, code: codeOfPrefix(hbNet?.prefix) || '', label: hbNet ? serverLabel({ prefix: hbNet.prefix, copy: hb.copy }) : 'HARBOR' }),
     resumeServer: (r) => { if (!hbNet || !r) return null;if(preparedResume&&preparedResume.prefix===r.prefix&&preparedResume.copy===r.copy){preparedResume=null;return null;} const curCode = codeOfPrefix(hbNet.prefix) || '';

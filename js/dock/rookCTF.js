@@ -80,21 +80,22 @@ function buildHUD(){
  h.innerHTML='<div class="ctf-title">⚑ THE ROOKS · CAPTURE THE FLAG</div><div class="ctf-score"><span class="red"></span><span class="blue"></span><span class="yellow"></span></div><div class="ctf-status"></div><small></small><button type="button">LEAVE MATCH</button>';document.body.append(h);
  return{h,red:h.querySelector('.red'),blue:h.querySelector('.blue'),yellow:h.querySelector('.yellow'),status:h.querySelector('.ctf-status'),hint:h.querySelector('small'),leave:h.querySelector('button')};
 }
-export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,position,peerPosition,actorFor,toast=()=>{},gold=()=>{},respawnAt,low=false,now=()=>performance.now(),makeUi=typeof document!=='undefined'?buildHUD:null}){
+export function createRookCTF({world,layout,call,refreshPresence=()=>{},scope=()=>({key:"local",room:null,live:false}),selfId,position,peerPosition,actorFor,toast=()=>{},gold=()=>{},respawnAt,low=false,now=()=>performance.now(),makeUi=typeof document!=='undefined'?buildHUD:null}){
  const bases=ctfBases(layout);
  if(!SIDES.every(s=>bases[s]))return null;
  let state=null,busy=false,queued=0,lastPoll=-Infinity,lastPulse=-Infinity,shown=false,active=false,lastSig='',localDrop=false,epoch=0,chain=Promise.resolve(),pendingCapture=null,lastReceipt=null,leaving=false;
+ let scopeKey;
  const root=new THREE.Group();root.name='rook_ctf_dynamic';root.visible=false;world.root.add(root);
  const models=Object.fromEntries(SIDES.map(s=>{const f=makeFlag(s);f.visible=false;root.add(f);return[s,f];}));
  const rings=new Map(),ringGeo=new THREE.TorusGeometry(.45,.035,5,low?14:24),ringMats=Object.fromEntries(SIDES.map(s=>[s,new THREE.MeshBasicMaterial({color:COLORS[s],transparent:true,opacity:.9})]));
  const ui=makeUi?.();
  if(ui?.leave){ui.leave.addEventListener('pointerdown',e=>{e.stopPropagation();});ui.leave.addEventListener('click',()=>leave());}
  function relation(id){
-  if(!active||state?.phase!=='live'||!state.side||state.ready===false)return null;
+  if(!active||!sameScope()||state?.phase!=='live'||!state.side||state.ready===false)return null;
   const p=state.players?.find(x=>x.net===id);
   return p&&p.ready!==false?p.side===state.side:null;
  }
- function mine(){return !!(active&&state?.phase==='live'&&state.side&&state.ready!==false);}
+ function mine(){return !!(active&&sameScope()&&state?.phase==='live'&&state.side&&state.ready!==false);}
  function carry(){return !localDrop&&mine()?heldBy(state,selfId()):null;}
  function snapshot(p=position()){
   return p?{x:p.x,y:p.y,z:p.z,ground:p.ground===true,alive:p.alive===true}:{ground:false,alive:true};
@@ -135,23 +136,36 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
   }
   ui.leave.hidden=!side;
  }
- async function doOp(op,team=null,p=position(),req=null,m=state?.match,gen=epoch){
-  const net=selfId();if(!/^[a-z0-9]{6,20}$/.test(net||'')||gen!==epoch&&op!=='leave')return null;
+ function resetScope(){
+  clearUniforms();epoch++;state=null;localDrop=false;pendingCapture=null;lastReceipt=null;lastSig='';shown=false;
+  root.visible=false;if(ui)ui.h.hidden=true;lastPoll=-Infinity;lastPulse=-Infinity;
+ }
+ const sameScope=()=>!!scopeKey&&scope()?.key===scopeKey;
+ function syncScope(on){
+  const next=on?scope():null,key=next?.key||null;
+  if(scopeKey!==key){scopeKey=key;resetScope();}
+  return next&&key?next:null;
+ }
+ async function doOp(op,team=null,p=position(),req=null,m=state?.match,gen=epoch,context=scope()){
+  const net=selfId(),key=context?.key;
+  if(!/^[a-z0-9]{6,20}$/.test(net||'')||!key||scope()?.key!==key||gen!==epoch&&op!=='leave')return null;
   busy=true;
   try{
    if(op!=='state'&&op!=='leave'&&op!=='ko'&&now()-lastPulse>12000){lastPulse=now();try{await refreshPresence();}catch{}}
+   if(scope()?.key!==key||gen!==epoch&&op!=='leave')return null;
    const r=await call('isl_ctf',{op,team,match:m||null,reqId:req||undefined,net_id:net,...snapshot(p)});
+   if(scope()?.key!==key)return r; // old seat/copy/epoch cannot restore local state
    if(gen!==epoch){
     // A join that committed just as the player left this Harbor must not
     // resurrect its HUD/flags. Release the exact departed match if safe.
     if(op==='join'&&r?.ok&&r.state?.side&&r.state.match){try{await call('isl_ctf',{op:'leave',match:r.state.match,net_id:net,...snapshot(p)});}catch{}}
     return r;
    }
-   if(r?.state)setState(r.state);
+   if(r?.state&&(!context.room||r.state.room===context.room))setState(r.state);
    if(r?.ok&&r.capture&&Number.isFinite(r.gold)&&r.match===m){
     gold(r);if(lastReceipt!==req){lastReceipt=req;toast('FLAG CAPTURED · +100 BOOTY',2500);}
    }
-   if(op==='join'&&r?.ok&&r.state?.side){const picked=r.state.side;toast('JOINED '+picked.toUpperCase()+(picked!==team?' · AUTO BALANCED, REPORT TO YOUR ROOK':''),2500);}
+   if(op==='join'&&r?.ok&&r.state?.side&&(!context.room||r.state.room===context.room)){const picked=r.state.side;toast('JOINED '+picked.toUpperCase()+(picked!==team?' · AUTO BALANCED, REPORT TO YOUR ROOK':''),2500);}
    if(op==='capture'){
     if(r?.ok&&r.capture)pendingCapture=null;
     else if(r?.state)pendingCapture=null; // semantic refusal, not uncertain network
@@ -159,22 +173,22 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
    if(!r?.ok&&op!=='state'&&op!=='ko'&&op!=='leave')toast(String(r?.error||'CTF OFFLINE').toUpperCase(),2000);
    return r;
   }catch{if(op!=='state'&&op!=='ko')toast('CTF CONNECTION LOST · RETRY',2000);return null;}
-  finally{busy=false;if(gen===epoch)lastPoll=now();}
+  finally{busy=false;if(gen===epoch&&scope()?.key===key)lastPoll=now();}
  }
- function enqueue(op,team,p,req,m){queued++;const gen=epoch;const task=()=>doOp(op,team,p,req,m,gen).finally(()=>queued--);chain=chain.then(task,task);return chain;}
+ function enqueue(op,team,p,req,m){queued++;const gen=epoch,context=scope();const task=()=>doOp(op,team,p,req,m,gen,context).finally(()=>queued--);chain=chain.then(task,task);return chain;}
  function act(q){
-  if(!q||q.disabled||busy||queued)return;
+  if(!active||!sameScope()||!q||q.disabled||busy||queued)return;
   const p=position();if(!p?.ground||!p.alive||p.air)return;
   if(q.op==='capture'){pendingCapture||={req:requestId(),match:state.match};return enqueue('capture',null,p,pendingCapture.req,pendingCapture.match);}
   else return enqueue(q.op,q.team,p,null,state?.match);
  }
  function leave(silent=false){
-  if(leaving||!state?.side||!state.match)return false;
+  if(!sameScope()||leaving||!state?.side||!state.match)return false;
   const m=state.match,p=position();localDrop=true;leaving=true;syncUniforms();
   enqueue('leave',null,p,null,m).then(r=>{if(r?.ok&&!silent)toast('LEFT CAPTURE THE FLAG',1800);}).finally(()=>{leaving=false;});
   return true;
  }
- function exit(){if(state?.side)leave(true);clearUniforms();epoch++;state=null;localDrop=false;pendingCapture=null;lastReceipt=null;lastSig='';shown=false;active=false;root.visible=false;if(ui)ui.h.hidden=true;lastPoll=-Infinity;lastPulse=-Infinity;}
+ function exit(){if(state?.side)leave(true);resetScope();scopeKey=undefined;active=false;}
  function ko(p=position()){
   if(!mine())return false;localDrop=true;pendingCapture=null;if(p?.air){const floor=typeof p.groundY==='function'?p.groundY():p.groundY;p={...p,ground:p.ground&&Number.isFinite(floor)&&Math.abs(p.y-floor)<=4,y:floor??p.y};}enqueue('ko',null,p?{...p,alive:false}:null,null,state.match);return true;
  }
@@ -235,7 +249,7 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
   for(const [id,o] of rings)if(!seen.has(id)){o.removeFromParent();rings.delete(id);}
  }
  function tick(on){
-  active=!!on;const p=position(),near=!!p&&SIDES.some(s=>Math.hypot(p.x-bases[s].entry.x,p.z-bases[s].entry.z)<85);
+  const context=syncScope(on);active=!!context;const p=position(),near=!!p&&SIDES.some(s=>Math.hypot(p.x-bases[s].entry.x,p.z-bases[s].entry.z)<85);
   shown=active&&(near||!!state?.side);drawHUD();render();
   if(!active||busy||queued)return;
   // One cold state read on every Harbor join to recover a brief reconnect;
@@ -243,16 +257,19 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
   // Keep known live scores fresh even if a spectator walks away. Once the
   // round ends, remote idle players again make no extra polls.
   const live=state?.phase==='live';
-  if(!shown&&!live&&lastPoll!==-Infinity)return;
-  const gap=state?.side?4000:near||live?10000:30000;
+  // The authenticated modern Harbor beat carries only a room-scoped
+  // live bit. It warrants a state lookup, not any local score/team change.
+  const notice=context.live===true;
+  if(!shown&&!live&&!notice&&lastPoll!==-Infinity)return;
+  const gap=state?.side?4000:near||live||notice?10000:30000;
   if(now()-lastPoll<gap)return;
   if(pendingCapture&&pendingCapture.match===state?.match){enqueue('capture',null,p,pendingCapture.req,pendingCapture.match);return;}
   return enqueue('state',null,p,null,state?.match);
  }
- function prompt(){if(!active)return null;const q=ctfPrompt(state,position(),bases,selfId());if(!q&&busy)return null;return q?{...q,key:'E',primary:!q.disabled,fn:q.disabled?undefined:()=>act(q)}:null;}
+ function prompt(){if(!active||!sameScope())return null;const q=ctfPrompt(state,position(),bases,selfId()),gen=epoch;if(!q&&busy)return null;return q?{...q,key:'E',primary:!q.disabled,fn:q.disabled?undefined:()=>{if(gen===epoch)return act(q);}}:null;}
  function blips(){
-  if(!shown||!state)return[];
+  if(!sameScope()||!shown||!state)return[];
   return SIDES.flatMap(side=>{const m=models[side];return m.visible?[{side,x:m.position.x,z:m.position.z}]:[];});
  }
- return{tick,exit,prompt,act,leave,ko,respawn,mine,carry,relation,blips,get state(){return state;},root};
+ return{tick,exit,prompt,act,leave,ko,respawn,mine,carry,relation,blips,get state(){return sameScope()?state:null;},root};
 }
