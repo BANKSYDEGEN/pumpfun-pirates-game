@@ -35,7 +35,7 @@ function skeleton(ray, capacity) {
     }
   }
   function turtleStroke(t,seed,turn,effort,speed) {
-    const beat=seed+t*(2.88+.21*sin(seed))+.19*sin(t*.89+seed);
+    const beat=seed+t*(2.88+.21*sin(seed))+.19*sin(t*.89+seed)+.32*sin(t*.57+seed*1.79);
     // Raise the flexible blade on recovery, then extend it for the quicker
     // power stroke. Both sides beat together. The inside flipper feathers.
     const phase=beat+.24*sin(beat), scan=sin(t*.88+seed);
@@ -62,7 +62,7 @@ function skeleton(ray, capacity) {
     joint(11,0,0,0,-.30,.05*scan,.10*scan+.17*turn,0);
   }
   function rayStroke(t,seed,turn,effort,speed) {
-    const beat=seed+t*(3.72+.31*sin(seed))+.22*sin(t*.72+seed);
+    const beat=seed+t*(3.72+.31*sin(seed))+.22*sin(t*.72+seed)+.45*sin(t*.47+seed*1.79);
     const drive=(.38+.62*effort)*(.82+.18*speed);
     for(let s=-1;s<=1;s+=2) {
       // Three adjacent leading-to-trailing chains. A travelling crest runs
@@ -79,7 +79,7 @@ function skeleton(ray, capacity) {
     for(let j=0;j<7;j++){
       const ripple=t*2.35+seed-j*.68;
       joint(19+j,j?18+j:0,0,0,-.30-j*.11,
-        .036*sin(ripple)+.014,.083*turn+.055*cos(ripple)+.027*sin(beat-j*.59),0);
+        .036*sin(ripple)+.014,.083*turn*(1-.07*j)+.055*cos(ripple)+.027*sin(beat-j*.59),0);
     }
   }
   function pose(i,t,seed=0,turn=0,effort=strokeDrive(ray,t,seed),speed=.75){
@@ -121,8 +121,8 @@ export function coastalMesh(kind,low,capacity,balanced=false) {
   const ray=kind==='ray', g=ray?stingrayForm(low,balanced):turtleForm(low,balanced);
   const rig=skeleton(ray,capacity),clock={value:0};
   const mat=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,
-    shininess:ray?27:43,specular:ray?0x32434b:0x535449});
-  mat.customProgramCacheKey=()=>'coast_'+kind+'_'+low;
+    shininess:ray?21:30,specular:ray?0x243437:0x383b32});
+  mat.customProgramCacheKey=()=>'coast9_'+kind+'_'+low;
   mat.onBeforeCompile=sh=>{
     sh.uniforms.coastBones={value:rig.texture};
     sh.uniforms.coastTime=clock;
@@ -142,7 +142,11 @@ export function coastalMesh(kind,low,capacity,balanced=false) {
         float bands=sin(lightPos.x+sin(lightPos.y+coastTime*.63))
                   +cos(lightPos.y*1.33+sin(lightPos.x*.79-coastTime*.62));
         float lightLine=pow(max(0.,1.-abs(bands)),5.);
-        diffuseColor.rgb*=1.+.26*lightLine;
+        float topLight=smoothstep(-.06,.12,vRest.y);
+        float scales=sin(dot(vRest,vec3(255.,323.,46.))+sin(vRest.z*172.))*cos(dot(vRest,vec3(21.,255.,440.)));
+        float clarity=1.-smoothstep(.001,.007,length(fwidth(vRest)));
+        diffuseColor.rgb*=.89+.125*topLight+(.07*scales*clarity)+.32*lightLine*(.23+.77*topLight);
+        diffuseColor.b+=.016*topLight;
         `}`)
       .replace('#include <opaque_fragment>',`
         float edgeLight=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);

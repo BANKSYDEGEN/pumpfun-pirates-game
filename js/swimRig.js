@@ -33,15 +33,18 @@ function spine(geometry,kind,count,clock) {
     const f=j/(JOINTS-1);
     gain[j]=snake?.34+.66*f:f*(.32+.68*f);
   }
-  function pose(i,seed=i*2.4,rate=speed,effort=1,bend=0) {
+  function pose(i,seed=i*2.4,rate=speed,effort=1,bend=0,gape=.14,override=null) {
     // The phase travels from the shoulder to the tail. The seed belongs to
     // the swimmer, not its temporary slot after camera and depth culling.
-    const phase=seed+clock.value*rate+.18*Math.sin(clock.value*1.31+seed);
+    const t=clock.value;
+    const pulse=.32*Math.sin(.86*t+seed)+.10*Math.sin(1.69*t-seed);
+    const phase=override??(seed+t*rate+pulse);
     let k=i*STRIDE*4, c=1,s=0,x=0,z=0;
     data[k++]=1;data[k++]=0;data[k++]=0;data[k++]=0;
     for(let j=1;j<JOINTS;j++){
       const f=j/(JOINTS-1);
-      const a=amplitude*effort*gain[j]*Math.sin(phase-lag*f)+bend*f*.18;
+      const kick=phase-lag*f;
+      const a=amplitude*effort*gain[j]*(Math.sin(kick)+.062*Math.sin(kick*2-.18*f))+bend*f*.18;
       const ca=Math.cos(a),sa=Math.sin(a);
       // Preserve the shared pivot exactly, including on a tight turn.
       x+=(s-sa)*origin[j];z+=(c-ca)*origin[j];
@@ -50,7 +53,7 @@ function spine(geometry,kind,count,clock) {
     data[k++]=.022*Math.sin(phase*.5+seed)*effort;
     data[k++]=.018*bend;
     data[k++]=.96+.08*Math.sin(seed*8.1);
-    data[k]=0;
+    data[k]=T.MathUtils.clamp(gape,0,1);
   }
   for(let i=0;i<count;i++)pose(i);
   texture.needsUpdate=true;
@@ -87,6 +90,15 @@ function surfaceDetail(kind,low) {
   if(kind==='dolphin'||sharkKinds.includes(kind))return `
     vec3 p=vRest*vec3(314.,360.,308.);
     float grain=sin(p.x+p.z)*sin(p.y+p.z*.33)*cos(p.x-p.y);
+    vec2 marks=vec2(vRest.z*110.,vRest.y*145.);
+    float freckles=sin(marks.x+sin(marks.y*.7))*cos(marks.y+cos(marks.x*.67));
+    float stipple=smoothstep(.907,.996,freckles)*(1.-smoothstep(.26,.93,length(fwidth(marks))));
+    diffuseColor.rgb*=1.-.17*stipple;
+    float mask=smoothstep(-.075,-.013,vRest.y)*(1.-smoothstep(.05,.088,vRest.y));
+    vec2 track=vec2(vRest.z-.081,vRest.y-.044);
+    float slash=abs(track.y+.38*track.x+.002*sin(track.x*76.));
+    float scar=(1.-smoothstep(.00026,.0012+fwidth(slash),slash))*(1.-smoothstep(.023,.051,abs(track.x)));
+    diffuseColor.rgb+=vec3(.06,.069,.077)*scar*mask;
     diffuseColor.rgb*=1.0+.045*grain*(1.0-smoothstep(.55,2.6,length(fwidth(p))));
   `;
   // Staggered scale edges with a distance filter, so they disappear before
@@ -106,25 +118,56 @@ function surfaceDetail(kind,low) {
 // the normal scene depth buffer. A landed fish can use the same rig on deck.
 export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,landed=false,balanced=false}={}) {
   const vertical=['dolphin','whale','orca','blueWhale'].includes(kind), marine=vertical||sharkKinds.includes(kind);
-  const g=marine?marineForm(kind,low,balanced):fishForm(kind,low,balanced);
+  const g=marine?marineForm(kind,low,balanced):fishForm(kind==='bait'?'minnow':kind,low,balanced);
+  if(kind==='bait'){
+    const p=g.attributes.position,c=g.attributes.color;
+    for(let j=0;j<p.count;j++){
+      const y=p.getY(j),z=p.getZ(j);
+      const light=c.getY(j);
+      if(light>.052){
+        const silver=.27+.73*(1-T.MathUtils.smoothstep(y,-.015,.066));
+        c.setXYZ(j,.61*silver,.84*silver,silver);
+        if(z<-.31)c.setXYZ(j,.13,.37,.49);
+      }
+      p.setX(j,p.getX(j)*.79);p.setY(j,y*.78);
+    }
+    g.computeVertexNormals();
+  }
   const rig=spine(g,kind,count,clock),fresh=!!eyeDepth;
+  const hinged=sharkKinds.includes(kind);
+  const jaw=hinged?`
+    float opening=texelFetch(swimBones,ivec2(8,gl_InstanceID),0).w;
+    float arc=-.54*mandible*opening;
+    vMouth=step(1.,enamel);
+    transformed.y+=min(enamel,.1)*(1.-vMouth)*smoothstep(.006,.32,opening);
+    float ca=cos(arc),sa=sin(arc);
+    vec2 pivot=vec2(-.029,.27);
+    mat2 jawSwing=mat2(ca,-sa,sa,ca);
+    transformed.yz=pivot+jawSwing*(transformed.yz-pivot);
+  `:'';
   const mat=new T.MeshPhongMaterial({
     side:T.DoubleSide,vertexColors:true,forceSinglePass:true,
-    transparent:fresh,depthWrite:true,shininess:vertical?53:32,
-    specular:vertical?0x626b74:0x495662,
+    transparent:fresh,depthWrite:true,shininess:vertical?37:26,
+    specular:vertical?0x465862:0x33434c,
   });
   const program=marine?(vertical?(kind==='blueWhale'?'whale':kind):'shark'):kind==='eel'||kind==='leviathan'?'serpent':'fish';
-  mat.customProgramCacheKey=()=>['marine_skin',program,low,fresh,landed].join('_');
+  mat.customProgramCacheKey=()=>['marine9',program,low,fresh,landed].join('_');
   mat.onBeforeCompile=s=>{
     s.uniforms.swimBones={value:rig.texture};
     s.uniforms.marineTime=clock;
     s.uniforms.marineImmersed=immersed||eyeDepth||{value:0};
-    const vary=(marine?'':'varying float vScales;\n')+'varying vec3 vRest, vSeaPoint; varying float vPigment;\n';
-    s.vertexShader=vary+(marine?'':'attribute float scales;\n')+'attribute float fin; uniform highp sampler2D swimBones;\n'+s.vertexShader
+    const vary=(hinged?'varying float vMouth;\n':'')+(marine?'':'varying float vScales;\n')+'varying vec3 vRest, vSeaPoint; varying float vPigment;\n';
+    s.vertexShader=vary+(hinged?'attribute float mandible,enamel;\n':'')+(marine?'':'attribute float scales;\n')+'attribute float fin; uniform highp sampler2D swimBones;\n'+s.vertexShader
       .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+skinShader(rig,vertical)+(marine?'':'vScales=scales;\n'))
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         transformed.${vertical?'yz':'xz'}=swing*transformed.${vertical?'yz':'xz'}+bone.zw;
         transformed.y+=fin*(stroke.x+sign(position.x)*stroke.y);
+        ${vertical?`
+        // A bank propagates to the peduncle while the fluke strokes vertically.
+        float behind=smoothstep(-.07,.5,-position.z);
+        transformed.x+=behind*stroke.y*3.8;
+        transformed.y+=stroke.x*behind*abs(position.x)*2.6;`:''}
+        ${jaw}
         vSeaPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz;`);
     s.fragmentShader=vary+'uniform float marineTime,marineImmersed;\n'+s.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
@@ -134,10 +177,18 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
           vec2 ray=vSeaPoint.xz*1.73+vSeaPoint.y*.48;
           float c0=sin(ray.x+sin(ray.y+marineTime*.71))+cos(ray.y*1.43+sin(ray.x*.88-marineTime*.55));
           float sunlight=pow(max(0.0,1.0-abs(c0)*.92),5.0);
-          diffuseColor.rgb*=1.0+.29*sunlight*clamp(marineImmersed*4.0,0.,1.0);`}`)
+          float back=smoothstep(-.097,.09,vRest.y);
+          float nearField=1.-smoothstep(.001,.009,length(fwidth(vRest)));
+          vec3 grainV=vRest*vec3(325.,420.,356.);
+          float grainV9=sin(grainV.z+sin(1.8*grainV.y+grainV.x))*sin(grainV.y+.77*grainV.z)*cos(1.93*grainV.x+.04*grainV.y);
+          diffuseColor.rgb*=.94+.33*sunlight*clamp(marineImmersed*4.0,0.,1.0)*(.26+.74*back)
+            +.072*back+.077*nearField*grainV9;
+          diffuseColor.rgb+=vec3(.0,.012,.018)*back;`}`)
       .replace('#include <opaque_fragment>',`
         float rim=pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
-        outgoingLight+=vec3(.052,.091,.114)*rim;
+        outgoingLight+=vec3(.04,.087,.108)*rim;
+        ${hinged||vertical?'outgoingLight+=diffuseColor.rgb*(.065+.128*(1.-smoothstep(-.055,.035,vRest.y)));':''}
+        ${marine||low?'':'outgoingLight+=vScales*vec3(.032,.066,.072)*(.5+.5*sin(dot(normal,normalize(vViewPosition))*14.+vRest.z*9.));'}
         ${fresh?`
           float up=dot(normalize(vViewPosition),(viewMatrix*vec4(0.,1.,0.,0.)).xyz);
           float above=mix(.24,.70,smoothstep(.055,.60,up))*smoothstep(-.04,.1,up);
@@ -145,6 +196,7 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
           float alpha=mix(above,.97,under);
           diffuseColor.a*=alpha*(1.0-smoothstep(24.,49.,length(vViewPosition)));
           if(diffuseColor.a<.015) discard;`:''}
+        ${hinged?'outgoingLight=mix(outgoingLight,diffuseColor.rgb*(.36+.51*abs(normal.y)),vMouth);':''}
         #include <opaque_fragment>`)
       .replace('#include <fog_fragment>',T.ShaderChunk.fog_fragment.replace(/\bfogDensity\b/g,
         '(fogDensity * (1.0 - .31 * clamp(marineImmersed,0.,1.)))'));

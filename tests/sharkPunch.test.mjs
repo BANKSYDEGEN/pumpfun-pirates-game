@@ -65,5 +65,5 @@ test('dock key and touch/controller action use revalidated swimmer hazard, prese
  assert.match(dock,/ctx\.punchShark\?\.\(target,isSharkSafe\)/);
  assert.match(dock,/walker.w.yaw=result.yaw;pirate.punchShark/);
  assert.match(dock,/KeyF'\|\|e.code==='KeyR'/);
- assert.match(dock,/else if \(swimming\) setActs\(swimming.a,swimming.b,deepTreasure.prompt\(\)\)/);
+ assert.match(dock,/else if \(swimming\) setActs\(\.\.\.deepTreasureActions\(swimming,deepTreasure\.prompt\(\)\)\)/);
 });

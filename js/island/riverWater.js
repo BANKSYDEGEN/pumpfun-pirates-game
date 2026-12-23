@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ULTRA_WATER_GLINT, WATER_FOOTPRINT_FILTER, RIVER_FRAME, RIVER_LIGHT, riverGrade } from '../ocean.js';
 import { gfxFlags } from '../phoneMode.js';
 import * as SeaLife from '../seaLife.js';
+import { groupSize } from '../marineV9.js';
 import { FISH_CM } from '../inventory/catalog.js';
 import { riverSpeed } from './riverCurrent.js';
 import { FOOT_SWIM } from './coast.js';
@@ -599,15 +600,28 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
   const schools = [];
   function school(x, z, rotation, kinds, s = null, site = 'lagoon') {
     const id = schools.length;
-    const expanded = s === null ? kinds.concat(kinds[kinds.length-1]) : kinds;
+    // Each authored site is a habitat. The dominant species travels together.
+    // Ambush fish keep independent routes through those sites.
+    let key=kinds.includes('minnow')?'minnow':'perch';
+    if(kinds[0]==='snapper'&&kinds[1]==='snapper')key='snapper';
+    if(kinds[0]==='carp'&&kinds.includes('eel'))key='carp';
+    const size=s===null?groupSize(key,low?'low':'high',.5+.5*Math.sin(id*5.67+1.6)):riverFish;
+    const solitary=kinds.filter(k=>['pike','eel','leviathan','koi'].includes(k));
+    const expanded=Array(size).fill(key);
+    if(kinds.includes('snapper')&&key!=='snapper'&&id%2===0&&s===null)expanded.push(...Array(low?2:4).fill('snapper'));
+    if(key==='carp')expanded.push(...Array(low?3:7).fill('minnow'));
+    if(kinds.includes('koi'))expanded.push('carp','carp','carp');
+    if(s===null&&id===0)expanded.push(...Array(low?6:12).fill('minnow'));
+    if(id!==0)expanded.unshift(...solitary);
     // Ambient fish (not the actual server-rolled catch) are visually enlarged
     // so they read from the shore. Retain the species' relative lengths.
-    const members = expanded.slice(0,s===null?nFish:riverFish).map((kind, i) => {
+    const members = expanded.map((kind, i) => {
       const [cm0, cm1] = FISH_CM[kind], seed = id * 3.93 + i * 2.71;
       const scale = (cm0 + (cm1 - cm0) * (.65 + .32 * Math.sin(seed))) * .0125;
       const [rx, rz, omega, depth, tail] = gait[kind];
       const radius = site === 'summit' ? .48 : 1;
-      return { kind, seed, scale, rx: rx * radius, rz: rz * radius, omega, depth, rate: tail * (1 + .08 * Math.cos(seed)) };
+      const rank=expanded.slice(0,i).filter(k=>k===kind).length;
+      return { kind, seed, scale, rank, rx: rx * radius, rz: rz * radius, omega, depth, rate: tail * (1 + .08 * Math.cos(seed)) };
     });
     schools.push({ k: s === null ? 'lake' : 'river', site: s === null ? site : 'river', x, z, s, id, members,
       cos: Math.cos(rotation), sin: Math.sin(rotation), ds: 0, band:s===null?id%3:0 });
@@ -703,7 +717,13 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
       riverXZ(q.s + 13 * Math.sin(a), (2.15 + .15 * i) * Math.cos(a) + .28 * Math.sin(i * 2.7), dst);
       return 0;
     }
-    let u = t * fish.omega + q.id * 1.77 - i * .31;
+    const lone=fish.kind==='pike'||fish.kind==='eel'||fish.kind==='leviathan';
+    const lane=fish.rank%3, rank=Math.floor(fish.rank/3);
+    const flash=fish.kind==='minnow'?.23:.08;
+    const pulse=t*(fish.kind==='pike'?.78:1.3)+q.id-rank*.15;
+    // A brief acceleration with positive forward speed through the recovery.
+    const drift=fish.kind==='pike'?.143*Math.sin(pulse)+.033*Math.sin(2*pulse):Math.min(flash,fish.omega*.46)*Math.sin(pulse);
+    let u=t*fish.omega+q.id*1.77-(lone?fish.seed:rank*.34+lane*.092)+drift;
     if (fish === jumper) {
       const h = hopTime(t);
       u += .34 * h * Math.exp(-h * h);
@@ -711,7 +731,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     const direction = q.id % 2 ? -1 : 1;
     const a = direction * (u + .20 * Math.sin(u * 2 + q.id));
     const spread = q.site === 'summit' ? .48 : 1;
-    const rx = fish.rx + .15 * i * spread, rz = fish.rz + .09 * i * spread;
+    const rx = fish.rx + .25 * lane * spread, rz = fish.rz + .19 * lane * spread;
     const c = Math.cos(a), s = Math.sin(a);
     dst.set(q.x + q.cos * rx * c - q.sin * rz * s, 0, q.z + q.sin * rx * c + q.cos * rz * s);
     // Bank and bend most at tight turns, using curvature in body lengths.
@@ -782,18 +802,34 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     candidates.sort((a, b) => a.ds - b.ds || a.id - b.id);
     // Budget cold geometry builds as well as draw calls. A teleport to the
     // pier can bring all eight forms into view on the same frame.
-    let built = false, selected = 0, riverSchools = 0;
+    let built = false, selected = 0, riverSchools = 0, available=nFish*maxSchools;
+    // Reserve a small first rank at the other sites before rendering the
+    // full shoal. Water tests still run for every candidate that can draw.
+    let remaining=Math.min(candidates.length,maxSchools);
     for (const q of candidates) {
       if (selected >= maxSchools) break;
       if (q.k === 'river' && riverSchools >= maxRiverSchools) continue;
       if (q.k === 'river') riverSchools++;
       selected++;
-      for (let i = 0; i < q.members.length; i++) {
+      const reserve=Math.max(0,--remaining)*(low?2:4);
+      const limit=Math.max(available-reserve,0);
+      let placed=0;
+      for (let i = 0; i < q.members.length && placed<limit; i++) {
         const fish = q.members[i], { kind, scale, seed, rate } = fish;
         let mesh = meshes.get(kind);
-        if (!mesh && built) continue;
+        if ((!mesh && built)||mesh?.count>=capacities.get(kind)) continue;
         const turn = pose(q, fish, i, t, p);
-        const dive = t * .87 + seed;
+        // A near swimmer opens a gap. Revalidate the displaced path below.
+        const awayX=p.x-focus.x,awayZ=p.z-focus.z;
+        const avoid=Math.min(2.8,.82+.55*scale);
+        if(eyeDepth.value>0&&Math.abs(eyeDepth.value-fish.depth)<4){
+          const d=Math.hypot(awayX,awayZ);
+          if(d<avoid){
+            p.x+=(d>.001?awayX/d:Math.cos(seed))*(avoid-d);
+            p.z+=(d>.001?awayZ/d:Math.sin(seed))*(avoid-d);
+          }
+        }
+        const dive = t * .87 + q.id*3.93 + fish.rank*.62;
         const isLake=q.k==='lake';
         const cruiseOffset=isLake&&fish!==jumper?q.band*(q.site==='summit'?.72:1.3):0;
         const basicDepth = fish.depth + (fish===jumper?.07:.13) * Math.sin(dive) + i * .024;
@@ -836,7 +872,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
         dummy.updateMatrix();
         mesh.setMatrixAt(mesh.count, dummy.matrix);
         mesh.userData?.pose?.(mesh.count, seed, rate, effort, turn);
-        mesh.count++;
+        mesh.count++;placed++;available--;
       }
     }
     for (const m of meshes.values()) if (m.count) {

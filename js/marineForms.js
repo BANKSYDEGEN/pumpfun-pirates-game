@@ -115,9 +115,9 @@ export function marineForm(kind,low=false,balanced=false) {
   const cetacean=!!whaleForms[kind];
   const [back,side,belly]=f.skin.map(x=>new T.Color(x));
   const dark=new T.Color(0x0b141c),lip=new T.Color(0x233039),silver=new T.Color(0xd7e6ea);
-  const body=loft(f.body,tiger?(low?3:balanced?5:7):low?1:balanced?(cetacean?3:2):cetacean?5:3), pos=[], col=[], idx=[], fin=[];
-  function put(x,y,z,c,w=0) {
-    pos.push(x,y,z);col.push(c.r,c.g,c.b);fin.push(w);
+  const body=loft(f.body,tiger?(low?3:balanced?5:7):low?1:balanced?(cetacean?3:2):cetacean?6:shark?7:5), pos=[], col=[], idx=[], fin=[],jaw=[],enamel=[];
+  function put(x,y,z,c,w=0,hinge=0,fang=0) {
+    pos.push(x,y,z);col.push(c.r,c.g,c.b);fin.push(w);jaw.push(hinge);enamel.push(fang);
   }
   function tube(rows,n,vertex,reverse=false) {
     const base=fin.length;
@@ -144,8 +144,8 @@ export function marineForm(kind,low=false,balanced=false) {
     return [s*r*Math.sqrt(Math.max(0,1-v*v)),mix(lo,hi,.5+.5*v),z];
   }
   const tone=new T.Color();
-  tube(body,low?14:balanced?24:36,([z,r,hi,lo],x,v)=>{
-    const ripple=.032*sin(z*47+v*4)+.021*sin(z*113+v*8);
+  function paintBody(z,x,v,r=0){
+    const ripple=.032*sin(z*47+v*4)+.021*sin(z*113+v*8)+.014*cos(z*227+v*11);
     let line=shark?-.21+.11*sin(12*z)+ripple : whale?-.56+ripple*1.6 : -.36+.11*sin(z*12)+.09*cos(z*19);
     tone.copy(back).lerp(side,1-smooth(v,-.11,.94));
     tone.lerp(belly,1-smooth(v-line,shark?-.095:-.20,shark?.075:.18));
@@ -166,6 +166,75 @@ export function marineForm(kind,low=false,balanced=false) {
       tone.lerp(dark,.49*(1-smooth(Math.abs(v+.14+(.30-z)*2.95),.025,.18))*smooth(z,.12,.205));
     }
     tone.multiplyScalar(1+.038*sin(67*z+5*v)*cos(v*14+z*81));
+  }
+  // Split the underside of the head into a separate lower arc with matched
+  // lip vertices. Inward-facing palate strips close the hinge in every pose.
+  function sharkHead(){
+    const nu=low?12:balanced?23:36,nl=low?6:balanced?10:16;
+    const start=.27,end=.445;
+    const width=z=>Math.min(1,Math.max(0,(z-start)/(end-start)));
+    const line=z=>{const t=width(z);return -.245-.441*t-.314*t**5};
+    const edge=z=>smooth(z,start,start+.026);
+    const gum=new T.Color(0x904751),ink=new T.Color(0x250e1c),ivory=new T.Color(0xfff7d9);
+    const arc=(bottom,count)=>{
+      let prev=-1;
+      for(const [z,r,hi,lo] of body){
+        const row=fin.length, lip=Math.asin(line(z));
+        for(let j=0;j<=count;j++){
+          const a=bottom?PI-lip+(PI+2*lip)*j/count:lip+(PI-2*lip)*j/count;
+          const open=edge(z)*(z<=end?1:0),w=bottom?open:0;
+          // Pin the bottom to a point before the snout. The narrow seam
+          // is bridged by the palate where the row meets the stationary tip.
+          const v=sin(a),x=cos(a);
+          let y=mix(lo,hi,.5+.5*v);
+          paintBody(z,x,v);
+          const rim=1-smooth(Math.min(j,count-j),0,bottom?1.7:1.03);
+          if(z>start&&z<end)tone.lerp(lipInk,.83*rim*open);
+          put(x*r,y,z,tone,0,w);
+          if(prev!==-1&&j){const k=row+j,b=prev+j;idx.push(b-1,b,k-1,k-1,b,k)}
+        }
+        prev=row;
+      }
+    };
+    const lipInk=new T.Color(0x2a2121);
+    const where=body.findIndex(p=>p[0]>end);if(where>0){const a=body[where-1],b=body[where];if(end-a[0]>1e-5)body.splice(where,0,a.map((x,j)=>j===0?end:mix(x,b[j],(end-a[0])/(b[0]-a[0]))))}
+    arc(false,nu);arc(true,nl);
+    const rows=body.map(r=>r[0]).filter(z=>z>=start&&z<=end);
+    for(const side of [-1,1]){
+      let prev=-1;
+      for(const z of rows){
+        const [x,y]=surface(z,line(z),side);
+        const k=fin.length;
+        for(let j=0;j<=6;j++){
+          const v=j/6;
+          put(x*(1-.50*sin(v*PI)),y,z-.016*sin(PI*v),j===0||j===6?gum:ink,0,edge(z)*v,2);
+          if(prev>=0&&j){const h=k+j,b=prev+j;idx.push(b-1,b,h-1,h-1,b,h)}
+        }
+
+        prev=k;
+      }
+      if(low)continue;
+      const total=kind==='shark'?15:12;
+      for(let tooth=0;tooth<total;tooth++)for(const lower of [false,true]){
+        const f=(tooth+(lower?.9:.42))/total;
+        const z=start+.021+(end-start-.024)*f;
+        const [x,y]=surface(z,line(z),side);
+        const w=(end-start-.026)*(.397+.016*sin(9*tooth))/total;
+        const tall=(.005+.013*f)*(lower?.77:1)*(.95+.11*sin(tooth*7.2))*(1-.4*smooth(f,.82,1));
+        const root=lower?1:0,k=fin.length;
+        for(const dir of [-1,1]){
+          const zz=z+w*dir,[xx,yy]=surface(zz,line(zz),side);
+          put(xx*.995,yy,zz,ivory,0,root);
+        }
+        put(.959*x,y,z-w*.32,ivory,0,root,(lower?1:-1)*tall);
+        put(x*1.003,y,z,ivory,0,root,(lower?1:-1)*tall*.32);
+        idx.push(k,k+3,k+2,k+1,k+2,k+3,k,k+1,k+3);
+      }
+    }
+  }
+  if(shark&&!hammer)sharkHead();
+  else tube(body,low?14:balanced?26:48,([z,r,hi,lo],x,v)=>{
+    paintBody(z,x,v,r);
     put(r*x,mix(lo,hi,.5+.5*v),z,tone);
   });
   // A foil spans either Y (dorsal / caudal fins) or X (paired flippers / flukes).
@@ -185,6 +254,10 @@ export function marineForm(kind,low=false,balanced=false) {
       if(whale&&fluke)tone.lerp(silver,smooth(-v,.05,.89)*(.7+.28*grain));
       if(cetacean)whalePigment(kind,tone,z,vertical?thick*v:s*span,v,part,t);
       if(shark)tone.lerp(dark,.52*smooth(t,.58,.95));
+      if(part==='caudal'){
+        tone.copy(side).lerp(back,.16+.65*smooth(Math.abs(span),.015,.134));
+        tone.lerp(belly,.82*(1-smooth(span,-.037,.006))*(1-smooth(-span,.015,.08)));
+      }
       if(blacktip){
         const cap=t+.08*u;
         tone.lerp(silver,smooth(cap,.42,.65)).lerp(dark,smooth(cap,.63,.74));
@@ -199,18 +272,23 @@ export function marineForm(kind,low=false,balanced=false) {
     // have a much smaller lower lobe than the crescent-tailed white.
     if(hammer)foil([[.02,-.16,-.269,.007],[.062,-.199,-.24,.006],[.099,-.252,-.256,.001]],1,true);
     else foil([[.02,-.178,-.26,.007],[.044,-.207,-.241,.005],[.068,-.241,-.245,.001]],1,true);
+    // One continuous caudal foil from ventral lobe to dorsal tip, with
+    // a rounded peduncle. The spine weights carry both lobes as a unit.
     if(kind!=='shark'){
       const rise=hammer?.216:tiger?.172:.188;
-      foil([[-.008,-.274,-.41,.013],[.048,-.32,-.396,.011],[rise*.66,-.384,-.438,.008],
-        [rise*.82,-.425,-.447,.006],[rise*.9,-.453,-.48,.004],[rise,-.498,-.5,.0007]],1,true);
-      foil([[-.008,-.291,-.408,.011],[.049,-.364,-.399,.008],[tiger?.084:.106,-.425,-.428,.002]],-1,true);
+      foil([[-(tiger?.084:.106),-.425,-.428,.001],[-.049,-.364,-.399,.008],
+        [-.022,-.323,-.399,.011],[.004,-.282,-.407,.016],[.048,-.32,-.396,.013],
+        [rise*.66,-.384,-.438,.008],[rise*.82,-.425,-.447,.006],
+        [rise*.9,-.453,-.48,.004],[rise,-.498,-.5,.0007]],1,true,'caudal');
     }else{
-    foil([[-.008,-.304,-.409,.012],[.04,-.337,-.399,.012],[.1,-.39,-.439,.009],
-      [.15,-.431,-.466,.006],[.177,-.463,-.48,.004],[.184,-.475,-.49,.003],[.196,-.498,-.5,.0008]],1,true);
-    foil([[-.008,-.304,-.409,.012],[.04,-.355,-.397,.011],[.088,-.397,-.424,.007],[.139,-.438,-.44,.001]],-1,true);
+      foil([[-.139,-.438,-.44,.001],[-.103,-.407,-.425,.005],
+        [-.06,-.369,-.411,.009],[-.035,-.335,-.4,.012],[-.017,-.296,-.397,.015],
+        [.008,-.283,-.397,.019],[.034,-.315,-.402,.016],[.055,-.354,-.407,.014],
+        [.10,-.39,-.439,.009],[.15,-.431,-.466,.006],[.177,-.463,-.48,.004],
+        [.184,-.475,-.49,.003],[.196,-.498,-.5,.0008]],1,true,'caudal');
     }
   }
-  function bead([x,y,z],rx,ry,rz,c,n=low?5:10) {
+  function bead([x,y,z],rx,ry,rz,c,n=low?5:balanced?10:16) {
     tube(low?[-1,-.25,.55,1]:[-1,-.81,-.42,0,.42,.81,1],n,(k,u,v)=>{
       const r=Math.sqrt(1-.999*k*k);
       put(x+rx*u*r,y+ry*v*r,z+rz*k,c);
@@ -239,6 +317,7 @@ export function marineForm(kind,low=false,balanced=false) {
       foil([[.021,-.079,-.164,.008,-.045],[.051,-.117,-.162,.006,-.06],[.077,-.164,-.167,.001,-.067]],s,false,'arm');
       for(let i=0;i<5;i++){
         const z=.192+i*.015;
+        if(!low)seam(s,[[z-.003,.256],[z+.001,.12],[z+.001,-.06],[z-.003,-.21],[z-.01,-.31]],.00145,side.clone().lerp(silver,.18),true);
         seam(s,[[z,.26],[z+.004,.12],[z+.004,-.06],[z,-.21],[z-.007,-.31]],.0019,dark,true);
       }
     }else foil(f.fluke,s,false,'fluke');
@@ -253,10 +332,14 @@ export function marineForm(kind,low=false,balanced=false) {
         put(s*x,cy+v*h,mix(rear,front,.5+.5*u),tone);
       },s>0);
     }
-    seam(s,mouth,shark?.0026:whale?.0016:kind==='orca'?.0018:kind==='blueWhale'?.0012:.001,dark);
-    const [ez,ev,r]=f.eye,[x,y,z]=hammer?[s*.189,-.014,ez]:surface(ez,ev,s);
+    if(!shark||hammer)seam(s,mouth,shark?.0026:whale?.0016:kind==='orca'?.0018:kind==='blueWhale'?.0012:.001,dark);
+    const [ez,ev,iris]=f.eye,r=iris*(shark?1.39:whale||cetacean?1.48:1.29),[x,y,z]=hammer?[s*.189,-.014,ez]:surface(ez,ev,s);
     bead([x,y,z],r*.67,r*1.22,r*1.7,lip);
-    bead([x+s*r*.42,y,z],r*.68,r*.91,r*1.08,dark);
+    bead([x+s*r*.42,y,z],r*.68,r*.91,r*1.08,new T.Color(shark?0x131920:0x132730));
+    if(!low){
+      bead([x+s*r*.93,y,z+r*.1],r*.24,r*.67,r*.76,new T.Color(0x030a11));
+      bead([x+s*r*1.09,y+r*.32,z+r*.28],r*.11,r*.19,r*.22,new T.Color(0xf0ffff),8);
+    }
     if(!low){
       bead([x+s*r*1.02,y+r*.36,z+r*.22],r*.12,r*.15,r*.21,silver,6);
       if(shark&&!hammer)bead(surface(.433,-.26,s),.0025,.002,.006,dark,6);
@@ -267,6 +350,7 @@ export function marineForm(kind,low=false,balanced=false) {
       }
     }
   }
+
   if(!shark){
     for(const s of (whale||kind==='blueWhale'?[-1,1]:[0])){
       const [x,y,z]=surface(f.blowhole??(whale?.224:.271),1);
@@ -277,6 +361,7 @@ export function marineForm(kind,low=false,balanced=false) {
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('color',new T.Float32BufferAttribute(col,3));
   g.setAttribute('fin',new T.Float32BufferAttribute(fin,1));
+  if(shark){g.setAttribute('mandible',new T.Float32BufferAttribute(jaw,1));g.setAttribute('enamel',new T.Float32BufferAttribute(enamel,1))}
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;

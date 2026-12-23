@@ -110,7 +110,7 @@ function mats(skin) {
     plank: toon(0xffffff, woodTexture({ base: P.plank ?? 0x5a3820, rows: 3, seed: 93, w: 256, h: 128, vertical: true })),
     deck: toon(0xffffff, woodTexture({ base: P.deck ?? 0x9a6b43, rows: 6, seed: 7, w: 256, h: 128 })),
     iron: toon(0xffffff, metalTexture({ base: P.iron ?? 0x23272e, highlight: 0x8d97a6, seed: 17 }), { side: THREE.DoubleSide }),
-    steel: toon(0xffffff, metalTexture({ base: P.iron != null ? new THREE.Color(P.iron).lerp(new THREE.Color(0xffffff), 0.35).getHex() : 0x6f7a88, highlight: 0xdfe6ee, seed: 23 }), { side: THREE.DoubleSide }), // [Timothy v2] armour that reads on the dark v2 hulls
+    steel: toon(0xffffff, metalTexture({ base: P.steel ?? (P.iron != null ? new THREE.Color(P.iron).lerp(new THREE.Color(0xffffff), 0.35).getHex() : 0x6f7a88), highlight: P.steelEdge ?? 0xdfe6ee, seed: 23 }), { side: THREE.DoubleSide }), // [Timothy v2] armour that reads on the dark v2 hulls
     gold: toon(0xffffff, goldT),
     rivet: toon(0xffffff, goldT), // same look as gold, but never outlined (hundreds of tiny parts)
     red: toon(0xfa0d0d, null, { side: THREE.DoubleSide }),

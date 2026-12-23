@@ -1,3 +1,4 @@
+import {wildCrabs} from '../wildCrabs.js';
 import {captureVoyage} from '../../dock/voyageEvents.js';
 import { getPulse } from '../../pulse.js';
 import { GUILD_ON } from '../guildSwitch.js';
@@ -591,6 +592,7 @@ export function createMoneyMakers(ctx) {
   function why(r) { const e = String(r?.error || 'offline'); return WHYS[e] || (r?.left_s ? `${e.toUpperCase()} · ${C.fmtClock(r.left_s)}` : `THAT DIDN'T WORK<small>${esc(e)}</small>`); }
 
   // ======================= interact + tick =======================
+  const beach=wildCrabs(root,world,{low:ctx.low});
   function interact(q) {
     switch (q.mm) {
       case 'board': openBoard(); break;
@@ -620,6 +622,7 @@ export function createMoneyMakers(ctx) {
   function tick(dt, onFoot) {
     // Only nearby planted plots get a world-space timer; the depth buffer handles real obstructions.
     const w = W();
+    beach.tick(dt,w,onFoot);
     for (const id in plotM) {
       const M = plotM[id], dx = w.x-M.x, dy = w.y-M.o.position.y, dz = w.z-M.z;
       M.lb.visible = onFoot && M.running && dx*dx+dy*dy+dz*dz <= 24*24;

@@ -1,7 +1,9 @@
+import {contactField,coastView} from './wildlifeContact.js';
 // Local wildlife only. Real swimmers use the same positions for surface
 // transmission, bubbles and spray. Body lengths in metres, nose faces +Z.
 import * as T from 'three';
 import { seaWildlifeEnvelope } from './ocean.js';
+import {LENGTH,groupSize,ageScale,podLag,glide,strikeState,strikeMotion,baitSchool} from './marineV9.js';
 import { swimMesh } from './swimRig.js';
 import { sharkKinds } from './marineForms.js';
 import { coastalSwimmers } from './coastalSwim.js';
@@ -150,7 +152,7 @@ function schoolFloor(s,zone,ground,t){
 // over health: the caller validates its optional hit/warning callbacks.
 // The caller supplies only an actually swimming, alive captain in open sea.
 export const SHARK_ENCOUNTER=Object.freeze({
-  length:6.1, firstDelay:13, cooldown:28, acquire:29, warn:6.7,
+  length:LENGTH.shark, firstDelay:13, cooldown:28, acquire:29, warn:6.7,
   windup:1.1, lungeTime:1.4, biteDamage:12, retreatTime:6.5, punchReach:4.0, punchHeight:2.6, recoilTime:.45
 });
 export function createSharkEncounter(){
@@ -256,6 +258,8 @@ export function createSharkEncounter(){
 
 export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptics=null,spray=null,{defer=false,balanced=false}={}) {
   const low=tier==='low', ultra=tier==='ultra',clock={value:0},immersed={value:0};
+  const surge={},strike=strikeState(),cloud=baitSchool(),hunter=new T.Vector3();
+  let cloudMesh=null,cloudHome=null,lastYaw=0;
   const dummy=new T.Object3D(),groups=[],water={slope:0,grid:0};
   const schools=openOceanSchools(islands,tier),sharkEncounter=createSharkEncounter();
   // Reuse the encounter view and functions; don't allocate closures every
@@ -264,30 +268,36 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
   const sharkView={target:null,safe:null,hit:null,warn:null,
     clear(x,y,z,yaw){
       const l=SHARK_ENCOUNTER.length*.64,hx=Math.sin(yaw)*l,hz=Math.cos(yaw)*l;
-      const sx=Math.cos(yaw)*1.8,sz=-Math.sin(yaw)*1.8;
+      const sx=Math.cos(yaw)*1.94,sz=-Math.sin(yaw)*1.94;
+      if(coastView.hullCount){
+        const clear=contacts.steer(x,y,z,yaw,SHARK_ENCOUNTER.length,'shark',hullOnly);
+        if(clear.x!==x||clear.z!==z)return false;
+      }
       if(!islands.isFree(x,z,l)||sharkZone?.land?.(x,z)||sharkZone?.wildlifeLand?.(x,z))return false;
       const ground=sharkGround,bed=Math.max(ground(x,z),ground(x+hx,z+hz),ground(x-hx,z-hz),ground(x+sx,z+sz),ground(x-sx,z-sz));
       return Number.isFinite(bed)&&y>bed+2.1;
     },
-    surface(x,z,t){return Math.min(wave(x,z,t),wave(x+3.9,z,t),wave(x-3.9,z,t),wave(x,z+3.9,t),wave(x,z-3.9,t),
-      wave(x+2.76,z+2.76,t),wave(x+2.76,z-2.76,t),wave(x-2.76,z+2.76,t),wave(x-2.76,z-2.76,t))-.15;}
+    surface(x,z,t){return Math.min(wave(x,z,t),wave(x+4.36,z,t),wave(x-4.36,z,t),wave(x,z+4.36,t),wave(x,z-4.36,t),
+      wave(x+3.08,z+3.08,t),wave(x+3.08,z-3.08,t),wave(x-3.08,z+3.08,t),wave(x-3.08,z-3.08,t))-.15;}
   };
   let nextSound=0,previous=-Infinity;
-  // Species sharing the same range use a common cell grid. Reserve just
-  // one whale and one or two sharks across all the variants in that cell.
-  for(const [kind,count,length,radius,speed,period,phase,bodyTop] of [
-    ['fish',low?5:ultra?22:12,1.04,11,4.1,4.5,0,.22],
-    ['dolphin',low?2:4,3.3,26,8,6,1.71,.21],
-    ['shark',1,6.1,31,4,13,3.42,.225],
-    ['hammerhead',1,4.55,31,3.45,12,3.42,.27],
-    ['tiger',1,5.45,31,3.05,15,3.42,.225],
-    ['blacktip',1,2.3,31,4.6,6,3.42,.22],
-    ['whale',1,20,52,4.5,23,5.13,.21],
-    ['blueWhale',1,30,52,3.4,33,5.13,.20],
-    ['orca',low?2:3,8.1,35,6.4,9,6.84,.34],
+  // Share spawning cells among related species. Splash strength stays
+  // independent of the reference lengths and family sizes in marineV9.
+  for(const [kind,sprayMass,radius,speed,period,phase,bodyTop] of [
+    ['fish',1.04,11,4.1,4.5,0,.22],
+    ['dolphin',3.3,26,8,6,1.71,.21],
+    ['shark',6.1,31,4,13,3.42,.225],
+    ['hammerhead',4.55,31,3.45,12,3.42,.27],
+    ['tiger',5.45,31,3.05,15,3.42,.225],
+    ['blacktip',2.3,31,4.6,6,3.42,.22],
+    ['whale',20,52,4.5,23,5.13,.21],
+    ['blueWhale',30,52,3.4,33,5.13,.20],
+    ['orca',8.1,35,6.4,9,6.84,.34],
   ]){
     const sharkIndex=sharkKinds.indexOf(kind);
-    const pod={mesh:null,kind,count,length,radius,speed,period,phase,sharkIndex,
+    const count=kind==='fish'?(low?5:ultra?22:12):groupSize(kind,tier);
+    const length=kind==='fish'?1.04:LENGTH[kind];
+    const pod={mesh:null,kind,count,length,sprayMass,radius,speed,period,phase,sharkIndex,
       bodyTop,wasUp:false,clear:false,check:-1};
     groups.push(pod);
     if(!defer) makePod(pod);
@@ -299,10 +309,13 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
     mesh.visible=false;mesh.count=0;scene.add(mesh);
     return pod.mesh=mesh;
   }
+  const contacts=contactField(),hullOnly=Object.create(coastView);hullOnly.diver=null;
   function update(t,focus,active,view=null){
+    contacts.begin(active?view:null);
+    Object.assign(coastView,{diver:active?view?.diver:null,hulls:view?.hulls,hullCaps:view?.hullCaps,hullCount:active?view?.hullCount:0,canoe:view?.canoe});
     seaWildlifeEnvelope(tier,water);
     const eye=active&&view?.submerged ? view.camera : null;
-    const cut=t<previous||t-previous>.5;
+    const cut=t<previous||t-previous>.5,dt=cut?0:t-previous;
     if(t<previous)nextSound=0;
     previous=t;immersed.value=eye?1:0;clock.value=t;
     let attack=null;
@@ -312,7 +325,8 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
       sharkView.hit=view.sharkHit;sharkView.warn=view.sharkWarn;
       attack=sharkEncounter(t,sharkView);
     }else sharkEncounter(t);
-    let built=false;
+    let built=false,shoalSite=null,shoalY=0,threat=attack?.active?attack:null;
+    let nearest=Infinity;
     for(const pod of groups){
       const {kind,count,length,radius,speed,period,phase,bodyTop,sharkIndex}=pod;
       let {mesh}=pod;
@@ -324,10 +338,14 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
         if(sharkIndex!==0){if(mesh){mesh.count=0;mesh.visible=false;}continue;}
         if(!mesh){if(built)continue;mesh=makePod(pod);built=true;}
         mesh.frustumCulled=false;
+        contacts.record(attack.x,attack.y,attack.z,attack.yaw,attack.pitch,SHARK_ENCOUNTER.length,'shark');
         dummy.position.set(attack.x,attack.y,attack.z);
-        dummy.rotation.set(attack.pitch,attack.yaw,.09*Math.sin(t*1.6),'YXZ');
+        const yawDelta=attack.yaw-lastYaw;lastYaw=attack.yaw;
+        const turn=dt>0&&t>attack.phaseAt?Math.atan2(Math.sin(yawDelta),Math.cos(yawDelta))/dt:0;
+        strikeMotion(strike,dt,attack.phase,t-attack.phaseAt,turn);
+        dummy.rotation.set(attack.pitch,attack.yaw,-strike.bank+.047*Math.sin(strike.phase),'YXZ');
         dummy.scale.setScalar(SHARK_ENCOUNTER.length);dummy.updateMatrix();
-        mesh.userData.pose(0,phase,attack.phase==='lunge'?5.5:3.5,attack.phase==='lunge'?1.1:.87,-.23);
+        mesh.userData.pose(0,phase,0,strike.effort,-strike.bank*1.85,strike.gape,strike.phase);
         mesh.setMatrixAt(0,dummy.matrix);mesh.count=1;mesh.visible=true;mesh.userData.flush();
         continue;
       }
@@ -383,35 +401,41 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
         for(let i=0;i<n;i++){
           const f=view.shoreFish?.[i];if(!f)break;
           const dx=Math.sin(f.w)*.37,dz=Math.cos(f.w)*.37;
-          const bed=Math.max(view.shoreGround(f.x,f.z),view.shoreGround(f.x+dx,f.z+dz),view.shoreGround(f.x-dx,f.z-dz));
+          const loc=contacts.steer(f.x,f.y,f.z,f.w,.83,'fish');
+          const bed=Math.max(view.shoreGround(loc.x,loc.z),view.shoreGround(loc.x+dx,loc.z+dz),view.shoreGround(loc.x-dx,loc.z-dz));
           if(!Number.isFinite(bed)||f.y-bed<.19||(f.x-eye.x)**2+(f.y-eye.y)**2+(f.z-eye.z)**2<.25**2)continue;
-          dummy.position.set(f.x,f.y,f.z);dummy.rotation.set(0,f.w,0);dummy.scale.setScalar(.83);dummy.updateMatrix();
+          dummy.position.set(loc.x,f.y,loc.z);dummy.rotation.set(0,f.w,0);dummy.scale.setScalar(.83);dummy.updateMatrix();
           mesh.userData.pose(used,i*2.4,11.2);mesh.setMatrixAt(used++,dummy.matrix);
         }
       }
       if(!pod.clear&&!used&&!shoals?.length){mesh.count=0;continue;}
-      for(let i=0;pod.clear&&i<count&&used<count;i++){
+      const live=fish?count:groupSize(kind,tier,fishHash(ix,iz,38+Math.round(phase*4)));
+      for(let i=0;pod.clear&&i<live&&used<count;i++){
         const seed=phase+i*2.4;
-        const scale=length*(orca&&i===2?.74:1-.065*(i%3));
+        const scale=length*(fish?1-.065*(i%3):ageScale(kind,i));
+        glide(kind,t,phase,i,surge);
         const u=(t/period+phase+i*.082)*2*Math.PI;
         // Fish draft in loose ranks, sharks patrol separately, dolphins
         // stagger side by side. Face the derivative of the moving lane.
-        const lane=slot?-8:fish?(i%4-1.5)*.76:Math.sin(7*i+phase)*2.45;
-        const offset=fish?Math.floor(i/4)*.108+.041*(i%4):slot*1.8+i*(dolphin?.21:orca?.27:1.12);
+        const lane=fish?(i%4-1.5)*.76:(slot?-8:0)+(i?(i%2?1:-1)*(whale?4.8:orca?2.76:1.78):0);
+        const offset=fish?Math.floor(i/4)*.108+.041*(i%4):slot*1.8+(dolphin?.56:0)-podLag(kind,i)/radius;
         const beat=t*(fish?.91:.33)+seed;
-        const a=phase+t*speed/radius+offset+(fish?.055:.023)*Math.sin(beat);
+        const a=phase+(t+surge.distance)*speed/radius+offset+(fish?.055:.013)*Math.sin(beat);
         const r=radius+lane+(fish?.44:1.25)*Math.sin(u*.37+seed);
         const dr=(fish?.44:1.25)*.37*2*Math.PI/period*Math.cos(u*.37+seed);
-        const forward=r*(speed/radius+(fish?.055*.91:.023*.33)*Math.cos(beat));
-        const x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,heading=-a+Math.atan2(dr,forward);
+        const forward=r*(speed*surge.speed/radius+(fish?.055*.91:.013*.33)*Math.cos(beat));
+        let x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,heading=-a+Math.atan2(dr,forward);
         const dist=Math.hypot(focus.x-x,focus.z-z);
-        if(!eye&&dist<scale*.6+3){if(!i)pod.wasUp=false;continue;}
+        if(!eye&&!view?.hulls&&dist<scale*.6+3){if(!i)pod.wasUp=false;continue;}
         const rate=SWIM[kind][3]*(1+.058*Math.sin(seed));
-        let roll=.052*Math.sin(a)-.047, pitch=.075*Math.cos(u);
+        let roll=surge.bank+Math.atan2(forward*forward,9.81*r)*.62+.028*Math.sin(a), pitch=.065*Math.cos(u);
+        if(kind==='hammerhead')roll+=.10*Math.sin(1.07*t+seed);
+        if(kind==='tiger')pitch+=.036*Math.sin(.64*t+seed);
         const clearance=scale*(bodyTop+.59*(Math.abs(Math.sin(pitch))+Math.abs(Math.sin(roll))+water.slope))+water.grid+.18;
         const drift=(fish?.16:dolphin?.5:whale?1.8:blue?3.5:1.1)*(.5+.5*Math.sin(u));
-        const depth=clearance+drift;
-        let lift=-depth,effort=(blue?.63:whale?.71:.83)+.17*Math.cos(u*.72);
+        const deeper=kind==='tiger'?1.4:kind==='hammerhead'?.66:0;
+        const depth=clearance+drift+deeper;
+        let lift=-depth,effort=surge.effort;
         let breaching=false;
         if(i===0&&pod.breach&&blue){
           // The long back rolls through the surface while most of the body
@@ -436,6 +460,9 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
             effort=edge<0?.19+.83*(tau/half)**2:T.MathUtils.lerp(effort,1.02,blend);
           }
         }
+        const originalY=wave(x,z,t)+lift;
+        const resolved=contacts.steer(x,originalY,z,heading,scale,kind);
+        x=resolved.x;z=resolved.z;
         const y=wave(x,z,t)+lift;
         // Model lengths now exceed their old pod sizes. Protect the complete
         // nose/tail/flipper footprint when the active Harbor has a floor.
@@ -446,12 +473,13 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           const ground=view.shoreGround, bed=Math.max(ground(x,z),ground(x+hx,z+hz),ground(x-hx,z-hz),ground(x+sx,z+sz),ground(x-sx,z-sz));
           if(!Number.isFinite(bed)||y-bed<scale*(bodyTop+.59*(Math.abs(Math.sin(pitch))+Math.abs(Math.sin(roll))))+.4)continue;
         }
-        if(eye&&(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2<(.25+scale*.17)**2)continue;
+        if(!view?.diver&&eye&&(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2<(.25+scale*.17)**2)continue;
+        if(!fish)contacts.record(x,y,z,heading,pitch,scale,kind);
         if(i===0){
           const up=breaching&&lift>0;
           if(up!==pod.wasUp&&breaching&&!cut&&!changed&&dist<85){
-            spray?.(x,z,heading,blue?4:scale,t,!up);
-            if(!up&&t>=nextSound&&dist<(fish?26:orca?55:85)){splash?.(x,z,blue?4:scale,dist);nextSound=t+1.3;}
+            spray?.(x,z,heading,blue?4:pod.sprayMass,t,!up);
+            if(!up&&t>=nextSound&&dist<(fish?26:orca?55:dolphin?64:85)){splash?.(x,z,blue?4:pod.sprayMass,dist);nextSound=t+1.3;}
           }
           pod.wasUp=up;
         }
@@ -460,21 +488,35 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           dolphinOptics(x,y,z,heading,scale);
         dummy.position.set(x,y,z);dummy.rotation.set(pitch,heading,roll,'YXZ');
         dummy.scale.setScalar(scale);dummy.updateMatrix();
-        mesh.userData.pose(used,seed,rate,effort,fish||sharkIndex>=0?-.23:0);
+        if(sharkIndex>=0&&shoalSite&&!attack?.active){
+          const d=(x-shoalSite.x)**2+(y-shoalY)**2+(z-shoalSite.z)**2;
+          if(d<nearest){nearest=d;threat=hunter.set(x,y,z)}
+        }
+        const bend=fish?-.23:sharkIndex>=0?-.21-.31*roll:roll;
+        const gape=sharkIndex<0?0:.11+.073*Math.sin(t*1.9+seed)+(breaching?.27:0);
+        mesh.userData.pose(used,seed,rate,effort,bend,gape);
         mesh.setMatrixAt(used++,dummy.matrix);
       }
       if(shoals)for(const school of shoals) {
         const floor=schoolFloor(school,zone,view?.shoreGround,t);
         const cs=Math.cos(school.yaw),sn=Math.sin(school.yaw);
         const drift=t*school.rate+school.yaw;
-        for(let i=0;i<schools.members;i++) {
+        // A silver bait ball shares this world anchor across camera movement.
+        if(eye&&Math.abs(eye.y)<30&&school.dist<36**2&&school.band!==2){
+          const y=Math.min(-3.85,wave(school.x,school.z,t)-water.grid-1.61-5.3*water.slope);
+          if(y>floor+1.4&&(!shoalSite||school===cloudHome)){shoalSite=school;shoalY=y;}
+        }
+        // Vary ranks by anchor, retaining the same total upload budget.
+        const schoolSize=groupSize('fish',tier,school.seed);
+        for(let i=0;i<schoolSize&&used<mesh.instanceMatrix.count;i++) {
           // Loose staggered ranks bank together on an elliptical ribbon.
-          const a=drift-i*.091+.044*(i%3);
-          const r=4.6+.70*(i%3);
+          const a=drift-Math.floor(i/3)*.36+.072*(i%3)+.032*Math.sin(t*.86+school.yaw+i*.57);
+          const r=4.6+.70*(i%3)+.12*Math.cos(i*2.4+drift);
           const sx=Math.cos(a)*r,sz=Math.sin(a)*r*.67;
           const x=school.x+sx*cs-sz*sn,z=school.z+sx*sn+sz*cs;
           const dx=-Math.sin(a)*cs-.67*Math.cos(a)*sn;
           const dz=-Math.sin(a)*sn+.67*Math.cos(a)*cs;
+          const alarm=eye?1-T.MathUtils.smoothstep((x-eye.x)**2+(z-eye.z)**2+(-SCHOOL_DEPTH[school.band]-eye.y)**2,.25,15):0;
           const heading=Math.atan2(dx,dz);
           const scale=(.91+school.seed*.49)*(1-.055*(i%4));
           const margin=water.grid+scale*(.37+.59*water.slope);
@@ -482,14 +524,16 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           // Shallow baitfish, a mid-water lane, and deep offshore schools.
           // Bend the full school upward if the real seabed rises beneath it.
           if(top<floor||!Number.isFinite(top))continue;
-          const depth=SCHOOL_DEPTH[school.band]+school.depthSeed*SCHOOL_DEPTH_SPREAD[school.band]
+          const depth=.55*alarm+SCHOOL_DEPTH[school.band]+school.depthSeed*SCHOOL_DEPTH_SPREAD[school.band]
             +.21*(i%3)+.36*(.5+.5*Math.sin(a*2));
           const y=Math.max(floor,top-depth);
           if(eye&&(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2<.42**2)continue;
           if(!eye&&(x-focus.x)**2+(z-focus.z)**2<4.6**2)continue;
-          dummy.position.set(x,y,z);dummy.rotation.set(.052*Math.cos(a*2),heading,-.12,'YXZ');
+          const loc=contacts.steer(x,y,z,heading,scale,'fish');
+          if((x!==loc.x||z!==loc.z)&&zone&&view?.shoreGround&&view.shoreGround(loc.x,loc.z)>y-.43)continue;
+          dummy.position.set(loc.x,y,loc.z);dummy.rotation.set(.052*Math.cos(a*2),heading,-.12,'YXZ');
           dummy.scale.setScalar(scale);dummy.updateMatrix();
-          mesh.userData.pose(used,school.yaw+i*.87,10.6+school.seed*2.4,.77+school.rate*.39,-.21);
+          mesh.userData.pose(used,school.yaw+i*.87,10.6+school.seed*2.4,.77+school.rate*.39+.21*alarm,-.21);
           mesh.setMatrixAt(used++,dummy.matrix);
         }
       }
@@ -510,9 +554,25 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
         mesh.userData.flush();
       }
     }
+    if(cloudMesh){cloudMesh.visible=false;cloudMesh.count=0;}
+    if(shoalSite&&(!built||cloudMesh)){
+      if(!cloudMesh){
+        cloudMesh=swimMesh('bait',low,groupSize('bait',tier),clock,{immersed,balanced:true});
+        cloudMesh.name='sea_baitfish';scene.add(cloudMesh);
+      }
+      if(cut||cloudHome!==shoalSite)cloud.reset();
+      cloudHome=shoalSite;
+      const h=shoalSite,a=h.yaw+t*.21;
+      const cx=h.x+Math.cos(a)*1.83,cz=h.z+Math.sin(a)*1.83;
+      const diverDistance=Math.hypot(eye.x-cx,eye.z-cz,eye.y-shoalY);
+      if(!threat||diverDistance<Math.hypot(threat.x-cx,threat.z-cz,threat.y-shoalY))threat=eye;
+      cloud.tick(cloudMesh,t,dt,groupSize('bait',tier,h.seed),cx,shoalY,cz,-a,threat,h.yaw);
+    }else cloudHome=null;
+
   }
   update.canPunchShark=(t,target,safe)=>!!islands.harborZone&&sharkEncounter.canPunch(t,target,safe);
   update.punchShark=(t,target,safe)=>islands.harborZone?sharkEncounter.punch(t,target,safe):null;
+  update.contacts=contacts;
   return update;
 }
 
@@ -1015,7 +1075,7 @@ export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,
     const [x,z]=FM.CO.t2w(lx,lz);
     return {x,z,r,kind,i};
   });
-  const maxFish=low?8:12, W={}, dummy=new T.Object3D();
+  const maxFish=low?8:14, W={}, dummy=new T.Object3D();
   let mesh=null;
   function waterSite(x,z,kind) {
     const y=FM.waterAt(x,z,W);
@@ -1033,7 +1093,8 @@ export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,
     if(!lane||cam.y>18||cam.y< -10)return;
     const {x:cx,z:cz,r,kind,i:site}=lane;
     let n=0;
-    for(let i=0;i<maxFish;i++){
+    const shoalCount=maxFish-(site%4);
+    for(let i=0;i<shoalCount;i++){
       const a=t*.43+site*.61-i*.23, radius=r+(i%3-1)*.34;
       const x=cx+Math.cos(a)*radius,z=cz+Math.sin(a)*radius*.69;
       let surface=waterSite(x,z,kind);
@@ -1079,7 +1140,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
   const timeU = { value: 0 };
   const tickGill = createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,timeU});
 
-  const fishMesh = swimMesh('fish',true,fishCount,timeU);
+  const fishMesh = swimMesh('fish',low,fishCount,timeU,{balanced:true});
   fishMesh.name = 'coastal_tropical_fish'; fishMesh.frustumCulled = false; fishMesh.visible = false;
   fishMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
 
@@ -1104,7 +1165,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
   const W = {}, water = { slope: 0, grid: 0 }, dummy = new T.Object3D();
 
   seaWildlifeEnvelope(quality, water);
-  const wildlife=coastalSwimmers({ footRoot, FM, footToHarbor, waveHeight, water, low, balanced:!low,
+  const wildlife=coastalSwimmers({ footRoot, FM, footToHarbor, waveHeight, water, low, balanced:!low&&!ultra,
     rayCount, turtleCount, anchorsX, anchorsZ, shadowMesh });
 
   function hideAll() {
@@ -1166,7 +1227,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
       const ax = anchorsX[s], az = anchorsZ[s];
       const leadAngle = waveT * (0.34 + (s % 3) * 0.06) + s * 1.9;
       const rad = 3.2 + (s % 3) * 1.1;
-      for (let j = 0; j < perSchool && fN < fishCount; j++) {
+      for (let j = 0; j < perSchool + (s%3-1)*2 && fN < fishCount; j++) {
         const lag = j * 0.14;
         const a = leadAngle - lag;
         const lane = ((j % 3) - 1) * 0.55;

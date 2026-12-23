@@ -4,8 +4,8 @@
 // the lighthouse). The harbor lighthouse (formerly on a props.js sea stack) now stands on the island's back headland.
 import * as THREE from 'three';
 import { toon } from '../toon.js';
-import { HARBOR_ISLAND, PIER, PIER_ANGLES, pierUV, BERTHS, groundY, buildIsland, buildFarIsland, buildChest, buildFlowers, makeAtlas, shoreFoam, islandColliders, harborWalls, SPOTS, TORCHES, CRAB_SPOTS } from './art.js';
-import { islandSurface, grassMaterial, detailTexture, buildBirds, buildCrabs, buildFlames, buildNets } from './look.js';
+import { HARBOR_ISLAND, PIER, PIER_ANGLES, pierUV, BERTHS, groundY, buildIsland, buildFarIsland, buildChest, buildFlowers, makeAtlas, shoreFoam, islandColliders, harborWalls, SPOTS, TORCHES } from './art.js';
+import { islandSurface, grassMaterial, detailTexture, buildBirds, buildFlames, buildNets } from './look.js';
 import { M, outlineMaterial } from './kit.js';
 
 const LOD_NEAR = 200, LOD_FAR = 310, HYST = 12;
@@ -54,7 +54,6 @@ export async function createHarborIsland({ quality, ocean }) {
   const lights = [];
   if (!LOW) {
     const fl = buildFlowers(false, grassMaterial(toon(0xffffff, null, { vertexColors: true }), uTime)); isle.add(fl); extras.push(fl);
-    const cr = buildCrabs(CRAB_SPOTS.slice(0, 10), uTime); isle.add(cr); extras.push(cr);
     const fm = buildFlames(TORCHES, uTime); isle.add(fm); extras.push(fm);
     const hz = (PIER.head0 + PIER.head1) / 2, netSpots = PIER_ANGLES.map((th) => ({ m: new THREE.Matrix4().makeRotationY(th).multiply(new THREE.Matrix4().makeTranslation(-PIER.headHalf + 8, PIER.y - 0.2, PIER.head1 + 0.1)) }));
     const nets = buildNets(netSpots); isle.add(nets); extras.push(nets);
@@ -91,6 +90,7 @@ export async function createHarborIsland({ quality, ocean }) {
     update(t, cam) {
       if (!on) return;
       setLod(Math.hypot(cam.x - HARBOR_ISLAND.x, cam.y, cam.z - HARBOR_ISLAND.z));
+      if(birds.visible)birds.userData.tick(t);
       beam.rotation.y = t * 0.8;
       for (let i = 0; i < lights.length; i++) lights[i].intensity = lod === 'near' ? 12 * (0.82 + 0.12 * Math.sin(t * 11 + i * 2) + 0.06 * Math.sin(t * 23 + i)) : 0; chest.position.y = groundY(c0.x, c0.z) + 1.15 + Math.sin(t * 2) * 0.12; chest.rotation.y = -0.9 + t * 0.4;
     },

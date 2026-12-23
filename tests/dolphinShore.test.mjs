@@ -14,7 +14,7 @@ test('dolphin route test rejects a dry or shallow spot under the outer leap, wit
  assert.ok(n>180&&n<400);
 });
 
-test('dolphin gate takes effect immediately on zone switch; deep open sea and other school buffers stay the same',()=>{
+test('dolphin gate takes effect immediately on zone switch; deep open sea and exposed fish schools clear without reallocating buffers',()=>{
  const scene=new T.Scene(),splashes=[];
  const islands={harborZone:null,isFree:()=>true};
  const update=seaLife(scene,islands,()=>0,'high',(...x)=>splashes.push(x));
@@ -23,10 +23,12 @@ test('dolphin gate takes effect immediately on zone switch; deep open sea and ot
  const buffers=scene.children.map(x=>x.instanceMatrix);
  const first=2.4;
  update(first,focus,true);assert.ok(dolphin.visible && dolphin.count);
- const before=scene.children.filter(x=>x!==dolphin).map(x=>[x.visible,x.count,Array.from(x.instanceMatrix.array)]);
+ const fish=scene.getObjectByName('sea_fish'),fishCount=fish.count;
+ const before=scene.children.filter(x=>x!==dolphin&&x.name!=='sea_fish').map(x=>[x.visible,x.count,Array.from(x.instanceMatrix.array)]);
  islands.harborZone={land:()=>true};
  update(first,focus,true);assert.equal(dolphin.visible,false);assert.equal(dolphin.count,0);
- assert.deepEqual(scene.children.filter(x=>x!==dolphin).map(x=>[x.visible,x.count,Array.from(x.instanceMatrix.array)]),before);
+ assert.deepEqual(scene.children.filter(x=>x!==dolphin&&x.name!=='sea_fish').map(x=>[x.visible,x.count,Array.from(x.instanceMatrix.array)]),before);
+ assert.ok(fish.count<fishCount&&fish.count<=12);
  assert.equal(splashes.length,0);
  assert.deepEqual(scene.children.map(x=>x.instanceMatrix),buffers);
  islands.harborZone=null;

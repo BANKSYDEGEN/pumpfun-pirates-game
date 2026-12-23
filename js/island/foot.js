@@ -31,7 +31,7 @@ import { Kit, M } from './kit.js';
 import { createSkullGate } from './skullGate.js';
 import { groundY } from './art.js';
 import { groundMaterial } from './ground.js';
-import { buildBirds, buildCrabs, buildFlames, buildNets, grassMaterial, islandSurface } from './look.js';
+import { buildBirds, buildFlames, buildNets, grassMaterial, islandSurface } from './look.js';
 import { toon } from '../toon.js';
 import { kitMesh, pickHouse, HOUSE_VARIANTS } from './townkit.js';
 import * as CO from './coast.js';
@@ -3958,11 +3958,14 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const realLights = !low && new URLSearchParams(location.search).get('islandlights') === '1';
   const lhs = LIGHTHOUSES.map((L, i) => { const g = buildLighthouse({ ...L.opts, low, light: L.opts.light && realLights }); g.position.set(L.x, L.y, L.z); g.userData.phase = i * 2.1; g.name = 'lighthouse_' + L.id; root.add(g); return g; });
   const lights = []; if (realLights) for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffa64a, 0, 16, 1.6); root.add(l); lights.push(l); }
-  // small life: gulls (town + falls), crabs on beaches (High)
-  const birds = buildBirds(low, uTime); { const g = new THREE.Group(); g.position.set(TOWN.x + 40, 4, TOWN.z - 30); g.add(birds); root.add(g); }
-  if (!low) { const b2 = buildBirds(true, uTime); const g = new THREE.Group(); g.position.set(SKULL.x, 50, SKULL.z); g.add(b2); root.add(g); }
-  if (!low) { const cs = []; for (let j = 2; j < NZ; j += 3) for (let i = 2; i < NX; i += 3) { const q = IDX(i, j), h = Hg[q]; if (h > 0.6 && h < 1.6 && hash(i, j) < 0.05 && cs.length < 120) cs.push({ x: X0 + i * G, y: h, z: Z0 + j * G, a: hash(j, i) * 6.28 }); }
-    root.add(buildCrabs(cs, uTime)); }
+  // Collectible shoreline animals are mounted with the island goods system.
+  const flocks=[];
+  function flock(distant,x,y,z){
+    const group=new THREE.Group(),birds=buildBirds(distant,uTime);
+    group.position.set(x,y,z);group.add(birds);root.add(group);flocks.push(birds);
+  }
+  flock(low,TOWN.x+40,4,TOWN.z-30);
+  if(!low)flock(true,SKULL.x,50,SKULL.z);
   // dig sites: mound -> dig -> chest rises + lid opens (local only, no rewards backend)
   const digs = DIGS.map(d => { const c = digChest(MATS, OUT, low, d); c.grp.position.set(d.x, d.y, d.z); c.cg.position.y = -1.6; root.add(c.grp); return { ...d, ...c, t: -1 }; });
   const areas = createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight }); // [island-rework] lazy area meshes
@@ -3975,6 +3978,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const streamTerrain = createTerrainStream({ chunks, low, paceColdChunks, LODS, VIEW_R });
   let foliageTerrainRev = TERRAIN.rev;
   function update(cam, t, opts = {}) {
+    for(const birds of flocks)birds.userData.tick(t,cam,H);
     guildRow?.update(cam,t,!!opts.all);
     const all = !!opts.all;
     skullRock?.gate?.update(cam,all,uTime.value);

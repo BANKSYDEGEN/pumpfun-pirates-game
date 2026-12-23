@@ -33,7 +33,7 @@ for (const tier of ['low','high','ultra']) test('real model pose selects one tra
   assert.match(src,/dist < 38\.0 && V\.y > 0\.17 && st < \.94/);
   assert.match(src,/depthToBody > \.15 && depthToBody < min\(depth,4\.9\)/);
   assert.match(src,/attenuation=exp\(-\.185\*travel\)/);
-  assert.match(src,/shelfClarity[^;]*smoothstep\(5\.4,10\.0,depth\)/);
+  assert.match(src,/shelfClarity[^;]*smoothstep\(6\.2,11\.2,depth\)/);
   assert.equal(o.mesh.children.length,0);
   o.mesh.geometry.dispose();o.mesh.material.dispose();o.uniforms.uNoise.value.dispose();
 });

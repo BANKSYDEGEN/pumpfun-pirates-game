@@ -86,6 +86,8 @@ export const SCHEMES = {
   grape: { seed: 31, wood: 0x6e4a33, band: 0x5b3591, stripe: 0x4ee37a, band2: 0x3b2266, tar: 0x221a22, trim: 0xc9b07a, sail: 0xd9e6cf, patch: [0xb79ad8, 0xbfd2b1], hem: 0x4b3a66, lantern: 0xc9a2ff, window: 0xc9a2ff },
   reef: { seed: 41, wood: 0x7a5636, band: 0x1d8686, stripe: 0xffe2a8, band2: 0x125a5a, tar: 0x1b2022, trim: 0xe0c27a, sail: 0xefe9da, patch: [0x9fd8cf, 0xd8cdb2], hem: 0x2d5a5a, lantern: 0x8ff7ff, window: 0x9cffb5, stripes: 0x4ee37a },
   boss: { seed: 51, wood: 0x4a3226, band: 0x15201a, stripe: 0x4ee37a, band2: 0x5b0f2a, tar: 0x140f0d, trim: 0x4ee37a, sail: 0x1f2b24, patch: [0x0f3a22, 0x3a1a26], hem: 0x4ee37a, lantern: 0x5cff8f, window: 0x7dffa8, stripes: 0x2d6b43 },
+  // New Harbor Commodore and its earned cosmetic; Storm boss retains its existing scheme.
+  commodore: { seed: 51, wood: 0x123c34, body: 0x102c2c, band: 0x081d23, stripe: 0xf1c470, band2: 0x15634e, tar: 0x091519, trim: 0xe4ad53, artTrim: 0xe4ad53, sail: 0x104b40, patch: [0x103d36, 0x15574a], hem: 0xdfb669, lantern: 0x69f9b1, window: 0xffca74, stripes: 0x154437 },
 };
 export const ENEMY_SCHEMES = ['slime', 'grape', 'reef'];
 // [enemy variety] extra enemy builds: rammer (black hull, blood-red sails, iron bands) and runner (cream-gold sails, gold trim)
@@ -127,7 +129,7 @@ function* kit(name, mainSailMap, art = false) {
   // Keep the black skull flag independent of the unpainted working canvas.
   if (name === 'player') mainSailMap = null;
   yield;
-  const ironTex = metalTexture({ base: name === 'boss' ? 0x1e2a24 : 0x2b2f36, highlight: name === 'boss' ? 0x6fe39a : 0x9aa6b8 });
+  const ironTex = metalTexture({ base: name === 'boss' || name === 'commodore' ? 0x1e2a24 : 0x2b2f36, highlight: name === 'commodore' ? 0x92b6a2 : name === 'boss' ? 0x6fe39a : 0x9aa6b8 });
   const goldTex = goldTexture({ base: art ? (S.artTrim ?? 0xffcd77) : S.trim }); // [Timothy v2] new hull: gold trim on every skin (its own colour stays in the wales / bands)
   const kitObj = {
     S,
@@ -451,7 +453,7 @@ export const gunT = (n) => [...Array(n)].map((_, i) => 0.3 + (i / Math.max(1, n 
 // [v97] how much the waist must stretch so n guns a side get >= `gap` m between them (min = a modest stretch for player ships)
 export const stretchFor = (n, len, gap = 1.55, min = 1) => Math.max(min, n > 1 ? gap * (n - 1) / (0.34 * len) : 1);
 // [v97] the crew outfit each enemy colour scheme wears (reads as "not you")
-const SCHEME_OUTFIT = { slime: 'degen', grape: 'kraken', reef: 'navy', boss: 'midnight', rammer: 'storm', runner: 'coral' };
+const SCHEME_OUTFIT = { slime: 'degen', grape: 'kraken', reef: 'navy', boss: 'midnight', commodore: 'midnight', rammer: 'storm', runner: 'coral' };
 
 // collects static parts per material, then merges them into one mesh per material (few draw calls)
 // [Raul shop2 fixes] tagged pieces inside a merged mesh (Parts / upgradeVisuals Layer: geometry.userData.tag before the merge) -> index

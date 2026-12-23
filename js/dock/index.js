@@ -1,3 +1,4 @@
+import {coastContacts} from '../wildlifeContact.js';
 import { populationEnabled } from '../worldPopulation.js';
 import {pointInPoly} from '../island/safeZones.js';
 import {prepareLowerGunners,setLowerGunnersVisible} from '../crew.js';
@@ -663,6 +664,7 @@ export async function createDock(ctx) {
     : world.stairContact(x,z,floor);
   const shipSwimHull=createShipSwimHull(), blockedOnLand=walkWorld.blocked, clampOutsideCamera=walkWorld.camClamp;
   // The own/guest deck and both kinds of cabin resolve their own layers.
+  const animalBlocks=(x,y,z)=>ctx.marineContacts?.blocked(x,y,z,walker.w)||coastContacts.blocked(x,y,z,walker.w);
   const hullExterior=()=>onFoot&&!deckWalk&&!shipHull?.inHull&&!houses?.inHouse&&!ADM.noclip&&!ADM.frozen&&!walker.w.ride;
   const nearHullWater=()=>{
     const w=walker.w;
@@ -701,6 +703,7 @@ export async function createDock(ctx) {
       return nearHullWater()&&shipSwimHull.blocksMove(x,W.y,z,px,pz);
     }
     if(blockedOnLand(x,z,px,pz))return true;
+    if(nearHullWater()&&animalBlocks(x,walker.w.y,z))return true;
     return nearHullWater()&&shipSwimHull.blocksMove(x,walker.w.y,z,px,pz);
   };
   walkWorld.shoreAirContact=(W,dt)=>{
@@ -720,6 +723,7 @@ export async function createDock(ctx) {
     if(!bump.support){J.lastSupport=null;J.railCleared=false;}else if(W.body.y>=bump.support.y-.06)J.lastSupport=bump.support;return bump;
   };
   walkWorld.diveBlocked=(x,y,z,cam=false)=>world.diveBlocked?.(x,y,z,cam)||
+    (!cam&&hullExterior()&&animalBlocks(x,y,z))||
     (hullExterior()&&shipSwimHull.blocked(x,y,z,!cam));
   walkWorld.camClamp=(out,x,y,z)=>{
     const result=clampOutsideCamera(out,x,y,z);
@@ -2820,6 +2824,7 @@ export async function createDock(ctx) {
   const sharkWarn=(message)=>{if(getSharkTarget())toast(message?.includes('ATTACK')?'SHARK ATTACK · SWIM AWAY':'SHARK APPROACHING · GET TO SAFETY',1700);};
   const api = {
     getSharkTarget,isSharkSafe,sharkHit,sharkWarn,
+    marineSwimmer(){const w=walker.w;return on&&w.active&&nearHullWater()?{x:w.x,y:w.y+.7,z:w.z}:null;},
     get viewBoard(){return viewBoard;},
     viewWetRopeEye(out){if(wetRopeRelease)out.add(wetRopeDrawOffset);},
     viewWetRopeAim(eye,out){

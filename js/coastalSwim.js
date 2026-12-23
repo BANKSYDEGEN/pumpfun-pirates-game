@@ -1,5 +1,7 @@
+import {coastContacts,coastView} from './wildlifeContact.js';
 // Persistent shallow-water swimmers. All route coordinates are in the island
 // frame. The ocean height query alone needs the harbor transform.
+import {LENGTH,ASPECT} from './marineV9.js';
 import * as T from 'three';
 import { coastalMesh, strokeDrive } from './coastalRig.js';
 import { waterSampler } from './breachSpray.js';
@@ -28,9 +30,13 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
   const swimmers=Array.from({length:rayCount+turtleCount},(_,slot)=>{
     const ray=slot<rayCount, i=ray?slot:slot-rayCount;
     const seed=(ray?1.93:4.17)+i*2.39996;
-    return {ray,seed,order:2*i+(ray?0:1),scale:ray?1.07+.22*(i%3):1.27+.17*(i%3),
+    // The narrowest storm channels need the smaller coastal animals.
+    const model=ray?LENGTH.ray/ASPECT.ray:LENGTH.turtle/ASPECT.turtle;
+    const age=ray?.79+.105*(i%3):.85+.075*(i%3);
+    const compact=ray?1.07+.22*(i%3):1.27+.17*(i%3);
+    return {ray,seed,order:2*i+(ray?0:1),scale:low?compact:model*age,
       sense:i%2?-1:1,active:false,homeX:0,homeZ:0,x:0,y:0,z:0,yaw:0,
-      speed:0,turn:0,pitch:0,roll:0,clearance:0,escape:0};
+      speed:0,alarm:0,turn:0,pitch:0,roll:0,clearance:0,escape:0};
   });
   // Alternate homes on narrow shelves so neither species takes all the space.
   swimmers.sort((a,b)=>a.order-b.order);
@@ -61,7 +67,7 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
     a.x=a.homeX;a.z=a.homeZ;a.y=NaN;
     a.yaw=a.seed;a.turn=a.pitch=a.roll=0;
     a.speed=a.ray?.74:.49;
-    a.escape=0;
+    a.escape=0;a.alarm=0;
     a.active=true;
     return true;
   }
@@ -103,12 +109,15 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
     }
     a.turn=ease(a.turn,clamp(steer,-1,1),danger?6:2.2,dt);
     a.yaw=wrap(yaw+a.turn*(ray?1.01:.88)*dt);
-    const cruise=ray?.49+.55*drive:.32+.43*drive;
-    const speed=cruise*(1+.10*sin(seed))*(danger?.32:1+.45*alert);
+    a.alarm=ease(a.alarm,alert,alert>a.alarm?5.4:1.02,dt);
+    // Paddles accelerate the body on the downstroke. Drag slows the glide.
+    const propulsion=ray?1+.12*sin(t*3.72+seed):1-.35*cos(seed+t*(2.88+.21*sin(seed)));
+    const cruise=ray?.51+.55*drive*propulsion:.28+.49*drive*propulsion;
+    const speed=cruise*(1+.10*sin(seed))*(danger?.32:1+(ray?.72:.49)*a.alarm);
     a.speed=ease(a.speed,speed,danger?4:1.15,dt);
     const step=a.speed*dt;
     a.x+=sin(a.yaw)*step;a.z+=cos(a.yaw)*step;
-    return max(drive,.83*alert);
+    return max(drive,.91*a.alarm);
   }
 
   // Sample the centre, nose, both wing edges and the length of the tail.
@@ -144,12 +153,12 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
     let goal;
     if(ray){
       // Follow sand contours and lift slightly in a bank or on an upslope.
-      goal=floor+.09+.06*sin(.75*t+seed)+.18*abs(a.turn)+.46*max(0,slope);
+      goal=floor+.42*a.alarm+.09+.06*sin(.75*t+seed)+.18*abs(a.turn)+.46*max(0,slope);
     }else{
       // A slow ascent between long feeding dives. The shell stays underwater.
       const rise=smoothstep(sin(t*.082+seed),.69,1);
       goal=seaY-(1.95+.44*sin(.28*t+seed))*(1-rise)-.35*rise;
-      goal=max(goal,floor+.19);
+      goal=max(goal-.35*a.alarm,floor+.19);
     }
     goal=clamp(goal,floor,ceiling);
     const previous=Number.isFinite(a.y)?a.y:goal;
@@ -163,6 +172,7 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
   }
 
   function hide(){
+    coastContacts.begin(null);
     if(rays){rays.visible=false;rays.count=0;}
     if(turtles){turtles.visible=false;turtles.count=0;}
     for(const a of swimmers)a.active=false;
@@ -173,6 +183,7 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
     if(gap<0||gap>1)hide();
     const dt=Number.isFinite(last)?min(.18,gap):0;
     last=t;
+    coastContacts.begin(coastView);
     if(rays)rays.count=0;
     if(turtles)turtles.count=0;
     for(const a of swimmers){
@@ -183,8 +194,16 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
       // A trough may temporarily occlude the whole route. Keep advancing
       // its state so the swimmer cannot teleport to a different home.
       if(!dive(a,t,dt))continue;
+      const [hx,hz]=footToHarbor(a.x,a.z),kind=ray?'ray':'turtle';
+      const resolved=coastContacts.steer(hx,a.y,hz,a.yaw,scale,kind);
+      if(resolved.x!==hx||resolved.z!==hz){
+        const ox=a.x,oz=a.z;
+        a.x+=resolved.x-hx;a.z+=resolved.z-hz;
+        if(!dive(a,t,0)){a.x=ox;a.z=oz;continue;}
+      }
       const {x,y,z,yaw,clearance}=a;
-      if((x-cam.x)**2+(y-cam.y)**2+(z-cam.z)**2<(.54*scale)**2)continue;
+      if(!coastView.diver&&(x-cam.x)**2+(y-cam.y)**2+(z-cam.z)**2<(.54*scale)**2)continue;
+      coastContacts.record(resolved.x,y,resolved.z,yaw,a.pitch,scale,kind);
       const mesh=meshFor(ray);
       dummy.position.set(x,y,z);
       dummy.rotation.set(a.pitch,yaw,a.roll,'YXZ');

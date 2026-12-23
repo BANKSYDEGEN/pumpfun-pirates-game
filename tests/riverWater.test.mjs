@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-register('../tools/roundabout_blender/node/hooks.mjs', import.meta.url);
+register('./helpers/threeLoader.mjs', import.meta.url);
 globalThis.location = { search: '?coast=1', href: 'http://x/index.html?coast=1', hostname: 'x' };
 globalThis.window = globalThis; globalThis.self = globalThis;
 const el = () => ({ getContext: () => null, style: {}, addEventListener() {}, appendChild() {}, setAttribute() {}, classList: { add() {}, remove() {} } });

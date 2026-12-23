@@ -1,3 +1,4 @@
+import {commodoreCloth} from './commodoreCloth.js';
 import { applyCabinTheme, applyCabinDecor, cabinDecorStyle, clearCabinDecorSession } from './quartersFinish.js';
 import { tr, language, onLanguageChange } from './i18n.js';
 import { createPlayerView } from './playerView.js';
@@ -409,6 +410,7 @@ function prepareHarborLayout() {
 }
 function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading = true;
   import('./dock/index.js').then(m => m.createDock({ onLoadStage: dockStage, scene, camera, controls, renderer, ocean, islands, game, quality, canvas, skullImg, islets: HARBOR_ISLETS.filter(i => i[1] < 200), getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
+    marineContacts: updateWildlife.contacts,
     canPunchShark: (target,safe) => updateWildlife.canPunchShark(game.t,target,safe),
     punchShark: (target,safe) => updateWildlife.punchShark(game.t,target,safe),
     openWaves: () => openWavesEntry(), camReset: () => { resetCamera(); lastTarget.set(player.x, player.y + 4 * camScale(player.mesh.userData) + 2.2 * ((player.mesh.userData.frameK || 1) - 1), player.z); } }))
@@ -798,12 +800,13 @@ function refitGuns(e) { // re-build an enemy hull for a new gun count (harbor bo
 function spawnEnemy(x, z, tier = 1, type = null) {
   [x, z] = islands.freeSpot(x, z, tier >= 2 ? 18 : 13); // [solid rocks] never spawn inside a rock
   const big = tier >= 2;
+  const harborCommodore=big&&type==='boss'&&game.mode==='pvp';
   const build = ENEMY_BUILDS[type]; // [enemy variety] rammer / runner hulls, rigs and colours
   const guns = ENEMY_TYPES[type]?.cannons || (big ? 4 : 2); // [v97] one barrel per gun the ship really fires (visual only; same RNG calls as before)
   const mesh = buildShip(enemyOpts(build ? { ...build, flagMap: pillTex, flagScale: 1.2, shadows: HIGH } : {
     len: big ? 19 : rnd(13, 15.5), beam: big ? 6 : rnd(4.4, 5), depth: 2.8,
-    scheme: big ? 'boss' : ENEMY_SCHEMES[Math.floor(rand() * ENEMY_SCHEMES.length)], boss: big,
-    flagMap: pillTex, flagScale: 1.45, cannonsPerSide: guns, masts: big ? 3 : 2, shadows: HIGH,
+    scheme: harborCommodore?'commodore':big ? 'boss' : ENEMY_SCHEMES[Math.floor(rand() * ENEMY_SCHEMES.length)], boss: big,
+    mainSailMap:harborCommodore?commodoreCloth():null,flagMap:harborCommodore?commodoreCloth(true):pillTex, flagScale: 1.45, cannonsPerSide: guns, masts: big ? 3 : 2, shadows: HIGH,
   }));
   if (build) decorateBuild(mesh, type);
   scene.add(mesh);
@@ -2448,6 +2451,11 @@ function frame() {
   wildlifeView.sharkSafe=dock?.isSharkSafe||null;
   wildlifeView.sharkHit=dock?.sharkHit||null;
   wildlifeView.sharkWarn=dock?.sharkWarn||null;
+  wildlifeView.diver=dock?.marineSwimmer?.();
+  wildlifeView.hulls=ocean.uniforms.uHulls.value;
+  wildlifeView.hullCount=ocean.uniforms.uHullCount.value;
+  wildlifeView.hullCaps=ocean.uniforms.uHullY.value;
+  wildlifeView.canoe=ocean.uniforms.uCanoeHull.value;
   updateWildlife(t, oc, game.state === "playing", wildlifeView);
   spray.tick(t, game.state === "playing");
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot

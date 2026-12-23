@@ -113,7 +113,7 @@ test('a single leader exits and reenters on a gravity arc at either 20 or 60 fps
   }
 });
 
-test('neighboring cells vary the sharks and whales within the original population limits',()=>{
+test('neighboring cells vary sharks, whale pairs and family pods within their species limits',()=>{
   for(const tier of ['low','high','ultra']){
     const scene=new T.Scene(),update=seaLife(scene,{isFree:()=>true},()=>0,tier);
     const sharks=['sea_shark','sea_shark_hammerhead','sea_shark_tiger','sea_shark_blacktip'];
@@ -121,13 +121,16 @@ test('neighboring cells vary the sharks and whales within the original populatio
     for(let i=-4;i<=4;i++){
       const focus=(phase,radius)=>({x:(phase+i)*(radius*2.6+60),z:-phase*(radius*2.6+60)});
       update(1,focus(3.42,31),true);
-      assert.equal(size(sharks[i&3]),1);
-      assert.equal(sharks.reduce((sum,n)=>sum+size(n),0),tier==='low'?1:2);
+      const primary=sharks[i&3];
+      assert.ok(size(primary)>=1);
+      for(const name of sharks)assert.ok(size(name)<= (name.endsWith('blacktip')?(tier==='ultra'?4:tier==='high'?2:1):1));
+      assert.equal(sharks.filter(n=>size(n)>0).length,tier==='low'?1:2);
       update(2,focus(5.13,52),true);
-      assert.equal(size('sea_whale'),1-(i&1));
+      assert.equal(Number(size('sea_whale')>0),1-(i&1));assert.ok(size('sea_whale')<=(tier==='ultra'?2:1));
       assert.equal(size('sea_blueWhale'),i&1);
       update(3,focus(6.84,35),true);
-      assert.equal(size('sea_orca'),tier==='low'?2:3);
+      const [lo,hi]=tier==='low'?[2,3]:tier==='high'?[3,5]:[4,7];
+      assert.ok(size('sea_orca')>=lo&&size('sea_orca')<=hi);
     }
   }
 });
