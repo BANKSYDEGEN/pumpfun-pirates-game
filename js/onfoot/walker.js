@@ -389,6 +389,8 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       const h=Math.min(dt,spillTime);step(spillX*h,spillZ*h);spillTime-=h;
       const fade=Math.exp(-.22*h);spillX*=fade;spillZ*=fade;
     }
+    const shoreBump=world.shoreAirContact?.(w,dt);
+    if(shoreBump){w.x=shoreBump.x;w.z=shoreBump.z;vx=vz=0;w.speed=0;}
     stepBody(B, world, w.x, w.z, dt, w.speed);
     if(!B.air){spillX=spillZ=spillTime=0;mantleLaunch=null;}
     if (B.ev === 'land' || B.ev === 'splash') { w.landT = B.landT; w.falls += B.impact > 9 ? 1 : 0; }

@@ -7,7 +7,7 @@ import { paintStandReach } from './paintStand.js';
 import { cabinDecorStyle, cabinDecorSaved, setCabinDecorStyle } from '../quartersFinish.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
+import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreBoardReach,shoreBoardPose,rebaseShoreContact,planShoreJump,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats } from '../shipCrewRoster.js';
@@ -663,33 +663,47 @@ export async function createDock(ctx) {
     return (w.swim||w.body.swim||w.wade>.02||w.freeSwimming||w.y<1.25)&&hullExterior();
   };
   walkWorld.blocked=(x,z,px,pz)=>{
-    if(shoreJump?.D===moored&&onFoot&&walker.w.body.air&&walker.w.jumps>shoreJump.seq){
-      const hit=shoreContactHit(x,z);
-      if(hit){
-        const S=moored.surface;
-        if(Number.isFinite(hit.localY)){
+    if(shoreJump?.D===moored&&onFoot&&((walker.w.body.air&&walker.w.jumps>shoreJump.seq)||walker.w.jumpQ)){
+      const W=walker.w,D=moored,J=shoreJump.plan;
+      // A failed approach is a real hull/rail collision, not an invitation
+      // to sample the ground inside the ship. Test the complete swept step.
+      const sweep=shoreHullSweep(D,W,x,z,px,pz,J,shoreJump.pose);
+      if(sweep.blocked)return true;
+      const probe={...J,railCleared:sweep.railCleared};
+      const hit=shoreJumpContact(D,W,x,z,probe,shoreJump.pose);
+      const dry=world.deckAt(x,z);
+      if(hit&&!(Number.isFinite(dry)&&dry>hit.y+.05)){
+        const S=D.surface;
+        if(Number.isFinite(hit.localY)&&shoreJump.pose){
           const [u,,v]=S.global(hit.u,hit.localY,hit.v),pose=shoreJump.pose;
-          // Apply the same hull-frame correction to the capsule approach.
           const [x0,z0]=S.local(x,z),[px0,pz0]=S.local(px,pz);
           const [a,,b]=S.global(hit.u+px0-x0,hit.localY,hit.v+pz0-z0);
-          const feet=pose[1]*x+pose[5]*walker.w.body.y+pose[9]*z+pose[13];
+          const feet=pose[1]*x+pose[5]*W.body.y+pose[9]*z+pose[13];
           if(S.crewBlocked(u,v,a,b,S.global(hit.u,feet,hit.v)[1]))return true;
         }else if(S.crewBlocked(x,z,px,pz))return true;
-        shoreJump.plan.entered=true;
+        J.entered=true;J.railCleared=sweep.railCleared;
         return false;
       }
-      // After crossing timber, keep the ship's solid props and internal
-      // hatches solid even before the feet settle into deck walking.
-      if(shoreJump.plan.entered){
-        const pose=shoreJump.pose, y=walker.w.body.y;
-        const [u,v]=pose?[pose[0]*x+pose[4]*y+pose[8]*z+pose[12],
-                          pose[2]*x+pose[6]*y+pose[10]*z+pose[14]]:moored.surface.local(x,z);
-        const U=moored.mesh.userData.walkInfo;
+      if(J.entered){
+        const pose=shoreJump.pose, y=W.body.y;
+        const [u,v]=pose?[pose[0]*x+pose[4]*y+pose[8]*z+pose[12],pose[2]*x+pose[6]*y+pose[10]*z+pose[14]]:D.surface.local(x,z);
+        const U=D.mesh.userData.walkInfo;
         if(v>=U.z0&&v<=U.z1&&Math.abs(u)<=U.half(v))return true;
       }
+      if(blockedOnLand(x,z,px,pz))return true;
+      J.railCleared=sweep.railCleared;
+      return nearHullWater()&&shipSwimHull.blocksMove(x,W.y,z,px,pz);
     }
     if(blockedOnLand(x,z,px,pz))return true;
     return nearHullWater()&&shipSwimHull.blocksMove(x,walker.w.y,z,px,pz);
+  };
+  walkWorld.shoreAirContact=(W,dt)=>{
+    if(!shoreJump||shoreJump.D!==moored||!onFoot||!W.body.air||W.jumps<=shoreJump.seq)return null;
+    const J=shoreJump.plan,hit=shoreContactHit(W.x,W.z);
+    if(hit){J.entered=true;J.lastSupport={x:W.x,z:W.z,y:hit.y,stage:hit.stage};return null;}
+    const bump=shoreAirDeflection(moored,W,J,shoreJump.pose,dt);
+    if(!bump||world.blocked(bump.x,bump.z))return null;
+    J.lastSupport=null;J.railCleared=false;return bump;
   };
   walkWorld.diveBlocked=(x,y,z,cam=false)=>world.diveBlocked?.(x,y,z,cam)||
     (hullExterior()&&shipSwimHull.blocked(x,y,z,!cam));
@@ -2321,7 +2335,7 @@ export async function createDock(ctx) {
       {
         const W=walker.w,b=docking.berth;
         if(W.jumpQ&&!W.air&&!W.body.air&&!W.swim&&!W.ride&&!W.rest&&!W.down&&!W.crouch&&!W.slide&&moored?.surface&&
-           !houses?.inHouse&&!shipHull?.inHull&&!anyModalOpen()&&boardReach(W,b,s)&&Number.isFinite(world.deckAt(W.x,W.z))){
+           !houses?.inHouse&&!shipHull?.inHull&&!anyModalOpen()&&(boardReach(W,b,s)||shoreBoardReach(moored,W))&&Number.isFinite(world.deckAt(W.x,W.z))){
           const pose=shoreBoardPose(moored);
           const plan=planShoreJump(moored,W,world,moveDir(W),pose)||{side:Math.sign(moored.surface.local(W.x,W.z)[0]),entered:false};
           shoreJump={D:moored,seq:W.jumps,left:1.5,plan,pose};
