@@ -14,7 +14,7 @@ import { parrotPreviewEl, isFlyingParrot, releaseParrotPreviews } from './parrot
 //                          the MOCK provider only; the real one calls the `pvp` Edge Function (shop_state / shop_buy / shop_equip)
 //                          and the SERVER decides every purchase (price, goal, gold, owned): see shop/PLAN.md.
 // Events: 'pfp-shop' { open: true|false, vendor } on window. Off on the crypto-free portal builds (itch.io / Newgrounds).
-import { gearStoreForSlot, SKIN_ITEMS, GEAR_ITEMS, GEAR_SLOTS, VENDORS, STORE_HIDDEN, CAPTAIN_DEFAULTS, gearKey, goalProgress, fmtGoal, fmtGold, liveGoal, CREW_ITEMS, CREW_SLOT_LABELS, PET_RARITY, WEAPON_ITEMS, SWORD_FREE, MUSKET_FREE, sortByPrice, sortShipSkins, dressChipsFor, accessoryChipsFor, accessorySubchipsFor, isTrimSlot, kitMatchesTrim, trimCategory } from './shopCatalog.js';
+import { gearStoreForSlot, SKIN_ITEMS, GEAR_ITEMS, GEAR_SLOTS, VENDORS, STORE_HIDDEN, CAPTAIN_DEFAULTS, gearKey, goalProgress, fmtGoal, fmtGold, liveGoal, CREW_ITEMS, CREW_SLOT_LABELS, PET_RARITY, WEAPON_ITEMS, SWORD_FREE, MUSKET_FREE, sortByPrice, sortShipSkins, ottoSkinStock, dressChipsFor, accessoryChipsFor, accessorySubchipsFor, isTrimSlot, kitMatchesTrim, trimCategory } from './shopCatalog.js';
 import { CREW_LOOK, CREW_DEFAULT, setCrewLoadout, getCrewLoadout, crewGear, crewWearAllowed, crewVisualId, crewDressOwned, playerWornOwned, normalizeGearOwned } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's own loadout (gear.crewhat / gear.crewoutfit)
 import { goalStats, onGoalStats, goalCardHtml, goalRowsHtml } from './shopGoals.js'; // [Timothy] goal progress (cards, detail, profile)
 import { ON_PORTAL } from './config.js';
@@ -183,7 +183,7 @@ addEventListener('pfp-wardrobe-livery',()=>{if(open&&!wardrobeToneClose)render()
 // Never leave a crew palette or an in-flight wardrobe open under another
 // captain's cached gear after a wallet/device/password identity switch.
 addEventListener('pfp-xp-identity',()=>{
-  if(view.vendor!=='crew')return;
+  if(view.vendor!=='crew'&&view.vendor!=='shipwright')return;
   if(open)closeShop();else shopVisit++;
 });
 addEventListener('pfp-gear-local', () => { if (open && (view?.tab === 'gear' || view?.tab === 'shoes') && !document.querySelector('.pfp-hatcolor')) render(); }); // a new hat colour / side / skin / hair: redraw the cards (cached)
@@ -209,7 +209,8 @@ const WINTER_HATS = [
   { slot: 'hat', id: 'santa_hat', label: 'SANTA HAT', price: 0, winter: true },
   { slot: 'hat', id: 'elf_hat', label: 'ELF HAT', price: 0, winter: true }
 ];
-const itemsFor = () => view.tab === 'skins' ? sortShipSkins(SKIN_ITEMS).map(it => ({ kind: 'skin', key: it.id, it, name: it.name }))
+const ottoSkins = () => view.vendor==='shipwright' && view.tab==='skins';
+const itemsFor = () => view.tab === 'skins' ? (ottoSkins()?ottoSkinStock(state):sortShipSkins(SKIN_ITEMS)).map(it => ({ kind: 'skin', key: it.id, it, name: it.name }))
   : sortByPrice(TAB_SLOT[view.tab] ? WEAPON_ITEMS.filter(it => it.slot === TAB_SLOT[view.tab]).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label }))
   : [...GEAR_ITEMS, ...CREW_ITEMS, ...WINTER_HATS,...collectionRows(state,view.vendor==='crew')].filter(it => it.slot === view.slot && kitMatchesTrim(it, view.trimCategory) && !(['scuba','rod'].includes(it.slot)&&it.id==='none') && (it.slot !== 'parrot' || (view.tab === 'wardrobe' ? true : it.id === 'parrot_green')) && !(view.vendor === 'clothes' && STORE_HIDDEN.has(gearKey(it)))   /* [V6 store] clothes BOOTS tab = the V6 shoes only */).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label })), x => x.it.price); // [v157] cheapest first; [hide-shoes] Clothes Store hides boots · skins: sortShipSkins (prestige at the bottom)
 const eqGear = (slot) => slot === 'hat' && WINTER_HATS.some(it => it.id === getLocalGear().hat) ? getLocalGear().hat : state.equipped.gear?.[slot] ?? (slot === 'sword' ? SWORD_FREE : slot === 'musket' ? MUSKET_FREE : CREW_DEFAULT[slot]); // [Timothy] a state without the crew slots (older server) = the crew uniform
@@ -337,7 +338,7 @@ function renderCategory(row, field, key) {
 function render() {
   shopResults = null;
   const V = VENDORS[view.vendor] || VENDORS.shop;
-  root.dataset.vendor = view.vendor; root.dataset.tab = view.tab;
+  root.dataset.vendor = view.vendor; root.dataset.tab = view.tab; root.classList.remove('otto-empty');
   if (view.vendor === 'shipwright') root.setAttribute('aria-describedby','ishop-counter-info');
   else root.removeAttribute('aria-describedby');
   renderPersonalAura();
@@ -352,7 +353,7 @@ function render() {
   $('.ishop-empty',root).hidden = true;
   if (V.pets) return renderPetStore();
   disposePetCounter();
-  // [Timothy] V.upgrades adds an UPGRADES tab (opens the ship upgrades panel); Otto offers Ship Skins and opens the existing upgrade panel
+  // Legacy vendors may open their upgrade panel. Otto sells skins only; berth owns ship upgrades.
   // [t1714u] never mix menus: muskupg only appears for legacy vendor 'weapons' (combined) OR vendor musket_upgrades (tabs already ['muskupg']).
   const upg = !!(V.upgrades && window.PFP_OPEN_UPGRADES), tabList0 = upg ? [...V.tabs, 'upgrades'] : [...V.tabs];
   const tabList = (V.weapons && view.vendor === 'weapons' && (muskUpgOn() || gunAccOn()) && !tabList0.includes('muskupg'))
@@ -396,13 +397,15 @@ function render() {
   });
   if (view.tab === 'muskupg') return renderMuskUpg(); // [Emerly musket-upgrades]
   const items = view.tab === 'wardrobe' ? itemsFor().filter(x => statusOf(x).owned) : itemsFor(); if (!items.some(x => x.key === view.sel)) view.sel = (items.find(x => statusOf(x).k === 'equipped') || items[0])?.key;
+  root.classList.toggle('otto-empty',ottoSkins()&&items.length===0);
   const grid = $('.ishop-grid', root), currentKey = [view.vendor,view.tab,view.slot,isTrimSlot(view.slot)?view.trimCategory:''].join(':');
   const keepScroll = gridKey === currentKey, savedScroll = keepScroll ? grid.scrollTop : 0;
   if (!keepScroll) { filterText = ''; filterMode = 'all'; }
   gridKey = currentKey;
   $('.ishop-search',root).value = filterText;
+  if(ottoSkins())filterMode='all';
   $('.ishop-filter',root).value = filterMode;
-  $('.ishop-filter',root).hidden = view.tab === 'wardrobe';
+  $('.ishop-filter',root).hidden = view.tab === 'wardrobe' || ottoSkins();
   grid.innerHTML = '';
   for (const x of items) {
     const s = statusOf(x), c = document.createElement('button'); c.type = 'button'; c.className = `ishop-card ${s.k}${x.key === view.sel ? ' sel' : ''}`; c.dataset.id = x.key; c.dataset.name = displayName(x.name); c.dataset.status = s.k; c.setAttribute('aria-pressed', String(x.key === view.sel)); if (x.kind === 'skin') c.dataset.skin = x.key;
@@ -421,11 +424,12 @@ function render() {
   grid.scrollTop = savedScroll;
   detail(items.find(x => x.key === view.sel));
   $('.ishop-foot', root).textContent = state.source === 'mock' ? `PREVIEW · mock data, nothing is spent${view.tab === 'skins' ? ' · cosmetic only' : ''}` : `Paid from your Battle Royale Booty${view.tab === 'skins' ? ' · ship skins are cosmetic only' : ''}${state.behind ? ' · some Booty is still syncing' : ''}`;
+  if (ottoSkins()) $('.ishop-foot',root).textContent=state.source==='mock'?'PREVIEW · mock data, nothing is spent':'Paid from your Booty · purchased skins are available in your berth workshop.';
   if (closet) $('.ishop-foot', root).hidden = true;
   if (view.vendor === 'gilly') {
     $('.ishop-foot', root).textContent = 'Find your Scuba Kit and Fishing Pole in Inventory → Pockets. The kit is worn automatically in water; equip the pole before fishing.';
   }
-  if (skinMod && view.tab === 'skins') try { skinMod.previewCards(grid, sortShipSkins(SKIN_ITEMS).map(i => ({ id: i.id, skin: skinMod.pvpSkin(i.id) })), {}, { pvp: true }); } catch {}
+  if (skinMod && view.tab === 'skins') try { skinMod.previewCards(grid, items.map(({it:i}) => ({ id: i.id, skin: skinMod.pvpSkin(i.id) })), {}, { pvp: true }); } catch {}
 }
 // Card selection does not rebuild the catalog or requeue every thumbnail.
 function selectCard(x) {
@@ -464,7 +468,7 @@ function paintShopResults() {
   const countText = tr('{shown} of {total} items').replace('{shown}', String(shown)).replace('{total}', String(total));
   if (count.textContent !== countText) count.textContent = countText;
   const emptyText = tr(total ? 'No matching items. Try a different search or filter.'
-    : vendor === 'gilly' ? 'This gear is unavailable. Try again when connected.' : 'No items in this category yet.');
+    : vendor === 'shipwright' ? 'No skins available to buy right now. Owned and earned skins are in your berth workshop.' : vendor === 'gilly' ? 'This gear is unavailable. Try again when connected.' : 'No items in this category yet.');
   empty.hidden = shown > 0;
   if (empty.textContent !== emptyText) empty.textContent = emptyText;
 }
@@ -510,7 +514,7 @@ function fullBodyOpts(it) {
 }
 function detail(x) {
   stopPreview();
-  const d = $('.ishop-detail', root); d.innerHTML = ''; if (!x) { $('.ishop-actbar', root).innerHTML = ''; return; }
+  const d = $('.ishop-detail', root); d.innerHTML = ''; if (ottoSkins()&&!ottoSkinStock(state).some(it=>it.id===x?.key))x=null; if (!x) { $('.ishop-actbar', root).innerHTML = ''; return; }
   const s = statusOf(x);
   d.append(x.kind === 'skin' ? realOr(x.key) : gearThumb(x.it, true, view.tab === 'wardrobe' ? fullBodyOpts(x.it) : null));   // [v6-store-clothes] CHANGING ROOM: full body in everything worn
   const rows = s.g ? goalRowsHtml(s.g, modesNow()) : '';
@@ -590,6 +594,10 @@ function detail(x) {
 // Equipped crew look for the full-body wardrobe preview.
 const eqState = () => { const g = { ...(state?.equipped?.gear || {}) }; for (const k of Object.keys(CREW_DEFAULT)) g[k] = eqGear(k); for (const k of ['crewcapeColor', 'crewpantsColor', 'crewbootsColor']) if (state?.equipped?.gear?.[k]) g[k] = state.equipped.gear[k]; return g; };
 function confirmBuy(x, trigger) {
+  const otto=ottoSkins(), ticket=shopVisit, source0=provider;
+  const current=()=>open&&ticket===shopVisit&&source0===provider&&(!otto||ottoSkins());
+  const available=()=>!otto||ottoSkinStock(state).some(it=>it.id===x.key&&state.gold>=it.price);
+  if(!current()||!available())return;
   confirmReturnFocus = trigger;
   const box = $('.ishop-confirm', root), cb = $('.ishop-cbox', box);
   cb.innerHTML = ''; cb.append(x.kind === 'skin' ? realOr(x.key) : gearThumb(x.it));
@@ -598,12 +606,12 @@ function confirmBuy(x, trigger) {
     <div class="ishop-cbtns"><button type="button" class="ghost" data-c="no" autofocus>CANCEL</button><button type="button" class="big" data-c="yes">CONFIRM</button></div><p class="ishop-err" aria-live="assertive"></p>`);
   box.classList.remove('hidden'); $('[data-c="no"]', cb).focus({ preventScroll: true });
   $('[data-c="no"]', cb).onclick = () => hideConfirm();
-  $('[data-c="yes"]', cb).onclick = async (e) => { e.target.disabled = true; e.target.textContent = '…';
+  $('[data-c="yes"]', cb).onclick = async (e) => { if(!current()||!available()){hideConfirm(false);if(open)render();return;}e.target.disabled = true; e.target.textContent = '…';
     const visit=shopVisit, source=provider, vendor=view.vendor;
-    let r;try{r=await provider.buy(x.kind,x.key,{price:x.it.price});}catch(e){r={ok:false,error:e.message};}state=r.state||state;
+    let r;try{r=await provider.buy(x.kind,x.key,{price:x.it.price});}catch(e){r={ok:false,error:e.message};}if(!current())return;state=r.state||state;
     if (!r.ok) { $('.ishop-err', cb).textContent = String(r.error || 'could not buy').toUpperCase(); e.target.disabled = false; e.target.textContent = 'CONFIRM'; return; }
     keeperReceipt(visit,source,vendor);
-    hideConfirm(false); render(); toast(x.it?.crew ? `Your crew can wear ${x.name} (CREW ROOM)` : `${x.name} is yours`); };
+    hideConfirm(false); render(); toast(otto?`${x.name} added to your berth workshop`:x.it?.crew ? `Your crew can wear ${x.name} (CREW ROOM)` : `${x.name} is yours`); };
 }
 function hideConfirm(restore = true) {
   $('.ishop-confirm', root).classList.add('hidden');

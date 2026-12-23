@@ -387,3 +387,10 @@
 }
 #island-shop .pfp-lookcolor button:not(:last-child){background-color:#142432!important}
 #island-shop .pfp-lookcolor button:is(:focus-visible,.pad-focus){outline:2px solid #ffe0a3;outline-offset:2px}
+
+
+/* No sale inventory? Show one helpful message rather than a blank preview. */
+#island-shop.otto-empty .ishop-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:'grid'}
+#island-shop.otto-empty .ishop-detail,#island-shop.otto-empty .ishop-grid,#island-shop.otto-empty .ishop-toolbar{display:none}
+#island-shop.otto-empty .ishop-browse{display:grid;place-items:center}
+#island-shop.otto-empty .ishop-empty{max-width:42ch;font-size:16px;line-height:1.55;padding:28px 20px;background:var(--chrome-panel);border:1px solid #ab8c5370;border-radius:12px}

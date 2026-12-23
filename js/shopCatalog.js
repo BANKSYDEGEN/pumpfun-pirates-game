@@ -262,7 +262,7 @@ export const VENDORS = {
   // [bed-desk] BANKSY t408u "Also make it so they can change clothes in hull and cabin": the ship hull sea chest + the cabin wardrobe open
   // the same CHANGING ROOM (owned clothes only, free, nothing to buy)
   wardrobe:   { name: 'WARDROBE', sub: 'Sea chest / wardrobe · change into clothes you own (free)', tabs: ['wardrobe'], slots: ['hat', 'outfit', 'eyes', 'hook', 'leg', 'face', 'beard', 'ears', 'teeth', 'cape', 'boots', 'pants'], awning: '#8a5a2b' },
-  shipwright: { name: 'OTTO · SHIPWRIGHT', sub: 'Ship parts aren’t for sale yet.', tabs: ['skins'], slots: [], awning: '#1b5a50', upgrades: true, alwaysTabs: true },
+  shipwright: { name: 'OTTO · SHIPWRIGHT', sub: 'Ship skins for sale · equip your collection at your berth workshop.', tabs: ['skins'], slots: [], awning: '#1b5a50' },
   ships:      { name: 'SHIP SKINS', sub: 'Harbor plaza · skins for Booty', tabs: ['skins'], slots: [], awning: '#2a6df4', upgrades: false }, // [Timothy] BANKSY: skins and upgrades are separate shops (upgrades = the UPGRADE SHOP storefront, open: 'upgrades')
 };
 
@@ -309,3 +309,16 @@ export function sortShipSkins(list) {
   const pres = items.filter(isPrestige).sort((a, b) => (prestigeLevel(skinRec(a)) - prestigeLevel(skinRec(b))) || String(nameOf(a)).localeCompare(String(nameOf(b))));
   return [...items.filter(isDefault), ...paid, ...pres];
 }
+
+// Otto sells only currently offered paid skins. Affordability is rendered
+// separately so players can still compare prices; earned/free and owned skins
+// belong in the berth wardrobe, never a second purchase or equip action.
+export function ottoSkinStock(state) {
+  if (!state || state.owner || !Array.isArray(state.owned?.skins)) return [];
+  const held=new Set(state.owned.skins);
+  if (state.equipped?.skin) held.add(state.equipped.skin);
+  return sortShipSkins(SKIN_ITEMS).filter(it => it.id!=='classic'&&it.price>0&&
+    !it.grant&&!it.soon&&!it.findOnly&&!held.has(it.id)&&
+    (!liveGoal(it)||goalProgress(liveGoal(it),state.stats)?.done===true));
+}
+

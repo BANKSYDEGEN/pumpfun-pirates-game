@@ -33,10 +33,10 @@ test('paid block keeps the current price order; catalog prices and grants are un
 
 test('island shop and hull picker use sortShipSkins; Waves shop.js and server SHOP_ITEMS stay as they were', () => {
   assert.match(read('js/islandShop.js'), /sortShipSkins\(SKIN_ITEMS\)/);
-  assert.equal((read('js/islandShop.js').match(/sortShipSkins\(SKIN_ITEMS\)/g) || []).length, 2, 'itemsFor + previewCards');
+  assert.match(read('js/islandShop.js'), /previewCards\(grid, items\.map/); // render only the visible stock
   assert.match(read('js/dock/skinPicker.js'), /sortShipSkins/);
   assert.doesNotMatch(read('js/shop.js'), /sortShipSkins/);
   assert.doesNotMatch(read('supabase/functions/pvp/lib.ts'), /sortShipSkins/);
   assert.equal(VILLAGE_DEFAULT, true);
-  assert.match(read('sw.js'), /const VERSION = 'pfp-v608'/);
+  assert.match(read('sw.js'), /const VERSION = 'pfp-v\d+'/);
 });
