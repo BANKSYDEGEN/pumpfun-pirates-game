@@ -1068,6 +1068,55 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
   const plank=U.walkInfo.boardingBay?.plank;
   const onPlank=(u,v)=>!!plank&&Math.abs(v-plank.z)<plank.hw-.10&&Math.abs(u)>=plank.start-.14;
   const open=(u,v)=>{const b=U.walkInfo.boardingBay;return !!b&&Math.abs(v-b.z)<b.half-.13;};
+  // The visible outboard plank is wider than the old launch inset.
+  // At its corners that inset used to classify the player as outside the
+  // ship's rail and refuse the exit. Use the actual solid plank here, not
+  // the narrow rope-bay aperture or an invisible expanded floor.
+  if(plank&&deck.stage==='plank'&&Math.abs(x)>Math.max(plank.rim+.18,plank.end-.85)
+      &&Math.abs(z-plank.z)>=plank.hw-.125){
+    const sign=Math.sign(x)||1, edge=Math.sign(z-plank.z)||1;
+    const du=(dx-x)*sign,dv=(dz-z)*edge;
+    const tip=(plank.end-Math.abs(x))/Math.max(du,1e-8);
+    const sideDist=(plank.hw-.003-Math.abs(z-plank.z))/Math.max(dv,1e-8);
+    const until=Math.min(du>.18?tip:Infinity,dv>.18?sideDist:Infinity);
+    if(preview)return true;
+    if(Number.isFinite(until)&&until>=-.015&&until<1.3){
+      const support=(u,v)=>{
+        const q=S.deck.at(u,v,base);
+        return q?.stage==='plank'?q:null;
+      };
+      const outside=(a,b)=>{
+        const [u,v]=S.local(a,b);
+        return sign*u>plank.end+1e-6||sign*u>plank.rim+.18&&Math.abs(v-plank.z)>plank.hw-.003+1e-6;
+      };
+      const clear=(a,b)=>{
+        const feet=W.body?.y??W.y;
+        if(outsideClear)return outsideClear(a,feet,b);
+        if(world.blocked(a,b))return false;
+        const deckY=world.deckAt?.(a,b),floor=Number.isFinite(deckY)?deckY:(world.water?.(a,b)==null?world.ground(a,b):null);
+        return !Number.isFinite(floor)||feet+.08>=floor;
+      };
+      const aimX=(Math.sin(yaw)*f-Math.cos(yaw)*side)/n;
+      const aimZ=(Math.cos(yaw)*f+Math.sin(yaw)*side)/n;
+      const dry=!D.atSea?dryRopeReach(W,world,aimX,aimZ,Math.max(0,until),W.y,1.30):null;
+      let crossed=false;const launchY=W.y;
+      return {crossed:false,outX:W.x+aimX*(until+.70),outZ:W.z+aimZ*(until+.70),
+        jumpHeight:Math.max(1.10,dry?.height??0),jumpPace:dry,drawDryY:dry?.landingY,drawWet:!D.atSea&&!dry,
+        outside,
+        floor(a,b){const [u,v]=S.local(a,b),q=support(u,v);return q?F.y+q.y*sy:launchY;},
+        onDeck(a,b){return !!support(...S.local(a,b));},
+        permits(a,b,pa,pb){
+          if(outside(pa,pb))crossed=true;
+          if(crossed)return outside(a,b)&&clear(a,b);
+          const prior=support(...S.local(pa,pb));
+          if(!prior)return false;
+          if(!outside(a,b))return !!support(...S.local(a,b));
+          const feet=W.body?.y??W.y;
+          return feet>=F.y+prior.y*sy+.025&&clear(a,b);
+        }
+      };
+    }
+  }
   for(const [axis,sign] of dirs){
     const isSide=axis==='side', end=sign===1?P.bow:P.stern, s=isSide?F.scale:sz, across=isSide?sz:F.scale, margin=.16/s;
     if(P.apertureOnly&&(!isSide||!open(x,z)))continue;

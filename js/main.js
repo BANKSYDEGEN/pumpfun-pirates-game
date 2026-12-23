@@ -2324,7 +2324,11 @@ function frame() {
     game.storm = game.stormOverride ?? (game.storm || 0) + (targetStorm - (game.storm || 0)) * (1 - Math.exp(-dt * 0.6));
     const sm = game.storm;
     const skySt = evalSkyNow(sm);
-    const dens = skySt.fogDensity * FOG_K;
+    const weatherDensity = skySt.fogDensity * FOG_K;
+    // Optics extend the readable fair-weather skyline; storm fog still
+    // grows with the actual weather. No occluder or multiplayer state changes.
+    const dens = dock?.walker?.w?.spyglass
+      ? Math.min(weatherDensity,.00090+.0020*sm) : weatherDensity;
     moodColor.setRGB(skySt.fogColor.r, skySt.fogColor.g, skySt.fogColor.b);
     if (sm > 0.01) moodColor.lerp(STORM_FOG, sm * 0.85);
     if (game.snow) moodColor.lerp(winterFog, 0.18);

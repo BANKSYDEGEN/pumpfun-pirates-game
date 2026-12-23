@@ -30,14 +30,14 @@ test('poster on boot, a deferred wide or compact montage only after title ready'
   assert.equal(t.shell.dataset.passageQuality,variant==='portrait'?'compact':variant);assert.equal(t.media[0],'assets/passage/montage-'+variant+'.mp4');
   const v=t.film();v.onplaying();assert.ok(v.classList.contains('playing'));
   t.stage('joining'); t.stage('harbor'); assert.equal(t.media.length,1);
-  assert.equal(t.film(),null,'all devices release decoder and source before entry');
-  assert.equal(v.src,'');assert.ok(v.paused);
-  t.stage('warp');assert.equal(t.film(),null);
-  t.stage('off');assert.equal(t.film(),null);
+  assert.equal(t.film(),v,'same decoder through entry');
+  assert.ok(!v.paused);v.onwaiting();assert.ok(v.classList.contains('playing'));
+  t.stage('warp');assert.equal(t.film(),v);
+  t.stage('off');assert.equal(t.film(),null);assert.equal(v.src,'');assert.ok(v.paused);
  }
 });
-test('instant Enter cancels pending film; 2G, Save Data, reduced motion and legacy phones stay poster-only',()=>{
- const quick=scene();quick.stage('title');quick.stage('joining');quick.tick();assert.deepEqual(quick.media,[]);
+test('instant Enter still plays; 2G, Save Data, reduced motion and legacy phones stay poster-only',()=>{
+ const quick=scene();quick.stage('title');quick.stage('joining');quick.tick();assert.deepEqual(quick.media,['assets/passage/montage-wide.mp4']);
  for(const opt of [{net:'2g'},{saveData:true},{reduce:true},{posterOnly:true}]){
   const x=scene(opt);x.stage('title');x.tick();assert.deepEqual(x.media,[]);
  }
@@ -61,7 +61,16 @@ test('VP9 is selected only when capability is supported, smooth and power effici
   const t=scene({caps:async()=>cap});t.stage('title');t.tick();await new Promise(r=>setImmediate(r));assert.equal(t.media[0],'assets/passage/'+expected);
  }
 });
-test('slow capability query has a bounded wait and entry cancels pending decode',async()=>{
- const t=scene({caps:()=>new Promise(()=>{})});t.stage('title');t.tick();assert.deepEqual(t.media,[]);t.stage('joining');t.tick();await new Promise(r=>setImmediate(r));assert.equal(t.film(),null);assert.deepEqual(t.media,[]);
+test('slow capability query has a bounded wait and entry continues pending decode',async()=>{
+ const t=scene({caps:()=>new Promise(()=>{})});t.stage('title');t.tick();assert.deepEqual(t.media,[]);t.stage('joining');t.tick();await new Promise(r=>setImmediate(r));assert.ok(t.film());assert.deepEqual(t.media,['assets/passage/montage-wide.mp4']);
  const slow=scene({caps:()=>new Promise(()=>{})});slow.stage('title');slow.tick();slow.tick();await new Promise(r=>setImmediate(r));assert.deepEqual(slow.media,['assets/passage/montage-wide.mp4']);
+});
+
+test('hard failure releases video immediately and loading presentation hides the regular progress card',()=>{
+ const t=scene();t.stage('title');t.tick();t.stage('harbor');t.stage('failed');assert.equal(t.film(),null);
+ const css=readFileSync(new URL('../css/style.css',import.meta.url),'utf8');
+ assert.match(css,/html\[data-arrival="joining"\] #arrival-status,html\[data-arrival="harbor"\] #arrival-status \{ display:none; \}/);
+ const main=readFileSync(new URL('../js/main.js',import.meta.url),'utf8');
+ assert.match(main,/if\(elapsed>=30\)mountArrivalRecovery/);
+ assert.match(main,/arrivalState\('failed'\);mountArrivalRecovery\(true,step\)/);
 });

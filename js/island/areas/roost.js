@@ -119,10 +119,14 @@ export function buildTower(t,low=false,far=false,clock=fallbackClock){
 }
 function ready(near,far,clock){
  return {near,far,tick(time){tickGuild(time);if(clock===fallbackClock)clock.value=time;},
+  onNearDispose(){disposeGuildHall(near);},
   onDispose(){for(const g of [near,far])disposeGuildHall(g);}};
 }
 export const rooks=TOWERS.map(t=>({
  id:t.id,rect:[t.x-10,t.x+10,t.z-10,t.z+10],nearRadius:[74,125],loadRadius:[106,172],
+ // Keep the authored silhouette visible from all 14 Harbor berths.
+ // Close art retains its original streaming radius and is released on retreat.
+ farShowFloor:1180,retainBeyond:25,releaseNearOnRetreat:true,
  register(h){registerRook(t,h);},
  buildFar({uTime=fallbackClock}={}){return buildTower(t,true,true,uTime);},
  build({low,farPreview,uTime=fallbackClock}){return ready(buildTower(t,low,false,uTime),farPreview||buildTower(t,true,true,uTime),uTime);},

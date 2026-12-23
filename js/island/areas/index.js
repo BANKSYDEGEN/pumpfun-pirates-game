@@ -43,7 +43,7 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
     const showR = Math.max(SHOW_R, a.farShowFloor || 0);
     // Keep full detail a few extra metres when backing out of a district.
     return { a, b: null, preview: null, d: 1e9, nearR, exitR: nearR + Math.min(6, nearR * .04),
-      loadR, showR, dropR: Math.max(DROP_R, showR + (a.retainBeyond || 0)) };
+      loadR, showR, detailDropR: DROP_R, dropR: Math.max(DROP_R, showR + (a.retainBeyond || 0)) };
   });
   const stats = { built: 0, buildMs: 0, disposed: 0 };
   const ctx = { MATS, OUT, low, uTime, H, waterfallHeight };
@@ -117,6 +117,12 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
         if (s.preview) { root.remove(s.preview); disposeTree(s.preview); s.preview = null; }
         if (s.b) dispose(s);
         continue;
+      }
+      // A skyline landmark may remain visible far beyond its detailed
+      // loading radius. Demote it without removing or rebuilding its proxy.
+      if(!all&&s.b&&s.a.releaseNearOnRetreat&&s.d>s.detailDropR&&s.b.far&&s.b.onNearDispose){
+        s.b.onNearDispose();root.remove(s.b.near);disposeTree(s.b.near);
+        s.preview=s.b.far;s.b=null;stats.disposed++;
       }
       if (s.b) continue;
       if (all) { if (s.gen) stepBuild(s, Infinity); else build(s); continue; }

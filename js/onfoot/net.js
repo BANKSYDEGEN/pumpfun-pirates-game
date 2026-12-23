@@ -74,8 +74,70 @@ export function peerFallsVisual(p,world){
   V.y=V.last=bed;
   return V;
 }
-export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, crewSeats = null, spectatorRoster = null, followerStance = null, crewSafe = null }) {
+// A separate optional, quantized visual hint is constrained to the
+// already-surveyed staircase/gallery. Old clients simply omit it.
+export function rookHeightCode(w,ft,world){
+ if(!w||w.ride||w.air||w.body?.air||w.swim||w.body?.swim||!Number.isFinite(w.y))return 0;
+ const h=world?.rookPoseFloor?.(ft[0],ft[1],w.y);
+ return Number.isFinite(h)&&Math.abs(h-w.y)<.75?Math.round(h*10):0;
+}
+export function validatedRookHeight(code,ft,world){
+ if(!Number.isInteger(code)||code<1||code>2300||!Array.isArray(ft)||ft.length!==4||!ft.every(Number.isFinite))return null;
+ const h=world?.rookPoseFloor?.(ft[0],ft[1],code/10);
+ return Number.isFinite(h)&&Math.abs(h-code/10)<.75?h:null;
+}
+export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, scopeTarget = null, crewSeats = null, spectatorRoster = null, followerStance = null, crewSafe = null }) {
   const peers = new Map();
+  // Presentation-only scope roster. The existing room supplies these
+  // positions; the normal 3-player combat/crew model budget is unchanged.
+  const scopeRoster=new Map(), scopeModels=new Map();
+  const SCOPE_LIMIT=13, SCOPE_RADIUS=150;
+  function rememberScopePeer(m,ft){
+    if(!ft){if('ft' in m)scopeRoster.delete(m.i);return;}
+    if(!scopeRoster.has(m.i)&&scopeRoster.size>=16){
+      const oldest=[...scopeRoster].sort((a,b)=>a[1].heard-b[1].heard)[0];
+      scopeRoster.delete(oldest[0]);
+    }
+    scopeRoster.set(m.i,{m,ft,heard:performance.now()});
+  }
+  function clearScope(){
+    scopeRoster.clear();
+    for(const {pirate} of scopeModels.values())pirate.dispose();
+    scopeModels.clear();
+  }
+  function tickScope(dt,now){
+    const target=scopeTarget?.(),want=new Map();
+    for(const [id,row] of scopeRoster){
+      if(now-row.heard>6000){scopeRoster.delete(id);continue;}
+      if(!target||peers.has(id)||row.m.cn||Math.hypot(row.ft[0]-target.x,row.ft[1]-target.z)>SCOPE_RADIUS||want.size>=SCOPE_LIMIT)continue;
+      want.set(id,row);
+    }
+    let spawned=false,retired=false;
+    for(const [id,p] of scopeModels){
+      p.pirate.object.visible=want.has(id);
+      if(!want.has(id)&&!retired){p.pirate.dispose();scopeModels.delete(id);retired=true;}
+    }
+    for(const [id,row] of want){
+      const {m,ft}=row;
+      let p=scopeModels.get(id);
+      if(!p){
+        if(spawned)continue;spawned=true; // at most one lightweight model per frame
+        const look={skin:[...id].reduce((a,c)=>a+c.charCodeAt(0),0)%5,hair:id.charCodeAt(id.length-1)%5};
+        const pirate=loadPirate({look,low:true,outline:false,bodyFromGear:true});
+        scene.add(pirate.object);p={pirate,x:ft[0],z:ft[1],yaw:ft[2]/100,key:''};scopeModels.set(id,p);
+      }
+      const gw=cleanWire(m.gr),sk=knownGearSkin(m.sk)?m.sk:'classic',key=gw+'|'+sk;
+      if(p.key!==key){p.key=key;applyGear(p.pirate,gearFromWire(gw),{skin:sk});}
+      p.pirate.object.userData.footSkin=skinName(m.fs);
+      const k=1-Math.exp(-dt*8);p.x+=(ft[0]-p.x)*k;p.z+=(ft[1]-p.z)*k;
+      const angle=ft[2]/100-p.yaw;p.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
+      const known=validatedRookHeight(m.rh,ft,world);
+      const ground=known==null?world.groundAtHeight?.(p.x,p.z,-1e4)??world.ground(p.x,p.z):world.rookPoseFloor?.(p.x,p.z,known)??known;
+      if(!Number.isFinite(ground)){p.pirate.object.visible=false;continue;}
+      p.pirate.object.visible=true;p.pirate.object.position.set(p.x,ground,p.z);p.pirate.object.rotation.y=p.yaw;
+      p.pirate.update(dt,Math.max(0,Math.min(12,ft[3]/10)),null);
+    }
+  }
   // [dock-lag] BANKSY t3070u "lag when other players are loading in and out": a pirate going back aboard (or stepping off again) used to
   // dispose + rebuild their pirate, gear, name tag, shore crew and pet each time. Now they are PARKED (hidden, kept ~20 s) and reused when they
   // step ashore again: no rebuild, no re-dress, no new canvas name tag. Parked figures are freed one per frame after the grace period.
@@ -99,16 +161,16 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     }, () => nearRank(getCamera?.(), { x:task.m.ft[0], z:task.m.ft[1] }));
   }
   const CREW_N = typeof location !== 'undefined' && /[?&](followers|rcrew)=0(&|$)/.test(location.search) ? 0 : low ? 1 : 2, CREW_PEERS = low ? 2 : 3; // [remote-crew] &rcrew=0 = off
-  let ftLast = '', ftAt = 0, fcLast=0;
+  let ftLast = '', ftAt = 0, fcLast=0,rhLast=0;
   function netState(me, fast = false) { // fields merged into YOUR outgoing room state; the walk pose refreshes at most ~3 Hz (FT_MS), so the
     // transport (which only sends changed fields) adds ~3 small messages / s while you walk and nothing while you stand still
     const now = performance.now();
     if (me.active && me.w.ride) fast = true; // [Emerly zipline] sliding: send the pose at the fast rate
-    if (!me.active) {ftLast='';fcLast=0;} else if (!ftLast || now - ftAt >= (fast ? 90 : FT_MS)) { ftAt = now; const q = fast ? 10 : 2; ftLast = [Math.round(me.w.x * q) / q, Math.round(me.w.z * q) / q, Math.round(me.w.yaw * 20) * 5, Math.round(me.w.speed * 2) * 5]; fcLast=fallsPoseCode(me.w,ftLast,world); }
+    if (!me.active) {ftLast='';fcLast=rhLast=0;} else if (!ftLast || now - ftAt >= (fast ? 90 : FT_MS)) { ftAt = now; const q = fast ? 10 : 2; ftLast = [Math.round(me.w.x * q) / q, Math.round(me.w.z * q) / q, Math.round(me.w.yaw * 20) * 5, Math.round(me.w.speed * 2) * 5]; fcLast=fallsPoseCode(me.w,ftLast,world);rhLast=rookHeightCode(me.w,ftLast,world); }
     // [v106] fj: your jump counter (changes once per jump; the transport only sends changed fields, older clients ignore it)
     // [weapon-sync] wl: your sword / musket rarity + fitted musket attachments (one int 0..511, js/onfoot/weaponLook.js; STATIC in transport.js)
     return { fs: skinCode(currentFootSkin()), fp: me.active ? stanceCode(me.w) : 0,
-      dk: docking.berth && docking.mode === 'docked' ? docking.berth.id : '', ds: docking.fresh?.() ? 1 : 0, ft: ftLast, fc:me.active&&Array.isArray(ftLast)?fcLast:0, ...(WSYNC_ON ? { wl: localWireLook() } : {}),   // [v152] ds = 1 for a few s after the join spawn moored you (older clients ignore it)
+      dk: docking.berth && docking.mode === 'docked' ? docking.berth.id : '', ds: docking.fresh?.() ? 1 : 0, ft: ftLast, fc:me.active&&Array.isArray(ftLast)?fcLast:0, rh:me.active&&Array.isArray(ftLast)?rhLast:0, ...(WSYNC_ON ? { wl: localWireLook() } : {}),   // [v152] ds = 1 for a few s after the join spawn moored you (older clients ignore it)
       ...(me.active && me.w.jumps ? { fj: me.w.jumps } : {}), ...(me.active && (me.w.ride || me.w.zipSent) ? { fy: (me.w.zipSent = !!me.w.ride) ? Math.round(me.w.y * 10) : 0 } : {}) }; // [Emerly zipline] fy = your height x10 while riding (0 = back on the ground)
   }
   function onPeerState(m, spawning = false) { // a peer's state (any transport); m.i = id, m.n = name
@@ -119,7 +181,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     let p = peers.get(m.i);
     const ft = Array.isArray(m.ft) && m.ft.length === 4 && m.ft.every(Number.isFinite) ? m.ft : null;
     // Coliseum benches use every valid room pose, independent of the walking-model budget below.
-    if (!spawning) spectatorRoster?.observe(m.i, ft, 'ft' in m, m.fy, m.cn);
+    if (!spawning) {spectatorRoster?.observe(m.i, ft, 'ft' in m, m.fy, m.cn);rememberScopePeer(m,ft);}
     if (ft) {
       if (!p && parked.has(m.i)) { p = parked.get(m.i); parked.delete(m.i); p.pirate.object.visible = true; if (p.tag) p.tag.visible = true; p.body = null; p.heard = performance.now(); p.x = p.tx = ft[0]; p.z = p.tz = ft[1]; peers.set(m.i, p); if (p.crew && !p.crew.active) { try { p.crew.enter(); } catch {} } }
       if (!p && !spawning) {
@@ -141,6 +203,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       p.ladder = ladderWeight(m.fp,m.fy);
       p.fy = Number.isFinite(m.fy) && (p.ladder != null || m.fy !== 0) ? m.fy / 10 : null;
       p.fallsHint=!p.cn&&p.fy==null&&validatedPeerFalls(m.fc,ft,world);
+      p.rookHeight=m.rh?validatedRookHeight(m.rh,ft,world):null;
       p.fallsHintKnown=m.fc===0||p.fallsHint; // [Emerly zipline] riding a zipline: their height
       if (typeof m.pc === 'string') p.pc = m.pc.slice(0, 8); // [v340] Harbor squad party tag for on-foot minimap colors
       p.tx = ft[0]; p.tz = ft[1]; p.tyaw = ft[2] / 100; p.tspeed = ft[3] / 10; p.heard = performance.now();
@@ -151,7 +214,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     else if (p) p.heard = performance.now();
     return moved;
   }
-  function drop(id, forgetBerth=true) { if(forgetBerth)docking.dropPeer(id); spectatorRoster?.forget(id); cancelSpawn(id); arrivals.remove(peers.get(id)); const pk = parked.get(id); if (pk) { parked.delete(id); laterDrop.push(pk); } const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); disposeNameTag(p.tag); peers.delete(id); }
+  function drop(id, forgetBerth=true) { if(forgetBerth)scopeRoster.delete(id); if(forgetBerth)docking.dropPeer(id); spectatorRoster?.forget(id); cancelSpawn(id); arrivals.remove(peers.get(id)); const pk = parked.get(id); if (pk) { parked.delete(id); laterDrop.push(pk); } const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); disposeNameTag(p.tag); peers.delete(id); }
   const fx = waterFX(scene, low);
   function crewCount() { let n = 0; for (const q of peers.values()) if (q.crew) n++; return n; }
   function tick(dt) {
@@ -173,6 +236,13 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
         B.off = B.vy = B.wade = B.climb = 0; B.ev = null;
       } // [Emerly zipline] pin peer height to the cable
       const st = poseBody(p.pirate.object, visual, p.x, p.z, p.yaw, p.fy != null ? 0 : p.speed, now / 1000, p.fy != null ? 0 : jh);
+      // Only the optic uses validated survey height; no targeting,
+      // collision or combat authority derives from this supplied hint.
+      const target=scopeTarget?.();
+      if(target&&p.rookHeight!=null&&!riding&&!p.cn&&Math.hypot(p.x-target.x,p.z-target.z)<SCOPE_RADIUS){
+        const y=world.rookPoseFloor?.(p.x,p.z,p.rookHeight);
+        if(Number.isFinite(y))p.pirate.object.position.y=y+jh;
+      }
       readStance(p.pirate.object.userData, p.footPose, !p.cn && p.fy == null && !visual.swim &&
         !visual.climb && !p.pirate.object.userData.air);
       const poseData = p.pirate.object.userData;
@@ -214,8 +284,9 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       }
       if (p.petId && p.petId !== 'none') (p.pet ||= createPetFollower({ scene, world, low })).update(dt, p, { camera, pirateObj: p.pirate.object, petId: p.petId }); else if (p.pet) { p.pet.dispose(); p.pet = null; }
     }
+    tickScope(dt,now);
     fx?.update(now); // one shared ripple pool, even after the final swimmer exits
   }
-  function clear() { for (const id of spawnQ.keys()) cancelSpawn(id); for (const id of [...peers.keys()]) drop(id); for (const p of parked.values()) dropParked(p); parked.clear(); while (laterDrop.length) dropParked(laterDrop.shift()); }
+  function clear() { clearScope();for (const id of spawnQ.keys()) cancelSpawn(id); for (const id of [...peers.keys()]) drop(id); for (const p of parked.values()) dropParked(p); parked.clear(); while (laterDrop.length) dropParked(laterDrop.shift()); }
   return { peers, netState, onPeerState, tick, clear, drop };
 }

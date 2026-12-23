@@ -232,7 +232,7 @@ export function towerHit(o,d,min,max){
 export function rookScope(t){
  const {x:a,z:b,height,nose}=rookMount,[x,z]=inWorld(t,a,b),y=t.y+RISE;
  const blue=TOWERS.find(other=>other.id==='blue_rook');
- const target=t.id==='red_rook'&&blue
+ const target=(t.id==='red_rook'||t.id==='yellow_rook')&&blue
    ?[blue.x,blue.y+RISE+3.8,blue.z,blue.id]:[-408,45,-44,'hilltop_fort'];
  const dx=target[0]-x,dz=target[2]-z;
  const scopeYaw=Math.atan2(dx,dz),scopePitch=Math.atan2(y+height-target[1],Math.hypot(dx,dz));

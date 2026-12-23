@@ -61,6 +61,7 @@ import { createCrouchInput } from '../onfoot/crouchInput.js';
 import { getLocalGear, getLocalColors, gearToWire } from '../pirateGear.js';
 import { loadPirate } from '../onfoot/pirate.js';
 import { createFootNet } from '../onfoot/net.js';
+import { TOWERS } from '../island/areas/roostSite.js';
 import { createNftAura } from './nftAura.js';
 import { localOwnerAura } from '../pvpSave.js';
 import { createBerthSigns, berthOccupantRawName } from './berthSigns.js'; // [berth-signs] captain name over each occupied berth
@@ -756,7 +757,7 @@ export async function createDock(ctx) {
   // [v102] your equipped pirate gear (js/pvp.js 'pfp-gear'): drawn by window.applyPirateGear (Timothy's gear meshes; a no-op until then)
   // [v105] setLocalGear (js/pirateGear.js) re-dresses the local pirate itself (loadPirate local: true)
   const stands=coliseumSpectators(layout);
-  const fnet = createFootNet({ scene, low: LOW, world, docking, getCamera: () => camera, crewSeats: stands.seatsFor, spectatorRoster: stands, followerStance:(...args)=>battle?.followerStance(...args), crewSafe:insideSafeZoneH });
+  const fnet = createFootNet({ scene, low: LOW, world, docking, getCamera: () => camera, scopeTarget:()=>landScope?.peerTarget||null, crewSeats: stands.seatsFor, spectatorRoster: stands, followerStance:(...args)=>battle?.followerStance(...args), crewSafe:insideSafeZoneH });
   let auraWallet='', auraWalletRead=-Infinity;
   const auraOwner=()=>confirmedCollectionOwner()||ownerAllSkins();
   const auraOptions=()=>auraPreference(auraWallet,{owner:auraOwner()});
@@ -1772,6 +1773,8 @@ export async function createDock(ctx) {
     const pos=camera.position.clone(),quat=camera.quaternion.clone();
     landScope={...focusLookoutSpyglass(camera,1),x:q.x+(q.scopeX??0),y:dy+(q.scopeEye??1.43),z:q.z+(q.scopeZ??0),pos,quat,hp:battle.me.hp,
       sx:W.x,sy:W.y,sz:W.z,yaw:q.scopeYaw??W.camYaw,pitch:q.scopePitch??0,drag:null};
+    const target=TOWERS.find(t=>t.id===q.scopeTarget);
+    if(target){const [x,z]=layout.footToHarbor(target.x,target.z);landScope.peerTarget={x,z};}
     for(const k in W.keys)if(W.keys[k])landScopeKeys.add(k);
     W.spyglass=true;clearLandScopeInput();walker.clearPlanarMotion();
     world.foot.areas?.focusLandmark?.(q.scopeTarget);

@@ -30,8 +30,9 @@
   }
   const allowed = () => !document.hidden && !globalThis.__pfpPosterOnly &&
     !reduced.matches && !connection?.saveData && !/^(slow-2g|2g)$/.test(connection?.effectiveType || '');
+  const playingStage = () => stage === 'title' || stage === 'joining' || stage === 'harbor';
   async function start() {
-    if (stage !== 'title' || !allowed() || film || blocked) return;
+    if (!playingStage() || !allowed() || film || blocked) return;
     const v = film = document.createElement('video');
     const options = [];
     const small = compact(), mp4 = v.canPlayType('video/mp4'), vp9 = v.canPlayType('video/webm; codecs="vp9"');
@@ -50,16 +51,15 @@
         ]);
         if (caps?.supported && caps.smooth && caps.powerEfficient) options.push('assets/passage/montage-wide.webm');
       } catch {} finally { clearTimeout(timer); }
-      if (film !== v || stage !== 'title' || !allowed()) { if (film === v) stop(); return; }
+      if (film !== v || !playingStage() || !allowed()) { if (film === v) stop(); return; }
     }
     if (mp4) options.push('assets/passage/montage-' + (small ? (portrait.matches ? 'portrait' : 'compact') : 'wide') + '.mp4');
     if (small && portrait.matches && mp4) options.push('assets/passage/montage-compact.mp4');
     if (vp9) options.push('assets/passage/montage-compact.webm');
     let candidate = 0, loadSeq = 0;
-    const active = () => film === v && stage !== 'warp';
+    const active = () => film === v && playingStage();
     const fallback = (seq, err) => {
       if (!active() || seq !== loadSeq) return;
-      if (stage !== 'title') return stop();
       if (err?.name === 'NotAllowedError') { blocked = true; return stop(); }
       v.classList.remove('playing');
       if (++candidate < options.length) return load();
@@ -82,7 +82,9 @@
       v.disablePictureInPicture = true;
       v.preload = 'metadata';
       v.onplaying = () => { if (active()) v.classList.add('playing'); };
-      v.onwaiting = v.onpause = () => { if (active() && stage === 'title') v.classList.remove('playing'); };
+      // Once a real frame has painted, keep that frame during buffering instead
+      // of flashing back to the still; playback resumes with the same source.
+      v.onwaiting = v.onpause = () => {};
       art.appendChild(v);
       load();
     } catch (err) { fallback(loadSeq, err); }
@@ -90,10 +92,11 @@
   function sync() {
     stage = root.dataset.arrival || 'off';
     if (!allowed() || stage === 'off' || stage === 'boot' || stage === 'failed') return stop();
-    // Use the already-painted, sharp orientation-specific still from the
-    // title on every device. Releasing the video ensures neither decoding
-    // nor buffering competes with the Harbor upload; no capture allocation.
-    if (stage !== 'title') return stop();
+    // A single commercial continues from title through admission and Harbor
+    // preparation. Never make the game wait for decoding or buffering.
+    // Keep the last frame through the short dissolve; release at actual entry.
+    if (stage === 'warp') { cancelPending(); return; }
+    if (!playingStage()) return stop();
     if (film) { if (film.isConnected && film.paused) film.play()?.catch(() => {}); return; }
     if (pending || blocked) return;
     shell.dataset.passageQuality = compact() ? 'compact' : 'wide';

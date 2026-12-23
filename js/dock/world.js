@@ -28,7 +28,7 @@ import { freezeStatic, retainHarborTransforms } from '../opt.js'; // [Emerly per
 import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
 import { createRiverCurrent } from '../island/riverCurrent.js';
 import * as LH_CLIMB from './lighthouseClimb.js';
-import {towerClimb} from '../island/areas/roostSite.js';
+import {towerClimb,towerFloor} from '../island/areas/roostSite.js';
 import { fortCameraFraction, fortMantleFloor } from '../island/areas/fort.js';
 import { CAM_ROOMS, HQ_PLAZA_CLEAR, LAMPS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
@@ -714,6 +714,9 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     get harborLife(){return harborLife;},
     waterAtHeight(x,z,y){return heightProbe(this,'water',x,z,y);},
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},
+    // A cosmetic peer elevation must match a real Rook floor at the
+    // received horizontal pose. Never use this hint for local collision.
+    rookPoseFloor(x,z,y){return towerFloor(...toF(x,z),y,{});},
     swimCeiling(x,z,y){return underRoof(x,z,y);},
     jumpCeiling(x,z,y){return foot.jumpCeiling?.(...toF(x,z),y);},
     diveBlocked(x,y,z,cam=false){

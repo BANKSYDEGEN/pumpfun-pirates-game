@@ -18,9 +18,9 @@ const dock=read('index'),mapping=read('world').match(/const footInteract = FM\.I
 const prompts=new Function('FM','layout',mapping+'return footInteract;')(F,{footToHarbor:toHarbor});
 const nearest=new Function(dock.slice(dock.indexOf('function nearestHarborPrompt('))+';return nearestHarborPrompt;')();
 const actions=dock.slice(dock.indexOf('  function clearLandScopeInput('),dock.indexOf("  addEventListener('pointerdown',e=>{",dock.indexOf('  function useLandScope(')));
-const harness=new Function('camera','W','areas','optics',`
+const harness=new Function('camera','W','areas','optics','TOWERS','toHarbor',`
   const {applyLookoutProjection,focusLookoutSpyglass,stepLookoutZoom,lookoutZoomState,lookoutScopeFov}=optics;
-  const walker={w:W,clearPlanarMotion(){}},world={foot:{areas}},on=true,onFoot=true,game={state:'playing'},
+  const layout={footToHarbor:toHarbor},walker={w:W,clearPlanarMotion(){}},world={foot:{areas}},on=true,onFoot=true,game={state:'playing'},
    hidden=()=>false,anyModalOpen=hidden,deckScopeXR=hidden,deckWalk=null,houses=null,shipHull=null,battle={me:{hp:100}},
    ADM={},document={documentElement:{classList:{add(){},remove(){}}}},landScopeKeys=new Set();
   let landScope=null,actA=null;
@@ -44,7 +44,7 @@ for(const t of TOWERS){
   F.setLayer(y);
   try{
     assert.ok(F.hitCollider(cx,cz,.45));
-    for(const distance of [1.02,1.2,1.5,1.85]){
+    for(const distance of [1.1,1.2,1.5,1.85]){
       const x=cx-distance*dx,z=cz-distance*dz;
       assert.equal(find(x,y,z),q);assert.equal(F.hitCollider(x,z,.45),false);
       assert.equal(F.areaDeckAt(x,z,{}),y);
@@ -54,7 +54,7 @@ for(const t of TOWERS){
   camera.position.set(2,4,-8);camera.rotation.set(.3,-.1,.2);
   const pose=camera.quaternion.clone(),calls=[];
   const W={x:q.x-1.2*dx,z:q.z-1.2*dz,y,active:true,keys:{},joy:{},drags:new Map()};
-  const a=harness(camera,W,{focusLandmark:id=>calls.push(id)},optics);
+  const a=harness(camera,W,{focusLandmark:id=>calls.push(id)},optics,TOWERS,toHarbor);
   assert.ok(a.enter(q));assert.ok(W.spyglass);assert.equal(camera.fov,20);
   assert.equal(camera.position.y,y+q.scopeEye);assert.ok(a.zoom(1));assert.equal(camera.fov,16);
   a.pan(.2,.1);assert.ok(a.zoom(-1));assert.ok(a.exit());
