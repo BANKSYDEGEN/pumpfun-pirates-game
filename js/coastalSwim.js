@@ -1,7 +1,7 @@
 import {coastContacts,coastView} from './wildlifeContact.js';
 // Persistent shallow-water swimmers. All route coordinates are in the island
 // frame. The ocean height query alone needs the harbor transform.
-import {LENGTH,ASPECT} from './marineV9.js';
+import {MARINE_SCALE,LENGTH,ASPECT} from './marineV9.js';
 import * as T from 'three';
 import { coastalMesh, strokeDrive } from './coastalRig.js';
 import { waterSampler } from './breachSpray.js';
@@ -34,7 +34,7 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
     const model=ray?LENGTH.ray/ASPECT.ray:LENGTH.turtle/ASPECT.turtle;
     const age=ray?.79+.105*(i%3):.85+.075*(i%3);
     const compact=ray?1.07+.22*(i%3):1.27+.17*(i%3);
-    return {ray,seed,order:2*i+(ray?0:1),scale:low?compact:model*age,
+    return {ray,seed,order:2*i+(ray?0:1),scale:low?compact*MARINE_SCALE:model*age,
       sense:i%2?-1:1,active:false,homeX:0,homeZ:0,x:0,y:0,z:0,yaw:0,
       speed:0,alarm:0,turn:0,pitch:0,roll:0,clearance:0,escape:0};
   });
@@ -53,14 +53,15 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
     for(let k=0;k<n;k++){
       const x=anchorsX[k], z=anchorsZ[k], ds=(x-cam.x)**2+(z-cam.z)**2;
       const depth=seaY-bed(x,z);
-      if(ds<20||depth<(a.ray?2.05:2.65)||depth>8.6)continue;
+      const need=a.scale*(a.ray?.84:1.05)+.33;
+      if(ds<20||depth<Math.max(need,a.ray?2.05:2.65)||depth>8.6)continue;
       let busy=false;
       for(const b of swimmers){
         if(b!==a&&b.active&&((x-b.homeX)**2+(z-b.homeZ)**2<36||(x-b.x)**2+(z-b.z)**2<16)){
           busy=true;break;
         }
       }
-      const s=ds+35*abs(depth-(a.ray?3.3:4.1));
+      const s=ds+(a.ray?105:270)*abs(depth-Math.max(need+1.25,a.ray?6.9:7.6));
       if(!busy&&s<score){a.homeX=x;a.homeZ=z;score=s;}
     }
     if(!Number.isFinite(score))return false;
@@ -102,8 +103,8 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
       const b=i<0?cam:swimmers[i];
       if(b===a||i>=0&&!b.active)continue;
       const bx=b.x-x,bz=b.z-z,d2=bx*bx+bz*bz;
-      if(d2>25||abs(a.y-b.y)>2.2||bx*sx+bz*sz<-.45)continue;
-      const weight=1-smoothstep(d2,1,i<0?24:12);
+      if(d2>36||abs(a.y-b.y)>2.2||bx*sx+bz*sz<-.45)continue;
+      const weight=1-smoothstep(d2,1,i<0?32:25);
       if(!danger)steer+=(bx*sz-bz*sx>0?-1:1)*weight;
       if(i<0)alert=weight;
     }
@@ -157,7 +158,8 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
     }else{
       // A slow ascent between long feeding dives. The shell stays underwater.
       const rise=smoothstep(sin(t*.082+seed),.69,1);
-      goal=seaY-(1.95+.44*sin(.28*t+seed))*(1-rise)-.35*rise;
+      const cruise=1.95+.44*sin(.28*t+seed)+.47*scale;
+      goal=seaY-cruise*(1-rise)-.35*rise;
       goal=max(goal-.35*a.alarm,floor+.19);
     }
     goal=clamp(goal,floor,ceiling);

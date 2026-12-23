@@ -18,6 +18,7 @@ import { createDescent, lowerApproaches, gradeMouths, portalTile, portalCut, por
 import { createFallsPassage, northMouths, northPortal, gradeNorth, northTile, northCut, northClear, openGrottoCell } from './fallsPassage.js';
 import { createVault, vaultBlocked, vaultCameraLimit, createLowerGallery } from './skullVault.js';
 import { SKULL_FOOTPATH } from './skullApproach.js';
+import { DEEP_TREASURE_SITES } from '../dock/deepTreasure.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 import { westLandingGeometry } from './westBeachLanding.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
@@ -245,8 +246,23 @@ function rangeH(x, z) { let h = 0;
     const H = a[2] + (b[2] - a[2]) * t, w = a[3] + (b[3] - a[3]) * t; h = Math.max(h, H * Math.exp(-(d * d) / (w * w))); }
   return h * (0.72 + 0.5 * Math.abs(fbm(x * 0.012, z * 0.012, 3) - 0.5) * 2); }
 const gauss = (x, z, c, s) => Math.exp(-((x - c.x) ** 2 + (z - c.z) ** 2) / s);
+// Keep protected shallow diving sites at their original depth. Only the
+// open sea beyond the coastal shelf slopes into the larger-animal basin.
+// All eight server-recognised wrecks keep a broad, flat local survey pad.
+export const OFFSHORE_DEPTH = 64;
+function offshoreBed(x,z,sd){
+  const original=-2-Math.min(sd,70)*.22;
+  if(!COASTM||sd<=120)return original;
+  let factor=sm(120,330,sd);
+  for(const site of DEEP_TREASURE_SITES){
+    if(Math.abs(x-site.x)>108||Math.abs(z-site.z)>108)continue;
+    factor=Math.min(factor,sm(48,108,Math.hypot(x-site.x,z-site.z)));
+    if(factor<=0)return original;
+  }
+  return original+(Math.min(original,-OFFSHORE_DEPTH)-original)*factor;
+}
 function rawH(x, z, sd) {
-  if (sd > 0) return -2 - Math.min(sd, 70) * 0.22;                                  // sandy shelf -> deep
+  if (sd > 0) return -2 - Math.min(sd,70)*.22; // original shelf before protected basin fit
   const t = -sd;
   let h = 0.8 + 2.4 * sm(0, 26, t) + 16 * sm(26, 190, t);                           // beach (~25 m of sand) -> lowland plateau ~19
   if (t > 40) h += (fbm(x * 0.006, z * 0.006) - 0.45) * 26 * sm(40, 150, t);       // rolling jungle hills + valleys
@@ -1021,6 +1037,17 @@ function setMouthHeight(x,z,h){
 }
 if(SKULL_DESCENT)gradeMouths(H,setMouthHeight);
 if(FALLS_PASSAGE)gradeNorth(H,setMouthHeight);
+// Apply only after every authored shoreline and underwater site is fitted.
+// Existing saved terrain offsets retain their original height reference.
+// Store old depths in a compact typed array; zero means untouched.
+const OFFSHORE_EDIT_BASE=new Float32Array(Hg.length);
+if(COASTM)for(let j=0;j<=NZ;j++)for(let i=0;i<=NX;i++){
+  const q=IDX(i,j),before=Hg[q];
+  if(SDg[q]<=120||Math.abs(before+17.4)>.001)continue;
+  const y=offshoreBed(X0+i*G,Z0+j*G,SDg[q]);
+  if(y<before-.004){OFFSHORE_EDIT_BASE[q]=before;Hg[q]=y;}
+}
+
 // [stairfix] the paint distance: = TRg, except near the dead leg of trail A, where only the live trails / area paths count
 const TRP_G = (() => { if (!DEAD_A.length) return TRg; const DG = new Float32Array(Hg.length).fill(99), OG = new Float32Array(Hg.length).fill(99), T = new Float32Array(TRg); for (const P of DEAD_A) stamp(P, 14, DG);
   for (const P of TRAIL_A_PAINT) stamp(P, 14, OG); stamp(TRAILS.B, 14, OG); for (const p of AREA_TERRAIN.paths) stamp(catmull(p.pts, false, 3), 12, OG);
@@ -1058,10 +1085,11 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
   // A reset uses the new surface, even where the editor's saved zero
   // reference is offset. Preserve the old brush behaviour outside D3.
-  brushHeight(q) { return GORGE_BASE.has(q) ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
+  brushHeight(q) { return GORGE_BASE.has(q)||OFFSHORE_EDIT_BASE[q] ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
   brushDelta(q, y) {
     const d=y-this.base(q);
-    if(!GORGE_BASE.has(q)) return d;
+    if(OFFSHORE_EDIT_BASE[q] && d < -30 && !DELTA.has(q)) return 0; // don't turn a deep, unedited floor into a shallow spike
+    if(!GORGE_BASE.has(q)&&!OFFSHORE_EDIT_BASE[q]) return d;
     // terrain_put clips the serialized delta to ±30m. Use the same range
     // before local display and never let a non-reset stroke round to the
     // distinguished zero sentinel on a surveyed cell.
@@ -1070,7 +1098,7 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
       return (clamped || DELTA.get(q) || 1)<0 ? -.01 : .01;
     return clamped;
   },
-  base(q) { return GORGE_BASE.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
+  base(q) { return GORGE_BASE.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (OFFSHORE_EDIT_BASE[q] || (Hb ? Hb[q] : Hg[q])); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
@@ -1108,7 +1136,16 @@ function surveyHeight(x,z){
 export function H(x, z) {
   // Walk the real stair flight profile, without overriding saved build edits.
   if(COASTM && x>=-644.001 && x<=-635.999 && z>=31.999 && z<=84.001 && !editedGroundAt(x,z)) return BT.rampY(z+90);
-  return gridHeight(x,z);
+  const bed=gridHeight(x,z);
+  // Open ocean outside the authored grid uses the same collision/render
+  // query. Blend from the exact edge rather than flattening a deep sea to
+  // a shallow strip. Leave dry edges and all editable grid cells untouched.
+  const beyond=Math.max(0,X0-x,x-(X0+NX*G),Z0-z,z-(Z0+NZ*G));
+  if(COASTM&&beyond>0&&bed<-9){
+    const deep=offshoreBed(x,z,Math.max(0,coastSD(x,z)));
+    return Math.min(bed,bed+(deep-bed)*sm(0,128,beyond));
+  }
+  return bed;
 }
 function editedGroundAt(x,z){
   const i=Math.floor((x-X0)/G),j=Math.floor((z-Z0)/G);

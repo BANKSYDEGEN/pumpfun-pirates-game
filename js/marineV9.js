@@ -3,11 +3,17 @@
 import * as T from 'three';
 const {sin,cos,exp}=Math;
 const {clamp,smoothstep}=T.MathUtils;
-export const LENGTH=Object.freeze({
+// One world-space factor for the animal meshes and all size-dependent
+// effects. Keep reference dimensions, catch records and pirate units intact.
+export const MARINE_SCALE=2;
+const referenceLengths={
   shark:6.8,tiger:5.9,hammerhead:5.1,blacktip:2.7,dolphin:3.8,
   whale:20.5,blueWhale:32,orca:9.2,turtle:1.85,ray:2.8,fish:1.24,
   bait:.245,minnow:.16,perch:.36,koi:.88,pike:1.12,eel:1.3,carp:.8,snapper:.55,leviathan:3.18
-});
+};
+export const LENGTH=Object.freeze(Object.fromEntries(
+  Object.entries(referenceLengths).map(([kind,meters])=>[kind,meters*MARINE_SCALE])
+));
 export const ASPECT={ray:1.565,turtle:1.005};
 export const PODS={
   dolphin:[[2,2],[4,7],[6,11]],orca:[[2,2],[3,5],[4,7]],
@@ -33,9 +39,9 @@ export function ageScale(kind,i){
 }
 export function podLag(kind,i){
   if(!i)return 0;
-  if(kind==='whale')return 13;
+  if(kind==='whale')return 13*MARINE_SCALE;
   const s=kind==='orca'?11.5:kind==='dolphin'?5.5:4.25;
-  return s*(i===2?1.63:i===1?1:i-.22);
+  return s*MARINE_SCALE*(i===2?1.63:i===1?1:i-.22);
 }
 // Integrable speed changes. Their displacement is bounded even after hours
 // of play. Adjacent animals share a pulse with a muscle-response delay.
@@ -79,7 +85,7 @@ export function baitSchool(){
   function tick(mesh,t,dt,n,x,y,z,yaw,threat,seed=0){
     const dx=(threat?.x??x)-x,dz=(threat?.z??z)-z,dy=(threat?.y??y)-y;
     const h=Math.hypot(dx,dz,dy);
-    const danger=threat?1-smoothstep(h,.94,5.4):0;
+    const danger=threat?1-smoothstep(h/MARINE_SCALE,.94,5.4):0;
     split+=(danger-split)*(1-exp(-clamp(dt,0,.15)*(danger>split?7.2:1.38)));
     // The gap is an axis. Passing through the centre must not swap the
     // two halves. Pick the shorter rotation modulo pi, even across yaw wrap.
@@ -87,7 +93,7 @@ export function baitSchool(){
       const change=2*(Math.atan2(dx,dz)-direction);
       direction+=.5*Math.atan2(sin(change),cos(change))*(1-exp(-clamp(dt,0,.15)*4));
     }
-    const size=.68+.32*Math.sqrt(n/120),cy=cos(yaw),sy=sin(yaw);
+    const size=MARINE_SCALE*(.68+.32*Math.sqrt(n/120)),cy=cos(yaw),sy=sin(yaw);
     const ux=cos(direction),uz=-sin(direction),squeeze=1-.15*split;
     n=Math.min(n,mesh.instanceMatrix.count);
     for(let i=0;i<n;i++){
@@ -95,10 +101,10 @@ export function baitSchool(){
       const band=Math.sqrt(1-v*v),a=t*.68+phase+.20*sin(phase*3+t*.92);
       const r=size*band*(.64+.32*cos(i*4.912)),px=r*1.58*cos(a),pz=r*2.14*sin(a);
       const localX=px*cy+pz*sy,localZ=pz*cy-px*sy,across=ux*localX+uz*localZ;
-      const side=(i&1)?1:-1,spread=split*(side*(1.42+.148*sin(phase*6))-.54*across);
+      const side=(i&1)?1:-1,spread=split*(side*MARINE_SCALE*(1.42+.148*sin(phase*6))-.54*across);
       const X=x+squeeze*localX+ux*spread;
       const Z=z+squeeze*localZ+uz*spread;
-      const Y=y+size*(.93*v+.092*sin(2*a+t))+.17*side*split;
+      const Y=y+size*(.93*v+.092*sin(2*a+t))+.17*side*split*MARINE_SCALE;
       const swivel=yaw+Math.atan2(-1.58*sin(a),2.14*cos(a));
       const swimX=sin(swivel),swimZ=cos(swivel);
       const correction=side*(danger-split)*1.7-.54*split*(swimX*ux+swimZ*uz);

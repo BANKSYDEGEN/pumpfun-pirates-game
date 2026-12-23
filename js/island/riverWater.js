@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { ULTRA_WATER_GLINT, WATER_FOOTPRINT_FILTER, RIVER_FRAME, RIVER_LIGHT, riverGrade } from '../ocean.js';
 import { gfxFlags } from '../phoneMode.js';
 import * as SeaLife from '../seaLife.js';
-import { groupSize } from '../marineV9.js';
+import { MARINE_SCALE, groupSize } from '../marineV9.js';
 import { FISH_CM } from '../inventory/catalog.js';
 import { riverSpeed } from './riverCurrent.js';
 import { FOOT_SWIM } from './coast.js';
@@ -617,7 +617,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     // so they read from the shore. Retain the species' relative lengths.
     const members = expanded.map((kind, i) => {
       const [cm0, cm1] = FISH_CM[kind], seed = id * 3.93 + i * 2.71;
-      const scale = (cm0 + (cm1 - cm0) * (.65 + .32 * Math.sin(seed))) * .0125;
+      const scale = (cm0 + (cm1 - cm0) * (.65 + .32 * Math.sin(seed))) * .0125 * MARINE_SCALE;
       const [rx, rz, omega, depth, tail] = gait[kind];
       const radius = site === 'summit' ? .48 : 1;
       const rank=expanded.slice(0,i).filter(k=>k===kind).length;
@@ -723,7 +723,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     const pulse=t*(fish.kind==='pike'?.78:1.3)+q.id-rank*.15;
     // A brief acceleration with positive forward speed through the recovery.
     const drift=fish.kind==='pike'?.143*Math.sin(pulse)+.033*Math.sin(2*pulse):Math.min(flash,fish.omega*.46)*Math.sin(pulse);
-    let u=t*fish.omega+q.id*1.77-(lone?fish.seed:rank*.34+lane*.092)+drift;
+    let u=t*fish.omega+q.id*1.77-(lone?fish.seed:(rank*.34+lane*.092)*MARINE_SCALE)+drift;
     if (fish === jumper) {
       const h = hopTime(t);
       u += .34 * h * Math.exp(-h * h);
@@ -731,7 +731,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     const direction = q.id % 2 ? -1 : 1;
     const a = direction * (u + .20 * Math.sin(u * 2 + q.id));
     const spread = q.site === 'summit' ? .48 : 1;
-    const rx = fish.rx + .25 * lane * spread, rz = fish.rz + .19 * lane * spread;
+    const rx = fish.rx + .25 * lane * spread * MARINE_SCALE, rz = fish.rz + .19 * lane * spread * MARINE_SCALE;
     const c = Math.cos(a), s = Math.sin(a);
     dst.set(q.x + q.cos * rx * c - q.sin * rz * s, 0, q.z + q.sin * rx * c + q.cos * rz * s);
     // Bank and bend most at tight turns, using curvature in body lengths.
@@ -821,7 +821,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
         const turn = pose(q, fish, i, t, p);
         // A near swimmer opens a gap. Revalidate the displaced path below.
         const awayX=p.x-focus.x,awayZ=p.z-focus.z;
-        const avoid=Math.min(2.8,.82+.55*scale);
+        const avoid=Math.min(2.8*MARINE_SCALE,.82+.55*scale);
         if(eyeDepth.value>0&&Math.abs(eyeDepth.value-fish.depth)<4){
           const d=Math.hypot(awayX,awayZ);
           if(d<avoid){

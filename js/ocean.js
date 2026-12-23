@@ -1,3 +1,4 @@
+import { MARINE_SCALE } from './marineV9.js';
 import { HOLD_MASK_SAMPLES } from './dock/holdWater.js';
 import {makeRoofUniforms,roofGLSL} from './weatherRoofs.js';
 import * as THREE from 'three';
@@ -132,13 +133,15 @@ export function waveHeight(x, z, t) {
 // add the maximum horizontal wave slope for the animal's footprint separately.
 export function seaWildlifeEnvelope(tier, out) {
   const cell = tier === 'low' ? (gfxFlags.compact ? 700 / 104 : 5) : tier === 'ultra' ? 1200 / 300 : 900 / 200;
-  let slope = 0, curvature = 0;
+  let slope = 0, curvature = 0, amplitude = 0;
   for (const v of W) {
+    amplitude += Math.abs(v.a);
     slope += v.a * v.k;
     curvature += v.a * v.k * v.k;
   }
   out.cell = tier === 'low' ? 700 / (gfxFlags.compact ? 104 : 120) : tier === 'ultra' ? 1200 / 240 : 900 / 168;
   out.slope = slope;
+  out.maxDrop = 2 * amplitude;
   out.grid = .25 * cell * cell * curvature;
 }
 
@@ -712,13 +715,13 @@ export function createOcean(quality, stormLook = false) {
             float below = vWorld.y - fish.y;
             if (below < 0.02 || below > min(depth, 3.0)) continue;
             float travel = below / max(0.18, -through.y);
-            vec2 delta = p + through.xz * travel - fish.xz;
+            vec2 delta = (p + through.xz * travel - fish.xz) / ${MARINE_SCALE.toFixed(1)};
             if (dot(delta, delta) > 0.42) continue;
             vec2 forward = vec2(sin(fish.w), cos(fish.w));
             vec2 body = vec2(dot(delta, vec2(forward.y, -forward.x)), dot(delta, forward));
             float wiggle = sin(uTime * 10.0 + float(i) * 2.4) * 0.055;
             float shape = length(body / vec2(0.095, 0.34));
-            float fishAA = min(.54, waterFootprint * 2.1);
+            float fishAA = min(.54, waterFootprint * 2.1 / ${MARINE_SCALE.toFixed(1)});
             float bodyMask = (1.0 - smoothstep(0.72 - fishAA*.38, 1.05 + fishAA, shape)) / (1.0 + fishAA*.36);
             float tailWidth = mix(0.045, 0.115, smoothstep(0.26, 0.45, -body.y));
             float tail = smoothstep(0.23, 0.33, -body.y) * (1.0 - smoothstep(0.43, 0.49, -body.y))
@@ -752,7 +755,7 @@ export function createOcean(quality, stormLook = false) {
             if (below < .10 || below > min(depth-.065,4.0)) continue;
             float travel = below / max(.38,-reefRay.y);
             vec2 at = p + rayPerM * below - fish.xz;
-            if (dot(at,at) > .34) continue;
+            if (dot(at,at) > .34 * ${(MARINE_SCALE**2).toFixed(1)}) continue;
             vec4 bearing = uReefBearing[i];
             vec2 q = vec2(dot(at,vec2(bearing.y,-bearing.x)),dot(at,bearing.xy))*bearing.z;
             float edge = clamp(waterFootprint*bearing.z*1.333,.035,.19);
@@ -774,7 +777,7 @@ export function createOcean(quality, stormLook = false) {
         if (uDolphin.w > 0.0 && dist < 38.0 && V.y > 0.17 && st < .94) {
           vec2 off = p-uDolphin.xz;
           float depthToBody=vWorld.y-uDolphin.y;
-          if (dot(off,off) < 42.25 && depthToBody > .15 && depthToBody < min(depth,4.9)) {
+          if (dot(off,off) < 42.25 * ${(MARINE_SCALE**2).toFixed(1)} && depthToBody > .15 && depthToBody < min(depth,${(4.9*MARINE_SCALE).toFixed(1)})) {
             // Refraction with the large wave slope, not the high-frequency glints.
             vec3 through = refract(-V,normalize(vec3(vNormal.x*.33,1.0,vNormal.z*.33)),.7502);
             float travel=depthToBody/max(.32,-through.y);
@@ -1166,11 +1169,12 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
     }
     if (!school) return;
     for (let i = 0; i < MAX_CLEARWATER_FISH; ++i) {
-      const angle = t * 0.42 + i * 0.23;
+      const angle = t * 0.42 + i * 0.23 * MARINE_SCALE;
       const radius = 3.2 + (i % 3) * 0.55;
       const x = school[0] + Math.cos(angle) * radius, z = school[1] + Math.sin(angle) * radius;
       const y = waveHeight(x, z, t) - 1.12 - (i % 3) * 0.23 + Math.sin(t * 0.9 + i) * 0.15;
-      if (y - shoreDepth(x, z) > 0.38) addSwimmer(x, y, z, -angle);
+      const dx=-Math.sin(angle)*.46*MARINE_SCALE,dz=Math.cos(angle)*.46*MARINE_SCALE;
+      if (y - Math.max(shoreDepth(x,z),shoreDepth(x+dx,z+dz),shoreDepth(x-dx,z-dz)) > .38*MARINE_SCALE) addSwimmer(x,y,z,-angle);
     }
   }
   function bindCoast(root, uv, fm, groundAt = null, riverToWorld = null) {
@@ -1212,7 +1216,7 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
       const yaw=poses[p+3], sway=Math.sin(uniforms.uTime.value*8+i*1.9-2.48)*.115;
       uniforms.uReefBearing.value[i].set(Math.sin(yaw),Math.cos(yaw),1/poses[p+4],sway);
     }
-    uniforms.uReefCenter.value.set(X,Y,Z,Math.sqrt(rad2)+.58);
+    uniforms.uReefCenter.value.set(X,Y,Z,Math.sqrt(rad2)+.58*MARINE_SCALE);
     uniforms.uReefDepthSpan.value=span;
   }
   function addSwimmer(x, y, z, heading) {

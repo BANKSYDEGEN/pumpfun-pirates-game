@@ -1,7 +1,12 @@
 import * as T from 'three';
+import {MARINE_SCALE} from '../marineV9.js';
 // Match tools/inventory/render_icons.html exactly at the shell's midtone.
 export const shells={shore_crab:0xc15c35,blue_claw_crab:0x317cac,spiny_king_crab:0xb72c2b,golden_emperor_crab:0xdba739};
-export const spans={shore_crab:.53,blue_claw_crab:.64,spiny_king_crab:.79,golden_emperor_crab:.86,gull:1.74,pelican:3.18};
+export const spans={
+  shore_crab:.53*MARINE_SCALE, blue_claw_crab:.64*MARINE_SCALE,
+  spiny_king_crab:.79*MARINE_SCALE, golden_emperor_crab:.86*MARINE_SCALE,
+  gull:1.74,pelican:3.18
+};
 const {sin,cos,PI}=Math;
 const models=new Map();
 function model(kind,low=false){

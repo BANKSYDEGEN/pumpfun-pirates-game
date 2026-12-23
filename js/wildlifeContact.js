@@ -37,7 +37,7 @@ export function contactField(){
   // Resolve the swimmer against a diver, other bodies and the waterline
   // footprints of ships and canoes. Horizontal deflection preserves depth.
   function steer(x,y,z,yaw,length,kind,view=frame){
-    const soft=kind==='fish'||length<1.1,r=soft?.16:length*(kind==='ray'?.30:kind==='turtle'?.24:.115);
+    const soft=kind==='fish'||length<1.1,r=soft?Math.max(.16,length*.16):length*(kind==='ray'?.30:kind==='turtle'?.24:.115);
     const sx=Math.sin(yaw),sz=Math.cos(yaw),h=Math.max(0,length*.47-r);
     out.x=x;out.z=z;
     function push(dx,dz,d){

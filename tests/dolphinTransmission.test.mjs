@@ -31,7 +31,7 @@ for (const tier of ['low','high','ultra']) test('real model pose selects one tra
   o.clearDolphin();assert.equal(o.uniforms.uDolphin.value.w,0);
   const src=o.mesh.material.fragmentShader;
   assert.match(src,/dist < 38\.0 && V\.y > 0\.17 && st < \.94/);
-  assert.match(src,/depthToBody > \.15 && depthToBody < min\(depth,4\.9\)/);
+  assert.match(src,/depthToBody > \.15 && depthToBody < min\(depth,9\.8\)/);
   assert.match(src,/attenuation=exp\(-\.185\*travel\)/);
   assert.match(src,/shelfClarity[^;]*smoothstep\(6\.2,11\.2,depth\)/);
   assert.equal(o.mesh.children.length,0);

@@ -53,7 +53,7 @@ for (const low of [false, true]) test('all eight ambient species swim at enlarge
           assert.ok(matrix.elements.every(Number.isFinite));
           pos.setFromMatrixPosition(matrix);
           const [min, max] = FISH_CM[kind], size = matrix.getMaxScaleOnAxis();
-          assert.ok(size * 100 >= min*1.25 && size * 100 <= max*1.25, kind + ' ' + size);
+          assert.ok(size * 100 >= min*2.5 && size * 100 <= max*2.5, kind + ' ' + size);
           const surface = FM.waterAt(pos.x, pos.z, tag);
           assert.equal(tag.k, 'lake');
           assert.ok(pos.y + size * .32 < surface && pos.y - size * .32 > tag.h);
