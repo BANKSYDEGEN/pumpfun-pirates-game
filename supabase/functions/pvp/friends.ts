@@ -20,6 +20,7 @@ export function cleanAt(at: unknown): { w: string; prefix: string | null; copy: 
   if (!["harbor", "arena", "queue", "spec", "solo"].includes(w)) return null;
   const mode = a.mode === "squads" ? "squads" : a.mode === "solo" ? "solo" : null;
   if (w !== "harbor") return { w, prefix: null, copy: null, mode };
+  if(a.prefix==="pfp-harbor-Fleet1")return {w:"solo",prefix:null,copy:null,mode:null}; // isolated QA, never a legacy join target
   const prefix = String(a.prefix ?? "").toLowerCase(), copy = Math.floor(Number(a.copy));
   return { w, prefix: HARBOR_RE.test(prefix) ? prefix : "pfp-harbor", copy: Number.isFinite(copy) && copy >= 1 && copy <= 60 ? copy : 0, mode };
 }
@@ -43,7 +44,7 @@ export async function claimName(db: any, who: { pid: string; raw?: string; walle
   const { data: free, error: fe } = await db.rpc("pvp_name_free", { p_name: name, p_player: who.raw ?? who.pid, p_wallet: who.wallet ?? null }); if (fe || free !== true) return false;
   const { error } = await db.from("pvp_players").insert({ id: who.pid, name, updated_at: new Date().toISOString() }); return !error;
 }
-export async function friendAction(c: { db: any; whoAmI: (b: Record<string, unknown>) => Promise<{ pid: string; raw?: string; wallet?: string | null } | null>; json: (s: number, o: unknown) => Response }, action: string, b: Record<string, unknown>) {
+export async function friendAction(c: { fleetEnabled?:boolean;db: any; whoAmI: (b: Record<string, unknown>) => Promise<{ pid: string; raw?: string; wallet?: string | null } | null>; json: (s: number, o: unknown) => Response }, action: string, b: Record<string, unknown>) {
   const { db, json } = c; const who = await c.whoAmI(b); if (!who) return json(401, { error: "no identity" });
   const rl = FR_RL[action]; if (!rl) return json(400, { error: "unknown action" });
   const { data: okRate } = await db.rpc("pvp_rl_hit", { p_key: rl[0] + who.pid, p_window_s: rl[1], p_max: rl[2] });
@@ -56,7 +57,19 @@ export async function friendAction(c: { db: any; whoAmI: (b: Record<string, unkn
     // a Harbor-only pirate may have no board row yet (rows come from kills / arena / accounts): claim the display name they sail under,
     // ONLY when this id has no row and the name is free (same pvp_name_free rule as accounts); never renames anyone
     if (!d.me && await claimName(db, who, b.name)) d = await op("list");
-    const friends = (Array.isArray(d.friends) ? d.friends : []).map((f: Friend) => friendView(f)).filter(Boolean).slice(0, 100);
+    const input=(Array.isArray(d.friends)?d.friends:[]).slice(0,100);
+    const fleetCapable=!!b.at&&typeof b.at==="object"&&(b.at as Record<string,unknown>).fleetProtocol===1;
+    // One indexed batch lookup, not one RPC per friend. Old server / old
+    // schema retains exact legacy behavior until fleet deployment.
+    const rooms=input.filter((f:Friend)=>f.on&&f.w==="harbor"&&f.copy&&HARBOR_RE.test(String(f.prefix||""))).map((f:Friend)=>({prefix:f.prefix,copy:f.copy}));
+    let modes:Record<string,number>={};
+    if(c.fleetEnabled&&rooms.length){const {data,error}=await db.rpc("pvp_fleet_lookup_many_v4",{p_rooms:rooms});if(!error&&data&&typeof data==="object")modes=data;}
+    const friends=input.map((f:Friend)=>{
+      const mode=modes[`${f.prefix}:${f.copy}`],v=friendView(f);
+      if(v&&mode===1&&!fleetCapable)return {n:v.n,on:v.on,w:"solo"};
+      if(v&&fleetCapable&&mode!=null)v.protocol=mode;
+      return v;
+    }).filter(Boolean);
     const names = (a: unknown) => (Array.isArray(a) ? a : []).map(cleanName).filter(Boolean).slice(0, 50);
     return json(200, { ok: true, me: cleanName(d.me), friends, incoming: names(d.incoming), outgoing: names(d.outgoing) });
   }

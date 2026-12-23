@@ -1,4 +1,5 @@
 import {commodoreCloth} from './commodoreCloth.js';
+import {fleetDetail,distantPilly,fleetOptions} from './pillyFleet.js';
 import { applyCabinTheme, applyCabinDecor, cabinDecorStyle, clearCabinDecorSession } from './quartersFinish.js';
 import { tr, language, onLanguageChange } from './i18n.js';
 import { createPlayerView } from './playerView.js';
@@ -788,19 +789,23 @@ function freeBall(m) { m.visible = false; ballPool.push(m); }
 // the hit box stays the design length so Waves / harbor gameplay is unchanged
 const enemyOpts = (o) => ({ ...o, stretch: stretchFor(o.cannonsPerSide || 0, o.len, 1.5), hitLen: o.len, lookout: true, aiPilly: true }); // AI-only Pilly crew; player/skin_* never
 function refitGuns(e) { // re-build an enemy hull for a new gun count (harbor boss: 5-7 guns), keeping its size / place
+  if(e.pilly)return; // existing volley count selects among the real fleet mounts; never rebuild a class into legacy hull
   const ud = e.mesh.userData, o = ud.buildOpts; if (!o || !(e.cannons > 0) || o.cannonsPerSide === e.cannons) return;
   const sc = e.mesh.scale.x, mesh = buildShip(enemyOpts({ ...o, cannonsPerSide: e.cannons })), u = mesh.userData;
   mesh.scale.setScalar(sc); u.len *= sc; u.hitLen *= sc; u.baseLen *= sc; u.beam *= sc; u.depth *= sc;
   mesh.position.copy(e.mesh.position); mesh.rotation.copy(e.mesh.rotation);
   scene.remove(e.mesh); disposeShip(e.mesh); scene.add(mesh); e.mesh = mesh;
 }
-function spawnEnemy(x, z, tier = 1, type = null) {
-  [x, z] = islands.freeSpot(x, z, tier >= 2 ? 18 : 13); // [solid rocks] never spawn inside a rock
+const pillyDetail=fleetDetail();
+function spawnEnemy(x, z, tier = 1, type = null, pilly = null) {
+  // Class-tagged Harbor patrol spawn was prevalidated for its full room-sized hull.
+  if(!pilly)[x, z] = islands.freeSpot(x, z, tier >= 2 ? 18 : 13); // [solid rocks] never spawn inside a rock
   const big = tier >= 2;
   const harborCommodore=big&&type==='boss'&&game.mode==='pvp';
   const build = ENEMY_BUILDS[type]; // [enemy variety] rammer / runner hulls, rigs and colours
   const guns = ENEMY_TYPES[type]?.cannons || (big ? 4 : 2); // [v97] one barrel per gun the ship really fires (visual only; same RNG calls as before)
-  const mesh = buildShip(enemyOpts(build ? { ...build, flagMap: pillTex, flagScale: 1.2, shadows: HIGH } : {
+  const fleetOpts=pilly?fleetOptions({flagMap:pillTex,quality,shadows:HIGH,boss:big}):null;
+  const mesh = pilly?distantPilly(pilly,fleetOpts):buildShip(enemyOpts(build ? { ...build, flagMap: pillTex, flagScale: 1.2, shadows: HIGH } : {
     len: big ? 19 : rnd(13, 15.5), beam: big ? 6 : rnd(4.4, 5), depth: 2.8,
     scheme: harborCommodore?'commodore':big ? 'boss' : ENEMY_SCHEMES[Math.floor(rand() * ENEMY_SCHEMES.length)], boss: big,
     mainSailMap:harborCommodore?commodoreCloth():null,flagMap:harborCommodore?commodoreCloth(true):pillTex, flagScale: 1.45, cannonsPerSide: guns, masts: big ? 3 : 2, shadows: HIGH,
@@ -813,11 +818,19 @@ function spawnEnemy(x, z, tier = 1, type = null) {
   bar.innerHTML = `<div class="name">${name}</div><div class="bar"><div class="fill"></div></div>`;
   $('bars').appendChild(bar);
   const e = {
-    mesh, x, z, yaw: rand() * 6.28, speed: 3, turn: 0, hp, maxHp: hp, state: 'roam', wp: null, cd: rnd(2, 4), roll: 0, pitch: 0, y: 0,
+    mesh, ...(pilly?{pilly,fleetOpts,cannons:big?5:2}:{}), x, z, yaw: rand() * 6.28, speed: 3, turn: 0, hp, maxHp: hp, state: 'roam', wp: null, cd: rnd(2, 4), roll: 0, pitch: 0, y: 0,
     sinking: 0, alive: true, bar, fill: bar.querySelector('.fill'), big, maxSpeed: (big ? 6.5 : rnd(7, 9)) * (1 + Math.min(game.wave, 10) * 0.02),
     reload: Math.max(2.2, 5 - game.wave * 0.25), accuracy: clamp(0.55 + game.wave * 0.05, 0.5, 0.9), smokeT: 0,
   };
-  if (type) applyEnemyType(e, type, game.wave); // [Raul] ship upgrades: enemy types
+  if (type) {
+    // Preserve every existing boss stat and attack; the old enemy typer also
+    // normalized legacy mesh length to 22m, which is not appropriate for a
+    // Man-o'-War. Restore just the real precompiled fleet dimensions.
+    const fleetScale=pilly?mesh.scale.clone():null,keys=['len','hitLen','baseLen','beam','depth'];
+    const dims=pilly?keys.map(key=>mesh.userData[key]):null;
+    applyEnemyType(e,type,game.wave);
+    if(pilly){mesh.scale.copy(fleetScale);keys.forEach((key,i)=>mesh.userData[key]=dims[i]);}
+  } // [Raul] ship upgrades: enemy types
   { const L = lateWave(game.wave); if (L.hp !== 1) { e.hp = e.maxHp = Math.round(e.maxHp * L.hp); e.dmgMul = (e.dmgMul || 1) * L.dmg; e.lateDmg = L.dmg; } } // [late waves] tougher past wave 8
   if (type === 'runner') { e.yaw = Math.atan2(x - player.x, z - player.z); e.speed = 6; } // [enemy variety] already running when it appears
   enemies.push(e);
@@ -1824,6 +1837,7 @@ function showNextWave(t) {
   if (n > 0) nextWaveEl.textContent = `${tr('NEXT WAVE IN')} ${n}...`;
 }
 function clearWorld() {
+  pillyDetail.clear();
   showNextWave(-1);
   for (const e of enemies) { scene.remove(e.mesh); disposeShip(e.mesh); e.bar.remove(); }
   enemies.length = 0;
@@ -2255,6 +2269,7 @@ function frame() {
     floatShip(player, dt);
     setLocalSkin(player.mesh?.userData?.skinId,activeShipPalette(player.mesh)); // [Timothy] your shop clothes follow your ship skin (no-op unless it changed)
     if (game.mode !== 'pvp' && !player.mesh.userData.harborModel) shipTick(player.mesh, { speed: player.speed || 0, alive: player.alive, dt, t: game.t }); // [t1716u] Harbor skins (Flaming/Diamond/Ghost/Golden/Kraken/tierLooks)
+    if(game.mode==='pvp')pillyDetail.tick(enemies,camera.position,quality==='low'||PHONE_MQ.matches);
     for (const e of enemies) updateEnemy(e, dt);
     escorts.update(dt); // [escorts]
     // [ship-collide] t2435u: bounce local ships off each other / remotes / moored hulls (no damage). Skip under NOCLIP.

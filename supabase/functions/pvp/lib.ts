@@ -208,6 +208,7 @@ export function shopCatalogView() {
     slots: { trim: GEAR_SLOTS.trim, crewtrim: GEAR_SLOTS.crewtrim, scuba: GEAR_SLOTS.scuba, rod: GEAR_SLOTS.rod },
     scuba: SCUBA_CONFIG,
     portableFishing: PORTABLE_FISHING_CONFIG,
+    crewOutfitTone:true, // only means the separate optional API exists
   };
 }
 export const GEAR_SLOTS: Record<string, string[]> = { hat: ["none", "bandana", "tricorn", "bicorne", "crown", "crown_imperial", "helmet_hq", "mask_luchador", "privateer_bicorne", "privateer_cavalier", "privateer_skull", "privateer_headdress"], outfit: ["shirtless", "tank", "tshirt", "coat", "shirt", "suit", "singlet", "privateer_admiral", "privateer_jade", "privateer_cinder", "privateer_pearl"], eyes: ["plain", "eyepatch", "sunglasses", "laser"],

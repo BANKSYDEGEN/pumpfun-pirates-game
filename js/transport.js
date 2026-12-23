@@ -149,8 +149,8 @@ function supabaseNet({ prefix, myId, ticket }) {
   const openRoom = (idx) => openBatched(`${prefix}-${idx}`, myId, cfg, ticket);
   return { kind: 'supabase', cfg, lobby, openRoom };
 }
-async function openBatched(name, myId, cfg, ticket) { // one Realtime channel + the one-message-per-tick batcher
-  const room = new Room(name, { ticket }); // [security M1] ticket(name) -> { jwt } (private channel), else the public join
+async function openBatched(name, myId, cfg, ticket, requirePrivate=false) { // one Realtime channel + the one-message-per-tick batcher
+  const room = new Room(name, { ticket, requirePrivate }); // [security M1] ticket(name) -> { jwt } (private channel), else the public join
   const link = new Batcher(myId, cfg, (msg) => room.send('b', msg));
   room.on('b', (m) => link.receive(m));
   link.open = false; link.onStatus = () => {};
@@ -190,6 +190,93 @@ export function createHarborNet({ prefix, myId, ticket }) {
   return { kind: 'harbor', cfg, get prefix() { return pfx; }, base, setPrefix, call, openRoom: (copy) => openBatched(`${pfx}-${copy}`, myId, cfg, ticket) };
 }
 
+
+// Staging-only cohort: neither a stale or absent response nor an invalid
+// private assertion can fall through to the unversioned public room.
+export const FLEET_QA_PREFIX='pfp-harbor-Fleet1';
+export function fleetTopic(copy,epoch){
+ const e=String(epoch||'');
+ return Number.isInteger(copy)&&copy>=1&&copy<=60&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(e)?'pfp-fleet1-'+copy+'-'+e:null;
+}
+export function createFleetHarborNet({myId,callFleet,openFleet=openBatched,prefix='pfp-harbor'}){
+ if(PVP_RELAY_URL||!SUPABASE_URL||!HARBOR_NET.on)return null;
+ let admission=null,lastSeat=null,pendingSeat=null,requestSeq=0,pfx=prefix,ledgerRoom=null;
+ const cfg=HARBOR_NET;
+ async function call(op,o={}){
+  if(op==='peek')return callFleet('fleet_lookup_v4',{prefix:o.prefix||pfx,copy:o.wantCopy||null});
+  if(!['beat','claim','leave'].includes(op))return {state:'error',why:'fleet QA does not admit spectators'};
+  let seq=requestSeq;
+  if(op==='beat'){seq=++requestSeq;pendingSeat=o.seat;}
+  if(op==='leave'&&(o.seat===lastSeat||o.seat===pendingSeat)){++requestSeq;admission=null;lastSeat=null;pendingSeat=null;ledgerRoom=null;}
+  try{
+   const r=await callFleet('fleet_admit_v4',{prefix:o.prefix||pfx,net:myId,seat:o.seat,op,name:o.name||'PIRATE',wantCopy:o.wantCopy??null,intent:o.intent||'sync',berth:o.berth??null,revision:o.revision??0},{keepalive:!!o.keepalive,timeout:o.timeout||5000});
+   if(op==='beat'){
+    if(seq!==requestSeq)return {state:'error',why:'stale beat'};
+    pendingSeat=null;
+    const a=r?.fleet_admission;
+    admission=r?.state==='play'&&a?.protocol===1&&a.copy===r.copy&&a.admission_locked_until_empty===true&&a.requires_all_clients===true&&a.legacy_spectators_excluded===true&&a.prefix===(o.prefix||pfx)&&fleetTopic(a.copy,a.epoch)?{copy:a.copy,epoch:a.epoch,prefix:a.prefix,at:performance.now()}:null;
+    lastSeat=admission?o.seat:null;
+    if(!admission)ledgerRoom=null;
+    if(!admission)return r?.requires_protocol!==undefined?r:{state:'error',why:'versioned admission required'};
+   }
+   return r||{state:'error'};
+  }catch{if(op==='beat'&&seq===requestSeq){admission=null;lastSeat=null;pendingSeat=null;ledgerRoom=null;}return {state:'error'};}
+ }
+ return {kind:'harbor',cfg,get prefix(){return pfx;},get ledgerRoom(){return ledgerRoom;},base:prefix,setPrefix:p=>{if(!HARBOR_PREFIX_RE.test(p))return pfx; if(p!==pfx){++requestSeq;admission=null;lastSeat=null;pendingSeat=null;ledgerRoom=null;pfx=p;}return pfx;},call,
+  async openRoom(copy){
+    const a=admission,seat=lastSeat,privateTopic=fleetTopic(copy,a?.epoch);
+    if(!a||a.copy!==copy||!privateTopic||!seat||performance.now()-a.at>12000)throw new Error('fleet admission required');
+    const current=()=>admission?.epoch===a.epoch&&admission?.copy===copy&&lastSeat===seat;
+    const query=async(topic)=>{if(!current())return null;return callFleet('fleet_ticket_v4',{prefix:a.prefix,net:myId,seat,topic,copy,epoch:a.epoch});};
+    // The server explicitly chooses a channel mode before we open a socket.
+    // Never retry private refusal using a public channel.
+    const first=await query(privateTopic);
+    if(!current())throw new Error('stale fleet generation');
+    const capability=first?.transport==='capability-public'&&first.private===false&&first.epoch===a.epoch&&/^pfp-fleet-cap-[a-f0-9]{64}$/.test(first.topic);
+    const isPrivate=first?.private===true&&first.topic===privateTopic&&typeof first.jwt==='string';
+    if(!capability&&!isPrivate)throw new Error('fleet transport denied');
+    const topic=capability?first.topic:privateTopic;
+    let initial=first;
+    const checked=(r)=>r?.private===true&&r?.topic===topic&&typeof r.jwt==='string';
+    const ticket=async(name)=>{
+      if(!current()||name!==topic)return null;
+      const r=initial||await query(topic);initial=null;
+      if(checked(r)){ledgerRoom=r.ledgerRoom===('f1:'+copy+':'+a.epoch.replaceAll('-',''))?r.ledgerRoom:null;return r;}
+      ledgerRoom=null;return null;
+    };
+    ledgerRoom=null;
+    const link=await openFleet(topic,myId,cfg,capability?null:ticket,!capability);
+    if(!current()){link.close();throw new Error('fleet generation changed');}
+    if(capability){
+      // The public WebSocket has no admission-token refresh. Recheck the
+      // server-side capability lease ourselves and fail closed locally.
+      let refreshBusy=false;const close=link.close.bind(link);
+      const timer=setInterval(async()=>{
+        if(refreshBusy)return;refreshBusy=true;
+        try{const r=await query(topic);if(!current()||r?.transport!=='capability-public'||r.private!==false||r.topic!==topic||r.epoch!==a.epoch){link.close();link.onStatus?.('limit');}}
+        catch{link.close();link.onStatus?.('limit');}finally{refreshBusy=false;}
+      },8000);timer?.unref?.();link.close=()=>{clearInterval(timer);close();};
+    }
+    link.fleetEpoch=a.epoch;link.fleetTransport=capability?'capability-public':'private';return link;
+  }
+ };
+}
+
+// Opt-in versioned client can explicitly select an existing legacy friend room.
+// Failure to acquire a modern ticket NEVER changes protocol.
+export function createFleetAwareHarborNet({prefix,myId,ticket,callFleet}){
+ const legacy=createHarborNet({prefix,myId,ticket}),modern=createFleetHarborNet({prefix,myId,callFleet});
+ if(!legacy||!modern)return null;
+ let selected=1,pfx=prefix;
+ const current=()=>selected===1?modern:legacy;
+ return {kind:'harbor',cfg:HARBOR_NET,base:prefix,get prefix(){return pfx;},get protocol(){return selected;},get ledgerRoom(){return selected===1?modern.ledgerRoom:null;},
+  setPrefix(p){pfx=modern.setPrefix(p);legacy.setPrefix(pfx);return pfx;},
+  setProtocol(v){if(v!==0&&v!==1)throw Error('invalid protocol');selected=v;},
+  async status(){return callFleet('fleet_status_v4',{},{timeout:1200});},
+  async lookup(p,copy){const r=await callFleet('fleet_lookup_v4',{prefix:p,copy});return r?.ok===true?r:null;},
+  call(op,o){return current().call(op,o);},openRoom(copy){return current().openRoom(copy);}
+ };
+}
 // ---------------- relay server (server/relay.js): one socket, lobby + room, server batches one frame per tick ----------------
 function relayNet({ prefix, myId, ticket }) {
   const cfg = PVP_NET.relay;

@@ -1,0 +1,99 @@
+// Harbor patrol visuals only; the current host remains responsible for
+// damage, spawning, HP and rewards. This module never grants loot or access.
+import * as THREE from 'three';
+import {FLEET_CLASSES} from './fleetClasses.js';
+import {PILLY_FLEET_SOCKETS} from './pillyFleetSockets.js';
+import {compileRemoteSteps,remoteHullSpec} from './upgradeVisuals.js';
+import {harborShipModel} from './dock/harborShipModel.js';
+import {COMMODORE} from '../assets/ships/pvp/unlockSkins.js';
+import {disposeShip,SCHEMES,shipSwimProfile} from './ships.js';
+const guns=[0,1,2,3,5,8];
+export const PILLY_FLEET=Object.freeze(FLEET_CLASSES.map(({name,rank},id)=>Object.freeze({
+ id,name,levels:Object.freeze({hull:rank,cannons:guns[id],sails:rank,range:rank,armor:rank,reload:rank,rudder:rank}),
+ proposedHealthMultiplier:[.70,.82,.94,1.06,1.18,1.30][id],proposedBaseBooty:[25,35,45,55,65,75][id],
+ proposedVolley:4+guns[id]
+})));
+export const harborPatrolClass=id=>PILLY_FLEET[id]||null;
+// Fresh IDs encode the new compiler class without expanding the bot row.
+// Old IDs decode to null: new peers continue using the legacy renderer for
+// existing older hosts. Old builds cannot decode new IDs; see release notes.
+export function fleetBotId(seq,peerSuffix,def){
+ if(!PILLY_FLEET.includes(def)||!Number.isSafeInteger(seq)||seq<1||typeof peerSuffix!=='string'||!/^[a-zA-Z0-9_-]{4}$/.test(peerSuffix))return null;
+ return 'b'+seq+'f'+def.id+peerSuffix;
+}
+export function fleetBotClass(id){
+ const m=typeof id==='string'&&/^b([1-9][0-9]{0,10})f([0-5])[a-zA-Z0-9_-]{4}$/.exec(id);
+ if(!m)return null;
+ return PILLY_FLEET[Number(m[2])];
+}
+export function nextFleetPatrol(bots,start=0){
+ const counts=PILLY_FLEET.map(()=>0);
+ for(const e of bots)if(e.alive&&!e.fade&&!e.harborBoss&&e.pilly)counts[e.pilly.id]++;
+ const min=Math.min(...counts);
+ for(let i=0;i<counts.length;i++){const id=(start+i)%counts.length;if(counts[id]===min)return PILLY_FLEET[id];}
+}
+const p=SCHEMES.slime;
+const livery=Object.freeze({id:'pilly-slime',swatch:{hull:p.wood,band:p.band,stripe:p.stripe,trim:p.trim,sail:p.sail},parts:{oak:p.wood,iron:p.tar,gold:p.trim,glow:p.lantern}});
+export const fleetOptions=({flagMap,quality,shadows,boss=false}={})=>({skin:boss?COMMODORE:livery,scheme:boss?'commodore':'slime',flagMap,flagScale:boss?1.45:1.15,quality,shadows,pvp:true,aiPilly:true,...(boss?{boss:true}:{})});
+export function fleetSpec(def,boss=false){return remoteHullSpec(def.levels,boss?COMMODORE:livery);}
+export function distantPilly(def,opts){
+ const spec=fleetSpec(def,!!opts.boss),mesh=harborShipModel({...spec,npcFleet:FLEET_CLASSES[def.id]},opts.skin),u=mesh.userData;
+ u.fleetClass=def.id;
+ // Match the actual compiled gun and captain positions at every LOD.
+ // Stand-ins use dimension metadata in world units (root scale 1).
+ const socket=PILLY_FLEET_SOCKETS[opts.boss?6:def.id];
+ u.deckGuns=socket.deckGuns;u.deckY=socket.deckY;
+ if(socket.lookout)u.walkInfo={lookoutClearance:true};
+ u.lowerMuzzles={port:[],star:[]};
+ for(const side of ['port','star'])for(const [rows,output] of [[socket.gun,u.muzzles[side]],[socket.lower,u.lowerMuzzles[side]]])for(const [x,y,z,opening] of rows){
+  const m=new THREE.Object3D();m.position.set(side==='port'?x:-x,y,z);if(opening)m.userData.boardingOpening=true;u.body.add(m);output.push(m);
+ }
+ u.anchors=[{role:'captain',pos:new THREE.Vector3(...socket.captain)}];
+ u.buildOpts={boss:!!opts.boss};
+ u.swimHull=shipSwimProfile({...socket.raw,quarters:true});
+ return mesh;
+}
+// Both stand-in and detailed compiler have the same unscaled dimension
+// metadata; apply the existing room-level size factor exactly once.
+function applyRoomScale(mesh,factor){
+ if(factor===1)return;
+ const u=mesh.userData;mesh.scale.multiplyScalar(factor);
+ for(const key of ['len','hitLen','baseLen','beam','depth'])u[key]*=factor;
+}
+export function fleetDetail(){
+ let job=null;
+ function replace(e,next){
+  const old=e.mesh;if(!old.parent){disposeShip(next);return false;}
+  applyRoomScale(next,e.aiK||1);
+  next.position.copy(old.position);next.quaternion.copy(old.quaternion);
+  next.userData.body.quaternion.copy(old.userData.body.quaternion);
+  next.visible=old.visible;
+  old.parent.add(next);old.removeFromParent();e.mesh=next;if(e.harborBoss)e.bw=false;disposeShip(old);return true;
+ }
+ function clear(){
+  if(!job)return;
+  job.steps.return();if(job.work.mesh)disposeShip(job.work.mesh);job=null;
+ }
+ function tick(ships,eye,low){
+  // Peer compiler also lives on the same frame. Keep fewer full hulls on
+  // phone, always favor closest, and keep a last good model on failures.
+  const near=low?140:205,far=near+65,max=low?2:4;
+  const nearby=ships.filter(e=>e.pilly&&e.alive&&e.mesh.parent).map(e=>({e,d:(e.x-eye.x)**2+(e.z-eye.z)**2})).sort((a,b)=>a.d-b.d);
+  const selected=new Set(nearby.filter(({e,d},i)=>i<max&&d<(e.mesh.userData.harborModel?near:far)**2).map(({e})=>e));
+  for(const {e} of nearby)if(!selected.has(e)&&!e.mesh.userData.harborModel&&!e.boarded)replace(e,distantPilly(e.pilly,e.fleetOpts));
+  if(job&&(!selected.has(job.e)||!job.e.alive||!job.e.mesh.parent))clear();
+  if(!job){
+   const target=nearby.find(({e})=>selected.has(e)&&e.mesh.userData.harborModel&&!(e.retryAfter>performance.now()));
+   if(target){const e=target.e,work={};job={e,work,steps:compileRemoteSteps(e.pilly.levels,e.fleetOpts,work)};}
+  }
+  if(!job)return;
+  const {e,steps}=job,end=performance.now()+(low?1.2:2.2);
+  try{
+   do{
+    const s=steps.next();
+    if(s.done){replace(e,s.value);job=null;return;}
+   }while(performance.now()<end);
+  }catch(error){e.retryAfter=performance.now()+10000;clear();console.warn('[Pilly fleet] keeping distant hull',error);}
+ }
+ return {tick,clear};
+}

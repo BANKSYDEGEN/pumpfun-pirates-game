@@ -157,16 +157,16 @@ function hull(ports) {
   return finish();
 }
 
-function rig(trim) {
+function rig(trim, npcFleet=null) {
   const { face, box, spar, finish } = builder();
   const rope = (a,b) => spar(TAR,a,b,.035,.035,3);
   const main = trim.fourthMast ? 2.3 : 1.19;
-  const masts = [[main,1],[4.93,.78],[-3.06,.72]];
+  const masts = npcFleet ? npcFleet.masts.map(([t,h])=>[(t-.5)*17,h]) : [[main,1],[4.93,.78],[-3.06,.72]];
   if (trim.fourthMast) masts.push([-.94,.86]);
   for (const [i,[z,factor]] of masts.entries()) {
     const height = 16.66 * factor, y = i === 1 ? .63 : 0;
     const rows = squarePlan({ height, beam: 5.4, factor, trim, aft: i === 2, fourth: i === 3,
-      forward: i === 0 ? 4.93-z : i === 2 ? (trim.fourthMast ? -.94 : main)-z : Infinity });
+      forward: npcFleet?Math.max(1,((masts[i+1]?.[0]??8)-z)):i === 0 ? 4.93-z : i === 2 ? (trim.fourthMast ? -.94 : main)-z : Infinity }).slice(0,npcFleet?.rows??Infinity);
     const head = y + rows.at(-1).y + .28;
     spar(OAK,[0,y-.12,z],[0,head,z],.34,.16,6);
     box(GOLD,0,y+height*.74+.22,z,1.85*factor,.18,.8);
@@ -220,10 +220,11 @@ function rig(trim) {
 
 export function harborShipModel(spec, skin = classic) {
   const { len, beam, depth, deckY, baseLen = 17 * spec.shipScale, sailTrim = {} } = spec;
-  const ports = spec.deckGuns >= 10 ? 10 : spec.deckGuns >= 6 ? 7 : 4;
-  const tier = spec.levels?.sails || 0;
+  const npcFleet=spec.npcFleet||null;
+  const ports = npcFleet ? npcFleet.gunCap : spec.deckGuns >= 10 ? 10 : spec.deckGuns >= 6 ? 7 : 4;
+  const tier = npcFleet?`pilly-${npcFleet.rank}-${spec.levels?.sails||0}`:spec.levels?.sails || 0;
   if (!hulls.has(ports)) hulls.set(ports, hull(ports));
-  if (!rigs.has(tier)) rigs.set(tier, rig(sailTrim));
+  if (!rigs.has(tier)) rigs.set(tier, rig(sailTrim,npcFleet));
 
   const ship = new THREE.Group(), body = new THREE.Group();
   const material = paint(skin, null);
@@ -240,6 +241,7 @@ export function harborShipModel(spec, skin = classic) {
   ship.add(body);
   ship.userData = {
     ...spec, body, isShip: true, harborModel: true, skinId: skin.id,
+    ...(npcFleet?{npcMasts:npcFleet.masts.length+(sailTrim.fourthMast?1:0)}:{}),
     muzzles: { port: [], star: [] }, sails: [], lanterns: [],
     harborTeamPaint(hex) {
       shell.material = cloth.material = paint(skin, hex ?? null);

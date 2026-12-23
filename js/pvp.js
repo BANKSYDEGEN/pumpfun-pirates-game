@@ -1,3 +1,5 @@
+import {PILLY_FLEET_PROTOCOL,readFleetAdmission,canSpawnFleet,canReadFleetTag} from './pillyFleetGate.js';
+import {PILLY_FLEET,fleetBotId,fleetBotClass,fleetSpec,nextFleetPatrol} from './pillyFleet.js';
 import { populationEnabled } from './worldPopulation.js';
 import {reportVoyage} from './dock/voyageEvents.js';
 import {collectionItem,collectionEligible,parseCollection,sanitizeCollectionGear,collectionTrimWire,collectionTrimFromWire} from './collectionAuthority.js';
@@ -27,7 +29,7 @@ import { setAvatar, nftSrc } from './avatar.js';
 import * as THREE from 'three';
 import { crewFire, crewHit, crewLodOf } from './crew.js'; // [Raul] remote broadsides animate their gun crews
 import { arrivals, nearRank, mooredStep, canKeepSeat } from './dock/remoteWork.js';
-import { createNet, createHarborNet } from './transport.js';
+import { createNet, createHarborNet, createFleetAwareHarborNet } from './transport.js';
 import { netGate } from './netGate.js'; // [cache-queue] SEAS ARE CROWDED: harbor seat + lobby backoff
 import { JOIN_BURST_MS, burstMs } from './joinBurst.js'; // [scale-burst] first beat / lobby / rank jitter
 import { HARBOR_AI, HARBOR_BOSS, harborAiCount, harborHpScale } from './config.js';
@@ -43,7 +45,7 @@ import { SAIL_ALL, SAIL, clampSail, inSailSea, islandSpawnRing } from './dock/ca
 import { PVP_DEATH_BONUS, PVP_BR_DEATH_LOSS, PVP_AI_GOLD, PVP_PILE_LIFE, PVP_RESPAWN, PVP_PROTECT, PVP_AI_SHIPS, PVP_ARENA_R, PVP_MAX_CARRY, PVP_AFK, PVP_OFFER } from './config.js';
 import { paintCaptainLevelName } from './accountProgressHud.js';
 import { noteServerGold } from './pvpSave.js'; // [v342] casino: the server already moved the gold
-import { loadProfile, saveProfile, walletSignIn, linkWallet, walletSession, signOut, kd, cleanProfile, blankProfile, claimKill, holderStatus, holderClaim, saveAirdrop, confirmAirdrop, nameToast, pvpTicket, fetchMe, clearKillsTopCache, checkName, renameEverywhere, ownerAllSkins } from './pvpSave.js';
+import { loadProfile, saveProfile, walletSignIn, linkWallet, walletSession, signOut, kd, cleanProfile, blankProfile, claimKill, holderStatus, holderClaim, saveAirdrop, confirmAirdrop, nameToast, pvpTicket, fleetQaApi, fetchMe, clearKillsTopCache, checkName, renameEverywhere, ownerAllSkins } from './pvpSave.js';
 import { setOwnedSkins } from './pvpSkins.js';
 import { BATTERY_GUNS, BATTERY_RANGE, shotRecent as batteryShotRecent } from './dock/battery.js'; // [v171] cliff guns: tagged hit validation
 import { shopState, shopBuy, voyageStarterShirt, crewUniformTone, collectionEquip, shopCache, refreshCollectionState, cleanGear, mapsState, mapDig, prestigeNow, invApi, captureInventoryOwner, wishToss } from './pvpSave.js'; // [inventory] + invApi
@@ -210,8 +212,10 @@ export function createPvp(K) {
   const nets = { solo: createNet({ prefix: ROOM_PREFIX, myId, ticket: rtTicket }), squads: createNet({ prefix: SQ_PREFIX, myId, ticket: rtTicket }) };
   let mode = ls0('pfp_br_mode') === 'squads' ? 'squads' : 'solo', net = nets[mode];
   // [v99] SHARED HARBOR copies: live 'pfp-harbor' (rooms pfp-harbor-1, -2, ...); ?pvproom=X tests use 'pfp-harbor-X'. ?hbcap=N: smaller test copies
+  const FLEET_PRODUCTION_ON=true; // explicit compatible protocol; server status/admission remains authoritative
+  const fleetQa=FLEET_PRODUCTION_ON||QS.get('fleetqa')==='1';
   const HB_PREFIX = 'pfp-harbor' + (QS.get('pvproom') ? '-' + ROOM_PREFIX.slice(8) : '');
-  const hbNet = createHarborNet({ prefix: HB_PREFIX, myId, ticket: rtTicket }), HB_CAP = +QS.get('hbcap') || null;
+  const hbNet = fleetQa?createFleetAwareHarborNet({prefix:HB_PREFIX,myId,ticket:rtTicket,callFleet:fleetQaApi}):createHarborNet({ prefix: HB_PREFIX, myId, ticket: rtTicket }), HB_CAP = +QS.get('hbcap') || null;
   // [backpack-pvp] BANKSY t1698u "Try B": open-water ship PvP in the shared harbor OUTSIDE Safe Harbor (+ its 4 s exit grace); anchored
   // UNMANNED ships (moored, or anchored while you are ashore / in the canoe) are shielded; sunk by a pirate = your unequipped haul floats
   // in a sea loot crate. &hbpvp=0 = the old PvE-only harbor (balls pass through pirates).
@@ -632,18 +636,20 @@ export function createPvp(K) {
   const boss = { t: HARBOR_BOSS.every[0] + Math.random() * (HARBOR_BOSS.every[1] - HARBOR_BOSS.every[0]), e: null, bar: null };
   const bossAlive = () => !!(boss.e && boss.e.alive && bots.has(boss.e.net.id));
   function spawnBoss() {
+    if(hbNet?.protocol===1&&!fleetRoomReady())return null;
     if (bossAlive() || where !== 'harbor') return null;
     const isle = SAIL_ALL && where === 'harbor'; // [v314] the Commodore spawns + patrols round the island too, never off the dock
+    const def=fleetRoomReady()?PILLY_FLEET.at(-1):null,radius=def?Math.max(18,Math.ceil(fleetSpec(def,true).len*.5+2)):18;
     let pt = null;
     if (isle) { const L = K.dock?.layout, H = L?.FM?.H && L.harborToFoot ? (x, z) => L.FM.H(...L.harborToFoot(x, z)) : null; // [v314] random spot round the island
       pt = pickBossSpawn(H, allShips(), boss.last, Math.random, p=>{
-        const q=K.islands?.freeSpot?K.islands.freeSpot(p[0],p[1],18):p;
-        return K.islands?.isFree&&!K.islands.isFree(q[0],q[1],18)?null:q;
+        const q=K.islands?.freeSpot?K.islands.freeSpot(p[0],p[1],radius):p;
+        return K.islands?.isFree&&!K.islands.isFree(q[0],q[1],radius)?null:q;
       });if(!pt)return null;
     }else{
-      const spawn=pickSpawn(null,isle,18);if(spawn.crowded||!spawn.pt)return null;pt=spawn.pt;
+      const spawn=pickSpawn(null,isle,radius);if(spawn.crowded||!spawn.pt)return null;pt=spawn.pt;
     }
-    const [x,z]=pt,e=K.spawnEnemy(x,z,2,'boss'),id=`b${++botSeq}${myId.slice(-4)}`;
+    const [x,z]=pt,seq=++botSeq,id=fleetBotId(seq,myId.slice(-4),def)||`b${seq}${myId.slice(-4)}`,e=K.spawnEnemy(x,z,2,'boss',fleetBotClass(id));
     e.net = { id, kind: 'bot' }; e.yaw = Math.atan2(P().x - x, P().z - z); e.harborBoss = true;
     if (isle) { islandPatrolInit(e, x, z); e.patrolDir = Math.random() < 0.5 ? 1 : -1; e.patrolR = 660 + Math.random() * 300; e.yaw = patrolHeading(x, z, e.patrolDir, e.patrolR); boss.last = [x, z]; } e.noFlee = true; e.dmgBy = new Map();
     e.pilot = hunterPilot(e); // [v99] hunter hook (always null: the AI sails it)
@@ -704,6 +710,7 @@ export function createPvp(K) {
     e.yaw = patrolHeading(x, z, e.patrolDir, e.patrolR); e.wp = null;
   }
   function aiTick(dt) {
+    if(hbNet?.protocol===1&&!hb.fleetAdmission)return;
     bossTick(dt);
     if((where==='harbor'||(spec.on&&spec.harbor))&&!populationEnabled('ships'))for(const [id,b] of bots){
       if(b.harborBoss)continue;dropShip(b);bots.delete(id);
@@ -716,7 +723,7 @@ export function createPvp(K) {
       if(!populationEnabled('ships')){capPiles(true);return;}
       const alive = [...bots.values()].filter(b => b.alive && !b.harborBoss && !b.remote).length; // the boss is extra
       const want = harborAiCount(copyLevel()) + (SAIL_ALL ? 6 : 0) + (room ? Math.min(HARBOR_NET.extraAiMax, livePeers().length * HARBOR_NET.extraAi) : 0); // [sail-around] +6 outer-coast AI when sail-all
-      if (alive < want) { const preferIsland = SAIL_ALL && where === 'harbor'; const spawn=pickSpawn(null,preferIsland,16); if(!spawn.crowded&&spawn.pt){const [x,z]=spawn.pt; const e=K.spawnEnemy(x, z, 1, null); const id = `b${++botSeq}${myId.slice(-4)}`; e.net = { id, kind: 'bot' }; e.bar.querySelector('.name').textContent = ''; e.yaw = Math.atan2(-x, -z); if (preferIsland) islandPatrolInit(e, x, z); e.dmgBy = new Map(); scaleAi(e); bots.set(id, e); }} // [v314] every harbor AI patrols round the island
+      if (alive < want) { if(hbNet?.protocol===1&&!fleetRoomReady())return; const preferIsland = SAIL_ALL && where === 'harbor'; const def=fleetRoomReady()?nextFleetPatrol(bots.values(),botSeq%6):null,spec=def?fleetSpec(def):null,radius=spec?Math.max(16,Math.ceil(spec.len*.5+2)):16;const spawn=pickSpawn(null,preferIsland,radius); if(!spawn.crowded&&spawn.pt){const [x,z]=spawn.pt;const seq=++botSeq,id=fleetBotId(seq,myId.slice(-4),def)||`b${seq}${myId.slice(-4)}`;const e=K.spawnEnemy(x,z,1,null,fleetBotClass(id)); e.net = { id, kind: 'bot' }; e.bar.querySelector('.name').textContent = ''; e.yaw = Math.atan2(-x, -z); if (preferIsland) islandPatrolInit(e, x, z); e.dmgBy = new Map(); scaleAi(e); bots.set(id, e); }} // [v314] every harbor AI patrols round the island
     } else clearLocalAi(false, true);
     capPiles(true);
   }
@@ -733,7 +740,7 @@ export function createPvp(K) {
     e.gold = harborGoldRoll(L); e.aiLevel = L; // [harbor-pay] BANKSY t2801u: regular AI roll 25-75 at L 0 x harborScale(L), once at spawn
     if (e.harborBoss) { const B = HARBOR_BOSS; e.hp = e.maxHp = Math.round(hp0) * B.hp; e.dmgMul *= B.dmg; e.reload *= B.reloadMul; e.accuracy = Math.min(0.92, 0.6 + 0.2 * Math.min(1, Math.max(0, L) / 44) + B.accuracy); // [harbor-ai-tough] boss aim on the old 0.6-0.8 curve (unchanged)
       e.cannons = Math.min(B.guns[1], B.guns[0] + Math.floor(L / 15)); K.refitGuns?.(e); e.gold = harborGold(L) * B.pay; e.maxSpeed = Math.min(e.maxSpeed, 7.5 * (1 + HARBOR_AI.speed * Math.min(1, L / 44))); }
-    const k = sz * (e.harborBoss ? HARBOR_BOSS.scale : 1);
+    const k = e.pilly?1:sz * (e.harborBoss ? HARBOR_BOSS.scale : 1); // real player-class physical dimensions; legacy difficulty scale unchanged
     e.aiK = k; scaleMesh(e, k);
   }
   function scaleMesh(e, k) { if (k !== 1) { const u = e.mesh.userData; e.mesh.scale.multiplyScalar(k); u.len *= k; u.hitLen = (u.hitLen || u.len / k) * k; if (u.baseLen) u.baseLen *= k; u.beam *= k; u.depth *= k; } } // (u: the refitted hull)
@@ -754,14 +761,24 @@ export function createPvp(K) {
   // A single per-browser seat reservation is established behind the arrival
   // cover. It is not a peer-predicted coordinate or a later berth teleport.
   let spawnBerthPlan=null, leaseRevision=0, leaseWanted=null, leaseV2=false, leaseClaimPending=false;
-  let firstBerthSea=false,preparedResume=null,confirmedBerth=null;
+  let firstBerthSea=false,preparedResume=null,confirmedBerth=null,lastFleetEpoch=null;
   function applyHarborSeat(r,now){
     Object.assign(hb,{lastSeat:now,copy:r.copy|0,n:r.n|0,s:r.s|0,pirates:r.pirates|0,copies:Array.isArray(r.copies)?r.copies:[],cap:r.cap||hb.cap,wantCopy:0});
+    hb.fleetAdmission=readFleetAdmission(r,hb.copy,now);
+    if(hbNet?.protocol===1&&lastFleetEpoch&&hb.fleetAdmission?.epoch!==lastFleetEpoch){clearLocalAi(true);try{globalThis.PFP_VOICE?.resetMic?.();}catch{}}
+    if(fleetQa)lastFleetEpoch=hb.fleetAdmission?.epoch||null;
     leaseV2=r.berth_v2===true;confirmedBerth=leaseV2&&r.lease_ok===true?r.berth??null:null;
   }
   async function prepareBerth(resume=null){
     spawnBerthPlan=null;firstBerthSea=false;leaseWanted=null;leaseV2=false;confirmedBerth=null;preparedResume=resume;
-    if(resume&&hbNet){if(resume.prefix)hbNet.setPrefix(resume.prefix);if((resume.copy|0)>0)hb.wantCopy=resume.copy|0;}
+    if(fleetQa&&hbNet){
+      const status=await hbNet.status();
+      if(status?.ok===true&&status.enabled===false)hbNet.setProtocol(0); // deliberate server drain/off; never transport failure
+    }
+    if(resume&&hbNet){if(resume.prefix)hbNet.setPrefix(resume.prefix);if((resume.copy|0)>0){
+      hb.wantCopy=resume.copy|0;
+      if(fleetQa){const choice=await hbNet.lookup(hbNet.prefix,hb.wantCopy);if(choice?.protocol===0)hbNet.setProtocol(0);}
+    }}
 
     if(!hbNet||globalThis.navigator?.onLine===false||QS.get('berthspawn')==='0')return;
     const revision=++leaseRevision,seat=hbSeatId;
@@ -834,7 +851,7 @@ export function createPvp(K) {
           return;
         }
         hb.grace = false;
-        if (r?.state !== 'play') { hb.copy = 0; hb.n = 0; if (room) hbDisconnect(); // [cache-queue] SEAS ARE CROWDED card + backoff (6 s -> 60 s, jittered); a 'full' seat keeps the private harbor
+        if (r?.state !== 'play') { hb.fleetAdmission=null; hb.copy = 0; hb.n = 0; if (room) hbDisconnect(); // [cache-queue] SEAS ARE CROWDED card + backoff (6 s -> 60 s, jittered); a 'full' seat keeps the private harbor
           if (r?.state === 'full' || r?.state === 'error' || !r) netGate.fail('harbor', { full: r?.state === 'full', status: r?.status || 0, retryAfter: r?.retryAfter || 0, startup }); return; }
         netGate.ok('harbor');
         applyHarborSeat(r,now);
@@ -845,7 +862,7 @@ export function createPvp(K) {
           if(room)hbDisconnect();netGate.fail('harbor',{quiet:true});return;
         }
         const want = hb.n + hb.s >= 2;
-        if (room && (!want || room.hbCopy !== hb.copy)) hbDisconnect(); // alone again, or moved to another copy (budget)
+        if (room && (!want || room.hbCopy !== hb.copy || (hbNet?.protocol===1&&(!room.open||room.fleetEpoch!==hb.fleetAdmission?.epoch)))) hbDisconnect(); // alone again, or moved to another copy (budget)
         if (want && !room) await hbConnect(hb.copy, g);
       } finally { if(g===hb.gen)hb.busy=false; if (active && where === 'harbor') hud(); }
     });
@@ -853,11 +870,14 @@ export function createPvp(K) {
   async function hbConnect(copy, g) {
     let link; try { link = await hbNet.openRoom(copy); } catch (e) { console.warn('[harbor] connect failed', e?.message); return; }
     if (!active || g !== hb.gen || where !== 'harbor' || spec.on || room) { link.close(); return; }
+    // A strict room is bound to the confirmed epoch before join.
+    if(hbNet?.protocol!==1)hb.fleetAdmission=null;
     room = link; link.hbCopy = copy; roomIdx = copy; link.boost = () => window.PFP?.dock?.battle?.fastHz?.(1 + (link.heard?.() || 0)) || 0; // [Emerly]/v337] faster sends while YOU fight; pass room headcount for Free-tier budget
     hb.hj = Date.now(); hb.listenUntil = performance.now() + HARBOR_NET.listen * 1000;
     isHost = false; hostId = null; wire(link); link.setState(stateMsg); link.send('hello', { i: myId }, { now: true });
   }
   function hbDisconnect() { // close the copy's room: its pirates and the host's AI ships leave with it (our own AI ships stay)
+    hb.fleetAdmission=null;
     if (!room || where === 'arena') return;
     room.send('bye', { i: myId }, { now: true }); room.close(); room = null; clearPeers();
     for (const l of piles.values()) if (!l.local && !l.taken) l.local = true; // [v105] alone again: the copy's shared drops stay and are yours to grab
@@ -871,8 +891,17 @@ export function createPvp(K) {
     if (!plan?.ok) return { ok: false, why: plan?.why || 'bad server' };
     if (!active || where !== 'harbor' || spec.on) return { ok: false, why: 'leave the arena / spectate first' };
     if (lob.state !== 'harbor') return { ok: false, why: 'leave the queue first' };
+    let selected=1;
+    if(fleetQa){const status=await hbNet.status();if(status?.ok===true&&status.enabled===false)selected=0;}
+    if(fleetQa&&plan.wantCopy>0){
+      const r=await hbNet.lookup(plan.prefix,plan.wantCopy);
+      if(!r)return {ok:false,why:'Harbor compatibility could not be checked'};
+      selected=r.protocol===0?0:1;
+      if(plan.protocol!=null&&r.protocol!=null&&plan.protocol!==r.protocol)return {ok:false,why:'That Harbor changed. Try joining again.'};
+    }
     try { if (K.dock?.houses?.inHouse) K.dock.houses.exitHouse(); } catch {}
-    hbLeave(true);
+    const leaving=hbLeave(true);
+    if(fleetQa){await leaving;hbNet.setProtocol(selected);}
     hbNet.setPrefix(plan.prefix); hb.wantCopy = plan.wantCopy || 0; hb.copies = []; hb.copy = 0; hb.beatAt = 0; netGate.ok('harbor'); // [cache-queue] a new server choice asks at once
     try { localStorage.setItem('pfp_hb_server', plan.code || ''); } catch {}
     markInput(); hbTick(performance.now()); // reconnect now, not at the next heartbeat
@@ -885,7 +914,7 @@ export function createPvp(K) {
     switchTo: switchServer, toast: (m) => K.banner?.('⚓ SERVER', String(m).slice(0, 60)),
   }) : null;
   try { const op = ownPrefix(localStorage.getItem('pfp_hb_server') || ''); if (hbNet && op && !QS.get('pvproom')) hbNet.setPrefix(op); } catch {} // your OWN server sticks until AUTO PUBLIC
-  function hbLeave(keepalive=false) {try{globalThis.PFP_VOICE?.resetMic?.();}catch{}hb.grace=false;hb.firstStartupBeat=false;hb.gen++;if(where!=='spec')hbDisconnect();const seat=hbSeatId;hbSeatId=newHarborSeat();const leaving=hbNet&&(hb.copy||hb.busy||keepalive)?hbNet.call('leave',{seat,keepalive}):null;hb.copy=hb.n=hb.beatAt=0;hb.busy=false;return leaving;}
+  function hbLeave(keepalive=false) {if(hbNet?.protocol===1){clearLocalAi(true);lastFleetEpoch=null;}hb.fleetAdmission=null;try{globalThis.PFP_VOICE?.resetMic?.();}catch{}hb.grace=false;hb.firstStartupBeat=false;hb.gen++;if(where!=='spec')hbDisconnect();const seat=hbSeatId;hbSeatId=newHarborSeat();const leaving=hbNet&&(hb.copy||hb.busy||keepalive)?hbNet.call('leave',{seat,keepalive}):null;hb.copy=hb.n=hb.beatAt=0;hb.busy=false;return leaving;}
   // host order in a copy: who joined it first (hj, their own clock: everyone compares the same numbers), then the lowest id
   function electHarborHost() {
     if (!spec.on && performance.now() < hb.listenUntil) return;
@@ -916,7 +945,8 @@ export function createPvp(K) {
   const aiRows = () => harborBotRows(bots.values()).map(b => [b.net.id, b.harborBoss ? 1 : 0, r1(b.x), r1(b.z), r2(b.yaw), r1(b.speed), Math.round(b.hp), Math.round(b.maxHp),
     r2(b.aiK || 1), r2(b.dmgMul || 1), r2(b.reload || 3), r2(b.accuracy || 0.6), Math.round(b.fireR || 70), r1(b.maxSpeed || 7), Math.round(b.gold || 0), b.aiLevel | 0, b.cannons | 0, b.hoard | 0]); // [ai-loot] 17 = hoarded sea gold
   function makeProxy(id, isBoss, x, z, k, guns) {
-    const e = K.spawnEnemy(x, z, isBoss ? 2 : 1, isBoss ? 'boss' : null);
+    if(fleetBotClass(id))k=1; // authored class cannot be resized by a peer snapshot
+    const e = K.spawnEnemy(x, z, isBoss ? 2 : 1, isBoss ? 'boss' : null, isBoss?(fleetBotClass(id)?.id===5?PILLY_FLEET[5]:null):fleetBotClass(id));
     e.x = x; e.z = z; e.net = { id, kind: 'bot' }; e.remote = true; e.aiK = k;
     if (isBoss) { e.harborBoss = true; e.noFlee = true; e.bar.querySelector('.name').textContent = '☠ THE COMMODORE'; e.bar.classList.add('t-boss', 'harbor-boss'); if (guns) { e.cannons = guns; K.refitGuns?.(e); } boss.e = e;
     } // Receiving the boss snapshot is also silent.
@@ -932,7 +962,10 @@ export function createPvp(K) {
       if(!bossF&&!populationEnabled('ships'))continue;
       let e = bots.get(id);
       if (e && !e.remote) continue; // still ours (a host change in flight)
-      if (!e) { if (!(+h > 0) || seenBs.has(id)) continue; e = makeProxy(id, !!bossF, +x || 0, +z || 0, clamp(+k || 1, 0.5, 4), clamp(guns | 0, 0, 12)); }
+      if (!e) { if (!(+h > 0) || seenBs.has(id)) continue;
+        // Unknown version tags must never instantiate a false collision hull.
+        if(fleetBotClass(id)&&!fleetHostReady())continue;
+        e = makeProxy(id, !!bossF, +x || 0, +z || 0, clamp(+k || 1, 0.5, 4), clamp(guns | 0, 0, 12)); }
       if (!e.alive) continue;
       const st = e.netState, ny = +y || 0; let yr = 0;
       if (st) { const sdt = (now - st.at) / 1000; if (sdt > 0.04 && sdt < 3) yr = clamp(angWrap(ny - st.y) / sdt, -2.5, 2.5); yr = st.yr != null ? st.yr * 0.35 + yr * 0.65 : yr; }
@@ -1001,6 +1034,12 @@ export function createPvp(K) {
     r.onStatus = (s) => { if (s === 'reconnecting') K.banner('RECONNECTING…', 'the sea went quiet for a moment'); else if (s === 'limit') K.banner('SERVERS BUSY', 'the arena is over capacity, hang on…'); };
   }
   const livePeers = () => [...peers.values()].filter(p => performance.now() - p.heard < PEER_TIMEOUT);
+  const fleetAdmissionArgs=()=>({admission:hb.fleetAdmission,copy:hb.copy,now:performance.now(),heartbeatMs:HARBOR_NET.beat*1000,grace:hb.grace});
+  function fleetRoomReady(){
+    if(hbNet?.protocol===1&&room&&room.fleetEpoch!==hb.fleetAdmission?.epoch)return false;
+    return canSpawnFleet({...fleetAdmissionArgs(),n:hb.n,s:hb.s,peers:livePeers(),hasRoom:!!room?.open,isHost,listening:!!room&&performance.now()<hb.listenUntil});
+  }
+  function fleetHostReady(){return !!room?.open&&(hbNet?.protocol!==1||room.fleetEpoch===hb.fleetAdmission?.epoch)&&canReadFleetTag({...fleetAdmissionArgs(),host:peers.get(hostId)});}
   function sendWorld(sync = false) { const list = [...piles.values()].filter(l => !l.local && !l.taken).slice(0, PVP_PILE_CAP + 10).map(l => [l.pid, r1(l.x), r1(l.z), l.value, 0, l.gy]); room?.send('world', { h: myId, s: sync ? 1 : 0, piles: list, e: list.map(p => piles.get(p[0])?.earned || 0) }); }
   function onWorld(m) { // the host's pile list: add what we're missing; on a resync also drop piles the host no longer has
     const list = (Array.isArray(m?.piles) ? m.piles : []).slice(0, PVP_PILE_CAP + 10);
@@ -1142,7 +1181,8 @@ export function createPvp(K) {
     if (!p) { p = { id: m.i, heard: now, st: null, ship: null, key: '', buildToken: 0 }; peers.set(m.i, p); }
     const lv = lvFrom(m.lv), sk = knownSkin(m.sk) ? m.sk : 'classic', key = JSON.stringify(lv) + sk; // [v98] + unlock skins (COMMODORE)
     p.fz = m.fz === 1; // [admin-menu] frozen by the owner (icy tint)
-    p.pc = typeof m.pc === 'string' ? m.pc.slice(0, 8) : ''; p.hj = +m.hj || 0; // [v99] harbor host order
+    p.pc = typeof m.pc === 'string' ? m.pc.slice(0, 8) : ''; p.hj = +m.hj || 0;
+    p.fleetProtocol=m.pfv===PILLY_FLEET_PROTOCOL?m.pfv:null; p.fleetEpoch=typeof m.pfe==='string'&&m.pfe.length<=72?m.pfe:null; // [v99] harbor host order
     p.name = esc(m.n).slice(0, 20) || 'PIRATE'; p.k = m.k | 0; p.d = m.d | 0; p.g = m.g | 0; p.K = m.K | 0; p.D = m.D | 0; p.bK = m.bK == null ? null : Math.max(0, m.bK | 0); p.bD = m.bD == null ? null : Math.max(0, m.bD | 0); /* [v81] board totals */ p.lv = lv; p.sk = sk;
     const prevHeard = p.heard; p.heard = now;
     // speed sanity: a jump faster than the best possible ship (same life) is clamped
@@ -1690,9 +1730,11 @@ export function createPvp(K) {
   }
   // KING OF THE HILL board: both sides report each player kill (gun / sword / boat sink, harbor OR arena); server records when they match
   function claimRoomId() { // harbor copies → pfp-harbor-N; BR solo/squads → pfp-pvp-v1[-sq]-N (top sums every room)
+    if(where==='harbor'&&hbNet?.protocol===1)return hbNet.ledgerRoom;
     return where === 'harbor' ? `${HB_PREFIX}-${roomIdx || 0}` : `${curPrefix()}-${roomIdx}`;
   }
   function boardClaim(side, k, v, life, keepalive = false) {
+    if(hbNet?.protocol===1&&where==='harbor'&&!hbNet.ledgerRoom)return; // strict generation claim ledger is server-issued
     if (!room || typeof k !== 'string' || typeof v !== 'string') return;
     if (where === 'harbor' && codeOfPrefix(hbNet?.prefix)) return; // own / private harbor servers never feed KOTH
     const ent = { side, t1: 0 }; if (!keepalive) unsynced.push(ent);
@@ -1920,6 +1962,7 @@ export function createPvp(K) {
     const want = Math.max(0, copy | 0);
     if (!want) return { ok: false, why: 'their harbor copy is unknown · invite them instead' };
     if (hb.copy === want) return { ok: true, msg: 'ALREADY IN THEIR HARBOR' };
+    if(fleetQa)return switchServer(planSwitch('pick',want));
     hbLeave(true); hb.wantCopy = want; hb.beatAt = 0;
     return { ok: true, msg: want > 1 ? `SAILING TO HARBOR ${want}…` : 'SAILING TO THEIR HARBOR…' };
   }
@@ -1932,6 +1975,7 @@ export function createPvp(K) {
     if (!hbNet) return { ok: false, why: 'shared harbors are off right now' };
     const plan = p.server?.kind === 'own' ? planSwitch('own', p.server.arg) : planSwitch('pick', p.server?.arg);
     if (plan.ok && (p.server?.copy | 0) > 0) plan.wantCopy = p.server.copy | 0;
+    if(fleetQa&&p.server?.protocol!=null)plan.protocol=p.server.protocol;
     return switchServer(plan);
   }
 
@@ -2074,7 +2118,7 @@ export function createPvp(K) {
     hudT -= dt; if (hudT <= 0) { hudT = 0.5; hud(); renderFeed(); if (!$('pvp-menu').classList.contains('hidden')) renderBoard(); }
     saveT -= dt; if (saveT <= 0) { saveT = 10; save(); }
   }
-  let sentGear = false, sentCrew = false, sentCC = false, sentCO=false;   // [Raul gear colours] cc = the crew's hat colour
+  let sentGear = false, sentCrew = false, sentCC = false, sentCO=false, sentFleetAdmission=false;   // [Raul gear colours] cc = the crew's hat colour
   function stateMsg() { // the transport asks for this once per tick
     const shared = where === 'harbor' && !!room; // [v99] a shared harbor copy
     if ((where !== 'arena' && !shared) || spec.on) return null;
@@ -2086,7 +2130,7 @@ export function createPvp(K) {
     const lg = getLocalGear(), gw = gearToWire(lg); m.gr = gw;m.nc=collectionTrimWire(lg.trim);m.ncc=crewNewTrimWire();{const co=crewOutfitToneToWire();if(co!=='0'||sentCO){m.co=co;sentCO=true;}}m.ec = lg.eyeColor | 0; sentGear = true; { const cw = crewToWire(); if (cw || sentCrew) { m.cr = cw; sentCrew = true; } } { const cc = crewColorToWire(); if (cc || sentCC) { m.cc = cc; sentCC = true; } } // [Timothy] cr = your crew's loadout (js/crewLoadout.js) // [v115] ec = eye colour (own static field: 'gr' unchanged for old builds) // Always include owner defaults, so taking items off also reaches everyone.
     const dk = window.PFP?.dock; if (dk?.on) Object.assign(m, dk.netState()); // [Emerly] harbor room: dk = moored berth, ft = on-foot pose (nothing outside the harbor)
     if (ADM.frozen) m.fz = 1; // [admin-menu] everyone tints you icy (cosmetic; the freeze itself is server-side)
-    if (shared) { m.hj = hb.hj; m.ai = isHost && performance.now() >= hb.listenUntil ? aiRows() : 0; m.um = unmannedLocal() ? 1 : 0; } // [backpack-pvp] um: my ship is parked / unmanned (shielded) // [v99] host order + the host's AI ships (0 = none: overwrites a stale list)
+    if (shared) { if(hb.fleetAdmission||sentFleetAdmission){m.pfv=hb.fleetAdmission?PILLY_FLEET_PROTOCOL:0;m.pfe=hb.fleetAdmission?.epoch||null;sentFleetAdmission=true;} m.hj = hb.hj; m.ai = isHost && performance.now() >= hb.listenUntil ? aiRows() : 0; m.um = unmannedLocal() ? 1 : 0; } // [backpack-pvp] um: my ship is parked / unmanned (shielded) // [v99] host order + the host's AI ships (0 = none: overwrites a stale list)
     return m;
   }
 
@@ -2409,6 +2453,7 @@ export function createPvp(K) {
     room?.close(); room = null; clearPeers(); clearLocalAi(true); isHost = false; hostId = null; hb.specEmptyT = 0;
     if (!hbNet) { K.banner('HARBOR OFFLINE', 'shared harbors are off right now'); spec.emptyT = -30; return; }
     await hbNet.call('leave', { seat: hbSeatId });
+    if(fleetQa)hbNet.setProtocol(0); // legacy spectate remains available; modern spectate not enabled
     const r = await hbNet.call('spec', { seat: hbSeatId, name, cap: HB_CAP });
     if (!active || !spec.on || !spec.harbor) return;
     hb.pirates = r?.pirates | 0;
@@ -2638,7 +2683,7 @@ export function createPvp(K) {
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,
     requestReturn, get returning() { return me.ret; }, hb, hunter, get harborInstance(){return where==='harbor'&&hbNet?.prefix?hbNet.prefix+(hb.copy>0?'-'+hb.copy:''):null;}, get ctfSeat(){return where==='harbor'&&active&&hb.copy>0&&performance.now()-hb.lastSeat<17500?hbSeatId:null;}, get hbShared() { return where === 'harbor' && !!room; }, HB_PREFIX,
     // [v339] harbor session auto-resume (js/main.js pfp_harbor_resume_v1): which server you were on, and put you back on it after a phone reload
-    harborInfo: () => ({ prefix: hbNet?.prefix || '', copy: hb.copy | 0, code: codeOfPrefix(hbNet?.prefix) || '', label: hbNet ? serverLabel({ prefix: hbNet.prefix, copy: hb.copy }) : 'HARBOR' }),
+    harborInfo: () => ({ protocol:hbNet?.protocol||0, fleetCapable:fleetQa, prefix: hbNet?.prefix || '', copy: hb.copy | 0, code: codeOfPrefix(hbNet?.prefix) || '', label: hbNet ? serverLabel({ prefix: hbNet.prefix, copy: hb.copy }) : 'HARBOR' }),
     resumeServer: (r) => { if (!hbNet || !r) return null;if(preparedResume&&preparedResume.prefix===r.prefix&&preparedResume.copy===r.copy){preparedResume=null;return null;} const curCode = codeOfPrefix(hbNet.prefix) || '';
       if (r.code && r.code !== curCode) return switchServer(planSwitch('own', r.code));
       if (!r.code && (r.copy | 0) > 0 && (r.copy | 0) !== (hb.copy | 0)) return switchServer(planSwitch('pick', r.copy | 0));

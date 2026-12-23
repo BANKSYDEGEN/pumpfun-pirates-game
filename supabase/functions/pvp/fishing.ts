@@ -38,7 +38,7 @@ export const PORTABLE_FISHING_CONFIG = {
   ticketMinMs: 1200,
   ticketTtlMs: 30000,
   requiresOwnedAndEquipped: true,
-  dockBorrowedRodUnchanged: true,
+  dockBorrowedRodUnchanged: false,
 } as const;
 
 export function parseFishingMode(raw: unknown): FishingMode | null {

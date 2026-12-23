@@ -1,3 +1,4 @@
+import {fleetQaAction,FLEET_QA_ACTIONS} from "./fleetQa.ts";
 // PUMPFUN PIRATES · Supabase Edge Function `pvp`: wallet-signed PvP saves (gold, upgrades, skins, K/D).
 // Deploy: supabase functions deploy pvp --no-verify-jwt   (tables: migrations/005_pvp.sql)
 // POST JSON { action: "nonce" | "verify" | "load" | "save" | "logout" | "kill" | "top" | "me" | "holder" | "holder_claim" | "airdrop" | "rename" | "group_sync" | "dev_sync" | "shop_state" | "shop_buy" | "waves_start" | "waves_claim" | "acct_set" | "acct_login" | "acct_sync" | "acct_change" | "acct_logout" | "airdrop_nonce" | "waves_score" | "ticket", ... }. The wallet only ever SIGNS A MESSAGE.
@@ -39,6 +40,18 @@ const NONCE_TTL_MS = 5 * 60 * 1000, SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 const RT_JWT_SECRET = Deno.env.get("PFP_RT_JWT_SECRET") ?? "", RELAY_SECRET = Deno.env.get("RELAY_TICKET_SECRET") ?? "", TICKET_TTL_S = 30 * 60;
 const TRUSTED_IP_HEADER = Deno.env.get("TRUSTED_IP_HEADER") || null;
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+// Separate default-off server switches; a drained rollout keeps transport
+// alive for existing compatible seats while preventing new admissions.
+let fleetModeMemo:{at:number,flags:any}|null=null;
+async function fleetMode(){
+ if(fleetModeMemo&&Date.now()-fleetModeMemo.at<3000)return fleetModeMemo.flags;
+ const {data,error}=await db.rpc("pvp_fleet_flags_v4");
+ if(error)return null; // do not interpret a failed status request as an off switch
+ const flags={enabled:(data?.private===true&&!!RT_JWT_SECRET)||data?.public===true,privateEnabled:data?.private===true&&!!RT_JWT_SECRET,admit:data?.admit===true,
+  capabilityPublic:data?.public===true,ledgerEnabled:data?.private===true&&data?.ledger===true};
+ fleetModeMemo={at:Date.now(),flags};return flags;
+}
+
 // [cache-queue] the kills board is the same for everyone (30 s); the island terrain row is read once per 30 s per isolate for
 // non-owners (the owner always reads it fresh, and terrain_put / admin world writes drop it at once in this isolate)
 const topMemo = ttlMemo<unknown[]>(BOARD_TTL_MS);
@@ -240,6 +253,14 @@ Deno.serve(async (req) => {
     if (typeof b.action === "string" && b.action.startsWith("acct_")) {
       const r = await acctAction({ db, ip: ipHash, devId, sha256, newToken: () => b64url(rand(32)), whoAmI, sessionWallet, devSync, devProfile, devCols, shopView, ownedSet, upgValue, prestigeOf }, b.action, b);
       if (r) return json(r.status, r.body);
+    }
+    if(String(b.action)==="fleet_status_v4"){
+      const f=await fleetMode();if(!f)return json(503,{error:"fleet status unavailable"});
+      return json(200,{ok:true,enabled:f.enabled&&f.admit});
+    }
+    if(FLEET_QA_ACTIONS.includes(String(b.action))){
+      const f=await fleetMode();if(!f)return json(503,{error:"fleet status unavailable"});
+      return fleetQaAction({...f,ipHash,secret:f.privateEnabled?RT_JWT_SECRET:"",db,whoAmI,json,sha256},b);
     }
     switch (b.action) {
       // [security H4] nonce: a Sign-In-With-Solana message bound to the page's own domain (only allowed origins get one: a phishing
@@ -457,6 +478,24 @@ Deno.serve(async (req) => {
         if (await isAcctDevice(db, who.raw)) return json(409, { ok: false, why: "account" }); // [v106] logged-in devices use acct_sync
         const r = await devSync(who, b); return json(r.ok ? 200 : 409, r);
       }
+      case "crew_outfit_tone": {
+        // Separate, cosmetic-only preference. Verify one wallet or device
+        // credential, then let SQL bind the active login to the canonical
+        // profile under the same transaction as the one preference write.
+        const walletLane=typeof b.token==="string",deviceLane=typeof b.dk==="string";
+        if(walletLane===deviceLane || (walletLane&&b.acct!==undefined)
+          || (b.acct!==undefined&&(typeof b.acct!=="string"||!/^[A-Za-z0-9_-]{20,100}$/.test(b.acct))))
+          return json(401,{error:"no identity"});
+        const who=walletLane?await whoAmI({token:b.token}):await whoAmI({dk:b.dk});
+        if(!who || (walletLane&&!who.wallet))return json(401,{error:"no identity"});
+        if(b.index!==undefined&&(typeof b.index!=="number"||!Number.isInteger(b.index)||b.index<0||b.index>12))
+          return json(400,{error:"invalid color"});
+        if(b.index!==undefined&&b.scope!==who.pid)return json(409,{error:"Reopen the wardrobe for your current pirate."});
+        const proof=walletLane?await sha256(String(b.token)):typeof b.acct==="string"?await sha256(b.acct):null;
+        const {data,error}=await db.rpc("pvp_crew_outfit_tone",{p_raw:who.raw,p_expected:who.pid,p_tone:b.index??null,p_login_hash:proof});
+        if(error)return json(503,{error:"crew color unavailable"});
+        return json(data?.ok===true?200:data?.why==="no identity"?401:409,data??{ok:false});
+      }
       case "shop_state": {
         const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
         // [outfit-confirm] Owner cosmetics live in the group-local save unless the request explicitly supplies profile.
@@ -469,6 +508,17 @@ Deno.serve(async (req) => {
         const { data: r } = await db.from("pvp_dev_profiles").select("*").eq("id", who.pid).maybeSingle();
         if (!r) return json(200, await shopView(who, 0, cleanProfile(null).stats, 0, { nosave: true }));
         const dp = devProfile(r as DevRow); return json(200, await shopView(who, r.gold, dp.stats, r.shop_rev, {}, dp.gear));
+      }
+      case "voyage_starter_shirt": {
+        // Only the authenticated player's canonical identity and a shirt from the SQL
+        // allowlist. No client price, target identity, purchase path, or arbitrary grant.
+        if ((typeof b.token === "string") === (typeof b.dk === "string")) return json(401,{error:"no identity"});
+        const who = typeof b.token === "string" ? await whoAmI({token:b.token}) : await whoAmI({dk:b.dk});
+        if (!who) return json(401,{error:"no identity"});
+        if ((b.item !== undefined && typeof b.item !== "string") || (b.turnIn !== undefined && typeof b.turnIn !== "boolean") || (b.accept !== undefined && typeof b.accept !== "boolean")) return json(400,{error:"invalid shirt"});
+        const { data,error } = await db.rpc("pvp_voyage_starter_shirt",{p_player:who.raw,p_item:b.item??null,p_return:b.turnIn===true,p_accept:b.accept===true});
+        if (error) throw error;
+        return json(data?.ok===true?200:409,data??{ok:false});
       }
       case "shop_buy": {
         const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
@@ -739,7 +789,7 @@ Deno.serve(async (req) => {
         // [v152] CHEST ITEMS: the server picks the chest item from the map id (chest.ts; tier from OUR row, never the client's);
         // migration 035 grants it in the dig's own transaction. 035 not run yet -> the 026 dig (gold only), same as before.
         let drop: ChestDrop = null;
-        const { data: mr } = await db.from("pvp_maps").select("tier,spot").eq("id", id).eq("player_id", who.pid).is("dug_at", null).maybeSingle();
+        const { data: mr } = await db.from("pvp_maps").select("tier").eq("id", id).eq("player_id", who.pid).is("dug_at", null).maybeSingle();
         if (!who.owner && mr) drop = chestDrop(id, mr.tier);
         // [inventory] 036: ITEMS ONLY (no chest gold): valuables + maybe a weapon + the cosmetic (owned -> a sellable 'dup:' item)
         if (mr) { const { data: rf } = await db.from("pvp_flags").select("on_").eq("k", "rare_weapon_drops").maybeSingle();
@@ -766,7 +816,7 @@ Deno.serve(async (req) => {
         return json(200, { ok: true, gold: data.gold, dig_gold: data.dig_gold ?? data.gold, base: data.base, tier: data.tier, holder, owner: who.owner, loot });
       }
       default:
-        if (String(b.action) === "pulse") return await pulseAction({ db, whoAmI, json }, b); // [scale-free]
+        if (String(b.action) === "pulse") return await pulseAction({ db, whoAmI, json,fleetEnabled:(await fleetMode())?.enabled===true }, b); // [scale-free]
         if (String(b.action) === "join_gate") return await joinGateAction({ db, whoAmI, json }, b); // [join-queue]
         if (INV_ACTIONS.includes(String(b.action))) return await inventoryAction({ db, xpEnabled: isXpEnabled(), whoAmI, boostsOf, ownedSet, getGear: async (who, body) => {
           if (who.owner) return cleanProfile(body.profile).gear ?? null;
@@ -776,13 +826,13 @@ Deno.serve(async (req) => {
         }, json, mapSpots: MAP_SPOTS }, String(b.action), b); // [inventory]
         if (HOUSE_ACTIONS.includes(String(b.action) as any)) return await houseAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [storage-houses]
         if (b.action === "casino_room") return await doubloonAction({ db, whoAmI, json }, b);
-        if (CASINO_ACTIONS.includes(String(b.action) as any)) return await casinoAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [v333] casino
+        if (CASINO_ACTIONS.includes(String(b.action) as any)) return await casinoAction({ db, whoAmI, json, acctBump, wishLucky }, String(b.action), b); // [v333] casino
         if (FEED_ACTIONS.includes(String(b.action) as any)) return await feedAction({ db, json }, String(b.action), b); // [Emerly casino3d]
         if (ROULETTE_ACTIONS.includes(String(b.action) as any)) return await rouletteAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [Emerly] LIVE ROULETTE
         if (ADMIN_ACTIONS.includes(String(b.action) as any)) return await adminAction({ db, whoAmI, json }, String(b.action), b); // [admin-menu] who.owner checked inside
         if (LOOT_ACTIONS.includes(String(b.action) as any)) return await lootAction({ db, whoAmI, json }, String(b.action), b); // [backpack-pvp]
         if (ISLAND_ACTIONS.includes(String(b.action) as any)) return await islandAction({ db, xpEnabled: isXpEnabled(), whoAmI, json, acctBump }, String(b.action), b); // [v349 money-makers]
-        if (FRIEND_ACTIONS.includes(String(b.action) as any)) return await friendAction({ db, whoAmI, json }, String(b.action), b); // [v356 friends]
+        if (FRIEND_ACTIONS.includes(String(b.action) as any)) return await friendAction({ db, whoAmI, json,fleetEnabled:(await fleetMode())?.enabled===true }, String(b.action), b); // [v356 friends]
         if (PET_ACTIONS.includes(String(b.action) as any)) return await petAction({ db, whoAmI, json }, String(b.action), b); // [pets R1]
         if (XP_ACTIONS.includes(String(b.action) as any)) return await xpAction({ db, whoAmI, json }, String(b.action) as any, b); // [xp-prestige]
         if (SCUBA_ACTIONS.includes(String(b.action) as any)) return await scubaAction({ db, whoAmI, ownedSet, getGear: async (who, body) => {

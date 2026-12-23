@@ -10,7 +10,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 const RT_REFRESH_MS = 20 * 60 * 1000;
 export class Room {
   constructor(name, opts = {}) {
-    this.name = name; this.ticketFn = typeof opts.ticket === 'function' ? opts.ticket : null; this.forcePublic = false; this.isPrivate = false; this.rt = 0;
+    this.name = name; this.ticketFn = typeof opts.ticket === 'function' ? opts.ticket : null; this.requirePrivate=opts.requirePrivate===true; this.forcePublic = false; this.isPrivate = false; this.rt = 0;
     this.topic = `realtime:${name}`; this.handlers = new Map(); this.ref = 0; this.joinRef = null;
     this.ws = null; this.open = false; this.closed = false; this.hb = 0; this.backoff = 500; this.sent = 0; this.recv = 0; this.byEv = {}; this.t0 = performance.now();
     this.onStatus = () => {};
@@ -23,8 +23,9 @@ export class Room {
   async connect() {
     if (!SUPABASE_URL) throw new Error('offline build');
     const jwt = await this.ticket();
+    if(this.requirePrivate&&!jwt)throw new Error("private ticket required");
     try { return await this._connect(jwt); }
-    catch (e) { if (!jwt || this.closed || !/join refused/.test(e?.message || '')) throw e; console.warn('[pvp] private channel refused, using the public one'); this.forcePublic = true; try { this.ws?.close(); } catch {} return this._connect(null); }
+    catch (e) { if (this.requirePrivate || !jwt || this.closed || !/join refused/.test(e?.message || '')) throw e; console.warn('[pvp] private channel refused, using the public one'); this.forcePublic = true; try { this.ws?.close(); } catch {} return this._connect(null); }
   }
   _connect(jwt) {
     return new Promise((resolve, reject) => {
@@ -36,7 +37,7 @@ export class Room {
         this.joinRef = String(++this.ref);
         this.isPrivate = !!jwt;
         this._raw({ topic: this.topic, event: 'phx_join', payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, private: !!jwt }, ...(jwt ? { access_token: jwt } : {}) }, ref: this.joinRef, join_ref: this.joinRef });
-        clearInterval(this.rt); if (jwt) this.rt = setInterval(() => this.refresh(), RT_REFRESH_MS);
+        clearInterval(this.rt); if (jwt) this.rt = setInterval(() => this.refresh(), this.requirePrivate?8000:RT_REFRESH_MS);
         clearInterval(this.hb); this.hb = setInterval(() => this._raw({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++this.ref) }), 25000);
       };
       ws.onmessage = (m) => {
@@ -63,6 +64,7 @@ export class Room {
   }
   async refresh() { // a fresh ticket before the old one expires (also keeps this seat noted for the kill board)
     if (!this.open || !this.isPrivate) return; const jwt = await this.ticket();
+    if(this.requirePrivate&&!jwt){this.close();this.onStatus("limit");return;}
     if (jwt) this._raw({ topic: this.topic, event: 'access_token', payload: { access_token: jwt }, ref: String(++this.ref), join_ref: this.joinRef });
   }
   _raw(o) { if (this.ws && this.ws.readyState === 1) { this.ws.send(JSON.stringify(o)); return true; } return false; }

@@ -28,7 +28,7 @@ async function bodyOf(res: Response): Promise<Record<string, unknown>> {
 }
 
 export async function pulseAction(
-  c: { db: any; whoAmI: (b: Record<string, unknown>) => Promise<{ pid: string; raw?: string; wallet?: string | null; owner?: boolean } | null>; json: (s: number, o: unknown) => Response },
+  c: { fleetEnabled?:boolean;db: any; whoAmI: (b: Record<string, unknown>) => Promise<{ pid: string; raw?: string; wallet?: string | null; owner?: boolean } | null>; json: (s: number, o: unknown) => Response },
   b: Record<string, unknown>,
 ): Promise<Response> {
   const { db, json } = c;

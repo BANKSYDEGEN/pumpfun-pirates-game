@@ -72,7 +72,8 @@ test('regression: player + skin_* schemes never request Pilly (near or far)', ()
   assert.equal(gate({ scheme: 'boss', aiPilly: true }), true);
   assert.equal(gate({ scheme: 'slime', aiPilly: true }), true);
   const uv = read('js/upgradeVisuals.js');
-  assert.doesNotMatch(uv, /aiPilly/);
+  assert.match(uv,/addLookout\(ship, ud.body, \{ aiPilly: !!opts\.aiPilly/);
+  assert.doesNotMatch(uv,/aiPilly:\s*true/);
 });
 
 test('dispose releases clones; no pet wander hooks', () => {

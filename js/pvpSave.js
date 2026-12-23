@@ -661,6 +661,12 @@ export async function pvpTicket({ topic, net, seat, name, relay = false }) {
   if (!PVP_FN_URL) return null; const s = session();
   try { return await api('ticket', { ...(s ? { token: s.token } : { dk: deviceKey() }), topic, net, seat, name, ...(relay ? { relay: true } : {}) }); } catch { return null; }
 }
+// Only explicit QA builds request the separate authenticated fleet cohort.
+export async function fleetQaApi(action,body,opts={}){
+ if(!PVP_FN_URL||!['fleet_admit_v4','fleet_ticket_v4','fleet_lookup_v4','fleet_status_v4'].includes(action))return null;
+ const s=session(),signal=AbortSignal.timeout(opts.timeout||5000);
+ try{return await api(action,{...body,...(s?{token:s.token}:{dk:deviceKey()})},{signal,keepalive:!!opts.keepalive});}catch{return null;}
+}
 // HUD: my all-time PvP kills rank (same order as the ALL TIME board) + confirmed kills / deaths, same identity as claimKill.
 export function fetchMe() {
   if (!PVP_FN_URL) return Promise.resolve(null);

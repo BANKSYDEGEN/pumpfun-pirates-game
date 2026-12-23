@@ -28,6 +28,16 @@ export const findSpotOk = (item: string, spot: string) =>
   item === "val:idol_shard" ? (SHARD_SPOT_RE.test(spot) || QUEST_SHARD_RE.test(spot)) : item === "val:river_pearl" ? PEARL_SPOT_RE.test(spot) : false;
 
 export const INV_ACTIONS = ["inv_musk_level", "inv_musk_rank", "inv_musk_salvage", "inv_buy_acc", "inv_state", "inv_sell", "inv_gift", "inv_fish", "inv_fish_bite", "inv_fish_land", "inv_find", "inv_ruin_chest", "inv_idol_forge", "inv_equip", "inv_unequip", "inv_pot", "inv_online", "gun_acc_set", "gun_equip", "mkt_browse", "mkt_list", "mkt_buy", "mkt_cancel", ...SQUAD_ACTIONS];
+async function fishingAccess(c:Ctx,who:Who,b:Record<string,unknown>){
+  const [gear,own,scubaRes]=await Promise.all([
+    c.getGear ? c.getGear(who,b) : Promise.resolve(null),
+    who.owner ? Promise.resolve(new Set<string>()) : (c.ownedSet ? c.ownedSet(who.pid) : Promise.resolve(new Set<string>())),
+    c.db.from("pvp_scuba_state").select("submerged").eq("player_id",who.pid).maybeSingle().then((r:any)=>r?.data??null,()=>null),
+  ]);
+  if(!hasFishingPoleEntitlement(gear,own,who.owner))return {error:c.json(403,{error:"fishing pole required"}),scubaRes};
+  if(scubaRes?.submerged===true)return {error:c.json(409,{error:"cannot fish underwater",code:"submerged"}),scubaRes};
+  return {error:null,scubaRes};
+}
 const okKey = (k: unknown) => typeof k === "string" && (KEY_RE.test(k) || /^map:[0-9a-f-]{36}$/.test(k));
 const qtyOf = (q: unknown) => { const n = Math.floor(Number(q)); return Number.isFinite(n) && n >= 1 && n <= 100000 ? n : 0; };
 // every item the owner test kit holds (~3 of each): fish, valuables, weapons at every rarity (maps are added by SQL)
@@ -146,6 +156,7 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
       const mode = parseFishingMode(b.mode);
       if (!mode) return json(400, { error: "bad fishing mode" });
       if (mode === "pole") return json(409, { error: "portable fishing requires bite ticket" });
+      const access=await fishingAccess(c,who,b);if(access.error)return access.error;
       const seed = pid + ":" + crypto.randomUUID(), f = rollFish(seed), d = await rpc("pvp_fish_catch", { p_player: pid, p_fish: f });
       const extra = d?.ok ? await gunDropRpc(db, pid, "f:" + seed.slice(-36), "fish") : []; // [Emerly musket-rank] parts from fishing
       return reply(d?.ok ? { ...d, cm: rollCm(seed, f), extra } : d); } // [fish2] + the length (old clients ignore it)
@@ -157,15 +168,9 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
       }
       const secret = FISH_SECRET(); if (!secret) return json(503, { error: "reel closed" });
 
+      const access=await fishingAccess(c,who,b);if(access.error)return access.error;
+      const {scubaRes}=access;
       if (mode === "pole") {
-        const [gear, own, scubaRes] = await Promise.all([
-          c.getGear ? c.getGear(who, b) : Promise.resolve(null),
-          who.owner ? Promise.resolve(new Set<string>()) : (c.ownedSet ? c.ownedSet(pid) : Promise.resolve(new Set<string>())),
-          db.from("pvp_scuba_state").select("submerged").eq("player_id", pid).maybeSingle().then((r: any) => r?.data ?? null, () => null),
-        ]);
-        if (!hasFishingPoleEntitlement(gear, own, who.owner)) return json(403, { error: "fishing pole required" });
-        if (scubaRes?.submerged === true) return json(409, { error: "cannot fish underwater", code: "submerged" });
-
         if (action === "inv_fish_bite") {
           const castCheck = validatePortableCast(b.cast, scubaRes);
           if (!castCheck.ok) return json(409, { error: castCheck.why, code: castCheck.code });

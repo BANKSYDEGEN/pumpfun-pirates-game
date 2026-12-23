@@ -297,6 +297,17 @@ const stations = (N, f) => { if (f <= 1.001) return [...Array(N + 1)].map((_, i)
 // The game datum stays at the old sheer. The outside planking stops at
 // the gunport sill, leaving a clear opening all the way through the rail.
 const sillDrop=t=>.30*Math.max(0,Math.min(1,(t-.35)/.03,(.875-t)/.035));
+// Shared authored exterior profile, used by detailed and compact fleet hulls.
+// Unit scale is physical render transform, not weapon hitbox length.
+export function shipSwimProfile({len,beam,depth,stretch=1,quarters=false,boarding=null,scale=1}){
+  const shape=hullShape(len,beam,depth,quarters),ZM=zMap(len,stretch);
+  const raw={shape,tAt:ZM.t,z0:ZM.z(0),z1:ZM.z(1),maxHalfWidth:Math.max(.06,beam*.5),maxReach:Math.hypot(ZM.L*.5,beam*.5,depth)*1.36,
+    rim:(t,z)=>shape.top(t)-(boarding&&Math.abs(z-boarding.z)<=boarding.half+1e-6?.516:quarters?sillDrop(t):0)};
+  if(scale===1)return raw;
+  return {shape:{halfW:t=>shape.halfW(t)*scale,top:t=>shape.top(t)*scale,keel:t=>shape.keel(t)*scale},tAt:z=>raw.tAt(z/scale),z0:raw.z0*scale,z1:raw.z1*scale,
+    maxHalfWidth:raw.maxHalfWidth*scale,maxReach:raw.maxReach*scale,rim:(t,z)=>raw.rim(t,z/scale)*scale};
+}
+
 function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art = false, quarters = false, boarding = null) {
   const { halfW, top, keel } = hullShape(len, beam, depth, quarters);
   const TS = stations(22, f);
@@ -1218,8 +1229,7 @@ export function* buildShipSteps(opts, work) {
   placeCrew(ship); // [Raul] gunners by their guns + walker lanes round everything (upgrade builds re-run it with their deck parts)
   // Immutable authored shell profile for exterior swim movement; build/skin
   // transform is read from the live scene node, not the combat hit box.
-  ship.userData.swimHull={shape,tAt:ZM.t,z0:zAt(0),z1:zAt(1),maxHalfWidth:Math.max(.06,beam*.5),maxReach:Math.hypot(fullLen*.5,beam*.5,depth)*1.36,
-    rim:(t,z)=>shape.top(t)-(boarding&&Math.abs(z-boarding.z)<=boarding.half+1e-6?.516:quarters?sillDrop(t):0)};
+  ship.userData.swimHull=shipSwimProfile({len,beam,depth,stretch,quarters,boarding});
   ship.userData.layout = { shape, deckDrop, mastDefs, cab: { z: cabZ, l: cabL, w: cabW, h: cabH, y0: cabY0 }, bowY, bsL, flagPole, zAt, stretch };
   yield;
   if (SHIP_MERGE) { const mark = (v, d = 0) => { if (!v || d > 3) return; if (v.isObject3D) { v.traverse(o => { o.userData.noMerge = true; }); return; } if (Array.isArray(v)) v.forEach(x => mark(x, d + 1)); else if (typeof v === 'object' && !v.isMaterial && !v.isTexture && !v.isBufferGeometry) Object.values(v).forEach(x => mark(x, d + 1)); };

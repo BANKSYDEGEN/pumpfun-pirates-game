@@ -18,7 +18,8 @@ export function myAt(pv, game) {
     if (pv.where === 'spec' || pv.spectating) return { w: 'spec', mode };
     if (pv.lob?.state && pv.lob.state !== 'harbor') return { w: 'queue', mode };
     const h = pv.harborInfo?.() || {};
-    return { w: 'harbor', prefix: h.prefix || 'pfp-harbor', copy: h.copy | 0 };
+    
+    return { w: 'harbor', prefix: h.prefix || 'pfp-harbor', copy: h.copy | 0,...(h.fleetCapable?{fleetProtocol:1}:{}) };
   } catch { return { w: 'solo' }; }
 }
 
@@ -48,7 +49,7 @@ export function joinPlan(f, cur = null) {
     const prefix = f.code ? `pfp-harbor-${String(f.code).toLowerCase()}` : 'pfp-harbor';
     if (cur && cur.w === 'harbor' && cur.prefix === prefix && (cur.copy | 0) === (f.copy | 0)) return { ok: false, why: 'you are already on their server', here: true };
     if (f.full) return { ok: false, why: `their server is full (${f.room_n | 0}/${f.cap || 8})`, full: true };
-    return { ok: true, kind: 'harbor', label: f.code ? `OWN · ${f.code}` : `HARBOR #${f.copy | 0}`, server: f.code ? { kind: 'own', arg: f.code, copy: f.copy | 0 } : { kind: 'pick', arg: f.copy | 0, copy: f.copy | 0 } };
+    return { ok: true, kind: 'harbor', label: f.code ? `OWN · ${f.code}` : `HARBOR #${f.copy | 0}`, server: f.code ? { kind: 'own', arg: f.code, copy: f.copy | 0,...(f.protocol!=null?{protocol:f.protocol}:{}) } : { kind: 'pick', arg: f.copy | 0, copy: f.copy | 0,...(f.protocol!=null?{protocol:f.protocol}:{}) } };
   }
   if (f.w === 'arena' || f.w === 'queue') return { ok: true, kind: 'arena', mode: f.mode === 'squads' ? 'squads' : 'solo', label: f.mode === 'squads' ? 'SQUADS QUEUE' : 'SOLO QUEUE' };
   if (f.w === 'spec') return { ok: false, why: 'they are spectating' };

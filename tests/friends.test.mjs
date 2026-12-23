@@ -111,7 +111,7 @@ test('migration 054: additive, RLS on, service-role only, rate limits + caps, no
   assert.match(sql, /check \(a < b\)/);
   const ts = src('supabase/functions/pvp/friends.ts'), idx = src('supabase/functions/pvp/index.ts');
   assert.match(ts, /p_player: who\.pid/); assert.match(ts, /pvp_rl_hit/);
-  assert.match(idx, /FRIEND_ACTIONS\.includes\(String\(b\.action\) as any\)\) return await friendAction\(\{ db, whoAmI, json \}/);
+  assert.match(idx, /FRIEND_ACTIONS\.includes\(String\(b\.action\) as any\)\) return await friendAction\(\{ db, whoAmI, json,fleetEnabled:[^}]+\}/);
 });
 
 test('createFriends (no DOM): heartbeat sends where I am; AUTO-JOIN joins the busiest friend server once; request/accept/remove go to the server by name', async () => {

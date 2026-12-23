@@ -22,6 +22,7 @@ type Ctx = {
   whoAmI: (b: Record<string, unknown>) => Promise<any>;
   json: (status: number, body: Record<string, unknown>) => Response;
   acctBump?: (db: any, raw: string, delta: number) => Promise<void>;
+  wishLucky?: (pid: string) => Promise<boolean>; // verified server-only blessing; absent fails closed
 };
 
 const reqOf = (r: unknown) => typeof r === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(r) ? r : ""; // = pvp_purchases.req check (16-64)
@@ -233,6 +234,26 @@ export const tagOf = (b: Record<string, unknown>) => { const m = /^casino_(black
 
 type Roll = (bet: number) => { payout: number; outcome?: string; detail: Record<string, unknown>; note: string };
 
+// The existing five-minute blessing gives one small second-chance roll on a
+// losing solo dice or slot bet. No new prize or paytable; no shared table bias.
+export const CASINO_WISH_MAX_BET = 1000;
+export const CASINO_WISH_REDRAW_DENOMINATOR = 20;
+export async function fountainRound(
+  lookup: Ctx["wishLucky"], who: any, deb: any, game: string, bet: number, roll: Roll,
+  draw = () => cryptoInt(CASINO_WISH_REDRAW_DENOMINATOR),
+) {
+  const first = roll(bet);
+  if (!lookup || first.payout !== 0 || !who?.pid || who.owner || deb.owner || deb.retry ||
+      (game !== "slots" && game !== "dice") || bet > CASINO_WISH_MAX_BET) return first;
+  // Fail closed if the blessing RPC is disabled, expired, unavailable or rejects.
+  let active = false;
+  try { active = await lookup(who.pid) === true; } catch { return first; }
+  if (!active || draw() !== 0) return first;
+  const second = roll(bet); // exactly one ordinary roll; the final detail matches the existing paytable
+  return second.payout > 0 ? second : first;
+}
+
+
 // roulette / dice / slots: debit (or find the original debit) -> roll -> settle once
 export async function oneShot(c: Ctx, who: any, b: Record<string, unknown>, game: string, roll: Roll) {
   const asked = betOf(b.bet); if (!asked) return c.json(400, { error: "bad bet" });
@@ -245,7 +266,7 @@ export async function oneShot(c: Ctx, who: any, b: Record<string, unknown>, game
   }
   if (!who.wallet && !who.owner && !deb.owner && !deb.retry) await c.acctBump?.(c.db, who.raw, -asked);
   const bet = Math.floor(Number(deb.debited)) || asked;   // the ORIGINAL debit decides the stake
-  const r = roll(bet);
+  const r = await fountainRound(c.wishLucky, who, deb, game, bet, roll);
   const body = { ok: true, game, delta: r.payout - bet, payout: r.payout, outcome: r.outcome ?? (r.payout > 0 ? "win" : "lose"), detail: r.detail, state: null, ...tagOf(b) };
   const st = await settle(c.db, who.pid, req, game, bet, r.payout, r.note, body);
   if (!st?.ok) { if (st?.why === "settled") return st.stored ? replay(c, who, game, st.stored) : busy(c); return c.json(409, { error: st?.why || "could not" }); }

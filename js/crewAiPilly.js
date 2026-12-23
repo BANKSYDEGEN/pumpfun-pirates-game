@@ -119,14 +119,16 @@ function bakeLite(root, cells = 0, bound = true) {
 export { bakeLite as bakeAiPillyRestPose };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const deckInverse=new THREE.Vector3();
+const liteLean=new THREE.Euler();
 function updateLite(state, t) {
   const far = state.far, T = state.T, u = state.mesh.material.uniforms;
   deckInverseAxes(far.matrixWorld,deckInverse);
   for (let i = 0; i < state.seats.length; i++) {
-    const p = move({ seat: state.seats[i], motion: state.liteMotion[i] || (state.liteMotion[i] = {}) }, u, t);
+    const p = move({ seat: state.seats[i], motion: state.liteMotion[i] || (state.liteMotion[i] = {}) }, u, t, state.fleetMotion);
     const k = p.hidden ? 1e-7 : T.k * p.size;
     const bob = p.clip === 'walk' ? Math.abs(Math.sin(t * 7 + i)) * 0.08 : Math.sin(t * 2 + i) * 0.015;
     _p.set(p.x, p.y + (bob - T.y0 * k)*deckInverse.y, p.z); _q.setFromAxisAngle(_up, p.yaw); _s.setScalar(k);
+    if(p.lean||p.roll)_q.setFromEuler(liteLean.set(p.lean,p.yaw,p.roll,'YXZ'));
     far.setMatrixAt(i, compensateDeckBasis(_m.compose(_p, _q, _s),deckInverse));
   }
   far.instanceMatrix.needsUpdate = true;
@@ -200,7 +202,7 @@ async function populate(state) {
 }
 
 // Mirror crewNativeV7.move — same stations, yaw, clip roles; only the body look differs.
-function move(actor, u, t) {
+function move(actor, u, t, fleetMotion=false) {
   const c = actor.seat, [role, sx, ph, span] = c.info;
   let x = c.o[0], y = c.o[1], z = c.o[2], yaw = 0, clip = 'idle', at = t + ph * 3;
   if (role > 2.5) clip = 'steer';
@@ -231,6 +233,24 @@ function move(actor, u, t) {
   const p = actor.motion;
   p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.clip = clip; p.at = at;
   p.hidden = c.cap && u.uCapOff.value > 0.5;
+  p.lean=0;p.roll=0;
+  if(fleetMotion){
+  // The capsule rig has no naval clips. Apply the shared ship's actual
+  // recoil, ramrod, steering and hit clocks on top of its sampled idle.
+  const hit=t-(u.uHit?.value??-100)-ph*.11;
+  const flinch=hit>=0&&hit<.54?Math.sin(Math.PI*hit/.54)*(u.uHitK?.value||0):0;
+  p.lean=-.19*flinch;p.roll=0;
+  p.y-=.12*flinch;
+  if(role===0){
+    const kick=at<.48?Math.sin(at*Math.PI/.48):0;
+    const load=at>.48&&at<2.32?Math.sin((at-.48)*Math.PI/1.84):0;
+    p.x-=sx*.14*kick;p.y-=.13*load;
+    p.lean+=.36*load-.23*kick;
+  }else if(c.cap){
+    p.roll=-.12*(u.uSteer?.value||0);
+  }else if(role===2)p.lean+=.08*Math.sin(t*1.7+ph);
+  }
+
   p.size = deckStature(role,ph);
   return p;
 }
@@ -245,7 +265,7 @@ function update(state, t, dt) {
   const u = state.mesh.material.uniforms;
   deckInverseAxes(state.group.matrixWorld,deckInverse);
   for (const a of state.actors) {
-    const p = move(a, u, t);
+    const p = move(a, u, t,state.fleetMotion);
     const clip = pickClip(state.T, p.clip);
     if (clip && a.clip !== p.clip) {
       a.mixer.stopAllAction();
@@ -266,7 +286,7 @@ function update(state, t, dt) {
     a.v9?.post(dt,p.clip);
     const k = p.hidden ? 1e-7 : state.T.k * p.size;
     a.root.position.set(p.x, p.y - state.T.y0 * k * deckInverse.y, p.z);
-    a.root.rotation.set(0, p.yaw, 0);
+    a.root.rotation.set(p.lean, p.yaw, p.roll, 'YXZ');
     a.root.scale.setScalar(k);
     a.root.matrixAutoUpdate=false;
     compensateDeckBasis(a.root.matrix.compose(a.root.position,a.root.quaternion,a.root.scale),deckInverse);

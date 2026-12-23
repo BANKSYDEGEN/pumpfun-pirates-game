@@ -829,9 +829,12 @@ export function prepareLowerGunners(body) {
   mesh.onBeforeRender=(r,sc,cam)=>{deckInverseAxes(mesh.matrixWorld,mat.uniforms.uHuman.value);updateCrewLight(mat.uniforms,sc,cam);};
   const lower=new THREE.LOD();lower.name='owned-lower-gunners';lower.addLevel(mesh,0);lower.addLevel(new THREE.Object3D(),80);
   lower.visible=false;pending.lower=lower;lod.parent.add(lower);
-  const state=attachNativeCrew(lower,mesh,seats,crewLow());lower.userData.nativeV7=state;
+  const pilly=upper?.kind==='ai-pilly';
+  const state=pilly?attachAiPillyCrew(lower,mesh,seats,crewLow()):attachNativeCrew(lower,mesh,seats,crewLow());
+  lower.userData.nativeV7=state;
+  if(pilly&&state)state.fleetMotion=!!upper.fleetMotion;
   mesh.userData.dispose=()=>mat.dispose();
-  if(upper&&state){
+  if(!pilly&&upper&&state){
     upper.coveredBy=lower;
     state.setGear(upper.gear,upper.colors);
     prewarmHiddenNativeCrew(state,upper.scene);

@@ -31,7 +31,8 @@ test('AI patrol (no target) orbits the island, stays out of the dock keep-out an
   assert.equal(R.patrol.shallowHits, 0);
   const s = src('js/pvp.js');
   assert.match(s, /const preferIsland = SAIL_ALL && where === 'harbor';/, 'every harbor AI prefers the island ring');
-  assert.match(s, /pickSpawn\(null,isle,18\)/, 'the Commodore spawns round the island too');
+  assert.match(s, /pickSpawn\(null,isle,radius\)/, 'the Commodore spawns round the island too, with clearance for its complete hull');
+  assert.match(s,/fleetSpec\(def,true\)\.len\*\.5/);
   assert.match(src('js/main.js'), /e\.islandPatrol && e\.patrolC/, 'no-target waypoints follow the island ring, not (0,0)');
 });
 test('canoe onKey captures W/A/S/D and paddles while the anchored ship stays locked', () => {

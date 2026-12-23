@@ -1084,7 +1084,7 @@ function sloopPatina(source,role){
 
 function classicSloopArt(ship,lv,opts,skin){
   const ud=ship.userData, K=ud.kitMats, L=ud.layout;
-  if(!WORKING_SLOOP || opts.quality==='low' || KIT.lo || skin?.id!=='classic' || lv.hull!==0 ||
+  if(!WORKING_SLOOP || opts.quality==='low' || KIT.lo || (skin?.id!=='classic'&&!opts.aiPilly) || lv.hull!==0 ||
      !ud.art || !K || !L?.shape || !L.zAt || !Number.isFinite(ud.art.Q))return;
   const key=[ud.len,ud.beam,ud.depth,L.stretch,ud.art.Q,ud.art.tB].join('|');
   let meshes=SLOOP_GEOMETRY.get(key);
@@ -1227,7 +1227,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   // the port-side spyglass clear. Keep the unupgraded bonus-free nest.
   if (R.lookout || ud.art) {
     const at = { x: -0.85, y: top, z: main.z + 0.88 };
-    addLookout(ship, ud.body, { mergedCrew: !!opts.mergedCrew, at, r: 0.29, size: R.watchtower ? 1.1 : 0.95 });
+    addLookout(ship, ud.body, { aiPilly: !!opts.aiPilly, mergedCrew: !!opts.mergedCrew, at, r: 0.29, size: R.watchtower ? 1.1 : 0.95 });
     ud.anchors?.push({ role: 'lookout', index: 0, pos: new THREE.Vector3(at.x,at.y,at.z), facing: 0, radius: 0.29, platformR: climb.radius });
   }
   if (ud.art && TRAIT_IDS.some(id => lv[id] && lv[id] >= TRAITS[id].length - 1)) { // [Timothy v2] any upgrade at MAX: gold-edged crimson swallowtail streamer over the flag
@@ -1282,6 +1282,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   ud.levels = lv; ud.hullName = H.name; ud.fleetClass=fleetClassIndex(lv.hull); ud.skinId = skin.id; ud.key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck, opts.storm);
   // Skin-derived cabin finish is intrinsic to every rendered ship; local paint overrides it only on the owner.
   applyCabinTheme(ship,skin,null);
+  if(opts.aiPilly&&(skin.id==='pilly-slime'||skin.id==='commodore'))ud.body.traverse(o=>{const c=o.userData.nativeV7;if(c?.kind==='ai-pilly')c.fleetMotion=true;});
   return ship;
 }
 
