@@ -74,6 +74,7 @@ import { wavesStart, wavesClaim, harborEquippedSkinId } from './pvpSave.js'; // 
 
 // [Raul] ship upgrades
 import { gunList, BALL_DMG, SAIL_SPEED } from './upgrades.js';
+import {pillyBroadsidePlan,pillyVolley} from './pillyBroadside.js';
 import { waveRoster, applyEnemyType, ENEMY_TYPES, ENEMY_BUILDS, updateSpecialEnemy, RUN, updateRepair, lateWave, spawnBossEscorts } from './enemyTypes.js'; // [enemy variety] builds + AI
 import { initShop, resetShop, waveSkinUnlock, wavesUnlocks, close as closeShop, getRunLevels } from './shop.js';
 import { createHealthDrops } from './healthDrops.js'; // [health drops]
@@ -953,7 +954,8 @@ function updateCannonSight() {
 
 function fire(shooter, side, target = null, accuracy = 1) {
   if (dock && !dock.canFire(shooter)) return; // [Emerly] SAFE HARBOR: nobody fires inside it (or for a few s after leaving)
-  const muzzles = gunList(shooter, side); // [Raul] ship upgrades: cannon count
+  const plan=game.mode==='pvp'&&shooter.net?.kind==='bot'&&!shooter.remote?pillyBroadsidePlan(shooter,side):null;
+  const muzzles = plan?.row || gunList(shooter, side); // physical modern fleet, otherwise existing combat count
   crewFire(shooter.mesh, side); // [Raul] that side's gun crews recoil + reload
   const shot = game.mode === 'pvp' ? [] : null; // [pvp] volley broadcast
   const dir = sideDir(shooter, side);
@@ -978,23 +980,26 @@ function fire(shooter, side, target = null, accuracy = 1) {
   const ps = muzzles.map(m => { const p = new THREE.Vector3(); m.getWorldPosition(p); return p; });
   if (isPlayer) vol = aimRow(dir, muzzles, ps);
   else if (aimPt) {
-    const gunY = ps.length ? ps.reduce((a, p) => a + p.y, 0) / ps.length : 2;
+    const aimPs=plan?plan.legacy.map(m=>ps[plan.row.indexOf(m)]):ps;
+    const gunY = aimPs.length ? aimPs.reduce((a, p) => a + p.y, 0) / aimPs.length : 2;
     const tf = Math.hypot(aimPt.x - shooter.x, aimPt.z - shooter.z) / H;
     const g = BA.origVolley(shooter.x, shooter.z, gunY, dir, aimPt.x - vel0.x * tf, aimPt.z - vel0.z * tf, aimY, H);
     if (g) vol = { x: g.x + vel0.x, y: g.y, z: g.z + vel0.z };
   }
   if (!vol) vol = BA.plainVolley(dir, vel0, range, H);
+  const fleetVolley=plan?pillyVolley(plan):null;
   muzzles.forEach((m, i) => {
     const p = ps[i];
     const v = new THREE.Vector3(vol.x, vol.y, vol.z);
     // [v95] the ball is LAUNCHED from its muzzle when its turn in the ripple comes (updateBalls, after this frame's ship moves):
     // spawning it here left delayed balls hanging where the gun WAS (up to ~8 m behind a ship at full speed) and a frame stale
     const mesh = getBall(); mesh.position.copy(p); mesh.visible = false;
-    balls.push({ mesh, v, owner: shooter, life: 6, delay: i * gap, muzzle: m, gi: i, side, p0: p.clone() });
-    if (shot) shot.push({ p: p.clone(), v: v.clone(), delay: i * gap, side, i }); // [pvp]
+    balls.push({ mesh, v, owner: shooter, life: 6, delay: i * gap, muzzle: m, gi: i, side, p0: p.clone(), ...(plan?{fleetVolley,fleetShoreLethal:plan.shore.has(i)}:{}) });
+    if (shot && !plan) shot.push({ p: p.clone(), v: v.clone(), delay: i * gap, side, i }); // [pvp]
   });
+  if(shot&&plan)plan.legacy.forEach((m,i)=>shot.push({p:ps[plan.row.indexOf(m)].clone(),v:new THREE.Vector3(vol.x,vol.y,vol.z),delay:i*BA.rippleGap(plan.legacy.length),side,i}));
   const dist = Math.hypot(shooter.x - player.x, shooter.z - player.z);
-  if (shot) pvp.onFire(shooter, shot); // [pvp]
+  if (shot) pvp.onFire(shooter, shot, !!plan); // [pvp]
   if (shooter === player) sfx.broadside(Math.min(8, muzzles.length)); // [Raul] sound upgrades: one boom per gun that fires, CANNONS tier sets the sound
   else sfx.enemyBroadside(muzzles.length, clamp(1 - dist / 220, 0, 1), !!shooter.big);
 }
@@ -1246,7 +1251,7 @@ function launchBall(b) {
   // A delayed volley can outlive a skin or hull rebuild. Resolve its index
   // against the current ship, not a socket left in the scene by its old mesh.
   if (!mounted(m) && ship?.userData?.muzzles?.[side]) {
-    const row = gunList(b.owner, side);
+    const row = (b.fleetVolley?pillyBroadsidePlan(b.owner,side)?.row:null)||gunList(b.owner, side);
     m = row.length ? row[(b.gi | 0) % row.length] : null;
   }
   const atBarrel = mounted(m);

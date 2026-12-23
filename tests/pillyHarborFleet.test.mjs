@@ -96,3 +96,31 @@ for(const quality of ['low','high'])test('Commodore is exactly player Man-o-War 
   for(const n of [5,6,7])for(const side of ['port','star'])for(const m of [ship,far])assert.equal(gunList({mesh:m,cannons:n},side).length,n);
  }finally{disposeShip(ship);disposeShip(owner);disposeShip(far);}
 });
+
+const {pillyBroadsidePlan,pillyVolley,pillyHullShare,decodePillyBroadside}=await import('../js/pillyBroadside.js');
+const {rippleGap}=await import('../js/broadsideAim.js');
+const expected=[3,4,5,12,16,18];
+for(const quality of ['low','high'])for(const def of PILLY_FLEET)for(const boss of def.id===5?[false,true]:[false])test('all barrels '+quality+' '+def.name+' boss='+boss,()=>{
+ const opts=fleetOptions({quality,flagMap:new T.Texture(),boss}),near=full(def,opts),far=distantPilly(def,opts);
+ try{
+  for(const cannons of boss?[5,6,7]:[2])for(const side of ['port','star']){
+   const a={pilly:def,mesh:near,big:boss,cannons},b={...a,mesh:far};
+   const A=pillyBroadsidePlan(a,side),B=pillyBroadsidePlan(b,side);
+   assert.equal(A.row.length,expected[def.id]);assert.equal(B.row.length,expected[def.id]);
+   assert.equal(A.shore.size,cannons);assert.equal(B.shore.size,cannons);
+   assert.equal(new Set(A.row).size,A.row.length);
+   near.updateMatrixWorld(true);far.updateMatrixWorld(true);
+   A.row.forEach((g,i)=>assert(g.getWorldPosition(new T.Vector3()).distanceTo(B.row[i].getWorldPosition(new T.Vector3()))<.005));
+   const packet={fleetAll:1,b:A.legacy.map((g,i)=>[...g.getWorldPosition(new T.Vector3()).toArray(),1,2,3,Math.round(i*rippleGap(cannons)*100)/100,+ (side==='star'),i])};
+   assert.equal(decodePillyBroadside(b,packet).plan.row.length,expected[def.id]);
+   assert.equal(decodePillyBroadside(b,{...packet,b:[...packet.b,packet.b[0]]}),null);
+   assert.equal(decodePillyBroadside({...b,pilly:null},packet),null);
+   assert.equal(decodePillyBroadside(b,{...packet,fleetAll:2}),null);
+   for(const armor of [0,.2,.463,.95,1])for(const r of [0,.5,.999]){
+    const v=pillyVolley(A),sum=A.row.reduce((acc,g,i)=>acc+pillyHullShare(v,i,armor,1,()=>r),0);
+    assert.equal(sum,cannons*Math.max(1,Math.round((6+r*4)*1.12*(1-armor))));
+    A.row.forEach((g,i)=>assert.equal(pillyHullShare(v,i,armor,1,()=>r),0));
+   }
+  }
+ }finally{disposeShip(near);disposeShip(far);}
+});
