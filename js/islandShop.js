@@ -154,7 +154,7 @@ function svgThumb(it) { // the painted fallback (only shown until the real rende
 const thumbOpts = () => { const g = getLocalGear(); return { skin: state?.equipped?.skin || 'classic', colors: getLocalColors(), hatColor: (state?.equipped?.gear?.hatColor ?? g.hatColor) | 0, hookSide: g.hookSide, legSide: g.legSide, skinColor: g.skinColor | 0, hairColor: g.hairColor | 0, outfitColor: g.outfitColor | 0, body: g.body | 0, eyeColor: g.eyeColor | 0, capeColor: g.capeColor | 0, pantsColor: g.pantsColor | 0, bootsColor: g.bootsColor | 0 }; };
 // [Timothy] CREW SHOP items draw with the player item of the same id (it.base) on a CREW MEMBER (CREW_LOOK), hat in its own colour
 // a crew HAT is shown over the underwear uniform, crew CLOTHES on the bareheaded uniform (a crew member in the default uniform)
-const optsFor = (it) => it.crew ? { ...thumbOpts(), ...CREW_LOOK, hatColor: it.slot === 'crewhat' && it.tint?.hatColor ? state?.equipped?.gear?.crewhatColor | 0 : 0, eyeColor: 0, outfitColor: 0, capeColor: state?.equipped?.gear?.crewcapeColor | 0, pantsColor: state?.equipped?.gear?.crewpantsColor | 0, bootsColor: state?.equipped?.gear?.crewbootsColor | 0,   // [Raul gear colours] crew hats in the crew's hat colour
+const optsFor = (it) => it.crew ? { ...thumbOpts(), ...CREW_LOOK, hatColor: it.slot === 'crewhat' && it.tint?.hatColor ? state?.equipped?.gear?.crewhatColor | 0 : 0, eyeColor: 0, outfitColor: state?.equipped?.gear?.crewoutfitColor | 0, capeColor: state?.equipped?.gear?.crewcapeColor | 0, pantsColor: state?.equipped?.gear?.crewpantsColor | 0, bootsColor: state?.equipped?.gear?.crewbootsColor | 0,   // [Raul gear colours] crew hats in the crew's hat colour
   lod: 'lo', wear: { outfit: 'shirtless', hat: 'none', pants: 'none' }, png: it.slot === 'crewhat' && it.id === 'none' ? 'hat_none' : it.slot === 'crewoutfit' && it.id === 'shirtless' ? 'outfit_shirtless' : it.slot === 'crewoutfit' && (it.id === 'tank' || it.id === 'singlet') ? `outfit_${it.id}` : `${it.slot}_${it.id}` } : it.maleOnly ? { ...thumbOpts(), body: 0 } : thumbOpts();   // [Raul shop2 fixes] beards: shown on a male pirate (female bodies don't draw them)
 function gearThumb(it, live = false, extra = null) {
   if (isTrimSlot(it.slot) && it.id === 'none') {
@@ -180,6 +180,12 @@ function gearThumb(it, live = false, extra = null) {
   img.hidden = true; img.addEventListener('load', show); d.append(img); if (img.complete) show(); return d;
 }
 addEventListener('pfp-wardrobe-livery',()=>{if(open&&!wardrobeToneClose)render();});
+// Never leave a crew palette or an in-flight wardrobe open under another
+// captain's cached gear after a wallet/device/password identity switch.
+addEventListener('pfp-xp-identity',()=>{
+  if(view.vendor!=='crew')return;
+  if(open)closeShop();else shopVisit++;
+});
 addEventListener('pfp-gear-local', () => { if (open && (view?.tab === 'gear' || view?.tab === 'shoes') && !document.querySelector('.pfp-hatcolor')) render(); }); // a new hat colour / side / skin / hair: redraw the cards (cached)
 
 // the card's real render (skinPreview) once it exists, else the painted swatch
@@ -545,7 +551,7 @@ function detail(x) {
     if(spec){
       const [key,,category]=spec, saveKey=crew?'crew'+key:key;
       const change=crew?(key==='hatColor'?provider.crewHatColor?.bind(provider):key==='outfitColor'?provider.crewOutfitColor?.bind(provider):provider.crewCapeColor?.bind(provider)):null;
-      if(!crew||change){
+      if(!crew||(change&&(key!=='outfitColor'||state?.crewOutfitTone===true))){
         const color=()=>crew?(state.equipped?.gear?.[saveKey]|0):(getLocalGear()[key]|0);
         const row=document.createElement('button');row.type='button';
         row.className='ishop-act ghost ishop-clothcol';row.dataset.wardrobeTone=slot;
@@ -564,7 +570,7 @@ function detail(x) {
               if(!open||visit!==shopVisit||source!==provider||eqGear(it.slot)!==it.id)return false;
               if(!crew){setLocalGear({[key]:i});return (getLocalGear()[key]|0)===i;}
               const reply=await change(i,saveKey);
-              if(!open||visit!==shopVisit||source!==provider||reply?.source!=='live'||(reply.equipped?.gear?.[saveKey]|0)!==i)return false;
+              if(!open||visit!==shopVisit||source!==provider||reply?.source!=='live'||(key==='outfitColor' ? reply.crewOutfitTone!==true||reply.equipped?.gear?.[saveKey]!==i : (reply.equipped?.gear?.[saveKey]|0)!==i))return false;
               state=reply;return true;
             },
             onClose(){

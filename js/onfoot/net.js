@@ -18,7 +18,7 @@ import { zipGrip } from '../dock/zipline.js'; // [Emerly zipline-v2] peer overhe
 import { applyGear, cleanWire, gearFromWire, knownGearSkin, EYE_SWATCHES } from '../pirateGear.js';
 import { createFollowers } from './followers.js'; // [remote-crew] their shore crew walks behind them here too
 import { shoreCrewGear, crewWeaponsOf } from '../crewV4.js';
-import { crewGear, crewFromWire, crewColorFromWire } from '../crewLoadout.js';
+import { crewGear, crewFromWire, crewOutfitToneFromWire, crewColorFromWire } from '../crewLoadout.js';
 import { createPetFollower } from './pets.js'; // [Raul items redo 2] their ground pet follows them here too (from 'gr', no new message)
 import { localWireLook, decodeWeaponLook, setObjLook, wsyncOn } from './weaponLook.js'; // [Raul weapon-sync] 'wl' = rarity + musket attachments
 import { isNetId } from '../safe.js'; // [security H5] // [Timothy] their shop gear ('gr')
@@ -109,7 +109,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       p.footPose = m.fp === 2 ? 2 : m.fp === 1 ? 1 : 0;
       if (Number.isFinite(m.fj) && m.fj !== p.fj) { if (p.fj !== undefined) p.jt = performance.now(); p.fj = m.fj; } // [v106] they jumped: play the arc here
       const gw = cleanWire(m.gr), sk = knownGearSkin(m.sk) ? m.sk : 'classic', ec = Number.isInteger(m.ec) && m.ec > 0 && m.ec <= EYE_SWATCHES.length ? m.ec : 0, nt=collectionTrimFromWire(m.nc),gk = gw + '|' + sk + '|' + ec+'|'+nt; if (gk !== p.gw) { p.gw = gk; const g = {...gearFromWire(gw),trim:nt}; p.petId = g.parrot; p.capG = g; p.ck = null; /* [crew-weapons] their crew re-reads the captain's weapons */ applyGear(p.pirate, { ...g, eyeColor: ec }, { skin: sk }); } // [v115] + eye colour ('ec') // validated; missing = shirtless; clothes = their ship skin ('sk')
-      { const ck = String(m.cr ?? '') + '|' + String(m.cc ?? '')+'|'+collectionTrimFromWire(m.ncc); if (ck !== p.ck) { p.ck = ck; p.crewG = shoreCrewGear({ ...crewGear({ ...crewFromWire(m.cr), crewtrim:collectionTrimFromWire(m.ncc),crewhatColor: crewColorFromWire(m.cc) }), ...crewWeaponsOf(p.capG) }); } p.sk = sk; } // [remote-crew] their Crew Shop loadout ('cr' / 'cc', already sent)
+      { const ck = String(m.cr ?? '') + '|' + String(m.cc ?? '')+'|'+String(m.co??'')+'|'+collectionTrimFromWire(m.ncc); if (ck !== p.ck) { p.ck = ck; p.crewG = shoreCrewGear({ ...crewGear({ ...crewFromWire(m.cr), crewtrim:collectionTrimFromWire(m.ncc),crewhatColor: crewColorFromWire(m.cc),crewoutfitColor:crewOutfitToneFromWire(m.co) }), ...crewWeaponsOf(p.capG) }); } p.sk = sk; } // [remote-crew] their Crew Shop loadout ('cr' / 'cc', already sent)
       { const lk = decodeWeaponLook(WSYNC_ON ? m.wl : 0); if (lk !== p.look) { p.look = lk; setObjLook(p.pirate.object, lk); } } // [weapon-sync] their look -> held + holstered weapons (battle.js / carryWeapons.js)
       p.cn=validatedPeerCanoe(m.cn,ft,world);
       p.ladder = ladderWeight(m.fp,m.fy);

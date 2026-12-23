@@ -55,17 +55,50 @@ let cur = { ...CREW_DEFAULT };
 export const HAT_COLOR_MAX = 12;
 const cleanHc = (v) => { const h = Math.floor(+v); return Number.isFinite(h) && h >= 0 && h <= HAT_COLOR_MAX ? h : 0; };
 export const CAPE_COLOR_MAX = 7;   // [v6-store-clothes] the crew's free cape colour (js/pirateGear.js CAPE_SWATCHES)
+export const crewOutfitTone=(v)=>Number.isInteger(v)&&v>=0&&v<=12?v:0;
+export const crewOutfitToneFromWire=(v)=>typeof v==='string'&&/^[0-9a-c]$/.test(v)?parseInt(v,36):0;
+export const crewOutfitToneToWire=(l=cur)=>crewOutfitTone(l?.crewoutfitColor).toString(36);
+// Account cosmetics do not belong in ordinary autosave. Keep a small
+// receipt cache protected against asynchronous loads and identity switches.
+export function createCrewUniformPreference({request, onChange=()=>{}, clock=()=>performance.now()}){
+  let value=null, reading=null, writing=false, epoch=0, until=0;
+  function accept(next){value=next;until=clock()+(next?.enabled?90000:20000);onChange(value?.enabled?value.index:0);}
+  function clear(){const had=!!value||!!reading||writing;epoch++;value=null;reading=null;writing=false;until=0;if(had)onChange(0);}
+  async function read(){
+    if(clock()<until)return value;
+    if(reading)return reading;
+    if(writing)return value;
+    const at=epoch;
+    const job=Promise.resolve().then(()=>request()).catch(()=>null).then(r=>{
+      if(at!==epoch)return null;accept(r);return r;
+    }).finally(()=>{if(reading===job)reading=null;});
+    reading=job;return job;
+  }
+  async function write(index){
+    if(writing||value?.enabled!==true||!Number.isInteger(index)||index<0||index>12)return null;
+    const scope=value.scope,at=++epoch;
+    writing=true;reading=null;
+    try {
+      const r=await request(index,scope);
+      if(at!==epoch)return null;
+      if(r?.enabled===false){accept(r);return null;}
+      if(r?.enabled!==true||r.index!==index||r.scope!==scope)return null;
+      accept(r);return r;
+    }catch{return null;}finally{if(at===epoch)writing=false;}
+  }
+  return {clear,read,write,current:()=>value,hasPending:()=>!!reading||writing};
+}
 const cleanCape = (v) => { const h = Math.floor(+v); return Number.isFinite(h) && h >= 0 && h <= CAPE_COLOR_MAX ? h : 0; };
-export const cleanCrew = (g) => { const o = {}; for (const [s, ids] of Object.entries(CREW_SLOTS)) o[s] = ids.includes(g?.[s]) ? g[s] : ids[0]; o.crewhatColor = cleanHc(g?.crewhatColor); o.crewcapeColor = cleanCape(g?.crewcapeColor); o.crewpantsColor = cleanCape(g?.crewpantsColor); o.crewbootsColor = cleanCape(g?.crewbootsColor); return o; };
+export const cleanCrew = (g) => { const o = {}; for (const [s, ids] of Object.entries(CREW_SLOTS)) o[s] = ids.includes(g?.[s]) ? g[s] : ids[0]; o.crewhatColor = cleanHc(g?.crewhatColor);o.crewoutfitColor=crewOutfitTone(g?.crewoutfitColor); o.crewcapeColor = cleanCape(g?.crewcapeColor); o.crewpantsColor = cleanCape(g?.crewpantsColor); o.crewbootsColor = cleanCape(g?.crewbootsColor); return o; };
 export const getCrewLoadout = () => sanitizeCollectionGear(cur,['crewhat','crewoutfit','crewtrim']);
 // Keep the legacy free crewhat='bandana' save/wire id for compatibility with production.
 // It now renders as NO HAT for crew only; the player's bandana and all paid crew hats are untouched.
 // what js/crewV4.js crewGearOf / js/pirateGear.js applyGear take (crew clothes follow the ship skin's colours, hat = its own colour)
 // The server/wire's free 'tank' ID is retained as a compatibility alias for shirtless.
 // The real tank top is the appended crewoutfit id 'tanktop' (player item outfit:tank). That id must also be in server GEAR_SLOTS to persist.
-export const crewGear = (l = getCrewLoadout()) => { const c = cleanCrew(l); return { hat: c.crewhat === CREW_DEFAULT.crewhat ? 'none' : c.crewhat, outfit: crewVisualId('crewoutfit', c.crewoutfit), eyes: c.creweyes, hatColor: c.crewhatColor, outfitColor: 0, beard: c.crewbeard, face: c.crewface, cape: c.crewcape, capeColor: c.crewcapeColor, pantsColor: c.crewpantsColor, bootsColor: c.crewbootsColor, boots: c.crewboots, pants: c.crewoutfit === 'singlet' ? 'none' : c.crewpants, ...(c.crewtrim!=='none'?{trim:c.crewtrim}:{}) }; };   // [v6-store-clothes] + the crew's own extras (beard tints with the crew's hair)   // [Raul gear colours] + the crew's hat colour
+export const crewGear = (l = getCrewLoadout()) => { const c = cleanCrew(l); return { hat: c.crewhat === CREW_DEFAULT.crewhat ? 'none' : c.crewhat, outfit: crewVisualId('crewoutfit', c.crewoutfit), eyes: c.creweyes, hatColor: c.crewhatColor, outfitColor: c.crewoutfitColor, beard: c.crewbeard, face: c.crewface, cape: c.crewcape, capeColor: c.crewcapeColor, pantsColor: c.crewpantsColor, bootsColor: c.crewbootsColor, boots: c.crewboots, pants: c.crewoutfit === 'singlet' ? 'none' : c.crewpants, ...(c.crewtrim!=='none'?{trim:c.crewtrim}:{}) }; };   // [v6-store-clothes] + the crew's own extras (beard tints with the crew's hair)   // [Raul gear colours] + the crew's hat colour
 export function setCrewLoadout(g) {
-  const n = sanitizeCollectionGear(cleanCrew(g),['crewhat','crewoutfit','crewtrim']); if (Object.keys(CREW_SLOTS).every((k) => n[k] === cur[k]) && n.crewhatColor === (cur.crewhatColor | 0) && ['crewcapeColor', 'crewpantsColor', 'crewbootsColor'].every((k) => n[k] === (cur[k] | 0))) return cur;
+  const n = sanitizeCollectionGear(cleanCrew(g),['crewhat','crewoutfit','crewtrim']); if (Object.keys(CREW_SLOTS).every((k) => n[k] === cur[k]) && n.crewhatColor === (cur.crewhatColor | 0) && ['crewoutfitColor','crewcapeColor', 'crewpantsColor', 'crewbootsColor'].every((k) => n[k] === (cur[k] | 0))) return cur;
   cur = n; try { dispatchEvent(new CustomEvent('pfp-crew', { detail: { ...n } })); } catch {} return cur;
 }
 export const crewToWire = (l = getCrewLoadout()) => { const c = cleanCrew(l); return [...OLD_CREW_SLOTS.map((s) => CREW_SLOTS[s].indexOf(c[s])), c.crewcapeColor, c.crewpantsColor, c.crewbootsColor].map((n) => n.toString(36)).join('').replace(/0+$/, ''); };   // [v6-store-clothes] + the crew cape colour digit

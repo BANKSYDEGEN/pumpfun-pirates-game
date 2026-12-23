@@ -14,7 +14,7 @@ import { retryAfterOf } from './netGate.js'; // [cache-queue] Retry-After on 429
 import { isNetId, safeMerge } from './safe.js'; // [security] peer ids are whitelisted, peer JSON is merged without __proto__ keys
 import { SUPABASE_URL, SUPABASE_ANON_KEY, PVP_NET, PVP_RELAY_URL, HARBOR_NET } from './config.js';
 
-const STATIC = ['n', 'lv', 'sk', 'K', 'D', 'm', 'k', 'd', 'g', 'pc', 'hj', 'gr', 'ec', 'cr', 'cc', 'fs', 'wl','nc','ncc','sc']; // fs = on-foot cosmetic only. // [Raul weapon-sync] wl = weapon rarity + musket attachments (js/onfoot/weaponLook.js) // [Raul gear colours] cc = the crew's hat colour (js/crewLoadout.js crewColorToWire) // [Timothy] cr = the crew's own loadout (js/crewLoadout.js crewToWire) // [v98] pc = squads party tag; [v99] hj = when you joined this harbor copy (host order) // [Timothy] gr = equipped shop gear (js/pirateGear.js gearToWire)
+const STATIC = ['n', 'lv', 'sk', 'K', 'D', 'm', 'k', 'd', 'g', 'pc', 'hj', 'gr', 'ec', 'cr', 'cc', 'fs', 'wl','nc','ncc','sc','co']; // fs = on-foot cosmetic only. // [Raul weapon-sync] wl = weapon rarity + musket attachments (js/onfoot/weaponLook.js) // [Raul gear colours] cc = the crew's hat colour (js/crewLoadout.js crewColorToWire) // [Timothy] cr = the crew's own loadout (js/crewLoadout.js crewToWire) // [v98] pc = squads party tag; [v99] hj = when you joined this harbor copy (host order) // [Timothy] gr = equipped shop gear (js/pirateGear.js gearToWire)
 const HARBOR_FIELDS = ['x','z','y','v','t','l','h','a','p','bt','bK','bD','dk','ds','fp','um','ft','ai'];
 const DYN_EPS = { x: 0.25, z: 0.25, y: 0.015, v: 0.15, t: 0.05 };
 

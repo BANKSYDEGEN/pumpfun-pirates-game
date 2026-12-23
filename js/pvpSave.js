@@ -225,7 +225,7 @@ function takeShop(j,ownerGear=null) { if (!j) return;
       ()=>scope===serverCollectionScope&&(!Number.isFinite(expires)||Date.now()<expires));
   }
   if (j.stats) shopStats = j.stats; if (Number.isFinite(j.gold)) shopGold = j.gold | 0; shopOwner = !!j.owner;
-  try { dispatchEvent(new CustomEvent('pfp-shop-sync', { detail: { owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner(), goals: j.goals || null, modes: j.modes || null, boosts: j.boosts || null } })); } catch {} } // [Emerly] + the server's boosts (supabase lib.ts boostsFor) // [v105] + Timothy's goals.ts progress
+  try { dispatchEvent(new CustomEvent('pfp-shop-sync', { detail: { owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner(), crewOutfitTone:serverCatalog?.crewOutfitTone===true,goals: j.goals || null, modes: j.modes || null, boosts: j.boosts || null } })); } catch {} } // [Emerly] + the server's boosts (supabase lib.ts boostsFor) // [v105] + Timothy's goals.ts progress
 let shopStats = null, shopGold = null, shopOwner = false;
 async function syncDeviceBody(body, keepalive, beforeApply) {
   try {
@@ -255,7 +255,7 @@ function devSyncNow(p, ms = 0) {
   devPending = p || readDevice();
   return deviceShopResult(devFlush(), ms);
 }
-export const shopCache = () => ({ owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner || ownerAll, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner() });
+export const shopCache = () => ({ crewOutfitTone:serverCatalog?.crewOutfitTone===true,owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner || ownerAll, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner() });
 // fresh shop state from the server (device: syncs this save first so the gold is current). null = offline.
 export async function shopState(profile) {
   await ownerReady; const s = session();
@@ -283,6 +283,19 @@ const reqId = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); r
 // before the write, then adopt only the server's owned/equipped echo.
 let equipChain=Promise.resolve();
 const equipIdentity=()=>[session()?.token||'',acct()?.token||'',ls.get(DK_KEY)||''].join('|');
+export async function crewUniformTone(index,scope) {
+  if(acctFrozen||(index!==undefined&&(!Number.isInteger(index)||index<0||index>12||typeof scope!=='string')))return null;
+  const s=session(),a=acct();if(!s)deviceKey();
+  const id=equipIdentity(),ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),index===undefined?1800:4500);
+  try {
+    const r=await api('crew_outfit_tone',{...(s?{token:s.token}:{dk:deviceKey(),...(a?{acct:a.token}:{})}),...(index===undefined?{}:{index,scope})},{signal:ctrl.signal});
+    if(acctFrozen||id!==equipIdentity()||r?.ok!==true)return null;
+    if(r.enabled===false)return {enabled:false,index:0};
+    if(r.enabled!==true||r.protocol!=='crew_outfit_tone_v1'||typeof r.scope!=='string'||!Number.isInteger(r.index)||r.index<0||r.index>12||(index!==undefined&&(index!==r.index||r.scope!==scope)))return null;
+    return {enabled:true,index:r.index,scope:r.scope};
+  }catch{return null;}finally{clearTimeout(timer);}
+}
 // Return a live boolean check, never expose credentials in the caller or receipt.
 // Keep the same device identity if an inventory action is its first caller.
 export function captureInventoryOwner(){
