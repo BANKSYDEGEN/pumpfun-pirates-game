@@ -1,5 +1,5 @@
 // Forty logical roaming Pilly across ten dry, contested camps. Nearby groups stream under a fixed device budget.
-import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot } from '../raiderMotion.js';
+import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyBodyShot } from '../raiderMotion.js';
 import { pillyApproach } from '../npc/encounter.js';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { pointInPoly } from '../island/safeZones.js';
@@ -14,7 +14,7 @@ export const PATROL_SHOT = Object.freeze({ min:5.4, max:19, aim:.82, cooldown:3.
 export const PILLY_PATROL_ON = typeof location === 'undefined' || !/[?&]patrol=0(?:&|$)/.test(location.search);
 const STIR = 9, WINDUP = .48, TIMEOUT = 6.5;
 export const PATROL_STREAM = Object.freeze({wake:88,sleep:104,lowWake:70,lowSleep:86,highMax:6,lowMax:4});
-export const PATROL_SEPARATION = 1.6;
+export const PATROL_SEPARATION = 1.88;
 // Give each stable slot its own patrol lane; never funnel four actors through
 // the same waypoint. Terrain/collision is checked against the live world.
 export function patrolLane(home,anchor,leash=24) {
@@ -25,6 +25,15 @@ export function patrolLane(home,anchor,leash=24) {
     [anchor[0]+uz*4,anchor[1]-ux*4]];
 }
 const distance = (p, x, z) => Math.hypot(p.x - x, p.z - z);
+// Each member gets an approach slot around the actual victim.
+export function patrolFormation(e,p,walk,mates){
+ const r=e.marksman?6.8:1.52,angle=Math.atan2(e.hx-p.x,e.hz-p.z)+(e.slot||0)*Math.PI*.5;
+ for(const offset of [0,.68,-.68,1.32,-1.32,Math.PI]){
+  const x=p.x+Math.sin(angle+offset)*r,z=p.z+Math.cos(angle+offset)*r;
+  if(walk(x,z,e)&&mates.every(q=>q===e||q.dead||distance(q,x,z)>1.48))return{x,z};
+ }
+ return p;
+}
 
 function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded, crewDefender=null, crewHurt=null }) {
   if (!PILLY_PATROL_ON) return null;
@@ -108,6 +117,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         if (e.hitT>0 || dd<PATROL_SHOT.min*.78) e.aim=null; // hit or close pressure interrupts aim
         else if (now>=e.aim.at) { const aim=e.aim; e.aim=null; fireMusket(e,p,aim); }
       }
+      if(e.pilly?.root&&e.hitT>0){e.aim=null;e.wind=e.swing=0;e.flashUntil=0;if(e.musket)e.musket.visible=false;return {x:e.x,z:e.z,chase:false,hold:true};}
       const readying=!!e.aim || e.flashUntil>now;
       if (e.musket) e.musket.visible=readying && !e.pilly?.setWeaponPose;
       if (e.pilly?.sword) e.pilly.sword.visible=!readying;
@@ -130,8 +140,8 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
           aimMusket(e,p,dd);
           return { x:e.x, z:e.z, chase:false, hold:true };
         }
-        const aim=pillyApproach(e,p,dd,walk);
-        return { x:aim.x, z:aim.z, chase:true };
+        const aim=expanded?patrolFormation(e,p,walk,pve.list):pillyApproach(e,p,dd,walk);
+        return { x:aim.x, z:aim.z, chase:true,attackTarget:p };
       }
       // Each Pilly wanders independently around its own anchor. Choose
       // only reachable local legs; skip obstructed terrain, never a mate's lane.
@@ -233,7 +243,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
       let a;
       if(r){
         const c=pillyAimCylinder(e,world.ground);
-        a=diskShot(dx,dz,f,r,max,vOk&&c ? d=>vOk(d,c[3],c[4]) : null);
+        a=pillyBodyShot(e,world.ground,x,z,f,max,vOk);
         if(a===null)continue;
       } else {
         a=dx*f.x+dz*f.z;
@@ -252,13 +262,15 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     const p=actor();
     if(!p?.alive||e.rewardBusy||!outside(p.x,p.z)||!outside(e.x,e.z))return;
     e.rewardBusy=true;
+    // Immediate animation only; exact HP waits for the server receipt.
+    pve.react?.(e,from);
     const sample={spawn:e.spawnId,x:p.x,z:p.z,enemyX:e.x,enemyZ:e.z,weapon:from==='sword'?'sword':'musket',damage:Math.max(19,Math.min(21,Math.floor(dmg)))};
     reward.hit(e,sample).then(r=>{
       if(!pve.list.includes(e)||e.dead)return;
       if(r?.ok===true && Number.isFinite(+r.hp)){
         const hp=Math.max(r.dead===true?0:1,Math.min(e.max,+r.hp));
         if(hp<e.hp){pve.damage(e,e.hp-hp,from);if(e.dead){defeated(e);if(r.dead===true&&Number(r.delta)===50)rewardDrop(e);}}
-        else if(hp>e.hp)e.hp=hp;
+        else if(hp>e.hp){if(pve.syncHp)pve.syncHp(e,hp);else e.hp=hp;}
       }else if(r?.cooldown){
         respawnBySlot.set(e.slot,now+Math.max(1,Math.min(48,+r.cooldown||48)));
         pve.remove(e);

@@ -42,7 +42,7 @@ import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './
 import { buildHarborPaving } from './harborPaving.js';
 import * as TavernSite from '../tavern/parcel.js';
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
-import { fortHit, FORT_BATTERY, fortRidgeRock, fortMantleFloor, fortMantleMerlon, fortWestSillY } from './areas/fort.js';
+import { fortHit, fortJumpCeiling, FORT_BATTERY, fortRidgeRock, fortMantleFloor, fortMantleMerlon, fortWestSillY } from './areas/fort.js';
 export { FORT_GALLERY_COVER } from './areas/fort.js';
 import { ropeApronContact, ropeLandingGround } from './areas/ropeBridge.js';
 import { TRADE_ROW_ON } from './tradeConfig.js';
@@ -2223,7 +2223,16 @@ function addCirc(x, z, r, trunk = 0, height) {
   if (trunk) o.trunk = trunk;
   CIRC.push(o); hashAdd(o, x, z, r + (trunk || height?.dockPile ? 0.45 : 0)); return o;
 }
-function addBox(x, z, w, d, yaw, height) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height }; BOXES.push(o); if (!o.retiredCurb && !o.retiredSkullRear && !o.retiredRouteStair && !o.retiredRouteProp) hashAdd(o, x, z, Math.hypot(w, d) / 2); }
+function addBox(x, z, w, d, yaw, height) {
+  const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height };
+  BOXES.push(o);
+  if (!o.retiredCurb && !o.retiredSkullRear && !o.retiredRouteStair && !o.retiredRouteProp) {
+    // Thin stone guards can straddle a grid boundary with the player
+    // centre in the next cell. Index the full padded box at the fort.
+    const pad = o.fortBody ? .45 : 0;
+    hashAdd(o, x, z, Math.hypot(o.hx+pad, o.hz+pad));
+  }
+}
 export function collidersOff(test) { let n = 0; for (const o of [...CIRC, ...BOXES]) if (!o.off && test(o)) { o.off = true; n++; } return n; } // [roundabout-bridge] a piece another area replaced: its old colliders off (o.t 0 = circle { x, z, r }, 1 = box { x, z, hx, hz })
 // [island-rework] walkable area decks (fishing dock, stepping stones, temple floors ...): rect { x, z, hw, hl, yaw, y } or disc { x, z, r, y }
 export const AREA_DECKS = [];
@@ -2290,16 +2299,31 @@ export function areaDeckAt(x, z, contact=null) {
 const addDeck = (d) => { AREA_DECKS.push({ ...d, c: Math.cos(d.yaw || 0), s: Math.sin(d.yaw || 0) }); };
 export const MAP_CIRCS = () => CIRC.filter(o=>!o.retiredRouteProp); // [v300] coli_check: wing props inside the kerb
 export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb&&!o.retiredSkullRear&&!o.retiredRouteStair&&!o.retiredRouteProp); // omit retired built-in obstacle IDs
-export function hitCollider(x, z, rad = 0.45) {
+export function hitCollider(x, z, rad = 0.45, fromX, fromZ) {
   if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; // [v346] BANKSY's PASS ZONE: nothing blocks inside it
   if(FALLS_PASSAGE?.level(x,z,LAYER)!=null)return FALLS_PASSAGE.level(x,z,LAYER,rad)==null||FALLS_PASSAGE.prop(x,z);
-  if(fortMantleMerlon(x,z,LAYER,rad))return true;
+  // Moving bodies use the same padded stone boxes as the walls below.
+  if(fromX===undefined&&fortMantleMerlon(x,z,LAYER,rad))return true;
   const list = HASH.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
   if (list) for (const o of list) { if (o.off || o.sup || (o.y0 !== undefined && !yIn(o, 0, LAYER ?? H(x, z)))) continue; if(o.fortWestSill&&LAYER!=null&&LAYER>=fortWestSillY(z))continue; if (o.t === 0) {
       if (o.trunk ? trunkOverlaps(o, x, z, LAYER, H, rad)
         : Math.hypot(x - o.x, z - o.z) < o.r + rad) return true;
     }   // o.sup = removed / moved by the owner (!cdel_ / !cmod_)
-    else { const dx = x - o.x, dz = z - o.z, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c; if (Math.abs(lx) < o.hx + rad && Math.abs(lz) < o.hz + rad) return true; } }
+    else {
+      const dx = x - o.x, dz = z - o.z, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c;
+      if (!(Math.abs(lx) < o.hx + rad && Math.abs(lz) < o.hz + rad)) continue;
+      // Stepping down beside a wall can put the edge of the capsule in
+      // its margin. Permit sliding along that face or backing away.
+      if (o.fortBody && fromX !== undefined) {
+        const u = fromX - o.x, v = fromZ - o.z;
+        const px = u*o.c-v*o.s, pz = u*o.s+v*o.c;
+        const before = Math.max(Math.abs(px)-o.hx, Math.abs(pz)-o.hz);
+        // Require the same side so one fast step cannot cross a thin rail.
+        if (before >= 0 && before < rad &&
+          (lx*Math.sign(px)-o.hx >= before-1e-9 || lz*Math.sign(pz)-o.hz >= before-1e-9)) continue;
+      }
+      return true;
+    } }
   if (ADMIN_COL.cols.length) for (const c of ADMIN_COL.cols) if (yIn(c, 0) && shapeHit(c, x, z, rad)) return true;   // [v346] owner blockers + moved built-ins
   return false; }
 // ---------- [v346] BANKSY t1820u "add remove or move collisions": the owner's collision edits (pvp_terrain.pieces, every player) ----------
@@ -4181,7 +4205,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const falls=FALLS_PASSAGE?.block(x,z,fx,fz,LAYER);
     if(falls!=null)return falls;
     if(skullDressingBlocks(x,z,fx,fz,LAYER))return true; const under=skullTunnelBlock(x,z,fx,fz,LAYER);if(under!==null)return under||hitCollider(x,z); if(skullRockBlocks(x,z,fx,fz))return true; const hb = highBridgeAt(x, z); if (hb) return !hb.inside; const b = bridgeAt(x, z); if (b) return !b.inside;          // on the deck: rails bound you
-    if (hitCollider(x, z)) return true; const h = H(x, z);
+    if (hitCollider(x, z, .45, fx, fz)) return true; const h = H(x, z);
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return true;
     const surf = waterAt(x, z); if (surf !== null && seaLimit(x, z, h, surf)) return true;       // open sea / the berths stay off limits
     if (fx === undefined) return false;
@@ -4203,7 +4227,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const falls=FALLS_PASSAGE?.block(x,z,fx,fz,LAYER);
     if(falls!=null)return falls?'waterfall cave':'';
     if(skullDressingBlocks(x,z,fx,fz,LAYER))return 'skull treasury'; const underground=skullTunnelBlock(x,z,fx,fz,LAYER);if(underground!==null)return underground||hitCollider(x,z)?'cave rock':''; if(skullRockBlocks(x,z,fx,fz))return 'cave rock'; const hb = highBridgeAt(x, z); if (hb) return hb.inside ? '' : 'rail'; const b = bridgeAt(x, z); if (b) return b.inside ? '' : 'rail';  // [v105] dev: reachability report
-    if (hitCollider(x, z)) return 'prop'; const h = H(x, z);
+    if (hitCollider(x, z, .45, fx, fz)) return 'prop'; const h = H(x, z);
     if (AREA_DECKS.length && areaDeckAt(x, z) !== null) return blocked(x, z, fx, fz) ? 'deck step' : '';
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return 'edge';
     const surf = waterAt(x, z); if (surf !== null && seaLimit(x, z, h, surf)) return 'sea'; return blocked(x, z, fx, fz) ? 'slope' : ''; }
@@ -4212,7 +4236,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const q = INTERACT.find(q => q.id === id); if (q) q.used = false; } // [v122] a dug site fills back in: another map can point here
   function activate(q, t) { if (q.id.startsWith('dig')) { const d = digs.find(d => d.id === q.id); if (d && d.t < 0) { d.t = t; q.used = true; } return 'dig'; } return q.id; }
   const stats = { buildMs: BUILD_MS, chunks: chunks.length, trees: spots.trees.length, palms: spots.palms.length, ferns: spots.ferns.length, rocks: spots.rocks.length, torches: F.length, kitPieces: kitN, kitTris, kitTexBytes: kit ? kit.texBytes : 0, kitKtx2: kit ? kit.ktx2 : false, natPieces: natN, natTris, natTexBytes: nat ? nat.texBytes : 0, natKtx2: nat ? nat.ktx2 : false, cliffs: spots.cliffs.length, groups: groups.map(g => g.name), trailA: Math.round(pathLen(CRIMSON_WALK)), trailB: Math.round(pathLen(TRAILS.B)), street: Math.round(Math.abs(STREET.z1 - STREET.z0)), texBytes: 0 }; // [v348] no foot_shallows height texture by default
-  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, jumpCeiling:skullJumpCeiling, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
+  function jumpCeiling(x,z,y) {
+    return (COASTM && FORT_WALKIN ? fortJumpCeiling(x,z,y) : null) ?? skullJumpCeiling(x,z,y);
+  }
+  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, jumpCeiling, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
 }
 // ---------- 2D review map (canvas) ----------
 export function drawMap(cv, extraPois = []) {

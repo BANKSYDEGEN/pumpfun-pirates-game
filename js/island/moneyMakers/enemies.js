@@ -4,7 +4,7 @@
 // you through hurt() (index.js: battle.me.hp, never a haul drop). A kill fires 'pfp-pve-kill' { kind } (contracts, horde).
 import * as THREE from 'three';
 import { mat, label } from './props.js';
-import { RAIDER_WINDUP, RAIDER_RECOVERY, RAIDER_FLINCH, RAIDER_KO, raiderPose, raiderFall, inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot } from '../../raiderMotion.js';
+import { RAIDER_WINDUP, RAIDER_RECOVERY, RAIDER_FLINCH, PATROL_FLINCH, RAIDER_KO, raiderPose, raiderFall, inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyBodyShot } from '../../raiderMotion.js';
 // [pilly-raiders] BANKSY Dec 7 2026 2:26 AM "Make all skeleton raiders pilly": every SKELETON RAIDER (the cove camp + the story's battery fight)
 // wears the Pilly body (js/crewAiPilly.js makePillyRaider: skinned + sword socket on HIGH, the ~3k-tri static Pilly on LOW / phones). Lazy
 // import on the first raider (never preloaded: the Nov 8 island crash came from static Pilly imports). The shared raider motion clock drives both skins.
@@ -83,7 +83,7 @@ function skeleton(K) {
 function poseSkeleton(e, moving, chase, dt, t) {
   const rig = e.o.userData;
   const { hips, torso, head, legs, arms, knees, elbows, feet, wrist } = rig;
-  const { coil, drive, follow, flinch } = raiderPose(rig.pose, e.swing, e.windup, e.hitT);
+  const { coil, drive, follow, flinch } = raiderPose(rig.pose, e.swing, e.windup, e.hitT,e.hitDuration);
   rig.gait += ((moving ? (chase ? 1 : .65) : 0) - rig.gait) * (1 - Math.exp(-dt * 14));
   const sway = Math.sin(e.walk) * rig.gait, rest = Math.sin(t * 2.25 + e.id) * (1 - rig.gait);
   // Plant the longer of the two articulated legs. The swinging knee folds on
@@ -120,17 +120,41 @@ export function createEnemies(ctx) {
   function spawn(kind, x, z, opt = {}) {
     const K = KINDS[kind]; if (!K) return null;
     const o = skeleton(K); const y = ctx.ground(x, z); o.position.set(x, y, z); root.add(o);
-    const hpBar = label('', { w: 128, h: 22, sx: 1.1 }); hpBar.position.y = 2.25 * (K.scale || 1) / (o.scale.x || 1); o.add(hpBar);
+    const hpBar = label('', { w: 128, h: 22, sx: opt.tag==='local_patrol'?1.45:1.1, occluded:true }); hpBar.position.y = 2.25 * (K.scale || 1) / (o.scale.x || 1); o.add(hpBar);
     const e = { id: ++uid, kind, K, o, x, z, hx: opt.home?.[0] ?? x, hz: opt.home?.[1] ?? z, leash: opt.leash ?? 16, hp: opt.hp ?? K.hp, max: opt.hp ?? K.hp, cool: 0.6 + Math.random(), yaw: Math.random() * 6.28,
       dead: 0, walk: 0, swing: 0, windup: RAIDER_WINDUP, tag: opt.tag || '', aggro: opt.aggro ?? 13, bar: hpBar, hitT: 0 };
     if (typeof opt.onDefeat === 'function') e.onDefeat = opt.onDefeat;
     drawBar(e); list.push(e); if ((kind === 'stalker' || kind === 'raider' || kind === 'captain' || kind === 'gladiator') && PILLY_RAIDERS && typeof document !== 'undefined' && opt.pilly !== false) dressPilly(e, ctx); return e;
   }
-  function drawBar(e) { const c = e.bar.material.map.image, g = c.getContext('2d'); g.clearRect(0, 0, 128, 22); if (e.hp >= e.max || e.dead) { e.bar.visible = false; e.bar.material.map.needsUpdate = true; return; }
-    e.bar.visible = true; g.fillStyle = '#161616'; g.fillRect(0, 0, 128, 22); g.fillStyle = e.kind === 'captain' ? '#c2185b' : '#d8322f'; g.fillRect(3, 3, 122 * Math.max(0, e.hp) / e.max, 16); e.bar.material.map.needsUpdate = true; }
+  function drawBar(e) {
+    const c=e.bar.material.map.image,g=c.getContext('2d');
+    const show=e.hp<e.max&&!e.dead&&e.hp>0;
+    e.bar.visible=e.bar.material.visible=show;
+    g.clearRect(0,0,128,22);
+    if(show){
+      const v=Math.max(0,Math.min(1,e.hp/e.max));
+      g.fillStyle='#12181be8';g.fillRect(0,0,128,22);
+      g.fillStyle='#e5d4a0';g.fillRect(1,1,126,20);
+      g.fillStyle='#191e22';g.fillRect(2,2,124,18);
+      g.fillStyle=v>.55?'#43b869':v>.25?'#e6ae33':'#d83e3c';g.fillRect(3,3,122*v,16);
+      g.fillStyle='#fff';g.font='bold 15px system-ui';g.textAlign='center';g.textBaseline='middle';
+      g.fillText?.(Math.ceil(e.hp)+' / '+e.max,64,11);
+    }
+    e.bar.material.map.needsUpdate=true;
+  }
+  function react(e,from){
+    if(!e||e.dead)return false;
+    e.hitDuration=e.tag==='local_patrol'&&e.pilly?.root?PATROL_FLINCH:RAIDER_FLINCH;
+    e.hitT=e.hitDuration;e.lastHitFrom=from;
+    if(e.tag==='local_patrol'&&e.pilly?.root){
+      e.swing=e.wind=0;e.aim=null;e.flashUntil=0;e.cool=Math.max(e.cool||0,.45);
+    }
+    return true;
+  }
+  function syncHp(e,hp){if(e&&!e.dead&&Number.isFinite(hp)){e.hp=Math.max(0,Math.min(e.max,hp));drawBar(e);}}
   function damage(e, n, from) {
-    if (!e || e.dead) return false; e.hp -= n; e.hitT = RAIDER_FLINCH; drawBar(e);
-    if (e.hp <= 0) { e.dead = RAIDER_KO; e.swing = e.wind = 0; e.aim = null; e.hp = 0; e.bar.visible = false;
+    if (!e || e.dead) return false; e.hp -= n; react(e,from); drawBar(e);
+    if (e.hp <= 0) { e.dead = RAIDER_KO; e.swing = e.wind = 0; e.aim = null; e.hp = 0; e.bar.visible = e.bar.material.visible = false;
       try { e.onDefeat?.(); } catch {}
       if (ctx.emitKills !== false) try { dispatchEvent(new CustomEvent('pfp-pve-kill', { detail: { kind: e.kind, tag: e.tag, id: e.id, x: e.x, z: e.z, from } })); } catch {} }
     return true;
@@ -177,7 +201,7 @@ export function createEnemies(ctx) {
     let hit = null, ha = best; for (const e of list) { if (e.dead || !canHit(e, x, z)) continue; const dx = e.x - x, dz = e.z - z, a = dx * f.x + dz * f.z, r = pillyRadius(e);
       if (r) {
         const body=pillyAimCylinder(e,ctx.ground);
-        const contact=diskShot(dx,dz,f,r,ha, vOk&&body ? d=>vOk(d,body[3],body[4]) : null);
+        const contact=pillyBodyShot(e,ctx.ground,x,z,f,ha,vOk);
         if(contact!==null){ha=contact;hit=e;}
         continue;
       }
@@ -204,13 +228,19 @@ export function createEnemies(ctx) {
       const prevSwing = e.swing;
       e.swing = Math.max(0, e.swing - dt);
       e.cool = Math.max(0, e.cool - dt); e.hitT = Math.max(0, e.hitT - dt);
-      let tx = e.hx, tz = e.hz, chase = false, hold = false;
+      let tx = e.hx, tz = e.hz, chase = false, hold = false, attackTarget=null;
       if (ctx.directive) {
-        ({ x: tx, z: tz, chase, hold = false } = ctx.directive(e, me, dt, t));
+        ({ x: tx, z: tz, chase, hold = false, attackTarget=null } = ctx.directive(e, me, dt, t));
         near ||= chase;
       } else if (me && me.alive) { const dm = Math.hypot(me.x - e.x, me.z - e.z), dh = Math.hypot(me.x - e.hx, me.z - e.hz);
         if (dm < e.aggro && dh < e.leash + 6 && canHit(e, me.x, me.z)) { tx = me.x; tz = me.z; chase = true; near = true; } }
       const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz);
+      const ad=attackTarget?Math.hypot(attackTarget.x-e.x,attackTarget.z-e.z):d;
+      // Formation locations never decide attack range.
+      const ax=attackTarget?attackTarget.x-e.x:dx,az=attackTarget?attackTarget.z-e.z:dz;
+      const spacing=ctx.separation??0;
+      const separated=(x,z)=>!spacing||list.every(q=>q===e||q.dead||
+        Math.hypot(x-q.x,z-q.z)+1e-4>=Math.min(spacing,Math.hypot(e.x-q.x,e.z-q.z)));
       let moving = false;
       if (prevSwing > 0 && !ctx.windup) {
         // Hold facing through the strike. Re-check at the crossing, once,
@@ -223,28 +253,38 @@ export function createEnemies(ctx) {
               !blocked((target.x+e.x)*.5,(target.z+e.z)*.5,e))
             ctx.hurt?.(K.dmg,e.kind,e);
         }
-      } else if (chase && d <= K.reach) { // swing
-        if (d > 0.001) e.yaw = Math.atan2(dx, dz);
+      } else if (chase && ad <= K.reach) { // swing
+        if (ad > 0.001) e.yaw = Math.atan2(ax, az);
         if (e.cool <= 0 && e.hitT <= 0) {
           e.cool = K.cool;
           e.windup = ctx.windup?.(e) || RAIDER_WINDUP;
           e.swing = e.windup + RAIDER_RECOVERY;
         }
-      } else if (d > (chase ? K.reach * 0.8 : 0.8)) {
+      } else if (d > (attackTarget ? .15 : chase ? K.reach * 0.8 : 0.8)) {
         const sp = (chase ? K.speed : K.speed * 0.45) * dt, nx = e.x + dx / d * sp, nz = e.z + dz / d * sp;
-        if (!blocked(nx, nz, e)) { e.x = nx; e.z = nz; moving = true; } else if (!blocked(nx, e.z, e)) { e.x = nx; moving = true; } else if (!blocked(e.x, nz, e)) { e.z = nz; moving = true; }
+        if (!blocked(nx, nz, e)&&separated(nx,nz)) { e.x = nx; e.z = nz; moving = true; } else if (!blocked(nx, e.z, e)&&separated(nx,e.z)) { e.x = nx; moving = true; } else if (!blocked(e.x, nz, e)&&separated(e.x,nz)) { e.z = nz; moving = true; }
         e.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - e.yaw), Math.cos(Math.atan2(dx, dz) - e.yaw)) * Math.min(1, dt * 8);
       }
-      // separate from the others (no stacking)
-      if (!hold) for (const q of list) if (q !== e && !q.dead) { const sx = e.x - q.x, sz = e.z - q.z, sd = Math.hypot(sx, sz); const spacing=ctx.separation??0.9; if (sd > 0.01 && sd < spacing) { const n = (spacing - sd) * 0.5 / sd, nx = e.x + sx * n, nz = e.z + sz * n;
-        if ((!ctx.directive && e.kind !== 'stalker' && !hordeHasFloor(e)) || !blocked(nx, nz, e)) { e.x = nx; e.z = nz; } } }
+      // Even a wind-up or aiming guard yields a little if overlapping.
+      // Deterministically untangle perfectly coincident spawns.
+      if(!hold||spacing)for(const q of list)if(q!==e&&!q.dead){
+        let sx=e.x-q.x,sz=e.z-q.z,sd=Math.hypot(sx,sz);
+        const want=spacing||.9;if(sd>=want)continue;
+        if(sd<.001){if(!spacing)continue;const a=(Math.min(e.id,q.id)*2.39996)+(e.id<q.id?0:Math.PI);sx=Math.cos(a);sz=Math.sin(a);}
+        else{sx/=sd;sz/=sd;}
+        const push=spacing?Math.min((want-sd)*.5,dt*2.2):(want-sd)*.5;
+        for(const angle of [0,.65,-.65]){
+          const nx=e.x+(sx*Math.cos(angle)-sz*Math.sin(angle))*push,nz=e.z+(sx*Math.sin(angle)+sz*Math.cos(angle))*push;
+          if(((!ctx.directive&&e.kind!=='stalker'&&!hordeHasFloor(e)&&!spacing)||!blocked(nx,nz,e))&&separated(nx,nz)){e.x=nx;e.z=nz;break;}
+        }
+      }
       e.walk += moving ? dt * (chase ? 9 : 5) : 0;
       o.position.set(e.x, ctx.ground(e.x, e.z), e.z); o.rotation.y = e.yaw;
       if (e.pilly?.update) e.pilly.update({ moving, chase, swing: e.swing, windup: e.windup,
-        hitT: e.hitT, dt, t, still: !moving && !(e.swing > 0) });
+        hitT: e.hitT, hitDuration:e.hitDuration, hitFrom:e.lastHitFrom, dt, t, still: !moving && !(e.swing > 0) });
       else poseSkeleton(e, moving, chase, dt, t);
     }
     return near;
   }
-  return { root, list, aimables, spawn, damage, remove, clear, alive, sword, shot, tick, KINDS };
+  return { root, list, aimables, spawn, damage, react, syncHp, remove, clear, alive, sword, shot, tick, KINDS };
 }

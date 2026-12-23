@@ -37,26 +37,30 @@ export const FORT_GALLERY_COVER=Object.freeze({
   x0:X0-.3,x1:F.x-inner,z0:F.z-5.4,z1:F.z+5.4,wellX:X0-1,
   wellZ0:F.z,wellZ1:F.z,y0:Y-.12,ceil:Y+3.25
 });
+// Keep the courtyard edge in place and key every tread into the curtain.
+// The visible stone, exact foot contact and shot volumes use the same width.
+const stairInside=6.29, stairOutside=inner+.01;
 const stairs=sides.map((s,j)=>({
-  id:j?'fort_rampart_stair':'fort_grand_stair',x:F.x-.15,z:F.z+s*7.55,
-  hw:1.26,hl:6.73,yaw:PI/2,exactContact:true,treadOverhang:.008,y:Y,ya:Y,yb:WT,
+  id:j?'fort_rampart_stair':'fort_grand_stair',x:F.x-.15,z:F.z+s*(stairOutside+stairInside)/2,
+  hw:(stairOutside-stairInside)/2,hl:6.73,yaw:PI/2,exactContact:true,treadOverhang:.008,y:Y,ya:Y,yb:WT,
   prof:Array.from({length:40},(_,i)=>Y+(WT-Y)*(i+1)/40)
 }));
 
 // The narrowest slot is wider than a standing body. Low lips stop movement
 // but let musket fire pass. Higher teeth and the gun carriages break sight.
-const solids=[],caps=[],teeth=[];
+const solids=[],caps=[],teeth=[],ledges=[];
 function solid(kind,x,z,w,d,y0,y1,a=0,body=true){
   const b={kind,x,z,w,d,y0,y1,a,body,c:cos(a),s:sin(a),hx:w/2,hz:d/2};
   solids.push(b);
   if(kind==='tooth'||kind==='lip')caps.push(b);
+  if(['cheek','screen','return','crate','table'].includes(kind))ledges.push(b);
   if(kind==='tooth')teeth.push(b);
   return b;
 }
 const block=(k,x,z,w,d,lo,hi,body=true)=>solid(k,F.x+x,F.z+z,w,d,lo,hi,0,body);
 for(const a of turns){
   const wall=(k,u,v,w,d,lo,hi,body=true)=>solid(k,...place(a,u,v),w,d,lo,hi,a,body);
-  if(a!==turns[0])wall('wall',0,10.95,a===PI/2?17.8:26,F.wall,base,WT,false);
+  if(a!==turns[0])wall('wall',0,10.95,a===PI/2?17.8:26,F.wall,base,WT);
   // Each gap leaves room for the casting through the whole training arc.
   for(const u of [-6,0,6])wall('lip',u,12.755,3.36,.49,WT,WT+.34);
   for(const s of sides){
@@ -87,7 +91,7 @@ for(const s of sides){
   block('screen',-6.58,s*2.12,.78,1.22,Y,Y+1.93);
   block('screen',-6.58,s*3.44,.78,1.42,Y,Y+.87);
   block('screen',-5.62,s*3.87,1.14,.56,Y,Y+1.32);
-  block('landing',7.74,s*7.55,2.32,2.7,base,WT,false);
+  block('landing',7.74,s*7.55,2.32,2.7,base,WT);
   block('return',7.86,s*6.32,2.08,.24,WT,WT+.88);
   block('crate',4.78,s*5.14,1.75,1.45,Y,Y+1.58);
   block('crate',3.39,s*5.34,.94,.99,Y,Y+.9);
@@ -102,11 +106,11 @@ block('mast',MAST.x-F.x,MAST.z-F.z,.78,.78,Y,Y+.48);
 for(const d of stairs)for(let i=0;i<d.prof.length;i++){
   const run=d.hl*2/d.prof.length,x=d.x-d.hl+(i+.5)*run;
   solid('step',x,d.z,run,d.hw*2,Y,d.prof[i],0,false);
-  solid('cheek',x,d.z+Math.sign(F.z-d.z)*1.19,run,.21,Y,d.prof[i]+.8);
+  solid('cheek',x,F.z+Math.sign(d.z-F.z)*(stairInside+.07),run,.21,Y,d.prof[i]+.8);
 }
 for(const t of towers){
-  // Four inscribed, rotated slabs fill the round drum for shot tests.
-  for(let j=0;j<4;j++)solid('drum',t.x,t.z,2*3.6*sin(PI/8),2*3.6*cos(PI/8),base,WT,j*PI/4,false);
+  // The drum blocks bodies and shots up to the platform, never across it.
+  for(let j=0;j<4;j++)solid('drum',t.x,t.z,2*3.6*sin(PI/8),2*3.6*cos(PI/8),base,WT,j*PI/4);
   // Open the two mouths into the rampart and the diagonal zip landing.
   for(let j=-9;j<=9;j++){
     if(ZIP_ON&&t.zip&&abs(j)<=2)continue;
@@ -124,10 +128,22 @@ function inside(b,x,z,pad){
   return abs(dx*b.c-dz*b.s)<b.hx+pad && abs(dx*b.s+dz*b.c)<b.hz+pad;
 }
 export function fortMantleFloor(x,z,y){
-  if(y==null||y<WT||y>WT+5||abs(x-F.x)>17||abs(z-F.z)>17)return null;
+  if(y==null||y<Y+.70||y>WT+5||abs(x-F.x)>17||abs(z-F.z)>17)return null;
   let v=null;
-  for(const b of caps)if(y>=b.y1-.055&&inside(b,x,z,.008))v=Math.max(v??WT,b.y1);
+  if(y>=WT)for(const b of caps)if(y>=b.y1-.055&&inside(b,x,z,.008))v=Math.max(v??WT,b.y1);
+  // When a jump clears a low wall, land on the coping instead of falling
+  // through it and becoming trapped in its body collider.
+  if(abs(x-F.x)<10&&abs(z-F.z)<9)
+    for(const b of ledges)if(y>=b.y1-.025&&inside(b,x,z,.008))v=Math.max(v??Y,b.y1);
   return v;
+}
+export function fortJumpCeiling(x,z,y){
+  if(x<X0-.36||x>F.x-inner||y<Y-1||y>=WT-.62)return null;
+  const u=abs(z-F.z);
+  if(u>5.4)return null;
+  if(u>=2)return Y+3.24;
+  if(abs(x-X0-.19)<.35)return Y+2.84;
+  return Y+2.94+1.86*Math.sqrt(1-u*u/4);
 }
 export function fortMantleMerlon(x,z,y,r){
   if(y==null||y<WT-.3||y>WT+2.36||abs(x-F.x)>17||abs(z-F.z)>17)return false;
@@ -659,7 +675,12 @@ export default {
       h.addDeck({id:'fort_zip_balc',x:X1+ox*mid,z:Z0+oz*mid,yaw:a,hw:half,hl:(front+back+run)/2,y:WT});
       for(const s of sides)h.addBox(X1+ox*3.45+s*oz*post,Z0+oz*3.45-s*ox*post,.22,2.50,a,{y0:WT,y1:WT+1.12});
     }
-    for(const b of solids)if(b.body)h.addBox(b.x,b.z,b.w,b.d,b.a,{y0:b.y0,y1:b.y1});
+    for(const b of solids)if(b.body){
+      // The body radius reaches the landing while feet are still on the
+      // penultimate riser. Leave the last two rises to the step solver.
+      const y1=b.kind==='landing'?b.y1-.41:b.y1;
+      h.addBox(b.x,b.z,b.w,b.d,b.a,{y0:b.y0,y1,fortBody:true});
+    }
     h.poi('fort','Hilltop Fort',F.x,F.z,{clear:22});
     h.poi('fort_stair','Fort stair',LEG1.x,(LEG1.z0+LEG1.z1)/2,{clear:6});
     h.INTERACT.push(

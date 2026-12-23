@@ -542,15 +542,16 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   let gait = 0, stride = 0;
   function update(st) {
     const dt = st.dt || 0, t = st.t || 0;
-    const { coil,drive,follow,flinch } = raiderPose(motion,st.swing,st.windup,st.hitT);
+    const { coil,drive,follow,flinch } = raiderPose(motion,st.swing,st.windup,st.hitT,st.hitDuration);
     const yaw = -.43*coil + .38*drive + .24*follow + .10*flinch;
-    const pitch = -.085*coil + .13*drive - .19*flinch;
+    const recoil=st.hitFrom==='musket'?1.65:1;
+    const pitch = -.085*coil + .13*drive - .19*flinch*recoil;
     if (mixer) {
       for (const j of joints) j.bone.quaternion.copy(j.base);
       play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle');
       mixer.update(dt);
       for (const j of joints) j.base.copy(j.bone.quaternion);
-      rotate(torso,pitch,yaw,.09*flinch-.04*drive);
+      rotate(torso,pitch,yaw,.14*flinch*recoil-.04*drive);
       // Carry the weapon out from the body and roll the free arm back as
       // the leading shoulder drives the blade through the target.
       rotate(arm,0,.09-.36*coil+.83*drive+.27*follow,-.12-1.02*coil-.23*drive+.39*follow+.22*flinch);
@@ -562,7 +563,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
       gait += ((st.moving ? 1 : 0)-gait) * (1-Math.exp(-dt*14));
       stride += dt*(st.chase ? 9 : 5)*gait;
       const step = Math.sin(stride) * gait;
-      body.rotation.set(pitch+.055*gait,yaw+.05*step,.058*step+.085*flinch,'YXZ');
+      body.rotation.set(pitch+.055*gait,yaw+.05*step,.058*step+.14*flinch*recoil,'YXZ');
       // Rotate about the soles in either bake, whose local origins differ.
       body.position.set(0,body.userData.y0,0).applyQuaternion(body.quaternion);
       body.position.y += .058*Math.abs(step) + .008*(1-gait)*Math.sin(t*2.2);

@@ -1,7 +1,7 @@
 // One attack clock for both renderers. Swing counts down in seconds and
 // crosses RECOVERY at contact. Patrol holds the wind-up for its own warning.
 export const RAIDER_WINDUP = .24, RAIDER_RECOVERY = .21;
-export const RAIDER_FLINCH = .18, RAIDER_KO = 1.6;
+export const RAIDER_FLINCH = .18, PATROL_FLINCH = .32, RAIDER_KO = 1.6;
 
 function ease(lo, hi, value) {
   const u = Math.min(1, Math.max(0, (value - lo) / (hi - lo)));
@@ -11,13 +11,13 @@ function ease(lo, hi, value) {
 // Write into the actor's own scratch object. The blade accelerates through
 // contact, then follows through as the shoulders unwind. All keys return
 // exactly to the guard pose at either end, even on a truncated frame.
-export function raiderPose(out, swing = 0, windup = RAIDER_WINDUP, hitT = 0) {
+export function raiderPose(out, swing = 0, windup = RAIDER_WINDUP, hitT = 0, hitDuration = RAIDER_FLINCH) {
   const u = (windup + RAIDER_RECOVERY - swing) / windup;
   const v = 1 - swing / RAIDER_RECOVERY;
   out.coil = ease(0, .61, u) * (1 - ease(.64, 1, u));
   out.drive = ease(.63, 1, u) * (1 - ease(.1, 1, v));
   out.follow = ease(-.12, .32, v) * (1 - ease(.32, 1, v));
-  const age = 1 - hitT / RAIDER_FLINCH;
+  const age = 1 - hitT / Math.max(RAIDER_FLINCH,hitDuration);
   out.flinch = ease(0, .19, age) * (1 - ease(.19, 1, age));
   return out;
 }
@@ -82,4 +82,19 @@ export function diskShot(dx,dz,f,r,max,vertical=null) {
     if(vertical(d))return d;
   }
   return null;
+}
+
+// The forgiving center of the pill is unchanged; rounded crown and feet
+// don't fill the cylinder's empty corners. Find the nearest body contact.
+export function pillyBodyShot(e,ground,x,z,f,max,vOk=null){
+ const c=pillyAimCylinder(e,ground);
+ if(!c)return null;
+ const y=ground(e.x,e.z),scale=e.K?.scale||1,dx=e.x-x,dz=e.z-z;
+ if(!vOk)return diskShot(dx,dz,f,c[2],max);
+ let best=null;
+ for(const [lo,hi,width] of [[-.04,.32,.72],[.32,1.48,1],[1.48,1.73,.82],[1.73,1.88,.56]]){
+  const a=diskShot(dx,dz,f,c[2]*width,best??max,t=>vOk(t,y+lo*scale,y+hi*scale));
+  if(a!==null&&(best===null||a<best))best=a;
+ }
+ return best;
 }
