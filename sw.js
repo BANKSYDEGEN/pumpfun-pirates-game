@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1089'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v1090'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -533,7 +533,7 @@ const SHELL = [
   "./js/island/winterCraft.js", "./js/island/winterDistricts.js", "./js/island/winterHill.js",
   "./js/island/winterSailors.js", "./js/island/winterWonderland.js", "./js/kothAttr.js",
   "./js/musketUpgrades.js", "./js/nativeViewArm.js", "./js/newWardrobePreview.js",
-  "./js/onfoot/bonePirate.js", "./js/onfoot/canoeSeat.js", "./js/onfoot/capsulePirate.js",
+  "./js/onfoot/bonePirate.js", "./js/onfoot/skeletonV9.js", "./js/onfoot/canoeSeat.js", "./js/onfoot/capsulePirate.js",
   "./js/onfoot/emotePose.js", "./js/onfoot/pilly.js", "./js/onfoot/retarget.js",
   "./js/onfoot/scubaFins.js", "./js/onfoot/scubaKit.js", "./js/onfoot/scubaMask.js",
   "./js/onfoot/scubaPack.js", "./js/onfoot/scubaSuit.js", "./js/onfoot/v7Sword.js",
@@ -556,7 +556,7 @@ const SHELL = [
 // [v100] art (GLBs + kit textures, ~12 MB): fetched in the background after install (never blocks the update); the fetch handler caches whatever a device actually loads
 const ASSETS = [
   // On-demand artwork for the two loading screens.
-  "./assets/passage/montage-poster.webp",
+  "./assets/passage/montage-poster.webp", "./assets/passage/montage-poster-portrait.webp",
   "./assets/fonts/CinzelDecorative-Bold.ttf",
   "./assets/island/tex/forest-bark-low.webp", "./assets/island/tex/forest-sprays-low.webp", "./assets/island/tex/forest-horizon.webp",
   "./assets/island/tex/wharf-oak.webp",
@@ -865,6 +865,12 @@ async function offlineResponse(req) {
   const cache = await releaseCache().catch(()=>null);
   const hit = await cache?.match(req, { ignoreSearch: true }).catch(() => undefined);
   if (hit) return hit;
+  // Only this presentation asset may use the existing cached landscape still
+  // when its portrait counterpart has not been downloaded before going offline.
+  if (/\/assets\/passage\/montage-poster-portrait\.webp$/.test(new URL(req.url).pathname)) {
+    const poster = await cache?.match(inScope('./assets/passage/montage-poster.webp')).catch(() => undefined);
+    if (poster) return poster;
+  }
   if (req.mode !== 'navigate') return Response.error();
   return (await cache?.match(inScope('./index.html')).catch(() => undefined)) || Response.error();
 }
@@ -883,7 +889,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   // The browser owns byte ranges for optional loading movies. Let cancellation
   // reach the network, and never substitute the offline HTML shell for video.
-  if (/\/assets\/passage\/(?:sails|harbor|montage)-(?:compact|wide)\.(?:mp4|webm)$/.test(url.pathname)) return;
+  if (/\/assets\/passage\/(?:sails|harbor|montage)-(?:compact|wide|portrait)\.(?:mp4|webm)$/.test(url.pathname)) return;
   if (/\/assets\/first-voyage\/(?:borrowed-seal|bell-on-the-chart|two-knocks|empty-watch|seventh-bowl|reel-0[0-4]|fight-night\/(?:reel-0[0-4]|three-green-coats))\.mp4$/.test(url.pathname)) return; // Optional cinematic: browser owns range requests.
   const gameNavigation = req.mode === 'navigate' &&
     (url.pathname === scopePath || url.pathname === scopePath+'index.html');

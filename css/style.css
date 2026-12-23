@@ -3234,3 +3234,223 @@ html:not(.pvp) #hud #hud-inv-row { width:100%; }
   #title .ca-line .tk-pick { padding-inline:6px; }
   #title .ca-line .tk-logo { display:none; }
 }
+
+/* Cinematic title: the actual map tour remains visible between two dockside
+   HUD cards. No new assets, effects/shaders or layout-dependent game events. */
+#title {
+  --home-gold:#f1c47c; --home-ink:#101c28;
+  --home-card:linear-gradient(148deg,#182d3eef,#0c1823f5 72%);
+  --home-frame:#ad865269;
+  --home-rows:6;
+  background:linear-gradient(180deg,#08121d75 0%,#08121d0d 35%,#07121c82 100%);
+}
+#title > .title-panel {
+  width:min(1160px,100%); height:auto; max-height:none;
+  padding:0; background:none; border:0; box-shadow:none;
+  grid-template-columns:minmax(282px, .91fr) minmax(310px,1fr);
+  grid-template-rows:auto auto; align-items:start;
+  gap:clamp(10px,2.5vw,32px) clamp(30px,8vw,136px);
+}
+#title .title-mast { padding:0 0 6px; border:0; align-items:center; }
+#title .title-brand { gap:12px; filter:drop-shadow(0 3px 5px #020b17c0); }
+#title .title-brand .skull { width:clamp(38px,6vw,64px); }
+#title .title-brand .wordmark { width:clamp(148px,24vw,230px); max-height:84px; }
+#title .title-tools { padding:5px; gap:6px; background:#0d1b27e8; border:1px solid var(--home-frame); border-radius:12px; }
+#title .title-tools > .faq-btn { width:42px; height:42px; min-width:42px; background:#182b39; border-color:#b7945c66; }
+#title .col-a,#title .col-b { gap:8px; }
+#title .col-a,#title #home-board,#title .gfx-title:not(:empty) {
+  border:1px solid var(--home-frame); background:var(--home-card);
+  border-radius:14px; box-shadow:0 8px 18px #020a1259;
+}
+#title .col-a { padding:clamp(12px,1.6vw,20px); }
+#title .start-row button.big.mode-btn {
+  min-height:62px; font-size:23px!important; letter-spacing:.055em;
+  border-radius:11px;
+  background:linear-gradient(180deg,#ffe0a3 0%,#ecbd73 53%,#b78140 100%)!important;
+  color:#141d26!important; border:1px solid #ffe2aa!important;
+  box-shadow:inset 0 1px #fff3cf,0 3px 0 #5b3b23,0 6px 10px #07111c5c!important;
+}
+#title .start-row button.big.mode-btn::after {
+  content:''; flex:0 0 10px; width:10px; height:10px; margin-left:10px;
+  border-top:2px solid currentColor; border-right:2px solid currentColor; transform:rotate(45deg);
+}
+#title .start-row button.big.mode-btn { display:flex; align-items:center; justify-content:center; }
+#title .start-row button:is(:hover,:focus-visible) { background:#ffe3ae!important; }
+#title #acct-home { padding-inline:2px; font-size:13px; }
+#title #btn-acct-login { min-height:36px; font-size:12px; background:#152b3b; }
+#title .pfp-language:not([hidden]) { min-height:40px; }
+#title #pfp-lang-home { height:40px; min-height:40px; }
+#title .spec-row > #btn-spectate { font-size:12px; }
+#title .token-row.tk2 { padding-top:8px; gap:6px; }
+#title .token-row.tk2 .socs { justify-content:space-between; }
+#title .token-row.tk2 .soc { flex:1 1 40px; max-width:53px; }
+#title .token-row.tk2 .ca-line { width:100%; }
+#title #home-board { padding:13px; gap:7px; flex:0 0 auto; }
+#title #home-board :is(.lb-modes,.lb-tabs) { background:#091723; border-color:#a6885455; padding:3px; border-radius:10px; }
+#title #home-board .lb-modes button { font-size:12px; min-height:38px; }
+#title #home-board .lb-tabs button { min-height:32px; }
+#title #home-board .lb-pane:not(.hidden) { flex:none; gap:5px; }
+#title #home-board .board-title {
+  font-size:17px; font-weight:800; color:#fff0ce; letter-spacing:.035em;
+  min-width:0; overflow-wrap:anywhere; padding-inline:3px;
+}
+#title #home-board .board-title .muted,#title #home-board .pk-mode { letter-spacing:0; font-size:11px; }
+#title #home-board .board {
+  --lb-row:34px; margin:0; padding:0; flex:none;
+  height:calc(var(--lb-row) * var(--home-rows)); min-height:0;
+  max-height:none; scroll-snap-type:y proximity; scroll-padding:0;
+  scrollbar-width:thin; scrollbar-gutter:stable; border-radius:6px;
+}
+#title #home-board .pk-board { --lb-row:42px; }
+#title #home-board .board li {
+  height:var(--lb-row); min-height:var(--lb-row); scroll-snap-align:start;
+  padding:0 8px 0 4px; line-height:1.15; align-items:center;
+  background:#0c1c294f; border-bottom:1px solid #aec5d41c; border-radius:0;
+  font-size:13px; font-variant-numeric:tabular-nums;
+}
+#title #home-board .board li:nth-child(2n) { background:#223b4a69; }
+#title #home-board .board li:nth-child(-n+3) i { color:#f5cb85; font-weight:800; }
+#title #home-board .board li i { flex-basis:2em; text-align:center; }
+#title #home-board .board li b { font-size:13px; }
+#title #home-board .board.pk-board li.pk-captain { padding:4px; grid-template-columns:2em minmax(0,1fr) auto; gap:4px; }
+#title #home-board .board.pk-board :is(.pk-identity,.pk-stats) { line-height:1.05; gap:3px; }
+#title #home-board .board.pk-board .pk-identity small { color:#b9ccda; font-size:10px; }
+#title #home-board .board li.empty { min-height:0; height:auto; padding:14px 8px; white-space:normal; background:none; border:0; }
+#title #home-board .board li.me { background:#5b4426aa; box-shadow:inset 3px 0 var(--home-gold); }
+#title #home-board .lb-more { flex:none; height:15px; line-height:15px; font:600 10px/15px var(--home-ui); letter-spacing:.04em; color:#ebbe77; }
+#title .gfx-title:not(:empty) { min-height:40px; padding:5px 8px; }
+#title .gfx-title .gfx-seg button { min-height:31px; }
+#title .controls-help { display:none!important; } /* Full controls remain in the existing Controls button. */
+#arrival-status {
+  bottom:calc(var(--safe-b) + 5vh); min-width:min(260px,86vw); max-width:88vw;
+  padding:13px 20px; border:1px solid #bb935e;
+  border-radius:12px; background:linear-gradient(155deg,#1b2c3ce8,#0b1520f2);
+  box-shadow:0 6px 20px #030b166d; font-size:clamp(15px,2vw,20px); color:#ffe4ac;
+}
+/* The poster/film is still one independent background. On smaller devices the
+   launch/settings card and ranked list stack and keep integer-height rows. */
+@media (max-width:850px) {
+  #title > .title-panel { gap:10px 14px; }
+}
+@media (max-width:600px) and (orientation:portrait) {
+  #title { --home-rows:6; --home-pad:7px; }
+  #title > .title-panel {
+    display:flex; flex-direction:column; width:min(420px,100%);
+    height:auto; max-height:none; gap:7px; padding:0; margin:auto;
+  }
+  #title .title-mast { gap:5px; padding:0; }
+  #title .title-brand { gap:6px; }
+  #title .title-brand .skull { width:34px; }
+  #title .title-brand .wordmark { width:124px; max-height:52px; }
+  #title .title-tools { padding:3px; gap:3px; border-radius:9px; }
+  #title .title-tools > .faq-btn { width:37px; min-width:37px; height:37px; }
+  #title .col-a,#title .col-b { flex:0 0 auto; gap:5px; }
+  #title .col-a { padding:8px; border-radius:12px; }
+  #title .start-row button.big.mode-btn { min-height:50px; font-size:19px!important; }
+  #title #acct-home { min-height:31px; font-size:12px; }
+  #title #btn-acct-login { min-height:32px; }
+  #title .pfp-language:not([hidden]),#title #pfp-lang-home { height:36px; min-height:36px; }
+  #title .spec-row > #btn-spectate { font-size:11px; }
+  #title .token-row.tk2 { padding-top:5px; gap:4px; }
+  #title .token-row.tk2 .socs { gap:3px; }
+  #title .token-row.tk2 .soc { flex:none; width:32px; min-width:0; min-height:32px; height:32px; }
+  #title .token-row.tk2 .ca-line { width:auto; }
+  #title #home-board { padding:8px; gap:4px; }
+  #title #home-board .lb-pane:not(.hidden) { gap:4px; }
+  #title #home-board .board-title { font-size:15px; }
+  #title #home-board .board { --lb-row:30px; }
+  #title #home-board .pk-board { --lb-row:38px; }
+  #title #home-board .lb-modes button { min-height:32px; font-size:11px; }
+  #title #home-board .lb-tabs button { min-height:29px; }
+  #title .gfx-title:not(:empty) { min-height:38px; }
+}
+@media (max-width:600px) and (orientation:portrait) and (max-height:750px) { #title { --home-rows:4; } }
+@media (max-width:600px) and (orientation:portrait) and (max-height:625px) { #title { --home-rows:3; } }
+@media (max-width:360px) and (orientation:portrait) {
+  #title .title-brand .wordmark { width:99px; }
+  #title .title-tools > .faq-btn { width:34px; min-width:34px; height:34px; }
+  #title .token-row.tk2 .soc { width:28px; min-height:30px; }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  #title { --home-rows:4; --home-pad:7px; }
+  #title > .title-panel { height:auto; max-height:none; gap:5px 13px; }
+  #title .title-mast { padding:0; }
+  #title .title-brand { gap:6px; }
+  #title .title-brand .skull { width:28px; }
+  #title .title-brand .wordmark { width:100px; max-height:34px; }
+  #title .title-tools { padding:2px; gap:4px; }
+  #title .title-tools > .faq-btn { width:31px; min-width:31px; height:31px; }
+  #title .col-a,#title .col-b { gap:4px; }
+  #title .col-a { padding:7px; border-radius:10px; }
+  #title .start-row button.big.mode-btn { min-height:39px; font-size:17px!important; }
+  #title #acct-home { min-height:29px; }
+  #title #btn-acct-login { min-height:28px; }
+  #title .pfp-language:not([hidden]),#title #pfp-lang-home { min-height:32px; height:32px; }
+  #title .token-row.tk2 { padding-top:4px; gap:4px; }
+  #title .token-row.tk2 .soc { flex:none; width:29px; min-height:29px; height:29px; }
+  #title .token-row.tk2 .ca-line { width:auto; }
+  #title #home-board { padding:6px; gap:3px; border-radius:10px; }
+  #title #home-board .lb-pane:not(.hidden) { gap:3px; }
+  #title #home-board :is(.lb-modes,.lb-tabs) { padding:2px; }
+  #title #home-board .lb-modes button { min-height:30px; font-size:11px; }
+  #title #home-board .lb-tabs button { min-height:27px; }
+  #title #home-board .board-title { font-size:14px; }
+  #title #home-board .board { --lb-row:29px; }
+  #title #home-board .pk-board { --lb-row:35px; }
+  #title .gfx-title:not(:empty) { min-height:33px; padding:2px 5px; }
+  #title .gfx-title .gfx-seg button { min-height:27px; }
+}
+@media (orientation:landscape) and (max-height:370px) { #title { --home-rows:3; } }
+@media (orientation:landscape) and (max-height:315px) { #title { --home-rows:2; } }
+@media (orientation:portrait) and (max-height:510px), (orientation:landscape) and (max-height:310px) {
+  #title { --home-rows:2; align-items:flex-start; }
+  #title > .title-panel { min-height:0; margin:0 auto; }
+}
+#title :is(.col-a,.col-b,#home-board,.gfx-title) { box-sizing:border-box; width:100%; min-width:0; }
+@media (max-width:600px) and (orientation:portrait) { #title > .title-panel { align-items:stretch; } }
+@media (max-width:600px) and (orientation:portrait) and (max-height:700px) { #title { --home-rows:3; } }
+@media (max-width:600px) and (orientation:portrait) and (max-height:600px) { #title { --home-rows:2; } }
+@media (max-width:360px) and (orientation:portrait) {
+  #title > .title-panel { gap:5px; }
+  #title .title-brand .wordmark { max-height:39px; }
+  #title .title-brand .skull { width:31px; }
+  #title .title-tools > .faq-btn { width:32px; min-width:32px; height:32px; }
+  #title .col-a { padding:6px; gap:4px; }
+  #title .start-row button.big.mode-btn { min-height:44px; font-size:17px!important; }
+  #title #acct-home { min-height:28px; }
+  #title #btn-acct-login { min-height:28px; }
+  #title .pfp-language:not([hidden]),#title #pfp-lang-home { min-height:32px; height:32px; }
+  #title .spec-row:has(.spec-sw) { display:grid; grid-template-columns:90px minmax(0,1fr); gap:4px; }
+  #title .spec-row > #btn-spectate { width:100%; min-width:0; min-height:32px; padding:2px 3px!important; font:750 10px/1.1 var(--home-ui)!important; }
+  #title .spec-row > .spec-sw { width:100%; min-width:0; box-sizing:border-box; margin:0; }
+  #title .spec-row > .spec-sw button { min-height:28px; font-size:9px!important; }
+  #title #home-live:not(.hidden) { grid-column:1/-1; font-size:10px; }
+  #title .token-row.tk2 { padding-top:4px; }
+  #title #home-board { padding:6px; gap:3px; }
+  #title #home-board .board-title { font-size:14px; line-height:1.14; }
+  #title #home-board .lb-modes button { min-height:29px; }
+  #title #home-board .lb-tabs button { min-height:27px; }
+  #title #home-board .lb-more { height:12px; line-height:12px; }
+  #title .gfx-title:not(:empty) { flex-wrap:nowrap; gap:3px; min-height:36px; padding:3px 5px; }
+  #title .gfx-title .label { font-size:9px; letter-spacing:.02em; }
+  #title .gfx-title .gfx-seg { flex:0 0 auto; gap:1px; }
+  #title .gfx-title .gfx-seg button { min-height:27px; font-size:9px; padding:2px 4px!important; }
+}
+@media (orientation:landscape) and (max-height:370px) {
+  #title { --home-rows:2; }
+  #title .spec-row:has(.spec-sw) { display:grid; grid-template-columns:90px minmax(0,1fr); gap:4px; }
+  #title .spec-row > #btn-spectate { width:100%; min-width:0; min-height:30px; font:750 10px/1.1 var(--home-ui)!important; padding:2px 3px!important; }
+  #title .spec-row > .spec-sw { width:100%; min-width:0; box-sizing:border-box; }
+  #title .spec-row > .spec-sw button { min-height:27px; font-size:9px!important; }
+  #title #home-live:not(.hidden) { grid-column:1/-1; font-size:10px; }
+  #title .gfx-title:not(:empty) { flex-wrap:nowrap; min-height:33px; gap:3px; padding:3px 5px; }
+  #title .gfx-title .label { font-size:9px; letter-spacing:.02em; }
+  #title .gfx-title .gfx-seg { flex:0 0 auto; gap:1px; }
+  #title .gfx-title .gfx-seg button { min-height:27px; font-size:9px; padding:2px 4px!important; }
+}
+
+/* Narrow displays use a sharp native portrait crop of the actual commercial.
+   Fewer decoded pixels than the landscape poster; no extra image downloads. */
+@media (orientation:portrait) {
+  #arrival-montage,#arrival-montage .arrival-reel { background-image:url('../assets/passage/montage-poster-portrait.webp'); }
+}

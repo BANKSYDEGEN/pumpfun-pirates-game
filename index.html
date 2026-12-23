@@ -2,7 +2,7 @@
 <html lang="en" data-arrival="boot">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v1089">
+<meta name="pfp-build" content="v1090">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -45,7 +45,8 @@
 <link rel="stylesheet" href="css/account.css">
 <link rel="stylesheet" href="css/language.css">
 <!-- One tiny still is available before modules; optional commercial video is requested only on the ready title. -->
-<link rel="preload" as="image" type="image/webp" href="assets/passage/montage-poster.webp" fetchpriority="low">
+<link rel="preload" as="image" type="image/webp" href="assets/passage/montage-poster.webp" media="(orientation: landscape)" fetchpriority="low">
+<link rel="preload" as="image" type="image/webp" href="assets/passage/montage-poster-portrait.webp" media="(orientation: portrait)" fetchpriority="low">
 <script src="js/boot.js"></script>
 <script type="importmap">
 {

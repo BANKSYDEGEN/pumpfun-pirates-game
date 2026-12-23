@@ -52,10 +52,12 @@ function part(mesh,side,female){
     let r=sample.get(i);if(r)return r;
     const x=xSign*p.getX(i);
     const fixed=coloured?1:0;
+    const visibility=geo.attributes._s9?.getX(i);
+    const bone=visibility!=null ? .60+.40*visibility : 1;
     const amount=tag?+(Math.abs(tag.getX(i))<.11):1;
     r=[x,(p.getY(i)-y0)*crossScale,(p.getZ(i)-z0)*side*-crossScale,
       n.getX(i)*xSign,n.getY(i),n.getZ(i)*side*-1,
-      uv?.getX(i)||0,uv?.getY(i)||0, fixed?c.getX(i):1,fixed?c.getY(i):1,fixed?c.getZ(i):1,amount];
+      uv?.getX(i)||0,uv?.getY(i)||0, fixed?c.getX(i):bone,fixed?c.getY(i):bone,fixed?c.getZ(i):bone,amount];
     sample.set(i,r);return r;
   }
   const faces={arm:[],hand:[]};

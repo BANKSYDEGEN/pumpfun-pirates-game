@@ -1,6 +1,8 @@
 // The authored Skeleton NPC Blender export, rebound to the current pirate
 // armature in bind space to retain the player's motion and gear attachments.
 import * as T from 'three';
+import {prestigeFinish,hideLivingCrownPad,skeletonClothMask} from './skeletonV9.js';
+import {BOOT_CUT} from '../bootPeg.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const url=lod=>new URL('../../assets/pirates/skeleton_npc/skeleton_player_'+lod+'.glb',import.meta.url);
 const assets={};
@@ -115,16 +117,29 @@ export function rebindSkeleton(source,body,female) {
     }
     coverage[j/3]=mask;
   }
-  let previous=0, earrings=null, restoreEarrings=null;
+  const syncPad=g.attributes._s9?hideLivingCrownPad(g):null,cloth=g.attributes._s9?skeletonClothMask(g):null;
+  let previous=0, previousTop=null,previousBase=null,previousBoot=0,earrings=null,restoreEarrings=null;
   g.addEventListener('dispose',()=>restoreEarrings?.());
   g.syncWardrobe=p=>{
+    syncPad?.(p);
     const i=p.items||{},next=i.ears?.obj;
     if(earrings!==next){restoreEarrings?.();earrings=next;restoreEarrings=fitEarrings(next);}
     const mask=(i.handL?1:0)|(i.handR?2:0)|(i.legL?4:0)|(i.legR?8:0)|
       (i.boots?.id&&i.boots.id!=='sandals'?48:0);
-    if(previous===mask)return;previous=mask;
+    const top=cloth?.(i.outfit,false)||null,base=cloth?.(i.base,true)||null;
+    const boot=cloth&&i.boots?.id!=='sandals'?(BOOT_CUT[i.boots?.id]?.[female?'female':'male']||0):0;
+    if(previous===mask&&previousTop===top&&previousBase===base&&previousBoot===boot)return;
+    previous=mask;previousTop=top;previousBase=base;previousBoot=boot;
+
     let n=0;
-    for(let s=0;s<coverage.length;s++)if(!(coverage[s]&mask)){
+    const original=g.userData.baseIndex;
+    for(let s=0;s<coverage.length;s++)if(!(coverage[s]&mask)&&!top?.[s]&&!base?.[s]){
+      // Solid boot shells cover both bones below the previously validated
+      // footwear cut. Never remove any additional bone on a peg side.
+      if(boot){const a=original.getX(s*3),b=original.getX(s*3+1),c=original.getX(s*3+2);
+        const x=(position.getX(a)+position.getX(b)+position.getX(c))/3;
+        if(Math.abs(x)>.012&&!(x>0?i.legL:i.legR)&&Math.max(position.getY(a),position.getY(b),position.getY(c))<boot)continue;
+      }
       for(let k=0;k<3;k++)g.index.array[n++]=g.userData.baseIndex.array[s*3+k];
     }
     g.setDrawRange(0,n);g.index.needsUpdate=true;
@@ -176,19 +191,20 @@ function teethMaterial(mat) {
   return teeth;
 }
 export async function makeBonePirate(p) {
-  const body=p.atlasMeshes[0],source=await original(p.lod==='lo'?'lo':'hi');
+  const body=p.atlasMeshes[0],source=p.v9&&p.lod==='hi'?await original('v9').catch(()=>original('hi')):await original(p.lod==='lo'?'lo':'hi');
   // Texture fetch/decoding is shared. The skin-changing code disposes per
   // avatar geometry/material, but never its source textures or active rig.
   const mat=source.material.clone();
   if(p.lod==='lo'){mat.normalMap=null;mat.roughnessMap=null;mat.metalnessMap=null;mat.roughness=.78;mat.metalness=0;}
   const g=rebindSkeleton(source,body,p.female), sync=g.syncWardrobe, teeth=teethMaterial(mat);
+  if(g.attributes._s9)prestigeFinish(mat,p);
   g.syncWardrobe=p=>{
     sync(p);
     const id=p.items?.teeth?.id;
     teeth.value=id==='tooth_gold'?1:id==='grill_gold'?2:id==='grill_diamond'?3:0;
   };
   const mesh=new T.SkinnedMesh(g,mat);
-  mesh.name='Prestige Skeleton (authored Blender skin)';
+  mesh.name=g.attributes._s9?'V9 Prestige Skeleton':'Prestige Skeleton (authored Blender skin)';
   mesh.bind(body.skeleton,body.bindMatrix);
   return mesh;
 }

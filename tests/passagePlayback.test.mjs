@@ -4,11 +4,11 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const src=readFileSync(new URL('../js/passage.js',import.meta.url),'utf8');
 
-function scene({width=1545,dpr=1,phone=false,net='4g',saveData=false,reduce=false,posterOnly=false,mp4=true,webm=true,denied=false}={}){
+function scene({width=1545,dpr=1,phone=false,portrait=phone&&width<600,caps=null,net='4g',saveData=false,reduce=false,posterOnly=false,mp4=true,webm=true,denied=false}={}){
  let film,observe, timers=new Map(), id=0;const media=[], events={};
  const art={appendChild(v){film=v;}}, shell={dataset:{},querySelector(){return art;}};
  const root={dataset:{arrival:'boot'}};
- const matchMedia=q=>({matches:q.includes('reduced-motion')?reduce:phone,addEventListener(){}});
+ const matchMedia=q=>({matches:q.includes('reduced-motion')?reduce:q==='(orientation: portrait)'?portrait:phone,addEventListener(){}});
  const doc={documentElement:root,getElementById:()=>shell,hidden:false,
  createElement(){const classes=new Set();return {src:'',paused:true,readyState:4,
   classList:{add:s=>classes.add(s),remove:s=>classes.delete(s),contains:s=>classes.has(s)},
@@ -16,7 +16,7 @@ function scene({width=1545,dpr=1,phone=false,net='4g',saveData=false,reduce=fals
   setAttribute(){},removeAttribute(){this.src=''},load(){},remove(){film=null},
   play(){this.paused=false;media.push(this.src);return denied?Promise.reject(Object.assign(Error('not allowed'),{name:typeof denied==='string'?denied:'Error'})):Promise.resolve()},pause(){this.paused=true;this.onpause?.();}};},
  addEventListener(type,fn){events[type]=fn}};
- const ctx={document:doc,navigator:{connection:{effectiveType:net,saveData}},matchMedia,innerWidth:width,devicePixelRatio:dpr,
+ const ctx={document:doc,navigator:{connection:{effectiveType:net,saveData},mediaCapabilities:caps&&{decodingInfo:caps}},matchMedia,innerWidth:width,devicePixelRatio:dpr,
   __pfpPosterOnly:posterOnly,setTimeout(fn){timers.set(++id,fn);return id;},clearTimeout:n=>timers.delete(n),
   MutationObserver:class{constructor(fn){observe=fn}observe(){}},window:{matchMedia,MutationObserver:true,addEventListener(){}}};
  vm.runInNewContext(src,ctx);
@@ -24,14 +24,14 @@ function scene({width=1545,dpr=1,phone=false,net='4g',saveData=false,reduce=fals
 }
 
 test('poster on boot, a deferred wide or compact montage only after title ready',()=>{
- for(const [op,variant] of [[{},'wide'],[{width:900,dpr:2},'wide'],[{phone:true,width:390,dpr:3},'compact'],[{phone:true,width:844,dpr:2},'compact'],[{net:'3g'},'compact']]){
+ for(const [op,variant] of [[{},'wide'],[{width:900,dpr:2},'wide'],[{phone:true,width:390,dpr:3},'portrait'],[{phone:true,width:844,dpr:2},'compact'],[{net:'3g'},'compact']]){
   const t=scene(op); t.tick(); assert.equal(t.media.length,0);
   t.stage('title'); assert.equal(t.media.length,0); t.tick();
-  assert.equal(t.shell.dataset.passageQuality,variant);assert.equal(t.media[0],'assets/passage/montage-'+variant+'.mp4');
+  assert.equal(t.shell.dataset.passageQuality,variant==='portrait'?'compact':variant);assert.equal(t.media[0],'assets/passage/montage-'+variant+'.mp4');
   const v=t.film();v.onplaying();assert.ok(v.classList.contains('playing'));
   t.stage('joining'); t.stage('harbor'); assert.equal(t.media.length,1);
-  if(variant==='compact')assert.equal(t.film(),null,'compact decoder is released on enter');
-  else {assert.equal(t.film(),v,'same running film');t.stage('warp');assert.equal(t.film(),v);assert.ok(v.paused); assert.ok(v.classList.contains('playing'));}
+  if(variant!=='wide')assert.equal(t.film(),null,'compact decoder is released on enter');
+  else {assert.equal(t.film(),v,'same frozen film');assert.ok(v.paused,'decoder paused while world uploads');assert.ok(v.classList.contains('playing'));t.stage('warp');assert.equal(t.film(),v);assert.ok(v.paused); assert.ok(v.classList.contains('playing'));}
   t.stage('off');assert.equal(t.film(),null);
  }
 });
@@ -53,4 +53,14 @@ test('hidden tabs release media; returning to title restarts only a single video
  const t=scene();t.stage('title');t.tick();t.hide();assert.equal(t.film(),null);
  const returnTitle=scene();returnTitle.stage('title');returnTitle.tick();returnTitle.stage('off');returnTitle.stage('title');returnTitle.tick();
  assert.equal(returnTitle.media.length,2);assert.ok(returnTitle.film());
+});
+
+test('VP9 is selected only when capability is supported, smooth and power efficient',async()=>{
+ for(const [cap,expected] of [[{supported:true,smooth:true,powerEfficient:true},'montage-wide.webm'],[{supported:true,smooth:true,powerEfficient:false},'montage-wide.mp4'],[{supported:true,smooth:false,powerEfficient:true},'montage-wide.mp4']]){
+  const t=scene({caps:async()=>cap});t.stage('title');t.tick();await new Promise(r=>setImmediate(r));assert.equal(t.media[0],'assets/passage/'+expected);
+ }
+});
+test('slow capability query has a bounded wait and entry cancels pending decode',async()=>{
+ const t=scene({caps:()=>new Promise(()=>{})});t.stage('title');t.tick();assert.deepEqual(t.media,[]);t.stage('joining');t.tick();await new Promise(r=>setImmediate(r));assert.equal(t.film(),null);assert.deepEqual(t.media,[]);
+ const slow=scene({caps:()=>new Promise(()=>{})});slow.stage('title');slow.tick();slow.tick();await new Promise(r=>setImmediate(r));assert.deepEqual(slow.media,['assets/passage/montage-wide.mp4']);
 });
