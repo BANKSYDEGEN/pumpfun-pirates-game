@@ -161,7 +161,10 @@ export function createFallsPassage(read){
   for(const s of spans){wall(s.a,s.c);wall(s.b,s.d);}
   for(const sign of [-1,1])lamps.push(toLocal([fork[0]+1.52*sign,fork[1],fork[2]-3.28]));
   gems.push(toLocal([fork[0],fork[1],fork[2]-3.55]));
-  const lights=[...northMouths.map(m=>toLocal([m.x,m.y+3.35,m.z-1.2])),[.45,3.86,-6.8],[3.32,1.16,-.72,1],[7.79,.8,-1.21,-1]];
+  // Light the two rough jambs independently. This warm pool lets players
+  // approaching the chest from the left read the dark tunnel as a doorway,
+  // not another solid wall; no additional dynamic lamp or collider.
+  const lights=[...northMouths.map(m=>toLocal([m.x,m.y+3.35,m.z-1.2])),[.45,3.86,-6.8],[3.32,1.16,-.72,1],[7.79,.8,-1.21,-1],[-1.95,2.15,-.43,1]];
   const close=(x,z)=>z<=origin.z+.01&&z>=-560.01&&x>=-327&&x<=179;
   const sockets=new Map();
   const cell=(x,z)=>Math.floor(x/4)+256*Math.floor(z/4);

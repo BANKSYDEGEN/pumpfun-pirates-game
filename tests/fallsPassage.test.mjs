@@ -109,6 +109,18 @@ test('chest alcove and both north portals are open at eye level with a solid roo
   }
 });
 
+test('coarse and editor terrain cannot draw a wall across the grotto doorway',()=>{
+  for(const step of [4,8]){
+    const terrain=new T.Mesh(F.chunkGeo(2,1,step),new T.MeshBasicMaterial({side:T.DoubleSide}));
+    const hit=(x,y,z,dx,dy,dz,far)=>new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(dx,dy,dz),0,far).intersectObject(terrain);
+    for(const x of [-203,-202,-201]){
+      assert.equal(hit(x,22.58,-195,0,0,-1,8).length,0,'blocked coarse portal '+[step,x]);
+      assert.ok(hit(x,22.58,-201,0,1,0,32).length,'missing roof '+[step,x]);
+    }
+    terrain.geometry.dispose();terrain.material.dispose();
+  }
+});
+
 test('lake, jump clearance, third person and packed weather at actual walking heights',async()=>{
   const {createCaveWeather}=await import('../js/weatherRoofs.js');
   const u=createCaveWeather(F,(x,z)=>[37-z,x-9]);

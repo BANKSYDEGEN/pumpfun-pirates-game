@@ -1526,6 +1526,11 @@ export function chunkGeo(ci, cj, step) {
   // The source is smaller than one 32 m far tile. Preserve its native 4 m
   // bed at distance so the still-visible water cannot float above a chord.
   const summitFar=fine>=4 && overlaps(summitRect);
+  // Preserve the native portal and its chamber floor even in the editor's
+  // all-world grid and immediately during a cold/coarse terrain stream.
+  // Only the few overlapping coarse tiles receive 4 m samples.
+  const grottoRect={x0:-216,x1:-196,z0:-208,z1:-184};
+  const grottoFar=FALLS_PASSAGE&&fine>=4&&overlaps(grottoRect);
   // The 16/32m ship-view grid formerly cut away the side of Skull Peak,
   // revealing a detached skull on a much smaller hill. Resolve only the
   // support shoulder around the original carving to the native 4m lattice.
@@ -1562,7 +1567,7 @@ export function chunkGeo(ci, cj, step) {
   const landingTiles=LANDING_ON&&fine>=2&&overlaps(GILLY_BOUNDS);
   const hillTiles=COASTM && fine>=2 && overlaps(BT.HILL_BOUNDS);
   const tavernTiles=PV2 && fine>=2 && overlaps(TAVERN_LOT);
-  const lipN = summitFar || skullFar || eastFar || ridgeFar || (gorgeLod && fine>=4) || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const lipN = grottoFar || summitFar || skullFar || eastFar || ridgeFar || (gorgeLod && fine>=4) || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   // Include the adjoining stitched tiles just outside the 9 m plank lip.
   // Otherwise an 8 m shoulder chord can lift one corner off the sand.
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
@@ -1578,6 +1583,7 @@ export function chunkGeo(ci, cj, step) {
     if(eastFar)return farTile(x,z,eastLanding);
     if(ridgeFar&&farTile(x,z,fallsRidge))return true;
     if(gorgeLod&&farTile(x,z,gorgeStrip))return true;
+    if(grottoFar&&farTile(x,z,grottoRect))return true;
     if(summitFar||skullFar)return (summitFar&&farTile(x,z,summitRect))||
       (skullFar&&farTile(x,z,skullSupportRect));
     if (lips.some(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1)) return true;
@@ -1723,7 +1729,7 @@ export function chunkGeo(ci, cj, step) {
         if(top)idx.push(end,p+nx,p+nx+1);else idx.push(p,end,p+1);
       } else idx.push(p,p+nx,p+1,p+1,p+nx,p+nx+1);
     }
-    if(FALLS_PASSAGE&&fine<=2&&pos[3*p]===-204&&pos[3*p+2]===-204){
+    if(FALLS_PASSAGE&&pos[3*p]<=-204&&pos[3*p]+fine*G>=-200&&pos[3*p+2]<=-204&&pos[3*p+2]+fine*G>=-200){
       openGrottoCell(idx,tileOffsets[b*(nx-1)+a],pos,(x,y,z)=>appendVertex((x-X0)/G,(z-Z0)/G,y));
     }
   }
