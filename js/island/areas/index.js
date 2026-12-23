@@ -99,6 +99,12 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
       suspended=null;
     }
   }
+  // A tower spyglass can face a landmark beyond the regular draw distance.
+  // Keep just its far mesh in the normal preview queue until the player exits.
+  let focused=null;
+  function focusLandmark(id){
+    focused=id?S.find(s=>s.a.id===id&&s.a.buildFar):null;
+  }
   function update(cam, t, all = false) {
     // Load the player's surroundings first, including after a respawn. A
     // distant in-progress generator can wait while a closer area streams.
@@ -106,7 +112,7 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
     for (const s of S) {
       s.d = dRect(cam.x, cam.z, s.a.rect);
       if (s.a.height !== undefined) s.d = Math.hypot(s.d, Math.max(0, Math.abs(cam.y - s.a.height) - 5));
-      if (!all && s.d > s.dropR) {
+      if (!all && s!==focused && s.d > s.dropR) {
         s.gen = null;
         if (s.preview) { root.remove(s.preview); disposeTree(s.preview); s.preview = null; }
         if (s.b) dispose(s);
@@ -115,7 +121,9 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
       if (s.b) continue;
       if (all) { if (s.gen) stepBuild(s, Infinity); else build(s); continue; }
       if ((s.gen || s.d < s.loadR) && (!next || s.d < next.d)) next = s;
-      if (!s.preview && s.a.buildFar && s.d < s.showR && (!preview || s.d < preview.d)) preview = s;
+      if (!s.preview && s.a.buildFar && (!preview || preview!==focused)) {
+        if (s===focused || (s.d < s.showR && (!preview || s.d < preview.d))) preview=s;
+      }
     }
     // One full build slice and at most one cheap silhouette per frame.
     const makesPreview = next?.a.buildFar && !next.preview;
@@ -127,13 +135,14 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
     }
     if (preview && !makesPreview) addPreview(preview);
     for (const s of S) {
+      const visible=s===focused || s.d < s.showR;
       if (s.preview) {
-        s.preview.visible = s.d < s.showR;
-        if(s.preview.visible)s.preview.selectRange?.(s.d);
+        s.preview.visible = visible;
+        if(visible)s.preview.selectRange?.(s.d);
       }
       if (!s.b) continue;
       const wasNear = s.b.far && s.b.near?.visible;
-      const near = !all && s.d < (wasNear ? s.exitR : s.nearR), show = all || s.d < s.showR;
+      const near = !all && s.d < (wasNear ? s.exitR : s.nearR), show = all || visible;
       if (s.b.near) s.b.near.visible = show && (near || !s.b.far); if (s.b.far) s.b.far.visible = show && !near;
       if (s.b.far?.visible) s.b.far.selectRange?.(s.d);
       if (near && s.b.tick) s.b.tick(t, cam);
@@ -142,7 +151,7 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
   }
   const owner = (q) => S.find(s => s.a.id === q.area);
   const citadel = S.find(s => s.a.id === 'hilltop_fort');
-  return { update, stats,
+  return { update, stats, focusLandmark,
     get fortDetailed(){return !!citadel?.b?.near?.visible;},
     greetCaptain(t) { owner({area:'jungle_ruins'})?.b?.pirate?.talk(t); },
     activate(q, t, api) { const s = owner(q); return s ? s.a.activate(q, t, api, s.b) : null; },

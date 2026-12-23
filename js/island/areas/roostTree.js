@@ -1,246 +1,204 @@
-// A ceiba with a tall unbranched shaft. Every detail tier grows from the
-// same fork coordinates, including the smaller, off-centre upper crown.
-const {sin,cos,PI,abs,pow,hypot}=Math, tau=2*PI;
-const pair=[-1,1];
-const add=(p,v)=>[p[0]+v[0],p[1]+v[1],p[2]+v[2]];
-const sub=(p,v)=>[p[0]-v[0],p[1]-v[1],p[2]-v[2]];
-const mul=(p,t)=>[p[0]*t,p[1]*t,p[2]*t];
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const normal=v=>mul(v,1/(hypot(...v)||1));
-const lerp=(p,v,t)=>add(p,mul(sub(v,p),t));
-const polar=(a,d,h)=>[d*cos(a),h,d*sin(a)];
-const sat=v=>Math.min(1,Math.max(0,v));
-// Address each growing tip independently so thinning an inner branch cannot
-// move a single bough or disturb the asymmetry of the tree at a distance.
-function rand(i){
-  let h=Math.imul(i+157,0x7feb352d);
-  h=Math.imul(h^(h>>>14),0x846ca68b);
-  return ((h^(h>>>16))>>>0)/4294967296;
-}
-const bark=[0x72573d,0x877257,0x745536,0x79644c,0x83654b,0x635740,0x86694c,0x715943];
-const shade=[0x285136,0x315d40,0x335940,0x25493a,0x436037];
-const middle=[0x527239,0x416639,0x3a6b3e,0x4a753c,0x5f7e40];
-const light=[0x689342,0x94ad51,0x729941,0x689147,0x83a548];
-const pick=(arr,key)=>arr[Math.floor(rand(key)*arr.length)];
-export function roostTree(P,{low=false,far=false}={}){
-  const high=!low&&!far, q=P.quad,t=P.tri;
-  const faces=far?16:low?28:52;
-  const levels=far?[-5.05,.05,12,22.92,24.8]:
-    low?[-5.05,.01,1.63,4.73,7.15,10.04,13.68,17.21,20.31,22.92,24.8]:
-    [-5.05,-.09,.48,1.49,2.83,4.33,5.85,7.6,9.16,11.05,12.5,13.97,15.8,17.34,19.16,21.06,22.92,23.97,24.8];
-  // Fine longitudinal ridges are integral to the trunk. Deep shadow grooves
-  // and warmer outer flutes meander together between rings of the mesh.
-  function shaft(i,j){
-    const a=tau*(i%faces)/faces;
-    const h=levels[j]+(j>2&&j<levels.length-3?.32*sin(a*5+j*3.73):0);
-    const u=a+.025*sin(h*.57+a*3)+.028*sin(h*.27+a*4);
-    const r=1.912+.017*cos(7*a-.31*h)+.012*sin(11*a+h*.43)+.011*cos(a*19+h*.76);
-    return polar(u,r-Math.max(0,h-22.92)*.157,h);
-  }
-  for(let i=0;i<faces;i++){
-    const key=i*61+31;
-    for(let j=1;j<levels.length;j++){
-      const a=shaft(i,j-1),b=shaft(i,j),c=shaft(i+1,j),d=shaft(i+1,j-1);
-      const lichen=sin(i*1.831+.35*j)+cos(i*.421-.83*j);
-      const w=.68+.32*sat(levels[j]/4)+.07*rand(i*20+j);
-      const value=w*(.83+.21*rand(key+2)+.07*sin(j*.87+i));
-      const color=lichen>1.67?0x616347:pick(bark,key);
-      q('wood',color,a,b,c,d,value);
-      if(j===levels.length-1)t('wood',color,b,[0,b[1],0],c);
-      if(high&&j>=3&&j<levels.length-2&&rand(key+j*7)>.52){
-        // Broken slivers of old bark lift away into the light, with one
-        // edge in contact and a narrow, irregular dark fissure beneath it.
-        const off=polar(tau*(i+.5)/faces,.016,0);
-        const A=lerp(a,d,.20),B=lerp(b,c,.23),C=lerp(a,d,.62),D=lerp(b,c,.49);
-        const p=lerp(A,B,.12),e=lerp(C,D,.81),f=add(lerp(A,B,.46),off);
-        t('wood',0x4c3a29,p,f,e,.84);
-        t('wood',0x986f49,e,f,lerp(B,D,.72),value);
-      }
-    }
-  }
-  // Spreading root ridges are almost entirely in the soil to leave the
-  // stair toe clear. The canopy never projects into the roof below 22.9 m.
-  if(!far)for(let i=0;i<9;i++){
-    const a=tau*i/9+.21*rand(i*47),k=2.97+rand(i*17)*1.55;
-    const x=polar(a,1.856,.09),y=polar(a+.08,k*.79,.031),z=polar(a+.056,k,-.37);
-    for(const s of pair){
-      const b=polar(a+s*.19,1.801,-.37),c=polar(a+.075+s*.068,k*.786,-.22);
-      q('wood',bark[i%8],x,y,c,b,.73);t('wood',bark[i%8],c,y,z,.7);
-    }
-  }
-  // Scandent philodendrons follow the cylinder. All their tips, stems and
-  // folds stay inside the 1.99 m clearance surface of the spiral stair.
-  if(!far)for(let k=0;k<(high?4:2);k++){
-    const a=.47+k*2.383,steps=high?27:16;
-    const at=(u,d,r)=>polar(a+sin(u*8+k)*.30+.34*u+.077*cos(17*u+2*k)+d,r,u*23.9-.41);
-    for(let i=0;i<steps;i++){
-      const u=i/steps,v=(i+1)/steps,key=k*291+i*13;
-      for(const s of pair)q('wood',s>0?0x566135:0x424125,
-        at(u,0,1.977),at(v,0,1.977),at(v,s*.024,1.902),at(u,s*.024,1.902));
-      if(!high&&i%2)continue;
-      for(const s of pair){
-        const w=.26+.51*rand(key+s),A=at(v,0,1.973),axis=a+sin(v*8+k)*.30+.34*v+.077*cos(17*v+2*k);
-        const leaf=(f,h,d,r)=>polar(axis+s*f*w*.57+d,r,A[1]+h*w);
-        const b=leaf(.28,.083,0,1.984),c=leaf(.48,-.166,0,1.983),d=leaf(.63,-.58,0,1.973);
-        const h=leaf(.25,-.202,-s*.038,1.97),e=leaf(.46,.18,s*.04,1.957);
-        t('leaf',0x597727,A,b,h);t('leaf',0x42622a,b,c,h);
-        t('leaf',0x73963d,h,c,d);t('leaf',0x739642,A,e,b);
-        t('leaf',0x557f2a,b,e,c);t('leaf',0x587535,e,d,c);
-      }
-    }
-  }
-  // A swept ring turns with each elbow, preserving the grain and avoiding
-  // the cap seams produced by stacking separate cylinders along a limb.
-  function limb(path,radii,n,key){
-    let up=[1,0,0],past=null;
-    for(let j=0;j<path.length;j++){
-      const p=path[j],prev=path[Math.max(0,j-1)],next=path[Math.min(j+1,path.length-1)];
-      const axis=normal(sub(next,prev));
-      if(!j&&abs(axis[0])>.83)up=[0,0,1];
-      const side=normal(cross(axis,up));up=normal(cross(side,axis));
-      const ring=[];
-      for(let i=0;i<n;i++){
-        const a=tau*i/n;
-        const d=add(mul(up,cos(a)),mul(side,sin(a)));
-        const radius=radii[j]*(.946+.102*rand(i+key)+.048*sin(3*a+j*.48));
-        ring.push(add(p,mul(d,radius)));
-      }
-      if(past)for(let i=0;i<n;i++){
-        const v=(i+1)%n;
-        q('wood',pick(bark,key+i),past[i],past[v],ring[v],ring[i],.82+.19*rand(i+key));
-      }
-      past=ring;
-    }
-    for(let j=2;j<n;j++)t('wood',bark[key%8],past[0],past[j-1],past[j]);
-  }
-  // Folded terminal sprays with deep alternating margins. Large dark areas
-  // underneath carry the mass of the crown, while the sunlit outer tips
-  // have a finely broken outline. No billboard or alpha texture required.
-  function tuft(origin,turn,span,key){
-    const count=far?5:low?6:7;
+// Old island ceibas. Geometry is indexed in a single draw, including the
+// vines. Stable growth addresses keep every fork in place as detail changes.
+import * as T from 'three';
+import {landmarkTreePaint} from '../forestCanopy.js';
+const tau=Math.PI*2,{sin,cos,PI}=Math;
+const V=(x,y,z)=>new T.Vector3(x,y,z),up=V(0,1,0);
+const radial=(a,r,y)=>V(r*cos(a),y,r*sin(a));
+const sat=x=>Math.max(0,Math.min(1,x));
+const between=(a,b,u)=>a.clone().lerp(b,u);
+const bend=(a,b,u,az,rise,offset)=>between(a,b,u).add(radial(az,offset,rise));
+const phase={red:0,blue:2.143,yellow:4.57};
 
-    for(let i=0;i<count;i++){
-      const rows=far?2+i%2:low?6:8;
-      const id=key*491+i*49,az=turn+i*2.39996+.39*(rand(id)-.5);
-      const long=span*(.72+.34*rand(id+1))*(far?1.12:low?1.045:1);
-      const width=long*(.302+.147*rand(id+2))*(far?1.4:low?1.16:1);
-      const rise=[.17,.48,-.29,.08,.56,-.37,.32][i]+.33*(rand(id+3)-.5);
-      const bank=(rand(id+4)-.5)*1.75;
-      const tint=rand(id+5)*.27;
-      const arc=(u,v,h)=>{
-        const y=long*(u*rise+.69*u*(1-u))+.24*v*bank*width+h;
-        return add(origin,add(polar(az,long*u,y),polar(az+PI/2,v*width+.214*sin(4*u),0)));
-      };
-      const ridge=u=>arc(u,0,0);
-      let prev=ridge(0);
-      for(let j=0;j<rows;j++){
-        const u=j/rows,v=(j+1)/rows;
-        const tip=ridge(v);
-        const atLight=.40*sat((origin[1]-25)/7)+.35*rise+tint+.22*v;
-        const range=atLight<.31?shade:atLight<.70?middle:light;
-        for(const s of pair){
-          const leafKey=id+s*113+j*7;
-          const wide=x=>pow(Math.max(0,sin(PI*(.095+x*.905))),.61);
-          const wing=(w,k)=>arc(w,s*wide(w)*(.56+.47*rand(k)),long*(-.07-.075*rand(k+2)));
-          const a=wing(u,leafKey),b=wing(v,leafKey+7);
-          const c=pick(range,id+s*211+Math.floor(j/3));
-          const bright=.76+.24*rand(leafKey)+.10*v;
-          if(j===rows-1)t('leaf',c,prev,a,tip,bright);
-          else if(s>0)q('leaf',c,prev,a,b,tip,bright);
-          else q('leaf',c,prev,tip,b,a,bright);
-          if(high&&j>3&&j<rows-1&&rand(leafKey+39)>.5){
-            const e=lerp(a,b,.56);
-            const petal=add(e,polar(az+s*.75,.39+.24*rand(leafKey+19),.51*rand(leafKey+20)-.28));
-            const fold=add(lerp(e,petal,.49),[0,.112,0]);
-            const edge=add(lerp(e,petal,.43),polar(az+s*1.5,.133,.013));
-            t('leaf',pick(range,leafKey+11),e,edge,fold,bright);
-            t('leaf',pick(range,leafKey+11),edge,petal,fold,bright);
-            t('leaf',pick(range,leafKey+12),b,fold,petal,bright);
-            t('leaf',pick(range,leafKey+12),b,e,fold,bright);
-          }
+export function* roostTree(t,low,far,clock){
+  const azimuth=phase[t.side]??0,seed=Math.floor(azimuth*183);
+  const fine=!low&&!far,position=[],normal=[],color=[],uv=[],kind=[],sway=[],index=[];
+  function rand(k){
+    let x=Math.imul(seed+k+83,0x7feb352d);
+    x=Math.imul(x^(x>>>14),0x846ca68b);
+    return ((x^(x>>>16))>>>0)/4294967296;
+  }
+  function vertex(p,n,u,v,mat,w,r,g,b){
+    position.push(p.x,p.y,p.z);normal.push(n.x,n.y,n.z);uv.push(u,v);
+    kind.push(mat);sway.push(w);color.push(r,g,b);
+  }
+  function strip(a,b){index.push(a,a+1,b,a+1,b+1,b);}
+  const flex=p=>.43*sat((p.y-23)/9+.024*Math.hypot(p.x,p.z));
+  // Transport the grain along each swept limb. The deeply fissured lower
+  // trunk and climbing vines stay inside the stairwell's collision cylinder.
+  function wood(path,radii,sides,key,shaft=false,moss=false){
+    let tangent=V(1,0,0),distance=0,row;
+    for(let j=0;j<path.length;j++){
+      const p=path[j],a=Math.max(0,j-1),b=Math.min(path.length-1,j+1);
+      if(j)distance+=path[j-1].distanceTo(p);
+      const axis=path[b].clone().sub(path[a]),slope=(radii[a]-radii[b])/axis.length();
+      axis.normalize();
+      if(Math.abs(tangent.dot(axis))>.96)tangent.copy(up);
+      tangent.addScaledVector(axis,-axis.dot(tangent)).normalize();
+      const side=axis.clone().cross(tangent),start=kind.length;
+      for(let i=0;i<=sides;i++){
+        const angle=tau*(i%sides)/sides+azimuth;
+        const a=angle+(shaft?.014*sin(p.y*.9+angle*4)+.016*sin(p.y*.31-angle*3):.07*j);
+        const rib=.52*sin(a*9-p.y*.39)+.32*cos(a*15+p.y*.72)+.16*sin(a*5+p.y*.87);
+        const d=tangent.clone().multiplyScalar(cos(a)).addScaledVector(side,sin(a));
+        const radius=radii[j]*(1+rib*(shaft?.035:.093));
+        const q=p.clone().addScaledVector(d,radius);
+        const n=d.addScaledVector(axis,slope).normalize();
+        const exposure=shaft?.57+.39*sat(p.y/2.4)+.19*rib:.83+.17*n.y+.10*rand(key+i%sides);
+        const lichen=shaft?sat(2.6*sin(a*3+p.y*.45)*cos(a*7-p.y*.79)-1.53):0;
+        const u=i/sides*(shaft?6:Math.min(2,Math.max(.25,radii[0]*3)))+.011*sin(p.y+angle*2);
+        vertex(q,n,u,distance/(shaft?3.42:2.55)+key*.31,0,flex(q),
+          exposure*(moss?.41:1.13-.45*lichen),exposure*(moss?.84:1.05+.29*lichen),exposure*(moss?.37:.96-.32*lichen));
+        if(j&&i)strip(row+i-1,start+i-1);
+      }
+      row=start;
+    }
+    for(let i=1;i<sides-1;i++)index.push(row,row+i,row+i+1);
+  }
+  // Bow and fold each atlas spray around its own midrib. The normals
+  // describe whole leaf clusters, including cooler shaded undersides.
+  function spray(origin,az,elev,length,width,key,detail=false,vine=false){
+    const dir=radial(az,cos(elev),sin(elev)),roll=(rand(key+2)-.5)*2.44;
+    const across=radial(az+PI/2,1,0).applyAxisAngle(dir,roll);
+    const lift=radial(az,-sin(elev),cos(elev));
+    const cols=fine&&detail?2:1,rows=fine?2:1,start=kind.length;
+    const mat=1+Math.floor(rand(key+4)*4),warm=rand(key+6),w=flex(origin);
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+      const f=j/rows,s=i/cols-.5;
+      const p=origin.clone().addScaledVector(dir,f*length)
+        .addScaledVector(across,s*width)
+        .addScaledVector(lift,length*(.62*f*(1-f)-.15*f*Math.abs(s)));
+      if(vine){
+        const r=Math.hypot(p.x,p.z),scale=1.979/r;p.x*=scale;p.z*=scale;
+      }
+      const sun=vine?.56:sat((p.y-26)*.16+Math.hypot(p.x,p.z)*.033);
+      const k=(.43+sun*.42+.20*f)*(.72+.45*rand(key+7));
+      const n=vine?V(p.x,.15,p.z).normalize():V(p.x*.058,.29+.94*sun,p.z*.058)
+        .addScaledVector(dir,.42).addScaledVector(across,.69*s).normalize();
+      vertex(p,n,i/cols,f,mat,vine?.038*f:w+(1-w)*f*(.74+.26*warm),
+        k*(.66+.51*warm+.10*sun),k*(.90+.11*sun),k*(1.38-.37*warm-.2*sun));
+      if(j&&i){const a=start+(j-1)*(cols+1)+i-1;strip(a,a+cols+1);}
+    }
+  }
+  const heights=far?[-4,0,9,18,23,25.2]:Array.from({length:fine?32:17},(_,i)=>i===0?-4:25.15*(i-1)/(fine?30:15));
+  wood(heights.map(y=>V(0,y,0)),heights.map(y=>1.889-.26*sat((y-22)/3)),far?12:low?24:58,57,true);
+  if(!far){
+    // Recessed flutes, braided climbing roots and small epiphytes follow
+    // the trunk. No protruding buttresses on the walking side of the rail.
+    for(let i=0;i<(fine?12:6);i++){
+      const a=azimuth+tau*i/(fine?12:6),path=[],r=[];
+      const count=fine?22:12;
+      for(let j=0;j<=count;j++){
+        const y=-.26+23.84*j/count,k=i*218+j*7;
+        const ang=a+.23*sin(y*.49+a)+.15*cos(y*.26+i);
+        const thick=(i%3===0?.055:.027)+.084*(1-sat(y/2));
+        path.push(radial(ang,1.966-thick,y));r.push(thick);
+        if((j+i)%3===1&&y>0){
+          const base=radial(ang,1.972,y);
+          for(const sign of [-1,1])spray(base,ang+sign*1.57,-.54-rand(k)*.7,.78+.59*rand(k+4),.72,k+sign,true,true);
         }
-        prev=tip;
       }
+      wood(path,r,fine?5:3,620+i,false,true);
+    }
+    yield;
+  }
+  const crown=[V(0,23.1,0),V(0,25.1,0),radial(azimuth,.59,27.4),
+    radial(azimuth-.48,1.31,29.3),radial(azimuth+.12,1.38,31.14),radial(azimuth+.32,1.77,33.13)];
+  wood(crown,[1.72,1.52,1.21,.863,.52,.18],far?6:low?9:16,90);
+  function cluster(hub,az,scale,key){
+    const count=far?4:low?7:11;
+    for(let j=0;j<count;j++){
+      const k=key+j*29;
+      const yaw=az+j*2.39996+(rand(k)-.5)*.74;
+      const pitch=[.3,-.39,1.04,.59,-.08,.82,-.57,.4,1.32,.12,-.2][j]+(rand(k+1)-.5)*.46;
+      const size=scale*(far?1.27:low?1.09:j>4?.68:.96)*(.77+.39*rand(k+3));
+      spray(hub,yaw,pitch,size,size*(.82+rand(k+8)*.46),k,j%3===0);
     }
   }
-  // Fleshy bromeliad rosettes nest in crotches over the eaves. Blades bend
-  // outward from the socket, with smaller vermilion bracts at the centre.
-  function airPlant(center,key){
-    const count=high?13:7;
-    for(let i=0;i<count;i++){
-      const a=key+2.39996*i,reach=.38+.68*rand(key+i),h=.285+rand(key+53+i)*.65;
-      const e=add(center,polar(a,reach,h*.36)),b=add(center,polar(a,reach*.59,h));
-      const D=add(b,polar(a+PI/2,.106,-.061)),F=add(b,polar(a-PI/2,.11,-.061));
-      q('leaf',pick(middle,key+i),D,e,b,center);
-      q('leaf',pick(light,key+i),F,center,b,e);
-      if(i<4){
-        const tip=add(center,polar(a,.195,.93+rand(key+i)*.31));
-        t('leaf',i%2?0xca461f:0xf19426,center,tip,add(center,polar(a+.82,.193,.64)));
-      }
-    }
-  }
-  // Eight long boughs make a flat lower tier, then five steep forks rise
-  // through the gaps. The crown is visibly different from each approach.
-  const leader=[[0,23.61,0],[.19,25.24,-.18],[-.16,27.42,.23],[.31,29.65,.62],[-.28,31.18,.53],[.29,32.85,.035]];
-  limb(leader,[1.77,1.47,1.02,.61,.341,.12],far?5:low?8:12,23);
+  // Thirteen uneven scaffold limbs, twisting secondary forks, hanging
+  // lianas and three nested layers of leaf tips above the fighting deck.
   for(let i=0;i<13;i++){
-    const upper=i>=8,key=100+i*127;
-    const a=upper?.69+(i-8)*tau/5+.23*rand(key):.103+i*tau/8+.19*rand(key);
-    const dist=upper?5.85+rand(key+1)*1.93:10.42+rand(key+1)*1.84;
-    const y0=upper?26.39+rand(key+2)*1.59:23.92+rand(key+2)*.86;
-    const y1=upper?30.41+rand(key+3)*1.7:26.37+rand(key+3)*1.78;
-    const side=i%2?1:-1;
-    const at=(u,d,y)=>add(polar(a,dist*u,y),polar(a+PI/2,d,0));
-    const origin=at(.048,0,y0),heel=at(.22,-side*.22,y0+(y1-y0)*.26);
-    const joint=at(.48,side*.49,y0+(y1-y0)*.54);
-    const bend=at(.763,side*.63,y0+(y1-y0)*.585);
-    const tip=at(1,-side*.27,y1);
-    const size=(upper?.55:.77)*(.87+.21*rand(key+5));
-    if(far)limb([origin,joint,tip],[size,.64*size,.154],4,key);
-    else limb([origin,heel,joint,bend,tip],[size,.85*size,.674*size,.38*size,.116],low?5:8,key);
-    tuft(tip,a,upper?2.68:3.36,key+14);
-    const buds=upper?[
-      [joint,at(.75,side*2.49,y1+.406),a+side*.84,2.88],
-      [bend,at(.83,-side*2.22,y1-.49),a-side*.64,2.64]
-    ]:[
-      [joint,at(.653,-side*2.27,y1+.975),a-side*.81,2.9],
-      [bend,at(.888,side*2.87,y1+.29),a+side*.97,3.01],
-      [joint,at(.577,side*1.13,y1+2.31),a+side*.32,2.95]
-    ];
-    for(const [j,[base,bud,dir,span]] of buds.entries()){
-      const v=key+31+j*17;
-      if(!far){
-        const p=add(lerp(base,bud,.43),polar(dir+PI/2,.37,.073));
-        const f=add(lerp(base,bud,.76),polar(dir+.37,.28,.391));
-        if(low)limb([base,p,bud],[size*.498,.153,.052],4,v);
-        else limb([base,p,f,bud],[size*.498,size*.31,.128,.056],5,v);
-      }else limb([base,bud],[size*.433,.11],3,v);
-      tuft(bud,dir,span,v);
-    }
-    if(far)continue;
-    if(!upper||high)airPlant(add(joint,[0,.28,0]),key);
-    if(upper)continue;
-    // Catenary lianas between the lower branch forks stay above the roof.
-    const end=buds[1][1],segments=low?6:11;
-    for(let j=0;j<(low?1:2);j++){
-      const point=u=>add(lerp(bend,end,u),polar(a+PI/2,
-        .22*sin(PI*2*u+j)*sin(PI*u),-(1.51+j*.58)*4*u*(1-u)));
-      for(let k=0;k<segments;k++){
-        const p=point(k/segments),f=point((k+1)/segments);
-        const off=polar(a,.064,0);
-        q('wood',0x53542a,p,add(p,off),add(f,off),f);
-        if(high&&(k+j)%2===0)for(const s of pair){
-          const leaf=add(p,polar(a+s*1.07,.32,-.18)),edge=add(p,polar(a+s*1.68,.22,-.026));
-          t('leaf',pick(middle,key+k+s),p,edge,leaf);
+    const high=i>=8,k=1671+i*619,sign=i%2?1:-1;
+    const az=azimuth+(high?(i-8)*tau/5+.43:i*tau/8)+(rand(k)-.5)*.39;
+    const base=high?between(crown[2],crown[3],rand(k+1)):V(0,23.96+rand(k+1)*1.22,0);
+    const dist=high?4.92+rand(k+2)*2.87:8.52+rand(k+2)*3.39;
+    const tip=radial(az,dist,(high?29.31:25.86)+rand(k+3)*2.99);
+    const delta=az+sign*PI/2,size=(high?.49:.77)*(.85+.29*rand(k+5));
+    const heel=bend(base,tip,.24,delta,.31,-.34);
+    const fork=bend(base,tip,.49,delta,.37,.6);
+    const elbow=bend(base,tip,.74,delta,-.41,1.14);
+    if(far)wood([base,fork,tip],[size,size*.65,.11],4,k);
+    else wood([base,heel,fork,elbow,tip],[size,size*.88,size*.62,size*.39,.09],low?5:9,k);
+    if(!high&&!far){
+      // Ribbed fork collars taper into the trunk above the highest walkway.
+      const foot=radial(az-.16,1.72,21.72+.44*rand(k+16));
+      const hook=radial(az-.08,1.99,23.53+.42*rand(k+28));
+      wood([foot,hook,heel,between(heel,fork,.36)],[.135,.413,.51,.22],low?5:8,k+61);
+      if(fine){
+        const knee=between(fork,elbow,.73);
+        const twig=bend(elbow,tip,.76,delta,.02,-1.41*sign);
+        const stem=bend(knee,twig,.56,az,.71,.32);
+        wood([knee,stem,twig],[.19,.103,.037],5,k+88);
+        for(let n=0;n<13;n++){
+          const a=az+n*2.39996;
+          const base=between(stem,twig,n/12);
+          spray(base,a,-.74+rand(k+n)*1.77,1.42+rand(k+23+n),1.44,k+593+n);
         }
       }
     }
+    cluster(tip,az,high?3.01:3.47,k+34);
+    for(let j=0;j<4;j++){
+      const key=k+2173+j*315,origin=j%2?elbow:fork;
+      const yaw=az+sign*[-1.11,.97,.8,-.79][j];
+      const end=origin.clone().add(radial(yaw,1.91+rand(key)*1.48,[1.83,1.06,2.69,.48][j]+rand(key+1)*.56));
+      const knee=bend(origin,end,.51,yaw+PI/2,.13,.48);
+      if(far)wood([origin,end],[size*.39,.08],3,key);
+      else wood([origin,knee,end],[size*.42,.16,.054],low?4:6,key);
+      cluster(end,yaw,j===2?3.02:2.72,key+612);
+      if(fine){
+        // Thin terminal shoots break up the large, still masses at the rim.
+        const tip=end.clone().add(radial(yaw+.38,2.31,.38+rand(key+24)*.63));
+        wood([end,tip],[.075,.021],3,key+701);
+        for(let n=0;n<7;n++){
+          spray(between(end,tip,.46+n*.09),yaw+n*2.4,-.42+1.48*rand(key+n),
+            1.26+.64*rand(key+36+n),1.47,key+105+n);
+        }
+      }
+      if(fine)for(const s of [-1,1]){
+        const bud=knee.clone().add(radial(yaw+1.1*s,1.35+rand(key+s),.71*rand(key)));
+        wood([knee,bud],[.117,.031],4,key+s);
+        cluster(bud,yaw+s,1.38,key+188*s);
+      }
+      if(!far&&!high&&j===1){
+        const drop=Math.min(2.91,Math.min(elbow.y,end.y)-22.85);
+        const path=[],radii=[];
+        for(let n=0;n<=10;n++){
+          const u=n/10;
+          const p=bend(elbow,end,u,az,-drop*4*u*(1-u),.21*sin(u*tau));
+          path.push(p);radii.push(.036+.014*sin(u*PI));
+          if(fine&&n%2===1)spray(p,az+n,-1.11,.73,.64,key+n);
+        }
+        wood(path,radii,4,key+7,false,true);
+      }
+    }
+    if(i%3===2)yield;
   }
-  tuft(leader[5],-.29,2.86,51);
-  for(let k=0;k<3;k++){
-    const a=tau*k/3-.144,v=polar(a,2.82,32+.84*rand(k*19));
-    const f=leader[3],d=add(lerp(f,v,.49),polar(a+.95,.6,.36));
-    limb([f,d,v],[.45,.298,.085],far?3:low?4:6,201+k);
-    tuft(v,a,2.82,31+k);
+  cluster(crown[5],azimuth,3.18,923);
+  for(let i=0;i<4;i++){
+    const a=azimuth+i*PI/2;
+    const p=radial(a,2.88,31.56+1.36*rand(302+i));
+    wood([crown[3],p],[.43,.086],low?4:6,793+i);cluster(p,a,2.91,1099+i*347);
   }
+  const g=new T.BufferGeometry();g.setIndex(index);
+  for(const [name,values,items] of [['position',position,3],['normal',normal,3],['uv',uv,2],
+      ['color',color,3],['aMat',kind,1],['aSway',sway,1]]){
+    g.setAttribute(name,new T.Float32BufferAttribute(values,items));
+  }
+  g.computeBoundingSphere();g.boundingSphere.radius+=.36;
+  const {material,depth}=landmarkTreePaint(clock,low,far);
+  const tree=new T.Mesh(g,material);
+  tree.name=t.id+'_ceiba';tree.userData.noMerge=true;
+  tree.receiveShadow=!far;tree.castShadow=fine;
+  if(depth)tree.customDepthMaterial=depth;
+  return tree;
 }

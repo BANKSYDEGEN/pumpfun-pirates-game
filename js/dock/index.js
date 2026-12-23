@@ -1729,6 +1729,7 @@ export async function createDock(ctx) {
   function leaveLandScope(resume=true){
     const q=landScope;if(!q)return false;
     landScope=null;walker.w.spyglass=false;clearLandScopeInput();walker.clearPlanarMotion();
+    world.foot.areas?.focusLandmark?.(null);
     applyLookoutProjection(camera,q.base.fov,q.base.near);
     camera.position.copy(q.pos);camera.quaternion.copy(q.quat);
     if(resume)walker.w.scopeLookUntil=performance.now()+300;
@@ -1773,6 +1774,7 @@ export async function createDock(ctx) {
       sx:W.x,sy:W.y,sz:W.z,yaw:q.scopeYaw??W.camYaw,pitch:q.scopePitch??0,drag:null};
     for(const k in W.keys)if(W.keys[k])landScopeKeys.add(k);
     W.spyglass=true;clearLandScopeInput();walker.clearPlanarMotion();
+    world.foot.areas?.focusLandmark?.(q.scopeTarget);
     // Release any already held aim, without making a stance/gear change.
     if(battle.tps?.st)battle.tps.st.adsHeld=false;
     document.documentElement.classList.add('dk-shore-scope');

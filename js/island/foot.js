@@ -17,7 +17,7 @@ import * as CAVE_ART from './skullCaveArt.js';
 import { createDescent, lowerApproaches, gradeMouths, portalTile, portalCut, portalClear, mouths, buildPortal } from './skullDescent.js';
 import { createFallsPassage, northMouths, northPortal, gradeNorth, northTile, northCut, northClear, openGrottoCell } from './fallsPassage.js';
 import { createVault, vaultBlocked, vaultCameraLimit, createLowerGallery } from './skullVault.js';
-import { SKULL_FOOTPATH } from './skullApproach.js';
+import { SKULL_FOOTPATH, peakPaths, fitPeak, fitSkullSpur, addSkullShelf } from './skullApproach.js';
 import { DEEP_TREASURE_SITES } from '../dock/deepTreasure.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 import { westLandingGeometry } from './westBeachLanding.js';
@@ -309,6 +309,9 @@ export const SKULL_DESCENT=SKULL_TUNNELS&&COASTM&&
   !(typeof location!=='undefined'&&/[?&]skullDescent=0(?:&|$)/.test(location.search))
   ?createDescent(SKULL,CAVE_ART.skullForkLip,H):null;
 if(SKULL_DESCENT)AREA_TERRAIN.paths.push(...lowerApproaches(TRAILS.B));
+const yellowRidge=COASTM&&TOWERS.some(t=>t.side==='yellow');
+const skullSpur=yellowRidge&&SKULL_TUNNELS;
+if(yellowRidge)AREA_TERRAIN.paths.push(...peakPaths);
 let LAYER = null;
 export const FALLS_PASSAGE=COASTM?createFallsPassage(H):null;
 const terrainMouths=[...(SKULL_DESCENT?mouths:[]),...(FALLS_PASSAGE?northMouths:[])];
@@ -1035,6 +1038,18 @@ function setMouthHeight(x,z,h){
   if(!WALK_ORIGINAL.has(q))WALK_ORIGINAL.set(q,Hg[q]);
   Hg[q]=h;
 }
+if(yellowRidge)fitPeak(H,setMouthHeight,catmull,G);
+// Sculpt the authored roof before saving the terrain brush's baseline. A
+// centimetre edit must still lift the crown by one centimetre.
+const skullRoof=new Map();
+// Preserve v1106 terrain edit references on the 323 changed Skull Peak cells.
+// Values are authored height-field samples, not user terrain edits.
+const PEAK_EDIT_BASE=yellowRidge?new Map([[102179,110.55976104736328],[102182,110.84259033203125],[102183,110.0201644897461],[102589,112.54733276367188],[102590,113.49102783203125],[102591,113.18702697753906],[102592,111.57740020751953],[102593,110.01536560058594],[102594,109.12325286865234],[102999,113.14456176757812],[103000,115.00212097167969],[103001,115.44207000732422],[103002,113.21619415283203],[103003,110.50511169433594],[103004,108.99392700195312],[103005,108.67296600341797],[103010,108.67296600341797],[103011,107.71089172363281],[103410,114.1363296508789],[103411,115.86866760253906],[103412,115.08056640625],[103413,111.81616973876953],[103414,109.26979064941406],[103415,108.67296600341797],[103416,108.67296600341797],[103421,108.67296600341797],[103422,108.67296600341797],[103821,113.52507019042969],[103822,114.76160430908203],[103823,113.19255828857422],[103824,110.24034118652344],[103825,109.07259368896484],[103826,110.01081848144531],[103827,110.63358306884766],[103828,110.60453033447266],[103829,110.70742797851562],[103830,110.67076873779297],[103831,110.64083862304688],[103832,110.5983657836914],[103833,110.0338134765625],[104232,112.0438003540039],[104233,112.65794372558594],[104234,111.31548309326172],[104235,109.33526611328125],[104236,110.20902252197266],[104237,114.54313659667969],[104238,117.16264343261719],[104239,117.51119232177734],[104240,117.62106323242188],[104241,117.43389129638672],[104242,117.25574493408203],[104243,117.3848876953125],[104244,114.08206176757812],[104643,110.5124740600586],[104644,110.73474884033203],[104645,110.05342102050781],[104646,108.98252868652344],[104647,110.60087585449219],[104648,115.18382263183594],[104649,118.18634033203125],[104650,118.6579818725586],[104651,118.43992614746094],[104652,118.27001190185547],[104653,118.29822540283203],[104654,118.50965118408203],[104655,114.63340759277344],[105054,109.75458526611328],[105055,109.83287048339844],[105056,109.61579895019531],[105057,108.9543228149414],[105058,111.04463958740234],[105059,115.2602310180664],[105060,118.51042938232422],[105061,118.52102661132812],[105062,118.37513732910156],[105063,118.16352844238281],[105064,118.64863586425781],[105065,118.34397888183594],[105066,115.13475799560547],[105465,110.57518005371094],[105466,110.8365707397461],[105467,110.58966064453125],[105468,109.50206756591797],[105469,111.17648315429688],[105470,115.59847259521484],[105471,118.55436706542969],[105472,118.44490814208984],[105473,118.18983459472656],[105474,118.4352798461914],[105475,118.64130401611328],[105476,118.16719818115234],[105477,115.10132598876953],[105876,111.71033477783203],[105877,112.34325408935547],[105878,112.5758285522461],[105879,111.21221160888672],[105880,110.92723846435547],[105881,115.70465850830078],[105882,118.36661529541016],[105883,118.20905303955078],[105884,118.10834503173828],[105885,118.58439636230469],[105886,118.28819274902344],[105887,117.91600036621094],[105888,114.448486328125],[106287,112.379638671875],[106288,113.47232055664062],[106289,114.90655517578125],[106290,114.50630950927734],[106291,112.19361114501953],[106292,114.35215759277344],[106293,116.1740951538086],[106294,115.93988037109375],[106295,116.27730560302734],[106296,116.2520523071289],[106297,116.08951568603516],[106298,115.5633544921875],[106299,112.55805206298828],[106698,112.61199951171875],[106699,114.26435089111328],[106700,116.70893859863281],[106701,118.92436218261719],[106702,118.15999603271484],[106703,115.09931945800781],[106704,112.5565185546875],[106705,112.60424041748047],[106706,112.736572265625],[106707,112.61939239501953],[106708,112.56511688232422],[106709,112.24995422363281],[106710,111.25845336914062],[107108,110.37676239013672],[107109,112.46139526367188],[107110,114.74987030029297],[107111,118.0140609741211],[107112,122.2193603515625],[107113,125.46556091308594],[107114,124.98816680908203],[107115,121.99274444580078],[107116,118.63363647460938],[107117,116.49011993408203],[107118,115.73194122314453],[107119,115.99492645263672],[107120,116.57525634765625],[107121,116.6634750366211],[107519,109.2672348022461],[107520,111.9812240600586],[107521,114.968505859375],[107522,118.9998550415039],[107523,124.01485443115234],[107524,129.1732177734375],[107525,133.344970703125],[107526,133.9652557373047],[107527,131.94407653808594],[107528,129.66004943847656],[107529,127.92855072021484],[107530,126.68590545654297],[107531,125.30525970458984],[107532,123.1954116821289],[107930,108.25667572021484],[107931,111.98828125],[107932,115.82543182373047],[107933,120.52168273925781],[107934,125.9395980834961],[107935,131.3162841796875],[107936,135.81752014160156],[107937,138.57872009277344],[107938,139.14674377441406],[107939,138.28997802734375],[107940,136.2921142578125],[107941,133.46424865722656],[107942,130.13389587402344],[107943,126.81657409667969],[108341,110.14241790771484],[108342,113.44710540771484],[108343,117.17412567138672],[108344,122.43592834472656],[108345,127.97547912597656],[108346,133.20660400390625],[108347,137.4957733154297],[108348,140.19447326660156],[108349,140.9225311279297],[108350,140.28030395507812],[108351,138.5386199951172],[108352,135.9656219482422],[108353,132.8477020263672],[108354,129.6753387451172],[108752,112.16324615478516],[108753,114.42922973632812],[108754,118.5717544555664],[108755,124.30370330810547],[108756,129.83587646484375],[108757,134.78440856933594],[108758,138.74461364746094],[108759,141.31521606445312],[108760,142.19180297851562],[108761,141.76132202148438],[108762,140.27479553222656],[108763,137.9564666748047],[108764,135.0503387451172],[108765,132.02223205566406],[109164,115.21941375732422],[109165,119.56993103027344],[109166,125.68136596679688],[109167,131.23281860351562],[109168,135.99378967285156],[109169,139.73277282714844],[109170,142.23709106445312],[109171,143.2496795654297],[109172,143.00302124023438],[109173,141.73324584960938],[109174,139.63015747070312],[109175,136.95933532714844],[109176,134.1157684326172],[109575,115.73028564453125],[109576,119.6704330444336],[109577,126.09741973876953],[109578,131.87948608398438],[109579,136.83091735839844],[109580,140.7491912841797],[109581,143.42068481445312],[109582,144.5987091064453],[109584,143.40357971191406],[109585,141.4417266845703],[109586,138.82855224609375],[109587,136.0265350341797],[112048,136.2581024169922],[112049,135.1796417236328],[112050,132.90740966796875],[112051,130.02740478515625],[112052,127.1175537109375],[112458,130.04510498046875],[112459,130.89602661132812],[112460,130.7726593017578],[112461,129.8667449951172],[112462,128.31857299804688],[112463,126.21255493164062],[112464,122.84130096435547],[112868,122.22724914550781],[112869,124.15478515625],[112870,125.19820404052734],[112871,126.14991760253906],[112872,126.7636947631836],[112873,126.68370056152344],[112874,125.43753814697266],[112875,122.0272445678711],[112876,116.33139038085938],[113278,116.53588104248047],[113279,117.06603240966797],[113280,118.65145111083984],[113281,119.84126281738281],[113282,121.64714813232422],[113283,123.47041320800781],[113284,124.56165313720703],[113285,123.99139404296875],[113286,120.58465576171875],[113287,114.63069152832031],[113288,107.03509521484375],[113689,115.068603515625],[113690,115.49593353271484],[113691,115.95037078857422],[113692,115.74954986572266],[113693,117.58039093017578],[113694,119.82367706298828],[113695,121.34969329833984],[113696,121.03937530517578],[113697,117.72130584716797],[113698,111.8246841430664],[113699,104.30941772460938],[114100,111.44892883300781],[114101,111.76781463623047],[114102,112.13685607910156],[114103,112.85850524902344],[114104,114.4510269165039],[114105,116.09749603271484],[114106,117.12328338623047],[114107,116.567626953125],[114108,113.47431182861328],[114109,108.1116943359375],[114110,101.26177215576172],[114511,106.65875244140625],[114512,109.13011932373047],[114513,110.75746154785156],[114514,111.4384994506836],[114515,112.0417709350586],[114516,112.41279602050781],[114517,112.2994155883789],[114518,111.12908935546875],[114519,108.28681182861328],[114520,103.7124252319336],[114521,97.86244201660156],[114922,106.06210327148438],[114923,108.61944580078125],[114924,110.19287109375],[114925,110.50456237792969],[114926,109.94585418701172],[114927,108.80475616455078],[114928,107.31793975830078],[114929,105.38226318359375],[114930,102.74077606201172],[114931,98.96357727050781],[114932,94.15083312988281],[115334,107.89652252197266],[115335,109.4008560180664],[115336,109.37760925292969],[115337,107.82589721679688],[115338,105.40044403076172],[115339,102.7421646118164],[115340,100.14561462402344],[115341,97.62381744384766],[115342,94.45407104492188],[115746,107.47430419921875],[115747,107.26495361328125],[115748,105.280029296875],[115749,102.30879211425781],[115750,99.81675720214844],[115751,98.595703125],[115752,94.6946792602539],[116158,104.86695098876953],[116159,102.95172119140625],[116160,100.09001159667969],[116161,97.00704193115234],[116162,95.86038208007812]]):new Map();
+if(skullSpur)fitSkullSpur(SKULL,H,(x,z,y)=>{
+  const q=IDX((x-X0)/G,(z-Z0)/G);
+  setMouthHeight(x,z,y);
+  skullRoof.set(q,Hg[q]);
+},G);
 if(SKULL_DESCENT)gradeMouths(H,setMouthHeight);
 if(FALLS_PASSAGE)gradeNorth(H,setMouthHeight);
 // Apply only after every authored shoreline and underwater site is fitted.
@@ -1085,11 +1100,11 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
   // A reset uses the new surface, even where the editor's saved zero
   // reference is offset. Preserve the old brush behaviour outside D3.
-  brushHeight(q) { return GORGE_BASE.has(q)||OFFSHORE_EDIT_BASE[q] ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
+  brushHeight(q) { return GORGE_BASE.has(q)||OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q) ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
   brushDelta(q, y) {
     const d=y-this.base(q);
-    if(OFFSHORE_EDIT_BASE[q] && d < -30 && !DELTA.has(q)) return 0; // don't turn a deep, unedited floor into a shallow spike
-    if(!GORGE_BASE.has(q)&&!OFFSHORE_EDIT_BASE[q]) return d;
+    if((OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q)) && Math.abs(d)>30 && !DELTA.has(q)) return 0; // don't turn a deep, unedited floor into a shallow spike
+    if(!GORGE_BASE.has(q)&&!OFFSHORE_EDIT_BASE[q]&&!PEAK_EDIT_BASE.has(q)) return d;
     // terrain_put clips the serialized delta to ±30m. Use the same range
     // before local display and never let a non-reset stroke round to the
     // distinguished zero sentinel on a surveyed cell.
@@ -1098,7 +1113,7 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
       return (clamped || DELTA.get(q) || 1)<0 ? -.01 : .01;
     return clamped;
   },
-  base(q) { return GORGE_BASE.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (OFFSHORE_EDIT_BASE[q] || (Hb ? Hb[q] : Hg[q])); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
+  base(q) { return PEAK_EDIT_BASE.get(q) ?? GORGE_BASE.get(q) ?? skullRoof.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (OFFSHORE_EDIT_BASE[q] || (Hb ? Hb[q] : Hg[q])); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
@@ -1545,7 +1560,7 @@ export function chunkGeo(ci, cj, step) {
   if (COASTM && fine === 2 && overlaps(JUNGLE_TURN_LIP)) lips.push(JUNGLE_TURN_LIP);
   // On the Doubloon ascent the near Low diagonals cut triangular dirt notches
   // into the paved edge. Only this slope/shoulder needs the 2 m render lattice.
-  const doubloonAscent={x0:-12,x1:20,z0:-4,z1:28};
+  const doubloonAscent={x0:-12,x1:44,z0:-4,z1:60};
   if(COASTM&&fine===2&&overlaps(doubloonAscent))lips.push(doubloonAscent);
   // Keep the southwest Gilly bank under the rendered lagoon edge. On the
   // 8 m grid a shore chord exposes a pale wedge of water through the bluff.
@@ -1560,20 +1575,25 @@ export function chunkGeo(ci, cj, step) {
   const westLandingLip={x0:-652,x1:-620,z0:-276,z1:-244};
   if (COASTM && PV2 && fine===2 && overlaps(westLandingLip)) lips.push(westLandingLip);
   const skullTrace = overlaps(skullLip) ? AREA_TERRAIN.paths.find(p=>p.id === 'skull_public_approach').pts : null;
+  const yellowTrace=yellowRidge&&fine<=2&&overlaps({x0:20,x1:168,z0:136,z1:552});
   // The source is smaller than one 32 m far tile. Preserve its native 4 m
   // bed at distance so the still-visible water cannot float above a chord.
   const summitFar=fine>=4 && overlaps(summitRect);
-  // Preserve the native portal and its chamber floor even in the editor's
-  // all-world grid and immediately during a cold/coarse terrain stream.
-  // Only the few overlapping coarse tiles receive 4 m samples.
+  // Keep the native portal and chamber floor in coarse streams.
   const grottoRect={x0:-216,x1:-196,z0:-208,z1:-184};
   const grottoFar=FALLS_PASSAGE&&fine>=4&&overlaps(grottoRect);
   // The 16/32m ship-view grid formerly cut away the side of Skull Peak,
   // revealing a detached skull on a much smaller hill. Resolve only the
   // support shoulder around the original carving to the native 4m lattice.
   // Preserve every authoritative height/terrain edit and the near cave cut.
-  const skullSupportRect={x0:SKULL.x-32,x1:SKULL.x+36,z0:SKULL.z-20,z1:SKULL.z+48};
+  const skullSupportRect=yellowRidge
+    ? {x0:38,x1:130,z0:174,z1:226}
+    : {x0:SKULL.x-32,x1:SKULL.x+36,z0:SKULL.z-20,z1:SKULL.z+48};
   const skullFar=fine>=4 && overlaps(skullSupportRect);
+  // One sailing tile (two at medium distance) keeps the trunk and stilts
+  // planted even where the coarse grid would cut across the crest.
+  const rookPad={x0:85,x1:99,z0:280,z1:296};
+  const rookFar=yellowRidge&&fine>=4&&overlaps(rookPad);
   // Keep the sand under the shore end of the pier in the two ship-view LODs.
   const eastLanding={x0:476,x1:500,z0:-168,z1:-144};
   const eastFar=EAST_SPUR.length && fine>=4 && overlaps(eastLanding);
@@ -1587,7 +1607,11 @@ export function chunkGeo(ci, cj, step) {
   // sailing LOD needs the same 4 m profile on both sides of that line.
   const gorgeStrip={x0:8,x1:24,z0:-180,z1:-20};
   const gorgeLod=GORGE_BASE.size && fine>=2 && overlaps(gorgeStrip);
-  const gorgeSeam=(i,j)=>gorgeLod && X0+i*G===20 && Z0+j*G>=-180 && Z0+j*G< -20;
+  // Both sides of the fishing approach also cross this chunk line. Keep
+  // the intermediate edge samples shared where both use 2 m subtiles.
+  const gorgeSeam=(i,j)=>X0+i*G===20 && (
+    gorgeLod && Z0+j*G>=-180 && Z0+j*G< -20 ||
+    COASTM && fine===2 && Z0+j*G>=doubloonAscent.z0 && Z0+j*G<doubloonAscent.z1);
   // Use the native 4 m grade for the whole Crimson corridor on Low,
   // supplemented by the first-leg retirement tile set. Existing other
   // high-resolution shoulder refinements retain their original resolution.
@@ -1604,7 +1628,7 @@ export function chunkGeo(ci, cj, step) {
   const landingTiles=LANDING_ON&&fine>=2&&overlaps(GILLY_BOUNDS);
   const hillTiles=COASTM && fine>=2 && overlaps(BT.HILL_BOUNDS);
   const tavernTiles=PV2 && fine>=2 && overlaps(TAVERN_LOT);
-  const lipN = grottoFar || summitFar || skullFar || eastFar || ridgeFar || (gorgeLod && fine>=4) || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const lipN = grottoFar || summitFar || skullFar || rookFar || eastFar || ridgeFar || (gorgeLod && fine>=4) || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !yellowTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   // Include the adjoining stitched tiles just outside the 9 m plank lip.
   // Otherwise an 8 m shoulder chord can lift one corner off the sand.
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
@@ -1621,9 +1645,13 @@ export function chunkGeo(ci, cj, step) {
     if(ridgeFar&&farTile(x,z,fallsRidge))return true;
     if(gorgeLod&&farTile(x,z,gorgeStrip))return true;
     if(grottoFar&&farTile(x,z,grottoRect))return true;
+    if(rookFar&&farTile(x,z,rookPad))return true;
     if(summitFar||skullFar)return (summitFar&&farTile(x,z,summitRect))||
       (skullFar&&farTile(x,z,skullSupportRect));
     if (lips.some(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1)) return true;
+    // Keep compact and full terrain within a step of the authoritative
+    // trail height. Stitch only the trail corridor into surrounding tiles.
+    if(yellowTrace&&x>=20&&x<168&&z>=136&&z<552&&gridBi(TRg,x+fine*2,z+fine*2)<7.25)return true;
     if(wfTrace&&waterfallWalkDistance(x+4,z+4)<9.7)return true;
     if (!skullTrace || x < skullLip.x0 || x >= skullLip.x1 || z < skullLip.z0 || z >= skullLip.z1) return false;
     const half = fine*G/2, margin = Math.SQRT2*half + 6;
@@ -1633,6 +1661,15 @@ export function chunkGeo(ci, cj, step) {
     return false;
   };
   const inLip=(a,b)=>townRefine(a,b)||legacyLip(a,b)||crimsonTile(a,b)||yellowTile(a,b);
+  // Saved sculpting can make the old 2m triangle approximation too coarse
+  // along the new ridge trail. Refine only edited nearby native cells.
+  const yellowEdited=(a,b)=>{
+    if(!yellowTrace||!DELTA.size||!legacyLip(a,b))return false;
+    const x=X0+(i0+a*fine)*G,z=Z0+(j0+b*fine)*G,d=fine*G;
+    if(x<20||x>=168||z<136||z>=552||gridBi(TRg,x+d*.5,z+d*.5)>=7.25)return false;
+    for(let u=0;u<=d;u+=G)for(let v=0;v<=d;v+=G)if(editedGroundAt(x+u,z+v))return true;
+    return false;
+  };
   const lipSide = lipN + 1, lipVerts = lipN ? new Uint32Array(lipSide * lipSide) : null;
   // Refine only the few native tiles touching the back of the stone jaw.
   const jawRefine=(a,b)=>{
@@ -1713,8 +1750,8 @@ export function chunkGeo(ci, cj, step) {
       const m4 = appendVertex(i + 1, j + 1);
       idx.push(p,m2,m0,m0,m2,m4, m0,m4,qa,qa,m4,m3, m2,qb,m4,m4,qb,m1, m4,m1,m3,m3,m1,qc);
     } else if (jawRefine(a,b) || lipN && inLip(a,b)) {
-      const jaw=jawRefine(a,b),n=jaw?fine*4:(crimsonTile(a,b)||yellowTile(a,b))&&!legacyLip(a,b)?2:lipN,side=n+1;
-      const vertices=jaw?new Uint32Array(side*side):lipVerts;
+      const jaw=jawRefine(a,b),editLip=yellowEdited(a,b),n=jaw||editLip?fine*4:(crimsonTile(a,b)||yellowTile(a,b))&&!legacyLip(a,b)?2:lipN,side=n+1;
+      const vertices=jaw||editLip?new Uint32Array(side*side):lipVerts;
       const [i, j] = at(a, b), [ii, jj] = at(a + 1, b + 1);
       // This Low east-ledge edge is shared by the 1m jaw and 2m trail
       // tiles. Both must follow the same native height profile; flattening
@@ -1745,10 +1782,13 @@ export function chunkGeo(ci, cj, step) {
         // keep the high brow separate from the tread directly below it.
         vertices[v*side+u]=nearPortal?gridPoint(id):id;
       }
+      // The exposed ship-view jaw still needs the same tunnel opening.
+      // Its native 4 m samples are already in the distant shoulder mesh.
+      const cutJaw=jaw||(skullSpur&&skullFar&&farTile(X0+i*G,Z0+j*G,{x0:82,x1:98,z0:180,z1:196}));
       for (let v=0; v<n; v++) for (let u=0; u<n; u++) {
         const k=v*side+u, q=vertices[k], r=vertices[k+1], s=vertices[k+side], t=vertices[k+side+1];
-        if(!jaw||!underJaw(q,s,r))idx.push(q,s,r);
-        if(!jaw||!underJaw(r,s,t))idx.push(r,s,t);
+        if(!cutJaw||!underJaw(q,s,r))idx.push(q,s,r);
+        if(!cutJaw||!underJaw(r,s,t))idx.push(r,s,t);
       }
     } else {
       const top=lagoonSeamTop && b===0, bottom=lagoonSeamBottom && b===nz-2;
@@ -3262,6 +3302,7 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
       const stoneGate=!(typeof location!=='undefined'&&/[?&]skullGate=0(?:&|$)/.test(location.search));
       if(stoneGate&&caveArtReady&&skullRock){
         skullRock.gate=createSkullGate(low,SKULL,{value:0},skullRock);
+        if(skullSpur)addSkullShelf(THREE,skullRock.gate,skullRock);
         k.pn+=12; // Previous face, seven retired teeth and four cheek pieces.
       }else{
       const indexed = skullRelief(low); skullRock?.add(indexed,true);

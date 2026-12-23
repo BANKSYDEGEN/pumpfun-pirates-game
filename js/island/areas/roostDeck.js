@@ -1,10 +1,10 @@
 // The walking surface is y=0 in roost coordinates. Positive angles turn
 // from +Z towards +X, matching the winding of the last spiral tread.
 const {sin,cos,PI,atan2,hypot,abs,min}=Math;
-const tau=2*PI, mouth=PI/3, bore=4.8, railR=4.94;
+const tau=2*PI, mouth=PI/2, bore=4.8, railR=4.94;
 const teak=0x915630,dock=0x513225,oak=0x84522e,pine=0xc78748,tar=0x362522,wet=0x3b3131,
   iron=0x333b3e,black=0x171f20,rivet=0x837d69,copper=0xc06835,gold=0xe1a74a,cream=0xffe0a0,
-  maroon=0x78262b,red=0xaa4832,teal=0x1c565c,blue=0x16404b,rope=0xc6975d,sand=0xd3b781;
+  rope=0xc6975d,sand=0xd3b781;
 const both=[-1,1];
 const planks=[0xa77046,0x90603c,0xa07250,0x9d6942,0xb17c54,0x865634,0xa96d47,0xac7951];
 const radial=(a,r)=>[sin(a)*r,cos(a)*r];
@@ -48,15 +48,19 @@ for(const [x,z,yaw] of stanchions.values()){
 }
 // The handler leaves the final stair by walking +X at zero radians. No
 // uprights or rope cross that seam. The return protects the far side.
-for(let i=4;i<24;i++)guard(radial(i*PI/12,railR),radial((i+1)*PI/12,railR));
+for(let i=6;i<24;i++)guard(radial(i*PI/12,railR),radial((i+1)*PI/12,railR));
 for(let i=0;i<3;i++)guard(radial(i*mouth/3,1.868),radial((i+1)*mouth/3,1.868));
 for(const [a,b] of [[1.868,3.404],[3.404,railR]])guard(radial(mouth,a),radial(mouth,b));
 
-// The two tall shoulders give defenders full cover; the shorter stacks
-// sit beyond the side doors, so the circuit through the cabin stays open.
+// Replace just the stack facing the castle from Blue. The opposite stack
+// stays as hard cover. Neither the legs nor the pivot is a mantle target.
+export const rookMount={x:-6.751,z:6.751,height:1.55,nose:.96};
+const legAngles=[PI/12,PI/12+tau/3,PI/12+2*tau/3];
+for(const a of legAngles){
+  roostDeckBoxes.push([rookMount.x+.36*sin(a),rookMount.z+.36*cos(a),.19,.19,0,0,.77]);
+}
+roostDeckBoxes.push([rookMount.x,rookMount.z,.42,.42,-PI/4,.74,rookMount.height+.14]);
 const cargos=[
-  [-6.751,6.751,-PI/4,2.36,1.032,1.112,'case'],
-  [-6.751,6.751,-PI/4,1.688,1.009,.948,'case',1.112],
   [6.76,-6.76,3*PI/4,2.2,.999,1.09,'case'],
   [6.76,-6.76,3*PI/4,1.483,.955,.908,'case',1.09],
   [-6.78,-6.78,-3*PI/4,2.615,1.027,1.236,'cask'],
@@ -68,7 +72,12 @@ for(const [x,z,a,w,d,h,,y=0] of cargos){
   if(y===0&&!cargos.some(b=>b[0]===x&&b[1]===z&&(b[7]||0)>0)) roostCargoTops.push(collider);
 }
 
-export function roostDeck(P,{low=false,far=false,blue:teamBlue=false}={}){
+// Recessed shoulders cover both flanks of the stair exit. Leave the outer
+// lane continuous for a full turn around the gallery, including the cabin.
+const screens=both.map(s=>[s*5.34,-s*1.16,.308,1.52,0,0,1.99]);
+roostDeckBoxes.push(...screens);
+
+export function roostDeck(P,{low=false,far=false,palette}={}){
   const B=P.box,T=P.tri,Q=P.quad,R=P.rod,fine=!low&&!far;
   const n=far?4:low?6:10;
   const beam=(kind,c,a,b,w,h)=>{
@@ -76,7 +85,7 @@ export function roostDeck(P,{low=false,far=false,blue:teamBlue=false}={}){
     B(kind,c,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,hypot(L,dy),h,w,atan2(-dz,dx),0,atan2(dy,L));
   };
   // Radial split boards. Every polygon reaches the next elbow exactly,
-  // including the clipped corners, the stair approach and the 60° return.
+  // including the clipped corners, the stair approach and the broad return.
   // Inlaid pitch lines share the plane of their planks instead of decals.
   const N=far?36:fine?144:72;
   const angles=Array.from({length:N+1},(_,i)=>tau*i/N);
@@ -140,7 +149,30 @@ export function roostDeck(P,{low=false,far=false,blue:teamBlue=false}={}){
       beam('wood',dock,[x,-4.614,z],[sx*3.945,-.417,sz*3.945],.281,.336);
     }
   }
-  const team=teamBlue?blue:maroon,trim=teamBlue?teal:red;
+  const {team,trim}=palette;
+  for(const [x,z,w,d,,,h] of screens){
+    B('wood',dock,x,h/2,z,w-.072,h,d);
+    if(far)continue;
+    for(let i=0;i<6;i++)B('wood',planks[i],x,.96,z+(i-2.5)*.25,w-.05,1.91,.241);
+    for(const u of [.22,1.57])B('iron',iron,x,u,z,w,.112,d);
+    for(const side of both){
+      B('wood',teak,x,h/2,z+side*.701,w,h,.118);
+      B('paint',team,x+side*.138,.965,z,.036,1.03,.89);
+      P.crest(x+side*.16,.97,z,.614,palette.crest??cream,team,side*PI/2);
+      if(fine)for(const end of both)for(const y of [.22,1.57])
+        B('brass',gold,x+side*.161,y,z+end*.567,.028,.056,.056);
+    }
+    B('wood',pine,x,1.946,z,w+.019,.096,d+.027);
+  }
+  if(!far){
+    // The final inlay turns from the stairs toward the flag.
+    const p=(x,z)=>[x,.018,z];
+    Q('paint',palette.silk,p(0,2.54),p(1.48,2.54),p(1.39,2.69),p(0,2.69));
+    Q('paint',palette.silk,p(1.48,2.54),p(2.23,3.43),p(2.08,3.48),p(1.39,2.69));
+    Q('paint',palette.silk,p(2.23,3.43),p(2.23,4.18),p(2.08,4.18),p(2.08,3.48));
+    for(const s of both)
+      Q('paint',cream,p(2.155,4.94),p(2.155,5.14),p(2.155+s*.49,4.66),p(2.155+s*.49,4.46));
+  }
   for(const d of both){
     B('wood',dock,6.84*d,-.426,0,.491,.51,17.55);
     B('wood',oak,0,-.362,6.84*d,17.55,.395,.421);
@@ -216,7 +248,7 @@ export function roostDeck(P,{low=false,far=false,blue:teamBlue=false}={}){
         Q('cloth',gold,at(i,.973),at(i+1,.973),at(i+1,1),at(i,1));
       }
       R('wood',tar,pos(0,-.449,.24*sign),pos(0,-.449,.371*sign),.576,low?8:16);
-      P.crest(...pos(0,-.449,.383*sign),1.09,cream,team,yaw+(sign>0?0:PI));
+      P.crest(...pos(0,-.449,.383*sign),1.09,palette.crest??cream,team,yaw+(sign>0?0:PI));
       R('brass',gold,pos(-.85,.698,.211*sign),pos(.85,.698,.211*sign),.052,6);
     }
   }
@@ -268,7 +300,7 @@ export function roostDeck(P,{low=false,far=false,blue:teamBlue=false}={}){
       const f=-(d/2-.017);
       for(const s of both)beam('wood',pine,pos(-s*(w/2-.136),.129,f),pos(s*(w/2-.136),h-.129,f),.064,.093);
       R('iron',iron,pos(0,h/2,f+.041),pos(0,h/2,f-.073),.268,8);
-      P.crest(...pos(0,h/2,f-.084),.484,cream,team,a+PI);
+      P.crest(...pos(0,h/2,f-.084),.484,palette.crest??cream,team,a+PI);
       if(fine){
         for(const s of both){
           B('iron',iron,...pos(s*(w/2-.181),.051,0),.097,.089,d+.014,a);
@@ -308,5 +340,84 @@ export function roostDeck(P,{low=false,far=false,blue:teamBlue=false}={}){
         }
       }
     }
+  }
+}
+
+// A riveted surveyor's tripod, geared yoke and three nested brass draws.
+// Everything shares the deck's vertex batch, including the coated lenses.
+export function roostSpyglass(P,{low,far,palette},{localYaw:a,scopePitch:p}){
+  const {x,z,height:h,nose}=rookMount,R=P.rod,n=far?5:low?8:16,fine=!far&&!low;
+  const bronze=0xad6429,sun=0xffd57a,leather=0x492821,ink=0x18212a;
+  const at=(u,y,d)=>{
+    const [xx,zz]=local(x,z,a,u,d);
+    return [xx,y,zz];
+  };
+  const onAxis=(d,u=0,r=0)=>at(u,h-d*Math.tan(p)+r*cos(p),d+r*sin(p));
+  const tube=(kind,col,start,end,r,b=r)=>R(kind,col,onAxis(start),onAxis(end),r,n,b);
+  const ring=(d,r,w,c=sun)=>tube('brass',c,d-w/2,d+w/2,r);
+  const post=(k,c,l,b,r,s=r)=>R(k,c,at(0,l,0),at(0,b,0),r,n,s);
+  const legs=[];
+  for(const angle of legAngles){
+    const point=t=>{
+      const radius=.48-.35*t;
+      return [x+radius*sin(angle),.04+t*1.09,z+radius*cos(angle)];
+    };
+    R('wood',angle===legAngles[0]?pine:teak,point(0),point(1),.06,far?4:6,.081);
+    if(far)continue;
+    R('iron',iron,point(-.02),point(.11),.074,6);
+    R('brass',gold,point(.085),point(.126),.077,6);
+    R('iron',iron,point(.84),point(1),.089,6);
+    legs.push(point(.365));
+    if(fine){
+      R('brass',gold,point(.347),point(.393),.081,6);
+      R('brass',sun,point(.853),point(.879),.093,6);
+    }
+  }
+  if(far){
+    post('iron',iron,1.05,h,.16);
+    tube('brass',gold,-.62,nose,.083,.178);
+    return;
+  }
+  for(let i=0;i<3;i++)R('iron',iron,legs[i],legs[(i+1)%3],.021,5);
+  post('brass',bronze,1.025,1.135,.24,.212);
+  post('iron',ink,1.135,1.212,.193);
+  post('brass',sun,1.204,1.241,.251);
+  for(const side of both){
+    const x=side*.172;
+    R('iron',iron,at(x*.71,1.224,0),at(x,h,0),.066,7,.048);
+    R('brass',gold,at(side*.12,h,0),at(side*.24,h,0),.096,n);
+    R('iron',ink,at(side*.239,h,0),at(side*.26,h,0),.066,n);
+    R('brass',sun,at(side*.257,h,0),at(side*.28,h,0),.035,6);
+  }
+  // Eyecup, draw tubes, leather grip, team enamel and flared sunshade.
+  tube('iron',ink,-.688,-.568,.104,.071);
+  tube('brass',gold,-.57,-.331,.069);
+  tube('brass',bronze,-.336,-.162,.088);
+  tube('wood',leather,-.166,.325,.118);
+  tube('brass',gold,.32,.711,.139,.152);
+  tube('glass',palette.team,.445,.58,.151,.154);
+  tube('brass',bronze,.702,.836,.156,.196);
+  tube('brass',gold,.833,nose,.196);
+  ring(-.59,.086,.042);ring(-.338,.095,.034);ring(-.157,.13,.042);
+  ring(0,.135,.087,gold);ring(.326,.15,.043);
+  ring(.444,.157,.021);ring(.58,.159,.021);ring(.706,.166,.034);
+  ring(nose-.02,.207,.046);
+  if(fine){
+    for(let i=0;i<7;i++)tube('iron',tar,.062+i*.036,.069+i*.036,.12);
+    for(let i=0;i<6;i++)ring(-.31+i*.024,.092,.009,gold);
+    for(let i=0;i<24;i++){
+      const v=i*tau/24,point=r=>at(r*sin(v),1.244,r*cos(v));
+      R('iron',ink,point(i%3?.22:.195),point(.245),.004,4);
+    }
+    for(const side of both){
+      R('brass',bronze,at(.125*side,1.36,0),at(.125*side,1.29,-.385),.019,6);
+      R('wood',teak,at(.125*side,1.29,-.374),at(.125*side,1.25,-.55),.039,8,.052);
+    }
+  }
+  for(const [d,r,s] of [[nose,.172,1],[-.688,.077,-1]]){
+    tube('iron',black,d,d+.009*s,r);
+    tube('glass',0x126783,d+.009*s,d+.016*s,r*.86,r*.74);
+    tube('glass',0x092237,d+.016*s,d+.021*s,r*.735,r*.66);
+    if(fine)R('glass',0x9edfe1,onAxis(d+.021*s,-r*.24,r*.31),onAxis(d+.023*s,-r*.24,r*.31),r*.113,8);
   }
 }

@@ -7,9 +7,56 @@ const teak=0x84502d,rose=0x552e1f,tar=0x332823,iron=0x313234,bronze=0xa16a31,
 const {sin,cos}=Math;
 const polar=(i,r,h,t=0)=>[sin(i*angle)*r+cos(i*angle)*t,h,cos(i*angle)*r-sin(i*angle)*t];
 
-export function roostSpiral(P,{low=false,far=false,blue=false}={}){
+// Two waist-high retreats connect to different windings. Geometry, guard
+// rails, floor and musket cover all read the same measured sections.
+export const lookouts=[[-1,21],[1,36]].map(([sign,start])=>{
+  const y=(start+2)*pitch;
+  const rail=(x,z,w,d,h)=>[sign*x,sign*z,w,d,0,y-.05,y+h];
+  return {sign,start,y,rails:[
+    rail(6.37,-1.45,3.82,.17,.86),rail(6.37,1.45,3.82,.17,.86),
+    rail(8.20,-.69,.18,1.39,.58),rail(8.20,.72,.24,1.45,2.04)
+  ]};
+});
+const openTread=i=>lookouts.some(p=>i>=p.start&&i<p.start+3);
+function lookoutArt(P,p,palette,low,far){
+  const {sign:s,y,rails}=p,{box:B,rod:R}=P;
+  const boards=far?1:low?6:12;
+  for(let i=0;i<boards;i++){
+    const a=i/boards,b=(i+1)/boards;
+    const z=3.04*((a+b)/2-.5);
+    const start=Math.sqrt(4.78**2-z*z);
+    B('wood',oak[i%oak.length],s*(8.31+start)/2,y-.085,z,8.31-start,.17,3.04/boards-.005);
+  }
+  for(const d of [-1,1]){
+    B('wood',rose,s*6.37,y-.26,d*1.27,3.87,.21,.22);
+    R('wood',teak,[s*2.93,y-1.94,d*1.26],[s*7.91,y-.28,d*1.26],.133,far?4:7);
+    B('wood',teak,s*8.20,y+.38,d*1.45,.21,1.22,.21);
+    if(!far)B('brass',brass,s*8.20,y+.967,d*1.45,.238,.076,.238);
+  }
+  for(const [x,z,w,d,,lo,hi] of rails){
+    const h=hi-lo;
+    B('wood',teak,x,(lo+hi)/2,z,w,h,d);
+    B('wood',oak[2],x,hi-.037,z,w+.045,.084,d+.052);
+    if(far)continue;
+    B('paint',palette.enamel,x,hi-.167,z,w+.012,.117,d+.013);
+    if(h>1.9){
+      for(let i=-2;i<=2;i++)B('wood',oak[i+2],x,y+.9,z+i*.273,w+.03,1.77,.264);
+      for(const k of [.23,1.64])B('iron',iron,x,y+k,z,w+.074,.083,d+.014);
+      P.crest(x+s*.17,y+1.017,z,.851,salt,palette.enamel,s*Math.PI/2);
+    }
+  }
+  B('wood',rose,s*8.2,y-.241,0,.27,.332,3.036);
+  B('paint',palette.team,s*8.35,y-.241,0,.055,.177,3.02);
+  if(!far){
+    B('paint',palette.enamel,s*5.14,y+.009,0,.125,.018,2.68);
+    for(const d of [-1,1])B('brass',brass,s*5.14,y+.015,d*.915,.145,.021,.25);
+  }
+}
+
+export function roostSpiral(P,{low=false,far=false,palette}={}){
+  for(const p of lookouts)lookoutArt(P,p,palette,low,far);
   const Q=P.quad,T=P.tri,R=P.rod,B=P.box,fine=!low&&!far;
-  const enamel=blue?0x164375:0x982326,silk=blue?0x257fb3:0xc6372e;
+  const {enamel,silk}=palette;
   const timber=(i,r,y,w,h,d,col,kind='wood',tilt=0)=>B(kind,col,...polar(i,r,y),w,h,d,i*angle,tilt);
   // Each block is self-supporting, with closed undersides so the next
   // flight reads as a real structure when viewed from below.
@@ -113,8 +160,9 @@ export function roostSpiral(P,{low=false,far=false,blue=false}={}){
   }
   function lantern(i){
     const y=i*pitch;
-    const v=h=>polar(i,4.68,y+h);
-    if(far){timber(i,4.68,y+1.44,.207,.491,.207,light,'light');return;}
+    // Keep the outside rail entirely free for jumping.
+    const r=1.99,v=h=>polar(i,r,y+h);
+    if(far){timber(i,r,y+1.44,.207,.491,.207,light,'light');return;}
     const n=low?5:8;
     R('brass',bronze,v(1.158),v(1.265),.124,n,.188);
     R('light',light,v(1.265),v(1.556),.113,n,.149);
@@ -124,8 +172,8 @@ export function roostSpiral(P,{low=false,far=false,blue=false}={}){
       R('iron',iron,v(1.74),v(1.804),.054,6);
       for(let j=0;j<4;j++){
         const a=j*Math.PI*.5+Math.PI*.25;
-        R('iron',iron,polar(i,4.68+.135*cos(a),y+1.239,.135*sin(a)),
-          polar(i,4.68+.162*cos(a),y+1.569,.162*sin(a)),.013,4);
+        R('iron',iron,polar(i,r+.135*cos(a),y+1.239,.135*sin(a)),
+          polar(i,r+.162*cos(a),y+1.569,.162*sin(a)),.013,4);
       }
     }
     P.lamp(...v(1.425),.74);
@@ -153,15 +201,25 @@ export function roostSpiral(P,{low=false,far=false,blue=false}={}){
   for(let i=0;i<N;i++){
     tread(i);
     stringers(i);
+    if(!far){
+      // The continuous inlay leads to the deck. Ivory chevrons point uphill.
+      const y=(i+1)*pitch+.007;
+      Q('paint',silk,polar(i,2.54,y),polar(i,2.69,y),polar(i+1,2.69,y),polar(i+1,2.54,y));
+      if(i%5===1)for(const d of [-1,1]){
+        const arrow=(s,r)=>polar(i+s,3.37+d*r,y+.002);
+        Q('paint',salt,arrow(.23,.34),arrow(.43,.34),arrow(.84,0),arrow(.64,0));
+      }
+    }
     if(i%3===0&&(!far||i%6===0)){
       if(far)timber(i+.34,3.25,i*pitch-.31,.226,.213,3.04,rose);
       else bracket(i);
     }
     for(const r of [1.99,4.68]){
+      if(r>4&&openTread(i))continue;
       beam(i,r,.074,.954,1.086,oak[3]);
       if(!far)ropes(i,r,.607);
     }
-    if(!far)ropes(i,4.68,.369);
+    if(!far&&!openTread(i))ropes(i,4.68,.369);
   }
   for(let i=0;i<=N;i+=3){
     post(i,1.99);post(i,4.68);

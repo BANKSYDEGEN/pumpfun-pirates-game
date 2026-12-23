@@ -8,9 +8,9 @@ export const CTF_MAX_TEAM=4, CTF_TARGET=3, CTF_PAY=100;
 export const otherSide=s=>s==='red'?'blue':s==='blue'?'red':null;
 export const nearCTF=(p,q,r=2.5,dy=1.15)=>!!p&&!!q&&Math.hypot(p.x-q.x,p.z-q.z)<=r&&Math.abs(p.y-q.y)<=dy;
 export function ctfBases(layout,towers=TOWERS){
- return Object.fromEntries(towers.map(t=>{
+ return Object.fromEntries(towers.filter(t=>SIDES.includes(t.side??(t.blue?'blue':'red'))).map(t=>{
   const p=(v)=>{const [x,z]=layout.footToHarbor(v.x,v.z);return{x,y:v.y,z};};
-  const side=t.blue?'blue':'red';return [side,{side,name:t.name,home:p(t.flagHome),entry:p(t.entry),yaw:t.yaw}];
+  const side=t.side??(t.blue?'blue':'red');return [side,{side,name:t.name,home:p(t.flagHome),entry:p(t.entry),yaw:t.yaw}];
  }));
 }
 // The scoreboard is distinct from the queue prompt, flag meshes and polling

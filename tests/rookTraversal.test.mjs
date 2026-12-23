@@ -1,4 +1,4 @@
-// Walk the two rooks using the island's obstacle grid and real on-foot physics.
+// Walk the rooks using the island's obstacle grid and real on-foot physics.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers/threeRegister.mjs';
@@ -68,8 +68,8 @@ function walk(t,route,startY,endY) {
   }
 }
 
-test('both combat rooks are registered', () => {
-  assert.equal(TOWERS.length,2);
+test('all combat rooks are registered', () => {
+  assert.deepEqual(TOWERS.map(t=>t.side),['red','blue','yellow']);
   for (const t of TOWERS) assert.ok(F.FOOT_POIS.some(p => p.id===t.id && p.x===t.x && p.z===t.z));
 });
 

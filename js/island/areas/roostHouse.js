@@ -20,8 +20,8 @@ const tar=0x311e19, dark=0x4c2b1e, oak=0x975a32, ash=0xc2874e, timber=0x704022,
 const board=[0x704022,0x845230,0x995935,0x955d32,0x874b29,0x774327];
 const shingle=[0x2d514b,0x4c6854,0x284f47,0x476256,0x2d4540,0x304c4a,0x3a5854];
 
-export function roostHouse(P,{low=false,far=false,blue=false}={}){
-  const ox=blue?0x101f42:0x53151c,red=blue?0x154789:0x9b2521,fire=blue?0x245fb0:0xba392d;
+export function roostHouse(P,{low=false,far=false,palette,name}={}){
+  const {ox,paint,fire}=palette;
   const B=P.box,Q=P.quad,R=P.rod,T=P.tri,fine=!low&&!far;
   const pane=(k,c,x,y,z,w,h)=>Q(k,c,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]);
   const plate=(k,c,x,y,z,r,d,n=8)=>R(k,c,[x,y,z],[x,y,z+d],r,n);
@@ -107,7 +107,7 @@ export function roostHouse(P,{low=false,far=false,blue=false}={}){
     Q('slate',slate,roof(-W,a,0),roof(-W,a,D),roof(W,a,D),roof(W,a,0));
     Q('wood',timber,roof(-W,a,0,-.113),roof(-W,a,D,-.113),roof(W,a,D,-.113),roof(W,a,0,-.113));
     B('wood',tar,0,2.938,ridge+a*D,9.899,.234,.112);
-    B('paint',red,0,2.946,ridge+a*(D+.033),9.933,.137,.077);
+    B('paint',paint,0,2.946,ridge+a*(D+.033),9.933,.137,.077);
     if(far)continue;
     B('copper',brass,0,3.012,ridge+a*(D+.047),9.973,.056,.089);
     const rows=fine?11:8;
@@ -130,7 +130,7 @@ export function roostHouse(P,{low=false,far=false,blue=false}={}){
     for(const y of [2.573,2.92])B('wood',ash,0,y,z,9.651,.087,.276);
     if(a===1)for(const j of S)beam('wood',dark,j*3.657,2.336,j*3.131,2.739,z,.115,.131);
   }
-  R('tile',red,[-4.988,H,ridge],[4.988,H,ridge],.133,far?5:10);
+  R('tile',paint,[-4.988,H,ridge],[4.988,H,ridge],.133,far?5:10);
   if(fine)for(let i=0;i<18;i++){
     const x=i*.542-4.664;
     R('copper',brass,[x,H,ridge],[x+.052,H,ridge],.147,8);
@@ -151,8 +151,8 @@ export function roostHouse(P,{low=false,far=false,blue=false}={}){
     }
     for(const j of S)rafter('brass',brass,a*4.959,4.824,ridge,2.892,ridge+j*D,.048,.048);
     R('brass',brass,[x,3.51,ridge],[a*4.96,3.51,ridge],.611,low?12:21);
-    P.crest(a*4.973,3.51,ridge,1.169,chalk,red,a*PI/2);
-    B('paint',red,a*4.962,2.754,ridge,.056,.177,3.441);
+    P.crest(a*4.973,3.51,ridge,1.169,palette.crest??chalk,paint,a*PI/2);
+    B('paint',paint,a*4.962,2.754,ridge,.056,.177,3.441);
     if(fine)for(let j=-8;j<=8;j++)
       B('brass',gold,a*4.991,2.754,ridge+j*.186,.016,.064,.064,0,PI/4);
   }
@@ -165,7 +165,7 @@ export function roostHouse(P,{low=false,far=false,blue=false}={}){
     T('paint',ox,[-a*l,3.026,z],[a*l,3.026,z],end);
     for(const j of S){
       const x=l*j;
-      T('tile',red,end,[x,3.026,z],tip);
+      T('tile',paint,end,[x,3.026,z],tip);
       beam('wood',dark,0,4.75,x,3.033,z,.183,.111);
       if(!far){
         beam('brass',gold,0,4.789,x,3.072,z+a*.064,.049,.034);
@@ -177,10 +177,10 @@ export function roostHouse(P,{low=false,far=false,blue=false}={}){
       }
     }
     B('wood',dark,0,2.787,z,4.429,.652,.148);
-    B('paint',red,0,2.792,z+a*.074,4.272,.59,.058);
-    P.sign(blue?'THE BLUE ROOK':'THE RED ROOK',0,2.792,z+a*.113,4.141,.538,chalk,ox,a===1?0:PI);
+    B('paint',paint,0,2.792,z+a*.074,4.272,.59,.058);
+    P.sign(name.toUpperCase(),0,2.792,z+a*.113,4.141,.538,chalk,ox,a===1?0:PI);
     const mask=z+a*.126;
-    P.crest(0,3.776,mask,1.028,chalk,red,a===1?0:PI);
+    P.crest(0,3.776,mask,1.028,palette.crest??chalk,paint,a===1?0:PI);
     if(far)continue;
     R('brass',brass,[0,3.776,z],[0,3.776,z+a*.095],.553,low?12:23);
     for(const j of S){
@@ -215,7 +215,7 @@ export function roostHouse(P,{low=false,far=false,blue=false}={}){
       return [x+u*1.116,2.494-(1.61+.806*Math.abs(u))*v,
         z+.217+(.033+.017*v)*cos(10*PI*u)];};
     for(let i=0;i<n;i++){
-      const m=i===0||i===n-1?gold:i%4?red:fire;
+      const m=i===0||i===n-1?gold:i%4?paint:fire;
       Q('cloth',m,pos(i,.972),pos(i+1,.972),pos(i+1,0),pos(i,0));
       if(!far)Q('cloth',gold,pos(i,1),pos(i+1,1),pos(i+1,.972),pos(i,.972));
     }

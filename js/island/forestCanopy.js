@@ -77,7 +77,9 @@ const leaves=`
   if(spray.a<CUT_EDGE)discard;
 `;
 
+const terrainMaps=new Map();
 function forestMaps(low,urls) {
+  if(!urls&&terrainMaps.has(low))return terrainMaps.get(low);
   const u={uForestC:{value:null},uForestB:{value:null},uBranchOK:{value:0},uBarkOK:{value:0}};
   if(typeof Image==='undefined')return u;
   const loader=new T.TextureLoader();
@@ -90,6 +92,7 @@ function forestMaps(low,urls) {
     tex.userData.shared=true;
     u[slot].value=tex;
   }
+  if(!urls)terrainMaps.set(low,u);
   return u;
 }
 function coat(spec, uniforms, depth=false){
@@ -161,6 +164,22 @@ function coat(spec, uniforms, depth=false){
     `);
   };
   return m;
+}
+
+// Landmark trees share the woodland's texture uploads and depth cutouts.
+const landmarkPaints=new WeakMap();
+export function landmarkTreePaint(clock,low,far){
+  let paints=landmarkPaints.get(clock);
+  if(!paints)landmarkPaints.set(clock,paints=new Map());
+  const tier=far?2:low?1:0;
+  if(paints.has(tier))return paints.get(tier);
+  const maps=far&&terrainMaps.size?terrainMaps.values().next().value:forestMaps(low);
+  const uniforms={...maps,uForestTime:clock},spec={palm:false,tier,low};
+  const material=coat(spec,uniforms),depth=tier===0?coat(spec,uniforms,true):null;
+  material.userData.shared=true;
+  if(depth)depth.userData.shared=true;
+  const pair={material,depth};paints.set(tier,pair);
+  return pair;
 }
 
 // Order matters. The existing nearest-first streamer uses the first available
