@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1134'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v1135'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -810,15 +810,15 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1134",
+  "version": "v1135",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
-    "./css/style.css": "b11cb52709f4f27b8d08d020174eaedd591c4dd418b97b0c6ea3fa0f9b51f526",
-    "./index.html": "dc190f549ef211a6a3fc135be20ea971f8d94b2e7a1bc8cd456b81ce6d8669f7",
+    "./css/style.css": "ea51c35fac9cf70f92bdde4bfc966db88d117bf63ec122496eb9c841770cd12c",
+    "./index.html": "22f902749b101bf4f07b5701ae98fe94540adf947faa0611605e4c8c0138091f",
     "./js/adminWorld.js": "20c36c1917da3a604868812a5043dcd000d7f24a47e70f54a183e049fe874586",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "10782f7b1211dd618466fbcb14bb846180f537264c85a6fa90cdcf0c8d33dc69",
+    "./js/buildVersion.js": "2ba49ed7fcf750f4c0f6d7358eb3ea9c69bc6572f5fa0720d4365cbc5d4aa9bc",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "c3315a56d30f3065045699caf0121ea8529619582f058ab6f422947dc604b329",
     "./js/coastalRig.js": "c14aa0118352baa1cd60aae8e6a143b442dc3425f27c94e1f4c6421f868be27c",
