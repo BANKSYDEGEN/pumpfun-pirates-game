@@ -1,5 +1,5 @@
 // Forty mainland Pilly and twelve logical Bell & Bone defenders, streamed within device budgets.
-import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyBodyShot } from '../raiderMotion.js';
+import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyHighHit, pillyBodyShot } from '../raiderMotion.js';
 import { pillyApproach } from '../npc/encounter.js';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { pointInPoly } from '../island/safeZones.js';
@@ -252,34 +252,37 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         if(a<.3||a>=max||Math.abs(dx*f.z-dz*f.x)>.62|| (vOk&&!vOk(a,y-.1,y+2.05)))continue;
       }
       if (!clearSight(x,sourceY,z,e.x,y+1.25,e.z)) continue;
-      max=a; hit={e,a};
+      max=a; hit={e,a,high:pillyHighHit(e,world.ground,a,vOk?.ray),side:Math.sign(dx*f.z-dz*f.x),report:vOk?.onPilly};
     }
     return hit;
   }
   function defeated(e){spawnIn=now+48;respawnBySlot.set(e.slot,now+48);}
-  function hit({e},dmg,from='musket') {
-    if(!pve.list.includes(e)||e.dead)return;
+  function hit({e,high=false,side=1,report},dmg,from='musket') {
+    if(!pve.list.includes(e)||e.dead)return false;
     alert(e);
-    if(!reward){if(pve.damage(e,dmg,from)&&e.dead)defeated(e);return;}
+    const impact={high,side,report};
+    if(!reward){if(pve.damage(e,dmg,from,impact)&&e.dead)defeated(e);return true;}
     const p=actor();
-    if(!p?.alive||e.rewardBusy||!outside(p.x,p.z)||!outside(e.x,e.z))return;
+    if(!p?.alive||e.rewardBusy||!outside(p.x,p.z)||!outside(e.x,e.z)){if(e.rewardBusy)report?.({pending:true});return false;}
     e.rewardBusy=true;
     // Immediate animation only; exact HP waits for the server receipt.
-    pve.react?.(e,from);
+    pve.react?.(e,from,impact);report?.({pending:true});
     const sample={spawn:e.spawnId,x:p.x,z:p.z,enemyX:e.x,enemyZ:e.z,weapon:from==='sword'?'sword':'musket',damage:Math.max(19,Math.min(21,Math.floor(dmg)))};
     reward.hit(e,sample).then(r=>{
       if(!pve.list.includes(e)||e.dead)return;
       if(r?.ok===true && Number.isFinite(+r.hp)){
         const hp=Math.max(r.dead===true?0:1,Math.min(e.max,+r.hp));
-        if(hp<e.hp){pve.damage(e,e.hp-hp,from);if(e.dead){defeated(e);if(r.dead===true&&Number(r.delta)===50)rewardDrop(e);}}
+        if(Number.isFinite(r.startHp)&&r.startHp>0&&r.startHp<=e.max&&r.startHp!==e.hp){if(pve.syncHp)pve.syncHp(e,r.startHp);else e.hp=r.startHp;}
+        if(hp<e.hp){pve.damage(e,e.hp-hp,from,impact);if(e.dead){defeated(e);if(r.dead===true&&Number(r.delta)===50)rewardDrop(e);}}
         else if(hp>e.hp){if(pve.syncHp)pve.syncHp(e,hp);else e.hp=hp;}
       }else if(r?.cooldown){
         respawnBySlot.set(e.slot,now+Math.max(1,Math.min(48,+r.cooldown||48)));
         pve.remove(e);
       }else if(r?.practice){
-        if(pve.damage(e,dmg,from)&&e.dead)defeated(e);
+        if(pve.damage(e,dmg,from,impact)&&e.dead)defeated(e);
       }
     }).catch(()=>{}).finally(()=>{e.rewardBusy=false;});
+    return true;
   }
   function sword(_walker,f,S) {
     // walker.w has no alive flag. Use the same live, eligible actor snapshot
@@ -295,7 +298,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         (span<.01||span>(S.reach||2.2)+.5||(dx*f.x+dz*f.z)/span<Math.cos(S.arc||1.2)))continue;
       if(!see(e,p))continue;
       if (S.clearPath && !S.clearPath(e.x, e.z)) continue;
-      hit({e}, S.dmg||25, 'sword'); any=true;
+      if(hit({e,side:Math.sign(dx*f.z-dz*f.x),report:S.onPilly},S.dmg||25,'sword'))any=true;
     }
     return any;
   }

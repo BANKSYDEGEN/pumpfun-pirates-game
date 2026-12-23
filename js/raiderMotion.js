@@ -84,17 +84,58 @@ export function diskShot(dx,dz,f,r,max,vertical=null) {
   return null;
 }
 
-// The forgiving center of the pill is unchanged; rounded crown and feet
-// don't fill the cylinder's empty corners. Find the nearest body contact.
+// Camera convergence and muzzle trace share the same stepped silhouette.
+// Clip both the horizontal chord and vertical slab, including their end caps.
+// t is in camera metres or horizontal metres depending on the supplied ray.
+const PILLY_BANDS = [[-.04,.32,.72],[.32,1.48,1],[1.48,1.73,.82],[1.73,1.88,.56]];
+export function pillyRay(c,o,d,max,min=.3) {
+  const scale=(c[4]-c[3]-.08)/1.88, y=c[3]+.08;
+  const x=c[0]-o[0], z=c[1]-o[2], a=d[0]*d[0]+d[2]*d[2];
+  const proj=x*d[0]+z*d[2], side=x*d[2]-z*d[0];
+  let best=null;
+  for(const [lo,hi,width] of PILLY_BANDS){
+    const radius=c[2]*width;
+    let near=min,far=best??max;
+    if(a<1e-12){
+      if(x*x+z*z>radius*radius)continue;
+    }else{
+      const h=radius*radius*a-side*side;
+      if(h<0)continue;
+      const half=Math.sqrt(h);
+      near=Math.max(near,(proj-half)/a);far=Math.min(far,(proj+half)/a);
+    }
+    if(near>far)continue;
+    const bottom=y+lo*scale-o[1],top=y+hi*scale-o[1];
+    if(Math.abs(d[1])<1e-10){
+      if(bottom>0||top<0)continue;
+    }else{
+      const t0=bottom/d[1],t1=top/d[1];
+      near=Math.max(near,Math.min(t0,t1));far=Math.min(far,Math.max(t0,t1));
+    }
+    if(near<=far+1e-8&&near<=max)best=Math.min(near,best??max);
+  }
+  return best;
+}
+
 export function pillyBodyShot(e,ground,x,z,f,max,vOk=null){
- const c=pillyAimCylinder(e,ground);
- if(!c)return null;
- const y=ground(e.x,e.z),scale=e.K?.scale||1,dx=e.x-x,dz=e.z-z;
- if(!vOk)return diskShot(dx,dz,f,c[2],max);
- let best=null;
- for(const [lo,hi,width] of [[-.04,.32,.72],[.32,1.48,1],[1.48,1.73,.82],[1.73,1.88,.56]]){
-  const a=diskShot(dx,dz,f,c[2]*width,best??max,t=>vOk(t,y+lo*scale,y+hi*scale));
-  if(a!==null&&(best===null||a<best))best=a;
- }
- return best;
+  const c=pillyAimCylinder(e,ground);
+  if(!c)return null;
+  if(vOk?.ray)return pillyRay(c,vOk.ray.o,vOk.ray.d,max);
+  const y=c[3]+.08,scale=e.K?.scale||1,dx=e.x-x,dz=e.z-z;
+  if(!vOk)return diskShot(dx,dz,f,c[2],max);
+  // Older callers provide an elevation predicate only.
+  let best=null;
+  for(const [lo,hi,width] of PILLY_BANDS){
+    const a=diskShot(dx,dz,f,c[2]*width,best??max,t=>vOk(t,y+lo*scale,y+hi*scale));
+    if(a!==null&&(best===null||a<best))best=a;
+  }
+  return best;
+}
+
+// Small limb tolerance registers contact but never earns a precision reaction.
+export function pillyHighHit(e,ground,t,ray){
+  if(!ray || !pillyHitRadius(e))return false;
+  const y=(ray.o[1]+t*ray.d[1]-ground(e.x,e.z))/(e.K?.scale||1);
+  const side=(e.x-ray.o[0])*ray.d[2]-(e.z-ray.o[2])*ray.d[0];
+  return y>=1.26 && y<=1.88 && Math.abs(side)<=pillyHitRadius(e)*.58;
 }

@@ -7,7 +7,7 @@ test('actual bar material becomes visible only after receipt-backed HP changes a
  const e=core.spawn('raider',100,100,{pilly:false,tag:'local_patrol'});e.pilly={root:new T.Group(),hitRadius:LAND_PILLY_HIT_R};
  assert.equal(e.bar.material.visible,false);assert.equal(e.bar.material.depthTest,true);
  e.wind=.5;e.aim={};core.react(e,'musket');assert.equal(e.hp,45);assert.equal(e.aim,null);assert.equal(e.wind,0);assert.equal(e.hitT,PATROL_FLINCH);assert.equal(e.bar.material.visible,false);
- core.damage(e,19,'musket');assert.equal(e.hp,26);assert.equal(e.bar.visible,true);assert.equal(e.bar.material.visible,true);assert.equal(painted.at(-1),'26 / 45');
+ core.damage(e,19,'musket');assert.equal(e.hp,26);assert.equal(e.bar.visible,true);assert.equal(e.bar.material.visible,true);assert.ok(!painted.some(s=>s.includes(' / ')),'bar has no numeric HP text');assert.ok(!painted.some(s=>/^−\d/.test(s)),'no floating damage numbers');
  core.syncHp(e,45);assert.equal(e.bar.material.visible,false);core.damage(e,45,'musket');assert.equal(e.bar.material.visible,false);
 });
 test('round crown and feet reject empty-cylinder corner shots, central body retains forgiving hit radius',()=>{

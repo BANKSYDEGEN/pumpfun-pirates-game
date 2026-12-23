@@ -559,19 +559,24 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   const rotate = (part,x,y,z) => {
     if (part) part.bone.quaternion.premultiply(delta.setFromEuler(angles.set(x,y,z,'YXZ')));
   };
-  let gait = 0, stride = 0;
+  let gait = 0, stride = 0, bank = 0;
   function update(st) {
     const dt = st.dt || 0, t = st.t || 0;
     const { coil,drive,follow,flinch } = raiderPose(motion,st.swing,st.windup,st.hitT,st.hitDuration);
-    const yaw = -.43*coil + .38*drive + .24*follow + .10*flinch;
-    const recoil=st.hitFrom==='musket'?1.65:1;
-    const pitch = -.085*coil + .13*drive - .19*flinch*recoil;
+    // Keep the feet on their travel rhythm while the upper body tracks
+    // the victim. Weapon and arms stay attached to the measured hand.
+    bank+=((st.side||0)-bank)*(1-Math.exp(-dt*12));
+    const direction=st.hitSide||1, pace=st.pace??1;
+    const yaw = -.43*coil + .38*drive + .24*follow + .23*flinch*direction - .16*bank;
+    const recoil=st.high?1.92:st.hitFrom==='musket'?1.55:1;
+    const pitch = -.105*coil + .13*drive - .19*flinch*recoil;
+    const roll=.14*flinch*recoil*direction-.04*drive-.105*bank;
     if (mixer) {
       for (const j of joints) j.bone.quaternion.copy(j.base);
       play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle');
-      mixer.update(dt);
+      mixer.update(dt*(st.moving?pace:1));
       for (const j of joints) j.base.copy(j.bone.quaternion);
-      rotate(torso,pitch,yaw,.14*flinch*recoil-.04*drive);
+      rotate(torso,pitch,yaw,roll);
       // Carry the weapon out from the body and roll the free arm back as
       // the leading shoulder drives the blade through the target.
       rotate(arm,0,.09-.36*coil+.83*drive+.27*follow,-.12-1.02*coil-.23*drive+.39*follow+.22*flinch);
@@ -581,9 +586,9 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
       v9?.post(dt,st.moving?(st.chase?'run':'walk'):'idle',flinch>.12?'hurt':drive>.28?'shout':coil>.22||st.chase?'focus':'auto');
     } else {
       gait += ((st.moving ? 1 : 0)-gait) * (1-Math.exp(-dt*14));
-      stride += dt*(st.chase ? 9 : 5)*gait;
+      stride += dt*(st.chase ? 9 : 5)*gait*pace;
       const step = Math.sin(stride) * gait;
-      body.rotation.set(pitch+.055*gait,yaw+.05*step,.058*step+.14*flinch*recoil,'YXZ');
+      body.rotation.set(pitch+.055*gait,yaw+.05*step,.058*step+roll,'YXZ');
       // Rotate about the soles in either bake, whose local origins differ.
       body.position.set(0,body.userData.y0,0).applyQuaternion(body.quaternion);
       body.position.y += .058*Math.abs(step) + .008*(1-gait)*Math.sin(t*2.2);

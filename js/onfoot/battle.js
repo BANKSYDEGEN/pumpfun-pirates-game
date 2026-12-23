@@ -44,7 +44,7 @@ import { pitSwordOn, pitWeaponId } from '../carryRules.js'; // [Emerly pitsword]
 import { carriedWeapons } from '../pirateGear.js';
 import { isKey, binds, keyName, anyModalOpen } from '../keybinds.js'; // [v339] weapon key (Q) replaces Tab for stance cycle // [Emerly pitsword] inventory USE AS PRIMARY
 import { swordHand, mirrorTwist, handAxis } from './swordHand.js';
-import { createCombatFeedback, rifleFeedback, meleeFeedback, isConfirmedFeedback } from './combatFeedback.js';
+import { createCombatFeedback, pillyFeedback, rifleFeedback, meleeFeedback, isConfirmedFeedback } from './combatFeedback.js';
 import { v7SwordPose, makeV7SwordApply } from './v7Sword.js'; // [v7 sword fight] BANKSY t452u / t453u: V7 male + female guard / wind-up / strike / follow-through / recovery
 import { isNetId } from '../safe.js';
 import { ADM } from '../adminState.js'; // [admin-menu] GOD MODE / FREEZE
@@ -93,6 +93,9 @@ html.dk-touch.bt-on #bt-atk{display:block}
 #bt-msg small{display:block;font-size:22px;color:#ffcd77}
 #bt-impact{position:fixed;left:50%;top:calc(50% + 42px);transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:6px;max-width:90vw;padding:5px 9px;border:1px solid #93efd096;border-radius:7px;background:#122721ed;color:#c9ffe8;font:800 10px/1.25 system-ui,sans-serif;letter-spacing:.08em;pointer-events:none;white-space:nowrap}
 #bt-impact[hidden]{display:none}
+#bt-impact:is([data-cue="damage"],[data-cue="high"],[data-cue="defeat"]){border:0;border-radius:3px;border-left:3px solid currentColor;padding:6px 11px;font:900 13px/1.1 system-ui;letter-spacing:.055em;background:#071520ed;box-shadow:0 2px 6px #0004;font-variant-numeric:tabular-nums;color:#fff}
+#bt-impact[data-cue="high"]{color:#ffda64}
+#bt-impact[data-cue="defeat"]{color:#ff967d}
 #bt-impact[data-cue="cover"]{border-color:#ceb780a0;background:#302815ed;color:#ffe7a9}
 #bt-impact[data-cue="miss"],#bt-impact[data-cue="contact"]{border-color:#8ca4ac80;background:#17262ded;color:#e0edf1}
 html.isle-map-open #bt-impact,html.hud-hide #bt-impact,html.shop-open #bt-impact{visibility:hidden}
@@ -603,6 +606,10 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const el = (tag, id, html = '') => { const e = document.createElement(tag); e.id = id; e.innerHTML = html; document.body.appendChild(e); return e; };
   const hud = el('div', 'bt-hud', '<b></b><button type="button" class="tm"></button><span class="sc"></span><small></small>'), atk = el('button', 'bt-atk', 'SWING'), flash = el('div', 'bt-flash'), msg = el('div', 'bt-msg');
   const feedback = createCombatFeedback(document);
+  const pillyHits=pillyFeedback(feedback,(weapon,event)=>{
+    if(weapon==='musket')tps?.confirmPilly(event);
+    sfx?.hit?.(event.dead ? .95 : event.high ? .83 : .62);
+  });
   const stanceBar = el('button', 'bt-stance', '<span class="bt-ico">🤚</span><span class="bt-tab"></span><span class="bt-safe">🛡️</span><span class="bt-lv"></span>');
   const weaponKeyLabel = () => keyName(binds('weapon')[0] || 'KeyQ'); // [v340] the real weapon key (Q by default), never a stale "TAB"
   stanceBar.type = 'button'; stanceBar.title = `${weaponKeyLabel()} · cycle Unarmed → Musket → Sword`;
@@ -755,7 +762,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function addDmg(id, life, n) { const d = dealt.get(id); if (!d || d.life !== life) dealt.set(id, { life, n }); else d.n += n; }
   function swordHit(attackStory) { // my blade at its hit frame
     const W = walker.w, f = fwd(W.yaw, _v);
-    const S = { ...myW('sword'), clearPath: (x, z, y) => clearSwordPath(world, W, x, z, y) };
+    const S = { ...myW('sword'), onPilly:pillyHits.begin('sword'), clearPath: (x, z, y) => clearSwordPath(world, W, x, z, y) };
     let localHit = false, peerContact = false;
     const story = storyAt(W.x, W.z);
     // Story swings are local NPC-only. A swing does not change targets
@@ -763,6 +770,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (attackStory || story) {
       if (!story || attackStory !== story) return;
       localHit = !!story.sword(W, f, S);
+      if(S.onPilly.handled)return;
       if (localHit) sfx?.hit?.(0.8);
       feedback.show(meleeFeedback({ localHit, peerContact: false }));
       return;
@@ -780,6 +788,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     try { if (globalThis.PFP_PVE?.sword?.(W, f, S)) localHit = true; } catch {} // [v349 money-makers] skeletons / stalkers
     if (me.pvpOk && patrol?.()?.sword(W, f, S)) localHit = true;
     if (me.pvpOk && residents?.()?.sword(W, f, S)) localHit = true;
+    if(S.onPilly.handled)return;
     if (localHit || peerContact) sfx?.hit?.(0.8);
     feedback.show(meleeFeedback({ localHit, peerContact }));
   }
@@ -799,6 +808,10 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     // Query along the same horizontal path as the rest of the hit resolver;
     // a shot from a high perch or zipline can pass above the lower trunk.
     const treeOrigin = [x, mz.y, z], treeDir = [f.x, slope ?? 0, f.z];
+    if(mine){
+      vOk.onPilly=pillyHits.begin('musket');
+      if(aim)vOk.ray={o:treeOrigin,d:treeDir};
+    }
     const treeHit = world.rayTrees?.(treeOrigin, treeDir, 0.08, best);
     if (treeHit != null) { best = treeHit; hit = { kind: 'cover' }; }
     const along = (px, pz, r) => { const dx = px - x, dz = pz - z, a = dx * f.x + dz * f.z; if (a < 0.3 || a >= best) return -1; const side = Math.abs(dx * f.z - dz * f.x); return side <= r ? a : -1; };
@@ -833,9 +846,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (worldPveHit || firstNpc) {
       if (!worldPveHit && localCheckOk) {
         if(neutralHit)freeboots.hit(neutralHit,S.dmg);
-        else localPatrol.hit(patrolHit,S.dmg);
+        else if(!localPatrol.hit(patrolHit,S.dmg))localCheckOk=false;
       }
-      best=(worldPveHit || firstNpc).a; hit={kind:'pve'}; sfx?.hit?.(.6);
+      best=(worldPveHit || firstNpc).a;
+      // Physical contact may play sparks. The server or local simulation
+      // owns the damage readout, sound, and hit marker.
+      hit={kind:vOk.onPilly?.handled||!localCheckOk?'pilly-contact':'pve'};
+      if(hit.kind==='pve')sfx?.hit?.(.6);
     }
     const end = new THREE.Vector3(x + f.x * best, slope === null ? mz.y - 0.05 : mz.y + slope * best, z + f.z * best);
     // Reuse the ordinary tracer and five puffs on local and peer shots. A
@@ -862,6 +879,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     else if (hit?.ship) { shipDamage = me.pvpOk === false ? 0 : ships.hit(hit.ship, end, S.dmg); spark(end.x, end.y, end.z); // [v347] practice shots out of a Safe Zone: 0 damage
       if (hit.kind === 'captain') { for (let i = 0; i < 5; i++) puff(end, 0xb3121a, 0.3, 0.35, new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3)); sfx?.hit?.(0.6); }
       else puff(end, 0x8a6a44, 0.6, 0.5, new THREE.Vector3(0, 0.6, 0)); }
+    else if(hit?.kind==='pilly-contact'||hit?.kind==='pve')puff(end,0xffdda3,.26,.12);
     else puff(end, 0xb89a6a, 0.7, 0.6);
     if (mine) {
       const s = hit?.ship?.s;
@@ -869,7 +887,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       const localShip = !!hit?.ship?.bot && s?.net?.kind === 'bot' && !s.remote;
       const practiceOnly = localCheckOk && !fnet.peers.size && BA.inRange(lx, lz);
       const outcome = rifleFeedback(hit, { damage: shipDamage, localShip, practiceOnly });
-      feedback.show(outcome);
+      if(!vOk.onPilly?.handled)feedback.show(outcome);
       // A null call still applies existing recoil and bloom without a false reticle confirmation.
       tps?.onShot(isConfirmedFeedback(outcome) ? hit : null);
     }
@@ -1121,7 +1139,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     glimmers.finish();
     drawHud();
   }
-  function leave() { glimmers.clear(); if (walker?.w) walker.w.down = false; cancelAttack(); feedback.clear(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
+  function leave() { glimmers.clear(); if (walker?.w) walker.w.down = false; cancelAttack(); pillyHits.reset(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
   function netState() {
     const cw = crewFight?.wire?.('me') || { cm: 0, ct: '' }; // [backpack-pvp] cm 1 gun | 2 sword, ct = the pirate whose crew yours fights
     if (STANCES_ON ? !me.onFoot : !me.zone) return { ba: 0, cm: cw.cm, ct: cw.ct }; // [backpack-pvp] stances: ba rides whenever you are on foot (ba[0] = held: 0 unarmed)

@@ -4,7 +4,8 @@
 // you through hurt() (index.js: battle.me.hp, never a haul drop). A kill fires 'pfp-pve-kill' { kind } (contracts, horde).
 import * as THREE from 'three';
 import { mat, label } from './props.js';
-import { RAIDER_WINDUP, RAIDER_RECOVERY, RAIDER_FLINCH, PATROL_FLINCH, RAIDER_KO, raiderPose, raiderFall, inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyBodyShot } from '../../raiderMotion.js';
+import { healthStrip, updateHp, tickPillyHud, releaseHud } from './pillyHud.js';
+import { RAIDER_WINDUP, RAIDER_RECOVERY, RAIDER_FLINCH, PATROL_FLINCH, RAIDER_KO, raiderPose, raiderFall, inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyHighHit, pillyBodyShot } from '../../raiderMotion.js';
 // [pilly-raiders] BANKSY Dec 7 2026 2:26 AM "Make all skeleton raiders pilly": every SKELETON RAIDER (the cove camp + the story's battery fight)
 // wears the Pilly body (js/crewAiPilly.js makePillyRaider: skinned + sword socket on HIGH, the ~3k-tri static Pilly on LOW / phones). Lazy
 // import on the first raider (never preloaded: the Nov 8 island crash came from static Pilly imports). The shared raider motion clock drives both skins.
@@ -120,30 +121,15 @@ export function createEnemies(ctx) {
   function spawn(kind, x, z, opt = {}) {
     const K = KINDS[kind]; if (!K) return null;
     const o = skeleton(K); const y = ctx.ground(x, z); o.position.set(x, y, z); root.add(o);
-    const hpBar = label('', { w: 128, h: 22, sx: opt.tag==='local_patrol'?1.45:1.1, occluded:true }); hpBar.position.y = 2.25 * (K.scale || 1) / (o.scale.x || 1); o.add(hpBar);
+    const hpBar = healthStrip(o); hpBar.position.y = 2.25 * (K.scale || 1) / (o.scale.x || 1);
     const e = { id: ++uid, kind, K, o, x, z, hx: opt.home?.[0] ?? x, hz: opt.home?.[1] ?? z, leash: opt.leash ?? 16, hp: opt.hp ?? K.hp, max: opt.hp ?? K.hp, cool: 0.6 + Math.random(), yaw: Math.random() * 6.28,
       dead: 0, walk: 0, swing: 0, windup: RAIDER_WINDUP, tag: opt.tag || '', aggro: opt.aggro ?? 13, bar: hpBar, hitT: 0 };
     if (typeof opt.onDefeat === 'function') e.onDefeat = opt.onDefeat;
-    drawBar(e); list.push(e); if ((kind === 'stalker' || kind === 'raider' || kind === 'captain' || kind === 'gladiator') && PILLY_RAIDERS && typeof document !== 'undefined' && opt.pilly !== false) dressPilly(e, ctx); return e;
+    updateHp(e); list.push(e); if ((kind === 'stalker' || kind === 'raider' || kind === 'captain' || kind === 'gladiator') && PILLY_RAIDERS && typeof document !== 'undefined' && opt.pilly !== false) dressPilly(e, ctx); return e;
   }
-  function drawBar(e) {
-    const c=e.bar.material.map.image,g=c.getContext('2d');
-    const show=e.hp<e.max&&!e.dead&&e.hp>0;
-    e.bar.visible=e.bar.material.visible=show;
-    g.clearRect(0,0,128,22);
-    if(show){
-      const v=Math.max(0,Math.min(1,e.hp/e.max));
-      g.fillStyle='#12181be8';g.fillRect(0,0,128,22);
-      g.fillStyle='#e5d4a0';g.fillRect(1,1,126,20);
-      g.fillStyle='#191e22';g.fillRect(2,2,124,18);
-      g.fillStyle=v>.55?'#43b869':v>.25?'#e6ae33':'#d83e3c';g.fillRect(3,3,122*v,16);
-      g.fillStyle='#fff';g.font='bold 15px system-ui';g.textAlign='center';g.textBaseline='middle';
-      g.fillText?.(Math.ceil(e.hp)+' / '+e.max,64,11);
-    }
-    e.bar.material.map.needsUpdate=true;
-  }
-  function react(e,from){
+  function react(e,from,impact={}){
     if(!e||e.dead)return false;
+    e.hitSide=impact.side||1; e.highHit=!!impact.high;
     e.hitDuration=e.tag==='local_patrol'&&e.pilly?.root?PATROL_FLINCH:RAIDER_FLINCH;
     e.hitT=e.hitDuration;e.lastHitFrom=from;
     if(e.tag==='local_patrol'&&e.pilly?.root){
@@ -151,15 +137,16 @@ export function createEnemies(ctx) {
     }
     return true;
   }
-  function syncHp(e,hp){if(e&&!e.dead&&Number.isFinite(hp)){e.hp=Math.max(0,Math.min(e.max,hp));drawBar(e);}}
-  function damage(e, n, from) {
-    if (!e || e.dead) return false; e.hp -= n; react(e,from); drawBar(e);
+  function syncHp(e,hp){if(e&&!e.dead&&Number.isFinite(hp)){e.hp=Math.max(0,Math.min(e.max,hp));updateHp(e);}}
+  function damage(e, n, from, impact={}) {
+    if (!e || e.dead) return false; const before=e.hp; e.hp -= n; react(e,from,impact); updateHp(e,before);
     if (e.hp <= 0) { e.dead = RAIDER_KO; e.swing = e.wind = 0; e.aim = null; e.hp = 0; e.bar.visible = e.bar.material.visible = false;
       try { e.onDefeat?.(); } catch {}
       if (ctx.emitKills !== false) try { dispatchEvent(new CustomEvent('pfp-pve-kill', { detail: { kind: e.kind, tag: e.tag, id: e.id, x: e.x, z: e.z, from } })); } catch {} }
+    if(e.pilly?.root||e.tag==='local_patrol'){const amount=Math.max(0,before-e.hp);impact.report?.({amount,hp:e.hp,high:!!impact.high,dead:e.hp===0,from});}
     return true;
   }
-  function remove(e) { try { e.pilly?.dispose?.(); } catch {}
+  function remove(e) { releaseHud(e); try { e.pilly?.dispose?.(); } catch {}
     e.bar.material.map.dispose(); e.bar.material.dispose(); root.remove(e.o); const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); }
   function clear(tag = null) { for (const e of [...list]) if (tag === null || e.tag === tag) remove(e); }
   const alive = (tag = null) => list.filter(e => !e.dead && (tag === null || e.tag === tag));
@@ -192,7 +179,7 @@ export function createEnemies(ctx) {
         if (ang > (S.arc || 1.2) + 0.15) continue;
       }
       if (S.clearPath && !S.clearPath(e.x, e.z)) continue;
-      damage(e, S.dmg || 25, 'sword'); any = true;
+      damage(e, S.dmg || 25, 'sword',{side:Math.sign(dx*f.z-dz*f.x),report:S.onPilly}); any = true;
     }
     return any;
   }
@@ -207,7 +194,7 @@ export function createEnemies(ctx) {
       }
       if (a < 0.3 || a > ha) continue;
       if (Math.abs(dx * f.z - dz * f.x) <= 0.55 * (e.K.scale || 1)) { ha = a; hit = e; } }
-    if (!hit) return null; damage(hit, dmg || 34, 'musket'); return { a: ha, x: pillyRadius(hit) ? x + ha*f.x : hit.x, z: pillyRadius(hit) ? z + ha*f.z : hit.z, y: ctx.ground(hit.x, hit.z) + 1.2 };
+    if (!hit) return null; damage(hit, dmg || 34, 'musket',{high:pillyHighHit(hit,ctx.ground,ha,vOk?.ray),side:Math.sign((hit.x-x)*f.z-(hit.z-z)*f.x),report:vOk?.onPilly}); return { a: ha, x: pillyRadius(hit) ? x + ha*f.x : hit.x, z: pillyRadius(hit) ? z + ha*f.z : hit.z, y: ctx.ground(hit.x, hit.z) + 1.2 };
   }
   let clock = 0;
   function tick(dt, t) {
@@ -220,12 +207,12 @@ export function createEnemies(ctx) {
       const o = e.o, K = e.K;
       if (!o.parent) continue; // a previous strike may have ended and cleared this encounter
       if (e.dead) {
-        e.dead -= dt;
+        e.dead -= dt; tickPillyHud(e,dt,me);
         if (e.dead <= 0) remove(e);
         else raiderFall(o, e.dead, ctx.ground(e.x,e.z), K.scale, !!e.pilly?.root);
         continue;
       }
-      const prevSwing = e.swing;
+      const prevSwing = e.swing, oldX=e.x, oldZ=e.z;
       e.swing = Math.max(0, e.swing - dt);
       e.cool = Math.max(0, e.cool - dt); e.hitT = Math.max(0, e.hitT - dt);
       let tx = e.hx, tz = e.hz, chase = false, hold = false, attackTarget=null;
@@ -280,7 +267,9 @@ export function createEnemies(ctx) {
       }
       e.walk += moving ? dt * (chase ? 9 : 5) : 0;
       o.position.set(e.x, ctx.ground(e.x, e.z), e.z); o.rotation.y = e.yaw;
-      if (e.pilly?.update) e.pilly.update({ moving, chase, swing: e.swing, windup: e.windup,
+      tickPillyHud(e,dt,me);
+      const vx=e.x-oldX,vz=e.z-oldZ,step=Math.hypot(vx,vz),side=step>1e-5?(vx*Math.cos(e.yaw)-vz*Math.sin(e.yaw))/step:0;
+      if (e.pilly?.update) e.pilly.update({ moving, chase, side,hitSide:e.hitSide,high:e.highHit,pace:moving?Math.min(1.25,step/Math.max(.001,dt*K.speed*(chase?1:.45))):1, swing: e.swing, windup: e.windup,
         hitT: e.hitT, hitDuration:e.hitDuration, hitFrom:e.lastHitFrom, dt, t, still: !moving && !(e.swing > 0) });
       else poseSkeleton(e, moving, chase, dt, t);
     }

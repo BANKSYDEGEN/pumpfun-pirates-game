@@ -15,6 +15,7 @@
 // unchanged. Off in build mode, paused and on the leaderboard board; while knocked out it stays.
 import * as THREE from 'three';
 import { padActive } from '../gamepad.js'; // [Emerly gamepad] a pad on a PC aims like the phone: over the shoulder, centre crosshair, right stick looks
+import { pillyRay } from '../raiderMotion.js';
 import { TPS, tpsOn, sensLoad, sensSave, spreadTarget, spreadReal, approach, aimDir, shoulderCam, yawTo, angleTo, raySphere, rayCyl, spreadPx, zoomWindow, clamp, adsZoomAt, adsLookScale, hasScope } from './tpsMath.js';
 
 export const TPS_ON = tpsOn(typeof location !== 'undefined' ? location.search : '');
@@ -29,7 +30,10 @@ html.tps-on #tps-x{display:block}
 #tps-x.ads i{background:#ffcd77}
 #tps-hm{position:fixed;left:50%;top:50%;width:0;height:0;z-index:9;pointer-events:none;opacity:0}
 #tps-hm i{position:absolute;width:4px;height:15px;left:-2px;top:-7.5px;background:#fff;box-shadow:0 0 0 1.5px #161616,0 0 6px #000}
-#tps-hm.ko i{background:#ff4a3d}
+#tps-hm.precise i{background:#ffdc60}
+#tps-hm.ko i{background:#ff6349}
+@media(prefers-reduced-motion:reduce){#tps-hm.on{animation:tpsFade .24s linear!important}}
+@keyframes tpsFade{from{opacity:1}to{opacity:0}}
 #tps-hm.on{animation:tpsHm .32s ease-out}
 @keyframes tpsHm{0%{opacity:1;transform:scale(1.35)}60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
 html.tps-on.tps-pc canvas{cursor:crosshair}
@@ -148,7 +152,7 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     const tree = world.rayTrees?.(o, d, 0.5, best);
     if (tree != null) { best = tree; kind = 'cover'; }
     for (const s of A.spheres) { const t = hit3(o, d, s, s[3]); if (t > 0.5 && t < best) { best = t; kind = s[4]; } }
-    for (const c of A.cyls) { const t = rayCyl(o, d, c[0], c[1], c[2], c[3], c[4]); if (t > 0.5 && t < best) { best = t; kind = c[5]; } }
+    for (const c of A.cyls) { const t = c[5]==='pilly' ? pillyRay(c,o,d,best,.50001) : rayCyl(o, d, c[0], c[1], c[2], c[3], c[4]); if (t > 0.5 && t < best) { best = t; kind = c[5]; } }
     for (let t = 1; t < best; t += 0.7) { if (o[1] + d[1] * t < world.ground(o[0] + d[0] * t, o[2] + d[2] * t)) { best = Math.max(0.5, t - 0.35); kind = 'ground'; break; } }
     if (!kind && farAimables) { const F = farAimables(); let fb = 1e9, fk = null; // [v347] t1821u: nothing near -> a ship out over the water (captain / hull), unless the hill is in the way
       for (const c of F.cyls) { const t = rayCyl(o, d, c[0], c[1], c[2], c[3], c[4]); if (t > best - 8 && t < fb) { fb = t; fk = c[5]; } }
@@ -162,9 +166,15 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
   // battle.js shoot(): the yaw your ball flies along (from your feet x, z through the aim point) + the aim point for the tracer
   function shotYaw(x, z) { const a = aimPoint(true); st.lastAim = a; const dx = a.p[0] - x, dz = a.p[2] - z;
     if (Math.hypot(dx, dz) < (W().eyeView ? .1 : 1.2)) { const w = W(); return { yaw: pcAim() ? w.yaw : w.camYaw, aim: null }; } return { yaw: yawTo(x, z, a.p[0], a.p[2]), aim: a.p }; }
+  function confirmPilly({dead,high}){
+    if(!st.on)return;
+    hm.classList.toggle('precise',!!high);
+    hm.classList.toggle('ko',!!dead);
+    hm.classList.remove('on');void hm.offsetWidth;hm.classList.add('on');
+  }
   function onShot(hit) { st.fired = performance.now(); if (!pcAim() || W().eyeView) st.kick += TPS.recoil.kick * (st.ads > 0.5 ? 0.6 : 1); st.spread += TPS.spread.kick * (st.ads > 0.5 ? 0.5 : 1);
     if (pcAim() && !W().eyeView) { hm.style.left = st.mx + 'px'; hm.style.top = st.my + 'px'; } else hm.style.left = hm.style.top = '';
-    if (hit && ((W().eyeView && hit.kind === 'pve') || hit.kind === 'target' || hit.kind === 'pirate' || hit.kind === 'captain' || hit.kind === 'ship')) { /* [v347] + a ship / its captain */ hm.classList.toggle('ko', hit.kind === 'pirate' && (hit.r?.hpShown ?? 100) <= 0); hm.classList.remove('on'); void hm.offsetWidth; hm.classList.add('on'); if (hit.kind === 'target') sfx?.hit?.(0.55); } } // a pirate hit already plays battle.js's hit sound
+    if (hit && ((W().eyeView && hit.kind === 'pve') || hit.kind === 'target' || hit.kind === 'pirate' || hit.kind === 'captain' || hit.kind === 'ship')) { /* [v347] + a ship / its captain */ hm.classList.remove('precise'); hm.classList.toggle('ko', hit.kind === 'pirate' && (hit.r?.hpShown ?? 100) <= 0); hm.classList.remove('on'); void hm.offsetWidth; hm.classList.add('on'); if (hit.kind === 'target') sfx?.hit?.(0.55); } } // a pirate hit already plays battle.js's hit sound
   // ---------- per frame (battle.tick) ----------
   function set(v) { if (v === st.on) return; st.on = v; doc.classList.toggle('tps-on', v); doc.classList.toggle('tps-pc', v && pcAim()); const w = W();
     if (v) { st.pitch = padActive() ? clamp(-w.pitch,TPS.pitch[0],TPS.pitch[1]) : 0.04; st.kick = 0; st.ads = 0; st.camOk = false; st.side = st.sideK = 1; if (!pcAim()) w.camHook = camHook; }
@@ -201,6 +211,6 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     xh.classList.toggle('ads', st.ads > 0.5);
     if (scoped && !pcAim()) xh.classList.add('off'); // phone / pad: scope overlay carries the crosshair
     scopeOv.classList.toggle('pc', !!pcAim()); }
-  return { tick, shotYaw, onShot, aimPoint, swap, off: () => set(false), st, get on() { return st.on; }, pc,
+  return { tick, shotYaw, onShot, confirmPilly, aimPoint, swap, off: () => set(false), st, get on() { return st.on; }, pc,
     padLook: (dx, dy) => { if (st.on && !pcAim()) look(dx, dy, TPS.sensTouch); } }; // [Emerly gamepad] right stick (virtual px): AIM SENS + aim assist apply
 }

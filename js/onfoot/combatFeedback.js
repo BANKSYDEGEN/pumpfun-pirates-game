@@ -2,6 +2,9 @@
 const COPY = Object.freeze({
   bullseye: { label: 'BULLSEYE', symbol: '◎', cue: 'hit' },
   target: { label: 'TARGET HIT', symbol: '✓', cue: 'hit' },
+  damage: {label:'HIT',symbol:'✕',cue:'damage'},
+  high: {label:'HEADSHOT',symbol:'✦',cue:'high'},
+  defeat: {label:'PILLY DOWN',symbol:'✦',cue:'defeat'},
   hit: { label: 'HIT', symbol: '✓', cue: 'hit' },
   ship: { label: 'HULL HIT', symbol: '✓', cue: 'hit' },
   captain: { label: 'CAPTAIN HIT', symbol: '✓', cue: 'hit' },
@@ -10,7 +13,7 @@ const COPY = Object.freeze({
   backstop: { label: 'BACKSTOP', symbol: '▥', cue: 'cover' },
   miss: { label: 'MISS', symbol: '○', cue: 'miss' },
 });
-export const isConfirmedFeedback = key => COPY[key]?.cue === 'hit';
+export const isConfirmedFeedback = key => ['hit','damage','high','defeat'].includes(COPY[key]?.cue);
 
 export function rifleFeedback(hit, { damage = 0, localShip = false, practiceOnly = false } = {}) {
   if (!hit) return practiceOnly ? 'miss' : null;
@@ -36,7 +39,7 @@ export function createCombatFeedback(doc, { schedule = setTimeout, cancel = clea
     timer = undefined;
     if (view) { view.hidden = true; label.textContent = ''; }
   }
-  function show(key) {
+  function show(key,detail='') {
     clear();
     const copy = Object.hasOwn(COPY, key) ? COPY[key] : null;
     if (!copy) return;
@@ -47,8 +50,34 @@ export function createCombatFeedback(doc, { schedule = setTimeout, cancel = clea
       view.append(icon, label); doc.body.append(view);
     }
     view.dataset.cue = copy.cue;
-    icon.textContent = copy.symbol; view.hidden = false; label.textContent = copy.label;
+    icon.textContent = copy.symbol; view.hidden = false; label.textContent = copy.label+detail;
     timer = schedule(clear, copy.cue === 'contact' ? 650 : 850);
   }
   return { show, clear };
+}
+
+// Scope the receipt to the attack that caused it. World-space damage still
+// lands on each victim when an older response arrives behind a newer shot.
+export function pillyFeedback(view,confirm){
+  let epoch=0;
+  function begin(weapon){
+    const token=++epoch;
+    let count=0,downs=0;
+    function report(event){
+      if(token!==epoch)return;
+      report.handled=true;
+      if(event.pending){
+        if(!count)view.clear();
+        return;
+      }
+      if(!(event.amount>0))return;
+      count++;
+      if(event.dead)downs++;
+      const key=downs?'defeat':event.high?'high':'damage';
+      view.show(key,downs&&event.high?' · HEADSHOT':'');
+      if(count===1||event.dead)confirm?.(weapon,event);
+    }
+    return report;
+  }
+  return {begin,reset:()=>{epoch++;view.clear();}};
 }

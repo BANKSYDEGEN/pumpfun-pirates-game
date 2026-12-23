@@ -9,6 +9,7 @@
 //  - cheap: one v4 Low pirate each (2 draw calls + their gear), hidden beyond 70 m, no per-frame allocation
 import { loadPirate } from './pirate.js';
 import { attachBlade } from './shoreCrewBlade.js';
+import { syncCrewHp, tickCrewHp, releaseCrewHp } from '../island/moneyMakers/pillyHud.js';
 import * as THREE from 'three';
 import { dryDockContext,dryDockSupport,dryDockFollowerStart } from './dockFollowerFooting.js';
 import { WALK } from './walker.js';
@@ -116,7 +117,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   }
   function startFollower(c, i) {
     const W = walker.w, distance = 1.2 + i * 0.9;
-    if(shoreRoster){c.shoreDead=!shoreRoster.health(i);c.shoreFall=0;if(c.shoreDead){c.p.object.visible=false;return;}}
+    if(shoreRoster){c.shoreDead=!shoreRoster.health(i);c.shoreFall=0;syncCrewHp(c,shoreRoster.health(i),100);if(c.shoreDead){c.p.object.visible=false;return;}}
     let x = W.x - Math.sin(W.yaw) * distance, z = W.z - Math.cos(W.yaw) * distance;
     const dockDry=!gearOf&&dryDockContext(world,W);
     // Only local shore followers receive local formation spacing; preserve
@@ -244,18 +245,20 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         c.p.update(dt,c.speed,c.pose);
       }
     });
+    if(shoreRoster)for(const c of base)tickCrewHp(c,dt,walker.w,!!seats);
     if (shorePaintTick !== null) {
       const shown = Math.floor(++shorePaintTick / 2);
       for (let i = shown; i < base.length; i++) if (!base[i].fight && !base[i].zip) base[i].p.object.visible = false;
       if (shown >= base.length) shorePaintTick = null;
     }
   }
-  function dispose() { hops.clear(); staging = false; active = false; for (const c of crew) { c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
-  function hurtShore(c,n){if(!shoreRoster||!base.includes(c)||c.shoreDead||!shoreRoster.hurt(c.shoreSlot,n))return false;
+  function dispose() { hops.clear(); staging = false; active = false; for (const c of crew) { releaseCrewHp(c); c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
+  function hurtShore(c,n){if(!shoreRoster||!base.includes(c)||c.shoreDead)return false;const before=shoreRoster.health(c.shoreSlot);if(!shoreRoster.hurt(c.shoreSlot,n))return false;
+    syncCrewHp(c,shoreRoster.health(c.shoreSlot),100,before);
     if(!shoreRoster.health(c.shoreSlot)){c.shoreDead=true;c.shoreFall=1.15;if(c.shoreBladePose){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}c.shoreFight=false;c.fight=null;c.speed=0;c.zip=null;c.p.object.userData.shoreCrewStrike=0;}
     return true;
   }
-  function syncShoreIdentity(){if(!shoreRoster)return;hops.clear();for(const c of base){const dead=!shoreRoster.health(c.shoreSlot);c.shoreDead=dead;c.shoreFall=0;c.shoreFight=false;c.fight=null;if(dead)c.p.object.visible=false;else c.p.object.rotation.x=0;}}
-  function recoverShore(){if(!shoreRoster)return false;const recovered=shoreRoster.recover();for(const c of base){c.shoreDead=false;c.shoreFall=0;c.p.object.rotation.x=0;}return recovered;}
+  function syncShoreIdentity(){if(!shoreRoster)return;hops.clear();for(const c of base){const dead=!shoreRoster.health(c.shoreSlot);syncCrewHp(c,shoreRoster.health(c.shoreSlot),100);c.shoreDead=dead;c.shoreFall=0;c.shoreFight=false;c.fight=null;if(dead)c.p.object.visible=false;else c.p.object.rotation.x=0;}}
+  function recoverShore(){if(!shoreRoster)return false;const recovered=shoreRoster.recover();for(const c of base){syncCrewHp(c,100,100);c.shoreDead=false;c.shoreFall=0;c.p.object.rotation.x=0;}return recovered;}
   return { enter, exit, update, dispose, prepareNext, setSeats, setScubaOutfit, hurtShore,recoverShore,syncShoreIdentity,get list() { return shoreRoster?(seats ? crew : base).filter(c=>!c.shoreDead):(seats ? crew : base); }, get active() { return active; } };
 }

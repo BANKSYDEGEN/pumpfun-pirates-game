@@ -27,6 +27,7 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,on
     const voyage=captureVoyage();
     // Snapshot only the existing hit path, not UI or a client death event.
     if(e.o&&!e.o.parent)return {ok:false,error:'despawned'};
+    let startHp;
     if(!e.encounter){
       await presence(s);
       const r=await request('isl_patrol_v2_start',{spawn:s.spawn,x:s.x,z:s.z});
@@ -37,6 +38,7 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,on
       }
       if(!r.encounter)return {ok:false};
       e.encounter=r.encounter;live=true;
+      if(Number.isFinite(r.hp))startHp=r.hp;
       if(e.o&&!e.o.parent)return {ok:false,error:'despawned'};
     }
     const r=await request('isl_patrol_v2_hit',{...s,encounter:e.encounter});
@@ -52,7 +54,8 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,on
           notify?.('+50 BOOTY · STRONGHOLD '+r.fort_progress+'/4 · DEFEAT DIFFERENT GUARDS',2800);
         }else notify?.('+50 BOOTY · PILLY DEFEATED',2000);
       }
-      return r;
+      // A streamed-back guard may already be wounded. Only report this blow.
+      return startHp==null?r:{...r,startHp};
     }
     if(/encounter|expired|not found/i.test(String(r.error||'')))e.encounter=null;
     if(/respawn/i.test(String(r.error||'')))return {...r,cooldown:r.left_s||48};
