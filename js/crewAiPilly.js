@@ -7,6 +7,7 @@ import { PIRATE_STANDING_HEIGHT, deckStature, deckInverseAxes, compensateDeckBas
 // (idle/cannon/steer → Idle, walk → Walk). Not a pet: no follow/wander/badge/face/ownership.
 // Lazy load only — never imported from onfoot/pilly.js, never in preloadList.
 import * as THREE from 'three';
+import {pillyUltra,makePillyV9} from './pillyV9.js';
 import { raiderPose, LAND_PILLY_HIT_R } from './raiderMotion.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -144,6 +145,7 @@ function cloneRig(root) {
 
 function clearNear(state) {
   for (const a of state.actors) {
+    a.v9?.dispose();
     a.mixer.stopAllAction();
     a.mixer.uncacheRoot(a.root);
     a.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
@@ -158,7 +160,9 @@ function createNear(state, T) {
     root.name = 'ai-pilly-crew';
     const mixer = new THREE.AnimationMixer(root);
     state.group.add(root);
-    return { seat, root, mixer, clip: '', action: null, motion: {} };
+    let v9=null;
+    if(pillyUltra(state.low))try{v9=makePillyV9(root,T.root,{seed:seat.info[2]});}catch(e){console.warn('[Pilly V9] retained original crew',e);}
+    return { seat, root, mixer, clip: '', action: null, motion: {},v9 };
   });
 }
 function clear(state) {
@@ -256,6 +260,7 @@ function update(state, t, dt) {
         a.poseTime = time; a.poseClip = clip;
       }
     }
+    a.v9?.post(dt,p.clip);
     const k = p.hidden ? 1e-7 : state.T.k * p.size;
     a.root.position.set(p.x, p.y - state.T.y0 * k * deckInverse.y, p.z);
     a.root.rotation.set(0, p.yaw, 0);
@@ -505,6 +510,8 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     }
 
   }
+  let v9=null;
+  if(mixer&&pillyUltra(low))try{v9=makePillyV9(body,T.root,{seed:(g.id%37)/37});}catch(e){console.warn('[Pilly V9] retained original raider',e);}
   g.userData.pillyRaider = true;
   const play = (n) => {
     if (!mixer || cur === n || !actions[n]) return;
@@ -546,6 +553,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
       rotate(free,0,-.56*coil+.54*drive,.33*coil-.18*drive-.29*flinch);
       if (fit) fit.base.copy(fit.bone.quaternion);
       if (arm) arm.bone.localToWorld(_hand.copy(swordBind));
+      v9?.post(dt,st.moving?(st.chase?'run':'walk'):'idle',flinch>.12?'hurt':drive>.28?'shout':coil>.22||st.chase?'focus':'auto');
     } else {
       gait += ((st.moving ? 1 : 0)-gait) * (1-Math.exp(-dt*14));
       stride += dt*(st.chase ? 9 : 5)*gait;
@@ -589,8 +597,9 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   // The packed model's central head/torso spans ~±0.53 m at 1.75 m, excluding tiny limbs.
   const hitRadius = LAND_PILLY_HIT_R * height / AI_PILLY_H_TARGET;
   const hordeRadius = fitted && swordBind ? hitRadius : undefined;
-  return { root: g, update, socket, sword: sw, low, hitRadius, hordeRadius, tris: staticBody ? (fitted ? T.liteLow : T.raiderLiteLow).tris : T.triangles, ...(fit?{setWeaponPose,musket:fit.prop}:{}), dispose: () => {
+  return { root: g, v9, update, socket, sword: sw, low, hitRadius, hordeRadius, tris: staticBody ? (fitted ? T.liteLow : T.raiderLiteLow).tris : T.triangles, ...(fit?{setWeaponPose,musket:fit.prop}:{}), dispose: () => {
     if (mixer) {
+      v9?.dispose();
       mixer.stopAllAction(); mixer.uncacheRoot(body);
       body.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
     }

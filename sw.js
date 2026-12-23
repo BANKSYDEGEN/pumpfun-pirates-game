@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1087'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v1088'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -185,7 +185,7 @@ const SHELL = [
   "./js/crewV4.js", // V7 shared ship crew templates
   "./js/crewNativeV7.js", "./js/crewAttention.js",
   "./js/crewScale.js",
-  "./js/crewAiPilly.js",
+  "./js/crewAiPilly.js", "./js/pillyV9.js",
   "./js/crewItemLods.js", // crew-only light native-space V7 garments
   "./js/crewLoadout.js", // [Timothy] the crew's own loadout (Crew Shop)
   "./js/crewGear.js", // [v107] the crew wear the captain's hat + clothes
