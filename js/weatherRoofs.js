@@ -66,7 +66,7 @@ export function createCaveWeather(FM,worldToFoot){
   // Pack the northern passage below the old mask. Its 4 channels
   // hold independent half-metre samples (0 = outdoors, 8 steps per metre).
   // The encoded floor is absolute, independent of Skull Peak's height.
-  const passage=FM.FALLS_PASSAGE,rows=passage?362:0,width=passage?Math.max(504,w):w;
+  const passage=FM.FALLS_PASSAGE,rows=passage?372:0,width=passage?Math.max(504,w):w;
   const bytes=new Uint8Array(width*(h+rows)*4),enc=v=>Math.max(0,Math.min(65535,Math.round((v+112)*65535/128)));
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const r=FM.skullWeatherRange(x0+(i+.5)*sx/w,z0+(j+.5)*sz/h);
@@ -84,12 +84,13 @@ export function createCaveWeather(FM,worldToFoot){
         const k=((h+(j>>1))*width+(i>>1))*4+(j&1)*2+(i&1);
         if(bytes[k])continue;
         const X=i*.5-325.75,Z=j*.5-559.75;
-        const bed=passage.bed(X,Math.min(Z,passage.origin.z));
+        const bed=passage.bed(X,Z);
         if(bed!=null)bytes[k]=Math.round(bed*8)+1;
       }
     };
     for(const path of Object.values(passage.routes))for(const p of path)stamp(p,10);
     stamp(passage.hub,9);
+    if(passage.hall)stamp([0,0,-14],30);
   }
   const map=new DataTexture(bytes,width,h+rows,RGBAFormat,UnsignedByteType);
   map.name='skull_cave_weather';map.colorSpace=NoColorSpace;
@@ -143,14 +144,15 @@ bool insideCaveWeather(vec3 p){
   if(uCaveEnabled==0)return false;
   if(uCaveLimit.w>0.0&&p.y>2.5&&p.y<32.0){
     vec2 q=(uFallsUV*vec3(p.xz,1.0)).xy;
-    if(all(greaterThanEqual(q,vec2(0.)))&&all(lessThan(q,vec2(504.,362.)))){
+    if(all(greaterThanEqual(q,vec2(0.)))&&all(lessThan(q,vec2(504.,372.)))){
       vec2 st=(floor(q)+.5)*uCaveLimit.zw;
       st.y=mix(uCaveLimit.y,1.,st.y);
       vec4 floors=texture2D(uCaveMap,st);
       vec2 ab=fract(q.y)<.5?floors.rg:floors.ba;
       float code=fract(q.x)<.5?ab.x:ab.y;
       float floorY=(floor(code*255.+.5)-1.)*.125;
-      return code>0.&&p.y>=floorY-.55&&p.y<=floorY+5.35;
+      float roof=q.y>345.?11.5:5.35;
+      return code>0.&&p.y>=floorY-.55&&p.y<=floorY+roof;
     }
   }
   // The deep floor reaches roughly -106 m below the skull.

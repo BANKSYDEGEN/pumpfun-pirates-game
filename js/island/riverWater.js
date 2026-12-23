@@ -473,7 +473,9 @@ export function waterfallMaterial({ uTime, low }) {
         float edge = smoothstep(0.02 + sideN, 0.18 + sideN, vUv.x) * (1.-smoothstep(.82-sideN,.98-sideN,vUv.x));
         float crest = smoothstep(0.88, 1.0, vUv.y + (lace - 0.5) * 0.08);
         float a = (0.45 + 0.45 * streak + 0.2 * lace) * edge * (1.0 - crest * 0.25);
-        gl_FragColor = vec4(col, clamp(a, 0.0, 0.92));
+        // Swimmers should still see the lit vault beyond the curtain.
+        float approach = smoothstep(1.0, 14.0, distance(cameraPosition,vW));
+        gl_FragColor = vec4(col, clamp(a, 0.0, 0.92)*mix(.27,1.,approach));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -525,7 +527,8 @@ export function plungeFX({ uTime, LAKE, low }) {
         col = min(col, vec3(0.80));
         float a = smoothstep(0.0, 0.15, vUv.y) * smoothstep(1.0, 0.55, vUv.y) * (0.35 + 0.45 * churn);
         a *= smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x) + 0.5; // continuous around
-        gl_FragColor = vec4(col, clamp(a, 0.0, 0.7));
+        float closeFade = smoothstep(1.,10.,1./gl_FragCoord.w);
+        gl_FragColor = vec4(col, clamp(a, 0.0, 0.7)*mix(.12,1.,closeFade));
       }`,
   });
   const collar = new THREE.Mesh(g, m); collar.renderOrder = 5; collar.frustumCulled = false; group.add(collar);
@@ -544,7 +547,8 @@ export function plungeFX({ uTime, LAKE, low }) {
       vertexShader: `attribute float aSeed; uniform float uTime; varying float vA;
         void main(){ float t = fract(uTime * 0.22 + aSeed); vec3 p = position; p.y = 0.2 + t * 5.3; p.x *= 1.0 + t * 0.5; p.z *= 1.0 + t * 0.5;
           vA = sin(t * 3.14159) * 0.28; vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = (28.0 + 50.0 * aSeed) * (28.0 / max(1.0, -mv.z)); gl_Position = projectionMatrix * mv; }`,
+          vA *= smoothstep(1.,17.,-mv.z);
+          gl_PointSize = min(146.,(28.0 + 50.0 * aSeed) * (26.0 / max(1.0, -mv.z))); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying float vA; void main(){ float d = length(gl_PointCoord - 0.5);
         gl_FragColor = vec4(vec3(0.85, 0.90, 0.92), smoothstep(0.5, 0.0, d) * vA); }`,
     }));
@@ -628,7 +632,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
   }
 
   // Coordinates relative to the lagoon centre. Keep the cast lane, pier
-  // pilings, western stepping stones and waterfall out of the swimming paths.
+  // pilings and waterfall out of the swimming paths.
   const fry = ['snapper', 'snapper', 'minnow', 'minnow', 'minnow', 'minnow', 'minnow'];
   const weeds = ['pike', 'eel', 'perch', 'perch', 'perch', 'perch', 'perch'];
   const pool = ['carp', 'eel', 'carp', 'minnow', 'minnow', 'minnow', 'minnow'];

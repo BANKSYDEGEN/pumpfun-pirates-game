@@ -16,7 +16,7 @@ import { buildCrimsonPennants } from './crimsonPennants.js';
 import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
 import * as CAVE_ART from './skullCaveArt.js';
 import { createDescent, lowerApproaches, gradeMouths, portalTile, portalCut, portalClear, mouths, buildPortal } from './skullDescent.js';
-import { createFallsPassage, northMouths, northPortal, gradeNorth, northTile, northCut, northClear, openGrottoCell } from './fallsPassage.js';
+import { createFallsPassage, northMouths, northPortal, gradeNorth, northTile, northCut, northClear, openGrottoCell, vaultGround } from './fallsPassage.js';
 import { createVault, vaultBlocked, vaultCameraLimit, createLowerGallery } from './skullVault.js';
 import { SKULL_FOOTPATH, peakPaths, fitPeak, fitSkullSpur, addSkullShelf } from './skullApproach.js';
 import { DEEP_TREASURE_SITES } from '../dock/deepTreasure.js';
@@ -386,6 +386,7 @@ export function skullJumpCeiling(x,z,y){
   return SKULL.y+bed+3.55;
 }
 function skullTunnelGround(x,z,y){
+  if(FALLS_PASSAGE&&z> -188&&z< -180&&Math.abs(x+206)<=10)return vaultGround(x,z,H);
   const passage=FALLS_PASSAGE?.level(x,z,y)??FALLS_PASSAGE?.crown(x,z);
   if(passage!=null)return passage;
   if(!SKULL_TUNNELS||!skullClose(x,z))return null;
@@ -1257,7 +1258,8 @@ export function mainMoleDeckAt(x, z) {
   if (!PV2 || x > MOLE_WX1 + 0.001 || x < MOLE_WX0 - 0.001 || z < MOLE_WZ0 - 0.001 || z > MOLE_WZ1 + 0.001) return null;
   return CO.moleWalkY(...CO.w2t(x, z), MOLE_BOARD_Y);
 }
-export function waterAt(x, z, W = WATER_KIND) { const h = H(x, z); W.h = h; W.k = null; W.mouth = false;
+export function waterAt(x, z, W = WATER_KIND) {
+  const h = (FALLS_PASSAGE?vaultGround(x,z,H):null)??H(x,z); W.h = h; W.k = null; W.mouth = false;
   if(FALLS_PASSAGE?.level(x,z,LAYER)!=null)return null;
   const upper=summitWaterAt(x,z,h);
   if(upper!==null){ W.k='lake'; return upper; }
@@ -1602,6 +1604,11 @@ export function chunkGeo(ci, cj, step) {
       // A second plaza-floor cut here would recreate the side dip on Low.
       if (!traderShoulder(t[0], t[1])) y = paveCover(t[0], t[1], y);
     }
+    if(FALLS_PASSAGE&&x>=-216&&x<=-196&&z>=-204&&z< -180){
+      // Keep roof vertices separate from the lower floor at the lip.
+      if(z< -200)y=Math.max(32.4,y);
+      else if(z!==-200||override!==32.4)y=vaultGround(x,z,H)??y;
+    }
     pos.push(x, y, z);
     if(seam4 && lagoonSeam(x,z) && ((x+300)%G)===0)seam4.set(x,index);
     sampleTerrainPaint(ii,jj,x,z,y,_w8,pigment,strata);
@@ -1610,7 +1617,7 @@ export function chunkGeo(ci, cj, step) {
     return index;
   };
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const [i, j] = at(a, b); appendVertex(i, j); }
-  const refineGrotto = fine === 2 && j0 <= GROTTO_REAR_J && j1 >= GROTTO_REAR_J && i0 <= GROTTO_MAX_I && i1 >= GROTTO_MIN_I;
+  const refineGrotto = !FALLS_PASSAGE && fine === 2 && j0 <= GROTTO_REAR_J && j1 >= GROTTO_REAR_J && i0 <= GROTTO_MAX_I && i1 >= GROTTO_MIN_I;
   // Keep the actual drawn ground close to the unchanged Skull Cave walking
   // surface, including the switching saddle at Yellow Trail. Local only.
   const skullLip = { x0:76, x1:132, z0:140, z1:192 };
@@ -1660,7 +1667,8 @@ export function chunkGeo(ci, cj, step) {
   // bed at distance so the still-visible water cannot float above a chord.
   const summitFar=fine>=4 && overlaps(summitRect);
   // Keep the native portal and chamber floor in coarse streams.
-  const grottoRect={x0:-216,x1:-196,z0:-208,z1:-184};
+  const grottoRect={x0:-224,x1:-188,z0:-212,z1:-180};
+  if(FALLS_PASSAGE&&fine<=2&&overlaps(grottoRect))lips.push(grottoRect);
   const grottoFar=FALLS_PASSAGE&&fine>=4&&overlaps(grottoRect);
   // The 16/32m ship-view grid formerly cut away the side of Skull Peak,
   // revealing a detached skull on a much smaller hill. Resolve only the
@@ -1816,14 +1824,13 @@ export function chunkGeo(ci, cj, step) {
     tileOffsets[b * (nx - 1) + a] = idx.length;
     const cliff=cliffTiles?.get(b*(nx-1)+a);
     if(cliff)idx.push(...cliff);
-    if (refineGrotto && (j0 + 2*b === GROTTO_REAR_J - 1 || (FALLS_PASSAGE && j0 + 2*b === GROTTO_REAR_J + 1)) && i0 + 2*a >= GROTTO_MIN_I && i0 + 2*a <= GROTTO_MAX_I) {
+    if (refineGrotto && (j0 + 2*b === GROTTO_REAR_J - 1) && i0 + 2*a >= GROTTO_MIN_I && i0 + 2*a <= GROTTO_MAX_I) {
       // Keep the real 4 m sill and shared floor row in Low. Interpolating
       // the chamber edge would raise a wedge of rock across the doorway.
       const i = i0 + 2*a, j = j0 + 2*b, qa = p + 1, qb = p + nx, qc = qb + 1;
       const middle = (aa, bb) => (pos[aa * 3 + 1] + pos[bb * 3 + 1]) * 0.5;
-      const sharedFloor = row => FALLS_PASSAGE && row === GROTTO_REAR_J + 1;
-      const m0 = appendVertex(i + 1, j, sharedFloor(j) ? undefined : middle(p, qa));
-      const m1 = appendVertex(i + 1, j + 2, sharedFloor(j+2) ? undefined : middle(qb, qc));
+      const m0 = appendVertex(i + 1, j, middle(p, qa));
+      const m1 = appendVertex(i + 1, j + 2, middle(qb, qc));
       const sharedLeft = i - 2 >= GROTTO_MIN_I, sharedRight = i + 2 <= GROTTO_MAX_I;
       const m2 = appendVertex(i, j + 1, sharedLeft ? undefined : middle(p, qb));
       const m3 = appendVertex(i + 2, j + 1, sharedRight ? undefined : middle(qa, qc));
@@ -1886,7 +1893,7 @@ export function chunkGeo(ci, cj, step) {
         if(top)idx.push(end,p+nx,p+nx+1);else idx.push(p,end,p+1);
       } else idx.push(p,p+nx,p+1,p+1,p+nx,p+nx+1);
     }
-    if(FALLS_PASSAGE&&pos[3*p]<=-204&&pos[3*p]+fine*G>=-200&&pos[3*p+2]<=-204&&pos[3*p+2]+fine*G>=-200){
+    if(FALLS_PASSAGE&&pos[3*p]<-196&&pos[3*p]+fine*G>-216&&pos[3*p+2]<-200&&pos[3*p+2]+fine*G>=-200){
       openGrottoCell(idx,tileOffsets[b*(nx-1)+a],pos,(x,y,z)=>appendVertex((x-X0)/G,(z-Z0)/G,y));
     }
   }
@@ -2314,7 +2321,7 @@ function addBox(x, z, w, d, yaw, height) {
   }
 }
 export function collidersOff(test) { let n = 0; for (const o of [...CIRC, ...BOXES]) if (!o.off && test(o)) { o.off = true; n++; } return n; } // [roundabout-bridge] a piece another area replaced: its old colliders off (o.t 0 = circle { x, z, r }, 1 = box { x, z, hx, hz })
-// [island-rework] walkable area decks (fishing dock, stepping stones, temple floors ...): rect { x, z, hw, hl, yaw, y } or disc { x, z, r, y }
+// [island-rework] walkable area decks (fishing dock, temple floors ...): rect { x, z, hw, hl, yaw, y } or disc { x, z, r, y }
 export const AREA_DECKS = [];
 // decks: { x, z, r } disc or { x, z, hw, hl, yaw } box at y; a box deck can also be a STAIR / RAMP along its length (local +l = yaw
 // direction): prof = tread tops [y0, y1, ...] from the -hl end (equal treads), or y1 = a smooth ramp from y (at -hl) to y1 (at +hl)

@@ -1,8 +1,7 @@
-// Island metres. The old pearl chest is at (-206,-196.8); the doorway
-// sits in the next 4 m terrain cell, on its right looking into the hill.
+// Island metres. The daily pearl chest remains at (-206,21,-196.8).
 import {gallerySurvey,buildPortal,portalSurface} from './skullDescent.js';
 
-export const FALLS_DOOR={x:-202,y:21,z:-198.86};
+export const FALLS_DOOR={x:-206,y:21,z:-216};
 export const northMouths=[
   {name:'west',x:-324,z:-560,y:3.8,into:1,north:true},
   {name:'east',x:176,z:-524,y:26.2,into:1,north:true}
@@ -45,25 +44,33 @@ export function northClear(x,z){
   return z< -509 && northMouths.some(m=>Math.abs(x-m.x)<5.4&&z>m.z-(m.name==='east'?25:15)&&z<m.z+6);
 }
 
-// Only lift the two vertices of the uphill face. Keep the horizontal
-// chamber floor and the original waterfall simulation samples untouched.
-// One 4 m cell at full resolution and one quarter of a Low cell.
+// Keep the original terrain, water simulation and saved edit values
+// addressable. Only the visible inside lip and the separate walk layer
+// use the cave grade. A saved edit at -200 can refer to a 60 m cliff.
+export function vaultGround(x,z,read){
+  if(z< -200||z>=-180||x< -216||x> -196)return null;
+  if(z<=-188)return 21;
+  // A continuous submerged shelf eases swimmers onto dry limestone.
+  return 21+(read(x,-180)-21)*(z+188)/8;
+}
+
+// The south-facing side of the cliff stops at the crown. Keep the
+// downhill vertices on the floor, even where the two share an XZ.
 export function openGrottoCell(indices,first,pos,append){
   const edge=new Map(),walls=[];
-  function lift(id){
-    if(!edge.has(id))edge.set(id,append(pos[id*3],25.84,-200));
-    return edge.get(id);
-  }
   for(let k=first;k<indices.length;k+=3){
-    const a=indices[k],b=indices[k+1],c=indices[k+2];
-    const x=(pos[3*a]+pos[3*b]+pos[3*c])/3,z=(pos[3*a+2]+pos[3*b+2]+pos[3*c+2])/3;
-    if(x<=-204||x>=-200||z<=-204||z>=-200)continue;
+    const face=indices.slice(k,k+3);
+    const x=face.reduce((d,p)=>d+pos[3*p],0)/3;
+    const z=face.reduce((d,p)=>d+pos[3*p+2],0)/3;
+    if(x<=-216||x>=-196||z<=-204||z>=-200)continue;
     for(let i=k;i<k+3;i++){
       const p=indices[i],u=pos[3*p];
       if(pos[p*3+2]!==-200)continue;
-      const q=lift(p);
-      for(const v of [a,b,c])if(pos[3*v]===u&&pos[3*v+2]===-204){
-        if(u===-204)walls.push(p,q,v);else walls.push(p,v,q);
+      if(!edge.has(p))edge.set(p,append(u,32.4,-200));
+      const q=edge.get(p);
+      if(u===-216||u===-196)for(const v of face){
+        if(pos[3*v]!==u||pos[3*v+2]>=-200)continue;
+        if(u===-216)walls.push(p,q,v);else walls.push(p,v,q);
       }
       indices[i]=q;
     }
@@ -71,58 +78,81 @@ export function openGrottoCell(indices,first,pos,append){
   indices.push(...walls);
 }
 
-// Form the mouth out of the same wet stone as the first arch. The outer
-// course bites into the grotto wall while the inner edge meets the first span.
-function collar(rock,bed,quad){
-  // A thin weathered facing blends the inherited grotto and the new bore.
-  // Leave the chest, mushrooms and interaction space where they were.
-  const facing=(x0,x1,h)=>{
-    const n=Math.ceil((x1-x0)*1.7);
-    let prev;
-    for(let j=0;j<=8;j++){
-      const row=[];
-      for(let i=0;i<=n;i++){
-        const x=x0+(x1-x0)*i/n;
-        const y=h+(6.62-h)*j/8;
-        row.push([x,y,-.116-.047*Math.sin(1.51*x+y*5)-.045*Math.cos(2.74*x-y)]);
-        if(i&&j)quad(rock,prev[i-1],prev[i],row[i],row[i-1]);
-      }
-      prev=row;
-    }
-  };
-  facing(-3.7,-2,-.08);facing(2,11.8,-.08);facing(-2,2,3.62);
-  for(const [edge,side] of [[-3.56,1],[11.56,-1]]){
-    let prev;
-    for(let j=0;j<=8;j++){
-      const row=[];
-      for(let i=0;i<=12;i++){
-        const z=.05-i*.77,h=j*.82-.08;
-        const u=edge+side*(.08+.065*Math.sin(j*3.45+z*1.2)+.04*Math.sin(z*3.31+h));
-        row.push([u,h,z]);
-        if(i&&j)quad(rock,prev[i-1],prev[i],row[i],row[i-1]);
-      }
-      prev=row;
-    }
+// Each survey station gives distance from the tunnel, left/right wall
+// offsets and vault height. The gallery frame looks north along +Z.
+// The exact same rows define the floor, collision edges and roof.
+const stations=[
+  [28,5.95,5.95,6.65],[26,7.13,7.42,7.55],[23,8.52,8.13,8.28],
+  [20,8.76,9.42,9.1],[17.5,9.45,9.1,9.82],[16,9.62,9.54,10.12],
+  [13,11.65,11.27,10.96],[10,12.8,12.15,11.4],[7,11.75,12.33,10.2],
+  [5,9.93,10.36,8.68],[3.7,7.26,7.64,7.77],[2.8,4.08,4.08,5.82],
+  [1.6,3.35,3.35,4.86],[0,2.5,2.5,3.62]
+];
+
+function entranceHall(triangle,wall){
+  const rows=stations.map(([d,l,r,h])=>[[-r,0,-d],[l,0,-d],h]);
+  for(let i=1;i<rows.length;i++){
+    const [a,b]=rows[i-1],[c,d]=rows[i];
+    triangle(a,c,d);triangle(a,d,b);wall(a,c);wall(b,d);
   }
-  quad(bed,[-3.64,.025,0],[11.66,.025,0],[11.66,.025,-8.52],[-3.64,.025,-8.52]);
-  quad(bed,[-3.64,.025,-8.52],[11.66,.025,-8.52],[11.66,-.012,-9.27],[-3.64,-.012,-9.27]);
-  const rim=[[2,-.08],[2,.48],[2,1.47],[2,2.28],[2,2.86],[2,3.62],
-    [1.42,3.62],[.88,3.62],[.43,3.62],[0,3.62]];
-  const lip=[[1.96,-.08],[1.92,.37],[1.98,1.32],[1.91,2.1],[1.82,2.64],
-    [1.59,3.05],[1.22,3.26],[.87,3.47],[.4,3.49],[0,3.52]];
-  for(const sign of [-1,1]){
-    let last;
-    for(let i=0;i<rim.length;i++){
-      const [x,y]=lip[i],n=i===rim.length-1?0:Math.sin(i*2.7+sign);
-      const ledge=i>4?(i-4)*.314:0,dx=Math.cos(ledge),dy=Math.sin(ledge);
-      const row=[[rim[i][0]*sign,rim[i][1],.012],
-        [x*sign,y,-.36-.09*n],[(x+dx*(.39+.14*n))*sign,y+dy*(.53+.14*n),-.55-.15*n],
-        [(x+dx*(.9+.15*n))*sign,y+dy*(1+.27*n),-.04-.1*n],
-        [(x+dx*(1.1+.08*n))*sign,y+dy*(1.45+.32*n),.35]];
-      if(i===rim.length-1)for(const p of row)p[0]=0;
-      if(last)for(let j=1;j<row.length;j++)quad(rock,last[j-1],last[j],row[j],row[j-1]);
-      last=row;
+  const lamps=[[-5.7,0,-22.65],[6.4,0,-19.5],[-8.9,0,-10.7],[8.5,0,-8.6],[-4.34,0,-4.12],[4.34,0,-4.12]];
+  const gems=[[7.42,0,-24],[-8.18,0,-16.6],[10.27,0,-12.65],[-10.26,0,-7.27]];
+  const lights=[[0,4.1,-27.2,2],[0,5.6,-16.5,2],[0,4.2,-6.8,2]];
+  return {rows,lamps,gems,lights,build:carveHall};
+}
+
+function carveHall({rows},low,rock,bed,roof,quad){
+  // Broad slabs, a broken spring line and fluted keystone. The last ring
+  // is flat so its entire perimeter coincides with the first tunnel ring.
+  const ring=(a,b,h,i)=>{
+    const points=[],z=a[2],n=low?8:14;
+    const corner=Math.min(h*.34,(h-3.62)*.8);
+    const top=h-corner,flush=i===rows.length-1;
+    const side=(x,s)=>{
+      const rim=[[x,.025,z]];
+      for(const t of (low?[.27,.7]:[.12,.33,.57,.76,.89])){
+        const swell=flush?0:.12+.38*(.5+.5*Math.sin(i*2.61+t*21.1+s*1.9));
+        rim.push([x+s*swell,.025+(top-.025)*t,z]);
+      }
+      return rim;
+    };
+    points.push(...side(a[0],-1));
+    for(let j=0;j<=n;j++){
+      const u=j/n,v=Math.sin(Math.PI*u),t=flush?u:.5-.5*Math.cos(Math.PI*u);
+      const ripple=(.19*Math.sin(i*2.72+j*2.06)+.23*Math.cos(i*1.13-j*1.46))*v;
+      points.push([a[0]+(b[0]-a[0])*t,top+corner*v+(flush?0:ripple),z]);
     }
+    points.push(...side(b[0],1).reverse());
+    return points;
+  };
+  let previous;
+  for(let i=0;i<rows.length;i++){
+    const [a,b,h]=rows[i],row=ring(a,b,h,i);
+    if(i){
+      const [u,v]=rows[i-1];
+      const p=([x,,z])=>[x,.025,z];
+      quad(bed,p(u),p(a),p(b),p(v));
+      for(let k=1;k<row.length;k++)
+        quad(k>row.length*.29&&k<row.length*.71?roof:rock,
+          previous[k-1],row[k-1],row[k],previous[k]);
+    }else{
+      quad(bed,[a[0],.025,a[2]],[b[0],.025,b[2]],[b[0],-.13,b[2]],[a[0],-.13,a[2]]);
+      // Flare the front rim into the existing cliff behind the water.
+      let old;
+      for(let k=0;k<row.length;k++){
+        const [x,y,z]=row[k];
+        const band=[[x,y,z],[x*1.13,y*1.18-.1,z-.64-.25*Math.sin(k*1.81)],
+          [x*1.47,y*1.51-.19,z-.43],[x*2.53,y*2.22-.35,z+1.65]];
+        if(old)for(let t=1;t<band.length;t++)quad(rock,old[t-1],band[t-1],band[t],old[t]);
+        old=band;
+      }
+      // Cap the overhang all the way back into the untouched hill.
+      for(let k=0;k<12;k++){
+        const cap=(i,d)=>[(i-6)*2.55,13.7+.6*Math.cos(i*1.41)+d*.21,-27+d];
+        quad(rock,cap(k,0),cap(k+1,0),cap(k+1,15),cap(k,15));
+      }
+    }
+    previous=row;
   }
 }
 
@@ -140,9 +170,10 @@ export function createFallsPassage(read){
   const [west,east]=northMouths;
   // The first leg ducks under the lake bed. The two northern branches
   // have independent grades so neither breaks through Crimson Trail.
-  passage('spine',[[-202,origin.z],[-202,-207],[-207,-221],[-210,-239],
+  const hall=entranceHall(triangle,wall);
+  passage('spine',[[origin.x,origin.z],[-206,-222],[-210.4,-229],[-212.3,-237],[-209.4,-247],
     [-208,-259],[-205,-277],[-207,-302],[-206,-316],[-206,-322]],
-    ends(origin),[rim[0],rim[1]],7.35,true,null,[[58,1.65,13]]);
+    hall.rows.at(-1).slice(0,2),[rim[0],rim[1]],7.35,true,null,[[58,1.65,13]]);
   passage('west',[[-210,-326],[-216,-327],[-223,-340],[-219,-352],
     [-213,-361],[-213,-384],[-216,-405],[-211,-418],[-225,-424],
     [-249,-439],[-264,-446],[-277,-448],[-280,-464],[-293,-480],
@@ -161,11 +192,9 @@ export function createFallsPassage(read){
   for(const s of spans){wall(s.a,s.c);wall(s.b,s.d);}
   for(const sign of [-1,1])lamps.push(toLocal([fork[0]+1.52*sign,fork[1],fork[2]-3.28]));
   gems.push(toLocal([fork[0],fork[1],fork[2]-3.55]));
-  // Light the two rough jambs independently. This warm pool lets players
-  // approaching the chest from the left read the dark tunnel as a doorway,
-  // not another solid wall; no additional dynamic lamp or collider.
-  const lights=[...northMouths.map(m=>toLocal([m.x,m.y+3.35,m.z-1.2])),[.45,3.86,-6.8],[3.32,1.16,-.72,1],[7.79,.8,-1.21,-1],[-1.95,2.15,-.43,1]];
-  const close=(x,z)=>z<=origin.z+.01&&z>=-560.01&&x>=-327&&x<=179;
+  lamps.push(...hall.lamps);gems.push(...hall.gems);
+  const lights=[...northMouths.map(m=>toLocal([m.x,m.y+3.35,m.z-1.2])),...hall.lights];
+  const close=(x,z)=>z<=-187.99&&z>=-560.01&&x>=-327&&x<=179;
   const sockets=new Map();
   const cell=(x,z)=>Math.floor(x/4)+256*Math.floor(z/4);
   for(const p of lamps){
@@ -177,6 +206,10 @@ export function createFallsPassage(read){
     }
   }
   function prop(x,z){
+    if(z> -216){
+      if((x+206)**2+(z+196.8)**2<1.16**2)return true;
+      for(const p of hall.gems)if((origin.x-x-p[0])**2+(origin.z-z-p[2])**2<.85**2)return true;
+    }
     const ps=sockets.get(cell(x,z));
     if(ps)for(const p of ps)if((origin.x-x-p[0])**2+(origin.z-z-p[2])**2<.59**2)return true;
     return false;
@@ -187,9 +220,9 @@ export function createFallsPassage(read){
     return h===null?null:h+origin.y;
   }
   function level(x,z,y,pad=0){
-    if(!Number.isFinite(y))return null;
+    if(!Number.isFinite(y))return z>=-200&&z<=-188?bed(x,z,pad):null;
     const h=bed(x,z,pad);
-    return h!==null&&y>=h-1.12&&y<=h+3.18?h:null;
+    return h!==null&&y>=h-1.12&&y<=h+(z> -213?5:3.18)?h:null;
   }
   function crown(x,z){
     if(z< -518)for(const m of northMouths){
@@ -199,7 +232,7 @@ export function createFallsPassage(read){
     return null;
   }
   function throat(x,z,y,pad){
-    if(z>=origin.z-.01&&z<origin.z+2.1&&Math.abs(x-origin.x)<2-pad&&Math.abs(y-origin.y)<3.21)return true;
+    if(z>=-188.01&&z< -185.8&&Math.abs(x-origin.x)<5.95-pad&&Math.abs(y-origin.y)<4.5)return true;
     return z< -520&&northMouths.some(m=>z<=m.z+.01&&z>m.z-2.1&&Math.abs(x-m.x)<1.86-pad&&Math.abs(y-m.y)<3.21);
   }
   function jamb(x,z,y){
@@ -211,11 +244,15 @@ export function createFallsPassage(read){
   // null delegates to the island's surface collision. Only an actual
   // threshold can connect the two layers, even directly under a cliff.
   function block(x,z,px,pz,y){
-    if(!Number.isFinite(y)||y<2||y>31||z> -195||z< -564||x< -332||x>184)return null;
+    if(!Number.isFinite(y)||y<2||y>31||z> -185||z< -564||x< -332||x>184)return null;
     const moving=Number.isFinite(px)&&Number.isFinite(pz);
     if(jamb(x,z,y)&&(!moving||!jamb(px,pz,y)))return true;
     const was=moving&&level(px,pz,y)!==null,now=level(x,z,y)!==null;
-    if(!was&&!now)return null;
+    if(!was&&!now){
+      // No climbing through the solid shoulders at the water line.
+      if(z<=-188&&z>=-200&&Math.abs(x+206)<10.05&&y<26.1&&y>17.4)return true;
+      return null;
+    }
     if(now){
       if(moving&&!was&&!throat(px,pz,y,.42))return true;
       if(level(x,z,y,.43)===null)return true;
@@ -224,28 +261,27 @@ export function createFallsPassage(read){
     return !throat(x,z,y,.43);
   }
   function camera(x,y,z,X,Y,Z){
-    if(z> -186||z< -571||x< -340||x>190||y<2||y>34)return null;
-    const room=(u,v,w)=>w>origin.z+.02&&w<=-188&&u> -213.45&&u< -198.55&&v>=21.07&&v<26.58;
+    if(z> -178||z< -571||x< -340||x>190||y<2||y>34)return null;
     const within=(u,v,w)=>{
-      const h=bed(u,w,.17);
-      return h!==null&&v>h+.105&&v<h+3.42;
+      const h=bed(u,w,.25);
+      return h!==null&&v>h+.105&&v<h+(w> -212.5?5.42:w> -215?3.96:3.42);
     };
+    const shore=(u,w)=>w> -188&&w<=-174&&Math.abs(u+206)<5.78+(w+188)*.55;
     const outside=(u,w)=>northMouths.some(m=>w<m.z&&Math.abs(u-m.x)<9);
-    const inside=within(x,y,z),atRoom=room(x,y,z),near=outside(x,z);
-    if(!inside&&!atRoom&&!near)return null;
+    const inside=within(x,y,z),near=outside(x,z),wet=shore(x,z)&&y<26.5;
+    if(!inside&&!wet&&!near)return null;
     const n=Math.ceil(Math.hypot(X-x,Y-y,Z-z)/.105);
     let entered=inside;
     for(let i=1;i<=n;i++){
       const t=i/n,u=x+(X-x)*t,v=y+(Y-y)*t,w=z+(Z-z)*t;
-      if(Math.abs(w-origin.z)<.68&&Math.abs(u-origin.x)<2.2&&v>origin.y+3.38&&v<origin.y+4.95)return (i-1)/n;
       if(within(u,v,w)){entered=true;continue;}
-      if(room(u,v,w)||atRoom&&w> -188)continue;
+      if(shore(u,w)&&v<26.55)continue;
       if(outside(u,w)&&!jamb(u,w,v))continue;
       if(near&&!entered&&!jamb(u,w,v))continue;
-      return (i-1)/n;
+      return wet&&!entered&&w> -188?null:(i-1)/n;
     }
-    return entered||atRoom?1:null;
+    return entered?1:null;
   }
-  return {origin,name:'falls_passage',collar,mines:[],spans,lamps,gems,hub,rim,routes,lights,
+  return {origin,name:'falls_passage',hall,mines:[],spans,lamps,gems,hub,rim,routes,lights,
     floor,bed,level,block,prop,crown,camera};
 }

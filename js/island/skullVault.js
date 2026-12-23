@@ -170,6 +170,13 @@ export function createLowerGallery(route,low,uTime,flames){
       part.teeth.push(mid(a,mid(a,mid(a,b))));
     }
   }
+  if(route.hall){
+    const entry=section('waterfall_hall');
+    entry.hall=route.hall;entry.entry=true;
+    for(const [a,b,h] of entry.hall.rows){
+      entry.bounds.expandByPoint(v(a));entry.bounds.expandByPoint(v(up(b,h)));
+    }
+  }
   const fork=section('fork');
   for(const p of rim)fork.bounds.expandByPoint(v(p));
   fork.hub=hub;
@@ -208,10 +215,15 @@ export function createLowerGallery(route,low,uTime,flames){
   function build(part){
     // All sections share the same stone tile and the original vault shader.
     stone??=vaultMaterial(low,uTime,origin);
+    // Give the broad room its own emitter set. A light at the back of the
+    // hall should never displace a nearer torch in the adjoining tunnel.
+    const hall=part.hall;
+    const hallLights=hall&&[...hall.lights,...hall.lamps.map(([x,y,z])=>[x,y+2.24,z,1]),
+      [hall.gems[1][0],1,hall.gems[1][2],-1]].map(p=>new THREE.Vector4(...p));
     const material=new THREE.ShaderMaterial({
       vertexShader:stone.vertexShader,fragmentShader:stone.fragmentShader,
-      vertexColors:true,side:THREE.DoubleSide,defines:{...stone.defines,LOWER_GALLERY:1},
-      uniforms:{...stone.uniforms,uSeams:{value:lights.slice().sort((a,b)=>
+      vertexColors:true,side:THREE.DoubleSide,defines:{...stone.defines,LOWER_GALLERY:1,...(hall?{WATERFALL_HALL:1}:{})},
+      uniforms:{...stone.uniforms,uSeams:{value:hallLights||lights.slice().sort((a,b)=>
         part.bounds.distanceToPoint(a)-part.bounds.distanceToPoint(b)).slice(0,10)}}
     });
     const lampTops=part.lamps.map(p=>up(p,2.24));
@@ -259,7 +271,7 @@ export function createLowerGallery(route,low,uTime,flames){
           quad(roof,left,up(b,3.62),up(d,3.62),right);
         }
       }
-      if(falls&&part.key==='spine_0')route.collar(rock,bed,quad);
+      if(part.hall)part.hall.build(part.hall,low,rock,bed,roof,quad);
       if(part.key==='fork'){
         for(let i=0;i<rim.length;i++){
           const a=rim[i],b=rim[(i+1)%rim.length];
@@ -296,7 +308,7 @@ export function createLowerGallery(route,low,uTime,flames){
     point.set(origin.x-cam.x,cam.y-origin.y,origin.z-cam.z);
     for(const part of parts){
       const entry=falls?part.entry:part.key==='west'||part.key==='east';
-      const range=falls?(entry?105:low?46:68):(entry?225:low?59:81);
+      const range=falls?(part.hall?240:entry?105:low?46:68):(entry?225:low?59:81);
       const show=all||((!falls||entry||point.y<part.bounds.max.y+12)&&part.bounds.distanceToPoint(point)<range);
       if(show&&!part.group)build(part);
       if(part.group)part.group.visible=show;

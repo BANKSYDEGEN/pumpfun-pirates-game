@@ -55,10 +55,15 @@ run(15,(a,b)=>{
  maxPlanar=Math.max(maxPlanar,Math.hypot(a[0]-b.x,a[2]-b.z));
  if(b.z>=-207.4&&b.z<=-204.2&&b.wade>.15)tail=true;
  if(b.air){air+=dt;if(!crest){crest=true;assert(b.z>SUMMIT.lipZ&&b.z<SUMMIT.lipZ+.30);}}
- if(b.air)minRenderGap=Math.min(minRenderGap,b.y-F.Htri(b.x,b.z));
+ if(b.air){
+   minRenderGap=Math.min(minRenderGap,b.y-F.Htri(b.x,b.z));
+   if(b.y<36)assert(b.z>-187.1,'the arc clears the front of the vault');
+ }else if(!crest)assert(Math.hypot(a[0]-b.x,a[2]-b.z)<.10,'smooth drift before the lip');
 });
 const landing=[w.w.x,w.w.y,w.w.z];assert(tail&&crest&&air>.8,'idle wet swimmer must drift through the tail and fall off the crest');
-assert(maxPlanar<.10);assert(minRenderGap>-.12,'no fall step below the rendered terrain');assert(landing[2]>-200.45&&landing[1]<26);assert(!w.w.air);
+assert(maxPlanar<=15.21*dt,'bounded fall speed at both frame rates');
+assert(minRenderGap>-.12,'no fall step below the rendered terrain');
+assert(Math.abs(landing[2]+183)<.65&&landing[1]<20.1&&w.w.swim&&!w.w.air,'splash at the foot of the sheet');
 w.onKey({code:'KeyW'},true);run(1.8);w.onKey({code:'KeyW'},false);
 console.log("post",w.w.x,w.w.y,w.w.z,w.w.air,w.w.swim,F0.whyBlocked(w.w.x,w.w.z+.1,w.w.x,w.w.z));const dryBefore=[w.w.x,w.w.z];w.onKey({code:'KeyD'},true);run(1.5);w.onKey({code:'KeyD'},false);console.log('side dry exit',w.w.x,w.w.y,w.w.z,w.w.swim);assert(Math.hypot(w.w.x-dryBefore[0],w.w.z-dryBefore[1])>1);console.log('exit',low,{landing,air,maxPlanar,minRenderGap,recovery:[w.w.x,w.w.y,w.w.z]});
 phase(-214);const ox=w.w.x;
@@ -86,6 +91,6 @@ console.log('ordinary river exactly unchanged; no river wade drift');
 for(const side of [-1,1]){
  phase(-216,summitAxis(-216)+side*1.4);
  run(14);
- assert(w.w.z>-200.45&&w.w.y<26&&!w.w.air,'near-center wet lanes reach the lower landing');
+ assert(Math.abs(w.w.z+183)<.85&&w.w.y<21&&!w.w.air,'near-center wet lanes reach the lagoon');
 }
 }

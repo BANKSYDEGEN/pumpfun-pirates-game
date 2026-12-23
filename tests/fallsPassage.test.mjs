@@ -28,7 +28,7 @@ globalThis.fetch=request=>{
 
 const D=F.FALLS_PASSAGE,O=D.origin;
 const {northMouths}=await import('../js/island/fallsPassage.js');
-const {grottoRockGeometry}=await import('../js/island/areas/lagoonArt.js');
+const {createLowerGallery}=await import('../js/island/skullVault.js');
 const real=([x,y,z])=>[O.x-x,O.z-z];
 const junction=[[-206,-194.1],[-202,-194.1],...D.routes.spine.map(real),real(D.hub)];
 const arms={};
@@ -41,7 +41,9 @@ test('walk the waterfall, west and east connections in both directions',t=>{
   floor.setLayer(21);
   assert.ok(F.hitCollider(-206,-196.8),'pearl chest remains solid');
   assert.ok(!floor.blocked(-202,-198.94,-202,-198.78));
-  assert.ok(floor.blocked(-209,-198.94,-209,-198.35));
+  assert.ok(!floor.blocked(-209,-198.94,-209,-198.35),'old back wall is open');
+  assert.ok(floor.blocked(-215.4,-199,-214,-199),'new side wall');
+  assert.ok(!F.AREA_DECKS.some(d=>d.id?.startsWith('lagoon_stone_')));
   floor.setLayer(null);
   const world={ground:floor.groundAt,stand:floor.groundAt,water:floor.waterAt,blocked:floor.blocked,layer:floor.setLayer,
     jumpCeiling:floor.jumpCeiling,
@@ -51,6 +53,36 @@ test('walk the waterfall, west and east connections in both directions',t=>{
   const walker=createWalker({camera,canvas:element(),world,
     pirate:{object:body,update(){}},touch:low,low,canExplore:()=>true});
   const w=walker.w;
+  // Approach through open water, walk around either side of the chest,
+  // pass the old wall, then turn around and swim back out.
+  const terrain=F.TERRAIN,original=terrain.dump(),cliff={...original};
+  for(const x of [-212,-208,-204,-200]){
+    cliff[terrain.IDX(...terrain.cell(x,-200))]=-150;
+    cliff[terrain.IDX(...terrain.cell(x,-196))]=850;
+  }
+  for(const saved of [original,cliff])try{
+    terrain.replace(saved);
+    for(const side of [-1,1]){
+      const x=-206+3.2*side;
+      const trail=[[x,-173],[x,-188],[x,-201],[-206,-207],[-206,-217]];
+      walker.enter(x,-173,Math.PI);
+      let wet=0,dry=0;
+      for(const [u,v] of [...trail.slice(1),...trail.toReversed().slice(1)]){
+        let tries=0;
+        while(Math.hypot(w.x-u,w.z-v)>.14&&tries++<450){
+          w.camYaw=Math.atan2(u-w.x,v-w.z);w.keys.KeyW=true;walker.update(low?1/30:1/60);
+          if(w.z> -182&&w.swim)wet++;
+          if(w.z< -190){
+            assert.ok(!w.swim&&Math.abs(w.y-21)<.2,'dry floor '+[w.x,w.y,w.z]);
+            dry++;
+          }
+        }
+        assert.ok(tries<450,'swim stuck '+[w.x,w.y,w.z,u,v,floor.whyBlocked(w.x,w.z-.15,w.x,w.z)]);
+      }
+      assert.ok(w.swim&&wet&&dry,'returns to open water');
+      walker.exit?.();
+    }
+  }finally{terrain.replace(original);}
   let frames=0,worst=0;
   for(const way of [[...junction,...arms.west],[...junction,...arms.east],[...arms.west.toReversed(),real(D.hub),...arms.east]]){
     for(const path of [way,way.toReversed()]){
@@ -93,12 +125,19 @@ test('chest alcove and both north portals are open at eye level with a solid roo
   const mesh=g=>new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide}));
   const hit=(a,[x,y,z],[u,v,w],limit)=>new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(u,v,w),0,limit).intersectObjects(a);
   for(const step of [1,2]){
-    const room=[mesh(F.chunkGeo(2,1,step)),mesh(grottoRockGeometry(F.GROTTO,step===2,true).g)];
+    const gallery=createLowerGallery(D,step===2,{value:0},[]);
+    gallery.update(new T.Vector3(-206,22.6,-199));
+    gallery.root.updateMatrixWorld(true);
+    const room=[mesh(F.chunkGeo(2,1,step)),gallery.root];
     for(const x of [-203,-202,-201]){
       assert.equal(hit(room,[x,22.58,-196],[0,0,-1],9).length,0,'grotto '+[x,step]);
       assert.ok(hit(room,[x,22.58,-201],[0,1,0],32).length);
     }
-    assert.ok(hit(room,[-206,22.58,-196],[0,0,-1],5).length);
+    for(const x of [-209,-206,-203]){
+      assert.equal(hit(room,[x,22.58,-185],[0,0,-1],27).length,0,'open entry '+[step,x]);
+    }
+    assert.equal(hit(room,[-206,22.58,-208],[0,0,-1],13).length,0,'tunnel joins hall');
+    assert.ok(hit(room,[-206,22.58,-206],[0,1,0],12).length,'vault spans the room');
     for(const {name,x,y,z} of northMouths){
       const ridge=[mesh(F.chunkGeo(name==='west'?1:3,0,step))];
       for(const dx of [-1,0,1]){
@@ -159,5 +198,32 @@ test('non-folding floor, protected surface layer and continuous walls',()=>{
     const [x,z]=real(p);assert.ok(D.prop(x,z));
   }
   assert.equal(D.camera(-202,22.6,-204,-202,22.6,-208),1);
-  assert.ok(D.camera(-202,22.6,-204,-191,22.6,-204)<.35);
+  const clip=D.camera(-202,22.6,-204,-191,22.6,-204);
+  assert.ok(clip>.48&&clip<.76,'camera reaches the new wall');
+  assert.equal(D.camera(-206,22.6,-201,-206,25.4,-193),1,'clear third person view across the old wall');
+});
+
+test('persisted cliff edits cannot bury the chest or the hall at any detail tier',()=>{
+  const E=F.TERRAIN,original=E.dump(),edited={...original};
+  for(const x of [-212,-208,-204,-200]){
+    edited[E.IDX(...E.cell(x,-200))]=-150;
+    edited[E.IDX(...E.cell(x,-196))]=850;
+  }
+  try{
+    E.replace(edited);F.setLayer(21);
+    assert.ok(F.H(-208,-200)>40,'reproduce the legacy cliff');
+    for(const step of [1,2,4,8]){
+      const g=F.chunkGeo(2,1,step),mesh=new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide}));
+      for(let x=-211;x<=-201;x+=.5){
+        for(const y of [21.26,22.65,24.98]){
+          const ray=new T.Raycaster(new T.Vector3(x,y,-187.5),new T.Vector3(0,0,-1),0,26);
+          assert.equal(ray.intersectObject(mesh).length,0,'cliff '+[x,y,step]);
+        }
+        assert.equal(D.level(x,-197,21),21);
+        assert.equal(F.waterAt(x,-197),null);
+      }
+      g.dispose();mesh.material.dispose();
+    }
+    assert.equal(E.dump()[E.IDX(...E.cell(-208,-200))],-150);
+  }finally{F.setLayer(null);E.replace(original);}
 });

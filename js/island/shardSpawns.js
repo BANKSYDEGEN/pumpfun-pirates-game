@@ -16,7 +16,7 @@ const LEGACY_SPAWNS = [
   ['Dig site 1', -347, 170.5], ['Dig site 2', -21, 436], ['Dig site 3', 403, -460], ['Dig site 4', -325, -580], ['Dig site 5', 424.5, 94.5], ['Dig site 6', -619, -258],
   ['Dig site 16', -448, 418], ['Dig site 17', -318, 545], ['Dig site 18', 417, 548], ['Dig site 19', 555, -410], ['Dig site 20', -143, -755], ['Dig site 21', -489, 415],
   ['Dig site 22', -323, 588], ['Dig site 23', 432, 587], ['Dig site 24', 573, -441.5], ['Dig site 25', -471, 452], ['Dig site 26', -358, 555], ['Dig site 27', -278, 554],
-  ['Town gate', -434, -81], ["Grandpa Gill's fishing dock", -200.5, -68.5], ['Grotto behind the falls', -208.5, -189], ['Stepping stones', -262, -154.5],
+  ['Town gate', -434, -81], ["Grandpa Gill's fishing dock", -200.5, -68.5], ['Grotto behind the falls', -208.5, -189], ['West lagoon bank', -262, -154.5],
   ['Jungle trailhead', 9, -401.5], ['Sunken Ruins', 50, -447.5], ['High ledge', 52, -479], ['Gallows Valley west gate', 73, -357],
   ['Gallows Valley east gate', 154, -307], ['The Overlook', -252.5, -290.5], ['Ridge View', -135.5, -350.5], ['Ruin Steps', -15, -400],
   ['Rope bridge (north approach)', 14, -51], ['Hilltop Fort', -417.5, -55], ['Fort stair', -433.5, -62], ['Cottage neighborhood', -376, -135],

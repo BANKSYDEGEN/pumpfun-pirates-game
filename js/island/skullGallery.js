@@ -68,6 +68,25 @@ export function dressStone(emit,low,deep,tunnels,flames,part=null){
     }
   }
   if(part){
+    if(part.hall){
+      // Rooted ribs and scalloped shelves frame both routes around the
+      // pearl chest. Keep every pendant above the camera's walking band.
+      for(const sign of [-1,1]){
+        for(const [i,[a,b,h]] of part.hall.rows.entries()){
+          if(i>10)break;
+          const x=sign<0?a[0]:b[0],z=a[2],gap=h*.34;
+          const top=h-gap;
+          relief(x+sign*.34,-.48,z,.82+rand()*.25,top+1.68,1.53,ledge,.16*sign);
+          relief(x+sign*.17,top-1.31,z,1.46,2.71,1.8,ledge,-.62*sign);
+          if(i%2===0)relief(x+sign*.29,-.47,z,.96,1.24,1.6,ledge);
+          if(i>=2)teeth(x*.86,top+1.9,z,1.27+rand()*1.7,.29+rand()*.5);
+          if(i>=4&&i<=9)teeth(x*.46,h-.13,z+.77,1.16+rand()*1.8,.32+rand()*.5);
+        }
+        relief(4.59*sign,-.31,-3.25,1.03,6.1,.81,ledge,.27*sign);
+        relief(4.08*sign,3.65,-3.56,1.45,2.86,1.24,ledge,-.83*sign);
+        teeth(2.91*sign,5.7,-3.16,1.51,.36);
+      }
+    }
     if(part.mine){
       const {rim,center}=part.mine;
       for(const [x,y,z] of rim.slice(1,-2)){

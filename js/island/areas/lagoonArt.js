@@ -465,9 +465,9 @@ export function lanternGlow(list, low) {
 export { signTexture };
 
 // ---------------------------------------------------------------- the one hook lagoon.js calls ----------------------------------------------------------------
-// ctx: { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, avoid, lanterns } -> { tick(t) }
+// ctx: { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, avoid, lanterns } -> { tick(t) }
 export function buildLagoonArt(ctx) {
-  const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, dressing = null, rev = -1;
+  const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, dressing = null, rev = -1;
   const plantBatches = [];
   const addPlantBatch = group => { plantBatches.push(group); near.add(group); };
   const px = () => { try { return Math.min(2, window.devicePixelRatio || 1); } catch { return 1; } };
@@ -484,7 +484,7 @@ export function buildLagoonArt(ctx) {
   { const pads = [], lotus = []; const _q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), castX = DOCK.x, castZ = DOCK.z1 - 7;
     const clusters = [[-232, -88], [-178, -92], [-248, -120], [-160, -130], [-226, -160], [-185, -165], [-196, -78], [-216, -104], [-170, -108], [-240, -140]];
     clusters.forEach(([cx, cz], ci) => { const n = low ? 5 : 11; for (let i = 0; i < n; i++) { const a = hash(ci, i) * 6.28, r = Math.sqrt(hash(i, ci + 3)) * 5.5, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
-      if ((ctx.landing && z> -99 && z< -89 && x> -214 && x< -197) || Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r - 4 || Math.hypot(x - castX, z - castZ) < 7 || (Math.abs(x - DOCK.x) < 3.5 && z > DOCK.z1 - 2 && z < DOCK.z0) || STONES.some(s => Math.hypot(x - s.x, z - s.z) < 2.4) || Math.hypot(x - FALLS.x, z - FALLS.z) < 16) continue;
+      if ((ctx.landing && z> -99 && z< -89 && x> -214 && x< -197) || Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r - 4 || Math.hypot(x - castX, z - castZ) < 7 || (Math.abs(x - DOCK.x) < 3.5 && z > DOCK.z1 - 2 && z < DOCK.z0) || Math.hypot(x - FALLS.x, z - FALLS.z) < 16) continue;
       const s = 0.6 + hash(i, ci + 7) * 0.9; pads.push(new THREE.Matrix4().compose(new THREE.Vector3(x, LAKE.y + 0.06 + (i % 3) * 0.004, z), _q.setFromAxisAngle(up, hash(ci + 2, i) * 6.28).clone(), new THREE.Vector3(s, 1, s)));
       if (hash(i, ci + 11) < 0.28) lotus.push(new THREE.Matrix4().compose(new THREE.Vector3(x + 0.1 * s, LAKE.y + 0.1, z), _q.setFromAxisAngle(up, a).clone(), new THREE.Vector3(s * 0.9, s * 0.9, s * 0.9))); } });
     const padGeo = () => { const g = new THREE.CircleGeometry(0.62, 12, 0.35, Math.PI * 2 - 0.55); g.rotateX(-Math.PI / 2); return g; };

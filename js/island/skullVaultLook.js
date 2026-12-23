@@ -222,9 +222,15 @@ export function vaultMaterial(low,uTime,origin){
         // Only local lamps, the jade seams and daylight at each mouth.
         for(int i=0;i<10;i++){
           vec4 s=uSeams[i];
+          #ifdef WATERFALL_HALL
+          if(s.w>1.5)lamp(s.xyz,vec3(12.,33.,38.),15.);
+          else if(s.w>0.)lamp(s.xyz,fire*17.,11.6);
+          else lamp(s.xyz,pool*14.,9.);
+          #else
           if(s.w>1.5)lamp(s.xyz,vec3(24.,33.,38.),12.);
           else if(s.w>0.)lamp(s.xyz,fire*9.3,8.2);
           else lamp(s.xyz,pool*8.6,7.7);
+          #endif
         }
         #else
         if(p.z>-18.){

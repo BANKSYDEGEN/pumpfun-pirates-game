@@ -250,6 +250,8 @@ const waterFS=atm+`
       // Disperse in the splash line before the transparent sheet can show
       // its squared underwater edge through the surface of the pool.
       coverage*=1.-smoothstep(.969,.998,flight+.017*(fine.g-.5));
+      // Let the torch line show through the bottom few metres at swim range.
+      coverage*=1.-.76*plunge*(1.-smoothstep(1.5,13.,distance(cameraPosition,vW)));
     #endif
     gl_FragColor=vec4(col,min(.99,opacity*envelope)*coverage);
 `+finish;
@@ -395,7 +397,7 @@ const sprayVS=`
     }
     vec4 mvPosition=modelViewMatrix*vec4(p,1.);
     float dist=-mvPosition.z;
-    vS=vec4(life*smoothstep(.15,foggy?4.2:1.2,dist),seed.x,age,foggy?1.:0.);
+    vS=vec4(life*smoothstep(.15,foggy?10.:1.2,dist),seed.x,age,foggy?1.:0.);
     vUv=uv;
     mvPosition.xy+=(uv*2.-1.)*halfSize;
     gl_Position=projectionMatrix*mvPosition;
