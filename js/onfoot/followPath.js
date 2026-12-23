@@ -45,8 +45,9 @@ export function makeMover(blocked, deflect) {
 export const CREW_SPEED = { far: 5, run: 9.6, near: 0.9, walk: 4.2, base: 1.2, k: 1.6 };
 export function followStep(c, o, dt, env) {
   const { trail, move, ko = () => null, back, side = 0, i = 0, lost = 40, sp = CREW_SPEED, cap = (c, w) => w, place = () => {}, free = () => true, deflect = true } = env;
-  const pt = trail.at(back, o.x, o.z); let tx = pt[0], tz = pt[1];
-  { const bx = -Math.sin(o.yaw), bz = -Math.cos(o.yaw), sx = -bz * side, sz = bx * side; if (side && free(tx + sx, tz + sz, tx, tz)) { tx += sx; tz += sz; } }
+  const fixed = env.fixedStart && trail.trail.length <= 1 ? env.fixedStart : null;
+  const pt = fixed || trail.at(back, o.x, o.z); let tx = pt[0], tz = pt[1];
+  { const bx = -Math.sin(o.yaw), bz = -Math.cos(o.yaw), sx = -bz * side, sz = bx * side; if (!fixed && side && free(tx + sx, tz + sz, tx, tz)) { tx += sx; tz += sz; } }
   if (deflect && c.stuck > 0.3 && trail.trail.length > 1) { const q = trail.ahead(c.x, c.z); tx = q[0]; tz = q[1]; }
   const wait = ko(tx, tz, i) || (ko(o.x, o.z, i) ? ko(o.x, o.z, i) : null); if (wait) { tx = wait[0]; tz = wait[1]; }
   { const inside = ko(c.x, c.z, i); if (inside) { c.x = inside[0]; c.z = inside[1]; c.speed = 0; place(c); } }
@@ -64,4 +65,31 @@ export function followStep(c, o, dt, env) {
     const face = Math.atan2(o.x - c.x, o.z - c.z) + (c.idleT < 1.4 ? c.look : 0); let dy = face - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * Math.min(1, dt * 3);
   }
   return '';
+}
+
+// Cosmetic local formation positions: deterministic slots and collision sweeps.
+// Return null rather than forcing an unsupported spot. Caller keeps the old
+// cramped-landing fallback; never move or push the captain or another player.
+export function crewStartSpot(leader, i, prior, free){
+ const distance=1.45+i*.95, sign=i===1?1:-1, bx=-Math.sin(leader.yaw),bz=-Math.cos(leader.yaw),sx=-bz,sz=bx;
+ const preferred=i===2?0:sign*.65;
+ for(const [b,a] of [[distance,preferred],[distance,0],[.5,sign*1.35],[.5,-sign*1.35],[-.7,sign*1.15],[-.7,-sign*1.15],[-1.6,0]]){
+  const x=leader.x+b*bx+a*sx,z=leader.z+b*bz+a*sz;
+  if(Math.hypot(x-leader.x,z-leader.z)<1||prior.some(q=>Math.hypot(x-q.x,z-q.z)<.9))continue;
+  let px=leader.x,pz=leader.z,valid=true;const n=Math.ceil(Math.hypot(x-px,z-pz)/.3);
+  for(let k=1;k<=n;k++){const nx=leader.x+(x-leader.x)*k/n,nz=leader.z+(z-leader.z)*k/n;if(!free(nx,nz,px,pz)){valid=false;break;}px=nx;pz=nz;}
+  if(valid)return [x,z];
+ }
+ return null;
+}
+// Update-tick delays, not wall-time callbacks. Cancellation on exit/re-enter,
+// seats, identity switch and disposal prevents stale hops in the next dock scene.
+export function createCrewHops(){
+ const pending=new Map();
+ return {schedule(slots){for(let i=0;i<slots.length;i++)pending.set(slots[i],.12+i*.14);},
+ clear(){pending.clear();},
+ update(dt,eligible,perform){dt=Math.max(0,Math.min(.25,dt));for(const [slot,left] of pending){
+   if(!eligible(slot)){pending.delete(slot);continue;}
+   if(left<=dt+1e-9){pending.delete(slot);perform(slot);}else pending.set(slot,left-dt);
+ }}};
 }

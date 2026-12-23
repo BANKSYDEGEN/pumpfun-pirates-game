@@ -16,7 +16,7 @@ import { PHYS, newBody, placeBody, jumpBody, stepBody, wadeFactor, poseBody, wat
 import { applyGear, getLocalGear, getLocalColors, normalizeGear } from '../pirateGear.js';
 import { shoreCrewGear, crewWeaponsOf } from '../crewV4.js';
 import { crewGear } from '../crewLoadout.js';
-import { makeTrail, makeMover, followStep, CREW_SPEED } from './followPath.js'; // [Raul items redo 2] the pathing below, shared with the ground pets (js/onfoot/pets.js)
+import { makeTrail, makeMover, followStep, CREW_SPEED, crewStartSpot, createCrewHops } from './followPath.js'; // [Raul items redo 2] the pathing below, shared with the ground pets (js/onfoot/pets.js)
 import { seatCrew, CREW_PER_BENCH } from './coliseumSpectators.js';
 import { trimAccessoryShadows } from '../opt.js'; // [Emerly perf-v304]
 
@@ -104,12 +104,13 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       if (changed || force || off) { if (fig && off) fig.gearKey = null; applyGear(r, w.g, w.c); trimAccessoryShadows(r); } } }
   if (!gearOf) { addEventListener('pfp-gear-local', () => setTimeout(redress, 0)); /* [crew-weapons] a weapon swap */ addEventListener('pfp-gear', () => setTimeout(redress, 0)); addEventListener('pfp-crew', () => setTimeout(redress, 0)); addEventListener('pfp-wardrobe-livery',()=>redress()); } // [Timothy] a Crew Shop equip // after pirateGear has merged it (its own 'pfp-gear' listener)
   let active = false, lastJumps = 0, shorePaintTick = null;
+  const hops=createCrewHops();
   function enter(paceFirstPaint = false) {
     // The captain and the new on-foot view get a frame before the first crew GPU upload.
     // Use update ticks, not delayed callbacks that might run after reboarding.
     shorePaintTick = paceFirstPaint === true && low && !gearOf ? 0 : null;
     redress(); // Keep unchanged gear: forced re-equips cloned GPU meshes on every shore visit. Failed / changed gear still retries.
-    const W = walker.w; TR.clear(); lastJumps = W.jumps;
+    const W = walker.w; TR.clear(); hops.clear(); lastJumps = W.jumps;
     base.forEach(startFollower);
     active = true;
   }
@@ -117,8 +118,24 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     const W = walker.w, distance = 1.2 + i * 0.9;
     if(shoreRoster){c.shoreDead=!shoreRoster.health(i);c.shoreFall=0;if(c.shoreDead){c.p.object.visible=false;return;}}
     let x = W.x - Math.sin(W.yaw) * distance, z = W.z - Math.cos(W.yaw) * distance;
-    if(!gearOf&&dryDockContext(world,W))[x,z]=dryDockFollowerStart(world,W,distance,i);
+    const dockDry=!gearOf&&dryDockContext(world,W);
+    // Only local shore followers receive local formation spacing; preserve
+    // remote budgets and the existing wet/air transfer positioning.
+    const canForm=shoreRoster&&!W.swim&&!W.air&&!W.ride&&!W.body?.swim&&!W.body?.air;
+    let slot=null;
+    if(canForm){
+      world.layer?.(W.y);
+      try { slot=crewStartSpot(W,i,base.slice(0,i).filter(q=>!q.shoreDead),(nx,nz,px,pz)=>{
+        if(world.blocked(nx,nz,px,pz))return false;
+        if(dockDry)return dryDockSupport(world,nx,nz,W.y);
+        const g=world.ground(nx,nz),s=world.water?.(nx,nz);
+        return Number.isFinite(g)&&Math.abs(g-W.y)<.7&&(!Number.isFinite(s)||s-g<.13);
+      }); } finally { world.layer?.(null); }
+    }
+    if(slot)[x,z]=slot;
+    else if(dockDry)[x,z]=dryDockFollowerStart(world,W,distance,i);
     else if (world.blocked(x, z, W.x, W.z)) { x = W.x; z = W.z; }
+    c.holdStart=slot;
     Object.assign(c, { x, z, yaw: W.yaw, speed: 0, jt: 0, idleT: 0, stuck: 0 });
     placeBody(c.body, world, x, z, W.y); // use the captain's current bridge/deck layer
     c.y = c.body.y;
@@ -137,10 +154,10 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     restFrame = true;
   }
   function setScubaOutfit(on){on=!!on;if(scubaOutfit===on)return;scubaOutfit=on;for(const c of crew)c.p.setScubaOutfit(on);}
-  function exit() { setScubaOutfit(false); if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true); active = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } }
+  function exit() { hops.clear(); setScubaOutfit(false); if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true); active = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } }
   function setSeats(next) {
     if (!active || seats===next) return;
-    const was=seats; seats=next;
+    const was=seats; seats=next;hops.clear();
     if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true);
     if (next) { for (let i=crew.length;i<CREW_PER_BENCH;i++) addCrew(i); return; }
     if (was) {
@@ -183,7 +200,8 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     const W = walker.w, now = performance.now(); dryDock=!gearOf&&dryDockContext(world,W);
     // breadcrumbs
     TR.push(W.x, W.z);
-    if (W.jumps !== lastJumps) { lastJumps = W.jumps; base.forEach((c, i) => setTimeout(() => { if (active && !seats && !c.shoreDead) jumpBody(c.body, FOLLOWER_HOP); }, 120 + i * 140)); }
+    if (W.jumps !== lastJumps) { lastJumps = W.jumps; hops.schedule(base); }
+    hops.update(dt,c=>!c.shoreDead&&!c.fight&&!c.zip&&!c.spectating&&!c.p.object.userData.canoeSeat,c=>jumpBody(c.body,FOLLOWER_HOP));
     base.forEach((c, i) => {
       if(c.shoreDead){
         c.shoreFall=Math.max(0,(c.shoreFall||0)-dt);c.p.object.visible=c.shoreFall>0;
@@ -191,6 +209,8 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         return;
       }
       env.back = BACK[i]; env.side = SIDE[i]; env.i = i;
+      if(trail.length>1||c.fight||c.zip||c.body.swim||c.body.air)c.holdStart=null;
+      env.fixedStart=c.holdStart;
       if(c.shoreBladePose&&!c.shoreFight){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}
       const suppress=c.zip||c.body.swim||c.p.object.userData.canoeSeat||crewSafe?.(c.x,c.z);
       mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0);
@@ -230,12 +250,12 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       if (shown >= base.length) shorePaintTick = null;
     }
   }
-  function dispose() { staging = false; active = false; for (const c of crew) { c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
+  function dispose() { hops.clear(); staging = false; active = false; for (const c of crew) { c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
   function hurtShore(c,n){if(!shoreRoster||!base.includes(c)||c.shoreDead||!shoreRoster.hurt(c.shoreSlot,n))return false;
     if(!shoreRoster.health(c.shoreSlot)){c.shoreDead=true;c.shoreFall=1.15;if(c.shoreBladePose){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}c.shoreFight=false;c.fight=null;c.speed=0;c.zip=null;c.p.object.userData.shoreCrewStrike=0;}
     return true;
   }
-  function syncShoreIdentity(){if(!shoreRoster)return;for(const c of base){const dead=!shoreRoster.health(c.shoreSlot);c.shoreDead=dead;c.shoreFall=0;c.shoreFight=false;c.fight=null;if(dead)c.p.object.visible=false;else c.p.object.rotation.x=0;}}
+  function syncShoreIdentity(){if(!shoreRoster)return;hops.clear();for(const c of base){const dead=!shoreRoster.health(c.shoreSlot);c.shoreDead=dead;c.shoreFall=0;c.shoreFight=false;c.fight=null;if(dead)c.p.object.visible=false;else c.p.object.rotation.x=0;}}
   function recoverShore(){if(!shoreRoster)return false;const recovered=shoreRoster.recover();for(const c of base){c.shoreDead=false;c.shoreFall=0;c.p.object.rotation.x=0;}return recovered;}
   return { enter, exit, update, dispose, prepareNext, setSeats, setScubaOutfit, hurtShore,recoverShore,syncShoreIdentity,get list() { return shoreRoster?(seats ? crew : base).filter(c=>!c.shoreDead):(seats ? crew : base); }, get active() { return active; } };
 }
