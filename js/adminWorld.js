@@ -16,6 +16,26 @@ export const TIME_PRESETS = [['auto', '🔄 AUTO', null], ['sunrise', '🌅 SUNR
 // The shared weather protocol retains 3 decimals. The manual slider only
 // sends whole percentages. Reserve one exact override for winter events.
 const SNOW_PRESET = 0.275;
+// Annual winter calendar is the same for every player: Dec 1 through Dec 26
+// inclusive in the game's Eastern time zone (always UTC−05 in December).
+// Do not store the automatic winter default as a manual world override.
+export function seasonalSnowAt(now = Date.now()) {
+  const d = new Date(now - 5 * 60 * 60 * 1000);
+  return d.getUTCMonth() === 11 && d.getUTCDate() >= 1 && d.getUTCDate() <= 26;
+}
+export function applyWeather(env, game, now = Date.now()) {
+  const e = env || DEFAULT_ENV, automatic = e.storm == null;
+  const winter = automatic && seasonalSnowAt(now);
+  const storm = automatic ? (winter && game?.mode === 'pvp' ? SNOW_PRESET : null)
+    : clamp(+e.storm, 0, 1);
+  if (game) {
+    game.snow = winter || e.storm === SNOW_PRESET;
+    game.stormOverride = storm;
+    if (storm !== null) game.storm = storm;
+  }
+  // Storm Hunt / Daily retain their normal storm curve when weather is Auto.
+  return { snow: winter || e.storm === SNOW_PRESET, storm, seasonal: winter };
+}
 export const STORM_PRESETS = [['auto', '🌤 AUTO', null], ['clear', '☀️ CLEAR', 0], ['squall', '🌦 SQUALL', 0.42], ['tempest', '⛈ TEMPEST', 1]];
 export const SKY_CYCLE_MS = 1200 * 1000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -41,9 +61,9 @@ export function envStep(cur, act, now = Date.now()) { const e = { ...DEFAULT_ENV
   if (act.k === 'bolt') return { ...e, bolt: (e.bolt | 0) + 1, bt: now };
   return e; }
 /** make this client's sky + weather follow an env (sky = js/skyCycle.js API, game = main.js game) */
-export function applyEnv(env, sky, game) { const e = env || DEFAULT_ENV;
-  if (sky) { if (e.mode === 'hold') sky.setPhase(wrap(e.phase)); else if (e.mode === 'run') sky.runFrom(wrap(e.phase), e.t || Date.now()); else sky.clearPhase(); }
-  if (game) { game.snow = e.storm === SNOW_PRESET; if (e.storm === null || e.storm === undefined) game.stormOverride = null; else { game.stormOverride = clamp(+e.storm, 0, 1); game.storm = game.stormOverride; } }
+export function applyEnv(env, sky, game, now = Date.now()) { const e = env || DEFAULT_ENV;
+  if (sky) { if (e.mode === 'hold') sky.setPhase(wrap(e.phase)); else if (e.mode === 'run') sky.runFrom(wrap(e.phase), e.t || now); else sky.clearPhase(); }
+  applyWeather(e, game, now);
   return e; }
 export const freezeLabel = (env) => (env?.mode === 'hold' ? '▶ RUN CLOCK' : '⏸ FREEZE TIME');
 export const timeActive = (env) => { const e = env || DEFAULT_ENV; if (e.mode === 'auto') return 'auto'; const p = TIME_PRESETS.find(x => x[2] !== null && Math.abs(wrap(e.phase) - x[2]) < 0.0015); return e.mode === 'hold' && p ? p[0] : null; };
@@ -116,6 +136,7 @@ const HEX = { ob: '#ffb340', col: '#ff3b5c', noc: '#25e878', mod: '#3ce8ff', del
 export function createWorldAdmin(o) {
   const { dock, game, camera, canvas, call, send, toast, isOwner, invRead } = o;
   const st = { env: { ...DEFAULT_ENV }, sync: true, world: {}, show: false, edit: false, sel: null, saving: 0, saved: true, err: '', restOpen: false, lastFetch: 0, fetchT: 0, lastBolt: -1, firstFetch: true, obN: -1, at: null };
+  applyWeather(st.env, game); // start the annual default before network world settings arrive
   const FMod = () => dock()?.layout?.FM || null;
   const sky = () => globalThis.__pfpSky ? { setPhase: globalThis.__pfpSky.setPhase, clearPhase: globalThis.__pfpSky.clearPhase, runFrom: globalThis.__pfpSky.cycle?.runFrom } : null;
   const skyApi = () => { const s = sky(); return s && s.runFrom ? s : null; };
@@ -307,7 +328,7 @@ export function createWorldAdmin(o) {
     box.querySelectorAll('[data-w="time"]').forEach(b => b.classList.toggle('on', b.dataset.id === ta)); box.querySelectorAll('[data-w="storm"]').forEach(b => b.classList.toggle('on', b.dataset.id === sa));
     const ts = q('[data-wi="time"]'); if (ts && document.activeElement !== ts) ts.value = String(phaseToSlider(ph)); const tb = q('[data-wb="time"]'); if (tb) tb.textContent = phaseBadge(ph) + (e.mode === 'run' ? ' ▶' : e.mode === 'hold' ? ' ⏸' : '');
     const fz = q('[data-w="freeze"]'); if (fz) { fz.textContent = freezeLabel(e); fz.classList.toggle('on', e.mode === 'hold'); }
-    const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && document.activeElement !== ss) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = sa === 'snow' ? '❄ WINTER SNOW' : e.storm === null || e.storm === undefined ? `STORM AUTO · ${Math.round(cur * 100)}%` : `STORM ${Math.round(e.storm * 100)}%`;
+    const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && document.activeElement !== ss) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = sa === 'snow' ? '❄ WINTER SNOW' : e.storm === null || e.storm === undefined ? (seasonalSnowAt(now) ? '❄ WINTER AUTO' : `STORM AUTO · ${Math.round(cur * 100)}%`) : `STORM ${Math.round(e.storm * 100)}%`;
     const sy = q('[data-w="sync"]'); if (sy) { sy.textContent = st.sync ? '🌐 SYNC ALL: ON' : '📍 LOCAL ONLY'; sy.classList.toggle('on', st.sync); sy.setAttribute('aria-pressed',String(st.sync)); }
     const scope=q('[data-wb="scope"]'), text=st.sync ? 'Changes are shared with players.' : 'Preview on this device only.';
     if(scope&&scope.textContent!==text)scope.textContent=text;
@@ -386,8 +407,13 @@ export function createWorldAdmin(o) {
     if (k === 'storm') return setEnv(envStep(st.env, { k: 'storm', v: (Number(el.value) || 0) / 100 }));
     if (f) { if (removal || !canEdit()) return; const rec = selRec(); if (!rec) return; const n = editShape(rec, f, el.value); if (final) setSel(n); else liveSet(n); } }
   // ---- per frame ----
-  let lastObCheck = 0, lastViz = 0;
+  let lastObCheck = 0, lastViz = 0, lastWeatherCheck = 0, weatherMode = game.mode;
   function frame(now) {
+    // Check calendar rollover while already playing, even if the world fetch
+    // is offline. Never rewrite the owner's saved env or reset the sky clock.
+    if (game.mode !== weatherMode || now - lastWeatherCheck >= 30000) {
+      lastWeatherCheck = now; weatherMode = game.mode; applyWeather(st.env, game);
+    }
     if (now - st.lastFetch > 60000 && (dock()?.on || (game.mode === 'pvp' && game.state === 'playing'))) fetchWorld();
     const FM = FMod(); if (!FM) return;
     if (now - lastObCheck > 2000) { lastObCheck = now; const n = FM.MAP_CIRCS().length + FM.MAP_BOXES().length; if (n !== st.obN && Object.keys(st.world).length) applyCols(); }   // area kits add colliders late

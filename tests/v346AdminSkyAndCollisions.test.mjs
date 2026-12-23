@@ -43,14 +43,14 @@ test('env state machine: preset holds, ⏸ FREEZE / ▶ RUN CLOCK, slider, 🔄 
 
 test('applyEnv drives js/skyCycle.js + game.stormOverride; storm presets + slider + ⚡ bolt counter; auto clears', () => {
   const game = { storm: 0, stormOverride: null }, sky = { setPhase: SKY.setPhase, clearPhase: SKY.clearPhase, runFrom: SKY.runFrom };
-  AW.applyEnv({ mode: 'hold', phase: 0.9167, storm: null }, sky, game); assert.ok(Math.abs(SKY.skyPhase() - 0.9167) < 1e-9); assert.equal(SKY.phaseName(SKY.skyPhase()), 'night'); assert.equal(game.stormOverride, null);
+  AW.applyEnv({ mode: 'hold', phase: 0.9167, storm: null }, sky, game, Date.UTC(2027,0,15)); assert.ok(Math.abs(SKY.skyPhase() - 0.9167) < 1e-9); assert.equal(SKY.phaseName(SKY.skyPhase()), 'night'); assert.equal(game.stormOverride, null);
   const now = Date.now(); AW.applyEnv({ mode: 'run', phase: 0.25, t: now - 60_000, storm: 1 }, sky, game);
   assert.ok(Math.abs(SKY.skyPhase(now) - (0.25 + 0.05)) < 1e-6); assert.equal(game.stormOverride, 1); assert.equal(game.storm, 1);
   const S = Object.fromEntries(AW.STORM_PRESETS.map(p => [p[0], p[2]])); assert.deepEqual(S, { auto: null, clear: 0, squall: 0.42, tempest: 1 });
   let e = AW.envStep({}, { k: 'stormPreset', id: 'squall' }); assert.equal(e.storm, 0.42); assert.equal(AW.stormActive(e), 'squall');
   e = AW.envStep(e, { k: 'storm', v: 0.73 }); AW.applyEnv(e, sky, game); assert.equal(game.storm, 0.73); assert.equal(game.stormOverride, 0.73);
   e = AW.envStep(e, { k: 'bolt' }, 5); assert.equal(e.bolt, 1); assert.equal(e.bt, 5);
-  e = AW.envStep(e, { k: 'stormPreset', id: 'auto' }); AW.applyEnv({ ...e, mode: 'auto' }, sky, game); assert.equal(game.stormOverride, null); assert.equal(SKY.skyOverride().mode, 'auto');
+  e = AW.envStep(e, { k: 'stormPreset', id: 'auto' }); AW.applyEnv({ ...e, mode: 'auto' }, sky, game, Date.UTC(2027,0,15)); assert.equal(game.stormOverride, null); assert.equal(SKY.skyOverride().mode, 'auto');
   const M = R('js/main.js'); assert.match(M, /game\.storm = game\.stormOverride \?\?/); assert.match(M, /if \(game\.adminBolt\) \{ game\.adminBolt = 0; game\.flash = 1;/); assert.match(M, /canvas: renderer\.domElement \}\)/);
 });
 
