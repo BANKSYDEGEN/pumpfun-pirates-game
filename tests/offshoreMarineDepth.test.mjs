@@ -22,12 +22,12 @@ test('native rendered offshore seabed matches the collision floor within origina
  for(let i=0;i<p.count;i++)if(p.getX(i)===x&&p.getZ(i)===z){near(p.getY(i),F.H(x,z));hits++;}assert.ok(hits>0);g.dispose();
  const floor=openSeabedGeometry(F,new Set(),-1300,-850,true);assert.ok(floor?.index.count);const v=floor.attributes.position;near(v.getY(0),F.H(v.getX(0),v.getZ(0))-.018,.002);floor.dispose();
 });
-for(const quality of ['low','high','ultra'])test(`doubled whale pods fit actual deep island height field (${quality})`,()=>{
+for(const quality of ['low','high','ultra'])test(`scaled whale pods fit actual deep island height field (${quality})`,()=>{
  const islands={harborZone:{land},isFree:(x,z,r)=>{for(let i=0;i<24;i++){const a=i*Math.PI*2/24;if(land(x+Math.cos(a)*r,z+Math.sin(a)*r))return false;}return !land(x,z);}};
  const root=new T.Group(),update=seaLife(root,islands,()=>0,quality),m=new T.Matrix4(),p=new T.Vector3();let seen={sea_blueWhale:0,sea_whale:0};
  for(const [x,z] of [[1657,177],[2006,204],[1857,192],[1746,587],[-237,28],[892,-937],[904,-1086]])for(let t=0;t<120;t+=8){
   update(t,{x,z},true,{shoreGround:ground,hulls:[],hullCount:0});
-  for(const name of Object.keys(seen)){const mesh=root.getObjectByName(name);if(!mesh?.visible||!mesh.count)continue;for(let j=0;j<mesh.count;j++){mesh.getMatrixAt(j,m);const v=mesh.geometry.attributes.position;for(let k=0;k<v.count;k+=Math.max(1,Math.floor(v.count/180))){p.fromBufferAttribute(v,k).applyMatrix4(m);assert.ok(p.y-ground(p.x,p.z)>1,name+' clipped into real bed');}seen[name]++;}}
+  for(const name of Object.keys(seen)){const mesh=root.getObjectByName(name);if(!mesh?.visible||!mesh.count)continue;for(let j=0;j<mesh.count;j++){mesh.getMatrixAt(j,m);assert.ok(m.getMaxScaleOnAxis()<=50.00001,'whale exceeds 50 m');const v=mesh.geometry.attributes.position;for(let k=0;k<v.count;k+=Math.max(1,Math.floor(v.count/180))){p.fromBufferAttribute(v,k).applyMatrix4(m);assert.ok(p.y-ground(p.x,p.z)>1,name+' clipped into real bed');}seen[name]++;}}
  }
  for(const [name,n] of Object.entries(seen))assert.ok(n>8,name+' missing from real deep water');
 });

@@ -5,14 +5,14 @@ const {sin,cos,exp}=Math;
 const {clamp,smoothstep}=T.MathUtils;
 // One world-space factor for the animal meshes and all size-dependent
 // effects. Keep reference dimensions, catch records and pirate units intact.
-export const MARINE_SCALE=2;
+export const MARINE_SCALE=1.8;
 const referenceLengths={
   shark:6.8,tiger:5.9,hammerhead:5.1,blacktip:2.7,dolphin:3.8,
   whale:20.5,blueWhale:32,orca:9.2,turtle:1.85,ray:2.8,fish:1.24,
   bait:.245,minnow:.16,perch:.36,koi:.88,pike:1.12,eel:1.3,carp:.8,snapper:.55,leviathan:3.18
 };
 export const LENGTH=Object.freeze(Object.fromEntries(
-  Object.entries(referenceLengths).map(([kind,meters])=>[kind,meters*MARINE_SCALE])
+  Object.entries(referenceLengths).map(([kind,meters])=>[kind,kind==="blueWhale"||kind==="whale"?Math.min(50,meters*MARINE_SCALE):meters*MARINE_SCALE])
 ));
 export const ASPECT={ray:1.565,turtle:1.005};
 export const PODS={
