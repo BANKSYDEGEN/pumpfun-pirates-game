@@ -1100,6 +1100,24 @@ if(skullSpur)for(let z=192;z<=228;z+=G){
 }
 if(SKULL_DESCENT)gradeMouths(H,setMouthHeight);
 if(FALLS_PASSAGE)gradeNorth(H,setMouthHeight);
+// Fair one shallow, isolated FBM crease on the interior north-rim slope.
+// This small unoccupied shoulder (over 130 m from both coast and dig site)
+// is not the intentional cliff rim, temple cut, gorge, road or landing.
+// The owner’s earlier brush datum remains exact; the original default
+// heights still apply everywhere outside the feathered 24 x 40 m patch.
+const NORTH_FOLD_BASE=new Map();
+if(COASTM){
+  const fair=[];
+  for(let z=-424;z<=-392;z+=G)for(let x=272;x<=288;x+=G){
+    const q=IDX((x-X0)/G,(z-Z0)/G),h=Hg[q];
+    if(WALK_ORIGINAL.has(q)||skullRoof.has(q)||PEAK_EDIT_BASE.has(q)||GORGE_BASE.has(q)||MOUTH_OLD_HEIGHT.has(q)||GROTTO_OLD_HEIGHT.has(q)||YELLOW_OLD_HEIGHT.has(q))continue;
+    const adjacent=(Hg[q-1]+Hg[q+1]+Hg[q-(NX+1)]+Hg[q+(NX+1)])*.25;
+    const w=.72*sm(268,276,x)*(1-sm(284,292,x))*sm(-428,-416,z)*(1-sm(-400,-388,z));
+    const y=h+Math.max(-1.15,Math.min(1.15,(adjacent-h)*w));
+    if(Math.abs(y-h)>.025)fair.push([q,h,y]);
+  }
+  for(const [q,h,y] of fair){NORTH_FOLD_BASE.set(q,h);Hg[q]=y;}
+}
 // Apply only after every authored shoreline and underwater site is fitted.
 // Existing saved terrain offsets retain their original height reference.
 // Store old depths in a compact typed array; zero means untouched.
@@ -1148,11 +1166,11 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
   // A reset uses the new surface, even where the editor's saved zero
   // reference is offset. Preserve the old brush behaviour outside D3.
-  brushHeight(q) { return GORGE_BASE.has(q)||OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q) ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
+  brushHeight(q) { return GORGE_BASE.has(q)||OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q)||NORTH_FOLD_BASE.has(q) ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
   brushDelta(q, y) {
     const d=y-this.base(q);
     if((OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q)) && Math.abs(d)>30 && !DELTA.has(q)) return 0; // don't turn a deep, unedited floor into a shallow spike
-    if(!GORGE_BASE.has(q)&&!OFFSHORE_EDIT_BASE[q]&&!PEAK_EDIT_BASE.has(q)) return d;
+    if(!GORGE_BASE.has(q)&&!OFFSHORE_EDIT_BASE[q]&&!PEAK_EDIT_BASE.has(q)&&!NORTH_FOLD_BASE.has(q)) return d;
     // terrain_put clips the serialized delta to ±30m. Use the same range
     // before local display and never let a non-reset stroke round to the
     // distinguished zero sentinel on a surveyed cell.
@@ -1161,7 +1179,7 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
       return (clamped || DELTA.get(q) || 1)<0 ? -.01 : .01;
     return clamped;
   },
-  base(q) { return PEAK_EDIT_BASE.get(q) ?? GORGE_BASE.get(q) ?? skullRoof.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (OFFSHORE_EDIT_BASE[q] || (Hb ? Hb[q] : Hg[q])); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
+  base(q) { return NORTH_FOLD_BASE.get(q) ?? PEAK_EDIT_BASE.get(q) ?? GORGE_BASE.get(q) ?? skullRoof.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (OFFSHORE_EDIT_BASE[q] || (Hb ? Hb[q] : Hg[q])); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
@@ -1598,6 +1616,11 @@ export function chunkGeo(ci, cj, step) {
   const skullLip = { x0:76, x1:132, z0:140, z1:192 };
   const overlaps = r => X0+i0*G < r.x1 && X0+i1*G > r.x0 && Z0+j0*G < r.z1 && Z0+j1*G > r.z0;
   const lips = [];
+  // Refine only the little north-rim shoulder (and its untouched verge).
+  // Its old 8m Low chord could sit almost 3m above the walking surface;
+  // both near tiers now sample the actual height field at 2m spacing.
+  const northFoldLip={x0:260,x1:300,z0:-436,z1:-380};
+  if(NORTH_FOLD_BASE.size&&fine<=2&&overlaps(northFoldLip))lips.push(northFoldLip);
   // A few tight bends need the same 2 m surface on either tier.
   // In particular the two roads fan out across one diagonal cell at the
   // plateau, where a straight 4 m triangle can float above boot height.
