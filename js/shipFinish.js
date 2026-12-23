@@ -152,10 +152,10 @@ export function shipWood({base, rows, seed, w=512, h=256, bands=[], vertical=fal
 // Oxide speckling, brush lines and polishing marks live in the albedo.
 // Directional glints are evaluated against the light and view at draw time.
 const metals=new Map();
-function metal(base,seed,brass) {
-  const key=base+'|'+seed+'|'+brass;
+function metal(base,seed,brass,cpu=false) {
+  const key=base+'|'+seed+'|'+brass+(cpu?'|cpu':'');
   if(metals.has(key))return metals.get(key);
-  const w=256,h=128,c=canvas(w,h),g=c.getContext('2d'),r=rng(seed);
+  const w=256,h=128,c=canvas(w,h),g=cpu ? paintContext(c) : c.getContext('2d'),r=rng(seed);
   const color=new THREE.Color(base).multiplyScalar(brass ? .62 : 1.13);
   g.fillStyle='#'+color.getHexString(); g.fillRect(0,0,w,h);
   for(let i=0;i<1500;i++) {
@@ -170,7 +170,7 @@ function metal(base,seed,brass) {
   metals.set(key,t);
   return t;
 }
-export const shipBrass=({base})=>metal(base,592,true);
+export const shipBrass=({base,cpu=false})=>metal(base,592,true,cpu);
 export const shipIron=({base,seed=190})=>metal(base,seed,false);
 
 // Share one shader across surface types. The BRDF receives shadowed incident

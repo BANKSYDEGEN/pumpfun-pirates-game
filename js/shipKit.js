@@ -72,13 +72,16 @@ export const geo = (name) => (KIT.ready ? KIT.geos[KIT.lo ? 'lo' : 'hi'].get(nam
 
 // the skin's painted canvas x the baked detail (AO / grain / seams), same UVs, cached per source texture
 const _det = new WeakMap();
-export function detailize(tex, kind, { flipX = false } = {}) {
+export function detailize(tex, kind, { flipX = false, cpuRead = false } = {}) {
   if (!KIT.ready || !tex?.image || !KIT.img[kind]) return tex;
   let per = _det.get(tex); if (!per) _det.set(tex, per = new Map());
-  const key = kind + (flipX ? '-x' : ''); if (per.has(key)) return per.get(key);
+  const lowCabin = KIT.lo && cpuRead && kind === 'deck' && tex.name === 'ship.timber';
+  const key = kind + (flipX ? '-x' : '') + (lowCabin ? '-cpu' : ''); if (per.has(key)) return per.get(key);
   const d = KIT.img[kind], c = document.createElement('canvas');
   c.width = d.width; c.height = d.height;
-  const g = c.getContext('2d');
+  // The Low cabin's color is flattened on the CPU before being drawn.
+  // Keep only that composite CPU-backed, not the other ship finish maps.
+  const g = c.getContext('2d', lowCabin ? { willReadFrequently: true } : undefined);
   g.drawImage(tex.image, 0, 0, c.width, c.height);
   g.globalCompositeOperation = 'multiply';
   if (flipX) { g.save(); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(d, 0, 0, c.width, c.height); g.restore(); }
@@ -91,6 +94,7 @@ export function detailize(tex, kind, { flipX = false } = {}) {
   }
   g.globalCompositeOperation = 'source-over';
   const t = new THREE.CanvasTexture(c);
+  if (lowCabin) t.userData.lowCabin = true;
   t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.repeat.copy(tex.repeat); t.offset.copy(tex.offset); t.anisotropy = Math.max(tex.anisotropy || 1, KIT.lo ? 2 : 8);
   per.set(key, t); return t;
 }
@@ -105,9 +109,9 @@ export function normalFor(kind, like = null) {
   _nrm.set(k, t); return t;
 }
 // give a toon material the kit look for `kind` (in place; call on a fresh material only)
-export function dressMaterial(m, kind, { strength = 0.55 } = {}) {
+export function dressMaterial(m, kind, { strength = 0.55, cpuRead = false } = {}) {
   if (!KIT.ready || !m) return m;
-  if (m.map) m.map = detailize(m.map, kind);
+  if (m.map) m.map = detailize(m.map, kind, { cpuRead });
   const n = normalFor(kind, m.map); if (n) { m.normalMap = n; m.normalScale = new THREE.Vector2().setScalar(strength*(KIT.lo ? 1 : kind === "sail" ? 1.10 : 1.24)); }
   m.needsUpdate = true; return m;
 }

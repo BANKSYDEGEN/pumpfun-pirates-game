@@ -102,7 +102,7 @@ function* kit(name, mainSailMap, art = false) {
   if (name === 'player') mainSailMap = null;
   yield;
   const ironTex = metalTexture({ base: name === 'boss' || name === 'commodore' ? 0x1e2a24 : 0x2b2f36, highlight: name === 'commodore' ? 0x92b6a2 : name === 'boss' ? 0x6fe39a : 0x9aa6b8 });
-  const goldTex = goldTexture({ base: art ? (S.artTrim ?? 0xffcd77) : S.trim }); // [Timothy v2] new hull: gold trim on every skin (its own colour stays in the wales / bands)
+  const goldTex = goldTexture({ base: art ? (S.artTrim ?? 0xffcd77) : S.trim, cpu: art && LITE }); // [Timothy v2] new hull: gold trim on every skin (its own colour stays in the wales / bands)
   const kitObj = {
     S,
     hull: toon(0xffffff, hullTex, { side: THREE.DoubleSide }),
@@ -131,7 +131,7 @@ function* kit(name, mainSailMap, art = false) {
   yield;
   if (art) { // [Timothy] baked plank / cloth detail multiplied into the scheme's own paint + baked normal maps; kit meshes get AO twins
     const K = kitObj;
-    dressMaterial(K.hull, 'hull', { strength: 1.1 }); dressMaterial(K.deck, 'deck', { strength: 0.9 }); dressMaterial(K.cabin, 'deck', { strength: 0.8 });
+    dressMaterial(K.hull, 'hull', { strength: 1.1 }); dressMaterial(K.deck, 'deck', { strength: 0.9 }); dressMaterial(K.cabin, 'deck', { strength: 0.8, cpuRead: LITE });
     for (const m of [K.sail, K.sailBack, K.main, K.mainBack]) if (m) {
       yield;
       dressMaterial(m, 'sail', { strength: 0.8 });
@@ -496,7 +496,7 @@ class Parts {
       const c = mat.color.clone();
       if (mat.map?.image) try {
         const im = mat.map.image; let d = MEAN_RGB.get(im); // [perf2] mean colour cached per image: was a full-size draw + GPU readback per material per ship (~3-4 s on phones)
-        if (!d) { const cv = document.createElement('canvas'); cv.width = cv.height = 1; const x = cv.getContext('2d'); x.drawImage(im, 0, 0, 1, 1); d = x.getImageData(0, 0, 1, 1).data; MEAN_RGB.set(im, d); }
+        if (!d) { const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cpuMean = mat.map.name === 'ship.brass' || mat.map.userData.lowCabin; const x = cv.getContext('2d', cpuMean ? { willReadFrequently: true } : undefined); x.drawImage(im, 0, 0, 1, 1); d = x.getImageData(0, 0, 1, 1).data; MEAN_RGB.set(im, d); }
         c.multiply(new THREE.Color().setRGB(d[0] / 255, d[1] / 255, d[2] / 255, THREE.SRGBColorSpace));
       } catch (e) { continue; }
       for (const g of list) {
