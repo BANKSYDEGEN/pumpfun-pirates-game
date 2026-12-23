@@ -72,7 +72,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  // Survey fixed camp sites only. Never expose defeated/active enemy positions.
  const camps=PATROL_SITES.map((site,index)=>{
   const [x,z]=layout.footToHarbor(...site.home);
-  return {x,z,leash:site.leash,id:site.firstId,label:'Camp '+(index+1)}
+  return {x,z,leash:site.leash,id:site.firstId,label:site.label || ('Camp '+(index+1))}
  })
  function nearestCamp(w){return camps.reduce((best,p)=>!best||d(w,p)<d(w,best)?p:best,null)}
  function chooseCamp(current,nearest){

@@ -21,7 +21,7 @@ import { ttlMemo, ISLAND_BOARD_TTL_MS } from "./memo.ts"; // [cache-queue]
 import { playerError } from "./lib.ts";
 const islBoardMemo = ttlMemo<any>(ISLAND_BOARD_TTL_MS);
 export const ISLAND_ACTIONS = ["isl_state", "isl_board", "isl_contract", "isl_bounty_post", "isl_bounty_claim", "isl_duel_post", "isl_duel_accept",
-  "isl_duel_settle", "isl_bet", "isl_horde", "isl_crate", "isl_gather", "isl_timer_start", "isl_timer_finish", "isl_sell", "isl_quest", "isl_patrol_start", "isl_patrol_hit", "isl_ctf"] as const;
+  "isl_duel_settle", "isl_bet", "isl_horde", "isl_crate", "isl_gather", "isl_timer_start", "isl_timer_finish", "isl_sell", "isl_quest", "isl_patrol_start", "isl_patrol_hit", "isl_patrol_v2_start", "isl_patrol_v2_hit", "isl_ctf"] as const;
 export type IslandAction = (typeof ISLAND_ACTIONS)[number];
 
 // = js/island/moneyMakers/config.js + js/inventory/islandGoods.js (tests/v349IslandMoneyMakers.test.mjs keeps them in step)
@@ -144,12 +144,19 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
         return Number(data.delta) > 0 ? goldReply(c, who, out) : c.json(200, { ...out, ok: true });
       }
       case "isl_patrol_start":
-      case "isl_patrol_hit": {
+      case "isl_patrol_hit":
+      case "isl_patrol_v2_start":
+      case "isl_patrol_v2_hit": {
         // The player never supplies a payout amount or a death boolean.
         // The service-only RPC owns the encounter UUID and health, and
         // verifies its fixed site, authenticated presence, hit range/cadence
         // and exactly-once gold receipt in one locked transaction.
-        const start = action === "isl_patrol_start";
+        const v2 = action === "isl_patrol_v2_start" || action === "isl_patrol_v2_hit";
+        // Distinct action names make an older Edge reject a newer client rather
+        // than silently dropping the marker and testing overlapping legacy rings.
+        if (v2 ? b.patrol_layout !== 2 : b.patrol_layout !== undefined && b.patrol_layout !== 1)
+          return c.json(400,{error:"Unknown patrol layout"});
+        const start = action === "isl_patrol_start" || action === "isl_patrol_v2_start";
         const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 2000;
         const net = b.net_id == null ? null : typeof b.net_id === "string" && /^[a-z0-9]{6,20}$/.test(b.net_id) ? b.net_id : "";
         const spawn = b.spawn;
@@ -160,7 +167,7 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
         if (!start && (!encounter || !finite(b.enemyX) || !finite(b.enemyZ) || !["sword", "musket"].includes(String(b.weapon)) ||
             !finite(damage) || !Number.isInteger(damage) || damage < 19 || damage > 21))
           return c.json(400, { error: "bad request" });
-        const data = await rpc(c, "pvp_patrol_op", {
+        const data = await rpc(c, v2 ? "pvp_patrol_op_v2" : "pvp_patrol_op", {
           p_player: pid, p_op: start ? "start" : "hit", p_spawn: spawn, p_req: req, p_x: b.x, p_z: b.z, p_net: net,
           p_encounter: encounter, p_enemy_x: start ? null : b.enemyX, p_enemy_z: start ? null : b.enemyZ,
           p_weapon: start ? null : b.weapon, p_damage: start ? null : damage,

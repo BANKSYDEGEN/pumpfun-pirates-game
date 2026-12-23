@@ -2,6 +2,7 @@ import {reportVoyage} from './dock/voyageEvents.js';
 import {collectionItem,collectionEligible,parseCollection,sanitizeCollectionGear,collectionTrimWire,collectionTrimFromWire} from './collectionAuthority.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
 import { DEV } from './env.js';
+import { harborBotRows } from './harborTraffic.js';
 import { isKey } from './keybinds.js';
 // PUMPFUN PIRATES · PvP ARENA (BETA): drop-in, real-time, free-for-all on a shared sea.
 // Netcode: js/transport.js (Supabase Realtime broadcast fallback, or the relay server in server/), no presence.
@@ -140,12 +141,18 @@ export const SPAWNS_ISLAND = SAIL_ALL ? [...islandSpawnRing(16, 650), ...islandS
 export const islandSpawnsDeep = (H) => { if (!H) return SPAWNS_ISLAND; const deep = SPAWNS_ISLAND.filter(([x, z]) => { try { return H(x, z) < -9; } catch { return true; } }); return deep.length ? deep : SPAWNS_ISLAND; };
 // [v314] BANKSY t1680u "spawn the commodore at random spots around island": uniform random pick from the deep island pool
 // (> 540 m from the dock), > 160 m clear of every ship, and > 400 m from the last Commodore spawn when possible (a new side each time)
-export function pickBossSpawn(H, ships = [], lastPos = null, rnd = Math.random) {
-  const deep = islandSpawnsDeep(H).filter(([x, z]) => Math.hypot(x - HARBOR_DOCK.x, z - HARBOR_DOCK.z) > DOCK_KEEP.spawn);
-  if (!deep.length) return null;
-  let c = deep.filter(([x, z]) => ships.every(s => Math.hypot(s.x - x, s.z - z) > 160)); if (!c.length) c = deep;
-  if (lastPos) { const far = c.filter(([x, z]) => Math.hypot(x - lastPos[0], z - lastPos[1]) > 400); if (far.length) c = far; }
-  const pt = c[Math.min(c.length - 1, Math.floor(rnd() * c.length))]; return [pt[0], pt[1]];
+export function pickBossSpawn(H, ships=[], lastPos=null, rnd=Math.random, mapPoint=p=>p) {
+ const deep=islandSpawnsDeep(H).map(mapPoint).filter(pt=>{
+   if(!pt||!Number.isFinite(pt[0])||!Number.isFinite(pt[1]))return false;
+   const [x,z]=pt;
+   if(Math.hypot(x-HARBOR_DOCK.x,z-HARBOR_DOCK.z)<=DOCK_KEEP.spawn||Math.hypot(x,z)<=DOCK_KEEP.spawn0||!islandSeaOk(x,z,70))return false;
+   if(H){try{if(!(H(x,z)<-9))return false;}catch{return false;}}
+   return true;
+ });
+ const clear=(pt,min)=>ships.every(s=>s.alive===false||s.sinking||Math.hypot(s.x-pt[0],s.z-pt[1])>min);
+ let c=deep.filter(pt=>clear(pt,160));if(!c.length)c=deep.filter(pt=>clear(pt,110));if(!c.length)return null;
+ if(lastPos){const far=c.filter(([x,z])=>Math.hypot(x-lastPos[0],z-lastPos[1])>400);if(far.length)c=far;}
+ const pt=c[Math.min(c.length-1,Math.floor(rnd()*c.length))];return [pt[0],pt[1]];
 }
 // heading (yaw, forward = (sin, cos)) along the island patrol ring: tangent + a radial spring back to radius R
 export function patrolHeading(x, z, dir = 1, R = 760) {
@@ -158,12 +165,12 @@ const SPAWNS = [...Array.from({ length: 16 }, (_, i) => [Math.cos(i / 16 * 6.283
 
 // [v314] island-patrol steering (harbor + sail-all): hunt a real live target, otherwise orbit the island at e.patrolR; never wait /
 // cluster by the harbor dock (keep-out 480 m patrolling, 300 m even while hunting); 24 / 48 m shallow look-ahead round headlands + islets
-export function islandSteer(e, desired, L) {
+export function islandSteer(e, desired, L, traffic = a => a) {
   const dx = e.x - SAIL.cx, dz = e.z - SAIL.cz, d = Math.hypot(dx, dz);
   if (d > SAIL.r - 80) return Math.atan2(-dx, -dz); // pull back into the sail disc
   const dir = e.patrolDir || 1, R = e.patrolR || 760;
   const hasTarget = !!(e.tgt && e.tgt.alive);
-  let steer = hasTarget ? desired : patrolHeading(e.x, e.z, dir, R);
+  let steer = traffic(hasTarget ? desired : patrolHeading(e.x, e.z, dir, R));
   const kx = e.x - HARBOR_DOCK.x, kz = e.z - HARBOR_DOCK.z, kd = Math.hypot(kx, kz) || 1;
   const keep = hasTarget ? DOCK_KEEP.hunt : DOCK_KEEP.patrol;
   if (kd < keep) { // dock keep-out: push away from the dock, blended with the patrol tangent so they round the N / S coast
@@ -603,19 +610,27 @@ export function createPvp(K) {
     const isle = SAIL_ALL && where === 'harbor'; // [v314] the Commodore spawns + patrols round the island too, never off the dock
     let pt = null;
     if (isle) { const L = K.dock?.layout, H = L?.FM?.H && L.harborToFoot ? (x, z) => L.FM.H(...L.harborToFoot(x, z)) : null; // [v314] random spot round the island
-      pt = pickBossSpawn(H, allShips(), boss.last); if (pt && K.islands?.freeSpot) pt = K.islands.freeSpot(pt[0], pt[1], 16); }
-    const [x, z] = pt || pickSpawn(null, isle).pt, e = K.spawnEnemy(x, z, 2, 'boss'), id = `b${++botSeq}${myId.slice(-4)}`;
+      pt = pickBossSpawn(H, allShips(), boss.last, Math.random, p=>{
+        const q=K.islands?.freeSpot?K.islands.freeSpot(p[0],p[1],18):p;
+        return K.islands?.isFree&&!K.islands.isFree(q[0],q[1],18)?null:q;
+      });if(!pt)return null;
+    }else{
+      const spawn=pickSpawn(null,isle,18);if(spawn.crowded||!spawn.pt)return null;pt=spawn.pt;
+    }
+    const [x,z]=pt,e=K.spawnEnemy(x,z,2,'boss'),id=`b${++botSeq}${myId.slice(-4)}`;
     e.net = { id, kind: 'bot' }; e.yaw = Math.atan2(P().x - x, P().z - z); e.harborBoss = true;
     if (isle) { islandPatrolInit(e, x, z); e.patrolDir = Math.random() < 0.5 ? 1 : -1; e.patrolR = 660 + Math.random() * 300; e.yaw = patrolHeading(x, z, e.patrolDir, e.patrolR); boss.last = [x, z]; } e.noFlee = true; e.dmgBy = new Map();
     e.pilot = hunterPilot(e); // [v99] hunter hook (always null: the AI sails it)
     e.bar.querySelector('.name').textContent = '☠ THE COMMODORE'; e.bar.classList.add('t-boss', 'harbor-boss');
     scaleAi(e); bots.set(id, e); boss.e = e;
-    K.banner('☠ THE COMMODORE!', room ? `the Commodore sails in · ${formatGoldAmount(e.gold)} Booty, shared by damage` : `the Commodore sails in · sink him for ${formatGoldAmount(e.gold)} Booty`); K.sfx?.boss?.();
+    // Silent arrival; the existing minimap marker remains.
     return e;
   }
   function bossTick(dt) {
     const on = where === 'harbor' && !spec.on && (room ? isHost && performance.now() >= hb.listenUntil : P().alive && !me.dead); // [v99] a shared copy: the host's clock
-    if (on && !bossAlive()) { boss.t -= dt; if (boss.t <= 0) { boss.t = HARBOR_BOSS.every[0] + Math.random() * (HARBOR_BOSS.every[1] - HARBOR_BOSS.every[0]); spawnBoss(); } }
+    if(on&&!bossAlive()){
+      boss.t-=dt;if(boss.t<=0)boss.t=spawnBoss()?HARBOR_BOSS.every[0]+Math.random()*(HARBOR_BOSS.every[1]-HARBOR_BOSS.every[0]):2;
+    }
     bossBar();
   }
   function bossBar() {
@@ -671,7 +686,7 @@ export function createPvp(K) {
     if (aiWanted()) {
       const alive = [...bots.values()].filter(b => b.alive && !b.harborBoss && !b.remote).length; // the boss is extra
       const want = harborAiCount(copyLevel()) + (SAIL_ALL ? 6 : 0) + (room ? Math.min(HARBOR_NET.extraAiMax, livePeers().length * HARBOR_NET.extraAi) : 0); // [sail-around] +6 outer-coast AI when sail-all
-      if (alive < want) { const preferIsland = SAIL_ALL && where === 'harbor'; const [x, z] = pickSpawn(null, preferIsland).pt; const e = K.spawnEnemy(x, z, 1, null); const id = `b${++botSeq}${myId.slice(-4)}`; e.net = { id, kind: 'bot' }; e.bar.querySelector('.name').textContent = ''; e.yaw = Math.atan2(-x, -z); if (preferIsland) islandPatrolInit(e, x, z); e.dmgBy = new Map(); scaleAi(e); bots.set(id, e); } // [v314] every harbor AI patrols round the island
+      if (alive < want) { const preferIsland = SAIL_ALL && where === 'harbor'; const spawn=pickSpawn(null,preferIsland,16); if(!spawn.crowded&&spawn.pt){const [x,z]=spawn.pt; const e=K.spawnEnemy(x, z, 1, null); const id = `b${++botSeq}${myId.slice(-4)}`; e.net = { id, kind: 'bot' }; e.bar.querySelector('.name').textContent = ''; e.yaw = Math.atan2(-x, -z); if (preferIsland) islandPatrolInit(e, x, z); e.dmgBy = new Map(); scaleAi(e); bots.set(id, e); }} // [v314] every harbor AI patrols round the island
     } else clearLocalAi(false, true);
     capPiles(true);
   }
@@ -799,13 +814,13 @@ export function createPvp(K) {
       Object.assign(e, { remote: true, seenAt: now, netState: { yr: 0, x: e.x, z: e.z, y: e.yaw, v: e.speed, t: 0, h: e.hp, m: e.maxHp, a: true, p: false, at: now } }); }
   }
   // the host's AI ships ride in its state message: [id, boss, x, z, yaw, speed, hp, maxHp, size, dmg×, reload, accuracy, range, top speed, gold, level, guns]
-  const aiRows = () => [...bots.values()].filter(b => !b.remote && b.alive && !b.fade).slice(0, 12).map(b => [b.net.id, b.harborBoss ? 1 : 0, r1(b.x), r1(b.z), r2(b.yaw), r1(b.speed), Math.round(b.hp), Math.round(b.maxHp),
+  const aiRows = () => harborBotRows(bots.values()).map(b => [b.net.id, b.harborBoss ? 1 : 0, r1(b.x), r1(b.z), r2(b.yaw), r1(b.speed), Math.round(b.hp), Math.round(b.maxHp),
     r2(b.aiK || 1), r2(b.dmgMul || 1), r2(b.reload || 3), r2(b.accuracy || 0.6), Math.round(b.fireR || 70), r1(b.maxSpeed || 7), Math.round(b.gold || 0), b.aiLevel | 0, b.cannons | 0, b.hoard | 0]); // [ai-loot] 17 = hoarded sea gold
   function makeProxy(id, isBoss, x, z, k, guns) {
     const e = K.spawnEnemy(x, z, isBoss ? 2 : 1, isBoss ? 'boss' : null);
     e.x = x; e.z = z; e.net = { id, kind: 'bot' }; e.remote = true; e.aiK = k;
     if (isBoss) { e.harborBoss = true; e.noFlee = true; e.bar.querySelector('.name').textContent = '☠ THE COMMODORE'; e.bar.classList.add('t-boss', 'harbor-boss'); if (guns) { e.cannons = guns; K.refitGuns?.(e); } boss.e = e;
-      if (!spec.on || spec.harbor) { K.banner('☠ THE COMMODORE!', 'the Commodore sails in · sink him together, the Booty is shared by damage'); K.sfx?.boss?.(); } }
+    } // Receiving the boss snapshot is also silent.
     else e.bar.querySelector('.name').textContent = '';
     scaleMesh(e, k); bots.set(id, e); return e;
   }
@@ -1179,10 +1194,10 @@ export function createPvp(K) {
     if (room && where === 'harbor') for (const p of livePeers()) { const s = p.ship; if (!s?.alive || s.prot || !p.st?.a || unmanned(s)) continue; const d = Math.hypot(s.x - e.x, s.z - e.z); if (d < bd) { bd = d; best = s; } }
     return best;
   }
-  function botSteer(e, desired) {
-    if (where === 'harbor' && SAIL_ALL && e.islandPatrol) return islandSteer(e, desired, K.dock?.layout);
+  function botSteer(e, desired, traffic = a => a) {
+    if (where === 'harbor' && SAIL_ALL && e.islandPatrol) return islandSteer(e, desired, K.dock?.layout, traffic);
     const r = Math.hypot(e.x, e.z);
-    return r > PVP_ARENA_R - 50 || (COAST_ON && where === 'harbor' && e.x > COAST_TURN_X && !e.islandPatrol) ? Math.atan2(-e.x, -e.z) : desired;
+    return r > PVP_ARENA_R - 50 || (COAST_ON && where === 'harbor' && e.x > COAST_TURN_X && !e.islandPatrol) ? Math.atan2(-e.x, -e.z) : where==='harbor'?traffic(desired):desired;
   } // [Emerly] coast: west-bay bots turn before berths; [sail-around] island-patrol bots use sail disc + shallow look-ahead
   // [ai-loot] BANKSY t2813u: harbor AI ships fish floating sea gold too. A pickup takes the pile off the sea for everyone and the
   // ship's sink pile grows by the pile + AI_LOOT.bonus (so sinking a hoarder pays MORE than the gold it took). Only the ship's owner
@@ -1206,7 +1221,7 @@ export function createPvp(K) {
     else { l.taken = true; room?.send('got', { pid: l.pid, to: e.net.id, v }); applyGot({ pid: l.pid, to: e.net.id, v }); }
     hoardTag(e, e.hoard);
   }
-  function pickSpawn(selfShip = null, preferIsland = false) {
+  function pickSpawn(selfShip = null, preferIsland = false, npcRadius=0) {
     const ships = allShips().filter(s => s !== selfShip);
     let SP = COAST_ON && where === 'harbor'
       ? (SAIL_ALL && preferIsland && SPAWNS_ISLAND.length ? SPAWNS_ISLAND : SPAWNS_COAST)
@@ -1218,9 +1233,22 @@ export function createPvp(K) {
         SP = islandSpawnsDeep((x, z) => L.FM.H(...L.harborToFoot(x, z)));
       }
     }
-    let best = SP[0], bd = -1;
-    for (const pt of SP.map(q => K.islands ? K.islands.freeSpot(q[0], q[1], 16) : q)) { let d = 1e9; for (const s of ships) d = Math.min(d, Math.hypot(s.x - pt[0], s.z - pt[1])); if (d > bd) { bd = d; best = pt; } }
-    return { pt: best, crowded: bd < SAFE_R }; // [solid rocks] spawn points are nudged clear of rocks
+    let best=npcRadius?null:SP[0],bd=-1;
+    const L=K.dock?.layout;
+    for(const pt of SP.map(q=>K.islands?K.islands.freeSpot(q[0],q[1],npcRadius||16):q)){
+      if(npcRadius){
+        if(!pt||!pt.every(Number.isFinite))continue;
+        const [x,z]=pt;
+        if(K.islands?.isFree&&!K.islands.isFree(x,z,npcRadius))continue;
+        if(where==='harbor'&&preferIsland&&SAIL_ALL){
+          if(!islandSeaOk(x,z,70)||Math.hypot(x-HARBOR_DOCK.x,z-HARBOR_DOCK.z)<=DOCK_KEEP.spawn||Math.hypot(x,z)<=DOCK_KEEP.spawn0)continue;
+          if(L?.FM?.H&&L.harborToFoot&&!(L.FM.H(...L.harborToFoot(x,z)) < -9))continue;
+        }else if(where==='harbor'&&COAST_ON&&!coastSeaOk(x,z))continue;
+      }
+      let d=1e9;for(const s of ships)d=Math.min(d,Math.hypot(s.x-pt[0],s.z-pt[1]));
+      if(d>bd){bd=d;best=pt;}
+    }
+    return {pt:best,crowded:bd<SAFE_R}; // [solid rocks] spawn points are nudged clear of rocks
   }
 
   // ---------------- cannon fire / hits ----------------
@@ -1641,10 +1669,26 @@ export function createPvp(K) {
     if (Math.hypot(l.x - P().x, l.z - P().z) < 200) K.popup(new THREE.Vector3(l.x, 6, l.z), map ? `${formatGoldAmount(value)} Booty + TREASURE MAP` : `${formatGoldAmount(value)} Booty`, 'hit');
   }
   function removePile(pid) { const l = piles.get(pid); if (!l) return; piles.delete(pid); const i = loot.indexOf(l); if (i >= 0) loot.splice(i, 1); scene.remove(l.mesh); }
-  function lootStep(l) { // main loop, per pile: claim it when we sail over it
+  // Ground piles are physical chests: offer the existing claim only within
+  // the same pickup radius, on foot. Sailing piles still auto-scoop unchanged.
+  function landLootReach(l){
+    const d=K.dock,w=d?.walker?.w;
+    return !!(l&&l.gy!=null&&d?.onFoot&&w?.active&&!w.ride&&!w.swim&&!w.freeSwimming&&!d.inHull&&!d.battle?.me?.down&&
+      Math.hypot(w.x-l.x,w.z-l.z)<=2.4&&Math.abs(w.y-l.gy)<=1.6);
+  }
+  function landLootPrompt(){
+    let best=null,dist=Infinity;const w=K.dock?.walker?.w;
+    if(!w)return null;
+    for(const l of piles.values()){
+      if(l.taken||!landLootReach(l))continue;
+      const r=Math.hypot(w.x-l.x,w.z-l.z);if(r<dist){best=l;dist=r;}
+    }
+    return best?{label:'COLLECT BOOTY CHEST',key:'E',tag:'collect',primary:true,fn:()=>lootStep(best,true)}:null;
+  }
+  function lootStep(l, landRequested=false) { // main loop, per pile: sea pickup, ground pickup only on explicit action
     if (!piles.has(l.pid)) return;
     { const t = performance.now(); if (t - (l.pulseT || 0) > 3500) { l.pulseT = t + Math.random() * 800; if (Math.hypot(l.x - P().x, l.z - P().z) < 260) fx.ring(new THREE.Vector3(l.x, 0, l.z), 1.5, 7, 1.2); } } // [v105] a soft gold ring every few s: easy to find
-    if (l.gy != null) { const d = K.dock, w = d?.walker?.w; if (!d?.onFoot || !w || d.battle?.me?.down > 0 || Math.hypot(w.x - l.x, w.z - l.z) > 2.4) return; } // [v370] a land pile: walk over it
+    if(l.gy!=null){if(!landRequested||!landLootReach(l))return;} // same claim path, explicit ground interaction only
     else { const pl = P(); if (me.dead || !pl.alive) return;
     if (!touchesGold(pl, l.x, l.z)) return; } // [big-hitbox] any part of the hull
     const now = performance.now(); if (l.claimT && now - l.claimT < 1500) return; l.claimT = now;
@@ -2472,7 +2516,7 @@ export function createPvp(K) {
     }
     return r;
   }
-  const api = { starterShirt, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, hud, skinObj,
+  const api = { starterShirt, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,

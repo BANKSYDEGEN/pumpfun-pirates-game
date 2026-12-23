@@ -19,7 +19,7 @@ import { tidalWeight } from '../ocean.js';
 import { createPortableFishing } from './portableFishing.js';
 import { createPortableFishingHud, portableFishingPromptVisible } from './portableFishingHud.js';
 import { confirmedRod } from '../collectionAuthority.js';
-import {createDeepTreasure, diveTelemetry} from './deepTreasure.js';
+import {createDeepTreasure, deepTreasureActions, diveTelemetry} from './deepTreasure.js';
 import { createScubaOxygen, scubaExposure } from './scubaOxygen.js';
 import { confirmedScuba, confirmedScubaOwned, confirmedCollectionOwner, confirmedCollection, auraPreference, auraProof, rememberSignedAura } from '../collectionAuthority.js';
 import { createAutoScuba, scubaOutfitWanted, createScubaOutfitGrace, exteriorRopeWet } from './autoScuba.js';
@@ -1168,7 +1168,7 @@ export async function createDock(ctx) {
     const footRoute=footPad?footPromptBindings({prompt:actions.map(s=>!!(s&&!s.disabled&&s.fn&&!['portableFish','dockFish','sharkPunch'].includes(s.tag))),
       alternateFoot:!!(canoe?.mode==='canoe'||walker.w.body?.swim||walker.w.swim||walker.w.freeSwimming||zip?.riding||walker.w.ride),
       riding:!!(zip?.riding||(deckWalk?.cancelLadder&&walker.w.ride)),deckMotion:!!deckMobility(),overboard:!!deckWalk?.dockJumpReady||canJumpOffRopeTop(deckWalk,walker.w),
-      fishing:!!poleContext||actions.some(s=>s?.tag==='dockFish')}):[];
+      fishing:!!poleContext||actions.some(s=>s?.tag==='dockFish'),collectSlot:actions.findIndex(s=>s?.tag==='collect'),surfaceSlot:actions.findIndex(s=>s?.tag==='surface')}):[];
     const sig = JSON.stringify([language(),footPad,footRoute, actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
     if (sig === uiSig) return; uiSig = sig;
     acts.style.display = visible.some(Boolean) ? 'flex' : 'none';
@@ -1375,6 +1375,8 @@ export async function createDock(ctx) {
       sharkPunch:()=>!!sharkPunchPrompt(),punchShark:()=>defendShark(),
       fishing:()=>canFishPole()||!!dockFish(),fishingActive:()=>canFishPole()&&portableRod.phase!=='idle',
       fish:()=>{const legacy=dockFish();if(canFishPole()&&(portableRod.phase!=='idle'||!legacy))portableRod.press();else if(legacy)press(legacy);},
+      collectSlot:()=>[actA,actB,actC,actD].findIndex(s=>s?.tag==='collect'),
+      surfaceSlot:()=>[actA,actB,actC,actD].findIndex(s=>s?.tag==='surface'),
       prompts: () => [padPrompt(actA), padPrompt(actB) && ((onFoot || deckWalk || inCanoe()) || !['Y','R3'].includes(actB.pad)), padPrompt(actC), padPrompt(actD)], /* [shore-pad] a Y-only second prompt (LAUNCH CANOE / ANCHOR & CANOE) never answers X: X stays the anchor */ press: (i) => { if (game.state === 'playing' && !seaPend) press([actA,actB,actC,actD][i]); },
       mooredHelm: firstDockHelm,
       setSailMoored: () => { if(firstDockHelm() && game.state==='playing' && !seaPend && !story?.showing?.()) setSail(); },
@@ -2362,7 +2364,7 @@ export async function createDock(ctx) {
       const tavernActs = tavern?.prompts();
       if (diveActs) setActs(diveActs.a, diveActs.b);
       else if (tavernActs) setActs(...tavernActs);
-      else if (swimming) setActs(swimming.a,swimming.b,deepTreasure.prompt());
+      else if (swimming) setActs(...deepTreasureActions(swimming,deepTreasure.prompt()));
       else if (zip?.riding) { setActs({ label: 'JUMP / E · DROP OFF', padLabel: 'DROP OFF', key: 'E', primary: true, fn: () => { walker.w.zipDrop = true; } }, { label: 'TURN BACK', padLabel: 'TURN BACK', key: 'S', pad: 'Y', fn: () => zip.reverse?.() }); }
       else if (ladders?.climbing) setActs(null, null); // [dock-ladders] mid-climb: no prompts (the climb itself never has one)
       else if (shipHull?.inHull) {
@@ -2387,10 +2389,12 @@ export async function createDock(ctx) {
             const label=(q.src?.area&&world.foot.areas?.label(q.src))||treasure.label(q)||q.label;
             const nativeFish=q.src?.id==='lagoon_fish';
             const quiet=nativeFish&&['CAST YOUR LINE','CAST AGAIN'].includes(label);
-            best={label,quietCast:quiet?'dock':null,...(nativeFish?{tag:'dockFish',key:fishingKeyLabel(),pad:'▶'}:{}),fn:()=>interact(q)};
+            const collects=q.kind==='idol_shard'||q.kind==='dig'||q.kind==='cave'||['lagoon_grotto','jungle_ruin_chest','j_moss','j_idol','j_ledge'].includes(q.src?.id||q.id);
+            best={label,quietCast:quiet?'dock':null,...(nativeFish?{tag:'dockFish',key:fishingKeyLabel(),pad:'▶'}:collects?{tag:'collect'}:{}),fn:()=>interact(q)};
           }
         }
-        if (!best && lootBags?.on) { const lp = lootBags.prompts({ onFoot: true, W }); if (lp) best = { label: lp.label, primary: true, key: 'E', fn: () => lootBags.act() }; }
+        if (!best && lootBags?.on) { const lp = lootBags.prompts({ onFoot: true, W }); if (lp) best = { label: lp.label, primary: true, key: 'E', tag:'collect', fn: () => lootBags.act() }; }
+        if(!best)best=ctx.pvp()?.landLootPrompt?.()||null;
         if (!best && houses?.on) { const hp = houses.prompts({ onFoot: true, W }); if (hp) best = { label: hp.label, primary: !!hp.primary, key: hp.key || 'E', fn: () => houses.act(hp.tag, { door: hp.door }) }; }
         let cp = canoe?.prompts({ s, onFoot: true, W, docking });
         const runCanoe = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goSwimAt, goAboard: boardLocal, docking, walkerExit: () => { onFoot = false; mm?.cancelDive(); showFreeSwim(false); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });

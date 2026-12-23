@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+globalThis.addEventListener??=()=>{};globalThis.removeEventListener??=()=>{};globalThis.matchMedia??=()=>({matches:false,addEventListener(){}});globalThis.requestAnimationFrame??=()=>0;globalThis.Image??=class {set src(v){setTimeout(()=>this.onerror?.(),0);}};globalThis.sessionStorage??={getItem:()=>null,setItem(){},removeItem(){}};
+document.documentElement={classList:{add(){},remove(){},contains:()=>false,toggle(){}}};
+const original=document.createElement;
+document.createElement=tag=>{const e=original(tag);if(tag==='canvas')e.getContext=()=>new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>(t[k]=v,true)});return e;};
+const PV=await import('../../js/pvp.js');
+const {coastLayout}=await import('../../js/dock/layout.js');
+const {SAIL}=await import('../../js/dock/canoe.js');
+const {createIslands}=await import('../../js/props.js');
+const {colliderSets}=await import('../../js/dock/world.js');
+const L=await coastLayout(),isl=createIslands('low');
+const H=(x,z)=>L.FM.H(...L.harborToFoot(x,z));
+isl.setHarbor({clearR:1350,islets:[[6,-118,488,2.1,.85],[0,-470,150,4,1],[7,-360,-340,1.2,.9],[4,70,-490,5.1,.95]],island:colliderSets(L.shipCircles),land:(x,z)=>H(x,z)>-6});
+const map=p=>{const q=isl.freeSpot(...p,18);return isl.isFree(...q,18)?q:null;};
+let seed=2831;const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
+let last=null,picks=[];const ships=[{x:200,z:0},{x:PV.SPAWNS_ISLAND[0][0],z:PV.SPAWNS_ISLAND[0][1]}];
+for(let i=0;i<40;i++){const p=PV.pickBossSpawn(H,ships,last,rnd,map);assert.ok(p);assert.ok(isl.isFree(...p,18));assert.deepEqual(isl.freeSpot(...p,18),p);assert.ok(H(...p)<-9);assert.ok(ships.every(s=>Math.hypot(s.x-p[0],s.z-p[1])>160));assert.ok(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>400);picks.push(p);last=p;}
+const quads=new Set(picks.map(p=>(p[0]>=SAIL.cx?1:0)+(p[1]>=SAIL.cz?2:0)));assert.equal(quads.size,4);
+const occupied=PV.SPAWNS_ISLAND.map(map).filter(Boolean).map(([x,z])=>({x,z}));assert.equal(PV.pickBossSpawn(H,occupied,null,rnd,map),null);assert.ok(PV.pickBossSpawn(H,[],null,rnd,map));
+console.log('PASS actual post-nudge',{n:picks.length,quadrants:[...quads],distinct:new Set(picks.map(p=>p.join(','))).size,shallowest:Math.max(...picks.map(p=>H(...p))),minDock:Math.min(...picks.map(p=>Math.hypot(p[0]-160,p[1]))),occupied:occupied.length,colliders:L.shipCircles.length});process.exit(0);

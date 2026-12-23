@@ -77,12 +77,22 @@ export const MAP = {
 };
 // One routing table for gameplay and action glyphs. Square is never an interaction on foot.
 // Watercraft/swimming keep Cross primary; D-pad fills additional prompt slots without taking weapon selection.
-export function footPromptBindings({prompt=[],alternateFoot=false,riding=false,fishing=false,fishingActive=false,deckMotion=false,overboard=false}={}) {
+export function footPromptBindings({prompt=[],alternateFoot=false,riding=false,fishing=false,fishingActive=false,deckMotion=false,overboard=false,collectSlot=-1,surfaceSlot=-1}={}) {
   if(riding)return ['A','Y',null,null];
   const slots=prompt.map((v,i)=>v?i:-1).filter(i=>i>=0);
   const buttons=alternateFoot&&!deckMotion&&!overboard?['A','Y']:['Y'];
   buttons.push(...(fishing||fishingActive?['LEFT','UP']:['RIGHT','LEFT','UP']));
-  const mapped=[];slots.forEach((i,k)=>{mapped[i]=buttons[k]||null;});return mapped;
+  const mapped=[];
+  // An offered pickup owns Triangle even while its receipt is pending. Do
+  // not let a second press switch to surfacing, diving or another interaction.
+  if(collectSlot>=0&&collectSlot<prompt.length){
+    mapped[collectSlot]='Y';buttons.splice(buttons.indexOf('Y'),1);
+    const ix=slots.indexOf(collectSlot);if(ix>=0)slots.splice(ix,1);
+    if(buttons.includes('A')&&slots.includes(surfaceSlot)){
+      mapped[surfaceSlot]='A';buttons.splice(buttons.indexOf('A'),1);slots.splice(slots.indexOf(surfaceSlot),1);
+    }
+  }
+  slots.forEach((i,k)=>{mapped[i]=buttons[k]||null;});return mapped;
 }
 const promptAction=i=>['promptA','promptB','promptC','promptD'][i];
 // Map owns a separate button; Triangle never falls through to a map toggle.
@@ -347,7 +357,7 @@ export function initGamepad(opts = {}) {
     if(padHooks.dock?.noclipActive?.())return 'noclip';
     return padHooks.dock?.onFoot?.() ? 'foot' : 'sea';
   }
-  function context() { const D = padHooks.dock; return { deckMotion:!!D?.deckMotion?.(),overboard:!!D?.overboard?.(),sharkPunch:!!D?.sharkPunch?.(),fishing:!!D?.fishing?.(),fishingActive:!!D?.fishingActive?.(),prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), canCrouch: !!D?.canCrouch?.(), mooredHelm:!!D?.mooredHelm?.(),alternateFoot:!!D?.alternateFoot?.(), quests: !!D?.quests?.() }; }
+  function context() { const D = padHooks.dock; return { deckMotion:!!D?.deckMotion?.(),overboard:!!D?.overboard?.(),sharkPunch:!!D?.sharkPunch?.(),fishing:!!D?.fishing?.(),fishingActive:!!D?.fishingActive?.(),prompt: D?.prompts?.() || [false, false], collectSlot:D?.collectSlot?.()??-1,surfaceSlot:D?.surfaceSlot?.()??-1, area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), canCrouch: !!D?.canCrouch?.(), mooredHelm:!!D?.mooredHelm?.(),alternateFoot:!!D?.alternateFoot?.(), quests: !!D?.quests?.() }; }
 
   function doAction(a, down, m) {
     const hold = a.startsWith('+'), n = hold ? a.slice(1) : a, D = padHooks.dock;

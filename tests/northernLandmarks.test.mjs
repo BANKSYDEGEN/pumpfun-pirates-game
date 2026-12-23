@@ -10,7 +10,7 @@ const {default:jungle}=await import('../js/island/areas/jungle.js');
 const {createJungleRun}=await import('../js/island/areas/jungleRun.js');
 const {libAreaBuilt}=await import('../js/island/libTex.js');
 const {HARBOR_MODULES}=await import('../js/preloadList.js');
-const {SPAWNS}=await import('../js/island/shardSpawns.js');
+const {SPAWNS,spawnsForDay}=await import('../js/island/shardSpawns.js');
 const mat=new T.MeshStandardMaterial({vertexColors:true}), OUT={plain:mat,sway:mat};
 function count(root) {
   let tris=0;
@@ -27,7 +27,8 @@ test('name plates and daily shard positions match the three places',()=>{
   for(const [x,z,title] of [[110,-315.7,'GALLOWS RUM WORKS'],[118,-342,'GALLOWS VALLEY'],[45,-454,'SUNKEN RUINS'],[8,-391.6,"MOSSBEARD'S OUTPOST"]]){
     assert.equal(locatePoint(x,z).district,title);
   }
-  for(const [u,v] of [[110.5,-327],[4,-386.5],[50,-447.5]]) assert.ok(SPAWNS.some(([,x,z])=>x===u&&z===v));
+  for(const [u,v] of [[110.5,-327],[4,-386.5],[50,-447.5]]) assert.ok(spawnsForDay("2026-12-23").some(([,x,z])=>x===u&&z===v));
+  for(const [name,u,v] of [["Gallows Rum Works",110,-320],["Mossbeard’s Outpost",5.5,-386.85],["Temple Jungle, ruins",45,-454]]) assert.ok(SPAWNS.some(([n,x,z])=>n.startsWith(name)&&Math.hypot(x-u,z-v)<18));
 });
 test('the retired D2 mesh cannot overwrite the art or introduce a duplicate NPC',()=>{
   assert.doesNotMatch(libAreaBuilt.toString(),/d2Blender/);

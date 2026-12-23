@@ -1,6 +1,6 @@
 // [story-missions] DAILY IDOL SHARD SPAWNS: pure data + the per-day pick (no three.js, unit-tested). Built in the world by js/dock/idolShards.js.
 // BANKSY t399u/t400u (Nov 29): "Leave a few shards on map too to find, but have them change locations" · "Like 50 spawn points but only 5 spawn per day".
-import { insideSafeZone } from './safeZones.js';
+import { pointInPoly } from './safeZones.js';
 
 const Q = typeof location !== 'undefined' ? location.search : '';
 export const MAP_SHARDS_ON = !/[?&]shards=0(&|$)/.test(Q);
@@ -11,7 +11,7 @@ export const MAP_SPOT = (i) => 'jungle_shard_' + i;   // i = 0..PER_DAY-1
 export const today = () => new Date().toISOString().slice(0, 10);
 
 // [name, fx, fz] foot frame. Names are the island's own place labels (the nearest POI / map landmark).
-export const SPAWNS = [
+const LEGACY_SPAWNS = [
   ['Sandbar lighthouse', -744.5, -442], ['Skull Peak treasure cave', 80.5, 175], ['Gallows Rum Works', 110.5, -327], ['Waterfall + lagoon', -201.5, -189],
   ['Dig site 1', -347, 170.5], ['Dig site 2', -21, 436], ['Dig site 3', 403, -460], ['Dig site 4', -325, -580], ['Dig site 5', 424.5, 94.5], ['Dig site 6', -619, -258],
   ['Dig site 16', -448, 418], ['Dig site 17', -318, 545], ['Dig site 18', 417, 548], ['Dig site 19', 555, -410], ['Dig site 20', -143, -755], ['Dig site 21', -489, 415],
@@ -25,19 +25,79 @@ export const SPAWNS = [
   ['Sword Pit', -535, -29], ['Musket Range', -489.5, -36], ["Mossbeard's Outpost", 4, -386.5], ['Casino', -589, -75.5],
 ];
 
+// UTC cutover keeps the live day's original receipt/placement mapping until midnight.
+// If deploying after this date, verify the active day before changing the cutover.
+// Slots are server daily IDs (not candidate indices); never reset or migrate claims.
+export const SHARD_SURVEY_START = '2026-12-24';
+// Updated actual terrain survey: dry, accessible verges, clear of both protected
+// polygons, tree trunks, props, decks, paths and dig/shop/quest prompts.
+export const SPAWNS = Object.freeze([
+  Object.freeze(["Northern Sandbar", -158, -760]),
+  Object.freeze(["Northwest Island", -342, -576]),
+  Object.freeze(["Crimson Light, western bank", 546, -424]),
+  Object.freeze(["Crimson Light, south shore", 578, -432]),
+  Object.freeze(["Southstar Light", 418, 568]),
+  Object.freeze(["Southstar Islet, northern bank", 410, 536]),
+  Object.freeze(["Southern coastline east of Cape Ember", 202, 496]),
+  Object.freeze(["Bell & Bone, northern meadow", -334, 528]),
+  Object.freeze(["Bell & Bone, southern shore", -342, 600]),
+  Object.freeze(["Bell & Bone, west shore", -382, 552]),
+  Object.freeze(["Bell & Bone, east shore", -278, 560]),
+  Object.freeze(["Southwestern Islet, north bank", -486, 408]),
+  Object.freeze(["Southwestern Islet, south bank", -462, 448]),
+  Object.freeze(["Cape Ember, northern slope", 106, 488]),
+  Object.freeze(["Cape Ember, south bank", 146, 552]),
+  Object.freeze(["Blue Rook, forest clearing", -478, -376]),
+  Object.freeze(["Blue Rook, western ridge", -534, -408]),
+  Object.freeze(["Blue Rook, eastern ridge", -438, -384]),
+  Object.freeze(["Red Rook, forest clearing", 242, -440]),
+  Object.freeze(["Red Rook, western ridge", 194, -456]),
+  Object.freeze(["Red Rook, eastern ridge", 298, -392]),
+  Object.freeze(["Temple Jungle, ruins verge", 34, -448]),
+  Object.freeze(["Temple Jungle, northern ledge", 34, -480]),
+  Object.freeze(["Mossbeard’s Outpost, west verge", -6, -384]),
+  Object.freeze(["Jungle trailhead, western bank", -46, -408]),
+  Object.freeze(["Ridge View, east verge", -134, -328]),
+  Object.freeze(["The Overlook, north slope", -246, -320]),
+  Object.freeze(["Waterfall Hill, summit verge", -182, -256]),
+  Object.freeze(["Waterfall Hill, western ridge", -294, -240]),
+  Object.freeze(["Gill’s Lagoon, north bank", -262, -168]),
+  Object.freeze(["Gill’s Lagoon, east bank", -134, -144]),
+  Object.freeze(["Gill’s Lagoon, pier approach", -230, -72]),
+  Object.freeze(["High Bridge, plateau verge", -302, -56]),
+  Object.freeze(["Gallows Rum Works, western bank", 98, -328]),
+  Object.freeze(["Gallows Valley, east gate", 170, -312]),
+  Object.freeze(["Crimson Trail, north foothill", 250, -256]),
+  Object.freeze(["Rope Bridge, south approach", 34, -128]),
+  Object.freeze(["Rope Bridge, north verge", 42, -8]),
+  Object.freeze(["Crimson Trail, eastern ridge", 362, -176]),
+  Object.freeze(["Crimson Trail, eastern riverbank", 282, -96]),
+  Object.freeze(["Thornwatch, northern verge", 322, 40]),
+  Object.freeze(["Thornwatch, southern fork", 226, 120]),
+  Object.freeze(["Thornwatch, eastern hillside", 354, 88]),
+  Object.freeze(["Doubloon Trail, Skull Peak approach", 74, 168]),
+  Object.freeze(["East Skull foothills", 202, 216]),
+  Object.freeze(["Skull Peak, western clearing", 50, 200]),
+  Object.freeze(["Smugglers’ Cove, western shore", 210, 304]),
+  Object.freeze(["Smugglers’ Cove, eastern ridge", 298, 256]),
+  Object.freeze(["Doubloon Trail, southern forest", -62, 336]),
+  Object.freeze(["Western coastal clearing", -342, 176]),
+]);
+export const spawnsForDay = (day = today()) => day < SHARD_SURVEY_START ? LEGACY_SPAWNS : SPAWNS;
+
 // deterministic per day: mulberry32 seeded by the date string; greedy pick with an 80 m spread (relaxed if it can't fill)
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const hashDay = (d) => { let h = 2166136261; for (const c of String(d)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 // avoid = [[fx, fz], ...] (foot frame): no spawn within 15 m of those (the location quests' search spots), so two E prompts never overlap
-function dayOrder(day, avoid) {
-  const r = rng(hashDay('pfp-shards:' + day)), idx0 = SPAWNS.map((_, i) => i);
+function dayOrder(day, avoid, pool) {
+  const r = rng(hashDay('pfp-shards:' + day)), idx0 = pool.map((_, i) => i);
   for (let i = idx0.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [idx0[i], idx0[j]] = [idx0[j], idx0[i]]; }
-  return idx0.filter(i => !avoid.some(([x, z]) => Math.hypot(SPAWNS[i][1] - x, SPAWNS[i][2] - z) < 15));
+  return idx0.filter(i => !avoid.some(([x, z]) => Math.hypot(pool[i][1] - x, pool[i][2] - z) < 15));
 }
-const distance = (a, b) => Math.hypot(SPAWNS[a][1] - SPAWNS[b][1], SPAWNS[a][2] - SPAWNS[b][2]);
-function choose(idx, n, spread) {
+const distance = (pool, a, b) => Math.hypot(pool[a][1] - pool[b][1], pool[a][2] - pool[b][2]);
+function choose(idx, n, spread, pool) {
   for (let s = spread; s >= 0; s -= 20) { const out = [];
-    for (const i of idx) { if (out.length >= n) break; if (out.every(o => distance(o, i) >= s)) out.push(i); }
+    for (const i of idx) { if (out.length >= n) break; if (out.every(o => distance(pool, o, i) >= s)) out.push(i); }
     if (out.length >= n) return out; }
   return idx.slice(0, n);
 }
@@ -46,20 +106,22 @@ function choose(idx, n, spread) {
 
 // Retain the original slot of every legal selection: the server's daily claim
 // keys are slots, not locations. Only replace a protected spot in its own slot.
-export function pickDaySlots(day = today(), n = PER_DAY, spread = 80, avoid = [], harborProtected = () => false) {
-  const order = dayOrder(day, avoid);
+export function pickDaySlots(day = today(), n = PER_DAY, spread = 80, avoid = [], harborProtected = () => false, eligible = () => true) {
+  const pool = spawnsForDay(day), survey = pool === SPAWNS;
+  const order = dayOrder(day, avoid, pool);
   const legal = new Set(order.filter(i => {
-    const [, x, z] = SPAWNS[i];
-    return !insideSafeZone(x, z) && !harborProtected(x, z);
+    const [, x, z] = pool[i];
+    // Fixed protected polygon, even in admin PvP events.
+    return !pointInPoly(x, z) && !harborProtected(x, z) && (!survey || eligible(x,z));
   }));
-  const slots = choose(order, n, spread).map(i => legal.has(i) ? i : null);
+  const slots = choose(order, n, spread, pool).map(i => legal.has(i) ? i : null);
   const placed = slots.filter(i => i !== null);
   for (let slot = 0; slot < slots.length; slot++) {
     if (slots[slot] !== null) continue;
-    const pool = order.filter(i => legal.has(i) && !placed.includes(i));
+    const candidates = order.filter(i => legal.has(i) && !placed.includes(i));
     // Only the distance preference can be relaxed, never the safe-zone check.
     for (let min = spread; ; min = Math.max(0, min - 20)) {
-      const replacement = pool.find(i => placed.every(j => distance(i, j) >= min));
+      const replacement = candidates.find(i => placed.every(j => distance(pool, i, j) >= min));
       if (replacement !== undefined) {
         slots[slot] = replacement;
         placed.push(replacement);
@@ -71,6 +133,6 @@ export function pickDaySlots(day = today(), n = PER_DAY, spread = 80, avoid = []
   return slots;
 }
 
-export function pickDay(day = today(), n = PER_DAY, spread = 80, avoid = [], harborProtected = () => false) {
-  return pickDaySlots(day, n, spread, avoid, harborProtected).filter(i => i !== null);
+export function pickDay(day = today(), n = PER_DAY, spread = 80, avoid = [], harborProtected = () => false, eligible = () => true) {
+  return pickDaySlots(day, n, spread, avoid, harborProtected, eligible).filter(i => i !== null);
 }

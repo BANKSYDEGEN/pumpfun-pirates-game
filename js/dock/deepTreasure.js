@@ -83,7 +83,17 @@ export function createDeepTreasure({sample,call,notify,refresh,now=()=>Date.now(
     if(status!=='ready')return {label:status,disabled:true};
     if(unavailable(ctx.site.id))return {label:'TREASURE RECOVERED · '+Math.ceil((recovered.get(ctx.site.id)-now())/60000)+'m',disabled:true};
     if(now()<retryAt)return {label:'CHECKING TREASURE…',disabled:true};
-    return {label:ctx.site.lagoon?'COLLECT PEARL':'RECOVER TREASURE',key:'H',fn:claim};
+    return {label:ctx.site.lagoon?'COLLECT PEARL':'RECOVER TREASURE',key:'E',tag:'collect',fn:claim};
   }
   return {prompt,claim,reset,unavailable};
+}
+
+// Keep the normal dive/surface controls when no salvage is nearby. At a
+// salvage site, E stays bound to that pickup while eligibility/receipt changes.
+// H / Cross remains a distinct, immediately available way to surface.
+export function deepTreasureActions(swimming,treasure){
+  if(!swimming)return [];
+  if(!treasure)return [swimming.a,swimming.b,null];
+  return [{...treasure,key:'E',tag:'collect',primary:true},swimming.b,
+    swimming.a?{...swimming.a,key:'H',tag:'surface',primary:false}:null];
 }

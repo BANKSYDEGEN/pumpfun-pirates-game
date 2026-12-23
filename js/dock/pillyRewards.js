@@ -1,4 +1,5 @@
 import {captureVoyage} from './voyageEvents.js';
+import {PATROL_LAYOUT} from './pillySites.js';
 // Land patrol rewards never credit a local save. A request is tied to the
 // server encounter and retried only with its original idempotency key.
 const rid=()=>globalThis.crypto?.randomUUID?.()||('patrol_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2));
@@ -7,7 +8,7 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,no
   let lastAt=-Infinity,lastPoint=null,refresh=null,lastNotice=-Infinity,chain=Promise.resolve(),live=false;
   const tell=(m)=>{if(now()-lastNotice>=2500){lastNotice=now();notify?.(m);}};
   async function request(action,b){
-    const body={...b,reqId:rid()};const net=netId?.();if(net)body.net_id=net;
+    const body={...b,patrol_layout:PATROL_LAYOUT,reqId:rid()};const net=netId?.();if(net)body.net_id=net;
     let r;
     try{r=await call?.(action,body);}catch{}
     if(retryable(r)){
@@ -28,7 +29,7 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,no
     if(e.o&&!e.o.parent)return {ok:false,error:'despawned'};
     if(!e.encounter){
       await presence(s);
-      const r=await request('isl_patrol_start',{spawn:s.spawn,x:s.x,z:s.z});
+      const r=await request('isl_patrol_v2_start',{spawn:s.spawn,x:s.x,z:s.z});
       if(!r.ok){
         if(/respawn|cooldown/i.test(String(r.error||'')))return {cooldown:r.left_s||48};
         if(!live && (retryable(r)||/unknown action|bad action|closed/i.test(String(r.error||'')))){tell('PATROL · OFFLINE PRACTICE, NO BOOTY');return {practice:true};}
@@ -38,7 +39,7 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,no
       e.encounter=r.encounter;live=true;
       if(e.o&&!e.o.parent)return {ok:false,error:'despawned'};
     }
-    const r=await request('isl_patrol_hit',{...s,encounter:e.encounter});
+    const r=await request('isl_patrol_v2_hit',{...s,encounter:e.encounter});
     if(r.ok){
       if(r.gold!=null&&Number.isFinite(+r.gold))credit?.(r);
       if(r.dead&&Number(r.delta)===50&&!e.rewardShown){e.rewardShown=true;if(!r.practice&&!r.retry&&e.encounter){ voyage('patrol',{key:String(e.encounter)}); }notify?.('+50 BOOTY · PILLY DEFEATED',2000);}

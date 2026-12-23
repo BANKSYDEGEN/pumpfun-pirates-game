@@ -24,14 +24,14 @@ test('the Commodore spawns at random spots all round the island (40 picks)', () 
   assert.ok(R.boss.distinct >= 8, `${R.boss.distinct} distinct spots`);
   assert.ok(R.boss.minJump > 400, 'consecutive spawns jump to another side');
   assert.ok(R.boss.minShip > 160, 'clear of ships');
-  assert.match(src('js/pvp.js'), /pickBossSpawn\(H, allShips\(\), boss\.last\)/);
+  assert.match(src('js/pvp.js'), /pickBossSpawn\(H, allShips\(\), boss\.last, Math\.random,/);
 });
 test('AI patrol (no target) orbits the island, stays out of the dock keep-out and off the shallows', () => {
   assert.ok(R.patrol.minDock > 450, `patrol came ${R.patrol.minDock.toFixed(0)} m from the dock`);
   assert.equal(R.patrol.shallowHits, 0);
   const s = src('js/pvp.js');
   assert.match(s, /const preferIsland = SAIL_ALL && where === 'harbor';/, 'every harbor AI prefers the island ring');
-  assert.match(s, /pickSpawn\(null, isle\)/, 'the Commodore spawns round the island too');
+  assert.match(s, /pickSpawn\(null,isle,18\)/, 'the Commodore spawns round the island too');
   assert.match(src('js/main.js'), /e\.islandPatrol && e\.patrolC/, 'no-target waypoints follow the island ring, not (0,0)');
 });
 test('canoe onKey captures W/A/S/D and paddles while the anchored ship stays locked', () => {

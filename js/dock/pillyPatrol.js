@@ -6,17 +6,9 @@ import { pointInPoly } from '../island/safeZones.js';
 import * as THREE from 'three';
 import { musketGeo } from '../onfoot/swords.js';
 
-export const PATROL_SITE = Object.freeze({
-  firstId: 0, home: Object.freeze([206, -244]), // foot-world coordinates, away from the summit ruin and its quests
-  stops: Object.freeze([[198, -247], [211, -251], [216, -237], [203, -232]].map(Object.freeze)),
-  leash: 24, wake: 52, sleep: 66, minSpawn: 19, hearing: 39,
-});
-// Stable IDs, fixed site centers and dry, unobstructed stops.
-const CENTERS = [[200,-140],[340,-120],[-340,-240],[-120,0],[20,-340],[-100,-420],[-260,-340],[120,-380],[240,180]];
-export const PATROL_SITES = Object.freeze([PATROL_SITE,...CENTERS.map(([x,z],i)=>Object.freeze({
-  ...PATROL_SITE, firstId:(i+1)*4, home:Object.freeze([x,z]),
-  stops:Object.freeze([[-8,-8],[8,-8],[8,8],[-8,8]].map(([dx,dz])=>Object.freeze([x+dx,z+dz])))
-}))]);
+import { PATROL_SITES } from './pillySites.js';
+export { PATROL_SITES };
+export const PATROL_SITE = PATROL_SITES[0];
 export const PATROL_TOTAL = PATROL_SITES.reduce((n,s)=>n+s.stops.length,0);
 export const PATROL_SHOT = Object.freeze({ min:5.4, max:19, aim:.82, cooldown:3.8, halfWidth:.48, dmg:8 });
 export const PILLY_PATROL_ON = typeof location === 'undefined' || !/[?&]patrol=0(?:&|$)/.test(location.search);

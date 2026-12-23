@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SPAWNS, PER_DAY, MAP_SPOT, pickDay, SERVER_SPOTS } from '../js/island/shardSpawns.js';
+import { SPAWNS, spawnsForDay, PER_DAY, MAP_SPOT, pickDay, SERVER_SPOTS } from '../js/island/shardSpawns.js';
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const SHARD_SPOT_RE = /^jungle_shard_[0-6]$/;   // supabase/functions/pvp/inventory.ts (unchanged)
 
@@ -14,7 +14,8 @@ test('50 spawn points, 5 a day, deterministic per day, they move', () => {
   for (const p of picks) { assert.equal(p.length, 5); assert.equal(new Set(p).size, 5); }
   assert.deepEqual(pickDay('2026-11-29'), picks[0], 'same day = same 5 for everyone');
   assert.ok(new Set(picks.map(p => p.join(','))).size === days.length, 'a different 5 each day');
-  const avoid = [[SPAWNS[picks[0][0]][1], SPAWNS[picks[0][0]][2]]];
+  const [_, x, z] = spawnsForDay(days[0])[picks[0][0]];
+  const avoid = [[x,z]];
   assert.ok(!pickDay('2026-11-29', 5, 80, avoid).includes(picks[0][0]), 'no spawn next to a quest search spot');
 });
 test('map shards keep jungle_shard_0..4; quest shards use a per-mission qst_ spot (no daily cap)', () => {

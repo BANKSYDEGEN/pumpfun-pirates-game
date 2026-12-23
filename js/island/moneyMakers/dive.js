@@ -178,9 +178,9 @@ export function createSalvageDive({ walker, world, pirate, camera, marker, ui, t
     if (!st) return null;
     if (w.ride !== ride) { clear(); return null; }
     return {
-      a: s.phase === 'search' && range() <= REACH ? { label: s.d.kind==='chest' ? 'TRACE THE CHAIN' : 'INSPECT THE CLAM', key:'E', primary:true, fn:act }
-        : s.phase === 'release' ? {label:'WORK THE SALVAGE', key:'E', primary:true, fn:act} : null,
-      b: s.phase !== 'surface' ? { label:'SURFACE', key:'Q', fn:leave } : null,
+      a: s.phase === 'search' && range() <= REACH ? { label: s.d.kind==='chest' ? 'TRACE THE CHAIN' : 'INSPECT THE CLAM', key:'E', tag:'collect', primary:true, fn:act }
+        : s.phase === 'release' ? {label:'WORK THE SALVAGE', key:'E', tag:'collect', primary:true, fn:act} : null,
+      b: s.phase !== 'surface' ? { label:'SURFACE', key:'Q', tag:'surface', fn:leave } : null,
     };
   }
   return { state:s,start,act,leave,stop,actions };

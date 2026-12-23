@@ -81,6 +81,7 @@ import { compileShipForScene, runShipSkinSwap } from './shipCompile.js'; // [ski
 // [t1716u] Waves uses shipTick from pvpSkins.js (Harbor animated skins); wavesShipTick no longer needed
 import { touchesGold } from './hullReach.js'; // [big-hitbox]
 import * as ShipCollide from './shipCollide.js'; // [ship-collide] t2435u hull bounce
+import { harborTraffic } from './harborTraffic.js';
 
 import { escHtml } from './safe.js'; // [security H5]
 import { HARBOR_MODULES } from './preloadList.js'; // [v330 perf] harbor module graph (generated)
@@ -1089,6 +1090,10 @@ function updateEnemy(e, dt) {
     if (lootH != null) desired = lootH; // [ai-loot] roaming harbor AI heads for floating gold near it
     if (dYou < SPOT_RANGE && (!PV || T.alive)) desired = Math.atan2(Y.x - e.x, Y.z - e.z); // spotted you, close in ([spawn ring] was 230 m: covers the whole spawn ring so fresh waves still head straight in)
   }
+  if(PV && pvp.where==='harbor'){
+    const traffic=a=>{const [heading,scale]=harborTraffic(e,a,spd,[player,...escorts.list,...enemies]);spd*=scale;return heading;};
+    desired=pvp.botSteer(e,desired,traffic);
+  }else {
   // keep apart from other ships
   for (const o of [player, ...escorts.list, ...enemies]) {
     if (o === e || !o.alive) continue;
@@ -1096,6 +1101,7 @@ function updateEnemy(e, dt) {
     if (od < 14 && od > 0.01) { const push = (14 - od) * 0.9 * dt; e.x += ox / od * push; e.z += oz / od * push; if (od < 22) desired = Math.atan2(ox, oz) * 0.5 + desired * 0.5; }
   }
   if (game.mode === 'pvp') desired = pvp.botSteer(e, desired); // [pvp] stay inside the arena
+  }
   if (dock) desired = dock.aiSteer(e, desired); // [Emerly] AI keeps out of SAFE HARBOR
   const diff = angWrap(desired - e.yaw);
   moveShip(e, dt, spd, clamp(diff * 2, -1, 1));

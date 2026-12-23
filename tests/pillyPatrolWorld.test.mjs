@@ -5,7 +5,7 @@ const THREE=await import('three');
 const F=await import('../js/island/foot.js');
 const SAFE=await import('../js/island/safeZones.js');
 const {createEnemies}=await import('../js/island/moneyMakers/enemies.js');
-const {createPillyPatrol,PATROL_SITES,PATROL_TOTAL,PATROL_STREAM}=await import('../js/dock/pillyPatrol.js');
+const {createPillyPatrol,PATROL_SITES,PATROL_TOTAL,PATROL_STREAM,patrolLane}=await import('../js/dock/pillyPatrol.js');
 const {createPatrolRewards}=await import('../js/dock/pillyRewards.js');
 const atlas=new Proxy({},{get:()=>[0,0,1,1]});
 F.buildStreet(atlas,true,[]);F.buildInland(atlas,true,[]);F.buildCoast(atlas,true,[],false);
@@ -76,6 +76,7 @@ test('reward client starts authenticated encounter; only confirmed fatal receipt
  assert.deepEqual(gold,[1050]);assert.equal(notices.filter(m=>m.includes('+50')).length,1);
  assert.equal(calls.filter(([a])=>a.endsWith('start')).length,1);
  assert.equal(new Set(calls.map(([,b])=>b.reqId)).size,5);
+ assert.ok(calls.every(([,b])=>b.patrol_layout===2));
 });
 test('network retry reuses request; rejection never credits; cooldown distinct from cadence',async()=>{
  const calls=[],gold=[];
@@ -143,13 +144,13 @@ test('walking between real nearby camps retains two separated groups on desktop,
  const oldDoc=globalThis.document;globalThis.document={createElement:()=>({getContext:()=>({clearRect(){},fillRect(){}})})};
  try{
   for(const low of [false,true]){
-   const p={x:165,z:-310,y:F.H(165,-310),alive:true},cores=[];
+   const p={x:218,z:-191,y:F.H(218,-191),alive:true},cores=[];
    const world={root:new THREE.Group(),ground:F.H,water:F.waterAt,deckAt:F.areaDeckAt,blocked:(x,z)=>F.hitCollider(x,z,.65)};
    const patrol=createPillyPatrol({world,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>[x,z]},actor:()=>p,low,
     enemies:ctx=>{const c=createEnemies(ctx);cores.push(c);const spawn=c.spawn;c.spawn=(k,x,z,o)=>spawn(k,x,z,{...o,pilly:false});return c;}});
    let peak=0,peaksites=0;
    for(let i=0;i<600;i++){
-    p.x=165+(120-165)*i/600;p.z=-310+(-350+310)*i/600;p.y=F.H(p.x,p.z);
+    p.x=218+(236-218)*i/600;p.z=-191+(-175+191)*i/600;p.y=F.H(p.x,p.z);
     patrol.tick(.05,true);const actors=cores.flatMap(c=>c.list);
     assert.ok(actors.length<=(low?PATROL_STREAM.lowMax:PATROL_STREAM.highMax));
     peak=Math.max(peak,actors.length);peaksites=Math.max(peaksites,new Set(actors.map(e=>Math.floor(e.spawnId/4))).size);
@@ -159,4 +160,32 @@ test('walking between real nearby camps retains two separated groups on desktop,
    console.log('walking route peak',low?'Low':'High',peak,'groups',peaksites);
   }
  }finally{globalThis.document=oldDoc;}
+});
+
+test('relocated camps avoid trail/POI footprint and every independent lane is traversable',()=>{
+ const routes=F.MAP_PATHS(), trail=[...routes.A,...routes.B,...routes.street];
+ for(const site of PATROL_SITES){
+  const [x,z]=site.home;
+  assert.ok(site.label.length>=8);
+  assert.ok(Math.min(...trail.map(q=>Math.hypot(q[0]-x,q[1]-z)))>=30,site.label);
+  assert.ok(F.FOOT_POIS.every(q=>Math.hypot(q.x-x,q.z-z)>=45),site.label);
+  const safety=24;
+  for(const a of site.stops){
+   const lane=patrolLane(site.home,a,site.leash);
+   for(const [i,p] of lane.entries()){
+    const q=lane[(i+1)%lane.length];
+    const n=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/.5);
+    let y=F.H(...p);
+    for(let j=0;j<=n;j++){
+     const X=p[0]+(q[0]-p[0])*j/n,Z=p[1]+(q[1]-p[1])*j/n,Y=F.H(X,Z);
+     assert.ok(Math.abs(Y-y)<=.42&&Math.hypot(X-x,Z-z)<=safety,site.label);y=Y;
+     assert.equal(F.hitCollider(X,Z,.65),false,site.label);
+     assert.equal(F.waterAt(X,Z),null,site.label);
+     assert.equal(F.areaDeckAt(X,Z),null,site.label);
+    }
+   }
+  }
+ }
+ const centers=PATROL_SITES.map(s=>s.home);
+ for(const [i,p] of centers.entries()) for(const q of centers.slice(i+1)) assert.ok(Math.hypot(p[0]-q[0],p[1]-q[1])>=106);
 });
