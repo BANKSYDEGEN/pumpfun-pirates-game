@@ -858,6 +858,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     s.x = st.ax; s.z = st.az; s.yaw = st.ayaw; s.speed = 0; s.sail = 0; s.turn = 0; s.anchor = true; s._offshore = true;
   }
   function tick(dt, { s, joy, camera, controls, pirateObj } = {}) {
+    if (st.mode !== 'canoe') { st.v8Phase=null; if(pirate?.object?.userData?.rowPower)pirate.object.userData.rowPower=0; }
     bobT += dt;
     if (parts && st.mode === 'sea') {
       const cam = camera?.position;
@@ -883,8 +884,14 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
       const pL = mesh.getObjectByName('padL'), pR = mesh.getObjectByName('padR');
       const moving = Math.abs(st.cspd) > 0.35;
       const cadence = 2.2 + Math.abs(st.cspd) * 0.45;
-      const swing = moving ? Math.sin(bobT * cadence) * 0.72 : Math.sin(bobT * 0.7) * 0.06;
-      const dip = moving ? 0.18 + Math.abs(Math.sin(bobT * cadence)) * 0.22 : 0.08;
+      const motion=pirate?.viewLook?.v4?.motionV8;
+      let phase=bobT*cadence;
+      if(motion?.eligible()){
+        st.v8Phase=((st.v8Phase??phase)+(moving?dt*cadence:0))%(2*Math.PI);
+        phase=st.v8Phase;pirate.object.userData.rowCycle=phase;pirate.object.userData.rowPower=moving?Math.min(1,Math.abs(st.cspd)/2):0;
+      } else st.v8Phase=null;
+      const swing = moving ? Math.sin(phase) * 0.72 : Math.sin(bobT * 0.7) * 0.06;
+      const dip = moving ? 0.18 + Math.abs(Math.sin(phase)) * 0.22 : 0.08;
       if (pL) { pL.rotation.x = swing; pL.rotation.z = -0.55 - dip; }
       if (pR) { pR.rotation.x = -swing; pR.rotation.z = 0.55 + dip; }
       // seat pirate + crew + pet INSIDE the hollow canoe with its full transform (yaw + pitch + roll + position)

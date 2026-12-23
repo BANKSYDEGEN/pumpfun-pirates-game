@@ -100,7 +100,7 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
       const [{pirateFigure},pose,items]=await Promise.all([import('../../pirates.js'),import('../../onfoot/swimPose.js'),import('../../pirateItems.js')]);
       if (disposed||ticket!==attempts) return;
       unequip=items.unequip;
-      figure=pirateFigure({ worldLitWardrobe:true, low:compact, v8Display:true, height:1.84, female:false, clip:'idle', gear, gearColors:uniformSpec?.colors??uniform,
+      figure=pirateFigure({ worldLitWardrobe:true, low:compact, v8Display:true,ultraNear:false, height:1.84, female:false, clip:'idle', gear, gearColors:uniformSpec?.colors??uniform,
         onReady(p,dressed) {
           waiting=true;
           Promise.resolve(dressed).then(() => {

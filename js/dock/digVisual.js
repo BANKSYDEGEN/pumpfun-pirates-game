@@ -121,6 +121,7 @@ export function createDigVisual({parent,pirate,ground,low=false,toolHand=()=>'R'
     sampleDigMotion(k,pose);
     B.spine.quaternion.slerp(q.setFromAxisAngle(X,pose[5]).multiply(R.spine),w);
     B.head.quaternion.slerp(q.setFromAxisAngle(X,pose[5]*.37).multiply(R.head),w);
+    this.motionV8?.excavate(k,w);
     this.root.updateWorldMatrix(true,true);
     this.root.getWorldQuaternion(fq);forward.set(0,0,1).applyQuaternion(fq);
     tip.set(pose[0],0,pose[2]).applyQuaternion(fq);tip.x+=x;tip.z+=z;

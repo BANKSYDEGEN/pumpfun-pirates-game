@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+test('a blank crab-pot timer neither draws nor uploads and cannot override distance visibility',async t=>{
+  const {label}=await import('../js/island/moneyMakers/props.js');
+  const old=globalThis.document;
+  t.after(()=>{if(old)globalThis.document=old;else delete globalThis.document;});
+  const calls=[];
+  const ctx=new Proxy({},{get(o,k){return o[k]||((...a)=>calls.push([k,...a]));}});
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  const s=label(''),map=s.material.map;
+  const start=map.version;
+  assert.equal(s.material.visible,false);
+  assert.equal(calls.length,0);
+  s.userData.set('FULL!');
+  assert.equal(s.material.visible,true);
+  assert.equal(map.version,start+1);
+  assert.equal(calls.filter(row=>row[0]==='fillText').length,1);
+  s.visible=false;
+  s.userData.set('');
+  assert.equal(s.material.visible,false);
+  assert.equal(map.version,start+1);
+  s.userData.set('1m');
+  assert.equal(s.material.visible,true);
+  assert.equal(s.visible,false);
+  assert.equal(map.version,start+2);
+  s.material.dispose();map.dispose();
+});

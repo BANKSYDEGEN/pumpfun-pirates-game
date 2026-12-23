@@ -439,7 +439,7 @@ export function createMoneyMakers(ctx) {
     const r = await api.call('isl_timer_finish', { kind: 'crab', slot: p.id }); if (r?.ok) { if (!r.practice) delete api.st.timers[potKey(p.id)]; api.save(); api.onKill('salvage'); say(`🦀 HAULED ${itemsTxt(r.items)}<small>sell at the Fish Market</small>`, 2600, awardedCrewCue('pots', r)); refreshInv(); } else say(why(r)); }
   // mining
   let swinging = 0;
-  async function mineAt(m) { if (swinging > 0) return; swinging = C.MINE.swingS; try { pirate.emote?.(4); } catch {} try { sfx?.hit?.(0.6); } catch {}
+  async function mineAt(m) { if (swinging > 0) return; swinging = C.MINE.swingS; try { pirate.emote?.(4); const motion=pirate.object?.userData?.emote; if(motion?.e===4)motion.mine=true; } catch {} try { sfx?.hit?.(0.6); } catch {}
     const r = await api.call('isl_gather', { src: 'mine', spot: m.id, kind: m.kind });
     if (r?.ok) { api.onKill('salvage'); const left = r.left ?? null; mineM[m.id].o.userData.setCharges(left ?? 2); say(`⛏️ ${itemsTxt(r.items)}${left != null ? `<small>${left} swing${left === 1 ? '' : 's'} left in this vein</small>` : ''}`, 1800); refreshInv(); }
     else { if (/deplet|mined out|empty/i.test(String(r?.error))) mineM[m.id].o.userData.setCharges(0); say(why(r)); } }

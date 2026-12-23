@@ -1141,12 +1141,14 @@ export function createPvp(K) {
       // DEFAULT colours stay the canonical owner defaults, never an id-hashed crew look.
       const gg = { ...gearFromWire(gw), eyeColor: ec,trim:nt };
       // Empty gr is the owner's DEFAULT character, not a random crew captain.
-      p.captain = { v: 1, remote: true, gear: gg, skin: sk, look: {} };
+      p.captain = { v: 1, remote: true, voiceId: m.i, gear: gg, skin: sk, look: {} };
       if (p.ship?.mesh && p.key === key) {
         applyShipGear(p.ship.mesh, p.captain.gear);
         attachCaptain(p.ship.mesh, p.captain);
       }
     }
+    if ('ft' in m) p.voiceOnFoot = Array.isArray(m.ft) && m.ft.length===4 && m.ft.every(Number.isFinite);
+    if (p.captain) p.captain.voiceOnFoot=!!p.voiceOnFoot;
     p.guns = stats.cannons;
     const look = JSON.stringify([gk, m.cr, m.ncc, m.cc]);
     if (p.look !== look) {

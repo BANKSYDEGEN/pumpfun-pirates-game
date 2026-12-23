@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { FOOT_SWIM } from '../island/coast.js';
 
 export const PHYS = { g: 32, stepRate: 1.4, stepEase: 14, bob: 0.05, swim: [5.55, 8.475], rideMax: 0.6, wade: 0.45, fallPose: 0.22, climbT: 0.6, climbV: 1.2, hop: 0.55, ...FOOT_SWIM }; // [Raul swim-anim] climbT = the pull-up out of the water (s), hop = the surface kick height (m)
-export const FOOT_JUMP = { h: 1.3, g: PHYS.g, swimY: -0.7, ledgeGrace: .085, buffer: .10 };
+export const FOOT_JUMP = { h: 1.43, g: PHYS.g, swimY: -0.7, ledgeGrace: .085, buffer: .10 };
 const launchSpeed = Math.sqrt(2 * PHYS.g * FOOT_JUMP.h);
 // [Emerly] BANKSY: jump while swimming = a dolphin-kick surge (k x swim speed, eased in / out over t s; holding jump keeps it going). live = the
 // leader's current factor (walker.js) so the crew can keep up (followers.js). Only in deep water: the hop height is unchanged. &swimjump=0 = old.

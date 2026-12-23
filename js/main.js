@@ -2117,7 +2117,12 @@ function frame() {
   if (game.state === 'title' && !renderer.xr.isPresenting) return;
   playerView.begin(dt,renderer.xr.getFrame());
   gameplayHint.update(game.state);
-  if(!playerView.presenting) adaptResolution();
+  // Reallocating the drawing buffer can wait for every queued GPU command.
+  // Start a fresh sample after a helm change. Do not charge transition stalls
+  // to sustained frame rate or resize on the first deck/helm draw.
+  scene.userData.helmTransition=!!dock?.helmTransition;
+  if(dock?.helmTransition) ADAPT.t0=0;
+  else if(!playerView.presenting) adaptResolution();
   const running = game.state === 'playing' || game.state === 'over' || game.state === 'title' || (game.mode === 'pvp' && (game.state === 'shop' || game.state === 'paused')); // [pvp] the shared sea never pauses
   if (running) game.t += dt;
   const t = game.t;
@@ -2380,7 +2385,7 @@ function frame() {
     if(rain.mesh.visible)writeRoofs(rain.uniforms,cover);
     if(snow?.mesh.visible)writeRoofs(snow.uniforms,cover);
   }
-  if (game.state !== 'title') { updateBars(); updateEscortBars(); try { drawRadar(); } catch (e) { if (!drawRadar.warned) { drawRadar.warned = true; console.warn('[radar] minimap draw failed (rendering continues)', e); } } updateFireButtons(); emoteTick(); }   // [village-opt] a minimap error must never stop the frame (it froze the game with the v3 village)
+  if (game.state !== 'title') { updateBars(); updateEscortBars(); try { if (!dock?.helmTransition) drawRadar(); } catch (e) { if (!drawRadar.warned) { drawRadar.warned = true; console.warn('[radar] minimap draw failed (rendering continues)', e); } } updateFireButtons(); emoteTick(); }   // [village-opt] a minimap error must never stop the frame (it froze the game with the v3 village)
   updateAmbient({ speed: player.speed, sail: player.anchor ? 0 : player.sail, playing: game.state === 'playing' && player.alive, hpFrac: player.hp / player.maxHp, roll: player.roll || 0, location: dock?.ambience, dt }); // sea / wind / creaks / low-hp + local Harbor mix
   { const cm = player.mesh.userData.captainMesh; if (cm) cm.visible = !dock?.onFoot && !dock?.deckWalking && !dock?.canoeing && !dock?.inHull; } // [Emerly sail-around]/[v333] hide captain while paddling / in hull
   { crewGearT -= dt; if (crewGearT <= 0 && !player.mesh.userData.harborModel) { crewGearT = 0.5; syncCrewGear(player.mesh, crewGear(), localGearColors(), getLocalGear()); } } // [Timothy] the crew's OWN loadout (Crew Shop), not your clothes (was getLocalGear(), v106); colours = your ship skin; [Raul shop2 fixes] + your beard / earrings / teeth / boots / cape
@@ -2402,6 +2407,7 @@ function frame() {
   // No background merge scans or playable signals during the opaque cover.
   if (!glLost && !document.hidden && game.state === 'playing' && dockCover?.style.display !== 'flex') {
     if (!window.__pfpPlayable) announcePlayable();
+    dock?.afterHarborDraw?.();
     if (enteredAt != null && dock?.on && pvp?.where === 'harbor' && !pvp.spectating) recordDockArrival();
   }
   harborResumeTick();

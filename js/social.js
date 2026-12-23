@@ -1,3 +1,4 @@
+import { LOCAL_VOICE_FACE, registerVoiceFaceSource, meterStream, liveAudioTrack } from './voiceFace.js';
 import { restorePadFocus } from './gamepad.js';
 // [Friends R2] BANKSY t2025u: on the island map, a right-side list of everyone on this server with MUTE / ADD FRIEND / SQUAD,
 // squad invites over the harbor room (the squad = the existing party code: green on the map, no friendly fire, its own channel),
@@ -185,19 +186,27 @@ export function createSocial(ctx) {
   // ---------- voice chat with your squad ----------
   const voice = (() => {
     let on = ls.get(VOICE_KEY, '0') === '1', micOn = ls.get(MIC_KEY, '1') !== '0', stream = null, asking = false;
+    let faceContext=null, micFace=null;
+    function faceAudioContext(){
+      if(faceContext)return faceContext;
+      try{const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(AC)faceContext=new AC();}catch{}
+      return faceContext;
+    }
+    function unlockFace(){try{if(faceContext?.state==='suspended')faceContext.resume()?.catch(()=>{});}catch{}}
+    if(doc)for(const ev of ['pointerdown','touchend','keydown'])doc.addEventListener(ev,unlockFace,{passive:true,capture:true});
     const pcs = new Map(), heard = new Map();
     const can = () => typeof RTCPeerConnection !== 'undefined' && !!navigator?.mediaDevices?.getUserMedia;
     const room = () => pv()?.party?.room || null;
     const mateName = (id) => cleanN(pv()?.party?.mates?.get?.(id)?.n) || '';
     async function getMic() {
       if (stream || asking) return stream; asking = true;
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); applyMic(); }
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); if(!on||!room()||!pv()?.party?.code){for(const t of stream.getTracks())t.stop();stream=null;asking=false;return null;} micFace?.dispose();micFace=meterStream(faceAudioContext(),stream);unlockFace();applyMic(); }
       catch { toast('🎙 Microphone blocked, so you can listen but not talk', 2600); stream = null; }
       asking = false; return stream;
     }
     function applyMic() { for (const t of stream?.getAudioTracks?.() || []) t.enabled = micOn; drawMic(); }
-    function drop(id) { const c = pcs.get(id); if (!c) return; try { c.pc.close(); } catch {} try { c.audio.srcObject = null; c.audio.remove(); } catch {} pcs.delete(id); drawMic(); }
-    function dropAll() { for (const id of [...pcs.keys()]) drop(id); heard.clear(); if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; } drawMic(); }
+    function drop(id) { const c = pcs.get(id); if (!c) return; c.face?.dispose();try { c.pc.close(); } catch {} try { c.audio.srcObject = null; c.audio.remove(); } catch {} pcs.delete(id); drawMic(); }
+    function dropAll() { for (const id of [...pcs.keys()]) drop(id); heard.clear(); if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; } micFace?.dispose();micFace=null;try{faceContext?.close()?.catch(()=>{});}catch{}faceContext=null;drawMic(); }
     const gathered = (pc) => new Promise((r) => { if (pc.iceGatheringState === 'complete') return r(); const t = setTimeout(r, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }); });
     function make(id) {
       drop(id);
@@ -205,9 +214,9 @@ export function createSocial(ctx) {
       if (doc) { audio.style.display = 'none'; doc.body.appendChild(audio); }
       for (const t of stream?.getAudioTracks?.() || []) pc.addTrack(t, stream);
       if (!stream) pc.addTransceiver('audio', { direction: 'recvonly' });
-      pc.ontrack = (e) => { audio.srcObject = e.streams[0] || new MediaStream([e.track]); audio.play?.().catch(() => {}); };
+      pc.ontrack = (e) => { if(pcs.get(id)?.pc!==pc)return;audio.srcObject = e.streams[0] || new MediaStream([e.track]); audio.play?.().catch(() => {});c.face?.dispose();c.face=meterStream(faceAudioContext(),audio.srcObject);unlockFace(); };
       pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) drop(id); drawMic(); };
-      const c = { pc, audio, at: performance.now() }; pcs.set(id, c); drawMic(); return c;
+      const c = { pc, audio, at: performance.now(), face:null }; pcs.set(id, c); drawMic(); return c;
     }
     async function call(id) {
       const c = make(id), me = pv()?.myId;
@@ -237,6 +246,16 @@ export function createSocial(ctx) {
       drawMic();
     }
     function applyMutes() { for (const [id, c] of pcs) c.audio.muted = isMuted(mateName(id)); }
+    // Only active squad participants and already-playing, non-muted audio.
+    const unregisterFace=registerVoiceFaceSource(key=>{
+      const p=pv();if(!on||!p?.party?.code||!room()||p.spectating)return null;
+      if(key===LOCAL_VOICE_FACE)return micOn&&liveAudioTrack(stream,true)?micFace?.read()||null:null;
+      const c=pcs.get(key);if(!c||c.pc.connectionState!=='connected'||!p.party.mates?.has?.(key)||
+        isMuted(mateName(key))||c.audio.muted||c.audio.paused||!liveAudioTrack(c.audio.srcObject))return null;
+      return c.face?.read()||null;
+    });
+    function destroyFace(){unregisterFace();dropAll();if(doc){for(const ev of ['pointerdown','touchend','keydown'])doc.removeEventListener(ev,unlockFace,true);globalThis.removeEventListener?.('pagehide',dropAll);}}
+    if(doc)globalThis.addEventListener?.('pagehide',dropAll);
     let micLabel = '';
     function drawMic() {
       if (!doc) return;
@@ -275,7 +294,7 @@ export function createSocial(ctx) {
       btn = doc.createElement('button'); btn.id = 'btn-voice'; btn.type = 'button'; btn.className = 'ghost';
       btn.onclick = (e) => { e.stopPropagation(); setOn(!on); }; after.insertAdjacentElement('afterend', btn); drawBtn();
     }
-    return { onSig, tick, setOn, setMic, applyMutes, mountButton, get on() { return on; }, get links() { return pcs.size; }, _pcs: pcs };
+    return { onSig, tick, setOn, setMic, applyMutes, mountButton, destroyFace, get on() { return on; }, get links() { return pcs.size; }, _pcs: pcs };
   })();
 
   // ---------- loop ----------
@@ -289,5 +308,5 @@ export function createSocial(ctx) {
   }
   let iv = 0;
   if (doc) { voice.mountButton(); iv = setInterval(loop, 400); }
-  return { onNet, onSig: (m) => voice.onSig(m), isMuted, setMuted, players, voice, invite, destroy: () => clearInterval(iv) };
+  return { onNet, onSig: (m) => voice.onSig(m), isMuted, setMuted, players, voice, invite, destroy: () => { clearInterval(iv); voice.destroyFace(); } };
 }

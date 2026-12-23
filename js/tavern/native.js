@@ -47,6 +47,7 @@ function tavernBones() {
     const t = (a.beat % 4) * jig.dur/4;
     jig.f(S,R,dir,t,t/jig.dur);
     for (const n of BONES) B[n].quaternion.slerp(S[n], Math.min(1,a.time*6));
+    this.motionV8?.jig(t,Math.min(1,a.time*6));
     return;
   }
   if (a.remoteSit) {

@@ -13,10 +13,13 @@ import { disposeShip } from './ships.js';
 import { BAKED_SKINS } from '../assets/ships/thumbs/manifest.js'; // [t2578u] pre-rendered previews for phones (tools/bake_skin_thumbs.py)
 
 const W = 360, H = 200;            // preview bitmap size (CSS shows it at card width; 2x on high-dpi via DPR below)
-const cache = new Map();           // key -> HTMLCanvasElement (2D, transparent)
+const cache = new Map();           // key -> live canvas or baked image
 const MAX_CACHE = 24;
 let R = null, failed = false, idleKill = 0;
-const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+// A paired mouse or trackpad can make an iPad report a fine pointer.
+const PHONE = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ||
+  (typeof navigator !== 'undefined' && (/iPhone|iPod|iPad|Android/i.test(navigator.userAgent) ||
+    (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)));
 let base = {};                     // buildShip extras from main.js (classic sail / flag textures), quality
 export const previewOptions = { glow: 'rim' }; // 'none' | 'rim' (soft skin-tinted halo hugging the silhouette) | 'radial'
 // [t2578u] BANKSY "on mobile on low graphics game crashes every time try to buy a ship skin": the SHIP SKINS shop built all 18 ships in
@@ -26,20 +29,31 @@ export const previewOptions = { glow: 'rim' }; // 'none' | 'rim' (soft skin-tint
 export const BAKED_ONLY = PHONE && !(typeof location !== 'undefined' && /[?&]liveskins=1(?:&|$)/.test(location.search));
 const bakedSet = (extra) => (extra?.pvp ? BAKED_SKINS.pvp : BAKED_SKINS.solo) || [];
 export const bakedUrl = (skin, extra = null) => bakedSet(extra).includes(skin.id) ? new URL(`../assets/ships/thumbs/${extra?.pvp ? 'pvp' : 'solo'}_${skin.id}.webp`, import.meta.url).href : null;
-const _baking = new Map(); // key -> Promise<canvas|null>
+const _baking = new Map(); // key -> Promise<HTMLImageElement|null>
 function loadBaked(skin, levels, extra) {
   const k = keyOf(skin, levels, extra); if (cache.has(k)) return Promise.resolve(cache.get(k));
   if (_baking.has(k)) return _baking.get(k);
   const url = bakedUrl(skin, extra); if (!url) return Promise.resolve(null);
-  const p = new Promise((res) => { const im = new Image(); im.decoding = 'async';
-    im.onload = () => { try { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
-      cache.set(k, c); while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value); res(c); } catch { res(null); } };
-    im.onerror = () => res(null); im.src = url; }).finally(() => _baking.delete(k));
+  // drawImage accepts an image directly. Avoid keeping an extra full-size
+  // backing canvas for every card and let the browser evict decoded images.
+  const p = new Promise((res) => {
+    const im = new Image(); im.decoding = 'async';
+    im.onload = () => {
+      im.onload = im.onerror = null;
+      cache.set(k, im);
+      while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value);
+      res(im);
+    };
+    im.onerror = () => { im.onload = im.onerror = null; res(null); };
+    im.src = url;
+  }).finally(() => _baking.delete(k));
   _baking.set(k, p); return p;
 }
 
 export function initSkinPreview(opts) { base = { ...opts }; }
-const keyOf = (skin, levels, extra = null) => `${skin.id}|${Object.keys(levels).sort().map(k => k + levels[k]).join('')}|${base.quality || 'high'}|${previewOptions.glow}${extra?.pvp ? '|pvp' : ''}`;
+// Phone bakes are the same file at every upgrade level.
+const keyOf = (skin, levels, extra = null) => BAKED_ONLY
+  ? `${extra?.pvp ? 'pvp' : 'solo'}/${skin.id}` : `${skin.id}|${Object.keys(levels).sort().map(k => k + levels[k]).join('')}|${base.quality || 'high'}|${previewOptions.glow}${extra?.pvp ? '|pvp' : ''}`;
 export const cachedPreview = (skin, levels, extra = null) => cache.get(keyOf(skin, levels, extra)) || null;
 
 function renderer() {
@@ -67,7 +81,7 @@ export function releaseRenderer() {
   try { R.r.dispose(); R.r.forceContextLoss?.(); } catch { /* already gone */ }
   R = null;
 }
-// render one preview synchronously; returns a transparent 2D canvas or null
+// Return a drawable preview source, or null when unavailable or still loading.
 export function renderPreview(skin, levels, extra = null) {
   const k = keyOf(skin, levels, extra);
   if (cache.has(k)) return cache.get(k);
@@ -133,52 +147,113 @@ function tint(X, src, w, h, col) { // silhouette in the glow colour
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
 
 // ---------- lazy queue: one preview per idle slot while the shop is open ----------
-let queue = [], pumping = null, onReady = null, previewEpoch = 0;
+let queue = [], pumping = null, previewEpoch = 0, gridObserver = null, decoding = 0;
 const nativeIdle = !!window.requestIdleCallback;
 const idle = nativeIdle ? (f) => requestIdleCallback(f, { timeout: 120 }) : (f) => setTimeout(() => f({ timeRemaining: () => 10 }), 16);
 const cancelIdle = nativeIdle ? (id) => window.cancelIdleCallback?.(id) : clearTimeout;
-export function requestPreviews(skins, levels, cb, extra = null) {
+function scheduleRelease() {
+  clearTimeout(idleKill);
+  if (R) idleKill = setTimeout(releaseRenderer, PHONE ? 1500 : 20000);
+}
+
+function pumpBaked() {
+  // Keep a short decode pipeline even when the entire list is on screen.
+  // A new grid replaces queued work. Already loading URLs remain single-flight.
+  while (decoding < 2 && queue.length) {
+    const job = queue.shift();
+    decoding++;
+    loadBaked(job.s, job.levels, job.extra).then(src => {
+      if (src && job.epoch === previewEpoch) job.cb(job.s, src);
+    }).finally(() => { decoding--; pumpBaked(); });
+  }
+}
+
+export function requestPreviews(skins, levels, cb, extra = null, observer = null) {
+  if (gridObserver !== observer) { gridObserver?.disconnect(); gridObserver = observer; }
   clearTimeout(idleKill);
   const epoch = ++previewEpoch;
-  if (BAKED_ONLY) { // [t2578u] phones: baked images only (cached ones at once, the rest as they decode); the painted swatch stays for any other
-    for (const s of skins) { const c = cache.get(keyOf(s, levels, extra)); if (c) cb(s, c); else loadBaked(s, levels, extra).then(x => { if (x && previewEpoch === epoch) cb(s, x); }); }
+  queue = [];
+  const build = { ...levels };
+  for (const s of skins) {
+    const src = cache.get(keyOf(s, build, extra));
+    if (src) cb(s, src);
+    else queue.push({ s, levels: build, extra, cb, epoch });
+    if (epoch !== previewEpoch) return;
+  }
+  if (BAKED_ONLY) {
+    pumpBaked();
     return;
   }
-  onReady = cb;
-  queue = skins.filter(s => !cache.has(keyOf(s, levels, extra))).map(s => ({ s, levels: { ...levels }, extra }));
-  for (const s of skins) { const c = cache.get(keyOf(s, levels, extra)); if (c) cb(s, c); }
   pump();
 }
 function pump() {
-  if (pumping !== null || !queue.length) return;
+  if (!queue.length) { scheduleRelease(); return; }
+  if (pumping !== null) return;
   pumping = idle(() => {
     pumping = null;
     const job = queue.shift(); if (!job) return;
     const c = renderPreview(job.s, job.levels, job.extra);
-    if (c) onReady?.(job.s, c); else if (failed) { queue = []; return; }
+    if (c) job.cb(job.s, c); else if (failed) queue = [];
     pump();
   });
 }
-// shop closed: stop work, free the GL context after a while (cached bitmaps stay)
+// Shop closed. Cancel pending requests and detach observers even when the
+// hidden grid stays connected. Jobs already decoding cannot update the old UI.
 export function pausePreviews({ immediate = false } = {}) {
   ++previewEpoch;
-  queue = []; onReady = null;
+  queue = [];
+  gridObserver?.disconnect(); gridObserver = null;
   if (pumping !== null) cancelIdle(pumping);
   pumping = null;
   clearTimeout(idleKill); idleKill = 0;
   if (immediate) releaseRenderer();
-  else idleKill = setTimeout(releaseRenderer, PHONE ? 1500 : 20000);
+  else scheduleRelease();
 }
-// [v75] the WAVES + BATTLE ROYALE skin pickers: swap each card's painted swatch for the same real render the shop uses
-// (cards carry data-skin; skins: [{ id, skin }]). GL context released ~20 s after the last render.
+
+// A skin grid can be inside a hidden tab or a scrolling dialog. Only draw
+// cards in view, replacing queued work on scroll, filter or picker change.
 export function previewCards(grid, skins, levels = {}, extra = null) {
   if (!grid) return;
-  const byId = new Map(skins.map(x => [x.skin.id, x.id]));
-  requestPreviews(skins.map(x => x.skin), levels, (s, src) => {
-    const card = grid.querySelector(`[data-skin="${byId.get(s.id) || s.id}"]`); if (!card || card.querySelector('canvas.sk-real')) return;
-    const old = card.querySelector('canvas'); const cv = document.createElement('canvas'); cv.className = 'sk-real'; cv.width = src.width; cv.height = src.height;
-    cv.getContext('2d').drawImage(src, 0, 0); if (old) old.replaceWith(cv); else card.prepend(cv);
-    if (!queue.length && R) { clearTimeout(idleKill); idleKill = setTimeout(releaseRenderer, PHONE ? 1500 : 20000); } // [t2578u] phones: free a (?liveskins=1) context soon
-  }, extra);
+  pausePreviews();
+  const cards = new Map();
+  for (const { id, skin } of skins) {
+    const card = grid.querySelector(`[data-skin="${id || skin.id}"]`);
+    if (card && !card.querySelector('canvas.sk-real')) cards.set(skin, card);
+  }
+  if (!cards.size) return;
+  const visible = new Set();
+  let observer = null;
+  function show(skin, src) {
+    const card = cards.get(skin);
+    if (!card || !grid.contains(card)) return;
+    const old = card.querySelector('canvas');
+    const cv = document.createElement('canvas');
+    cv.className = 'sk-real'; cv.width = src.width; cv.height = src.height;
+    const g = cv.getContext('2d');
+    if (!g) return;
+    g.drawImage(src, 0, 0);
+    if (old) old.replaceWith(cv); else card.prepend(cv);
+    cards.delete(skin);
+    visible.delete(skin);
+    observer?.unobserve(card);
+    if (!cards.size && observer === gridObserver) {
+      observer?.disconnect(); gridObserver = null;
+    }
+  }
+  if (typeof IntersectionObserver !== 'function') {
+    requestPreviews([...cards.keys()], levels, show, extra);
+    return;
+  }
+  const byCard = new Map([...cards].map(([skin, card]) => [card, skin]));
+  observer = gridObserver = new IntersectionObserver(entries => {
+    if (observer !== gridObserver) return;
+    for (const e of entries) {
+      const skin = byCard.get(e.target);
+      if (e.isIntersecting && cards.has(skin)) visible.add(skin);
+      else visible.delete(skin);
+    }
+    requestPreviews([...visible], levels, show, extra, observer);
+  });
+  for (const card of cards.values()) observer.observe(card);
 }
 devHook('PFP_PREVIEW', { get R() { return R; }, BAKED_ONLY, bakedUrl, previewOptions, renderPreview, cache, releaseRenderer, clear: () => cache.clear() });

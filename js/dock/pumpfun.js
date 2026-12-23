@@ -1,4 +1,5 @@
 import { GUILD_PET } from '../island/guildSwitch.js';
+import { gfxFlags } from '../phoneMode.js';
 import { warmBuildingGPU } from './gpuWarmup.js';
 import { boardRefreshDue, boardDataKey } from '../pumpfun/boardRefresh.js';
 import { ageLabel } from '../pumpfun/liveui.js';
@@ -49,6 +50,12 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
  async function loadPetKeeper(){
   const {lx,lz}=PET_SHOP.keeper;
   if(low){const{addShopKeepers}=await import('../island/shopKeepers.js');addShopKeepers(petKeeper,[{x:lx,y:petFloor(),z:lz,yaw:Math.PI/2}],true,'pet_store_keeper_low');return;}
+  if(gfxFlags.ultra&&!gfxFlags.phoneMode&&!gfxFlags.compact){
+    const {pirateFigure}=await import('../pirates.js');
+    const keeper=pirateFigure({low:true,v8Display:true,worldLitWardrobe:true,gear:{outfit:'shirt',hat:'none',pants:'classic_pants',boots:'boots_classic'},
+      onReady(p){p.root.scale.setScalar(1.1);p.root.position.y=0;p.mixer.setTime(.35);}});
+    keeper.name='pet_store_keeper_desktop';keeper.position.set(lx,petFloor(),lz);keeper.rotation.y=Math.PI/2;petKeeper.add(keeper);return;
+  }
   const [{PirateGLB},{applyGear}]=await Promise.all([import('../pirateGLB.js'),import('../pirateGear.js')]);
   const keeper=await PirateGLB.create({lod:'lo',v8Display:true});keeper.worldLitWardrobe=true;await applyGear(keeper,{outfit:'shirt',hat:'none',pants:'classic_pants',boots:'boots_classic'});
   keeper.root.name='pet_store_keeper_desktop';keeper.root.position.set(lx,petFloor(),lz);keeper.root.rotation.y=Math.PI/2;keeper.root.scale.setScalar(1.1);keeper.mixer.setTime(.35);petKeeper.add(keeper.root);

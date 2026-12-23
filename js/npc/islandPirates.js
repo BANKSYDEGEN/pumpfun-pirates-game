@@ -24,8 +24,8 @@ function attachBlade(a,p,fig,material){
   const r=rig(p);if(!r)return;
   const {B,R,dir}=r;
   const q=Object.fromEntries(['upperarm.R','forearm.R','upperarm.L','forearm.L','head','spine'].map(k=>[k,new T.Quaternion()]));
-  const blade=new T.Mesh(swordGeo('cutlass'),material);
-  blade.visible=false;blade.scale.setScalar(1.04);fig.add(blade);
+  const blade=a.blade||(a.blade=new T.Mesh(swordGeo('cutlass'),material));
+  blade.visible=false;blade.scale.setScalar(1.04);if(blade.parent!==fig)fig.add(blade);
   const hand=new T.Vector3();
   p.addPost('duel',()=>{
     blade.visible=!!a.anger&&!a.down;

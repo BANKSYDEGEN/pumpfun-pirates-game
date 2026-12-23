@@ -6,8 +6,10 @@
 // material (3 draw calls with the face). Low ('pirate_lo_body'): unlit baked-light atlas (2 draw calls with the face).
 // Milestone 1 (starter bases only): shirtless male / wrap-top female, plain pants, basic boots, hair + face. Shop items: js/pirateItems.js.
 import * as THREE from 'three';
+import { useMaleUltra, maleV8Geometry, maleMotion, stepMaleMotion, applyMaleMotion, femaleUltraGeometry, applyFemaleMotion, stepFemaleMotion, createPerformance, stepPerformance, cueFace, cueMouth, applyFaceRig } from './pirateV8Ultra.js';
 import { femaleHairCover, FEMALE_HAIR_DEFAULT } from './femaleHair.js';
 export { femaleHairCover };
+import { createV8Motion } from './onfoot/v8Motion.js';
 import { sharedBodyClips } from './onfoot/retarget.js';
 import { locomotionClip } from './onfoot/locomotion.js';
 import { gfxFlags } from './phoneMode.js';
@@ -149,7 +151,7 @@ export function pirateLookRevision({ lod = 'hi', phone = false, body = null, alt
   return pick === 'v7' ? 7 : 8;
 }
 
-export function applyV8Finish(shader, female = false, femaleFlow = false) {
+export function applyV8Finish(shader, female = false, femaleFlow = false, maleUltra = false, femaleUltra = false) {
   // Keep the paint colours, eye outlines, tattoo and uncovered fabric. The
   // existing mask separates skin and hair from artwork which must not change.
   shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -192,6 +194,30 @@ export function applyV8Finish(shader, female = false, femaleFlow = false) {
       float ribbonAA8 = 1.-smoothstep(.52,2.55,fwidth(bundle8));
       float fibreAA8 = 1.-smoothstep(.48,2.6,fwidth(fibre8));
       float strands8 = .54*sin(bundle8)*ribbonAA8 + .46*sin(fibre8)*fibreAA8;
+      ` : maleUltra ? `
+      // Follow the existing comb on the crown and fan in towards the chin.
+      float side8 = sqrt(vBind7.x*vBind7.x+.00006);
+      float beard8 = smoothstep(.018,.135,vBind7.z)*(1.-smoothstep(.94,1.12,vBind7.y));
+      float part8 = side8+.55*(vBind7.y-1.11)*(vBind7.y-1.11)+.24*vBind7.z;
+      float chin8 = side8/(1.+2.65*max(0.,vBind7.y-.765))+.12*vBind7.z;
+      float comb8 = mix(part8,chin8,beard8)+.002*sin(28.*vBind7.y+vBind7.z*16.);
+      float band8 = comb8*183.+.48*sin(comb8*78.+vBind7.y*21.);
+      float fibre8 = comb8*724.+sin(2.4*band8);
+      float strands8 = .25*sin(band8)*(1.-smoothstep(.53,2.67,fwidth(band8)))
+        +.75*sin(fibre8)*(1.-smoothstep(.52,2.67,fwidth(fibre8)));
+      float root8 = (1.-smoothstep(.01,.083,side8))*smoothstep(1.16,1.32,vBind7.y);
+      float underside8 = 1.-smoothstep(-.42,.64,inverseTransformDirection(normal,viewMatrix).y);
+      float lockTone8 = .91 - .13*root8 - .23*underside8 - .39*vHollow8;
+      outgoingLight *= mix(vec3(1.),vec3(1.,.974,.944)*lockTone8,hairMask8);
+      // Soft local occlusion under beard and locks, restricted to bare skin.
+      float chinShade8 = (1.-smoothstep(.731,.853,vBind7.y)) *
+        smoothstep(.578,.785,vBind7.y) * (1.-smoothstep(.06,.202,side8));
+      float armFold8 = (1.-smoothstep(.0,.058,abs(side8-.142))) *
+        (1.-smoothstep(.0,.092,abs(vBind7.y-.669))) * (1.-smoothstep(.015,.094,abs(vBind7.z)));
+      float bodyTone8 = 1.-.105*vHollow8-.27*chinShade8-.17*armFold8;
+      vec3 skinOut8 = outgoingLight * bodyTone8;
+      skinOut8 /= 1.+.32*max(0.,dot(skinOut8,vec3(.39,.48,.13))-.31);
+      outgoingLight = mix(outgoingLight,skinOut8,skinMask8);
       ` : `
       vec3 hairAxis8 = vec3(1.0, ${female ? '.23' : '.48'}, -.35);
       float comb8 = dot(vBind7,hairAxis8) + .0065*sin(vBind7.y*44.0);
@@ -207,6 +233,15 @@ export function applyV8Finish(shader, female = false, femaleFlow = false) {
       float hollow8 = smoothstep(.0,.92,lock8)*ribbonAA8;
       float gloss8 = smoothstep(.74,1.,sin(vBind7.y*19.+side8*3.2-2.7));
       outgoingLight *= 1. + hairMask8 * (.066*gloss8 - .20*roots8 - .123*hollow8);
+      ` : ''}
+      ${femaleUltra ? `
+      float shadeBraid8=1.-smoothstep(-.41,.69,inverseTransformDirection(normal,viewMatrix).y);
+      float braidTone8=.96-.22*shadeBraid8-.46*vHollow8;
+      outgoingLight *= mix(vec3(1.),vec3(1.,.988,.967)*braidTone8,hairMask8);
+      float neck8=(1.-smoothstep(.048,.16,abs(vBind7.x)))*smoothstep(.75,.88,vBind7.y)*(1.-smoothstep(.89,.966,vBind7.y));
+      vec3 matte8=outgoingLight*(1.-.105*vHollow8-.22*neck8);
+      matte8 /= 1.+.30*max(0.,dot(matte8,vec3(.39,.48,.13))-.32);
+      outgoingLight=mix(outgoingLight,matte8,skinMask8);
       ` : ''}
       float sheen8 = 0.0;
       #if NUM_DIR_LIGHTS > 0
@@ -225,7 +260,7 @@ export function applyV8Finish(shader, female = false, femaleFlow = false) {
         float light8 = clamp(dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722))*2.7,0.0,1.0);
         sheen8 = broad8*facing8*light8*step(1e-24,flow2);
       #endif
-      outgoingLight *= 1.0 + skinMask8*skinGrain8*skinAA8*.035 + hairMask8*strands8*${femaleFlow ? '.142' : '.026'};
+      outgoingLight *= 1.0 + skinMask8*skinGrain8*skinAA8*${maleUltra || femaleUltra ? '.006' : '.035'} + hairMask8*strands8*${femaleUltra ? '.109' : femaleFlow ? '.142' : maleUltra ? '.094' : '.026'};
       #if NUM_DIR_LIGHTS > 0
         // Shape the skin in wider shots as well as close-ups. A soft
         // terminator response and broad, restrained satin highlight use
@@ -253,16 +288,16 @@ export function applyV8Finish(shader, female = false, femaleFlow = false) {
           * (glint8*.37 + arc8*(.39*diffuseColor.rgb + vec3(.008,.017,.023)));
         outgoingLight += skinFace8 * skinLight8 * (
           diffuseColor.rgb * skinWrap8 * vec3(.128,.097,.071) +
-          (.030 + .032*skinNV8) * skinSatin8 * smoothstep(.03,.43,skinNL8));
+          (${maleUltra || femaleUltra ? '.005 + .006*skinNV8' : '.030 + .032*skinNV8'}) * skinSatin8 * smoothstep(.03,.43,skinNL8));
       #endif
 
-      outgoingLight += diffuseColor.rgb*hairMask8*sheen8*(${femaleFlow ? '.215+strands8*.104' : '.116+strands8*.023'});
+      outgoingLight += diffuseColor.rgb*hairMask8*sheen8*(${femaleUltra ? '.098+strands8*.041' : femaleFlow ? '.215+strands8*.104' : maleUltra ? '.085+strands8*.025' : '.116+strands8*.023'});
       ${femaleFlow ? `
       // A narrower reflection along each lock also reads on near-black dyes.
       #if NUM_DIR_LIGHTS > 0
         float silky8 = broad8*broad8 * broad8 * facing8 * step(1e-24,flow2);
         float key8 = smoothstep(.08,.68,dot(normal,directionalLights[0].direction));
-        outgoingLight += hairMask8 * silky8 * key8 * (.032+.014*strands8)
+        outgoingLight += hairMask8 * silky8 * key8 * (${femaleUltra ? '.011+.006*strands8' : '.032+.014*strands8'})
           * min(vec3(1.),directionalLights[0].color*.58);
       #endif` : ''}
       #include <opaque_fragment>`);
@@ -328,7 +363,7 @@ function v7Material(src, p, low, tint) {
       s.fragmentShader = 'varying float vHairCover7;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>',
         '#include <normal_fragment_maps>\n normal = normalize(mix(normal,nonPerturbedNormal,cover7));');
     }
-    if (!low) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+    if (!low && !p._performance) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       float contour = pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
       outgoingLight += contour * (1.0-lidK7) * ${v8 ? 'outgoingLight' : 'diffuseColor.rgb'} * vec3(0.16,0.145,0.12);
       #include <opaque_fragment>`);
@@ -354,10 +389,13 @@ function v7Material(src, p, low, tint) {
           * smoothstep(.30,.86,mask7.r) * (1.-smoothstep(.10,.50,mask7.g+mask7.b));
         normal = normalize(mix(normal,vFwd7,cheek8*.46));
       `);
-      applyV8Finish(s, p.female, !!p._plaitFlow);
+      if (p._maleMotion) applyMaleMotion(s,p._maleMotion);
+      if (p._braidMotion) applyFemaleMotion(s,p._braidMotion);
+      if (p._performance) applyFaceRig(s,p._performance,p.female);
+      applyV8Finish(s, p.female, !!p._plaitFlow, !!p._maleMotion, !!p._braidMotion);
     }
   };
-  m.customProgramCacheKey = () => (solid ? 'solid-hair-' : '') + (v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : '')); return m;
+  m.customProgramCacheKey = () => (p._maleMotion ? 'male-ultra2-' : p._braidMotion ? 'female-ultra2-' : '') + (solid ? 'solid-hair-' : '') + (v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : '')); return m;
 }
 let _grad = null;
 // The supplied label is "<slot> <asset id>". Matching whole categories keeps
@@ -741,6 +779,14 @@ export class PirateGLB {
     scene.traverse((o) => {
       if (!o.isMesh) return;
       if (this.v7 && o.userData.v7) {
+        if (useMaleUltra(this,gfxFlags) && o.isSkinnedMesh && o.userData.sourceLocked && this._url === PIRATE_GLB.male.hi) {
+          const profile=maleV8Geometry(o);
+          if(profile) {
+            this._maleProfile=profile;
+            o.geometry=profile.view;o.userData.v8Shoulder=true;
+            this._maleMotion=maleMotion(o.skeleton.bones.find(b=>b.name==='root'));
+          }
+        }
         const lowPlait = low && this._lowPlaitLocal && lowPlaitPreview && v8PlaitFlow && this._url === PIRATE_GLB.female.lo;
         if (this.female && v8HairRefine && o.isSkinnedMesh && this._url === PIRATE_GLB.female[this.lod]) {
           o.geometry = femaleV8HairGeometry(o.geometry, low || !this.v8);
@@ -754,6 +800,19 @@ export class PirateGLB {
             this._solidHair = true;
           }
         }
+        if (this.v8 && this.female && !low && gfxFlags.ultra && !gfxFlags.compact && !gfxFlags.phoneMode &&
+            o.isSkinnedMesh && this._solidHair && this._url===PIRATE_GLB.female.hi && this._plaitFlow) {
+          const finished=femaleUltraGeometry(o.geometry);
+          if(finished){
+            this._femaleProfile=finished;
+            o.geometry=finished.view;o.userData.v8Shoulder=true;
+            const bones=o.skeleton.bones;
+            this._braidMotion=maleMotion(bones.find(b=>b.name==='root'));
+            this._braidMotion.thigh=bones.find(b=>b.name.replace(/[^a-z]/gi,'')==='thighL');
+            this._braidMotion.sway=0;
+          }
+        }
+        if(this._maleMotion || this._braidMotion)this._performance ||= createPerformance();
         o.material = v7Material(o.material, this, low, o.userData.v7tint);
         return;
       }
@@ -783,6 +842,7 @@ export class PirateGLB {
     scene.traverse((o) => { if (o.isBone) o.userData.swRest = o.quaternion.clone(); });   // [Raul] bind pose for the procedural swim poses (js/onfoot/swimPose.js)
     const animations = this.v7 && this.female ? sharedBodyClips(gltf, await loadPirateGLB(this.maleClipURL || PIRATE_GLB.male[this.lod])) : gltf.animations;
     this.mixer = new THREE.AnimationMixer(scene); this.clips = Object.fromEntries(animations.map((a) => [a.name, this.v7 && (a.name === 'walk' || a.name === 'run') ? locomotionClip(a) : a]));
+    if(this._performance)this.motionV8=createV8Motion(this);
     this.play('idle');
     return this;
   }
@@ -822,11 +882,14 @@ export class PirateGLB {
   play(name, { fade = 0.2, timeScale = 1 } = {}) {
     const clip = this.clips?.[name]; if (!clip || this.clip === name) return;
     const a = this.mixer.clipAction(clip); a.reset().setEffectiveTimeScale(timeScale).play();
+    if(this.motionV8 && this.action && /^(walk|run)$/.test(name) && /^(walk|run)$/.test(this.clip)) a.time=this.action.time/this.action.getClip().duration*clip.duration;
     if (this.action) this.action.crossFadeTo(a, fade, false);
     this.action = a; this.clip = name;
   }
   setIris(hex) { if (this.v7) { this._v7Tint.v7On.value.z = hex ? 1 : 0; if (hex) this._v7Tint.v7Iris.value.set(hex); return; } if (!this._iris) return; if (hex) { this._iris.value.set(hex); this._irisOn.value = 1; } else this._irisOn.value = 0; } // [v115] null = the drawn blue
-  setExpression(name) {
+  setMouthPose(shape) { cueMouth(this._performance,shape); }
+  setExpression(name, seconds = (name==='hurt'?.58:name==='shout'?.88:Infinity)) {
+    cueFace(this._performance,name,seconds);
     const uv = EXPR_UV[name] || EXPR_UV.neutral;
     for (const m of this.decals) if (m.userData.decal !== 'skull' && m.map) { m.map.offset.set(uv[0], uv[1]); m.map.updateMatrix(); }
   }
@@ -839,6 +902,17 @@ export class PirateGLB {
     f.blinkIn -= dt; if (f.blinkIn <= 0 && f.blinkT < 0) { f.blinkT = 0; f.blinkIn = 2 + Math.random() * 4 - (Math.random() < 0.15 ? 1.7 : 0); }
     let b = 0; if (f.blinkT >= 0) { f.blinkT += dt; const k = f.blinkT / 0.16; b = k < 0.45 ? k / 0.45 : k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4); if (k >= 1) f.blinkT = -1; }
     let m = 0; if (f.talk > 0) { f.talk -= dt; f.ph += dt; const t = f.ph; m = Math.max(0, 0.55 + 0.45 * Math.sin(t * 17.0) * Math.sin(t * 5.3 + 1.0)) * Math.min(1, f.talk * 4); }
+    const faceCovered=!!this.items?.face||this.items?.head?.id==='mask_luchador';
+    const chat = faceCovered||this.items?.teeth ? null : this.voiceFace;
+    if(this._performance) {
+      stepPerformance(this._performance,dt,f.talk,this.clip,{faceCovered,mouthCovered:!!this.items?.teeth,chat});
+      m=this._performance.mouth.value.x;
+    } else if(chat||f.voiceM) {
+      const target=chat?.open||0;
+      f.voiceM=faceCovered||this.items?.teeth?0:(f.voiceM||0)+(target-(f.voiceM||0))*(1-Math.exp(-dt*(target>0?26:35)));
+      if(f.voiceM<.001)f.voiceM=0;
+      m=Math.max(m,f.voiceM);
+    }
     u.set(b, m); }
   update(dt) { // [Emerly perf-v304] distance LOD on the mixer (posts still run when near / mid so swim + zipline grips stay live)
     if (this._face) this._faceTick(dt);
@@ -846,12 +920,16 @@ export class PirateGLB {
     // Keep the last sampled pose on distance-LOD skips. Restore pristine
     // constant tracks before Three evaluates, then layer land, swim and gear.
     const poseFrame = step > 0 || this._zip?.w > 0 || this._sw?.w > 0 || this.root?.userData?.emote;
-    if (poseFrame) this.footMotion?.restore();
+    if (poseFrame) {this.motionV8?.restore();this.footMotion?.restore();}
     if (step > 0) { this.mixer?.update(step); for (const k in this.items || {}) this.items[k]?.mixer?.update(step); }
     else if (this._zip?.w > 0 || this._sw?.w > 0) { /* keep procedural grips / swim when layered even if mixer skipped */ }
-    if (poseFrame) this.footMotion?.apply();
+    if (poseFrame) {this.motionV8?.capture();this.footMotion?.apply();}
     if (this.posts && poseFrame) for (const x of this.posts) x.fn.call(this, dt);
-    if (this._plaitFlow) stepFemaleV8Plait(this._plaitFlow, dt, this.clip, this.footState,
+    const bodyMotion=this.motionV8?.bouncing?'action':this.clip;
+    if (this._maleMotion && step>0) stepMaleMotion(this._maleMotion,step,bodyMotion,this.footState,!!this.items?.head,!!this.items?.face||this.items?.head?.id==='mask_luchador');
+    if (this._braidMotion && step>0) stepFemaleMotion(this._braidMotion,this._plaitFlow,step,bodyMotion,this.footState,
+      !!(this.items?.outfit || this.items?.cape), this.items?.cape?.obj?.userData?.layer?.U);
+    else if (this._plaitFlow && !this._braidMotion) stepFemaleV8Plait(this._plaitFlow, dt, this.clip, this.footState,
       !!(this.items?.outfit || this.items?.cape), this.items?.cape?.obj?.userData?.layer?.U);
   }   // items: js/pirateItems.js (parrot idle)
   stats() { let tris = 0, calls = 0; this.root.traverse((o) => { if (!o.isMesh) return; const g = o.geometry; const t = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += t; calls += Array.isArray(o.material) ? g.groups.length || o.material.length : 1; }); return { tris: Math.round(tris), calls }; }

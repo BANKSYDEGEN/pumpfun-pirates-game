@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { PirateGLB } from '../pirateGLB.js';
 import { applyGear } from '../pirateGear.js';
+import { registerNpcUltra,releaseNpcDetailRig } from '../npc/ultraNpcDetail.js';
 import { BONES, rig, arm, leg, eul } from '../onfoot/swimPose.js';
 import { EMOTE_POSES } from '../onfoot/emotePose.js';
 
@@ -344,8 +345,9 @@ export function makeCast(parent,low=false){
    // Patrons use the same lit wardrobe as Harbor residents. Their shared
    // Low wardrobe meshes otherwise stay full-bright even on the patio at night.
    pirate.worldLitWardrobe=true;
-   await applyGear(pirate,{body:+female,outfit:seed%3===0?'shirt':'suit',hat:seed%3===0?'tricorn':seed%3===1?'bandana':'none',
-     pants:'classic_pants',boots:'boots_classic',skinColor:1+(seed*3)%9,hairColor:1+(seed*2)%8,outfitColor:1+(seed*3)%12});
+   const gear={body:+female,outfit:seed%3===0?'shirt':'suit',hat:seed%3===0?'tricorn':seed%3===1?'bandana':'none',
+     pants:'classic_pants',boots:'boots_classic',skinColor:1+(seed*3)%9,hairColor:1+(seed*2)%8,outfitColor:1+(seed*3)%12};
+   await applyGear(pirate,gear);
    if(disposed){pirate.root.removeFromParent();return;}
    const r=rig(pirate);if(!r)throw Error('Native tavern pose rig missing');
    const bounds=new T.Box3().setFromObject(pirate.root);
@@ -354,7 +356,25 @@ export function makeCast(parent,low=false){
    const root=new T.Group();root.name='Native pirate patron';root.userData.noMerge=true;
    root.add(pirate.root);pirate.root.position.y=-bounds.min.y*scale;
    parent.add(root);root.visible=false;pirate.play('idle');
-   pool.push({root,pirate,r,S:Object.fromEntries(BONES.map(n=>[n,new T.Quaternion()])),station:null,main:null,extra:null,baseY:pirate.root.position.y});
+   const a={root,pirate,r,S:Object.fromEntries(BONES.map(n=>[n,new T.Quaternion()])),station:null,main:null,extra:null,baseY:pirate.root.position.y};
+   if(!low)a.unregisterDetail=registerNpcUltra(root,async(high,valid)=>{
+    if(disposed||!valid())return false;
+    let p;
+    try{
+      p=await PirateGLB.create({female,lod:high?'hi':'lo',v8Display:true});
+      if(disposed||!valid()||!p.v7||(high&&(!p.v8||!(p._maleMotion||p._braidMotion)))){await releaseNpcDetailRig(p);return false;}
+      p.worldLitWardrobe=true;await applyGear(p,gear);
+      const nextRig=rig(p);
+      if(disposed||!valid()||!nextRig||!p.gearKey||(high&&Object.entries(a.pirate.items||{}).some(([slot,it])=>p.items?.[slot]?.id!==it.id))){await releaseNpcDetailRig(p);return false;}
+      const b=new T.Box3().setFromObject(p.root),k=1.75/Math.max(.01,b.max.y-b.min.y);
+      p.root.scale.setScalar(k);p.root.position.y=-b.min.y*k;p.play('idle');
+      p.root.traverse(o=>{if(o.isMesh)o.castShadow=false;});
+      root.add(p.root);const old=a.pirate;a.pirate=p;a.r=nextRig;a.baseY=p.root.position.y;
+      old.root.removeFromParent();await releaseNpcDetailRig(old);
+      return true;
+    }catch(e){if(p&&a.pirate!==p)await releaseNpcDetailRig(p);return false;}
+   });
+   pool.push(a);
   }catch(e){pirate?.root.removeFromParent();retry=last+3;console.warn('[tavern] native patron unavailable',e);}
   finally{pending=false;}
  }
@@ -425,7 +445,7 @@ export function makeCast(parent,low=false){
     shades.count=n;if(shadowDirty)shades.instanceMatrix.needsUpdate=true;
  },dispose(){
     disposed=true;
-    for(const a of pool){a.root.removeFromParent();a.pirate.mixer?.stopAllAction();}
+    for(const a of pool){a.unregisterDetail?.();a.root.removeFromParent();a.pirate.mixer?.stopAllAction();if(a.unregisterDetail)void releaseNpcDetailRig(a.pirate);else a.pirate.dispose?.();}
     for(const g of Object.values(models))g.dispose();mat.dispose();
     shades.removeFromParent();shades.geometry.dispose();shades.material.dispose();shades.dispose();soft.dispose();
  }};

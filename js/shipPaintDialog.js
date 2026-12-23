@@ -18,24 +18,36 @@ function image(file) {
 }
 function decode(im) {
   const c = document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight;
-  const g=c.getContext('2d',{willReadFrequently:true}); g.drawImage(im,0,0);
-  return g.getImageData(0,0,c.width,c.height);
+  try {
+    const g=c.getContext('2d',{willReadFrequently:true}); g.drawImage(im,0,0);
+    return g.getImageData(0,0,c.width,c.height);
+  } finally {
+    c.width=c.height=1; // release the separate decode surface immediately
+  }
 }
 // The mask encodes hue group in RGB dominance, not transparent geometry.
 // Preserve original line work, shading and official white skull throughout.
-export function recolor(source, result, colors) {
+// Pass previous only when result still contains the same angle in those
+// colors. Every changed component reads original pixels, never old paint.
+export function recolor(source, result, colors, previous = null) {
   const d = source.data, out = result.data;
-  const palette = keys.map(key => colors[key].match(/[\da-f]{2}/gi).map(h => parseInt(h,16)));
+  const palette = keys.map(key => colors[key] === previous?.[key] ? null :
+    colors[key].match(/[\da-f]{2}/gi).map(h => parseInt(h,16)));
+  if (previous && palette.every(color => !color)) return false;
+  if (!previous) out.set(d);
+  const scales = [154,173,172,167];
   for(let i=0;i<d.length;i+=4) {
-    const [r,g,b] = [d[i],d[i+1],d[i+2]];
+    if (!d[i+3]) continue;
+    const r=d[i],g=d[i+1],b=d[i+2];
     const region = r>=g && g>=b ? 0 : g>r && g>b ? 1 : b>r && g>r ? 2 : r>g && b>g ? 3 : -1;
-    if(region<0 || !d[i+3]) {out[i]=r;out[i+1]=g;out[i+2]=b;out[i+3]=d[i+3];continue;}
-    const hi=Math.max(r,g,b), lo=Math.min(r,g,b), span=hi-lo;
+    if (region<0 || !palette[region]) continue;
+    const hi=Math.max(r,g,b), span=hi-Math.min(r,g,b);
     const chroma = Math.min(1, Math.max(0,(span-(region===0?52:18))/(region===0?49:45)));
-    const shade=hi/[154,173,172,167][region];
+    if (!chroma) continue;
+    const shade=hi/scales[region];
     for(let j=0;j<3;j++)out[i+j]=d[i+j]*(1-chroma) + palette[region][j]*shade*chroma;
-    out[i+3]=d[i+3];
   }
+  return true;
 }
 
 export const shipPaintOpen=()=>!!active;
@@ -53,6 +65,7 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
   const lockCopy=work?'Applying paint switches to Classic. Special skins stay in your collection and keep their own finish.':'';
   let draft=loadPaint(storage,wallet,loadAppliedPaint(wallet,storage)||freshPaint()), angle=0, raf=0, alive=true;
   const sources=new Map();
+  let pixels=null, paintedSource=null, paintedColors=null;
   const el=document.createElement('dialog');el.className='ship-paint';el.setAttribute('aria-labelledby','paint-heading');el.setAttribute('aria-describedby',lockCopy?'paint-about paint-fit':'paint-about');
   el.innerHTML=`<header><div><small>THE SHIPWRIGHT’S WORKBENCH</small><h2 id="paint-heading">${work?'Work on ship':berth?'Berth shipwright':'Design a ship skin'}</h2></div><button type="button" class="paint-close" aria-label="Close ship designer">✕</button></header>
     ${berth?`<div class="paint-views" role="tablist" aria-label="Berth shipwright"><button type="button" id="berth-tab-paint" data-section="paint" role="tab" aria-selected="true" aria-controls="berth-paint-panel">Paint</button>${work?`<button type="button" id="berth-tab-skin" data-section="skin" role="tab" aria-selected="false" aria-controls="berth-skin-panel" tabindex="-1">Skins</button><button type="button" id="berth-tab-decor" data-section="decor" role="tab" aria-selected="false" aria-controls="berth-decor-panel" tabindex="-1">Interior decor</button>`:''}<button type="button" id="berth-tab-upgrades" data-section="upgrades" role="tab" aria-selected="false" aria-controls="berth-upgrades-panel" tabindex="-1">Upgrades</button></div>`:''}
@@ -71,21 +84,29 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
   let busy=false, watcher=0, plan, planRequest=0, stopLanguage=()=>{};
   function close(){
     if(!alive) return; alive=false; active=null; clearInterval(watcher); stopLanguage(); cancelAnimationFrame(raf); sources.clear();
+    pixels=paintedSource=paintedColors=null;
+    canvas.width=canvas.height=1;
     el.close?.();el.remove();
     if(trigger?.isConnected && trigger.offsetWidth) trigger.focus({preventScroll:true});
   }
   active={close};
   function displayPreview() {
-    if(!alive) return;
+    if(!alive || section!=='paint') return;
     const src=sources.get(angle);
     if(src===false){fallback(angle);return;}
     if(!src){ loading.hidden=false;loading.textContent='Preparing the ship preview…';canvas.hidden=true;return; }
 
     loading.hidden=true;canvas.hidden=false;
     if(canvas.width!==src.width||canvas.height!==src.height){canvas.width=src.width;canvas.height=src.height;}
-    const pixels=g.createImageData(src.width,src.height);
-    recolor(src,pixels,paintColors(draft));
+    if (!pixels || pixels.width!==src.width || pixels.height!==src.height) {
+      pixels=g.createImageData(src.width,src.height);
+      paintedSource=null;
+    }
+    const colors=paintColors(draft);
+    if (!recolor(src,pixels,colors,src===paintedSource?paintedColors:null)) return;
     g.putImageData(pixels,0,0);
+    paintedSource=src;
+    paintedColors=colors;
   }
   function render() {
     keys.forEach(k=>{query('[data-label="'+k+'"]').textContent=PAINT[k].find(c=>c.id===draft[k]).label;});
@@ -228,7 +249,14 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
   function prepare(i){
     if(pending.has(i)||sources.has(i))return;pending.add(i);
     if(!g){fallback(i);return;}
-    image(views[i].file).then(im=>{if(!alive)return;sources.set(i,decode(im));if(i===angle)displayPreview();}).catch(()=>fallback(i));
+    image(views[i].file).then(im=>{
+      pending.delete(i);
+      // A quick switch to skins or another angle should not read back
+      // hidden canvases. The next paint visit can retry from HTTP cache.
+      if(!alive || section!=='paint' || i!==angle)return;
+      sources.set(i,decode(im));
+      displayPreview();
+    }).catch(()=>fallback(i));
   }
   function fallback(i){if(!alive)return;sources.set(i,false); if(i===angle){canvas.hidden=true;loading.hidden=false; loading.textContent='Preview unavailable. You can still save your colors.';} }
   el.addEventListener('click',e=>{

@@ -1,3 +1,4 @@
+import { LOCAL_VOICE_FACE } from '../voiceFace.js';
 import { PIRATE_STANDING_HEIGHT } from '../crewScale.js';
 import {confirmedScuba} from '../collectionAuthority.js';
 // [Emerly] PUMPFUN PIRATES on-foot pirate: ONE loader (loadPirate) so the body can be swapped for Raul's Blender pirates
@@ -116,7 +117,7 @@ function fitCabinSeatShirt(rig, seated) {
     fit.seated = seated;
   }
 }
-export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local, deferredGear = null, worldLitWardrobe = false } = {}) {
+export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local, deferredGear = null, worldLitWardrobe = false, voiceKey = null } = {}) {
   // Raul's GLB path goes here (load once, clone per pirate, drive its idle / walk / run clips); placeholder below meanwhile
   const g = geos(look, low), m = mat(), root = new THREE.Group(); root.name = 'pirate';
   const hips = new THREE.Group(); hips.position.y = 0.78; root.add(hips);
@@ -133,7 +134,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   function prepare() {
     if (fig || disposed) return;
     fig = pirateFigure({ look, low, height: PIRATE_STANDING_HEIGHT, gear: deferredGear ? deferredGear() : gear,
-      local, bodyFromGear, worldLitWardrobe, onReady: (p) => {
+      local, bodyFromGear, worldLitWardrobe, voiceKey: local ? LOCAL_VOICE_FACE : voiceKey, onReady: (p) => {
         scuba?.dispose();scuba=null;scubaFailed=false;costume?.dispose();releaseCabinSeatShirt(v4);
         v4 = p;
         // Once the real rig is active, Three would still visit the hidden
@@ -146,9 +147,19 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     root.add(fig);
   }
   if (!deferredGear) prepare();
+  let waitingForDraw=false;
+  function prepareAfterDraw(){
+    if(fig || disposed || waitingForDraw)return;
+    waitingForDraw=true;
+    // Leave a rendering opportunity before a cached rig's build microtasks.
+    requestAnimationFrame(()=>setTimeout(()=>{
+      waitingForDraw=false;
+      if(root.visible)prepare();
+    },0));
+  }
   let ph = 0, blend = 0, t = 0;
   function update(dt, speed = 0, state = 'idle') {
-    if (!fig && root.visible) prepare();
+    if (!fig && !waitingForDraw && root.visible) prepare();
     if (root.userData.canoeSeat) { state = 'canoe'; speed = 0; }
     if (v4) {
       const wantScuba=!root.userData.canoeSeat&&(local?confirmedScuba()&&(scubaOutfit||salvageScuba):scubaOutfit);
@@ -158,6 +169,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
       costume?.set(local ? currentFootSkin() : root.userData.footSkin);
       // Swim, tread, climb and hop use their own procedural
       // bone poses (js/onfoot/swimPose.js) over the idle clip, blended in and out
+      if(v4.motionV8){v4.motionV8.data=root.userData;if(!root.userData.emote)v4._em=null;}
       v4.birdFly = true; v4.footSpeed = speed; v4.footState = state;   // [Raul items redo 2] on foot the parrot may take off (js/pirateGear.js birdPost)
       // Only grounded locomotion records a land trail. Keep the bird's original
       // flight over water, while seated, in the rigging and on the ship's moving deck.
@@ -189,15 +201,16 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
       !w.body?.swim && !w.body?.wade && !w.body?.climb && !w.slide && !w.crouch &&
       !w.rest && !w.ride && !w.fight && !w.zip && !w.camHook;
     const battery=planted ? world?.batteryFooting?.(w.x,w.z) ?? null : null;
-    const curved=planted&&w.running&&w.speed>=4.45&&battery===null ? world?.curvedStairFooting?.(w.x,w.z) ?? null : null;
+    const curved=planted&&((w.running&&w.speed>=4.45)||(v4.motionV8?.eligible()&&w.speed>.2))&&battery===null ? world?.curvedStairFooting?.(w.x,w.z) ?? null : null;
     const tread=battery!==null&&Math.abs(battery-w.y)<.045 ? true :
       curved!==null&&Math.abs(curved-w.y)<.14 ? world.curvedStairFooting : false;
+    v4.motionV8?.terrain(w,planted,tread);
     if(stairsOnly&&!tread&&!groundContact)return;
     groundContact ||= makeGroundContact();
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
     groundContact.sample(stairsOnly&&!tread?null:world,w,tread,stairsOnly);
   }
-  return { object: root, update, prepare, groundFrame,
+  return { object: root, update, prepare, prepareAfterDraw, groundFrame,
     get viewLook(){
       viewLook.v4=fig?.userData.v4||null;
       viewLook.gear=fig?.userData.gear||root.userData.gear||deferredGear?.()||gear;

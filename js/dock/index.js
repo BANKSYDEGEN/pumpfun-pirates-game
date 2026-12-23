@@ -247,6 +247,11 @@ export async function createDock(ctx) {
   let landScope=null;
   const landScopeKeys=new Set();
   let deckWalk=null, deckReturn=false, walkableParrotPanel=null;
+  // Count completed world draws so a long frame cannot consume the grace period.
+  let helmFrames=0;
+  function afterHarborDraw(){
+    if(helmFrames) --helmFrames;
+  }
   const deckWaterOcclusion=createDeckWaterOcclusion();
   const aboardParrot=createAboardParrot();
   let rosterPanel=null, rosterBody=null, rosterKey='', roster={};
@@ -1124,7 +1129,7 @@ export async function createDock(ctx) {
     return {me,water:world.water,ground:world.ground,blocked:world.blocked,toFoot:(x,z)=>layout.harborToFoot(x,z),zone:(x,z,y)=>layout.FM.WATER_KIND.k||(Math.abs(y)<2.5?'sea':null)};
   }
   let portableRod=null, fishingVisual=null, fishingHud=null, fishingFrame=null;
-  function clearPortableVisual(){fishingFrame=null;if(fishingVisual)fishingVisual.group.visible=false;fishingHud?.clear();}
+  function clearPortableVisual(){if(fishingVisual?.rigV8)fishingVisual.rigV8.rod=null;fishingFrame=null;if(fishingVisual)fishingVisual.group.visible=false;fishingHud?.clear();}
   function showPortableVisual(me,p){
     if(!fishingVisual){
       const group=new THREE.Group();group.name='portable-fishing';scene.add(group);
@@ -1142,6 +1147,11 @@ export async function createDock(ctx) {
   }
   function updatePortableVisual(s){
     const v=fishingVisual;if(!v?.group.visible)return;
+    const motion=(onFoot||deckWalk||canoe?.mode==='canoe')?pirate?.viewLook?.v4?.motionV8:null;
+    const rigV8=motion?.toolsAllowed()?motion:null;
+    if(v.rigV8&&v.rigV8!==rigV8)v.rigV8.rod=null;
+    v.rigV8=rigV8;
+    if(rigV8){rigV8.rod=v;v.castTime=(performance.now()-v.castAt)/1000;v.fighting=s.phase==='fight'}
     const p=v.target,tip=v.tip,b=v.bob,q=Math.min(1,(performance.now()-v.castAt)/500);
     const y=world.water(p.x,p.z)??p.y;
     b.position.set(v.castFrom.x+(p.x-v.castFrom.x)*q,v.castFrom.y+(y-v.castFrom.y)*q+Math.sin(q*Math.PI)*2.1,p.z*q+v.castFrom.z*(1-q));
@@ -1212,29 +1222,53 @@ export async function createDock(ctx) {
   // 1) bottom, in the gap right of JUMP (one line only)  2) right-aligned just above the stick  3) above every control. Real rects = safe areas + landscape.
   function placeActs() {
     if (!touch || acts.style.display === 'none') return;
-    const st = acts.style; st.left = st.right = st.bottom = st.top = st.transform = '';
-    if (padActive() || (!document.documentElement.classList.contains('pfp-onfoot') && !document.documentElement.classList.contains('pfp-canoe'))) return; // aboard: the CSS spot (no stick / JUMP)
+    const st = acts.style, classes = document.documentElement.classList;
+    if (padActive() || (!classes.contains('pfp-onfoot') && !classes.contains('pfp-canoe'))) {
+      if (st.transform) st.left = st.right = st.bottom = st.transform = '';
+      return; // aboard or controller: use the CSS position
+    }
+    // This fixed, max-content row keeps its dimensions at every candidate
+    // anchor. Measure it and the controls once before writing any offsets.
+    const { width, height } = acts.getBoundingClientRect();
+    if (!width || !height) return;
     const W = innerWidth, H = innerHeight, cs = getComputedStyle(document.documentElement), px = (v) => parseFloat(cs.getPropertyValue(v)) || 0;
     const sr = px('--safe-r'), sb = px('--safe-b'), pad = 10;
-    const vis = (e) => e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
-    const ctrls = ['dk-joy', 'dk-jump', 'dk-crouch', 'bt-stance', 'bt-atk', 'btn-emote'].map(id => document.getElementById(id)).filter(vis)
-      .map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
-    // [v340] v339 QA: also keep clear of the radar, INVENTORY, the weapon switch, the top icons + PLAY · HARBOR pill
-    const extra = ['radar', 'tps-ads', 'tps-sw', 'bt-stance', 'btn-sound', 'btn-cam', 'btn-pause', 'btn-full', 'captain', 'hb-hub-btn', 'inv-hud-btn', 'btn-inv'].map(id => document.getElementById(id))
-      .concat([...document.querySelectorAll('.tm-btn, #tm-btn, #sq-note')]).filter(vis).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
-    const obst = ctrls.concat(extra);
-    const hits = (oneLine) => { const r = acts.getBoundingClientRect(); if (r.left < 0 || r.right > W - sr - 8 || r.top < 0 || (oneLine && r.height > 64)) return true;
-      return obst.some(c => r.left < c.right + pad && r.right > c.left - pad && r.top < c.bottom + pad && r.bottom > c.top - pad); };
+    const rects = (elements) => {
+      const result = [];
+      for (const e of elements) {
+        if (!e) continue;
+        const style = getComputedStyle(e);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) result.push(r);
+      }
+      return result;
+    };
+    const ctrls = rects(['dk-joy', 'dk-jump', 'dk-crouch', 'bt-stance', 'bt-atk', 'btn-emote'].map(id => document.getElementById(id)));
+    const extra = ['radar', 'tps-ads', 'tps-sw', 'btn-sound', 'btn-cam', 'btn-pause', 'btn-full', 'captain', 'hb-hub-btn', 'inv-hud-btn', 'btn-inv'].map(id => document.getElementById(id));
+    extra.push(...document.querySelectorAll('.tm-btn, #tm-btn, #sq-note'));
+    const obst = ctrls.concat(rects(extra));
     const left = ctrls.filter(c => c.left < W / 2), gapL = Math.max(0, ...left.map(c => c.right)) + pad;
-    const rightCol = obst.filter(c => c.left > W * 0.6 && c.bottom > H * 0.25), stanceR = Math.max(0, ...rightCol.map(c => W - c.left)) + pad; // clear the right-edge column (weapon switch / chat)
-    const tryAt = (o, oneLine) => { st.left = o.left ?? 'auto'; st.right = o.right ?? 'auto'; st.bottom = o.bottom; st.transform = 'none'; return !hits(oneLine); };
-    if (left.length && tryAt({ left: `${gapL}px`, bottom: `${sb + 24}px` }, true)) return; // the gap only when the label fits on one line
-    const joyTop = Math.min(H, ...left.map(c => c.top));
-    const tries = [{ right: `${sr + 22}px`, bottom: `${sb + 14}px` }, { right: `${Math.max(sr + 22, stanceR)}px`, bottom: `${sb + 14}px` }, { right: `${sr + 22}px`, bottom: `${H - joyTop + pad}px` },
-      { right: `${Math.max(sr + 22, stanceR)}px`, bottom: `${H - joyTop + pad}px` }, { right: `${Math.max(sr + 22, stanceR)}px`, bottom: `${sb + 120}px` }];
-    { const low = obst.filter(c => c.top > H * 0.45), lowTop = Math.min(H, ...low.map(c => c.top)); tries.push({ right: `${sr + 22}px`, bottom: `${H - lowTop + pad}px` }); } // [v341] above every lower-half control (musket-aim cluster)
-    for (const o of tries) if (tryAt(o)) return;
-    const allTop = Math.min(H, ...ctrls.map(c => c.top)); tryAt({ right: `${Math.max(sr + 22, stanceR)}px`, bottom: `${H - allTop + pad}px` });
+    const rightCol = obst.filter(c => c.left > W * 0.6 && c.bottom > H * 0.25), stanceR = Math.max(0, ...rightCol.map(c => W - c.left)) + pad;
+    const edge = sr + 22, inset = Math.max(edge, stanceR);
+    const place = (x, y, fromLeft = false, fallback = false) => {
+      const l = fromLeft ? x : W - x - width, r = l + width, b = H - y, t = b - height;
+      if (!fallback && (l < 0 || r > W - sr - 8 || t < 0 ||
+        obst.some(c => l < c.right + pad && r > c.left - pad && t < c.bottom + pad && b > c.top - pad))) return false;
+      const left = fromLeft ? x + 'px' : 'auto', right = fromLeft ? 'auto' : x + 'px', bottom = y + 'px';
+      if (st.left !== left) st.left = left;
+      if (st.right !== right) st.right = right;
+      if (st.bottom !== bottom) st.bottom = bottom;
+      if (st.transform !== 'none') st.transform = 'none';
+      return true;
+    };
+    if (left.length && height <= 64 && place(gapL, sb + 24, true)) return;
+    const aboveStick = H - Math.min(H, ...left.map(c => c.top)) + pad;
+    if (place(edge, sb + 14) || place(inset, sb + 14) || place(edge, aboveStick) ||
+        place(inset, aboveStick) || place(inset, sb + 120)) return;
+    const low = obst.filter(c => c.top > H * 0.45);
+    if (place(edge, H - Math.min(H, ...low.map(c => c.top)) + pad)) return;
+    place(inset, H - Math.min(H, ...ctrls.map(c => c.top)) + pad, false, true);
   }
   if (touch) { addEventListener('resize', () => requestAnimationFrame(placeActs)); setInterval(placeActs, 600); } // controls come and go (battle areas, chat)
   const press = (s) => { if (!story?.showing?.() && s && !s.disabled && (s.tag!=='dockFish'&&s.tag!=='portableFish'||confirmedRod())) s.fn(); };
@@ -1603,16 +1637,24 @@ export async function createDock(ctx) {
     if(!D||atBed&&!D.surface.deck.route.plan)return false;
     deckWalk=D;
     deckWalk.fromHelm=fromHelm;
+    helmFrames=2;
+    // Retire the helm controls now. A quick second input before the next
+    // draw must not start sailing or activate an obsolete helm prompt.
+    actA=actB=actC=actD=null;
+    uiSig='';
+    acts.classList.remove('berth-four'); // Narrow screens force the berth grid with !important.
+    acts.style.display='none';
     const {surface}=deckWalk;
-    pirate.prepare();
+    // A tap can beat the idle warmup. The lightweight body is already present.
+    pirate.prepareAfterDraw();
     controls.enabled=false;
     closeBoard();
     document.documentElement.classList.add('pfp-onfoot','pfp-ondeck');
     const stand=surface.deck.route.stand;
     const p=surface.deck.route.plan;
     const [x,y,z]=atBed?surface.global(p.wakeX,p.floor,p.head+1.46):atSea||fromHelm?surface.global(stand.x,stand.y,stand.z):surface.start;
-    walker.w.y=y;walker.enter(x,z,s.yaw);
-    walker.w.dist=2.30;walker.snapCam();
+    // enter() already places the body and sweeps for camera obstructions.
+    walker.w.y=y;walker.w.dist=2.30;walker.enter(x,z,s.yaw);
     if(!atBed)toast(atSea?'ON DECK · HOLDING COURSE · Q TO HELM':fromHelm?'ON DECK · Q TO HELM':'ON DECK · WALK TO THE WHEEL',1800);
     return true;
   }
@@ -1623,6 +1665,7 @@ export async function createDock(ctx) {
   function stopDeckWalk() { return endDeckWalk(false); }
   function endDeckWalk(ashore) {
     if(!deckWalk)return false;
+    if(!ashore)helmFrames=2;
     deckWaterOcclusion.restore();
     shipRest.end('leave');deckWalk.climbOff?.();deckWalk.offset.set(0,0,0);
     deckWalk.wetRopeMount=deckWalk.wetRopeLast=null;
@@ -2204,7 +2247,7 @@ export async function createDock(ctx) {
     wasAlive=!!s.alive;
     // Leave the first visible mooring frame to the ship. A hidden tab,
     // spectator, other room or destroyed ship cannot keep spawning followers.
-    if (was && s.alive && !s.sinking && !document.hidden && game.state === 'playing' &&
+    if (!helmFrames && was && s.alive && !s.sinking && !document.hidden && game.state === 'playing' &&
         (crewF?.active || docking.mode === 'docked')) crewF?.prepareNext();
     if (hidden() && docking.fresh()) docking.st.spawnAt = performance.now(); // [v157] the clash grace starts when the name card closes
     { const cd = Math.max(s.cd?.port || 0, s.cd?.star || 0); if (lastHp !== null && s.hp < lastHp - 0.01) { combatT = now; lastHitT = now; } else if (cd > lastCd + 0.05) combatT = now; lastHp = s.hp; lastCd = cd;
@@ -2217,7 +2260,7 @@ export async function createDock(ctx) {
     // The owner's first visible moored frames can warm a small amount of lower
     // art before Q/first descent. Never prepare other players' rooms or title.
     const U=s.mesh?.userData,ownedRoute=U?.captainRoute;
-    if(was&&s.alive&&!s.sinking&&!document.hidden&&game.state==='playing'&&
+    if(!helmFrames&&was&&s.alive&&!s.sinking&&!document.hidden&&game.state==='playing'&&
        ownedRoute?.warmGunDeckDressing&&((!onFoot&&docking.mode==='docked')||(deckWalk&&!deckWalk.visit))){
       const budget=performance.now(),ready=ownedRoute.warmGunDeckDressing();
       if(ready||performance.now()-budget<2)prepareLowerGunners(U.body);
@@ -2535,7 +2578,9 @@ export async function createDock(ctx) {
     aboardParrot.step({ship:captain?.mesh,walker:pirate.object,slot:getLocalGear()?.parrot,
       aboard:!!(captain?.alive&&!captain.sinking&&!onFoot&&!deckWalk?.visit&&!shipHull?.inHull&&canoe?.mode!=='canoe'),
       t:game.t,camera});
-    if (!shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera); } catch (e) { console.warn('[world] update', e); }
+    // Keep the previous island presentation briefly during the camera cut.
+    // The ship, walker, water mask, simulation and controls still update.
+    if (!helmFrames && !shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera); } catch (e) { console.warn('[world] update', e); }
     if(tut&&!(P()?._wakeInQuarters||deckWalk?.deathWake)){deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return true;}
     showQuartersWake(P()); // The ship's final mooring/buoyancy transform is ready now.
     if(moored?.bridge&&(deckWalk===moored||(onFoot&&Math.hypot(walker.w.x-moored.frame.x,walker.w.z-moored.frame.z)<32)))
@@ -2748,6 +2793,7 @@ export async function createDock(ctx) {
     get ownCabinRestEye(){return !!(deckWalk&&!deckWalk.visit&&shipRest.state?.spot.cabinRest);},
     get deckWake(){return !!deckWalk?.deathWake;},
     viewRestEye(out){const q=shipRest.state?.spot.cabinRest;if(!deckWalk||!q)return false;deckWalk.deckFrame.localToWorld(out.fromArray(q.eye));return true;},
+    afterHarborDraw, get helmTransition(){return helmFrames>0;},
     get deckAtSea(){return !!deckWalk?.atSea;},
     get deckSeaManual(){return !!(deckWalk?.atSea&&deckWalk?.controllerSea);},
     get deckYaw(){return deckWalk?.atSea?P().yaw-deckWalk.frame.yaw:0;},

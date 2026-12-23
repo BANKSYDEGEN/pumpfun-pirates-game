@@ -14,9 +14,9 @@ import { PHYS, FOOT_JUMP, newBody, placeBody, jumpBody, stepBody, wadeFactor, po
 // Keep the old speed budget for water-edge transitions, the slide entry cap,
 // and the authorized admin ceiling. Only open dry sprint gets the new pace.
 const LEGACY_RUN = 9.6;
-export const WALK = { walk: 4.2, run: 11, fovPush: 6, radius: 0.45, camD: [3.2, 7, 14], pitch: [-0.35, 1.1] };
+export const WALK = { walk: 4.2, run: 11.88, fovPush: 6, radius: 0.45, camD: [3.2, 7, 14], pitch: [-0.35, 1.1] };
 export const LOW_MOVE = { crouch: 2.2, slideMin: 5.4, slideMaxTime: 1.25, drag: 6.8, steer: 2.1 };
-// [v106] JUMP (BANKSY): Space (rebindable 'jump') / the phone JUMP button. Snappy ~1.3 m arc (high gravity, ~0.57 s in the air),
+// [v106] JUMP (BANKSY): Space (rebindable 'jump') / the phone JUMP button. Snappy ~1.43 m arc (high gravity, ~0.60 s in the air),
 // Keep the launch and the peer arc in sync. Water kicks have a separate height.
 export const JUMP = FOOT_JUMP;
 export const jumpArc = (t) => { const v = Math.sqrt(2 * JUMP.g * JUMP.h), y = v * t - JUMP.g * t * t / 2; return y > 0 ? y : 0; }; // height t s after take-off (peers)

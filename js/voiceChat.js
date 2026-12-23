@@ -1,3 +1,4 @@
+import { LOCAL_VOICE_FACE, registerVoiceFaceSource, makeVoiceFaceMeter, liveAudioTrack } from './voiceFace.js';
 // [proxchat] BANKSY t3053u: PROXIMITY VOICE CHAT. WebRTC peer-to-peer audio between nearby pirates in the same harbor / arena room.
 // Signalling rides the EXISTING room link (pvp room.send / room.on, batched by js/transport.js) as addressed events:
 //   vc_hi {f, to?, on}  presence heartbeat (~3 s, only while proximity chat is on)   vc_bye {f}  leaving / turned off
@@ -57,7 +58,7 @@ export function createVoiceChat(ctx) {
   let micOn = false, stream = null, asking = null, micDenied = false, micProblem = '';
   const links = new Map();   // id -> { pc, audio, gain, src, el, at, polite, makingOffer, ignoreOffer, pending: [], lastG }
   const hello = new Map();   // id -> last heartbeat time (peers with proximity chat on)
-  let room = null, wired = null, lastHi = 0, btn = null, stat = null, statT = 0, actx = null, analyser = null, anBuf = null, talkUntil = 0;
+  let room = null, wired = null, lastHi = 0, btn = null, stat = null, statT = 0, actx = null, analyser = null, anBuf = null, talkUntil = 0, micSource = null, micFace = null;
   const supported = () => typeof RTCPeerConnection !== 'undefined';
   const micSupported = () => !!navigator?.mediaDevices?.getUserMedia;
 
@@ -125,8 +126,12 @@ export function createVoiceChat(ctx) {
         }
       } catch { c.gain = null; }
     }
+    c.face?.dispose(); c.face = null;
+    if (c.src && acStream(c.src) === streamIn) c.face = makeVoiceFaceMeter(actx, c.src);
+    else if (actx && streamIn) { try { const source = actx.createMediaStreamSource(streamIn); c.face = makeVoiceFaceMeter(actx, source, {owned:true}); if(!c.face)source.disconnect(); } catch {} }
     c.lastG = -1;
   }
+  function acStream(source) { return source?.mediaStream; }
   function setGain(c, g) {
     g = Math.max(0, Math.min(1, g));
     if (Math.abs(g - c.lastG) < 0.01) return; c.lastG = g;
@@ -156,7 +161,7 @@ export function createVoiceChat(ctx) {
     return asking;
   }
   function hookAnalyser(s) {
-    try { const ac = audioCtx(); if (!ac) return; const src = ac.createMediaStreamSource(s); analyser = ac.createAnalyser(); analyser.fftSize = 512; src.connect(analyser); anBuf = new Uint8Array(analyser.fftSize); } catch { analyser = null; }
+    try { const ac = audioCtx(); if (!ac) return; micSource = ac.createMediaStreamSource(s); analyser = ac.createAnalyser(); analyser.fftSize = 512; micSource.connect(analyser); anBuf = new Uint8Array(analyser.fftSize); micFace = makeVoiceFaceMeter(ac,micSource,{analyser,owned:true}); } catch { analyser = null; }
   }
   function talking() {
     if (!micOn || !stream || !analyser) return false;
@@ -174,7 +179,7 @@ export function createVoiceChat(ctx) {
     }
   }
   function applyMic() { for (const t of stream?.getAudioTracks?.() || []) t.enabled = micOn; drawBtn(); }
-  function stopMic() { if (stream) { try { for (const t of stream.getTracks()) t.stop(); } catch {} } stream = null; analyser = null; micOn = false; }
+  function stopMic() { if (stream) { try { for (const t of stream.getTracks()) t.stop(); } catch {} } stream = null; micFace?.dispose(); micFace=null; try{micSource?.disconnect();}catch{} micSource=null; analyser = null; anBuf=null; talkUntil=0; micOn = false; }
   async function setMic(v) {
     if (!on) { status('Proximity chat is off (Settings)'); return; }
     if (!supported()) { status('Voice chat is not supported in this browser'); return; }
@@ -183,7 +188,7 @@ export function createVoiceChat(ctx) {
       if (!inRoom()) { status('Join the Harbor to talk with nearby pirates'); return; }
       drawBtn(true);
       const s = await getMic();
-      if (!s) { micOn = false; drawBtn(); return; }
+      if (!s || !on || !inRoom()) { stopMic(); drawBtn(); return; }
       micOn = true; applyMic(); status('🎙 Mic on: nearby pirates can hear you', 1600);
     } else { micOn = false; applyMic(); status('🔇 Mic muted', 1200); }
   }
@@ -194,6 +199,7 @@ export function createVoiceChat(ctx) {
     const c = links.get(id); if (!c) return; links.delete(id);
     if (tell) send('vc_bye', { f: pv()?.myId, to: id });
     try { c.pc.onicecandidate = c.pc.ontrack = c.pc.onnegotiationneeded = c.pc.onconnectionstatechange = null; c.pc.close(); } catch {}
+    c.face?.dispose(); c.face=null;
     try { c.src?.disconnect(); c.gain?.disconnect(); } catch {}
     try { c.audio.pause?.(); c.audio.srcObject = null; c.audio.remove(); } catch {}
     drawBtn();
@@ -219,7 +225,7 @@ export function createVoiceChat(ctx) {
         send('vc_offer', { f: me, to: id, s: pc.localDescription.sdp.slice(0, SDP_MAX) });
       } catch {} finally { c.makingOffer = false; }
     };
-    pc.ontrack = (e) => { try { attachAudio(c, e.streams?.[0] || new MediaStream([e.track])); updateGains(); } catch {} };
+    pc.ontrack = (e) => { if(links.get(id)!==c)return;try { attachAudio(c, e.streams?.[0] || new MediaStream([e.track])); updateGains(); } catch {} };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') { if (c.polite) { try { pc.restartIce?.(); } catch {} } }
       drawBtn();
@@ -298,6 +304,17 @@ export function createVoiceChat(ctx) {
     }
     updateGains(); drawBtn();
   }
+
+  // Lip motion only samples streams that are already authorized and audible.
+  // Never transmit mouth data, never listen to a muted or stale peer.
+  registerVoiceFaceSource(key => {
+    if(!on||!room||!inRoom()||room!==pv()?.room)return null;
+    if(key===LOCAL_VOICE_FACE)return micOn&&liveAudioTrack(stream,true)?micFace?.read()||null:null;
+    const c=links.get(key);
+    if(!c||c.pc.connectionState!=='connected'||!peerLive(key)||!liveAudioTrack(c.audio.srcObject)||
+      isMuted(peerName(key))||squadVoiceWith(key)||c.lastG<=.01)return null;
+    return c.face?.read()||null;
+  });
 
   // ---------- UI ----------
   let parts = null, micHUD = '', settingsHUD = null;

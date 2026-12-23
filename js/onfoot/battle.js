@@ -355,6 +355,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     } // never break the clip
     // A parked peer can return with the same GLB but a fresh battle rig.
     v4.__btBones = R.bones;
+    if(v4.motionV8)v4.motionV8.battle=R.st;
     v4.__btPose = () => pose(R); return true;
   }
   // [Emerly] 2-bone reach: upper arm + forearm (elbow out to the side + down) so the forearm's far end (hand) lands on a world point

@@ -106,10 +106,10 @@ test('rendered lighthouse gallery and spiral vault on both Harbor towers, High a
     }
   }
 });
-test('ordinary jumps stay unchanged and a downed climber returns safely to original support',()=>{
+test('ordinary jumps use the shared regular height and a downed climber returns safely to original support',()=>{
   const ground={ground:()=>0,water:()=>null,blocked:()=>false,climb:()=>null};
   const w=makeWalker(ground);place(w,0,0,0,0);w.jump();w.update(.016);
-  assert.equal(w.w.jumps,1);assert.ok(w.w.body.air);assert.equal(JUMP.h,1.1);
+  assert.equal(w.w.jumps,1);assert.ok(w.w.body.air);assert.equal(JUMP.h,1.43);
   ground.climb=()=>({x:0,z:1,top:1.2,land:1.03});
   place(w,0,0,0,0);w.jump();w.update(.016);assert.ok(w.w.ride?.mantle);
   w.w.down=true;w.update(.016);assert.equal(w.w.ride,null);near(w.w.y,0);near(w.w.z,0);

@@ -128,6 +128,7 @@ export function emotePose(p, root, state, dt, speed = 0) {
   p._em = m; p.addPost?.('emote', postEmote, 1); }
 function postEmote() { // after mixer.update (+ the swim layer): pose, then slerp over the clip by the emote weight
   const m = this._em, r = this._swRig; if (!m || !r || m.w <= 0) return; const D = EMOTE_POSES[m.e]; if (!D) return;
+  if(m.mine&&this.motionV8?.toolsAllowed())return;
   const { B, R, dir } = r, S = this._emS; D.f(S, R, dir, Math.min(D.dur, Math.max(0, m.t)), Math.min(1, Math.max(0, m.t / D.dur)));
   const w = m.w * m.w * (3 - 2 * m.w); for (const n of D.only || (m.up ? UPPER : BONES)) B[n].quaternion.slerp(S[n], w);
   if (m.w <= 0 || !m.live && m.w < 0.01) this._em = null; }

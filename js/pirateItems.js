@@ -1,6 +1,7 @@
 import {COLLECTION_ROWS,collectionItem} from './collectionAuthority.js';
 import { finishCape } from './capeEmbroidery.js';
 import { eyeGeometry } from './eyewearFit.js';
+import { setShoulderFit, fitMovingBeard } from './pirateV8Ultra.js';
 import { fitFace } from './faceFit.js';
 import { fitHeadwear } from './headwearFit.js';
 import { fitLimbs } from './limbFit.js';
@@ -263,6 +264,12 @@ function applyHide(p) {
   const baseItem = p.v5 ? p.items.base : null;
   const onePiece = p.items.outfit?.nativeCut && p.items.outfit.id === 'cloth_singlet';
   if (baseItem?.nativeCut) baseItem.obj.visible = !onePiece;
+  // Change the local body wrapper before sizing the cape/coverage mask.
+  // These sleeve and collar meshes were built on the authored base shape.
+  const shoulders=p._maleProfile||p._femaleProfile;
+  if(shoulders)for(const o of p.atlasMeshes||[]){
+    if(o.userData.v8Shoulder)setShoulderFit(shoulders,ownGeometry(o),!!p.items.outfit);
+  }
   const cape = p.items.cape;
   if (cape?.obj?.userData.capeFit !== undefined) fitCape(p, cape.id, cape.obj, p.atlasMeshes[0]);
   const bIt = onePiece && baseItem?.nativeCut ? null : baseItem;
@@ -2649,6 +2656,7 @@ export async function equip(p, id, opts = {}) {
     if (cuts) it.v5hide = cuts;
   }
   if (p.v7 && ['ears', 'teeth', 'beard'].includes(def.slot)) fitFace(p, id, it.obj, p.atlasMeshes[0]);
+  if (def.slot==='beard' && p._maleMotion) fitMovingBeard(it.obj,id,p._maleMotion);
   if (p.items[def.slot]) drop(p.items[def.slot]);
   p.items[def.slot] = { id, hide: def.hide, paint: def.paint, ...it, v5hide: def.v5 ? (it.v5hide || def.v5hide) : null };
   updateCoverage(p, def.slot);

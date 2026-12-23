@@ -26,7 +26,14 @@ const plane = (w, h, tex) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new T
 export function label(text = '', { w = 256, h = 64, sx = 1.6, occluded = false } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: occluded, depthWrite: !occluded, transparent: true })); s.scale.set(sx, sx * h / w, 1); s.renderOrder = 8;
-  let cur = null; s.userData.set = (txt, col = '#ffcd77') => { if (txt === cur) return; cur = txt; const g = c.getContext('2d'); g.clearRect(0, 0, w, h); if (!txt) { t.needsUpdate = true; return; }
+  // Empty timers are transparent canvases. Keep them out of the render
+  // list entirely, without overriding the caller's range/visibility gate.
+  let cur = null; s.userData.set = (txt, col = '#ffcd77') => {
+    if (txt === cur) return;
+    cur = txt;
+    s.material.visible = !!txt;
+    if (!txt) return;
+    const g = c.getContext('2d'); g.clearRect(0, 0, w, h);
     g.fillStyle = 'rgba(22,22,22,.82)'; const r = 14; g.beginPath(); if (g.roundRect) g.roundRect(2, 2, w - 4, h - 4, r); else g.rect(2, 2, w - 4, h - 4); g.fill(); g.lineWidth = 3; g.strokeStyle = col; g.stroke();
     g.fillStyle = col; g.font = `${Math.floor(h * 0.62)}px Just Another Hand, cursive`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h / 2 + 2); t.needsUpdate = true; };
   s.userData.set(text); return s;
