@@ -11,7 +11,7 @@ import { cabinDecorStyle, cabinDecorSaved, setCabinDecorStyle } from '../quarter
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
 import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreBoardReach,shoreBoardPose,rebaseShoreContact,planShoreJump,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
-import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay } from '../crew.js';
+import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay, deckCrewContacts } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats } from '../shipCrewRoster.js';
 import { openCrewRosterPanel } from './crewRosterPanel.js';
@@ -319,9 +319,11 @@ export async function createDock(ctx) {
     const axes=deckFrame.getWorldScale(new THREE.Vector3());
     const axis=k=>Math.abs(k-axes.x)<1e-9?axes.x:k;
     const frame={x:p.x,y:p.y,z:p.z,yaw:s.yaw,scale:axes.x,scaleY:axis(axes.y),scaleZ:axis(axes.z)};
-    const surface=mountDeckSurface(mesh.userData,frame,()=>walker.w,crewLodOf(body)?.userData.seats);
+    let mounted;
+    const contacts=deckCrewContacts(body,()=>mounted?.cabinCrew);
+    const surface=mountDeckSurface(mesh.userData,frame,()=>walker.w,crewLodOf(body)?.userData.seats,contacts);
     if(!surface)return null;
-    return {surface,frame,deckFrame,mesh,shipX:s.x,shipZ:s.z,atSea,berth:docking.berth?.id,offset:new THREE.Vector3()};
+    return mounted={surface,frame,deckFrame,mesh,shipX:s.x,shipZ:s.z,atSea,berth:docking.berth?.id,offset:new THREE.Vector3()};
   }
   function maintainPlank(s){
     const b=docking.berth;

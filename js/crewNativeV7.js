@@ -197,7 +197,7 @@ async function populate(state,gear=null,colors=null){const ticket=++state.ticket
   state.batches.push({T,actors,palette,data,draws,stride:width*4});}
  state.appliedGear=gear;state.appliedColors=colors;state.appliedTicket=ticket;state.ready=true;
 }
-function move(actor,u,t){const c=actor.seat,[role,sx,ph,span]=c.info;let x=c.o[0],y=c.o[1],z=c.o[2],yaw=0,clip='idle',at=t+ph*3;
+export function moveCrewSeat(actor,u,t){const c=actor.seat,[role,sx,ph,span]=c.info;let x=c.o[0],y=c.o[1],z=c.o[2],yaw=0,clip='idle',at=t+ph*3;
  if(role>2.5)clip='steer';else if(role<.5){yaw=sx*Math.PI/2;const age=t-(sx>0?u.uFireP.value:u.uFireS.value)-span*u.uGap.value;clip='cannon';at=age>=0&&age<2.6?age:0;}
  else if(role>1.5){const tt=t+ph*10,v=tt%10,cyc=Math.floor(tt/10),th=ph*Math.PI*2+(cyc+smooth(0,4,v))*1.75,face=smooth(3.9,4.6,v)*(1-smooth(9.2,9.9,v));x+=Math.cos(th)*sx;z+=Math.sin(th)*sx;yaw=THREE.MathUtils.lerp(-th,Math.PI/2-th,face);clip=v<4?'walk':'idle';}
  else {const s=fract(t*.9/Math.max(1,span*2)+ph);z+=span*(.5-Math.abs(s*2-1));yaw=s<.5?0:Math.PI;if(span>0)clip='walk';const A=u.uDk.value,B=u.uDk2.value;if(B.z>.5&&span>=0){const f=z<A.y?.25+(z-A.x)/A.z:.72+(z-A.y)/A.w,q=(f-.47)*2;y=B.x*(.5+.5*q*q)-B.y;}}
@@ -215,7 +215,7 @@ export function updateNativeCrew(state,t,dt,frame){
   let paletteDirty=false;
   const dirty=b.dirtyMatrices||(b.dirtyMatrices=new Uint8Array(b.draws.length));dirty.fill(0);
   for(let i=0;i<b.actors.length;i++){
-   const a=b.actors[i],p=move(a,u,t),clip=b.T.p.clips[p.clip]||b.T.p.clips.idle;
+   const a=b.actors[i],p=moveCrewSeat(a,u,t),clip=b.T.p.clips[p.clip]||b.T.p.clips.idle;
    const clipChanged=a.clip!==p.clip;
    if(clipChanged){a.mixer.stopAllAction();a.action=a.mixer.clipAction(clip);a.action.play();a.clip=p.clip;}
    const time=p.clip==='cannon'?THREE.MathUtils.clamp(p.at,0,Math.max(0,clip.duration-.001)):THREE.MathUtils.euclideanModulo(p.at,Math.max(.001,clip.duration));

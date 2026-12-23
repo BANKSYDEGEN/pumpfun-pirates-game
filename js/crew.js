@@ -1,7 +1,7 @@
 import { rosterLookChanges } from './shipCrewRoster.js';
 import { gfxFlags } from './phoneMode.js';
 import { PIRATE_STANDING_HEIGHT, deckInverseAxes, trackDeckFigure } from './crewScale.js';
-import { attachNativeCrew, prewarmHiddenNativeCrew } from './crewNativeV7.js';
+import { attachNativeCrew, prewarmHiddenNativeCrew, moveCrewSeat } from './crewNativeV7.js';
 import { attachAiPillyCrew } from './crewAiPilly.js';
 import { AI_PILLY_CREW } from './features.js';
 // [Raul] PUMPFUN PIRATES deck crew: small NFT-style pirates (big black / brown tricorn with the white skull, beards,
@@ -11,7 +11,7 @@ import { AI_PILLY_CREW } from './features.js';
 // shader on the shared wind clock (no per-frame JS, no skinning). Gunners recoil + ram/load when THEIR side fires
 // (crewFire), walkers pace the waist with a leg/arm swing. A THREE.LOD hides the crew beyond a distance.
 // Budget by quality: high = all gun crews + 3 walkers, culled past 95 m; phones / Medium = one gunner per gun pair + 2
-// walkers past 55 m; [v82] low / phones = a gunner at every cannon (low: no walkers), culled past 80 m. Purely cosmetic: no collision, never in userData.len/beam/depth.
+// walkers past 55 m; [v82] low / phones = a gunner at every cannon (low: no walkers), culled past 80 m. Body contacts are sampled only by the ship-local walker; no crew in sea hull dimensions.
 import * as THREE from 'three';
 import { pirateFigure } from './pirates.js';
 import { crewGear, CREW_LOOK } from './crewLoadout.js';
@@ -487,6 +487,39 @@ export function crewLodOf(body) {
   for (const o of ch) if (isCrewLod(o)) return o;
   for (const g of ch) if (!g.isLOD && g.children?.length) for (const o of g.children) if (isCrewLod(o)) return o;
   return null;
+}
+// Collision reads the same canonical station motion and shared clock as
+// native palette instances and the merged GLSL crew. No per-seat rig, raycast,
+// geometry traversal, or bounds allocation in the walking substeps.
+export function deckCrewContacts(body,cabin=()=>null){
+  const actor={seat:null,motion:{}}, result=[];
+  let stamp,lodLast,lowLast,roomLast,upperNativeLast,lowerNativeLast,upperSeatsLast,lowerSeatsLast,capLast;
+  function append(seats,u,native){
+    for(const seat of seats||[]){
+      actor.seat=seat;
+      const p=moveCrewSeat(actor,u,u.uT.value);
+      if(p.hidden)continue;
+      const role=seat.info[0];
+      // For the merged guns, the same GLSL recoil translation moves the
+      // feet back along the outboard yaw (native root stays planted).
+      const age=role===0?p.at:0, hop=!native&&role===0&&age>0&&age<.7?Math.sin(age/.7*Math.PI)*.16*u.uBodyS.value*p.size:0;
+      result.push({x:p.x,y:p.y,z:p.z,hopX:-Math.sin(p.yaw)*hop,hopZ:-Math.cos(p.yaw)*hop,size:p.size,role,seat});
+    }
+  }
+  return ()=>{
+    const lod=crewLodOf(body),mesh=lod?.children[0],u=mesh?.material?.uniforms;
+    const lower=lod?.userData.lowerPrep?.lower,room=cabin()?.children[0];
+    const lowVisible=!!lower?.visible,upperNative=!!lod?.userData.nativeV7?.group?.visible,lowerNative=!!lower?.userData.nativeV7?.group?.visible;
+    const roomVisible=room?.visible&&!!room.userData.v4?room:null,cap=u?.uCapOff?.value;
+    const t=u?.uT?.value,us=lod?.userData.seats,ls=lod?.userData.lowerSeats;
+    if(t===stamp&&lod===lodLast&&lowVisible===lowLast&&roomVisible===roomLast&&upperNative===upperNativeLast&&lowerNative===lowerNativeLast&&us===upperSeatsLast&&ls===lowerSeatsLast&&cap===capLast)return result;
+    stamp=t;lodLast=lod;lowLast=lowVisible;roomLast=roomVisible;upperNativeLast=upperNative;lowerNativeLast=lowerNative;upperSeatsLast=us;lowerSeatsLast=ls;capLast=cap;
+    result.length=0;
+    if(lod?.visible&&u)append(us,u,upperNative);
+    if(lowVisible){const lu=lower.children[0]?.material?.uniforms;if(lu)append(ls,lu,lowerNative);}
+    if(roomVisible){const p=room.position;result.push({x:p.x,y:p.y,z:p.z,hopX:0,hopZ:0,size:1,role:'cabin',seat:null});}
+    return result;
+  };
 }
 // The kit is mounted with its current ship, not the equipped-skin global.
 // Crew rebuilds and skinned ship swaps do not create extra textures/draws.

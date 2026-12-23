@@ -173,7 +173,29 @@ export function crewStationBlocks(gunners,x,y,z,px,pz){
   });
 }
 
-export function mountDeckSurface(meta,frame,w,seats){
+// Actual world-sized torso contacts, not the captain's wide hat, cloak,
+// cutlass or musket. Sweep the step to prevent a diagonal tunnel. Escape
+// a pre-existing overlap (moving sailor/boarding spawn) by reducing total
+// overlap; never let that escape enter an additional body.
+export function crewBodyBlocks(contacts,x,y,z,px,pz,sx=1,sy=1,sz=1){
+  if(![x,y,z,px,pz].every(Number.isFinite)||(x===px&&z===pz))return false;
+  let initial=0,ending=0;
+  for(const c of contacts){
+    const h=(y-c.y)*sy;
+    if(h<-.50||h>1.30*c.size)continue;
+    const radius=.18+.21*c.size,r2=radius*radius;
+    const a=(px-c.x)*sx-c.hopX,b=(pz-c.z)*sz-c.hopZ;
+    const d=(x-c.x)*sx-c.hopX,e=(z-c.z)*sz-c.hopZ;
+    const prev=a*a+b*b,next=d*d+e*e;
+    if(prev<r2-1e-7){initial+=(radius-Math.sqrt(prev));ending+=Math.max(0,radius-Math.sqrt(next));continue;}
+    const vx=d-a,vz=e-b,ds=vx*vx+vz*vz;
+    if(ds<1e-12)continue;
+    const t=clamp(-(a*vx+b*vz)/ds,0,1);
+    if((a+vx*t)**2+(b+vz*t)**2<r2-1e-7)return true;
+  }
+  return initial>0&&ending>=initial-1e-7;
+}
+export function mountDeckSurface(meta,frame,w,seats,contacts){
   const deck=deckSurfaces(meta);if(!deck)return null;
   const s=frame.scale??1, sy=frame.scaleY??s, sz=frame.scaleZ??s;
   if(![s,sy,sz].every(k=>Number.isFinite(k)&&k>0)||![frame.x,frame.y,frame.z,frame.yaw].every(Number.isFinite))return null;
@@ -321,9 +343,9 @@ export function mountDeckSurface(meta,frame,w,seats){
     return null;
   }
   const crewBlocked=(x,z,px,pz,feet=w()?.body?.y??w()?.y)=>{
-    if(!gunners.length||!Number.isFinite(px)||!Number.isFinite(pz))return false;
+    if((!contacts&&!gunners.length)||!Number.isFinite(px)||!Number.isFinite(pz))return false;
     const [a,b]=local(x,z),[pa,pb]=local(px,pz),ref=feet-frame.y;
-    return Number.isFinite(ref)&&crewStationBlocks(gunners,a,ref/sy,b,pa,pb);
+    return Number.isFinite(ref)&&(contacts?crewBodyBlocks(contacts(),a,ref/sy,b,pa,pb,s,sy,sz):crewStationBlocks(gunners,a,ref/sy,b,pa,pb));
   };
   const blocked=(x,z,px,pz)=>{
     const drop=quarterContact(x,z);
