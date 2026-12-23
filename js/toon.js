@@ -63,13 +63,31 @@ export function outlineFor(mesh, thickness = 0.06) {
   o.castShadow = false; o.renderOrder = 0; o.userData.outline = true;
   return o;
 }
+// Pack the common ship-local three-decimal coordinates into one exact
+// 51-bit integer. Values outside +/-65.535 m use the original string key.
+// Ties are decided by toFixed itself, not by rounding a multiplied double;
+// negative values rounded to zero keep their original "-0.000" bucket.
+const OUTLINE_BASE=131072, OUTLINE_OFFSET=65535;
+function outlineCoordinate(v){
+  const s=Math.abs(v)*1000;
+  if(!(s<=65536))return -1;
+  const floor=Math.floor(s);
+  let n=Math.floor(s+.5);
+  if(Math.abs(s-floor-.5)<1e-8)n=Math.round(Math.abs(Number(v.toFixed(3)))*1000);
+  if(n>OUTLINE_OFFSET)return -1;
+  return v<0?(n===0?OUTLINE_BASE-1:OUTLINE_OFFSET-n):OUTLINE_OFFSET+n;
+}
+function outlinePositionKey(x,y,z){
+  const a=outlineCoordinate(x),b=outlineCoordinate(y),c=outlineCoordinate(z);
+  return a<0||b<0||c<0?`${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`:(a*OUTLINE_BASE+b)*OUTLINE_BASE+c;
+}
 function smoothNormalsGeometry(g) {
   const pos = g.attributes.position, n = pos.count;
   const map = new Map(), acc = [];
   const groups = new Uint32Array(n);
   const src = g.attributes.normal;
   for (let i = 0; i < n; i++) {
-    const k = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
+    const k = outlinePositionKey(pos.getX(i),pos.getY(i),pos.getZ(i));
     let a = map.get(k); if (a === undefined) { a = acc.length; acc.push([0, 0, 0]); map.set(k, a); }
     acc[a][0] += src.getX(i); acc[a][1] += src.getY(i); acc[a][2] += src.getZ(i);
     groups[i] = a;

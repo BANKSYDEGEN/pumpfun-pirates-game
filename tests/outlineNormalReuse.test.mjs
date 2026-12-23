@@ -31,3 +31,25 @@ test('rounded outline groups are byte-identical, with unchanged geometry ownersh
     next.geometry.dispose();
   }
 });
+
+test('packed outline keys preserve exact ties, negative zero, limits and wide world coordinates',()=>{
+  const values=[0,-0,.0001,-.0001,.0005,-.0005,65.53549,65.5355,65.53551,-65.53549,-65.5355,-65.53551,2500.0001,-2500.0002,1e21,-1e21];
+  const eps=new Float64Array(1),u=new BigUint64Array(eps.buffer);
+  let seed=0x1e5c3;
+  for(let i=0;i<2048;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const v=((seed%132000)-66000+.5)/1000;
+    eps[0]=v;u[0]--;values.push(eps[0],v);u[0]+=2n;values.push(eps[0]);
+  }
+  for(const Type of [Float32Array,Float64Array]){
+    const p=[],n=[];
+    for(let i=0;i<values.length;i++)for(const [j,v] of [[0,values[i]],[1,Number(values[i].toFixed(3))],[2,values[i]+1e-10]]){
+      p.push(v,values[i%16],values[i%11]);n.push(j===0?1:0,j===1?1:0,j===2?1:0);
+    }
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(new Type(p),3));geo.setAttribute('normal',new T.Float32BufferAttribute(n,3));
+    const mesh=new T.Mesh(geo),outline=outlineFor(mesh);
+    assert.deepEqual(Buffer.from(outline.geometry.attributes.normal.array.buffer),Buffer.from(reference(geo).buffer));
+    assert.equal(outline.geometry.attributes.position,geo.attributes.position);
+    outline.geometry.dispose();geo.dispose();
+  }
+});
