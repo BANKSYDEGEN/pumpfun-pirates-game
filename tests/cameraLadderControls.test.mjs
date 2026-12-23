@@ -47,7 +47,7 @@ test('downward pitch is not an unprompted grab, cannot grab a distant hatch, and
  assert.equal(drive(w,true),.56);
  assert.equal(ladderDrive({direction:-1,trackedDirection:-1})(w,true),.56);
 });
-test('actual jetty ride with Down-looking Forward stays mounted, slides, can reverse with gaze, and safely enters water',()=>{
+test('actual jetty top never mounts with Down-looking Forward; swimmer recovery climbs automatically',()=>{
  const world={blocked:()=>false,ground:(x,z)=>z<0?4:-2,water:()=>0};
  const L={id:'mockJetty',rung:[0,0],land:[0,-.5],out:[0,1],frame:'harbor',yTop:4,climbable:true};
  const w={x:0,y:4,z:-.5,camYaw:0,pitch:.28,keys:{},ride:null,active:true,body:{},joy:{on:false}};
@@ -55,13 +55,12 @@ test('actual jetty ride with Down-looking Forward stays mounted, slides, can rev
  const live=createLadders({world,layout:{CO:{},decks:[],east:{ladders:[L]},footToHarbor:(x,z)=>[x,z]},walker:{w},pirate:p});
  const spin=n=>{for(let i=0;i<n&&w.ride;i++)w.ride(1/60);};
  live.tick(1/60);assert.equal(w.ride,null);
- w.keys={KeyW:true};live.tick(1/60);assert.ok(w.ride?.manualLadder);
- spin(90);assert.ok(Math.abs(w.y-4.05)<.01,'default camera seats on the upper rung');
- w.pitch=.8;spin(44);assert.ok(w.y<3&&w.y>0);
- const mid=w.y;w.keys={};spin(20);assert.equal(w.y,mid);
- w.pitch=-.24;w.keys={KeyW:true};spin(10);assert(w.y>mid);
- w.pitch=.85;spin(250);
- assert.equal(w.ride,null);assert.equal(w.ridePose,null);assert.ok(w.y<1&&world.water(w.x,w.z)!==null);
+ w.keys={KeyW:true};w.pitch=.85;live.tick(1/60);assert.equal(w.ride,null);
+ assert.equal(live.climb(live.list[0],true),false);
+ Object.assign(w,{x:0,y:-1.07,z:.8,pitch:.28,camYaw:Math.PI});
+ w.body.swim=true;live.tick(1/60);assert.ok(w.ride?.manualLadder);
+ w.keys={};spin(250);assert.equal(w.ride,null);assert.equal(w.ridePose,null);
+ assert.deepEqual([w.x,w.y,w.z],[0,4,-.5]);
  assert.deepEqual(p.object.userData,{swimK:.31});
 });
 test('ship exterior rope slide remains bounded, pauses cleanly, reverses with a look up and preserves jump-off',()=>{

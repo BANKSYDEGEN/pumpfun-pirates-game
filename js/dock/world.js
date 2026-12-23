@@ -129,17 +129,17 @@ function skullCameraFraction(ax, ay, az, bx, by, bz) {
   }
   return Math.max(0,t);
 }
-// Timber rails above the swell and clear brass rungs underneath. Also
-// stencil a flush ladder emblem on the old berth square. These are art
-// in the existing dock hardware batch, not new blocking geometry.
+// Timber rails above the swell and clear brass rungs underneath. Keep
+// the deck itself free of ladder-emblem plates. These are art in the
+// existing dock hardware batch, not new blocking geometry.
 export function addBerthRecoveryArt(kit, L, seaY) {
-  const [x,z] = L.rung, [lx,lz] = L.land, [ox,oz] = L.out;
+  const [x,z] = L.rung, [ox,oz] = L.out;
   const y = L.yTop, yaw = Math.atan2(ox,oz), bottom = seaY-1.30;
   // Place each rectangular part in the ladder's shared lateral/outward frame.
   const part = (cx,cz,u,dy,v,w,h,d,color) => kit.add(new THREE.BoxGeometry(w,h,d),color,{
     m:M(cx+oz*u+ox*v,y+dy,cz-ox*u+oz*v,yaw),mat:0,outline:false
   });
-  const timber=0x584234, strap=0x8d6e43, brass=0xe7b364, ink=0x223133, gold=0xf5cb80;
+  const timber=0x584234, strap=0x8d6e43, brass=0xe7b364;
   for(const u of [-.40,.40]){
     part(x,z,u,(bottom-y+.44)*.5,0,.105,y+.44-bottom,.115,timber);
     part(x,z,u,.43,-.19,.112,.1,.49,strap);
@@ -149,9 +149,6 @@ export function addBerthRecoveryArt(kit, L, seaY) {
   }
   // Keep the pose phase anchored at the same datum as the actual rungs.
   for(let h=seaY-1.0;h<=y-.07;h+=.32)part(x,z,0,h-y,0,.82,.083,.11,brass);
-  part(lx,lz,0,.018,0,.92,.033,.92,ink);
-  for(const u of [-.20,.20])part(lx,lz,u,.039,0,.067,.010,.65,gold);
-  for(const v of [-.24,0,.24])part(lx,lz,0,.039,v,.40,.010,.059,gold);
 }
 
 // Walker substeps, crew, pets and the camera all sample the same static harbor
@@ -327,7 +324,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   repairHarborNormals(foot.root, MATS, shoreTerrain);
   for(const p of layout.east?.piles||[]) foot.addDockPile(p.x,p.z,p.r,p.y0,p.y1);
   const eastUpdate = layout.east && createEastLanding(footGroup, FM.H, layout.east.ladders, LOW);
-  // ---- berth hardware: recovery ladders / step plates + fixed iron bollards ----
+  // ---- berth hardware: recovery ladders + fixed iron bollards ----
   const k = new Kit();
   const recoveryByBerth = new Map((layout.berthRescue||[]).map(L => [L.berth,L]));
   for (const b of layout.berths) {

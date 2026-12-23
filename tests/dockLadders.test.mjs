@@ -133,28 +133,22 @@ test('bottom mount requires moving into the rungs; no contact-only, Jump, or swi
   { const { lad, w, swimAt } = rig(); swimAt(0.2); w.keys = {}; lad.tick(1 / 30); assert.equal(w.ride,null,'touching with no input'); }
   { const { lad, w, swimAt } = rig('bw_36'); swimAt(.25); w.keys = {}; w.jumpQ = true; lad.tick(1 / 30); assert.equal(w.ride,null,'Jump does not mount'); }
 });
-test('release pauses exactly; Down reverses the same ride and Up resumes with no key re-grab', () => {
+test('water recovery keeps rising after release or Down; Jump is the deliberate cancellation', () => {
   const {lad,L,w,swimAt,toward,run}=rig();
   swimAt(.2);toward();lad.tick(1/30);assert.ok(w.ride?.manualLadder);
-  run(24);const higher=w.y;assert.ok(higher>-1.07);
-  w.keys={};const paused=[w.x,w.y,w.z,lad.state.ride.t];run(20);assert.deepEqual([w.x,w.y,w.z,lad.state.ride.t],paused);
-  w.keys={ArrowDown:true};run(6);assert.ok(w.y<higher,'reverse down on keyboard');
-  w.keys={ArrowUp:true};assert.equal(run(),'done');assert.deepEqual([w.x,w.y,w.z],[L.landX,L.yTop,L.landZ]);
+  run(18);const higher=w.y;assert.ok(higher>-1.07);
+  w.keys={};run(10);assert.ok(w.y>higher,'release does not stall recovery');
+  const mid=w.y;w.keys={ArrowDown:true};run(6);assert.ok(w.y>mid,'Down does not reverse a dock recovery');
+  w.jumpQ=true;assert.equal(run(),'done');assert.equal(w.ride,null);assert.ok(w.y<L.yTop,'Jump returns to water');
 });
-test('the upper platform only mounts with intentional outward approach; forward seats, Down descends, released stick holds', () => {
-  const {lad,L,w,world,run}=rig();
+test('dock tops never attach, even with outward input, a down-looking camera or analog Down', () => {
+  const {lad,L,w}=rig();
   Object.assign(w,{x:L.landX,y:L.yTop,z:L.landZ,camYaw:L.climbYaw+Math.PI,keys:{}});
   Object.assign(w.body,{swim:false,y:w.y,air:false,wade:0});
-  lad.tick(1/30);assert.equal(w.ride,null,'do not attach when idle');
-  w.keys={KeyD:true};lad.tick(1/30);assert.equal(w.ride,null,'do not attach on a sideways pass');
-  w.keys={KeyW:true};lad.tick(1/30);assert.ok(w.ride,'approach lip with Up');
-  run(90);assert.ok(w.ride);assert.ok(Math.abs(w.y-(L.yTop+.05))<1e-8,'held entry input seats on highest rung without kicking you off');
-  w.keys={};w.joy={on:true,x:.94,y:0};const hold=[w.x,w.y,w.z];run(40);assert.deepEqual([w.x,w.y,w.z],hold);
-  w.joy={on:true,x:0,y:.85};run(16);const down=w.y;assert.ok(down<L.yTop);
-  w.joy={on:false,x:0,y:0};run(40);assert.equal(w.y,down);
-  w.joy={on:true,x:0,y:-.65};run(7);assert.ok(w.y>down,'analog Up reverses');
-  w.joy={on:true,x:0,y:.92};assert.equal(run(150),'done','held analog Down dismounts');
-  assert.notEqual(world.water(w.x,w.z),null);assert.ok(w.y<L.yTop);assert.equal(w.ride,null);
+  for(const input of [{keys:{}},{keys:{KeyD:true}},{keys:{KeyW:true},pitch:.82},{keys:{KeyS:true}},{keys:{},joy:{on:true,x:0,y:.92}},{keys:{KeyW:true},joy:{on:false},jumpQ:true}]){
+    Object.assign(w,input);lad.tick(1/30);assert.equal(w.ride,null,'dry dock never attaches');
+  }
+  assert.equal(lad.climb(L,true),false);assert.equal(w.y,L.yTop);
 });
 test('an overhead/deck pose cannot steal zipline or active ride; cancellation clears map ride-owned pose', () => {
   const {lad,L,w,swimAt,toward}=rig();
@@ -163,12 +157,12 @@ test('an overhead/deck pose cannot steal zipline or active ride; cancellation cl
   w.ride=null;lad.tick(1/30);assert.ok(w.ride.cancelMapLadder);
   w.ride(1/30);w.ride.cancelMapLadder();assert.equal(w.ride,null);assert.equal(w.ridePose,null);assert.equal(lad.climbing,false);
 });
-test('left-stick, touch-joystick and tracked pulls read the same signed climb intent', () => {
+test('analog inward approach attaches to the same automatic dock recovery', () => {
   const {lad,w,swimAt,toward,run}=rig();
   swimAt(.2);toward();w.keys={};w.joy={on:true,x:0,y:-.72};lad.tick(1/30);assert.ok(w.ride);
   run(10);const y=w.y;
   w.joy={on:false,x:0,y:0};w.eyeView=true;w.xrClimb=.55;run(10);assert.ok(w.y>y);
-  const pull=w.y;w.joy={on:true,x:0,y:.75};run(5);assert.ok(w.y<pull,'signed stick direction wins over pull');
+  const pull=w.y;w.joy={on:true,x:0,y:.75};run(5);assert.ok(w.y>pull,'water-recovery input cannot reverse the lift');
   assert.match(src('js/headset.js'),/prevJoy\.on=\(!w\.ride\|\|ladder\)/);
   assert.match(src('js/dock/index.js'),/j\.x = x; j\.y = y; padJoy = true/);
 });

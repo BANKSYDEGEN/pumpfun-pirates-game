@@ -93,10 +93,10 @@ test('all four causeway ladders automatically lift a swimmer to a dry, unblocked
   const stations=ladders.list.filter(l=>l.kind==='mole');
   assert.equal(stations.length,4);
   for(const l of stations){
-    Object.assign(w,{x:l.grabX,y:CO.FOOT_SWIM.seaY-CO.FOOT_SWIM.float,z:l.grabZ});
+    Object.assign(w,{x:l.grabX,y:CO.FOOT_SWIM.seaY-CO.FOOT_SWIM.float,z:l.grabZ,camYaw:l.climbYaw,keys:{KeyW:true}});
     w.body.swim=true;
     for(let i=0;i<60&&!w.ride;i++)ladders.tick(1/60);
-    assert.ok(w.ride,l.id);
+    assert.ok(w.ride,l.id);w.keys={};
     for(let i=0;i<240&&w.ride;i++)w.ride(1/60);
     assert.equal(ladders.state.last,l.id);
     placeBody(w.body,world,w.x,w.z,w.y);

@@ -32,16 +32,29 @@ test('all fourteen berth recovery ladders align to the original marker and open 
   assert.equal(ladderCatalog({PV:layout.FM.PV}).length,27,'original Harbor ladders unchanged');
 });
 
-test('one static shared material batch places real rungs at B5/B10/Crimson and leaves dock collision unchanged',()=>{
+test('one static shared material batch keeps the real rungs and removes only landing emblems at all 14 berths',()=>{
   const kit=new Kit(), sea=layout.FM.FOOT_SWIM.seaY;
   for(const L of stations)addBerthRecoveryArt(kit,L,sea);
   assert.equal(kit.b.size,1);
   const shape=kit.build({toon:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})},{}).children[0];
   shape.updateMatrixWorld(true);
   assert.ok(shape.geometry.attributes.position.count/3 < 5500);
+  const col=shape.geometry.getAttribute('color');
+  for(const value of [0x223133,0xf5cb80]){
+    const c=new T.Color(value);
+    for(let i=0;i<col.count;i++)
+      assert.ok(Math.abs(col.getX(i)-c.r)>1e-5 || Math.abs(col.getY(i)-c.g)>1e-5 || Math.abs(col.getZ(i)-c.b)>1e-5,'removed plaque/glyph palette');
+  }
   for(const L of stations){
     const ray=new T.Raycaster(new T.Vector3(L.x+L.outX,sea-.36,L.z+L.outZ),new T.Vector3(-L.outX,0,-L.outZ),0,1.15);
     assert.ok(ray.intersectObject(shape).length,L.id+' real middle rung');
+    // The old emblem occupied a 0.92 m square directly above the dry
+    // step-ashore location. It must not render at any of the glyph points.
+    for(const u of [-.24,0,.24])for(const v of [-.24,0,.24]){
+      const x=L.landX+L.outZ*u+L.outX*v,z=L.landZ-L.outX*u+L.outZ*v;
+      const topRay=new T.Raycaster(new T.Vector3(x,L.yTop+.25,z),new T.Vector3(0,-1,0),0,.30);
+      assert.equal(topRay.intersectObject(shape).length,0,L.id+' blank timber landing');
+    }
     assert.ok(near(Math.hypot(L.grabX-L.x,L.grabZ-L.z),LADDER.grabOff));
     assert.equal(deckAt(L.grabX,L.grabZ,true),null,'no new roof at the ladder');
   }

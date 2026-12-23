@@ -10,23 +10,24 @@ const stanceKeys = battleSource.slice(battleSource.indexOf("  addEventListener('
 const make = (src, globals) => new Function(...Object.keys(globals), src)(...Object.values(globals));
 
 function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=false,map=false,deck=false,weapon='KeyQ',firstHelm=false,offshore=false,sail='KeyW'}={}) {
-  const counts={board:0,skin:0,dive:0,fish:0,helm:0,stance:0,close:0,exitHelm:0,sail:0,hull:0};
+  const counts={board:0,work:0,skin:0,dive:0,fish:0,helm:0,stance:0,close:0,exitHelm:0,sail:0,hull:0};
   const el = (hidden=false) => ({hidden,getClientRects:()=>hidden?[]:[{}]});
   const buttons = [0,1,2,3].map(i=>el(i===hidden));
-  const picker = {isOpen:false,close(){counts.close++;this.isOpen=false;},handleKeyDown(e){if(!this.isOpen)return false;e.stopImmediatePropagation();e.preventDefault();if(!e.repeat&&['Escape','KeyQ'].includes(e.code))this.close();return true;}};
+  const picker = {isOpen:false,close(){counts.close++;this.isOpen=false;}};
   const data = {
     board:['E','board',()=>counts.board++],
-    skin:['Q','dockSkin',()=>{counts.skin++;picker.isOpen=true;}],
+    skin:['Q','dockSkin',()=>counts.skin++],
+    work:['E','workShip',()=>{counts.work++;picker.isOpen=true;}],
     dive:['Q','swimUnder',()=>counts.dive++],
     hull:['H','hull',()=>counts.hull++],
     fish:['F','portableFish',()=>counts.fish++],
   };
   const [actA,actB,actC,actD] = slots.map(k=>data[k]&&({key:data[k][0],tag:data[k][1],fn:data[k][2]}));
-  const doc={getElementById:()=>null,querySelector:()=>null,documentElement:{classList:{contains:n=>n==='pfp-chat-open'&&chat}}};
+  const doc={getElementById:()=>null,querySelector:s=>s==='.ship-paint[open]'&&picker.isOpen?{}:null,documentElement:{classList:{contains:n=>n==='pfp-chat-open'&&chat}}};
   const context = {
     landScope:null,landScopeKeys:new Set(),rosterPanel:null,tavern:null,sideStory:null,islandPirates:null,story:null,on:true,casinoUi:null,treasure:{isOpen:false},ADM:{frozen:false},window:{},document:doc,
     squadHall:null,houses:null,inventory:null,imap:{isOpen:map},isKey:(act,key)=>(act==='weapon'&&key===weapon)||(act==='sailUp'&&key===sail),
-    game:{state:'playing'},anyModalOpen:()=>modal,skinPick:picker,sharkPunchPrompt:()=>null,
+    game:{state:'playing'},anyModalOpen:()=>modal||picker.isOpen,sharkPunchPrompt:()=>null,
     fishingKeyFor:()=>weapon==='KeyF'?'KeyK':'KeyF',confirmedRod:()=>true,portableRod:{label:()=>slots.includes('fish'),press:()=>counts.fish++},portableContext:()=>true,deckWalk:deck?{surface:{nearHelm:()=>true}}:null,
     leaveDeckScope:()=>false,stopDeckWalk:()=>counts.helm++,canoe:null,shipHull:null,onFoot:!firstHelm&&!offshore,zip:null,
     takeHelm:()=>counts.helm++,firstDockHelm:()=>firstHelm,exitDockHelm:()=>counts.exitHelm++,docking:{mode:firstHelm?'docked':'sea'},P:()=>({anchor:offshore}),
@@ -42,23 +43,22 @@ function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=
     const event={code,target,repeat,stopped:false,defaultPrevented:false,
       stopImmediatePropagation(){this.stopped=true;},stopPropagation(){this.stopped=true;},preventDefault(){this.defaultPrevented=true;}};
     dock(event);
-    if (!event.stopped) battle(event);
+    // Native dialog stops event bubbling and handles Escape while open.
+    if (picker.isOpen&&code==='Escape')picker.close();
+    else if(!picker.isOpen&&!event.stopped)battle(event);
     return event;
   };
   return {emit,counts,picker};
 }
 
-test('visible berth prompt consumes Q before weapon even with other prompts and holds only open once',()=>{
-  for(let i=0;i<4;i++){
-    const slots=[null,null,null,null];slots[i]='skin';slots[(i+1)%4]='board';slots[(i+2)%4]='fish';
-    const {emit,counts,picker}=fixture({slots});
-    assert.equal(emit('KeyQ').stopped,true);
-    assert.equal(picker.isOpen,true);
-    emit('KeyQ',undefined,true);
-    assert.equal(counts.skin,1); assert.equal(counts.stance,0); assert.equal(counts.close,0);
-    emit('KeyQ'); assert.equal(counts.close,1); assert.equal(picker.isOpen,false);
-    emit('KeyF'); assert.equal(counts.fish,1);
-  }
+test('berth Work on Ship opens a single modal with E; Q and fishing do not pass through it',()=>{
+  const {emit,counts,picker}=fixture({slots:['work','board',null,'fish']});
+  assert.equal(emit('KeyE').stopped,true);
+  assert.equal(picker.isOpen,true);
+  emit('KeyE',undefined,true);emit('KeyQ');emit('KeyF');
+  assert.equal(counts.work,1);assert.equal(counts.stance,0);assert.equal(counts.fish,0);
+  emit('Escape');assert.equal(counts.close,1);assert.equal(picker.isOpen,false);
+  emit('KeyF');assert.equal(counts.fish,1);
 });
 test('hidden prompts do not take Q; normal weapons respect their actual binding',()=>{
   const hidden=fixture({hidden:1}); hidden.emit('KeyQ');assert.equal(hidden.counts.skin,0);assert.equal(hidden.counts.stance,1);

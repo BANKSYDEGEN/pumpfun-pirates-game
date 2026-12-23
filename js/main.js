@@ -1855,6 +1855,7 @@ async function startPvpEnter(watch = false) {
     await shipKitReady;
     if(joinEpoch()!==generation)return;
     pvp.spectate(watch);
+    if(!watch&&DOCK_ON){dockStage('Securing your berth');await pvp.prepareBerth?.(resumeBusy?harborResumeRead():null);if(joinEpoch()!==generation){pvp.cancelBerthPreparation?.();return;}}
     startGame('pvp');
     arrivalMark('shipMs');
     if (!watch && DOCK_ON) {

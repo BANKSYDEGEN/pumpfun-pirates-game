@@ -210,14 +210,10 @@ for j in JETTIES:
             ladder(b, X + sx * (JW / 2 + 0.2), -(lz0 + 8), y, SEA - 1.2, (sx, 0), lod)
             ladder(b, X + sx * 2.5, -(lz1 + 0.2), y, SEA - 1.2, (0, -1), lod)
             if lod == 0: coil(b, X + sx * (JW / 2 - 0.55), -(SHIP_LZ - 8), y, lod)
-        for bt in BERTHS:
-            if bt['j'] is j: plaque(b, bt['alx'], -(SHIP_LZ - 18), y, bt['side'], bt['id'], lod)
         b.pop()
     for sx in (-1, 1):
         for zz in (-16, 0, 16): c['col'].append(['c', X + sx * (JW / 2 - 0.5), SHIP_LZ + zz, 0.4])
         c['col'].append(['c', X + sx * (JW / 2 - 0.55), SHIP_LZ - 8, 0.4])
-    for bt in BERTHS:
-        if bt['j'] is j: c['col'].append(['b', round(X + bt['side'] * (JW / 2 - 0.775), 3), SHIP_LZ - 18, 1.55, 1.95])   # [collisions] the whole plaque board, out to the deck edge (no notch to stick in)
 
 # ---- materials, objects, export ----
 def mat(name, kind):

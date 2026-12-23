@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Group, Mesh, MeshStandardMaterial, BoxGeometry} from 'three';
+import {PAINT,paintColors,normalizePaint,freshPaint} from '../js/shipPaint.js';
 import {CABIN_DECOR,cabinDecorStyle,setCabinDecorStyle,applyCabinDecor,cabinDecorSaved,clearCabinDecorSession} from '../js/quartersFinish.js';
 function fitted(stock){
  const ship=new Group(), fitting=new Mesh(new BoxGeometry(),stock);
@@ -32,7 +33,14 @@ test('own berth workbench revalidates position, uses existing actual pathways an
  assert.match(dock,/const canWork=\(\)=>currentOwner\(\)&&game.state==='playing'&&docking.berth\?\.id===berthId&&!!nearbyPaintStand\(docking.berth\)/);
  assert.match(dock,/setDecor:id=>canWork\(\)&&setCabinDecorStyle\(P\(\)\?\.mesh,id,wallet\)/);
  assert.match(dialog,/if\(work&&!work.allowed\(\)\)\{close\(\);return;\}/);
- assert.match(skin,/if\(!allowed\(\)\)\{close\(\);return;\}/);
+ assert.match(skin,/filter\(s => canUse\(s.id\)\)/);
+ assert.match(dock,/await getShopProvider\(\)\?\.equip\('skin',id\)/);
+ assert.doesNotMatch(dock,/createSkinPicker|skinPick\./);
+ assert.match(dialog,/class="work-skin-grid"/);
+ assert.doesNotMatch(dialog,/data-open-skin/);
+ assert.match(dialog,/if\(!allowed\(\)\)close\(\)/);
+ assert.match(dialog,/work.equipSkin\('classic'\)/);
+ assert.match(dialog,/writeAppliedPaint\(wallet,previous,storage\)/);
  assert.match(dock,/upgrades:\(\)=>canWork\(\)&&!!window.PFP_OPEN_UPGRADES\?\.\(\)/);
  assert.match(dialog,/data-open-upgrades/);assert.match(dialog,/Installing with parts at the berth|installing purchased parts/);
 });
@@ -49,4 +57,14 @@ test('device decor storage is allowlisted and scoped by authenticated wallet, ne
  assert.equal(setCabinDecorStyle(own.ship,'navy','guest',storage),true);
  assert.equal(store.size,1);
  clearCabinDecorSession();assert.equal(cabinDecorStyle(undefined,storage),'garnet');
+});
+
+test('expanded palette preserves standard presets, old save IDs, and allowlisted values',()=>{
+ assert.deepEqual(original(),freshPaint());
+ assert.deepEqual(Object.values(PAINT).map(xs=>xs.length),[10,10,10,10]);
+ assert.deepEqual(normalizePaint({hull:'teal',trim:'rose',sails:'storm',flag:'#123456'}),
+                  {hull:'teal',trim:'rose',sails:'storm',flag:'black'});
+ assert.deepEqual(paintColors({hull:'navy',trim:'copper',sails:'charcoal',flag:'blue'}),
+                  {hull:'#365676',trim:'#be795b',sails:'#545763',flag:'#446b93'});
+ function original(){return {hull:'walnut',trim:'brass',sails:'flax',flag:'black'};}
 });

@@ -171,15 +171,20 @@ export const HARBOR_PREFIX_RE = /^pfp-harbor(-[a-z0-9]{1,16})?$/; // = migration
 export function createHarborNet({ prefix, myId, ticket }) {
   if (PVP_RELAY_URL || !SUPABASE_URL || !HARBOR_NET.on) return null;
   const cfg = HARBOR_NET; const base = prefix; let pfx = prefix; // [backpack-pvp server picker] pfx = 'pfp-harbor' (public) | 'pfp-harbor-<code>' (OWN server)
+  let berthV2 = true;
   async function call(op, o = {}) {
+    const useV2 = berthV2 && (op === 'beat' || op === 'claim') && o.revision != null;
+    if (op === 'claim' && !useV2) return {state:'legacy'};
     try {
-      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/pvp_harbor`, { method: 'POST', keepalive: !!o.keepalive,
-        ...(op === 'beat' && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : {}),
-        headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-        body: JSON.stringify({ p_seat: o.seat, p_prefix: o.prefix || pfx, p_op: op, p_name: o.name || null, p_cap: o.cap ?? null, p_want_copy: o.wantCopy ?? null }) });
-      if (!r.ok) return { state: 'error', status: r.status, retryAfter: retryAfterOf(r) }; // [cache-queue] callers back off (js/netGate.js)
+      const common={p_seat:o.seat,p_prefix:o.prefix||pfx,p_op:op,p_name:o.name||null,p_cap:o.cap??null,p_want_copy:o.wantCopy??null};
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/rpc/${useV2?'pvp_harbor_v2':'pvp_harbor'}`,{method:'POST',keepalive:!!o.keepalive,
+        ...((op==='beat'||op==='claim')&&typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(o.timeout||5000)}:{}),
+        headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:`Bearer ${SUPABASE_ANON_KEY}`},
+        body:JSON.stringify(useV2?{...common,p_intent:o.intent||'sync',p_berth:o.berth??null,p_revision:o.revision}:common)});
+      if(useV2&&r.status===404){berthV2=false;return op==='claim'?{state:'legacy'}:call(op,o);}
+      if(!r.ok)return {state:'error',status:r.status,retryAfter:retryAfterOf(r)};
       return await r.json();
-    } catch { return { state: 'error', status: 0 }; }
+    }catch{return {state:'error',status:0};}
   }
   const setPrefix = (p) => { pfx = HARBOR_PREFIX_RE.test(String(p || '')) ? String(p) : base; return pfx; };
   return { kind: 'harbor', cfg, get prefix() { return pfx; }, base, setPrefix, call, openRoom: (copy) => openBatched(`${pfx}-${copy}`, myId, cfg, ticket) };

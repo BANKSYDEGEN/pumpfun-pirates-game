@@ -1,6 +1,6 @@
-// Climbable land ladders use directional mounts and reversible manual rides.
-// Walk or swim toward the rungs to attach; up/down climb, neutral hangs.
-// Mounts own the surveyed path and its top/bottom dismount, never E or Jump.
+// All waterborne dock ladders are upward recovery only: swim deliberately
+// toward the rungs to attach and lift automatically; Jump cancels the ride.
+// Dry architectural ladders retain reversible manual rides. No E prompt.
 // ONE catalogue (ladderCatalog) of every ladder drawn in the game, same numbers as the art:
 //   - plaza v2 jetties J1..J5 (tools/plaza_blender/docks_blender.py): 2 at the outer end + 2 on the sides near the root  = 20
 //   - the boardwalk sea face between the jetties (docks_blender.py boardwalk chunk loop, one per chunk clear of a root)  =  7
@@ -105,7 +105,7 @@ export function mapLadders(list, { town, foot }) {
   return list.map(L => { const f = L.frame === 'harbor' ? harborIdentity : L.frame === 'foot' ? foot : town; if (!f) return null;
     const [rx, rz] = f(...L.rung), [ax, az] = f(L.rung[0] + L.out[0], L.rung[1] + L.out[1]), [lx, lz] = f(...L.land);
     let ox = ax - rx, oz = az - rz; const n = Math.hypot(ox, oz) || 1; ox /= n; oz /= n;
-    return { ...L, x: rx, z: rz, outX: ox, outZ: oz, landX: lx, landZ: lz, grabX: rx + ox * LADDER.grabOff, grabZ: rz + oz * LADDER.grabOff,
+    return { ...L, upOnly: L.yBase==null || !!L.upOnly, x: rx, z: rz, outX: ox, outZ: oz, landX: lx, landZ: lz, grabX: rx + ox * LADDER.grabOff, grabZ: rz + oz * LADDER.grabOff,
       faceX: rx + ox * LADDER.faceOff, faceZ: rz + oz * LADDER.faceOff, climbYaw: Math.atan2(-ox, -oz) }; }).filter(Boolean);
 }
 export function nearestLadder(list, x, z, r = LADDER.nearR) { let best = null, bd = r;
@@ -238,7 +238,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     }
     const ride = (dt) => {
       if(w.down||ADM.frozen||ADM.noclip){cancel();return 'done';}
-      // Recovery ladders lift automatically once a swimmer deliberately enters.
+      // Waterborne recovery ladders lift once a swimmer deliberately enters.
       // Other authored ladders still use reversible held movement.
       if(L.upOnly&&w.jumpQ){cancel();w.x=bottom.x;w.y=bottom.y;w.z=bottom.z;return 'done';}
       const axis=L.upOnly?1:drive(w,k>0&&k<U);
@@ -280,7 +280,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     if (B.swim || B.wade > .10) return;
     let best=null, bd=LADDER.topR;
     for(const L of list){
-      if(L.upOnly)continue; // The berth's recovery ladder never catches a dry pirate.
+      if(L.upOnly)continue; // A water-recovery ladder never catches a dry pirate.
       // Never convert a roof strafe into a hang. Deliberate full-stick
       // travel still works when aimed straight at the dry ladder mouth.
       if(L.yBase!=null&&!forwardLadderWalk(w,true)){

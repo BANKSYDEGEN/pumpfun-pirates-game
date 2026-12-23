@@ -911,8 +911,6 @@ export function buildPlazaV2(h) {
     }, 0);
     if (!DOCKS_KIT) for (const sx of [-1, 1]) for (const zz of [-16, 0, 16]) addCirc(...T(j.lx + sx * (JETTY.w / 2 - 0.5), JETTY.shipLz + zz), 0.4,0,topProp(j.y));
     for (const sx of [-1, 1]) { const [x, z] = T(j.lx + sx * (JETTY.w / 2 - 0.6), JETTY.lz1 - 1); torchPost(k, F, x, j.y, z); addCirc(x, z, 0.3,0,topProp(j.y)); const [x0, z0] = T(j.lx + sx * (JETTY.w / 2 + 0.6), BOARDWALK.lz1 - 0.6); torchPost(k, F, x0, bwY(j.lx), z0); addCirc(x0, z0, 0.3,0,topProp(bwY(j.lx))); } }
-  if (!DOCKS_KIT) for (const b of BERTHS) { addCirc(...T(b.ashore.lx, b.lz - 18), 0.3); at(b.ashore.lx, BERTH_SIGN_LZ, 0, () => { W(k, box(0.2, 1.6, 0.2), C.WOOD_D, 2, M(0, 0.8, 0), false); W(k, box(0.14, 0.9, 1.7), C.WOOD_D, 2, M(0, 1.9, 0)); }, b.ashore.y);
-    sign('berth_' + b.id, 1.5, 0.8, b.ashore.lx + b.side * 0.08, b.ashore.y + 1.9, BERTH_SIGN_LZ, b.side * Math.PI / 2); }
   return signs;
 }
 

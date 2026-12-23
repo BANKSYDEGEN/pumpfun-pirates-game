@@ -1,6 +1,5 @@
 import { PAINT, PAINT_LABELS, PAINT_THEMES, freshPaint, loadPaint, savePaint, paintColors, loadAppliedPaint, writeAppliedPaint } from './shipPaint.js';
 
-import { standardPaintEligible } from './shipPaintLocal.js';
 import { walletSession } from './pvpSave.js';
 import { onLanguageChange, tr } from './i18n.js';
 import { CABIN_DECOR } from './quartersFinish.js';
@@ -51,12 +50,7 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
   }
   let storage; try {storage=localStorage;}catch{}
   const wallet=walletSession()?.wallet;
-  // Match the renderer's existing gate; this describes what the current ship
-  // will show without changing which preset is saved or how paint is applied.
-  const lockCopy=!berth||!ship?'':ship.userData?.teamHex!=null?'Team colors stay in use. This saves paint for your standard ship.':
-    standardPaintEligible(ship)?'':ship.userData?.skinId&&ship.userData.skinId!=='classic'?
-    'Special skins keep their own paint. This saves paint for your standard ship.':
-    'This ship doesn’t show standard paint. Your standard colors can still be saved.';
+  const lockCopy=work?'Applying paint switches to Classic. Special skins stay in your collection and keep their own finish.':'';
   let draft=loadPaint(storage,wallet,loadAppliedPaint(wallet,storage)||freshPaint()), angle=0, raf=0, alive=true;
   const sources=new Map();
   const el=document.createElement('dialog');el.className='ship-paint';el.setAttribute('aria-labelledby','paint-heading');el.setAttribute('aria-describedby',lockCopy?'paint-about paint-fit':'paint-about');
@@ -66,17 +60,17 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     <canvas role="img" aria-label="Preview of a customized pirate ship"></canvas><p class="paint-loading" role="status">Preparing the ship preview…</p>
     <div class="paint-angles" aria-label="Preview angles">${views.map((x,i)=>`<button type="button" data-angle="${i}">${x.name}</button>`).join('')}</div></section>
     <section class="paint-tools" aria-label="Paint controls">
-    <p id="paint-about"><b>Free standard ship paint.</b> Only you see these colors, on this device. Special skins keep their own paint. Preview shows a sample hull.</p>${lockCopy?'<p id="paint-fit" data-paint-fit></p>':''}
+    <p id="paint-about"><b>Free standard ship paint.</b> Only you see these colors, on this device. Preview shows a sample hull.</p>${lockCopy?'<p id="paint-fit" data-paint-fit></p>':''}
     <div class="paint-themes" aria-label="Starter designs">${Object.keys(PAINT_THEMES).map(s=>`<button type="button" data-theme="${s}">${s}</button>`).join('')}</div>
     ${keys.map(k=>`<fieldset><legend>${PAINT_LABELS[k]} <span data-label="${k}"></span></legend><div class="paint-colors">${PAINT[k].map(c=>`<button type="button" data-area="${k}" data-color="${c.id}" style="--paint-chip:${c.hex}" aria-label="${PAINT_LABELS[k]}: ${c.label}" title="${c.label}"></button>`).join('')}</div></fieldset>`).join('')}
-    </section></div>${work?`<section id="berth-skin-panel" class="paint-work-panel" role="tabpanel" aria-labelledby="berth-tab-skin" hidden><h3>Ship skins</h3><p>Equip a ship skin you already own. Special skins keep their designed colors.</p><button type="button" class="paint-save" data-open-skin>Choose owned skin</button></section>
+    </section></div>${work?`<section id="berth-skin-panel" class="paint-work-panel" role="tabpanel" aria-labelledby="berth-tab-skin" hidden><h3>Ship skins</h3><p>Equip a ship skin you already own. Special skins keep their designed colors.</p><div class="work-skin-grid" aria-label="Owned ship skins"></div><p class="work-skin-status" role="status"></p></section>
     <section id="berth-decor-panel" class="paint-work-panel" role="tabpanel" aria-labelledby="berth-tab-decor" hidden><h3>Captain’s quarters</h3><p>Choose the fabric and patterned runner inside your cabin. Furniture and access routes stay in place. This free local style saves on this device when you have a connected wallet; otherwise it lasts this session.</p><div class="paint-decor-choices">${CABIN_DECOR.map(x=>`<button type="button" data-decor="${x.id}" aria-pressed="false"><span class="paint-decor-sample" style="--fabric:#${x.hex.toString(16).padStart(6,'0')}" aria-hidden="true"></span><strong>${x.label}</strong></button>`).join('')}</div><p class="paint-decor-status" role="status"></p></section>`:''}${berth?`<div id="berth-upgrades-panel" class="paint-upgrades" role="tabpanel" tabindex="0" aria-labelledby="berth-tab-upgrades" hidden><h3>Upgrade planner</h3><p class="paint-plan-note">Preview your current and next upgrades here. Upgrades are still handled at the Harbor Upgrade Shop. Installing with parts at the berth isn’t available yet.</p><div class="paint-tracks" role="status">Reading your ship’s upgrades…</div>${work?'<div class="paint-upgrade-action"><button type="button" class="paint-save" data-open-upgrades>Open existing ship upgrades</button></div>':''}</div>`:''}<footer><div class="paint-commands"><button type="button" data-reset>Use original colors</button><button type="button" data-save>Save draft</button><button type="button" class="paint-save" data-apply>Apply paint</button></div><span class="paint-status" role="status"></span></footer>`;
   const canvas=el.querySelector('canvas'), g=canvas.getContext('2d'), loading=el.querySelector('.paint-loading');
   const query=(selector)=>el.querySelector(selector);
   const status=(s)=>{query('.paint-status').textContent=s;};
-  let plan, planRequest=0, stopLanguage=()=>{};
+  let busy=false, watcher=0, plan, planRequest=0, stopLanguage=()=>{};
   function close(){
-    if(!alive) return; alive=false; active=null; stopLanguage(); cancelAnimationFrame(raf); sources.clear();
+    if(!alive) return; alive=false; active=null; clearInterval(watcher); stopLanguage(); cancelAnimationFrame(raf); sources.clear();
     el.close?.();el.remove();
     if(trigger?.isConnected && trigger.offsetWidth) trigger.focus({preventScroll:true});
   }
@@ -115,6 +109,7 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
       tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;
     });
     if(section==='paint'){prepare(angle);render();return;}
+    if(section==='skin'){paintGrid();return;}
     if(section==='decor'){renderDecor();return;}
     if(section!=='upgrades')return;
     plan=undefined;
@@ -129,8 +124,6 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
   function localizeBerth(){
     if(lockCopy){
       query('[data-paint-fit]').textContent=tr(lockCopy);
-      query('[data-apply]').textContent=tr('Save for standard ship');
-      query('[data-reset]').textContent=tr('Reset standard colors');
     }
     query('#paint-heading').textContent=tr(work?'Work on ship':'Berth shipwright');
     query('.paint-views').setAttribute('aria-label',tr('Berth shipwright'));
@@ -140,7 +133,6 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
       query('#berth-tab-skin').textContent=tr('Skins');
       query('#berth-tab-decor').textContent=tr('Interior decor');
       query('[data-open-upgrades]').textContent=tr('Open existing ship upgrades');
-      query('[data-open-skin]').textContent=tr('Choose owned skin');
       for(const b of el.querySelectorAll('[data-decor] strong'))b.textContent=tr(CABIN_DECOR.find(d=>d.id===b.parentElement.dataset.decor).label);
     }
     query('.paint-upgrades h3').textContent=tr('Upgrade planner');
@@ -168,6 +160,69 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
       return it;
     }));
   }
+  const allowed=()=>alive&&work?.allowed?.()&&walletSession()?.wallet===wallet;
+  function paintGrid(){
+    const grid=query('.work-skin-grid');
+    const equipped=work.equipped();
+    const items=work.skins();
+    if(items.length===grid.children.length&&items.every((s,i)=>s.id===grid.children[i].dataset.workSkin)){
+      for(const b of grid.children)updateSkinCard(b,equipped);
+      return;
+    }
+    grid.replaceChildren(...items.map(({id,name,label})=>{
+      const b=document.createElement('button'), im=new Image(), text=document.createElement('strong'), mark=document.createElement('small');
+      b.type='button';b.dataset.workSkin=id;
+      im.alt='';im.loading='lazy';im.decoding='async';im.width=320;im.height=180;
+      im.src=new URL('../assets/ships/thumbs/pvp_'+encodeURIComponent(id)+'.webp',import.meta.url).href;
+      im.onerror=()=>{im.remove();b.classList.add('work-skin-unavailable');};
+      text.textContent=tr(name||label||id);
+      b.append(im,text,mark);updateSkinCard(b,equipped);return b;
+    }));
+  }
+  function updateSkinCard(b,equipped){
+    const on=b.dataset.workSkin===equipped;
+    b.setAttribute('aria-pressed',String(on));
+    b.setAttribute('aria-disabled',String(busy||on));
+    b.querySelector('small').textContent=tr(on?'Equipped':'Equip');
+  }
+  async function equipSkin(id){
+    if(busy||!allowed()||id===work.equipped()||!work.skins().some(s=>s.id===id))return;
+    const note=query('.work-skin-status');busy=true;
+    const card=()=>[...query('.work-skin-grid').children].find(b=>b.dataset.workSkin===id);
+    paintGrid();card()?.setAttribute('aria-busy','true');
+    note.textContent=tr('Equipping ship skin…');
+    let ok=false;
+    try{ok=await work.equipSkin(id);}catch{}
+    busy=false;
+    card()?.removeAttribute('aria-busy');
+    if(!allowed())return;
+    paintGrid();
+    note.textContent=tr(ok?'Ship skin equipped.':'Could not equip this skin.');
+  }
+  async function applyPaint(reset){
+    if(!allowed())return;
+    const next=reset?null:{...draft}, previous=loadAppliedPaint(wallet,storage);
+    const changing=work.equipped()!=='classic';
+    if(!writeAppliedPaint(wallet,next,storage))return status(tr('Could not save to this device.'));
+    if(changing){
+      busy=true;status(tr('Switching to Classic…'));
+      let ok=false;try{ok=await work.equipSkin('classic');}catch{}
+      busy=false;
+      if(!ok&&work.equipped()!=='classic'){
+        const restored=writeAppliedPaint(wallet,previous,storage);
+        if(allowed())status(tr(restored?'Could not switch to Classic. Paint was not changed.':'Could not switch to Classic or restore saved paint.'));
+        return;
+      }
+    }
+    if(reset)draft=freshPaint();
+    savePaint(storage,draft,wallet);
+    const detail={};
+    dispatchEvent(new CustomEvent('pfp-ship-paint',{detail}));
+    if(allowed()){
+      status(tr(changing?'Classic equipped. It will show your colors when it loads.':reset?'Original standard colors restored.':detail.applied?'Paint applied on this device.':'Paint saved for Classic.'));
+      render();
+    }
+  }
   if(berth){localizeBerth();stopLanguage=onLanguageChange(localizeBerth);}
   const pending=new Set();
   function prepare(i){
@@ -184,22 +239,15 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     if(work&&!work.allowed()){close();return;}
     if(walletSession()?.wallet!==wallet){close();return;}
     if(b.dataset.section)return setSection(b.dataset.section);
-    if(work&&b.hasAttribute('data-open-skin')){close();work.skin();return;}
+    if(work&&b.dataset.workSkin)return equipSkin(b.dataset.workSkin);
     if(work&&b.hasAttribute('data-open-upgrades')){close();work.upgrades();return;}
     if(work&&b.dataset.decor){
       query('.paint-decor-status').textContent=work.setDecor(b.dataset.decor)?tr(work.decorSaved?.(b.dataset.decor)?'Cabin style saved on this device.':'Cabin style applied for this session.'):tr('Cabin style unavailable.');
       renderDecor();return;
     }
     if(b.hasAttribute('data-save'))return status(savePaint(storage,draft,wallet)?'Draft saved on this device.':'Could not save to this device.');
-    if(b.hasAttribute('data-apply')||b.hasAttribute('data-reset')){
-      const reset=b.hasAttribute('data-reset');
-      if(!writeAppliedPaint(wallet,reset?null:draft,storage))return status('Could not save to this device.');
-      if(reset)draft=freshPaint();
-      savePaint(storage,draft,wallet);
-      const detail={};
-      dispatchEvent(new CustomEvent('pfp-ship-paint',{detail}));
-      status(reset?'Original standard colors restored.':detail.applied?'Paint applied on this device.':'Saved for your standard ship on this device.');
-    }
+    if(busy)return;
+    if(b.hasAttribute('data-apply')||b.hasAttribute('data-reset'))return applyPaint(b.hasAttribute('data-reset'));
     if(b.dataset.area){draft[b.dataset.area]=b.dataset.color;status('');}
     if(b.dataset.theme){draft={...PAINT_THEMES[b.dataset.theme]};status('');}
     if(b.dataset.angle!==undefined){angle=Number(b.dataset.angle);prepare(angle);}
@@ -219,5 +267,6 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
   document.body.append(el);
   if(typeof el.showModal==='function'){try{el.showModal();}catch{el.setAttribute('open','');}}else el.setAttribute('open','');
   query('.paint-close').focus({preventScroll:true});
+  watcher=setInterval(()=>{if(!allowed())close();},500);
   prepare(0);render();
 }

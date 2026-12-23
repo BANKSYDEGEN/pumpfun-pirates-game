@@ -2,10 +2,10 @@
 export const DRAFT_KEY = 'pfp_ship_paint_draft_v1';
 const swatches = (rows) => Object.freeze(rows.map(([id,label,hex]) => Object.freeze({id,label,hex})));
 export const PAINT = Object.freeze({
-  hull: swatches([['walnut','Dark Walnut','#6c4536'],['black','Tar Black','#36343b'],['navy','Midnight Navy','#365676'],['verde','Deep Verde','#476254'],['oxblood','Oxblood','#82434a'],['silver','Weathered Gray','#807d79']]),
-  trim: swatches([['brass','Burnished Brass','#cf9f55'],['pewter','Pewter','#aeb8ba'],['copper','Old Copper','#be795b'],['ivory','Ivory','#dfd4b3'],['blue','Enamel Blue','#6385a1'],['burgundy','Burgundy','#813943']]),
-  sails: swatches([['flax','Natural Flax','#d2b98d'],['bone','Bone Canvas','#e6dbc6'],['charcoal','Charcoal','#545763'],['marine','Marine Blue','#48779b'],['cranberry','Cranberry','#9e4a58'],['sage','Sea Sage','#81a18d']]),
-  flag: swatches([['black','Pirate Black','#393647'],['red','Signal Red','#a44548'],['blue','Harbor Blue','#446b93'],['green','Sea Green','#41776d'],['purple','Royal Purple','#77558c'],['gold','Ochre','#b28345']]),
+  hull: swatches([['walnut','Dark Walnut','#6c4536'],['black','Tar Black','#36343b'],['navy','Midnight Navy','#365676'],['verde','Deep Verde','#476254'],['oxblood','Oxblood','#82434a'],['silver','Weathered Gray','#807d79'],['teak','Honey Teak','#99633d'],['cream','Limestone','#baac90'],['plum','Deep Plum','#594153'],['teal','Deep Teal','#2f6066']]),
+  trim: swatches([['brass','Burnished Brass','#cf9f55'],['pewter','Pewter','#aeb8ba'],['copper','Old Copper','#be795b'],['ivory','Ivory','#dfd4b3'],['blue','Enamel Blue','#6385a1'],['burgundy','Burgundy','#813943'],['gold','Old Gold','#ad853e'],['graphite','Graphite','#525458'],['rose','Rose Bronze','#a7615e'],['verdigris','Verdigris','#6b9c88']]),
+  sails: swatches([['flax','Natural Flax','#d2b98d'],['bone','Bone Canvas','#e6dbc6'],['charcoal','Charcoal','#545763'],['marine','Marine Blue','#48779b'],['cranberry','Cranberry','#9e4a58'],['sage','Sea Sage','#81a18d'],['sand','Warm Sand','#bf9f72'],['storm','Storm Gray','#697083'],['wine','Port Wine','#713b56'],['seafoam','Seafoam','#9bb7a8']]),
+  flag: swatches([['black','Pirate Black','#393647'],['red','Signal Red','#a44548'],['blue','Harbor Blue','#446b93'],['green','Sea Green','#41776d'],['purple','Royal Purple','#77558c'],['gold','Ochre','#b28345'],['cream','Signal White','#ddcfad'],['rust','Rust Orange','#a66242'],['teal','Lagoon Teal','#407983'],['wine','Port Wine','#743c60']]),
 });
 export const PAINT_LABELS = Object.freeze({ hull:'Hull paint', trim:'Metal trim', sails:'Sail cloth', flag:'Flag cloth' });
 export const PAINT_THEMES = Object.freeze({

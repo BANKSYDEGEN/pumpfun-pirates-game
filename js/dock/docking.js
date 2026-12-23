@@ -13,7 +13,7 @@ export function createDocking({ berths, myId }) {
   const byId = new Map(berths.map(b => [b.id, b]));
   const spawnOrder = berths.filter(b=>!b.remote).sort((a,b) => berthDisplayNumber(a) - berthDisplayNumber(b));
   const peers = new Map(); // peerId -> { berth, t, fresh }
-  const st = { mode: 'sea', berth: null, t: 0, dur: 0, from: null, ctl: null, spawnAt: 0, moveFrom: null };   // [v152] spawnAt = moored by the join spawn (a few s of grace to settle a clash)
+  const st = { mode: 'sea', berth: null, t: 0, dur: 0, from: null, ctl: null, spawnAt: 0, moveFrom: null, leased:false };   // [v152] spawnAt = moored by the join spawn (a few s of grace to settle a clash)
   const takenBy = (id) => { for (const [pid, p] of peers) if (p.berth === id && performance.now() - p.t < 6000) return pid; return null; };
   const isFree = (b) => !takenBy(b.id) && (st.berth !== b);
   function nearest(x, z, maxD = DOCK.range, free = true, samePort = null) {
@@ -71,12 +71,12 @@ export function createDocking({ berths, myId }) {
       const x = v * v * f.x + 2 * v * u * c.x + u * u * q.x, z = v * v * f.z + 2 * v * u * c.z + u * u * q.z;
       const tx = 2 * v * (c.x - f.x) + 2 * u * (q.x - c.x), tz = 2 * v * (c.z - f.z) + 2 * u * (q.z - c.z); // bezier tangent = heading
       pose(s, x, z, Math.atan2(tx, tz), 1 + 3.5 * k);
-      if (k >= 1) { st.mode = 'sea'; st.berth = null; return 'free'; }
+      if (k >= 1) { release(); return 'free'; }
     }
     s.anchor = true; s.sail = 0;
     return true;
   }
-  function release() { st.mode = 'sea'; st.berth = null; st.spawnAt = 0; st.moveFrom = null; }
+  function release() { st.mode = 'sea'; st.berth = null; st.spawnAt = 0; st.moveFrom = null; st.leased=false; }
   // [v152] BANKSY "When they join harbor spawn them at an empty berth unless they are full then spawn them at sea":
   // lowest displayed open berth for auto-arrivals only; never shuffle established/manual ships.
   // Simultaneous claims retain the existing fresh-claim/id tie-break below (not a server-side reservation).
@@ -84,13 +84,13 @@ export function createDocking({ berths, myId }) {
   function spawnPick(skip = null, accept = () => true) {
     for (const b of spawnOrder) if (b !== skip && !takenBy(b.id) && st.berth !== b && accept(b)) return b; return null;
   }
-  function moor(s, b) { Object.assign(st, { mode: 'docked', berth: b, t: 0, dur: 0, from: null, ctl: null, spawnAt: performance.now(), moveFrom: null }); const p = parkedPose(s, b); pose(s, p.x, p.z, b.yaw, 0); s.anchor = true; s.sail = 0; }
+  function moor(s,b,leased=st.leased&&st.berth===b) { Object.assign(st, { mode: 'docked', berth: b, t: 0, dur: 0, from: null, ctl: null, leased:!!leased,spawnAt:leased?0:performance.now(), moveFrom: null }); const p = parkedPose(s, b); pose(s, p.x, p.z, b.yaw, 0); s.anchor = true; s.sail = 0; }
   // [berth-move] BANKSY t2329u "if berth is open can move ship to different one": your moored ship re-moors at another OPEN berth.
   // Berths are claimed through the room's synced state (dk), so the move is a fresh moor: ds = 1 for SPAWN_GRACE, and the v152 clash rule
   // settles two pirates picking the same open berth at once (an already-moored pirate keeps it; two fresh claims = the lower id keeps it).
   // The loser goes back to the berth it left (or the next free one), never out to sea.
   const canMoveTo = (b) => !!b && st.mode === 'docked' && !!st.berth && b !== st.berth && byId.get(b.id) === b && isFree(b);
-  function moveTo(s, b) { if (!canMoveTo(b)) return false; const from = st.berth; moor(s, b); st.moveFrom = from; return true; }
+  function moveTo(s,b,leased=false) { if (!canMoveTo(b)) return false; const from = st.berth; moor(s,b,leased); st.moveFrom = from; return true; }
   // a peer's state: dk = berth id ('' = none)
   const peerBerth = (dk) => byId.has(dk) ? dk : (/^P[1-9][LR]$/.test(dk || '') && byId.has(dk.slice(0, 2)) ? dk.slice(0, 2) : dk); // [v117] old builds' P1L / P1R = pier 1's one berth
   function onPeer(id, dk, ds = 0) {
@@ -100,6 +100,7 @@ export function createDocking({ berths, myId }) {
     // Resolve only an actual duplicate lease, not a reordered berth list. Established
     // beats fresh; equal-status claims (including both aged during packet loss)
     // must still converge using the same stable room-ID tie-break on both peers.
+    if(st.leased&&st.berth&&dk===st.berth.id)return null;
     const localFresh = fresh();
     if (st.mode === 'docked' && st.berth && dk === st.berth.id && (localFresh !== !!ds ? localFresh : String(id) < meId())) {
       if (st.moveFrom) { const back = st.moveFrom, lost = st.berth; st.moveFrom = null; return { moveLost: (!takenBy(back.id) ? back : nearest(back.x,back.z,400,true) || spawnPick(lost) || berths.find(isFree)) || null, lost }; }   // [berth-move]

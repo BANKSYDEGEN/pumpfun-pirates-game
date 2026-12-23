@@ -261,11 +261,6 @@ export function eastQuay({low=false,texture=null,skull=null,distant=false}={}){
     for(const side of [-1,1])signal(533.77,-156+side*6.86,side,7.85,4.04);
     for(const mid of [-213,-119]){
       signal(607.98,mid-4.51,1,5.35,2.62);
-      for(const side of [-1,1]){
-        const z=mid+side*5.6;
-        pole(trim,571,z,Y,Y+1.74,.16,.16,0x583d2c,4);
-        beam(trim,[570,Y+1.95,z],[572,Y+1.95,z],.30,1.24,0x5b3725);
-      }
     }
     finish(trim,'east_quay_horizon',new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
     return root;
@@ -298,12 +293,6 @@ export function eastQuay({low=false,texture=null,skull=null,distant=false}={}){
       barrier([591.55,z],[607.58,z],3);
       lamp(561.14,z,1.45);
       lamp(584.11,z,1.45);
-      // berthSigns.js adds the name boards above these pedestals.
-      const signZ=mid+side*5.6;
-      pole(oak,571,signZ,Y,Y+1.44,.137,.107,timber,8);
-      pole(trim,571,signZ,Y,Y+.185,.187,.177,IRON,7);
-      pole(trim,571,signZ,Y+1.18,Y+1.34,.168,.159,BRASS,7);
-      shadow(571,signZ,.85);
       if(side===1) {
         crate(549.64,mid+side*5.25,1.24);
         barrel(551.0,mid+side*5.18);

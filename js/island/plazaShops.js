@@ -340,6 +340,27 @@ export function dockWoodMaterial(low, near = false, ultra = gfxFlags.ultra) {
   return m;
 }
 
+// Old authored B1-B10 name plaques are embedded in the jetty meshes. Strip only
+// their tiny volume above deck, leaving the timber deck, bollards and ladders intact.
+// Identity is constrained to the five known jetty chunks and original plaque station.
+export function withoutLegacyBerthPlaques(geometry, local, deckY, plaqueZ) {
+  const pos=geometry.getAttribute('position'),index=geometry.index;
+  if(!pos||!index)return geometry;
+  const p=new THREE.Vector3(), side=new Int8Array(pos.count), above=new Uint8Array(pos.count);
+  for(let i=0;i<pos.count;i++){
+    p.fromBufferAttribute(pos,i).applyMatrix4(local);
+    if(Math.abs(Math.abs(p.x)-4.6)<.22 && Math.abs(p.z-plaqueZ)<1.01 &&
+       p.y>=deckY-.012 && p.y<=deckY+2.60) {side[i]=(p.x<0?-1:1);above[i]=p.y>deckY+.02?1:0;}
+  }
+  const kept=[];
+  for(let i=0;i<index.count;i+=3){
+    const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+    if(side[a] && side[a]===side[b] && side[a]===side[c]&&(above[a]||above[b]||above[c]))continue;
+    kept.push(a,b,c);
+  }
+  if(kept.length===index.count)return geometry;
+  const g=geometry.clone();g.setIndex(kept);return g;
+}
 function loadDocks(low) {
   if (!DOCKS_GLB_ON) return Promise.resolve(null);
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/docks${low ? '_low' : ''}.glb`).then(gl => {
@@ -349,12 +370,13 @@ function loadDocks(low) {
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'dock_glow';
     const pick = (m, lv) => /wood/.test(m.name) ? (lv === 0 ? nearWood : wood) : /glow/.test(m.name) ? glow : solid;
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), chunks = [];
-    gl.scene.traverse(o => { if (!/^dock_[a-zA-Z0-9]+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const lods = [];
+    gl.scene.traverse(o => { if (!/^dock_[a-zA-Z0-9]+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const lods = []; const jetty=/^dock_J([1-5])$/.exec(o.name), deckY=jetty?[2.907,2.821,2.75,2.75,2.75][+jetty[1]-1]:0;
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1]; if (isNaN(lv)) continue; const g = new THREE.Group(); g.name = c.name;
-        c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material, lv)); rel.multiplyMatrices(inv, mm.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
+        c.traverse(mm => { if (!mm.isMesh) return; rel.multiplyMatrices(inv, mm.matrixWorld); const geom=jetty?withoutLegacyBerthPlaques(mm.geometry,rel,deckY,17-o.position.z):mm.geometry; const mesh = new THREE.Mesh(geom, pick(mm.material, lv)); rel.decompose(mesh.position, mesh.quaternion, mesh.scale);
           mesh.name = c.name + '_' + mesh.material.name.replace('dock_', ''); mesh.castShadow = !low && mesh.material !== glow; mesh.receiveShadow = !low; g.add(mesh); });
         lods[low ? lv - 1 : lv] = g; }
       let cols = [], lxlz = [0, 0]; try { cols = JSON.parse(o.userData.colliders || '[]'); lxlz = JSON.parse(o.userData.lxlz); } catch (e) { /* none */ }
+      if(jetty)cols=cols.filter(c=>!(c[0]==='b' && c[2]===17 && c[3]===1.55 && c[4]===1.95));
       chunks.push({ name: o.name, lx: lxlz[0], lz: lxlz[1], lods: lods.filter(Boolean), colliders: cols }); });
     DOCKS_KIT = { low, chunks, mats: { wood, solid, glow } }; return DOCKS_KIT;
   }).catch(e => { console.warn('[docks] Blender models failed, procedural docks instead', e); return null; });

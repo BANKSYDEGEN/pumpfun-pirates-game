@@ -9,7 +9,7 @@ const A='A'.repeat(32), B='B'.repeat(32);
 test('only four allowlisted IDs; no raw colors, URLs, or extras',()=>{
  assert.deepEqual(normalizePaint({hull:'navy',trim:'#fff',sails:42,flag:'https://bad.invalid',extra:'ignored'}),{...freshPaint(),hull:'navy'});
  for(const p of Object.values(PAINT_THEMES)){assert.deepEqual(normalizePaint(p),p);for(const c of Object.values(paintColors(p)))assert.match(c,/^#[a-f0-9]{6}$/i);}
- for(const a of Object.values(PAINT))assert.equal(new Set(a.map(x=>x.id)).size,6);
+ for(const a of Object.values(PAINT))assert.equal(new Set(a.map(x=>x.id)).size,10);
 });
 test('draft and apply stay local and isolated to verified-wallet namespace or guest',()=>{
  const d=storage(), theme=PAINT_THEMES['Harbor Guard'];

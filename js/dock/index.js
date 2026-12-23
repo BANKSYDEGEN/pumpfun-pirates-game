@@ -81,7 +81,7 @@ import { createPlaza } from './plaza.js'; // [v103] live leaderboards + token bi
 import { createBattery } from './battery.js'; // [Timothy] headland battery: playable cosmetic guns
 import { ANCHOR_DECEL_S, decelSpeed } from './shorePad.js'; // [shore-pad] at-sea ANCHOR & HULL / ANCHOR & CANOE
 import { CONSOLE, PAD, padActive, padGlyph, promptKey, footPromptBindings, onPadMode, registerPadDock, padRumble } from '../gamepad.js'; // [Emerly gamepad] pad prompts + the walker / prompt hooks
-import { createSkinPicker } from './skinPicker.js'; // [dock-skin] Q / CHANGE SKIN at your own berth
+import { skinList } from './skinPicker.js'; // [dock-skin] Q / CHANGE SKIN at your own berth
 import { casinoInteract } from '../island/casinoData.js'; // [Timothy] THE GOLDEN DOUBLOON CASINO tables → js/casino/ui.js
 import { createFriends, myAt, joinPlan, whereLabel } from '../friends.js'; // [v356 friends] BANKSY t1851u: friends list + join their server
 import { getPulse } from '../pulse.js'; // [scale-free]
@@ -235,7 +235,6 @@ export async function createDock(ctx) {
   setParrotWorld(world);
   const zone = createSafeZone(layout.safe, layout.graceS);
   const myId = () => ctx.pvp()?.myId || 'me';
-  const skinPick = createSkinPicker({ current: () => ctx.pvp()?.profile?.skins?.equipped || 'classic', allowed:()=>!!nearbyPaintStand(docking.berth) }); // [dock-skin]
   const docking = createDocking({ berths: layout.berths, myId }); // [v152] a getter: the room id can arrive later
   const pirate = pirate0;
   // Depth is local-only: ordinary shared foot snapshots carry no swim height.
@@ -368,7 +367,7 @@ export async function createDock(ctx) {
     const wetMountDraw=wet&&!renderer.xr?.isPresenting?beginWetRopeMountDraw(D,W,shown,wetStartY):null;
     if(wetMountDraw)wetRopeRelease=null;
     syncScubaLook();
-    skinPick.close();mm?.cancelDive();walker.freeSwim.reset();showFreeSwim(false);
+    mm?.cancelDive();walker.freeSwim.reset();showFreeSwim(false);
     crewF?.exit();petF?.exit();pillyF?.exit();onFoot=false;deckWalk=D;D.fromHelm=false;
     document.documentElement.classList.add('pfp-ondeck');
     D.surface.layer(W.y);
@@ -419,8 +418,7 @@ export async function createDock(ctx) {
         if(!s||!onFoot||deckWalk||W.ride||W.rest||anyModalOpen()||Math.hypot(W.x-b.ashore.x,W.z-b.ashore.z)>2.7)return;
         const D=accessFrame(s,false);if(!D)return;
         D.visit={id,b};D.berth=b.id;deckWalk=D;onFoot=false;
-        crewF?.exit();petF?.exit();pillyF?.exit();skinPick.close();
-        document.documentElement.classList.add('pfp-ondeck');
+        crewF?.exit();petF?.exit();pillyF?.exit();document.documentElement.classList.add('pfp-ondeck');
         const [x,y,z]=D.surface.start;W.y=y;D.surface.layer(y);
         walker.enter(x,z,s.yaw+Math.PI);setActs(null,null);
       }};
@@ -906,7 +904,7 @@ export async function createDock(ctx) {
     captainOf: (id) => (id === 'me' ? (onFoot ? walker.w : null) : (fnet.peers.get(id) || null)) });
   function respawnOnShip() {
     const s=P(); if(!on||!inHarbor()||!s?.alive||s.sinking)return false;
-    try { imap.close(); skinPick.close(); squadHall?.close?.(); houses?.closeStorage?.(); casinoUi?.close?.(); } catch {}
+    try { imap.close(); squadHall?.close?.(); houses?.closeStorage?.(); casinoUi?.close?.(); } catch {}
     const boat=canoe?.state;
     const away=['canoe','beached','afloat'].includes(canoe?.mode)&&Number.isFinite(boat?.ax)&&Number.isFinite(boat?.az);
     if(away)Object.assign(s,{x:boat.ax,z:boat.az,yaw:Number.isFinite(boat.ayaw)?boat.ayaw:s.yaw});
@@ -1038,7 +1036,7 @@ export async function createDock(ctx) {
           anchors:{scene,low:LOW},foot:()=>onFoot&&!deckWalk&&!shipHull?.inHull&&!houses?.inHouse,hero:P,starterShirt:(item,op)=>ctx.pvp()?.starterShirt?.(item,op),shirtFit:()=>getLocalGear()?.body,
           crate:()=>mm?.crateTarget?.(),activity:()=>mm?.voyageActivity?.()||{},mooredBerth:()=>docking.mode==='docked'?docking.berth:null,bellSound:ctx.sfx?.voyageBell,
           scope:()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';},
-          blocked:()=>anyModalOpen()||sideStory?.cardOpen||imap.isOpen||skinPick.isOpen||treasure.isOpen||islandPirates?.open||battle.me.down>0||
+          blocked:()=>anyModalOpen()||sideStory?.cardOpen||imap.isOpen||treasure.isOpen||islandPirates?.open||battle.me.down>0||
             document.documentElement.classList.contains('hud-hide')||document.documentElement.classList.contains('mg-on')});
       }).catch(e=>{nextStoryLoad=performance.now()+15000;console.warn('[first voyage] unavailable',e);})
         .finally(()=>{storyLoad=null;});
@@ -1300,7 +1298,7 @@ export async function createDock(ctx) {
       if (x*x+z*z < 125*125) {
         tavernLoad = import('../tavern/native.js').then(({createNativeTavern}) => {
           tavern = createNativeTavern({ world, walker, pirate, fnet, battle, myId, low:LOW, camera, canvas,
-            blocked: () => anyModalOpen() || imap.isOpen || skinPick.isOpen || sideStory?.cardOpen ||
+            blocked: () => anyModalOpen() || imap.isOpen || sideStory?.cardOpen ||
               document.documentElement.classList.contains('mg-on') || treasure.isOpen || casinoUi?.isOpen,
             deliver: () => mm?.openBarRum?.() });
         }).catch(err => {
@@ -1354,7 +1352,7 @@ export async function createDock(ctx) {
     available: () => on && (onFoot || deckMobility()) && game.state === 'playing' &&
       canoe?.mode !== 'canoe' && !restPosed() && !battle?.me?.down && !ADM.frozen &&
       !zip?.riding && !ladders?.climbing,
-    blocked: () => anyModalOpen() || imap.isOpen || treasure.isOpen || skinPick.isOpen ||
+    blocked: () => anyModalOpen() || imap.isOpen || treasure.isOpen ||
       sideStory?.cardOpen || casinoUi?.isOpen || houses?.storageOpen || window.PFP_PETS?.isOpen ||
       document.documentElement.classList.contains('mg-on') || document.documentElement.classList.contains('pfp-tedit'),
   });
@@ -1485,7 +1483,7 @@ export async function createDock(ctx) {
     if(!v)story?.suspend();
     if (v === on) return; on = v; world.root.visible = v;
     setZone(v || viewing);
-    if (!v) { aboardParrot.clear();if(P())P()._wakeInQuarters=false;allowVisitors=false;invitations.clear();clearPlank(); viewBoard=null; localOwnerAura.clear(); nftAura.clear(); ctf?.exit(); tavern?.reset(); if(deckWalk) stopDeckWalk(); deckReturn=false; digVisual.clear(); imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; skinPick.close(); imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); fnet.clear(); docking.clearPeers(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
+    if (!v) { aboardParrot.clear();if(P())P()._wakeInQuarters=false;allowVisitors=false;invitations.clear();clearPlank(); viewBoard=null; localOwnerAura.clear(); nftAura.clear(); ctf?.exit(); tavern?.reset(); if(deckWalk) stopDeckWalk(); deckReturn=false; digVisual.clear(); imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); fnet.clear(); docking.clearPeers(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
     syncDockHud();
     harborExtras(v || viewing); // [v330] t1754u
   }
@@ -1499,11 +1497,19 @@ export async function createDock(ctx) {
   const BERTH_SPAWN = new URLSearchParams(location.search).get('berthspawn') !== '0';
   let spawnFrom = null, wasAlive = false;
   const hidden = () => { const en = document.getElementById('pvp-entry'); return !!en && !en.classList.contains('hidden'); }; // the name card is up: nothing on screen to jump
-  function spawnNow(s) { // snap-moor on the spawn frame (no ease-in, no fade: the camera starts there)
+  function spawnNow(s) {
     if (!BERTH_SPAWN || !s?.alive || onFoot || docking.mode !== 'sea') return;
-    spawnFrom = { x: s.x, z: s.z, yaw: s.yaw };
-    const b = docking.spawnPick(); if (!b) return; // all berths taken: the sea spawn stands
-    docking.moor(s, b); ctx.camReset?.(); if (!hidden()) toast(`MOORED AT BERTH ${berthLabel(b)} · SAFE HARBOR`, 2000);
+    spawnFrom = { x:s.x,z:s.z,yaw:s.yaw };
+    const plan=ctx.pvp()?.consumeBerthPlan?.();
+    if(plan){
+      const b=plan.id?layout.berths.find(q=>q.id===plan.id&&!q.remote):null;
+      if(!b){Object.assign(s,{anchor:true,sail:0,speed:0});ctx.camReset?.();return;}
+      docking.moor(s,b,plan.server===true);ctx.camReset?.();if(!hidden())toast(`MOORED AT BERTH ${berthLabel(b)} · SAFE HARBOR`,2000);return;
+    }
+    // Local/offline mode and death recovery keep the ordinary dock flow.
+    if(ctx.pvp()?.firstBerthSea)return;
+    const b=docking.spawnPick();if(!b)return;
+    docking.moor(s,b);ctx.camReset?.();if(!hidden())toast(`MOORED AT BERTH ${berthLabel(b)} · SAFE HARBOR`,2000);
   }
   function berthSafeForWake(s,b){
     if(b.remote)return true; // Crimson Wharf is protected at its own moorings.
@@ -1543,7 +1549,16 @@ export async function createDock(ctx) {
     }
     return true;
   }
-  function dockNow(b) { const s = P(); if(docking.begin(s,b)===false)return false; ctx.sfx?.coin?.(); toast(`MOORING AT BERTH ${berthLabel(b)}`); return true; }
+  let berthActionPending=false;
+  function reserveDockAction(b,work){
+    const pv=ctx.pvp();
+    if(!pv?.berthLeaseSupported)return work(false);
+    if(berthActionPending)return false;
+    berthActionPending=true;
+    pv.claimBerth(b.id).then(ok=>{if(!ok){toast('BERTH TAKEN OR CONNECTION BUSY');return;}if(!on||work(true)===false){const previous=docking.mode==='sea'?null:docking.berth?.id||null;if(previous)pv.claimBerth(previous);else pv.releaseBerth?.();return;}}).finally(()=>{berthActionPending=false;});
+    return true;
+  }
+  function dockNow(b) { const s=P();return reserveDockAction(b,leased=>{if(P()!==s||docking.begin(s,b)===false)return false;docking.st.leased=leased;ctx.pvp()?.markBerthChosen?.();ctx.sfx?.coin?.();toast(`MOORING AT BERTH ${berthLabel(b)}`);return true;}); }
   // [berth-move] BANKSY t2329u "if berth is open can move ship to different one": your ship moored, you ashore at an OPEN berth's sign
   // (or its step-ashore spot) -> E / tap / pad A = MOVE SHIP HERE. The ship re-moors there (dk syncs, every sign updates, the old berth reads
   // OPEN); a same-instant claim by another pirate is settled by docking.js (the loser's ship goes back). ?berthmove=0 = off.
@@ -1551,7 +1566,7 @@ export async function createDock(ctx) {
   function moveBerthNear(W) { if (!BERTH_MOVE || docking.mode !== 'docked' || !docking.berth || W.swim) return null;
     for (const b of layout.berths) { if (!docking.canMoveTo(b)) continue; const sp = signs.post(b);
       if ((sp && (sp.x - W.x) ** 2 + (sp.z - W.z) ** 2 < MOVE_R * MOVE_R) || (b.ashore.x - W.x) ** 2 + (b.ashore.z - W.z) ** 2 < MOVE_R * MOVE_R) return b; } return null; }
-  function moveShipTo(b) { if (!docking.moveTo(P(), b)) { toast('BERTH TAKEN'); return; } skinPick.close(); ctx.sfx?.coin?.(); toast(`⚓ SHIP MOVED TO BERTH ${berthLabel(b)}`, 2000); }
+  function moveShipTo(b) {if(!docking.canMoveTo(b)){toast('BERTH TAKEN');return;}const s=P();reserveDockAction(b,leased=>{if(P()!==s||!docking.moveTo(s,b,leased)){toast('BERTH TAKEN');return false;}ctx.sfx?.coin?.();toast(`⚓ SHIP MOVED TO BERTH ${berthLabel(b)}`,2000);return true;});}
   // Stagger the local crew's first Low iOS draw on every shore entry.
   const paceShoreCrew = LOW && appleTouch;
   // Ship-local collision remains in a stable reference frame. Only the final
@@ -1583,7 +1598,7 @@ export async function createDock(ctx) {
     const {surface}=deckWalk;
     pirate.prepare();
     controls.enabled=false;
-    skinPick.close();closeBoard();
+    closeBoard();
     document.documentElement.classList.add('pfp-onfoot','pfp-ondeck');
     const stand=surface.deck.route.stand;
     const p=surface.deck.route.plan;
@@ -1813,7 +1828,17 @@ export async function createDock(ctx) {
       const canWork=()=>currentOwner()&&game.state==='playing'&&docking.berth?.id===berthId&&!!nearbyPaintStand(docking.berth);
       if(canWork()&&!anyModalOpen())openShipPaint(trigger,{berth:true,ship:P()?.mesh,work:{
         allowed:canWork,
-        skin:()=>{if(!canWork())return false;skinPick.open();return skinPick.isOpen;},
+        skins:skinList,
+        equipped:()=>ctx.pvp()?.profile?.skins?.equipped||'classic',
+        equipSkin:async id=>{
+          if(!canWork())return false;
+          const {getShopProvider}=await import('../islandShop.js');
+          if(!canWork()||!skinList().some(s=>s.id===id))return false;
+          const profile=ctx.pvp()?.profile;
+          if(!profile)return false;
+          try{await getShopProvider()?.equip('skin',id);}catch{}
+          return profile.skins?.equipped===id;
+        },
         upgrades:()=>canWork()&&!!window.PFP_OPEN_UPGRADES?.(),
         decor:()=>cabinDecorStyle(wallet),
         decorSaved:id=>cabinDecorSaved(wallet)===id,
@@ -2028,7 +2053,6 @@ export async function createDock(ctx) {
     if (inventory?.isOpen && (e.target?.closest?.('#inv-panel, #pfp-dom-confirm, #iv-pick, #iv-pick-ok') || document.getElementById('pfp-dom-confirm')) &&
         !isKey('inventory', e.code)) return; // Inventory owns navigation, text input and Escape.
     if (document.querySelector('.ship-paint[open]')) return; // native paint dialog owns Tab/Escape and its buttons
-    if (skinPick.handleKeyDown(e)) return; // the picker routes UI keys but still blocks gameplay
     if (imap.isOpen && (e.code === 'Escape' || isKey('map', e.code))) { imap.close(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (isKey('map', e.code) && !e.repeat && game.state === 'playing' && !document.documentElement.classList.contains('dk-board')) { openIsleMap(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     // The open chart owns focus: do not let the capture-phase walker swallow native key-button Space/Enter.
@@ -2197,7 +2221,7 @@ export async function createDock(ctx) {
     signs.tick(dt, berthNameForSign);
     syncDockHud();
     if (r === 'docked') toast(docking.berth?.remote ? 'MOORED · CRIMSON WHARF · '+berthLabel(docking.berth) : 'MOORED · SAFE HARBOR');
-    if (r === 'free') { s.anchor = false; s.sail = Math.max(1, s.sail); leftAt = now; }
+    if (r === 'free') { ctx.pvp()?.releaseBerth?.();s.anchor = false; s.sail = Math.max(1, s.sail); leftAt = now; }
     zone.tick(s, now);
     if(atEastMooring(s))s._safe=true;
     dockBuoys?.tick(now,camera.position);
@@ -2353,7 +2377,7 @@ export async function createDock(ctx) {
           const hit=shoreContactHit(W.x,W.z);
           const y=hit?.y??null;
           if(y!==null&&Math.abs(W.y-y)<.08&&D===moored){
-            skinPick.close();canoe?.clearAll?.(s);mm?.cancelDive();showFreeSwim(false);
+            canoe?.clearAll?.(s);mm?.cancelDive();showFreeSwim(false);
             crewF?.exit();petF?.exit();pillyF?.exit();viewBoard=null;deckReturn=false;
             rebaseShoreContact(D,W,hit,camera);
             onFoot=false;deckWalk=D;D.fromHelm=false;D.surface.layer(W.y);
@@ -2389,9 +2413,8 @@ export async function createDock(ctx) {
         setActs(hp?.a ? { label: hp.a.label, key: hp.a.key || 'E', primary: !!hp.a.primary, tag: hp.a.tag, pad: hp.a.tag === 'leave' ? 'Y' : undefined, fn: () => run(hp.a.tag) } : null,
                 hp?.b ? { label: hp.b.label, key: hp.b.key || 'Q', primary: !!hp.b.primary, tag: hp.b.tag, fn: () => run(hp.b.tag) } : null,
                 null);
-        skinPick.close();
-      }
-      else if (houses?.inHouse) { const hp = houses.prompts({ onFoot: true, W }); const a = hp?.a || (hp && { label: hp.label, key: hp.key || 'E', primary: !!hp.primary, tag: hp.tag }); const b = hp?.b || null; setActs(a ? { label: a.label, key: a.key || 'E', primary: !!a.primary, fn: () => houses.act(a.tag, { door: hp.door }) } : null, b ? { label: b.label, key: b.key || 'Q', primary: !!b.primary, fn: () => houses.act(b.tag) } : null); skinPick.close(); }
+        }
+      else if (houses?.inHouse) { const hp = houses.prompts({ onFoot: true, W }); const a = hp?.a || (hp && { label: hp.label, key: hp.key || 'E', primary: !!hp.primary, tag: hp.tag }); const b = hp?.b || null; setActs(a ? { label: a.label, key: a.key || 'E', primary: !!a.primary, fn: () => houses.act(a.tag, { door: hp.door }) } : null, b ? { label: b.label, key: b.key || 'Q', primary: !!b.primary, fn: () => houses.act(b.tag) } : null); }
       else {
         const paint=nearbyPaintStand(b,W);
         if(paint)best={label:'WORK ON SHIP',tag:'shipPaintStand',pad:'A',fn:()=>usePaintStand(paint.id)};
@@ -2725,7 +2748,7 @@ export async function createDock(ctx) {
     viewWalkDeck(){return deckWalk?.atSea?stopDeckWalk():(firstDockHelm()?startDeckWalk(false,true):startDeckWalk(true));},
     get poolShotEye(){return !!tavern?.pub?.poolShotEye;},
     get viewSuspended(){
-      return !!(landScope || deckWalk?.scope || imap.isOpen || treasure.isOpen || skinPick.isOpen ||
+      return !!(landScope || deckWalk?.scope || imap.isOpen || treasure.isOpen ||
         sideStory?.cardOpen || (casinoUi?.isOpen && !casinoUi.worldEye) || houses?.storageOpen || window.PFP_PETS?.isOpen ||
         document.documentElement.classList.contains('mg-on') || document.documentElement.classList.contains('pfp-tedit'));
     },
@@ -2799,7 +2822,7 @@ export async function createDock(ctx) {
     // hull where you were (that re-trapped pirates stuck in geometry): always aboard YOUR ship at its Harbor berth.
     applyResume: (r) => { if (!r || !on) return false; try { const s = P();
       if (shipHull?.inHull) leaveHull(); if (onFoot) goAboard(true); canoe?.clearAll?.(s, controls);
-      if (docking.mode !== 'docked' && s) { s.alive = true; s.sinking = 0; if (s.mesh) s.mesh.visible = true; docking.release(); spawnNow(s); }
+      if (docking.mode !== 'docked' && s && !ctx.pvp()?.firstBerthSea) { s.alive = true; s.sinking = 0; if (s.mesh) s.mesh.visible = true; docking.release(); spawnNow(s); }
       return docking.mode === 'docked' && !onFoot && !shipHull?.inHull;
     } catch (e) { console.warn('[resume] apply', e); return false; } },
     ctf, ladders, lighthouse, /* [dock-ladders] */ dockAt: (id) => { const b = layout.berths.find(q => q.id === id); if (b) dockNow(b); }, goAshore, goAboard, setSail, enterHull, leaveHull, weighAnchor, interact, zipline: zip, /* [Emerly zipline] */  openBoard, closeBoard, treasure, houses, get inventory() { return inventory; },

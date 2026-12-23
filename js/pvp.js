@@ -219,6 +219,8 @@ export function createPvp(K) {
   const curPrefix = () => mode === 'squads' ? SQ_PREFIX : ROOM_PREFIX;
   const isSq = () => mode === 'squads' && (where === 'arena' || where === 'spec'); // in the squads arena (playing or watching)
   const seatId = myId + Math.random().toString(36).slice(2, 10);
+  const newHarborSeat=()=>myId+Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join('');
+  let hbSeatId=newHarborSeat();
   // where we are: 'harbor' (local, AI only) | 'arena' (in the shared room) | 'spec'. lob = the lobby's last answer.
   let where = 'harbor';
   const lob = { state: 'harbor', pos: 0, queue: 0, players: 0, cap: mode === 'squads' ? SQUADS.players : net.cfg.maxArena, offerUntil: 0, pollT: 0, busy: false, wantJoin: false, queuedByDeath: false };
@@ -721,20 +723,83 @@ export function createPvp(K) {
   // ---------------- [v99] SHARED HARBOR: copies, host AI, hits, damage-share gold ----------------
   // heartbeat every HARBOR_NET.beat s while sailing the harbor: the RPC keeps our copy seat and says who else is in it.
   // n + s ≥ 2 -> open the copy's Realtime room; alone -> close it (no traffic). Hidden tab / no input for HARBOR_NET.afk s -> leave.
+  // A single per-browser seat reservation is established behind the arrival
+  // cover. It is not a peer-predicted coordinate or a later berth teleport.
+  let spawnBerthPlan=null, leaseRevision=0, leaseWanted=null, leaseV2=false, leaseClaimPending=false;
+  let firstBerthSea=false,preparedResume=null,confirmedBerth=null;
+  function applyHarborSeat(r,now){
+    Object.assign(hb,{lastSeat:now,copy:r.copy|0,n:r.n|0,s:r.s|0,pirates:r.pirates|0,copies:Array.isArray(r.copies)?r.copies:[],cap:r.cap||hb.cap,wantCopy:0});
+    leaseV2=r.berth_v2===true;confirmedBerth=leaseV2&&r.lease_ok===true?r.berth??null:null;
+  }
+  async function prepareBerth(resume=null){
+    spawnBerthPlan=null;firstBerthSea=false;leaseWanted=null;leaseV2=false;confirmedBerth=null;preparedResume=resume;
+    if(resume&&hbNet){if(resume.prefix)hbNet.setPrefix(resume.prefix);if((resume.copy|0)>0)hb.wantCopy=resume.copy|0;}
+
+    if(!hbNet||globalThis.navigator?.onLine===false||QS.get('berthspawn')==='0')return;
+    const revision=++leaseRevision,seat=hbSeatId;
+    // Bounded startup: after timeout no optimistic dock is ever selected.
+    const call=hbNet.call('beat',{seat,name,cap:HB_CAP,wantCopy:hb.wantCopy||null,intent:'spawn',revision,timeout:3200});
+    call.then(r=>{if(seat!==hbSeatId&&r?.state==='play')hbNet.call('leave',{seat,keepalive:true});});
+    let timer;const r=await Promise.race([call,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),3500)})]);clearTimeout(timer);
+    if(revision!==leaseRevision||seat!==hbSeatId){if(seat!==hbSeatId)hbNet.call('leave',{seat,keepalive:true});return;}
+    if(r?.state==='play'){
+      applyHarborSeat(r,performance.now());
+      const id=r.berth_v2===true&&r.lease_ok===true&&/^B(?:[1-9]|10)$/.test(r.berth||'')?r.berth:null;
+      leaseWanted=id;spawnBerthPlan={id,server:!!id};firstBerthSea=!id;
+      if(!id)leaseRevision++; // clear a late or unconsumed reservation on the next sync
+    }else{
+      spawnBerthPlan={id:null,server:false};firstBerthSea=true;++leaseRevision;
+    }
+  }
+  function consumeBerthPlan(){
+    const plan=spawnBerthPlan;spawnBerthPlan=null;
+    if(plan)markInput(); // AFK time starts when the captain can actually play.
+    if(plan?.server&&(!leaseV2||!hb.copy||confirmedBerth!==plan.id||performance.now()-hb.lastSeat>=17500)){
+      leaseWanted=null;confirmedBerth=null;++leaseRevision;firstBerthSea=true;return {id:null,server:false};
+    }
+    return plan;
+  }
+  function cancelBerthPreparation(){spawnBerthPlan=null;firstBerthSea=false;leaseWanted=null;++leaseRevision;const seat=hbSeatId;hbSeatId=newHarborSeat();if(hbNet)hbNet.call('leave',{seat,keepalive:true});hb.copy=hb.n=0;}
+  function berthLocalSync(){
+    if(spawnBerthPlan||leaseClaimPending)return;
+    const d=K.dock?.docking;
+    if(!K.dock?.on||!d)return;
+    const id=d.mode==='sea'?null:d.berth?.id||null;
+    if(id!==leaseWanted){leaseWanted=id;++leaseRevision;}
+  }
+  async function claimBerth(id){
+    if(!leaseV2||!hbNet||!hb.copy)return null; // old server / offline: original local interactions
+    if(leaseClaimPending)return false;
+    const gen=hb.gen,rev=++leaseRevision;leaseClaimPending=true;
+    try{
+      const r=await hbNet.call('claim',{seat:hbSeatId,intent:'sync',berth:id,revision:rev,timeout:3000});
+      if(gen!==hb.gen||rev!==leaseRevision)return false;
+      if(r?.state==='play'&&r.berth_v2===true&&r.lease_ok===true&&(r.berth??null)===id){leaseWanted=id;return true;}
+      return false;
+    }finally{leaseClaimPending=false;}
+  }
+  function releaseBerth(){
+    if(leaseWanted!==null){leaseWanted=null;++leaseRevision;}
+    if(leaseV2&&hb.copy&&!leaseClaimPending)hbNet.call('claim',{seat:hbSeatId,intent:'sync',berth:null,revision:leaseRevision,timeout:3000});
+  }
   function hbTick(now) {
     if (!hbNet || where !== 'harbor' || spec.on || !active) { netGate.mute('harbor'); return; }
-    if (document.hidden || now - Math.max(me.lastInput || 0, hb.moveAt || 0) > HARBOR_NET.afk * 1000) { netGate.mute('harbor'); if (room || hb.copy) hbLeave(); return; } // (a held joystick / mouse steering counts as here)
+    if (!spawnBerthPlan&&(document.hidden || now - Math.max(me.lastInput || 0, hb.moveAt || 0) > HARBOR_NET.afk * 1000)) { netGate.mute('harbor'); if (room || hb.copy) hbLeave(); return; } // (a held joystick / mouse steering counts as here)
     if (hb.grace && now - hb.lastSeat >= 17500) {
       hb.grace = false; hb.copy = hb.n = 0; if (room) hbDisconnect();
     }
-    if (hb.busy || now - hb.beatAt < HARBOR_NET.beat * 1000 || netGate.wait('harbor') > 0) return; // [cache-queue] full / error = exponential backoff, not every 6 s
-    hb.beatAt = now; hb.busy = true; const g = hb.gen;
+    if (leaseClaimPending || hb.busy || now - hb.beatAt < HARBOR_NET.beat * 1000 || netGate.wait('harbor') > 0) return; // [cache-queue] full / error = exponential backoff, not every 6 s
+    berthLocalSync();
+    hb.beatAt = now; hb.busy = true; const g = hb.gen,rev=leaseRevision,seat=hbSeatId,prefix=hbNet.prefix;
     const startup = hb.firstStartupBeat && globalThis.navigator?.onLine !== false;
     hb.firstStartupBeat = false;
-    hbNet.call('beat', { seat: seatId, name, cap: HB_CAP, wantCopy: hb.wantCopy || null }).then(async (r) => {
+    hbNet.call('beat', { seat, name, cap: HB_CAP, wantCopy: hb.wantCopy || null, intent:'sync', berth:leaseWanted, revision:rev }).then(async (r) => {
       try {
-        if (!active || g !== hb.gen || where !== 'harbor' || spec.on) return;
-        if (room?.open && room.hbCopy === hb.copy && hb.copy &&
+        if (!active || g !== hb.gen || where !== 'harbor' || spec.on) {if(seat!==hbSeatId&&r?.state==='play')hbNet.call('leave',{seat,prefix,keepalive:true});return;}
+        // The lease is authoritative even before the optional shared socket
+        // has opened. Keep it across a short transient beat failure, but
+        // never over the existing seat expiry/grace window.
+        if (hb.copy && ((room?.open&&room.hbCopy===hb.copy)||(leaseV2&&confirmedBerth&&confirmedBerth===leaseWanted)) &&
             canKeepSeat(r, performance.now() - hb.lastSeat)) {
           hb.grace = true;
           netGate.fail('harbor', { quiet: true, status: r.status, retryAfter: r.retryAfter || 0 });
@@ -744,11 +809,17 @@ export function createPvp(K) {
         if (r?.state !== 'play') { hb.copy = 0; hb.n = 0; if (room) hbDisconnect(); // [cache-queue] SEAS ARE CROWDED card + backoff (6 s -> 60 s, jittered); a 'full' seat keeps the private harbor
           if (r?.state === 'full' || r?.state === 'error' || !r) netGate.fail('harbor', { full: r?.state === 'full', status: r?.status || 0, retryAfter: r?.retryAfter || 0, startup }); return; }
         netGate.ok('harbor');
-        Object.assign(hb, { lastSeat: now, copy: r.copy | 0, n: r.n | 0, s: r.s | 0, pirates: r.pirates | 0, copies: Array.isArray(r.copies) ? r.copies : [], cap: r.cap || hb.cap, wantCopy: 0 });
+        applyHarborSeat(r,now);
+        // A reconnect/server switch whose old physical berth is occupied
+        // remains private instead of moving either captain. Retry naturally.
+        if(r.berth_v2===true&&rev===leaseRevision&&r.lease_ok===true&&leaseWanted&&r.berth===leaseWanted&&K.dock?.docking?.berth?.id===leaseWanted)K.dock.docking.st.leased=true;
+        if(r.berth_v2===true&&rev===leaseRevision&&leaseWanted&&r.lease_ok===false){
+          if(room)hbDisconnect();netGate.fail('harbor',{quiet:true});return;
+        }
         const want = hb.n + hb.s >= 2;
         if (room && (!want || room.hbCopy !== hb.copy)) hbDisconnect(); // alone again, or moved to another copy (budget)
         if (want && !room) await hbConnect(hb.copy, g);
-      } finally { hb.busy = false; if (active && where === 'harbor') hud(); }
+      } finally { if(g===hb.gen)hb.busy=false; if (active && where === 'harbor') hud(); }
     });
   }
   async function hbConnect(copy, g) {
@@ -786,7 +857,7 @@ export function createPvp(K) {
     switchTo: switchServer, toast: (m) => K.banner?.('⚓ SERVER', String(m).slice(0, 60)),
   }) : null;
   try { const op = ownPrefix(localStorage.getItem('pfp_hb_server') || ''); if (hbNet && op && !QS.get('pvproom')) hbNet.setPrefix(op); } catch {} // your OWN server sticks until AUTO PUBLIC
-  function hbLeave(keepalive = false) { hb.grace = false; hb.firstStartupBeat = false; hb.gen++; if (where !== 'spec') hbDisconnect(); if (hbNet && (hb.copy || keepalive)) hbNet.call('leave', { seat: seatId, keepalive }); hb.copy = 0; hb.n = 0; hb.beatAt = 0; hb.busy = false; }
+  function hbLeave(keepalive=false) {hb.grace=false;hb.firstStartupBeat=false;hb.gen++;if(where!=='spec')hbDisconnect();const seat=hbSeatId;hbSeatId=newHarborSeat();const leaving=hbNet&&(hb.copy||hb.busy||keepalive)?hbNet.call('leave',{seat,keepalive}):null;hb.copy=hb.n=hb.beatAt=0;hb.busy=false;return leaving;}
   // host order in a copy: who joined it first (hj, their own clock: everyone compares the same numbers), then the lowest id
   function electHarborHost() {
     if (!spec.on && performance.now() < hb.listenUntil) return;
@@ -2303,8 +2374,8 @@ export function createPvp(K) {
   async function specJoinHarbor() { // [v99] watch the busiest shared harbor copy (pirates + the host's AI ships); re-picked when it empties
     room?.close(); room = null; clearPeers(); clearLocalAi(true); isHost = false; hostId = null; hb.specEmptyT = 0;
     if (!hbNet) { K.banner('HARBOR OFFLINE', 'shared harbors are off right now'); spec.emptyT = -30; return; }
-    await hbNet.call('leave', { seat: seatId });
-    const r = await hbNet.call('spec', { seat: seatId, name, cap: HB_CAP });
+    await hbNet.call('leave', { seat: hbSeatId });
+    const r = await hbNet.call('spec', { seat: hbSeatId, name, cap: HB_CAP });
     if (!active || !spec.on || !spec.harbor) return;
     hb.pirates = r?.pirates | 0;
     if (r?.state === 'full') { K.banner('SPECTATOR SEATS FULL', 'the free servers are at capacity, try again soon'); spec.emptyT = -30; return; }
@@ -2316,13 +2387,13 @@ export function createPvp(K) {
   function hbSpecTick(dt, now) { // keep the spectator seat; an empty copy for 20 s -> watch the busiest one again
     if (!spec.harbor) return;
     bossBar();
-    if (room && now - hb.specBeatAt > HARBOR_NET.beat * 1000) { hb.specBeatAt = now; hbNet?.call('spec', { seat: seatId, name, cap: HB_CAP }).then(r => { if (r?.state === 'spec') { hb.pirates = r.pirates | 0; hb.n = r.n | 0; } }); }
+    if (room && now - hb.specBeatAt > HARBOR_NET.beat * 1000) { hb.specBeatAt = now; hbNet?.call('spec', { seat: hbSeatId, name, cap: HB_CAP }).then(r => { if (r?.state === 'spec') { hb.pirates = r.pirates | 0; hb.n = r.n | 0; } }); }
     if (room && !livePeers().length) { hb.specEmptyT += dt; if (hb.specEmptyT > 20) { hb.specEmptyT = 0; specJoinHarbor(); } } else hb.specEmptyT = 0;
   }
   function specToHarbor() { // EXIT / JOIN BATTLE from spectate: back to our harbor (the queue place, if any, is kept)
     if (!spec.on) return; room?.close(); room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid);
     const left = net.lobby('leave', lobbyOpts()).then(() => { if (lob.state === 'queue') return lobbyCall('play'); }).catch(() => {}); // (spec seat freed; a queued seat id re-queues at its place only if still alive)
-    if (spec.harbor) { hbNet?.call('leave', { seat: seatId }); clearLocalAi(true); } // [v99] free the harbor spectator seat
+    if (spec.harbor) { const seat=hbSeatId;hbSeatId=newHarborSeat();hbNet?.call('leave',{seat});clearLocalAi(true); } // [v99] free the harbor spectator seat
     specOff(); where = 'harbor'; setBoostZone('harbor'); document.documentElement.classList.add('pvp-harbor'); respawnHarbor(); hb.beatAt = 0; harborUi();
     return left;
   }
@@ -2490,7 +2561,7 @@ export function createPvp(K) {
   function leave(unloading = false) {
     if (!active) return;
     if (!unloading) partyLeave(); sqReset(); sqVis();
-    if (spec.on) { net.lobby('leave', lobbyOpts({ keepalive: true })); if (spec.harbor) hbNet?.call('leave', { seat: seatId, keepalive: true }); specOff(); if (unloading) return; active = false; harborUi(); document.documentElement.classList.remove('pvp'); room?.close(); room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid); isHost = false; hostId = null; return; }
+    if (spec.on) { net.lobby('leave', lobbyOpts({ keepalive: true })); if (spec.harbor) hbNet?.call('leave', { seat: hbSeatId, keepalive: true }); specOff(); if (unloading) return; active = false; harborUi(); document.documentElement.classList.remove('pvp'); room?.close(); room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid); isHost = false; hostId = null; return; }
     const pl = P();
     if (where === 'arena' && !me.dead && pl.alive && inCombat()) combatLog(unloading); // closing / reloading within 10 s of combat = a death
     if (where === 'harbor') hbLeave(true); // [v99] free the harbor copy seat; the socket says bye
@@ -2516,19 +2587,19 @@ export function createPvp(K) {
     }
     return r;
   }
-  const api = { starterShirt, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
+  const api = { prepareBerth,consumeBerthPlan,cancelBerthPreparation,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,
     requestReturn, get returning() { return me.ret; }, hb, hunter, get harborInstance(){return where==='harbor'&&hbNet?.prefix?hbNet.prefix+(hb.copy>0?'-'+hb.copy:''):null;}, get hbShared() { return where === 'harbor' && !!room; }, HB_PREFIX,
     // [v339] harbor session auto-resume (js/main.js pfp_harbor_resume_v1): which server you were on, and put you back on it after a phone reload
     harborInfo: () => ({ prefix: hbNet?.prefix || '', copy: hb.copy | 0, code: codeOfPrefix(hbNet?.prefix) || '', label: hbNet ? serverLabel({ prefix: hbNet.prefix, copy: hb.copy }) : 'HARBOR' }),
-    resumeServer: (r) => { if (!hbNet || !r) return null; const curCode = codeOfPrefix(hbNet.prefix) || '';
+    resumeServer: (r) => { if (!hbNet || !r) return null;if(preparedResume&&preparedResume.prefix===r.prefix&&preparedResume.copy===r.copy){preparedResume=null;return null;} const curCode = codeOfPrefix(hbNet.prefix) || '';
       if (r.code && r.code !== curCode) return switchServer(planSwitch('own', r.code));
       if (!r.code && (r.copy | 0) > 0 && (r.copy | 0) !== (hb.copy | 0)) return switchServer(planSwitch('pick', r.copy | 0));
       return null; },
     serverPicker, switchServer, groundKd, kdT, lifeK: () => lifeK(), lifeD: () => lifeD(), HB_PVP_ON, shipProtectedHarbor: (s) => shipProtectedHarbor(s), harborPvpCanHit: (a, b) => harborPvpCanHit(a, b), isSquadMate: (id) => isSquadMate(id), isHarborSquadMate: (p) => isHarborSquadMate(p), isHbSquadPeer: (p) => isHbSquadPeer(p), partyMates, unmannedLocal: () => unmannedLocal(), lootNet: (msg) => lootNet(msg),
-    _test: { SPAWNS_COAST, SPAWNS_ISLAND, pickBossSpawn, coastOk: coastSeaOk, islandOk: islandSeaOk, spawnBoss, boss, P, onShot, onState, onEmote, skin: (id) => { profile.skins.equipped = id; return (K.rebuildShipSkin || K.rebuildShip)(getRunLevels()); }, skinWarm: (id) => K.prebuildSkin?.(getRunLevels(), pvpSkin(id)), damage: (...a) => K.damage(...a), spawnPile, grant, pickSpawn, localDamage, MAX_HIT, SPAWNS, afkKick, seatId, applyHit, hbTick, syncBots, aiRows, electHost, isHbSquadPeer, hbPaint, hbRepaintAll, copyLevel, sqHost, sqTeam, makeTeams, SQ_PREFIX, setNet } };
+    _test: { SPAWNS_COAST, SPAWNS_ISLAND, pickBossSpawn, coastOk: coastSeaOk, islandOk: islandSeaOk, spawnBoss, boss, P, onShot, onState, onEmote, skin: (id) => { profile.skins.equipped = id; return (K.rebuildShipSkin || K.rebuildShip)(getRunLevels()); }, skinWarm: (id) => K.prebuildSkin?.(getRunLevels(), pvpSkin(id)), damage: (...a) => K.damage(...a), spawnPile, grant, pickSpawn, localDamage, MAX_HIT, SPAWNS, afkKick, seatId,get hbSeatId(){return hbSeatId;}, applyHit, hbTick, syncBots, aiRows, electHost, isHbSquadPeer, hbPaint, hbRepaintAll, copyLevel, sqHost, sqTeam, makeTeams, SQ_PREFIX, setNet } };
   api.publicApi = Object.freeze({ playerNames: () => (where === 'harbor' ? livePeers().map(p => p.name).filter(Boolean) : []) /* [v370] WANTED board dropdown */, serverPicker, groundKd, lootNet: (msg) => lootNet(msg), isSquadMate: (id) => isSquadMate(id), isHarborSquadMate: (p) => isHarborSquadMate(p), isHbSquadPeer: (p) => isHbSquadPeer(p), partyInfo, get kd() { return { kills: lifeK(), deaths: lifeD() }; }, renderMenu: (...a) => renderMenu(...a), get profile() { return profile ? structuredClone(profile) : profile; } }); // [security L] what other modules read on the live game
   api.playerNames = api.publicApi.playerNames;
   window.PFP_PVP = DEV ? api : api.publicApi;
