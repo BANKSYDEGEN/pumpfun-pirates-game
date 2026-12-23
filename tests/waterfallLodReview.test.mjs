@@ -53,12 +53,12 @@ test('remote summit launch uses renderer-native LOD with unchanged landing ancho
   const scene=new T.Scene(),w={active:true,keys:{},drags:new Set(),camYaw:0,body:{}};
   const ride=createZipline({scene,world:{ground:F.H},layout:{FM:F,footToHarbor:(x,z)=>[x,z],decks:[]},walker:{w},low});
   const lods=ride.group.children.filter(o=>o.isLOD);
-  assert.equal(lods.length,2);
+  assert.equal(lods.length,4);
   const camera=new T.PerspectiveCamera();
   scene.updateMatrixWorld(true);
   for(const lod of lods){
    const [fine,far]=lod.levels.map(x=>x.object);
-   assert.ok(tris(far)<300&&tris(fine)>1000);
+   assert.ok(tris(far)<300&&tris(fine)>1000, lod.name+' '+tris(far)+' / '+tris(fine));
    camera.position.copy(lod.position).add(new T.Vector3(0,0,150));camera.updateMatrixWorld(true);lod.update(camera);
    assert.equal(far.visible,true);assert.equal(fine.visible,false);
    camera.position.copy(lod.position).add(new T.Vector3(0,2,5));camera.updateMatrixWorld(true);lod.update(camera);

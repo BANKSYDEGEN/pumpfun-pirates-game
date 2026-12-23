@@ -1,57 +1,34 @@
-// [fort-upper] continuous wall-walk + NE spectate + 360° perimeter (BANKSY 5:57 PM)
+import './helpers/threeRegister.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-import { register } from 'node:module';
-register('./helpers/threeLoader.mjs',import.meta.url);
-const src = readFileSync(new URL('../js/island/areas/fort.js', import.meta.url), 'utf8');
-const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-test('sw is at or past pfp-v273', () => { const v = +(sw.match(/const VERSION = 'pfp-v(\d+)'/) || [])[1]; assert.ok(v >= 273, 'sw ' + v); });
-test('fort_rampart_land: overlaps NSTAIR.x1 by ~0.20 m only (hl=2.6 under yaw π/2)', () => {
-  assert.match(src, /id:\s*'fort_rampart_land'[\s\S]{0,220}x:\s*-401\.6[\s\S]{0,160}hl:\s*2\.6,\s*yaw:\s*Math\.PI\s*\/\s*2/);
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+globalThis.location=new URL('https://localhost/?coast=1');
+const F=await import('../js/island/foot.js'),{FORT,FORT_BATTERY,FORT_OPTICS}=await import('../js/island/areas/fort.js');
+const {CASTLE_ZIP,zipLines}=await import('../js/dock/zipline.js');
+const atlas=new Proxy({},{get:()=>[0,0,1,1]});
+F.buildStreet(atlas,true,[]);F.buildInland(atlas,true,[]);F.buildCoast(atlas,true,[],false);
+const {x,z,y,wallTop}=FORT;
+function clear(a,b,h){
+ F.setLayer(h);
+ assert.equal(F.hitCollider(a,b,.45),false,'blocked '+[a,b,h]);
+ assert.ok(Math.abs((F.areaDeckAt(a,b)??F.H(a,b))-h)<.03,'floor '+[a,b,h]);
+}
+test('perimeter and all stations remain connected above the open gateway',()=>{
+ for(const g of FORT_BATTERY)clear(g.sx,g.sz,wallTop);
+ for(const q of FORT_OPTICS)clear(q.x-Math.sin(q.scopeYaw)*1.36,q.z-Math.cos(q.scopeYaw)*1.36,wallTop);
+ for(const s of [-1,1])for(let i=-10.4;i<10.4;i+=.08){
+  clear(x+s*10.4,z+i,wallTop);clear(x+i,z+s*10.4,wallTop);
+ }
+ for(let i=-13;i<=8;i+=.08)for(const o of [-.92,0,.92])clear(x+i,z+o,y);
+ for(const s of [-1,1])for(let i=-12.15;i<=-7.69;i+=.08)clear(x+i,z+s*3.57,y);
+ for(const s of [-1,1])for(let i=0;i<7.65;i+=.05)clear(x-7.83,z+s*i,y);
 });
-test('spy pad centred on NE bastion with r>=2.6 + tower decks solid', () => {
-  assert.match(src, /id:\s*'fort_spy_pad'/);
-  assert.match(src, /id:\s*'fort_spyglass'[\s\S]{0,80}r:\s*2\.6/);
-  assert.match(src, /SPY\s*=\s*\{\s*x:\s*X1\s*\+\s*0\.3,\s*z:\s*Z1\s*\+\s*0\.3/);
-  assert.match(src, /fort_tower_[\s\S]{0,60}r:\s*3\.6/);
-});
-test('rampart stair south cheek only (north cheek removed for north-hug lane)', () => {
-  assert.match(src, /NSTAIR\.z\s*-\s*\(NSTAIR\.hw\s*\+\s*0\.35\)/);
-  assert.match(src, /SOUTH cheek only/);
-  assert.doesNotMatch(src, /h\.addBox\([^\n]*NSTAIR\.z\s*\+\s*\(NSTAIR\.hw\s*\+\s*0\.35\)/);
-});
-test('war room banding is exterior strips not full-slab ceiling', () => {
-  assert.match(src, /Exterior face strips only|exterior strips only|low ceiling/);
-  assert.doesNotMatch(src, /for \(const yy of \[Y \+ 2\.2, Y \+ 5\.0, kt - 0\.4\]\) W\(k, box\(K\.half \* 2/);
-});
-test('keeps moundSkip gate and makes the fort lens optical, not spectate', () => {
-  const hill = readFileSync(new URL('../js/island/areas/hillRound.js', import.meta.url), 'utf8');
-  const dock = readFileSync(new URL('../js/dock/index.js', import.meta.url), 'utf8');
-  assert.match(hill, /moundSkip/);
-  assert.match(dock, /fort_spyglass'\)\{useLandScope\(q\);return;/);
-  assert.doesNotMatch(dock, /fortReturn|specFrom/);
-  assert.doesNotMatch(dock.slice(dock.indexOf('function interact(q)'),dock.indexOf('const onKeyDown')), /harborSpectate/);
-  assert.match(readFileSync(new URL('../js/pvp.js',import.meta.url),'utf8'), /function harborSpectate/);
-  // The optical position and the rendered objective are covered by castleSpyglassSightline.
-});
-test('upper floor is one seamless ExtrudeGeometry stone (no overlapping stoneFloor boxes)', () => {
-  assert.match(src, /ShapeGeometry/);
-  assert.match(src, /fort_walk_floor/);
-  assert.match(src, /ENTIRE upper level = ONE seamless castle STONE|continuous castle STONE|seamless castle STONE/);
-  assert.doesNotMatch(src, /const stoneFloor\s*=/);
-  assert.doesNotMatch(src, /const ledge = .*C\.WOOD/);
-});
-test('wall-walk WW=3.1, west split + gate highBridge, gatehouse west of curtain, keep nudged', () => {
-  assert.match(src, /RAMP\s*=\s*1\.5/);
-  assert.match(src, /fort_wall_w'\s*\+\s*\(s\s*<\s*0\s*\?\s*'s'\s*:\s*'n'\)/);
-  assert.match(src, /fort_gate_bridge/);
-  assert.match(src, /addHighBridge/);
-  assert.match(src, /X0\s*-\s*1\.9/);
-  assert.match(src, /keep:\s*\{\s*x:\s*-404\.6/);
-  assert.match(src, /TOWER_CLEAR\s*=\s*5\.0/);
-  assert.match(src, /paraSpan/);
+test('NE tower has clear central access to the original cable',()=>{
+ const q=zipLines(F).castleLine;
+ assert.equal(q.gA,wallTop);assert.equal(q.turret,CASTLE_ZIP);assert.ok(q.minClr>=2.6);
+ assert.equal(CASTLE_ZIP.x,-395);assert.equal(CASTLE_ZIP.z,-57);
+ for(let r=-1.5;r<=4.6;r+=.04)clear(-395+r*Math.cos(q.zipA),-57+r*Math.sin(q.zipA),wallTop);
 });
 test('native mound rings leave the full fort footprint and gate lane clear', async () => {
   const {moundRings}=await import('../js/island/areas/hillRound.js');
@@ -68,31 +45,6 @@ test('native mound rings leave the full fort footprint and gate lane clear', asy
     }
   }
 });
-test('no waist-high kerb across north wall-walk / NSTAIR exit', () => {
-  assert.doesNotMatch(src, /kerb\(F\.x,\s*F\.z\s*\+\s*ki,\s*F\.half \* 2/);
-  assert.match(src, /NEVER across wall-walk|south edge of landing only/);
-});
-
-test('gatehouse lintel stays under wall-walk + sign on outer west face', () => {
-  assert.match(src, /box\(1\.6,\s*1\.14/);
-  assert.match(src, /X0\s*\+\s*0\.8,\s*41\.07/);
-  assert.doesNotMatch(src, /box\(3\.6,\s*2\.6,\s*F\.gateHW/);
-  assert.match(src, /X0\s*-\s*0\.35,\s*WT\s*-\s*0\.55/);
-});
-test('ShapeGeometry hole notches landing only — NSTAIR stays open to sky', () => {
-  assert.match(src, /sx0\s*=\s*-404\.05/);
-  assert.match(src, /NSTAIR x=-416\.\.-404 stays open to sky/);
-  assert.doesNotMatch(src, /sx0\s*=\s*NSTAIR\.x0\s*-\s*0\.4/);
-});
-
-test('west gate: no continuous west parapet/deck/trim across arch; highBridge for y=42', () => {
-  assert.doesNotMatch(src, /h\.addDeck\(\{\s*id:\s*'fort_wall_w'\s*,/);
-  assert.doesNotMatch(src, /h\.addBox\(X0\s*\+\s*0\.25,\s*F\.z,\s*0\.5,\s*paraSpan/);
-  assert.doesNotMatch(src, /TRIM,\s*M\(X0\s*-\s*0\.05,\s*yy,\s*F\.z\)/);
-  assert.match(src, /fort_gate_bridge/);
-  assert.match(src, /for \(const s of \[-1, 1\]\) h\.addBox\(X0\s*\+\s*0\.25,\s*F\.z\s*\+\s*s\s*\*\s*\(F\.gateHW/);
-});
-
 test('the rooftop spyglass prompt does not steal interactions on the level below',()=>{
  const dock = readFileSync(new URL('../js/dock/index.js',import.meta.url),'utf8');
  const select=runInNewContext(dock.slice(dock.indexOf('function nearestHarborPrompt('))+';nearestHarborPrompt');

@@ -121,3 +121,36 @@ export function basinHeight(x,z,old) {
   return y;
 }
 
+
+// Local +Z follows the cable out over the drop. All offsets are measured
+// from its anchor. The rear apron meets grade at seven surveyed points.
+export const fortBalcony = Object.freeze({radius:4.35, front:.55, back:2.28, run:.57, half:1.50, post:1.36, top:.09});
+export function landingPlan(site, grade) {
+  const castle=site==='castle', peak=site==='peak';
+  const shape=castle ? fortBalcony : peak ?
+    {front:1.38,back:1.7,run:2.0,half:2.1,post:1.8,top:.20} :
+    {front:site==='west'?2.22:2.34,back:1.92,run:1.55,half:2.42,post:2.02,top:.112};
+  const {front,back,run,half,post}=shape;
+  let top=shape.top;
+  // Fit the existing timber level to actual surveyed ground, including saved edits.
+  if(peak)for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){
+    const u=half*(i/6-1),v=-back+(front+back)*j/12;
+    top=Math.max(top,grade(u,v)+.025);
+  }
+  const apron=castle?half:peak?1.56:2.02;
+  const toe=Array.from({length:7},(_,i)=>{
+    if(castle)return .012;
+    const ground=grade(apron*(i/3-1),-back-run);
+    return Math.min(top+run*.42,Math.max(top-run*.42,ground+.016));
+  });
+  return {site,...shape,top,apron,toe,center:(front-back-run)/2,
+    railStart:castle?-2.15:peak?-1.43:0, railEnd:castle?.36:site==='west'?1.24:front-.21,
+    railX:castle?post:half-.2};
+}
+
+// The same interpolation drives the sloped boards and the walk height.
+export function landingHeight(p,u,v) {
+  if(v>=-p.back)return p.top;
+  const k=3+3*Math.max(-1,Math.min(1,u/p.apron)), i=Math.min(5,Math.floor(k));
+  return lerp(p.top,lerp(p.toe[i],p.toe[i+1],k-i),clamp((-v-p.back)/p.run));
+}

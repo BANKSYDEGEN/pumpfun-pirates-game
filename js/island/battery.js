@@ -261,15 +261,21 @@ export function createGuns(root,MATS,OUT,low,roof=[]){
   }
   const trucks=batch(model.geometry,'battery_carriage',GUNS.length,cx,BATTERY.y,cz,24);
   const barrel=batch(model.barrel,'battery_barrel',GUNS.length,cx,BATTERY.y,cz,24);
+  // Enclose every station including the outward barrel tip. The first
+  // carriage is now a full fort width away from the far battery.
+  const bounds=new THREE.Box3(),mid=new THREE.Vector3();
+  for(const q of roof)bounds.expandByPoint(new THREE.Vector3(q.x,q.y,q.z));
+  bounds.getCenter(mid);
+  const radius=mid.distanceTo(bounds.max)+4;
   const roofBatch=roof.length ? [
-    batch(model.geometry,'fort_battery_carriage',roof.length,roof[0].x,roof[0].y,roof[0].z,16),
-    batch(model.barrel,'fort_battery_barrel',roof.length,roof[0].x,roof[0].y,roof[0].z,16),
+    batch(model.geometry,'fort_battery_carriage',roof.length,mid.x,mid.y,mid.z,radius),
+    batch(model.barrel,'fort_battery_barrel',roof.length,mid.x,mid.y,mid.z,radius),
   ] : [];
   const guns=GUNS.map(q=>{
     const [x,z]=CO.t2w(q.lx,q.lz),[sx,sz]=CO.t2w(q.slx,q.slz),rest=CO.t2wYaw(q.a);
     return {...q,x,y:BATTERY.y,z,sx,sz,rest,yaw:rest,pitch:AIM.rest,recoil:0,ty:rest,tp:AIM.rest,cool:0};
   });
-  guns.push(...roof.map(q=>({...q,yaw:q.rest,pitch:.12,recoil:0,ty:q.rest,tp:.12,cool:0})));
+  guns.push(...roof.map(q=>({...q,yaw:q.rest,pitch:AIM.rest,recoil:0,ty:q.rest,tp:AIM.rest,cool:0})));
   const base=new THREE.Matrix4(),tube=new THREE.Matrix4(),turn=new THREE.Matrix4();
   function pose(g){
     const sy=Math.sin(g.yaw),cy=Math.cos(g.yaw),z=pivotZ-g.recoil*.9;

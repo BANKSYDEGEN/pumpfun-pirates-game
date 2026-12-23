@@ -62,9 +62,17 @@ test('Low preloads only an existing-budget fort silhouette for the Harbor, then 
     stream.update({x:x0-278,z:FORT.z},0);
     const proxy=root.getObjectByName('area_fort_far');
     assert.ok(proxy?.visible);
+    const mid=proxy.getObjectByName('fort_middle'),sky=proxy.getObjectByName('fort_horizon');
+    assert.ok(mid?.visible&&!sky.visible);
+    stream.update({x:x0-352,z:FORT.z},0);assert.ok(mid.visible);
+    stream.update({x:x0-380,z:FORT.z},0);assert.ok(!mid.visible&&sky.visible);
+    stream.update({x:x0-700,z:FORT.z},0);assert.ok(sky.visible&&proxy.visible);
+    stream.update({x:x0-345,z:FORT.z},0);assert.ok(!mid.visible);
+    stream.update({x:x0-310,z:FORT.z},0);assert.ok(mid.visible&&!sky.visible);
+    assert.equal(proxy.getObjectByName('fort_middle'),mid);
     assert.deepEqual(stream.loaded,[]);
     assert.equal(root.getObjectByName('area_fort'),undefined);
-    stream.update({x:x0-305,z:FORT.z},0);
+    stream.update({x:x0-785,z:FORT.z},0);
     assert.equal(proxy.visible,false);
     for(let i=0;i<30&&!stream.loaded.length;i++){
       stream.update({x:x0-170,z:FORT.z},i/60);
@@ -77,9 +85,39 @@ test('Low preloads only an existing-budget fort silhouette for the Harbor, then 
     assert.equal(root.children.filter(o=>o.name==='area_fort_far').length,1);
     stream.update({x:x0-92,z:FORT.z},0);
     assert.ok(root.getObjectByName('area_fort')?.visible);
-    assert.equal(proxy.visible,false);
-    stream.update({x:x0-520,z:FORT.z},0);
+    assert.equal(proxy.visible,false);assert.ok(stream.fortDetailed);
+    stream.update({x:x0-810,z:FORT.z},0);
     assert.equal(root.getObjectByName('area_fort_far'),undefined);
+  } finally {AREA_MODS.splice(0,AREA_MODS.length,...previous);gfxFlags.lodBias=oldBias;}
+});
+
+test('desktop approach keeps a single visible fort tier through both return bands', () => {
+  const previous=AREA_MODS.splice(0,AREA_MODS.length,fort), oldBias=gfxFlags.lodBias;
+  gfxFlags.lodBias=1;
+  try {
+    const root=new THREE.Group(), H=()=>20;
+    fort.register({ H, addBox(){}, addCirc(){}, addDeck(){}, poi(){}, INTERACT:[] });
+    const stream=createAreas({root,MATS:{toon:new THREE.MeshBasicMaterial()},OUT:{},low:false,H,uTime:{value:0}});
+    function check(d,name) {
+      stream.update({x:fort.rect[0]-d,z:FORT.z},0);
+      const tiers=[];
+      root.traverseVisible(o=>{
+        if(['area_fort','fort_middle','fort_horizon'].includes(o.name))tiers.push(o.name);
+      });
+      assert.deepEqual(tiers,[name],String(d));
+      assert.equal(stream.fortDetailed,name==='area_fort');
+    }
+    check(740,'fort_horizon');
+    assert.equal(root.getObjectByName('fort_middle'),undefined);
+    check(470,'fort_middle');
+    const mid=root.getObjectByName('fort_middle');
+    let calls=0,tris=0;
+    mid.traverse(o=>{if(o.isMesh){calls++;tris+=(o.geometry.index||o.geometry.attributes.position).count/3;}});
+    assert.ok(calls<=2 && tris<=3600);
+    check(505,'fort_middle');check(515,'fort_horizon');check(492,'fort_horizon');
+    check(430,'fort_middle');check(2,'area_fort');check(193,'area_fort');check(199,'fort_middle');
+    assert.equal(root.getObjectByName('fort_middle'),mid);
+    check(610,'fort_horizon');
   } finally {AREA_MODS.splice(0,AREA_MODS.length,...previous);gfxFlags.lodBias=oldBias;}
 });
 

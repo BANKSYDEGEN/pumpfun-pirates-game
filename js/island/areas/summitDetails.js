@@ -1,7 +1,7 @@
 // Waterfall Hill: free-standing launch gantries, trestle crossing and lakeside detail.
 // All static parts are baked directly into indexed buffers. No loaders, timers or per-frame work.
 import * as T from 'three';
-import { SUMMIT, summitPath, summitDistance, summitWaterY } from '../summit.js';
+import { landingHeight, SUMMIT, summitPath, summitDistance, summitWaterY } from '../summit.js';
 
 const TAU = Math.PI * 2, V = (x,y,z) => new T.Vector3(x,y,z);
 const rand = seed => () => ((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -124,7 +124,7 @@ class Batch {
       this.rod(V(x+dx,y+.08*scale,z+dz),V(x+dx,y+.36*scale,z+dz),.015*scale,iron,'iron',4);
     }
   }
-  bake(name) {
+  bake(name,wood=null) {
     const g=new T.Group(); g.name=name;
     for(const [kind,b] of Object.entries(this.data)) {
       if(!b.indexes.length) continue;
@@ -133,7 +133,7 @@ class Batch {
       geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));
       geo.setAttribute('color',new T.Float32BufferAttribute(b.colors,3));
       geo.setIndex(b.indexes);geo.computeVertexNormals();geo.computeBoundingSphere();
-      const mesh=new T.Mesh(geo,finish(kind));mesh.name=name+'_'+kind;
+      const mesh=new T.Mesh(geo,kind==='timber'&&wood?wood:finish(kind));mesh.name=name+'_'+kind;
       mesh.castShadow=!this.low && (kind==='timber'||kind==='bank');
       mesh.receiveShadow=kind!=='lamp'; g.add(mesh);
     }
@@ -144,12 +144,13 @@ class Batch {
 
 const boards=[0xb47f51,0xb88556,0xaf7c4e,0xb58053,0xba885a];
 const labels=new Map();
-function plaque(skull){
+function plaque(title,tint){
+  const key=title+tint;
   if(typeof document==='undefined') return null;
-  if(labels.has(skull)) return labels.get(skull);
+  if(labels.has(key)) return labels.get(key);
   const canvas=document.createElement('canvas'); canvas.width=768;canvas.height=160;
   const c=canvas.getContext?.('2d'); if(!c)return null;
-  c.fillStyle=skull?'#672427':'#13424b'; c.fillRect(0,0,768,160);
+  c.fillStyle='#'+tint.toString(16).padStart(6,'0'); c.fillRect(0,0,768,160);
   const r=rand(257);
   for(let i=0;i<800;i++){
     c.fillStyle=r()>.5?'rgba(255,215,154,.055)':'rgba(20,8,2,.105)';
@@ -158,7 +159,6 @@ function plaque(skull){
   c.lineWidth=5;c.strokeStyle='#c99748'; c.strokeRect(9,9,750,142);
   c.lineWidth=1.5;c.strokeRect(16,16,736,128);
   c.font='bold 80px Georgia,serif';c.textBaseline='middle';c.textAlign='center';
-  const title=skull?'SKULL PEAK':'HILLTOP FORT';
   c.fillStyle='#230f0a';c.fillText(title,385,87,576);
   c.fillStyle='#ffecbb';c.fillText(title,384,82,576);
   for (const x of [57,711]){
@@ -169,111 +169,270 @@ function plaque(skull){
     }c.closePath();c.fill();
   }
   const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
-  const mat=new T.MeshBasicMaterial({map:tex});mat.userData.shared=true;
-  labels.set(skull,mat);return mat;
+  const mat=new T.MeshStandardMaterial({map:tex,roughness:.73,emissiveMap:tex,emissive:0x33291f});mat.userData.shared=true;
+  labels.set(key,mat);return mat;
 }
-// Local +Z points down the track. Keep the entire bore free of cross braces
-// and the back 2.8 metres open to both trails and to descending crew.
-export function buildLaunch({x,z,y,yaw:ang,h,low=false,skull=false,flagMaterial=null,far=false}){
-  const b=new Batch(skull?4117:5219,low), tint=skull?0x923936:0x19616b, deck=.16;
-  const extent=skull?2.8:2.26, front=extent-.37;
+
+// Keep wood pores, knots and checks in timber space, even on the braces.
+// A single shared grain field. Skip per-pixel bump sampling on low.
+function landingOak(low) {
+  if(low){
+    if(!materials.has('landingOakLow')){
+      const m=landingOak(false).clone();
+      m.bumpMap=null;m.userData.shared=true;materials.set('landingOakLow',m);
+    }
+    return materials.get('landingOakLow');
+  }
+  if(materials.has('landingOak'))return materials.get('landingOak');
+  const n=256,data=new Uint8Array(n*n*4),r=rand(4021);
+  const field=Float32Array.from({length:n*n},()=>r()-.5);
+  const sample=(x,y,w,h)=>{
+    x*=w;y*=h;
+    const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j;
+    const lo=(j&(h-1))*n,hi=((j+1)&(h-1))*n,k=i&(w-1),l=(i+1)&(w-1);
+    return (field[lo+k]*(1-a)+field[lo+l]*a)*(1-b)+(field[hi+k]*(1-a)+field[hi+l]*a)*b;
+  };
+  const knots=[[.18,.27],[.67,.74],[.89,.45],[.45,.94]];
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const x=i/n,y=j/n,d=(j*n+i)*4;
+    let s=x+.025*sample(x,y,8,4)+.006*sample(x,y,32,8),knot=0;
+    for(const [u,v] of knots){
+      const dx=x-u,dy=y-v;
+      const q=dx*dx+dy*dy*3.2;
+      s+=dx*.88*Math.exp(-q*185);
+      knot+=Math.exp(-q*1850)*(.47+.15*Math.cos(Math.sqrt(q)*435));
+    }
+    const ring=TAU*(32*s+sample(s,y,8,4)*1.3), pore=sample(s,y,128,16);
+    const check=Math.max(0,sample(s,y,256,4)-.32)*2.5;
+    const wash=.49+sample(s,y,8,4);
+    const value=.66+.36*sample(s,y,32,4)+.38*pore+.18*field[j*n+i]
+      +.083*Math.sin(ring)+.061*Math.sin(ring*2)-check-knot;
+    const tone=Math.min(1,Math.max(.10,value+.09*wash))*255;
+    data[d]=tone;data[d+1]=tone*(.91+.09*wash);data[d+2]=tone*(.84+.16*wash);data[d+3]=255;
+  }
+  const map=new T.DataTexture(data,n,n);
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.generateMipmaps=true;map.anisotropy=4;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.needsUpdate=true;
+  const m=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.042,roughness:.79,vertexColors:true});
+  m.userData.shared=true;materials.set('landingOak',m);return m;
+}
+const woodColors=[0xaf8057,0xbc9169,0xa97e5e,0xb98a5e,0xb08969,0xbe946e];
+const heart=0x694632, sap=0x97724d, pitch=0x36271f, bronze=0xc49651, lineGold=0xe0b673;
+function planking(b,p,grade,far){
+  const {top,back,front,half,apron,run,site}=p;
+  const fort=site==='castle',peak=site==='peak',w=half-.14;
   if(far){
-    // Full station silhouette in a single timber batch at remote cable distance.
-    b.beam(V(0,.086,-extent),V(0,.086,extent),5.2,.148,oak);
-    for(const sign of [-1,1]){
-      const px=sign*1.94,u=sign*2.34;
-      b.beam(V(u,-.12,-extent),V(u,-.12,extent),.26,.31,oak);
-      b.beam(V(px,deck,0),V(px,h+1.19,0),.35,.38,oak);
-      b.beam(V(px,.25,-front),V(px,1.62,-.09),.15,.17,oak);
-      b.beam(V(px,.25,front),V(px,1.62,.09),.15,.17,oak);
-      b.beam(V(u,deck,front),V(u,1.31,front),.22,.22,oak);
-      b.beam(V(u,1.04,front),V(px,1.04,.12),.10,.10,rope);
-      b.beam(V(u,-1.03,0),V(u,.09,0),.34,.34,cap);
-    }
-    b.beam(V(-2.42,h+.48,0),V(2.42,h+.48,0),.46,.34,oak);
-    b.beam(V(-1.7,h+.98,0),V(1.7,h+.98,0),.238,.72,tint);
-    const px=skull?-1.94:1.94, side=Math.sign(px);
-    b.beam(V(px,h+1.32,0),V(px,h+3.18,0),.096,.096,oak);
-    const g=b.bake('zip_station_summit_far');g.position.set(x,y,z);g.rotation.y=ang;
-    if(flagMaterial){
-      const flag=new T.Mesh(new T.PlaneGeometry(1.75,1.16,2,1),flagMaterial);
-      flag.position.set(px+side*.888,h+2.4,0);g.add(flag);
-    }
-    return g;
+    b.beam(V(0,top-.103,-back),V(0,top-.103,front),half*2,.206,heart);
+    b.beam(V(0,top-.09,-back),V(0,p.toe[3]-.09,-back-run),apron*2,.18,sap);
+    return;
   }
-  const n=low?9:15, pitch=2*extent/n;
-  for(let i=0;i<n;i++){
-    const v=-extent+pitch*(i+.5);
-    b.beam(V(-2.6,.086,v),V(2.6,.086,v),pitch,.148,boards[Math.floor(b.r()*5)],'timber',.011);
-    if(!low)for(const side of [-1,1]) {
-      const u=side*2.28;
-      b.rod(V(u,.155,v),V(u,.165,v),.033,cap,'iron',6);
+  // A continuous dark caulking bed under the bevels and closely fitted transverse boards.
+  b.beam(V(0,top-.082,-back),V(0,top-.082,front),half*2-.028,.146,pitch);
+  const count=Math.ceil((front+back)/(b.low?.345:.232)),step=(front+back)/count;
+  for(let i=0;i<count;i++){
+    const z=-back+step*(i+.5);
+    b.beam(V(-half,top-.064,z),V(half,top-.064,z),step-.003,.128,woodColors[Math.floor(b.r()*6)],'timber',.007);
+    if(!b.low)for(const s of [-1,1]) {
+      const x=(w-.068)*s;
+      b.rod(V(x,top-.006,z),V(x,top+.003,z),.022,0x503d30,'iron',6,2);
     }
   }
-  for(const side of [-1,1]) {
-    const u=side*2.34;
-    b.beam(V(u,-.123,.04-extent),V(u,-.123,extent-.03),.26,.31,oak);
-    for(const v of [-front,0,front]) {
-      b.rod(V(u,-1.03,v),V(u,.09,v),.19,cap,'timber',8);
+  // Six lanes follow the bank independently. Each board meets the next
+  // exactly along its edge and has a dark, recessed seam on the uphill side.
+  const part=b.part('timber'), rows=Math.ceil(run/(b.low?.37:.22)), pitchZ=run/rows;
+  for(let j=0;j<rows;j++){
+    const z=-back-pitchZ*j, end=z-pitchZ;
+    const col=woodColors[Math.floor(b.r()*6)],a=b.r(),v=b.r();
+    for(let i=0;i<6;i++){
+      const x=apron*(i/3-1),r=apron*((i+1)/3-1);
+      const pt=(u,t,off=0)=>V(u,landingHeight(p,u,t)+off,t);
+      const q=pt(x,z),t=pt(x,end),u=pt(r,end),h=pt(r,z);
+      b.face(part,t,q,h,u,col,1,a,v+i*apron*.11,pitchZ*1.3,apron*.11);
+      if(j===rows-1)b.face(part,t,u,pt(r,end,-.145),pt(x,end,-.145),heart);
+      if(!i)b.face(part,q,t,pt(x,end,-.15),pt(x,z,-.15),sap);
+      if(i===5)b.face(part,u,h,pt(r,z,-.15),pt(r,end,-.15),sap);
+      if(!b.low)b.face(part,pt(x,z,.002),pt(r,z,.002),pt(r,z-.006,.002),pt(x,z-.006,.002),pitch);
     }
-    // Low painted stringers and front rails leave both side entries open.
-    b.beam(V(u,.168,.08-extent),V(u,.168,extent-.08),.16,.018,tint);
-    const px=side*1.94;
-    b.beam(V(px,deck,0),V(px,h+1.19,0),.35,.38,oak,'timber',.026);
-    for(const [q,r] of [[.17,.38],[.72,.1],[h-.12,.18],[h+.7,.14],[h+1.16,.08]]){
-      b.beam(V(px,q,0),V(px,q+r,0),.404,.425,iron,'iron',.015);
-    }
-    b.beam(V(px,.89,0),V(px,1.27,0),.364,.404,tint);
-    b.beam(V(px,1.3,0),V(px,1.36,0),.37,.41,trim,'iron');
-    for(const f of [-1,1]) {
-      b.beam(V(px,.25,f*1.59),V(px,1.62,f*.09),.15,.17,0x885539,'timber',.018);
-      b.beam(V(px,.17,f*1.63),V(px,.3,f*1.63),.27,.34,iron,'iron');
-      for (const q of [.56,1.48,h+.42]){
-        b.rod(V(px,q,f*.177),V(px,q,f*.245),.058,trim,'iron',6);
+  }
+  for(const s of [-1,1]){
+    const u=s*w;
+    b.beam(V(u,top-.218,-back),V(u,top-.218,front),.24,.236,heart,'timber',.018);
+    if(fort){
+      // Cantilever seats directly in the turret masonry at two heights.
+      b.beam(V(s*1.1,-1.84,-1.66),V(s*1.1,top-.21,.36),.27,.28,heart,'timber',.021);
+      b.beam(V(s*1.1,-1.92,-1.26),V(s*1.1,-.06,-1.26),.265,.24,sap,'timber',.02);
+    }else{
+      for(const z of [-back+.22,0,front-.24]){
+        const foot=grade(u,z);
+        if(foot<top-.31){
+          b.beam(V(u,foot-.16,z),V(u,top-.17,z),.265,.28,heart,'timber',.016);
+          b.beam(V(u,foot-.16,z),V(u,foot+.135,z),.43,.46,0x736d60,'bank',.05);
+          b.beam(V(u,foot+.09,z),V(u,foot+.17,z),.3,.306,iron,'iron');
+        }
+      }
+      // Irregular coursed stone cheek under the sloping approach. Sink
+      // each footing into its own sample, leaving the trail untouched.
+      for(let j=0;j<(peak?5:3);j++){
+        const len=run/(peak?5:3),v=-back-(j+.5)*len;
+        const x=s*(apron-.09),low=grade(x,v)-.095;
+        const high=landingHeight(p,x,v)-.085;
+        if(high-low>.025)b.beam(V(x,low,v),V(x,high,v),.24,len-.009,
+          [0x807765,0x756f61,0x918673][j%3],'bank',.029);
       }
     }
-    b.beam(V(px,1.84,0),V(side*1.02,h+.43,0),.17,.17,oak,'timber',.02);
-    b.rod(V(u,deck,front),V(u,1.31,front),.124,oak,'timber',9);
-    b.rod(V(u,1.22,front),V(u,1.335,front),.147,iron,'iron',8);
-    b.line(V(u,1.04,front),V(px,1.04,.12),.042,.16);
-    b.line(V(u,.67,front),V(px,.67,.12),.035,.12);
-    b.lamp(u,1.335,front,.92);
-    if(!low) for(let i=0;i<4;i++){
-      const q=.86+i*.072;
-      b.rod(V(u,q,front),V(u,q+.066,front),.152,rope,'timber',8);
+    b.beam(V(s*.64,top-.17,-back+.05),V(s*.64,top-.17,front-.05),.16,.16,heart);
+  }
+  for(const v of [-back+.075,front-.075])
+    b.beam(V(-half-.009,top-.211,v),V(half+.009,top-.211,v),.155,.172,sap,'timber',.018);
+}
+
+// Flush, two-tone compass rose points down the track. Inlaid flush enough
+// that even the low camera sees continuous planks beneath the rider.
+function compass(b,y){
+  const face=b.part('iron'),c=-.90,pt=(r,a)=>V(r*Math.sin(a),y,c+r*Math.cos(a));
+  const n=b.low?16:40;
+  for(let i=0;i<n;i++){
+    const a=TAU*i/n,d=a+TAU/n;
+    b.face(face,pt(.428,a),pt(.46,a),pt(.46,d),pt(.428,d),bronze);
+  }
+  for(let i=0;i<8;i++){
+    const a=i*TAU/8,mid=pt(0,0),outer=pt(!i?.614:i%2?.278:.399,a);
+    b.face(face,mid,pt(.115,a-Math.PI/8),outer,null,lineGold);
+    b.face(face,mid,outer,pt(.115,a+Math.PI/8),null,0x976631);
+  }
+}
+function postLamp(b,u,y,z){
+  const pt=(h,x=0,v=0)=>V(u+x,y+h,z+v);
+  b.rod(pt(0),pt(.075),.151,iron,'iron',8);
+  b.rod(pt(.065),pt(.096),.146,bronze,'iron',8);
+  b.rod(pt(.095),pt(.34),.107,0xffca79,'lamp',8);
+  b.rod(pt(.33),pt(.374),.162,iron,'iron',8);
+  b.rod(pt(.37),pt(.42),.115,bronze,'iron',8);
+  b.rod(pt(.416),pt(.47),.063,iron,'iron',8);
+  if(!b.low){
+    for(const s of [-1,1])for(const k of [-1,1]){
+      const a=.086*s,d=.086*k;
+      b.rod(pt(.08,a,d),pt(.35,a,d),.012,iron,'iron',5,0);
+      b.rod(pt(.08,a,d),pt(.35,-a,d),.007,bronze,'iron',4,0);
+    }
+    b.rod(pt(.21),pt(.227),.115,bronze,'iron',8);
+  }
+}
+
+function railing(b,p,side,far){
+  const {post,railX,railStart,railEnd,top}=p;
+  const x=side*post,u=side*railX;
+  for(const z of railStart<0?[railStart,railEnd]:[railEnd]){
+    const a=z<0?z:0, c=z<0?0:z;
+    const start=z<0?u:x,end=z<0?x:u;
+    // On the narrow balcony the forward iron shoe sits beside the main post.
+    if(p.site==='castle' && z>0)continue;
+    b.beam(V(u,top-.03,z),V(u,top+1.04,z),.188,.188,sap,'timber',.015);
+    if(far){
+      b.beam(V(start,top+.85,a),V(end,top+.85,c),.076,.076,sap);
+      continue;
+    }
+    for(const dy of [.03,.935])
+      b.beam(V(u,top+dy,z),V(u,top+dy+.11,z),.221,.221,iron,'iron',.009);
+    if(p.site==='castle'||p.site==='peak'){
+      b.beam(V(start,top+.95,a),V(end,top+.95,c),.117,.097,sap,'timber',.017);
+    }else b.line(V(start,top+.86,a),V(end,top+.86,c),.041,.10,0xc2a176);
+    b.line(V(start,top+.52,a),V(end,top+.52,c),.031,.09,0xab875e);
+    if(!b.low)for(let i=0;i<4;i++){
+      const h=top+.71+.048*i;
+      b.rod(V(u,h,z),V(u,h+.046,z),.135,i%2?0x9b774f:0xb9986d,'timber',9,3);
+    }
+    if(z>0||p.site==='castle')postLamp(b,u,top+1.045,z);
+  }
+}
+
+// Build the four local frames from the surveyed footprint. All joinery and
+// hardware stay out of the central passage, including the trolley's swept volume.
+export function buildLaunch({x,z,y,yaw,h,plan:p,grade,title,low=false,far=false,flagMaterial=null}){
+  const {site,post,top}=p, fort=site==='castle',peak=site==='peak',east=site==='east';
+  const b=new Batch(fort?617:peak?120: east?4117:5219,low);
+  const tint=east||peak?0x74332c:0x205253;
+  const rail=post+.37, header=h+.46, panel=post-.112;
+  const poleSide=east||fort?-1:1;
+  planking(b,p,grade,far);
+  for(const side of [-1,1]){
+    const u=side*post;
+    b.beam(V(u,top-.09,0),V(u,h+1.14,0),.323,.346,heart,'timber',.022);
+    b.beam(V(u,h-.56,0),V(u*.51,header,0),.163,.183,sap,'timber',.018);
+    railing(b,p,side,far);
+    if(far)continue;
+    // Mortised timber with cast iron ferrules, bolted straps and worn paint.
+    for(const [dy,t] of [[top,.26],[top+.46,.088],[h-.19,.11],[h+.62,.115],[h+1.09,.082]]){
+      b.beam(V(u,dy,0),V(u,dy+t,0),.37,.386,iron,'iron',.011);
+      if(!low)for(const f of [-1,1])
+        b.rod(V(u,dy+t/2,.181*f),V(u,dy+t/2,.212*f),.04,bronze,'iron',6,2);
+    }
+    b.beam(V(u,top+.59,0),V(u,top+.96,0),.331,.353,tint,'timber',.01);
+    for(const dy of [.584,.958])b.beam(V(u,top+dy,0),V(u,top+dy+.035,0),.343,.362,bronze,'iron');
+    b.beam(V(u,h+1.167,0),V(u,h+1.224,0),.398,.407,bronze,'iron',.012);
+    // Short, outboard knee and a matching angle shoe.
+    const foot=fort?-1.06:peak?-.99:p.railEnd*.61;
+    b.beam(V(u,top+.06,foot),V(u,1.42,0),.125,.147,sap,'timber',.014);
+    b.beam(V(u,top,foot),V(u,top+.13,foot),.19,.29,iron,'iron');
+    for(const s of [-1,1]){
+      const px=s*.198;
+      b.beam(V(u,header-.18,px),V(u,h+1.09,px),.115,.044,iron,'iron',.009);
+      b.rod(V(u,header,px),V(u,header,s*.247),.06,bronze,'iron',8);
     }
   }
-  // Double-block sheave girder and forged cheeks. The trolley occupies y=h±.14.
-  b.beam(V(-2.42,h+.48,0),V(2.42,h+.48,0),.46,.34,oak,'timber',.03);
-  b.beam(V(-1.7,h+.98,0),V(1.7,h+.98,0),.238,.72,cap,'timber',.036);
-  b.beam(V(-2.06,h+1.36,0),V(2.06,h+1.36,0),.45,.09,trim,'iron',.02);
-  for(const f of [-1,1]){
-    b.beam(V(f*.22,h+.033,.02),V(f*.22,h+.43,.02),.077,.25,iron,'iron');
-    b.rod(V(f*.188,h+.19,.02),V(f*.305,h+.19,.02),.086,trim,'iron',8);
+  b.beam(V(-rail,header,0),V(rail,header,0),.412,.30,sap,'timber',.023);
+  b.beam(V(-panel,h+.881,0),V(panel,h+.881,0),.221,.584,tint,'timber',.022);
+  // Stones bed the exposed side of the risers into the slope. Use the
+  // same bank palette and grasses as the watercourse, outside the lane.
+  if(!fort && !far){
+    for(const side of [-1,1]){
+      const reach=peak?3:1.10;
+      for(let j=0;j<(low?4:9);j++){
+        const v=peak?-p.back-p.run+.35+b.r()*reach:p.railEnd-.80+b.r()*reach;
+        const outside=peak && v < -p.back?p.apron:p.half;
+        const u=side*(outside+.06+b.r()*.28);
+        const y0=grade(u,v)-.03, r=.082+b.r()*.175;
+        rock(b,u,y0,v,r*.86,r,r*.59,b.r()*3,-100,true);
+        if(j%2===0 || !low)clump(b,u,y0+.021,v,.14+b.r()*.235);
+      }
+    }
   }
-  b.rod(V(-.17,h+.18,0),V(.17,h+.18,0),.13,iron,'iron',14);
-  // Inlaid direction chevrons. Curved bearer ropes stay outside the boarding lane.
-  for(let i=0;i<3;i++) for(const f of [-1,1]){
-    const q=-1.78+.67*i;
-    b.beam(V(f*.51,.169,q-.12),V(0,.169,q+.19),.14,.013,trim,'iron');
+  // Weather cap and a slender brass drip edge.
+  b.beam(V(-post-.17,h+1.203,0),V(post+.17,h+1.203,0),.491,.081,heart,'timber',.012);
+  if(!far){
+    compass(b,top+.005);
+    b.beam(V(-post-.176,h+1.15,0),V(post+.176,h+1.15,0),.495,.038,bronze,'iron');
+    for(const side of [-1,1]){
+      const u=side*.226;
+      b.beam(V(u,h+.018,-.055),V(u,header,-.055),.067,.28,iron,'iron',.012);
+      b.rod(V(u,h+.205,-.055),V(side*.311,h+.205,-.055),.066,bronze,'iron',9);
+    }
+    b.rod(V(-.19,h+.228,-.055),V(.19,h+.228,-.055),.072,iron,'iron',12);
+    // The cable terminates in a socket behind the stopped trolley.
+    b.beam(V(0,h+.018,-.301),V(0,h+.424,-.301),.138,.15,iron,'iron',.008);
+    b.rod(V(0,h,-.408),V(0,h,-.155),.106,bronze,'iron',10);
   }
-  const px=skull?-1.94:1.94, side=Math.sign(px);
-  b.rod(V(px,h+1.32,0),V(px,h+3.05,0),.048,oak,'timber',8);
-  b.rod(V(px,h+3.05,0),V(px,h+3.18,0),.079,trim,'iron',8);
-  const g=b.bake('zip_station_summit');g.position.set(x,y,z);g.rotation.y=ang;
-  const mat=plaque(skull);
+  if(!fort){
+    const u=post*poleSide;
+    b.rod(V(u,h+1.21,0),V(u,h+2.63,0),.043,sap,'timber',7);
+    if(!far)b.rod(V(u,h+2.61,0),V(u,h+2.697,0),.068,bronze,'iron',8);
+  }
+  const g=b.bake('zip_station_'+site+(far?'_far':''),far?null:landingOak(low));
+  g.position.set(x,y,z);g.rotation.y=yaw;
+  const mat=far?null:plaque(title,tint);
   if(mat)for(const sign of [-1,1]){
-    const plate=new T.Mesh(new T.PlaneGeometry(3.27,.673),mat);
-    plate.position.set(0,h+.984,sign*.125);plate.rotation.y=sign>0?0:Math.PI;g.add(plate);
+    const plate=new T.Mesh(new T.PlaneGeometry(2*panel-.127,.502),mat);
+    plate.position.set(0,h+.878,sign*.114);plate.rotation.y=sign>0?0:Math.PI;g.add(plate);
   }
-  if(flagMaterial) {
-    const geo=new T.PlaneGeometry(1.75,1.16,10,3), P=geo.attributes.position;
+  if(flagMaterial&&!fort){
+    const geo=new T.PlaneGeometry(1.365,.904,low?5:12,low?1:4),P=geo.attributes.position;
     for(let i=0;i<P.count;i++){
-      const u=.5+side*P.getX(i)/1.75, v=P.getY(i);
-      P.setXYZ(i,P.getX(i),v-.215*u+.045*u*Math.sin(u*11+v),.18*u*Math.sin(u*10+v*1.5));
+      const u=.5+poleSide*P.getX(i)/1.365, v=P.getY(i);
+      P.setXYZ(i,P.getX(i),v-.21*u+.052*u*Math.sin(u*11+v),.16*u*Math.sin(u*10+v*1.5));
     }
-    geo.computeVertexNormals(); const flag=new T.Mesh(geo,flagMaterial);
-    flag.position.set(px+side*.888,h+2.4,0);g.add(flag);
+    geo.computeVertexNormals();
+    const flag=new T.Mesh(geo,flagMaterial);
+    flag.position.set((post+.69)*poleSide,h+2.085,0);g.add(flag);
   }
   return g;
 }

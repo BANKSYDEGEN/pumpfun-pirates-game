@@ -18,14 +18,16 @@ const dock=readFileSync(new URL('../js/dock/index.js',import.meta.url),'utf8');
 const nearest=new Function(dock.slice(dock.indexOf('function nearestHarborPrompt('))+';return nearestHarborPrompt;')();
 const mat=new T.MeshLambertMaterial(),MATS=new Proxy({}, {get:()=>mat}),atlas={R:new Proxy({}, {get:()=>[0,0,1,1]})};
 createFoot({scene:new T.Scene(),MATS,OUT:MATS,low:true,atlas,uTime:{value:0},uWaves:{value:0},decorHulls:false});
-const q=INTERACT.find(q=>q.id==='fort_spyglass');
+const optics=INTERACT.filter(q=>q.area==='hilltop_fort'&&q.kind==='spyglass');
+assert.equal(optics.length,3);
 for(const low of [true,false])test(`${low?'Low':'High'}: castle optics clear the fort through every ship-style zoom level`,()=>{
  const {near}=fort.build({MATS,OUT:MATS,low,H});
  near.updateMatrixWorld(true);
+ for(const q of optics){
  assert.ok(q);
- assert.equal(q.scopeFloor,42);
+ assert.equal(q.scopeFloor,44);
  assert.equal(q.r,2.6);
- assert.equal(nearest({x:q.x-1.25,z:q.z-.55,y:42},[],[q],[],false),q);
+ assert.equal(nearest({x:q.x-1.25,z:q.z-.55,y:44},[],[q],[],false),q);
  assert.equal(nearest({x:q.x-1.25,z:q.z-.55,y:37},[],[q],[],false),null);
  const O=new T.Vector3(q.x+(q.scopeX??0),q.scopeFloor+q.scopeEye,q.z+q.scopeZ),
     axis=new T.Vector3(Math.sin(q.scopeYaw),-Math.tan(q.scopePitch),Math.cos(q.scopeYaw)).normalize();
@@ -51,4 +53,5 @@ for(const low of [true,false])test(`${low?'Low':'High'}: castle optics clear the
  assert.deepEqual(detents,[32,26,20,16,12,9]);
  zoom.applyLookoutProjection(camera,optic.base.fov,optic.base.near);
  assert.equal(camera.fov,68);assert.equal(camera.near,.08);
+ }
 });

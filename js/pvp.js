@@ -1432,12 +1432,18 @@ export function createPvp(K) {
   // Same path as a ship cannon (applyHit: our AI -> K.damage + kill credit, the host's AI -> botHits, a pirate -> a 'hit' message), basic
   // damage (BALL_DMG x PVP_DMG_MUL, no CANNONS / boosts), never your own ship or a party mate's, a spawn bubble soaks it, SAFE HARBOR ships
   // stay immune (K.damage -> dock.invuln). Unlike ship balls, battery balls DO hit other pirates' ships in the shared harbor (BANKSY's ask).
+  // Check the impact and the target independently. A hull or splash can
+  // straddle the boundary even when the sampled ball lies outside it.
+  function batteryProtected(p) {
+    return !!p && (inSafeH(p.x,p.z) || !!K.dock?.zone?.inside?.(p.x,p.z));
+  }
   function batteryStep(p, gun) {
+    if (batteryProtected(p)) return false;
     const pl = P(); if (!pl || where !== 'harbor') return false;
     for (const s of enemies) {
       if (!s.alive || !s.mesh) continue;
       const pid = s.net?.kind === 'player' ? s.net.id : null; if (pid && isSquadMate(pid)) continue;   // [v328] Harbor squad: pass through
-      if (!inside(s, p)) continue;
+      if (!inside(s, p) || batteryProtected(s)) continue;
       if (s.prot) { fx.splash(p); return true; }
       const raw = (BALL_DMG[0] + Math.random() * (BALL_DMG[1] - BALL_DMG[0])) * PVP_DMG_MUL;
       if (pid) { flushHits(); hitQueue.g = gun | 0; }   // tagged + sent on its own: the receiver validates the gun, not our (moored) ship's distance
@@ -1523,7 +1529,7 @@ export function createPvp(K) {
   }
   const shoreImpact = (b, p) => ballShore(b, p, true);
   // a peer's cliff-battery replay landed (battery.js): shooter id known
-  const shoreBattery = (p, sid, impact) => shoreBlast(null, p, impact, sid ? `${nameOf(sid)}` : 'CLIFF BATTERY', sid || null);
+  const shoreBattery = (p, sid, impact) => !batteryProtected(p) && !batteryProtected(K.dock?.walker?.w) && shoreBlast(null, p, impact, sid ? `${nameOf(sid)}` : 'CLIFF BATTERY', sid || null);
   // shooter: the pirate I bombed confirms ('bk' { s: victim, k: me, l: their foot life })
   function onBombKill(m, from) {
     if (!m || !isNetId(m.s) || m.s !== from || m.k !== myId || !peers.has(m.s)) return;
@@ -1593,7 +1599,7 @@ export function createPvp(K) {
       const dmg = clamp(Math.round(+d || 0), 0, cap); if (!dmg) continue;
       if (t !== myId) { const o = ownerObj(t); if (o?.mesh) crewHit(o.mesh, dmg / Math.max(1, o.maxHp || 100) * 6); continue; } // [v87] another pirate got hit: their crew stagger (visual)
       if (t === myId) { const pl = P();
-        if (bat) { const g = BATTERY_GUNS[bat.g]; if (!g || Math.hypot(g.x - pl.x, g.z - pl.z) > BATTERY_RANGE || dmg > bat.cap) continue; localDamage(dmg, m.s, null, shooter); continue; } // [v171] cliff gun: gun -> you range
+        if (bat) { const g = BATTERY_GUNS[bat.g]; if (!g || batteryProtected(pl) || Math.hypot(g.x - pl.x, g.z - pl.z) > BATTERY_RANGE || dmg > bat.cap) continue; localDamage(dmg, m.s, null, shooter); continue; } // [v171] cliff gun: gun -> you range
         if (Math.hypot(shooter.x - pl.x, shooter.z - pl.z) > 230) continue;
         if (where === 'harbor' && !bots.has(m.s) && !harborPvpCanHit(shooter, pl)) continue; // [backpack-pvp] Option B: never in / just out of Safe Harbor, never an unmanned / shielded ship, never a party mate (&hbpvp=0: no ship PvP)
         localDamage(dmg, m.s, null, shooter); }

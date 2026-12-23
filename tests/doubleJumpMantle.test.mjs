@@ -53,12 +53,12 @@ test('live obstruction cancels at last clear position and returns to gravity',()
  assert.equal(w.ride,null);assert.ok(w.z<.65);assert.ok(w.body.air&&w.body.vy<0);
 });
 test('castle only exposes physical coping when feet are actually up at the corresponding ledge',()=>{
- const x=FORT.x+FORT.half-.25,teeth=-44.8,sill=-46.4;
+ const x=FORT.x+FORT.half-.25,teeth=FORT.z-2.08,sill=FORT.z-3;
  assert.equal(fortMantleFloor(x,teeth,36),null);
  assert.equal(fortMantleFloor(x,teeth,42),null);
- assert.equal(fortMantleFloor(x,sill,43.245),43.245);
- assert.equal(fortMantleFloor(x,teeth,44.36),44.36);
- assert.equal(fortMantleMerlon(x,teeth,43,.29),true);
- assert.equal(fortMantleMerlon(x,teeth,44.37,.29),false);
- assert.equal(fortWestSillY(FORT.z+5.72),42.755);
+ assert.equal(fortMantleFloor(x,sill,FORT.wallTop+.82),FORT.wallTop+.82);
+ assert.equal(fortMantleFloor(x,teeth,FORT.wallTop+2.08),FORT.wallTop+2.08);
+ assert.equal(fortMantleMerlon(x,teeth,FORT.wallTop+1,.29),true);
+ assert.equal(fortMantleMerlon(x,teeth,FORT.wallTop+2.09,.29),false);
+ assert.equal(fortWestSillY(FORT.z+5.72),FORT.wallTop+.34);
 });

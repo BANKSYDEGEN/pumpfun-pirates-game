@@ -42,7 +42,7 @@ import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './
 import { buildHarborPaving } from './harborPaving.js';
 import * as TavernSite from '../tavern/parcel.js';
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
-import { FORT_BATTERY, fortRidgeRock, fortMantleFloor, fortMantleMerlon, fortWestSillY } from './areas/fort.js';
+import { fortHit, FORT_BATTERY, fortRidgeRock, fortMantleFloor, fortMantleMerlon, fortWestSillY } from './areas/fort.js';
 export { FORT_GALLERY_COVER } from './areas/fort.js';
 import { ropeApronContact, ropeLandingGround } from './areas/ropeBridge.js';
 import { TRADE_ROW_ON } from './tradeConfig.js';
@@ -3743,7 +3743,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const rayTrees = (o,d,min,max) => {
     const tree=WALK_RULES.trees ? firstTrunkHit(o,d,min,max,CELL,colliderBucket,H) : null;
     const nearest=towerHit(o,d,min,tree??max)??tree;
-    return southHit(o,d,min,nearest??max)??nearest;
+    const scenery=southHit(o,d,min,nearest??max)??nearest;
+    return COASTM && FORT_WALKIN ? (fortHit(o,d,min,scenery??max)??scenery) : scenery;
   };
   if (COASTM) root.add(crimsonDressing(low,uTime,F));
   const removeTrees = predicate => {
@@ -4078,6 +4079,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     }
     for (const g of lhs) tickLighthouse(g, t, opts.camW || cam, opts.storm || 0);
     areas.update(cam, t, all);
+    // Distant castle proxies carry their own simple gun silhouettes.
+    if(battery?.meshes?.length>2) {
+      battery.meshes[2].visible=battery.meshes[3].visible=areas.fortDetailed;
+    }
     for (const d of digs) if (d.t >= 0) { const k = Math.min(1, (t - d.t) / 2.2); d.mound.scale.setScalar(Math.max(0.01, 1 - k)); d.cg.position.y = -1.6 + 1.7 * sm(0, 0.7, k); d.lid.rotation.x = -1.6 * sm(0.6, 1, k); d.mound.visible = k < 1; }
   }
   // gameplay hooks (world coords): solid props, water / slope / bridge rules, interact points
@@ -4123,7 +4128,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     // beneath freestanding stone must not lower the solid treads with it.
     if (tread !== null) return editedGroundAt(x,z) ? Math.max(tread,gridHeight(x,z)) : tread;
     const mole = mainMoleDeckAt(x, z); if (mole !== null) return mole;
-    const h0 = H(x, z), w = COASTM ? BA.onPath(...CO.w2t(x, z)) : 0; // [Emerly] battle-area paths: walk on the drawn triangles
+    const h0 = H(x, z), w = COASTM ? Math.max(BA.onPath(...CO.w2t(x, z)), inSummit(x,z)&&editedGroundAt(x,z)?1:0) : 0; // [Emerly] battle-area paths: walk on the drawn triangles
     let h = moundAt(x, z, w > 0 ? h0 + (Htri(x, z) - h0) * w : h0); const c = coveDeckAt(x, z); if (c !== null && c > h) h = c;
     if (VROAD) { const t = CO.w2t(x, z), ry = PV.villageRoadY(t[0], t[1]); if (ry !== null && ry > h) h = ry; }   // [village-opt] stand ON the graded village roads (QA flag only)
     return skullRockFloor(x,z,h); }

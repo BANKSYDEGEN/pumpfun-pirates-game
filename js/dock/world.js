@@ -1,4 +1,4 @@
-import {SUMMIT,summitOutletCurrent} from '../island/summit.js';
+import {SUMMIT,summitOutletCurrent,landingHeight} from '../island/summit.js';
 import { setWalkFrame } from '../island/libTex.js';
 import { lagoonTreasureAt } from './deepTreasure.js';
 import { SAIL_ALL, inSailSea } from './canoe.js';
@@ -154,7 +154,7 @@ export function addBerthRecoveryArt(kit, L, seaY) {
 // Walker substeps, crew, pets and the camera all sample the same static harbor
 // decks. Bin them once by conservative world bounds, then retain the exact
 // oriented floor tests and highest-surface rule for overlapping piers.
-export function createHarborDeckLookup(decks) {
+export function createHarborDeckLookup(decks, layer=()=>null) {
   const cells = new Map();
   const cell = v => Math.floor(v / 16);
   const key = (i, j) => i * 65536 + j;
@@ -170,7 +170,9 @@ export function createHarborDeckLookup(decks) {
       for (let j = cell(d.z - rz); j <= cell(d.z + rz); j++) {
         const k = key(i, j);
         if (!cells.has(k)) cells.set(k, []);
-        cells.get(k).push(d);
+        const entries=cells.get(k);
+        entries.push(d);
+        if(d.landing)entries.hasLanding=true;
       }
     }
   }
@@ -184,6 +186,13 @@ export function createHarborDeckLookup(decks) {
       const dx = x - d.x, dz = z - d.z;
       const margin = roof ? 0 : .35;
       const along = dx * d.s + dz * d.c, across = dx * d.c - dz * d.s;
+      if (d.landing) {
+        const p=d.landing,v=along+p.center,feet=layer();
+        if(feet!=null && feet<d.y-1.55)continue; // leave lower rock passages accessible
+        if(Math.abs(along)<=d.hl && Math.abs(across)<=(v < -p.back?p.apron:p.half))
+          y=Math.max(y??-Infinity,d.y-p.top+landingHeight(p,across,v));
+        continue;
+      }
       if (d.section && Math.abs(along) <= d.hl + 1e-5) {
         // Trim only the outside edges, leaving no strip between the decks.
         const j = d.section, t = Math.max(0, Math.min(1, (along + d.hl) / (2 * d.hl)));
@@ -198,6 +207,24 @@ export function createHarborDeckLookup(decks) {
     }
     return y;
   }
+  // Only look up rail volumes on occupied deck cells. The open rear
+  // corners of the two summit stations lead to the bridge and shore loop.
+  deckAt.railHit=(x,z)=>{
+    const nearby=cells.get(key(cell(x),cell(z)));
+    if(nearby?.hasLanding)for(const d of nearby){
+      const p=d.landing;if(!p)continue;
+      const feet=layer();
+      if(feet!=null && (feet<d.y-1.55 || feet>d.y+3.4))continue;
+      const dx=x-d.x,dz=z-d.z,u=Math.abs(dx*d.c-dz*d.s),v=dx*d.s+dz*d.c+p.center;
+      if(Math.abs(v)<.54 && Math.abs(u-p.post)<.50)return true;
+      if(feet!=null && feet>d.y+1.26)continue;
+      if(v>=p.railStart-.25 && v<=p.railEnd+.25){
+        const rail=p.railStart<0?p.railX:p.post+(p.railX-p.post)*Math.max(0,v)/p.railEnd;
+        if(Math.abs(u-rail)<.39)return true;
+      }
+    }
+    return false;
+  };
   deckAt.addDeck=addDeck;
   return deckAt;
 }
@@ -351,13 +378,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   freezeStatic(quay);
   retainHarborTransforms(scene, root, footGroup);
   // ---- walk API (harbor coords) ----
-  const deckAt = createHarborDeckLookup(layout.decks);
-  // The Skull station is built after this world. Add only its surveyed
-  // visible platform to the running index, without rebuilding other decks.
-  let skullZipLanding=false;
-  function registerSkullZipLanding(deck){
-    if(skullZipLanding||deck?.id!=='zip_waterfall_skull_B')return;
-    deckAt.addDeck(deck);skullZipLanding=true;
+  let lhLayer = null;
+  const deckAt = createHarborDeckLookup(layout.decks,()=>lhLayer);
+  // The ride loads after the harbor's deck index has been built.
+  const zipDecks=new Set();
+  function registerZipLanding(deck){
+    if(!deck?.landing || zipDecks.has(deck.id))return;
+    deckAt.addDeck(deck);zipDecks.add(deck.id);
   }
   const SEA_SWELL = !(typeof location !== 'undefined' && /[?&]seaswell=0(&|$)/.test(location.search));
   const DECK_COLL = !(typeof location !== 'undefined' && /[?&]deckcoll=0/.test(location.search));
@@ -367,7 +394,6 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const tower = foot.lighthouses?.find(g => g.userData.gallery);
   tower?.updateWorldMatrix(true, false);
   const lighthouse = LH_CLIMB.lighthouseWalks?.(foot.lighthouses) ?? LH_CLIMB.lighthouseWalk(tower);
-  let lhLayer = null;
   function layer(y) { lhLayer = y; foot.setLayer?.(y); }
   // Presentation-only authored floor query. Never touches the mutable
   // local terrain layer, movement, damage, or reward authority.
@@ -490,6 +516,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       if ((swimming ? Math.max(lhLayer,surf-FM.FOOT_SWIM.float)+.94 : Math.max(lhLayer,bed)+1.65)>ceiling)
         return true;
     }
+    if (d !== null && DECK_COLL && deckAt.railHit(x,z))return true;
     if (d !== null && DECK_COLL) for(const p of paintStands.values())if(paintStandBlocked(p,x,z,lhLayer))return true;
     if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
     if (d !== null) { if (px === undefined) return false; const from = stand(px, pz); return d - from > 2.4; } // up a step / stairs ([Raul] from the water: where you float)
@@ -672,7 +699,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   }
   function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); eastUpdate?.(fx,fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); tickWinterLights(_cf,t); tickHarborLife(cam,t,fx,fz); }
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
-  const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
+  const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.kind==='spyglass' ? 'spyglass' : q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
 
   // The cabin/housing wrappers deliberately substitute the active interior
   // pocket. Height-aware ad hoc swimmer/camera probes must pass through them.
@@ -695,7 +722,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerSkullZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

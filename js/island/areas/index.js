@@ -43,7 +43,7 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
     const showR = Math.max(SHOW_R, a.farShowFloor || 0);
     // Keep full detail a few extra metres when backing out of a district.
     return { a, b: null, preview: null, d: 1e9, nearR, exitR: nearR + Math.min(6, nearR * .04),
-      loadR, showR, dropR: Math.max(DROP_R, showR) };
+      loadR, showR, dropR: Math.max(DROP_R, showR + (a.retainBeyond || 0)) };
   });
   const stats = { built: 0, buildMs: 0, disposed: 0 };
   const ctx = { MATS, OUT, low, uTime, H, waterfallHeight };
@@ -127,17 +127,23 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
     }
     if (preview && !makesPreview) addPreview(preview);
     for (const s of S) {
-      if (s.preview) s.preview.visible = s.d < s.showR;
+      if (s.preview) {
+        s.preview.visible = s.d < s.showR;
+        if(s.preview.visible)s.preview.selectRange?.(s.d);
+      }
       if (!s.b) continue;
       const wasNear = s.b.far && s.b.near?.visible;
       const near = !all && s.d < (wasNear ? s.exitR : s.nearR), show = all || s.d < s.showR;
       if (s.b.near) s.b.near.visible = show && (near || !s.b.far); if (s.b.far) s.b.far.visible = show && !near;
+      if (s.b.far?.visible) s.b.far.selectRange?.(s.d);
       if (near && s.b.tick) s.b.tick(t, cam);
     }
     chooseFalls();
   }
   const owner = (q) => S.find(s => s.a.id === q.area);
+  const citadel = S.find(s => s.a.id === 'hilltop_fort');
   return { update, stats,
+    get fortDetailed(){return !!citadel?.b?.near?.visible;},
     greetCaptain(t) { owner({area:'jungle_ruins'})?.b?.pirate?.talk(t); },
     activate(q, t, api) { const s = owner(q); return s ? s.a.activate(q, t, api, s.b) : null; },
     label(q) { const s = owner(q); return s && s.a.label ? s.a.label(q, s.b) : null; },

@@ -20,7 +20,7 @@ test('FLAG_DAILY kill switch defaults on; &flagdaily=0 restores HUD button', () 
 });
 
 test('courtyard mast interact + raise animation kept (no conflict with upstairs stone)', () => {
-  assert.match(fort, /MAST = \{ x: F\.x - 6, z: F\.z - 6 \}/);
+  assert.match(fort, /MAST = \{ x: F\.x \+ 7\.36, z: F\.z - 3\.18 \}/);
   assert.match(fort, /id: 'fort_flag'/);
   assert.match(fort, /raise\(\) \{ fyT = 11\.5; \}/);
   assert.match(fort, /fort_pfp_flag/);

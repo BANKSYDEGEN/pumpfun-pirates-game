@@ -87,14 +87,16 @@ export function projectFinish(g,mode,only=null) {
 }
 const vert='\nattribute vec3 aCourt; varying vec3 vCourt;\n';
 const frag='\nvarying vec3 vCourt; uniform sampler2D courtRGB; uniform float courtReady;\n';
-const tint=low=>`
+// The citadel remains visible across the harbor. Keep its masonry colour
+// through the first model swap. Let the fine normals fade at the usual range.
+const tint=(low,fort)=>`
   vec2 cST = vCourt.xy;
   float cLayer=floor(vCourt.z+0.5);
   vec2 cIdx=vec2(mod(cLayer,4.0),3.0-floor(cLayer*.25));
   vec2 cDx=dFdx(cST),cDy=dFdy(cST);
   float cLOD=clamp(0.5*log2(max(1.e-9,max(dot(cDx,cDx),dot(cDy,cDy))))+${low?'7.95':'8.95'},0.,${low?'3.0':'4.0'});
   vec2 cUV=.25*(cIdx+vec2(.015625)+fract(cST)*.96875);
-  float cFade=(1.-smoothstep(52.,129.,length(vViewPosition)))*courtReady;
+  float cFade=(1.-smoothstep(${fort?(low?'128.,320.':'220.,465.'):'52.,129.'},length(vViewPosition)))*courtReady;
   vec3 cTex=textureLod(courtRGB,cUV,cLOD).rgb;
   vec3 cMod=clamp(cTex*cTex*1.676,vec3(.22),vec3(1.58));
   if(cLayer<14.5)diffuseColor.rgb*=mix(vec3(1.),cMod,cFade);
@@ -106,11 +108,12 @@ const normals=`
   vec3 cT=cR1*cDx.x+cR2*cDy.x,cB=cR1*cDx.y+cR2*cDy.y;
   float cInv=inversesqrt(max(1e-16,max(dot(cT,cT),dot(cB,cB))));
   float cWeight=cLayer==3.?0.46:(cLayer==1.||cLayer==14.?1.05:0.75);
-  if(cLayer<14.5)normal=normalize(normal+(cT*cN.x+cB*cN.y)*cInv*cWeight*cFade*cRelief);
+  float reliefFade=(1.-smoothstep(52.,129.,length(vViewPosition)))*courtReady;
+  if(cLayer<14.5)normal=normalize(normal+(cT*cN.x+cB*cN.y)*cInv*cWeight*reliefFade*cRelief);
 `;
 // Compose with the host's light, fog and weather program. The original
 // material stays untouched for every kit outside the corridor.
-export function finishMaterial(base,low,maps=courtMaps(low),green=false){
+export function finishMaterial(base,low,maps=courtMaps(low),green=false,fort=false){
   const mat=base.clone(),prior=base.onBeforeCompile,key=base.customProgramCacheKey();
   mat.name=green?'court_botany':'court_finish_'+base.name;
   mat.userData.shared=true;
@@ -120,11 +123,11 @@ export function finishMaterial(base,low,maps=courtMaps(low),green=false){
     if(!low)Object.assign(shader.uniforms,{courtN:maps.normal,cRelief:maps.relief});
     shader.vertexShader=vert+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCourt=aCourt;');
     shader.fragmentShader=frag+(low?'':'uniform sampler2D courtN; uniform float cRelief;\n')+shader.fragmentShader
-      .replace('#include <color_fragment>','#include <color_fragment>\n'+tint(low))
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+tint(low,fort))
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+(low?'':normals))
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,cLayer==3.?0.36:(cLayer==2.?0.5:roughnessFactor),cFade);');
   };
-  mat.customProgramCacheKey=()=>key+'_court_'+(green?'leaf':'stone')+(low?'_l':'_h');
+  mat.customProgramCacheKey=()=>key+'_court_'+(green?'leaf':fort?'fort':'stone')+(low?'_l':'_h');
   return mat;
 }
 export function coat(o,low,mode,only){
@@ -136,8 +139,8 @@ export function coat(o,low,mode,only){
   o.userData.courtFinish=mode;
   let pair=coats.get(base);
   if(!pair){pair=[];coats.set(base,pair);}
-  const i=low?0:1;
-  o.material=pair[i]??(pair[i]=finishMaterial(base,low));
+  const fort=mode==='fort',i=(fort?2:0)+(low?0:1);
+  o.material=pair[i]??(pair[i]=finishMaterial(base,low,undefined,false,fort));
 }
 export function dressDistrict(root,low,mode){
   if(!COURT_DETAIL)return;

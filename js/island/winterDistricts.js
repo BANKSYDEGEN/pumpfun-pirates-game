@@ -172,17 +172,17 @@ export function winterDistricts({FM, CO, foot, ground, low}) {
 
   district('hilltop-fort',[FORT.x,FORT.z],22,b => {
     const {x,z,half,wallTop} = FORT, y=wallTop-.28;
-    // Three long curtain walls and the two projecting gate turrets.
+    // Three long curtain walls and the gatehouse cornice.
     for (const side of signs) {
       const a=side*9.62;
-      for (const wall of signs) b.string([x,y,z+wall*(half+.51)],[x+a,y,z+wall*(half+.51)],
+      for (const wall of signs) b.string([x,y,z+wall*(half+.29)],[x+a,y,z+wall*(half+.29)],
         {sag:.58,spacing:step,palette:'ice'});
-      b.string([x+half+.51,y,z],[x+half+.51,y,z+a],{sag:.58,spacing:step,palette:'ice'});
+      b.string([x+half+.29,y,z],[x+half+.29,y,z+a],{sag:.58,spacing:step,palette:'ice'});
     }
-    const gx = x-half-3.95;
-    const peak = s => [gx,wallTop+6.03,z+s*(FORT.gateHW+1.55)];
+    const gx = x-half-.78;
+    const peak = s => [gx,wallTop-.15,z+s*(FORT.gateHW+1.55)];
     b.string(peak(-1),peak(1),{sag:.84,spacing:step*.75,palette:'ruby',pendant:'star',pine:true});
-    for (const s of signs) b.wreath([gx,wallTop+3.95,peak(s)[2]],[0,0,1],.59);
+    for (const s of signs) b.wreath([gx,wallTop-1.28,peak(s)[2]],[0,0,1],.59);
   });
 
   if (RBB_ON && bridge.L>0) {

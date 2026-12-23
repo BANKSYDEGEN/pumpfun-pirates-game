@@ -4,11 +4,11 @@
 //   "Give them room that can get off and on, also make it so they can change direction while on zip line if want to return"
 // CLIENT ONLY; &zipline=0 = none. Builds TWO lines: waterfall↔skull + castle↔waterfall.
 // [zipline-shoot] BANKSY t491u: aim + shoot mid-ride (one hand on the trolley, free-look ADS, GUN stance).
-import { SUMMIT } from '../island/summit.js';
+import { SUMMIT, landingPlan, fortBalcony } from '../island/summit.js';
 import { buildLaunch } from '../island/areas/summitDetails.js';
 import { cableTreeBand } from '../island/treeCollision.js';
 import * as THREE from 'three';
-import { pfpFlagMaterial } from '../island/areas/fort.js';
+import { FORT, pfpFlagMaterial } from '../island/areas/fort.js';
 import { toon } from '../toon.js';
 import { rig, arm, leg, eul, sm, BONES } from '../onfoot/swimPose.js';
 import { OPT_ON, freezeStatic, mergeStaticGroup } from '../opt.js';
@@ -22,7 +22,7 @@ export const ZIP = {
 };
 
 // Castle NE turret (island map: -z = N, +x = E) — BANKSY screenshot corner, no spyglass.
-export const CASTLE_ZIP = { x: -395, z: -57, y: 42, r: 3.6, gantryR: 4.35, gantryH: 2.35, embrasure: 0.55 }; // [v332] short turret gantry
+export const CASTLE_ZIP = { x: FORT.x+FORT.half, z: FORT.z-FORT.half, y: FORT.wallTop, r: 3.6, gantryR: fortBalcony.radius, gantryH: 2.35, embrasure: 0.55 }; // [v332] short turret gantry
 
 function rimToward(H, from, toward, { maxR = 90, step = 2, look = 8, minDrop = 5, minH = 35 } = {}) {
   const dx = toward[0] - from[0], dz = toward[1] - from[1], n = Math.hypot(dx, dz) || 1;
@@ -104,8 +104,17 @@ export function zipLines(FM) {
       sag = L * sagSk; cy = makeCy(H(...wfSkull), H(...skull), hWfS, hSk, sag);
     }
   }
+  // Allow a descending rider's full hang and bob over the exposed brow.
+  hSk=Math.max(hSk,2.64);
   const gWfS = H(...wfSkull), gSk = H(...skull);
   const Lsk = Math.hypot(skull[0] - wfSkull[0], skull[1] - wfSkull[1]);
+  const sx=(wfSkull[0]-skull[0])/Lsk,sz=(wfSkull[1]-skull[1])/Lsk;
+  const peakGrade=(u,v)=>{const x=skull[0]+sx*v+sz*u,z=skull[1]+sz*v-sx*u;
+    return Math.max(H(x,z),FM.Htri?.(x,z)??-Infinity)-gSk;};
+  // The raised landing for an edited hill needs the same rise in the cable
+  // anchor as in its planking; default terrain keeps the existing cable.
+  hSk+=Math.max(0,landingPlan('peak',peakGrade).top-.20);
+
   const sagSkM = Lsk * sagSk;
   const cySk = makeCy(gWfS, gSk, hWfS, hSk, sagSkM);
   const skullLine = {
@@ -121,8 +130,7 @@ export function zipLines(FM) {
   const CT = CASTLE_ZIP;
   const zipA = Math.atan2(wfCastle[1] - CT.z, wfCastle[0] - CT.x);
   const cLaunch = [CT.x + Math.cos(zipA) * CT.gantryR, CT.z + Math.sin(zipA) * CT.gantryR];
-  // The deck stands 16 cm above grade. Allow the full 6 cm bob plus a
-  // 2.12 m hang on the downward span above its 2.26 m front threshold.
+  // West lip slopes down towards the fort. Keep the trolley clear of its outer edge.
   let hCast = CT.gantryH, hWfC = 2.75, sagCw = 0.011;
   {
     const L = Math.hypot(wfCastle[0] - cLaunch[0], wfCastle[1] - cLaunch[1]);
@@ -343,133 +351,34 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
   const linesSpec = [pack.skullLine, pack.castleLine];
 
   const g = new THREE.Group(); g.name = 'zipline';
-  const wood = toon(0x8a5a32, null, { key: 'zip-wood' }), dark = toon(0x4a3220, null, { key: 'zip-dark' });
-  const plank = toon(0x9a6a3e, null, { key: 'zip-plank' }), rope = toon(0x2b2622, null, { key: 'zip-rope' });
+  const rope = toon(0x2b2622, null, { key: 'zip-rope' });
   const steel = toon(0xb8bec6, null, { key: 'zip-steel' }), brass = toon(0xc9a227, null, { key: 'zip-brass' });
-  const iron = toon(0x3a3a40, null, { key: 'zip-iron' }), glow = toon(0xffc14a, null, { key: 'zip-glow' });
+  const iron = toon(0x3a3a40, null, { key: 'zip-iron' });
 
   const makeTrolley = () => makeZipTrolley({steel,brass,iron,rope},low);
 
 
-  // All paint-on-deck cues stay within the already-authored rectangles. Static
-  // merge combines them with the iron/brass station meshes; no collision entries.
-  function stationMark(g,x,z,y,dir,mat,scale=1) {
-    const w=.175*scale,l=.81*scale;
-    for(const side of [-1,1]){
-      const mark=new THREE.Mesh(new THREE.BoxGeometry(w,.014,l),mat);
-      mark.position.set(x+side*.22*scale,y,z);mark.rotation.y=-dir*side*.81;g.add(mark);
-    }
-  }
-
-  function station(x, z, gy, h, yaw, { wide = false, summit=false } = {}) {
-    const t = new THREE.Group(); t.name=summit?'zip_station_summit':'zip_station_landing';t.position.set(x, gy, z); t.rotation.y = yaw;
-    const span = wide ? 3 : 2;
-    for (let i = -span; i <= span; i++) {
-      const pl = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, wide ? 4.4 : 3.6), plank); pl.position.set(i * 0.78, 0.18, 0); t.add(pl);
-    }
-    const tw = wide ? 5.2 : 4.4, tl = wide ? 2.25 : 1.85;
-    for(const dz of [-1.23,-.52])stationMark(t,0,dz,.247,1,brass);
-    for(const side of [-1,1]){
-      const strip=new THREE.Mesh(new THREE.BoxGeometry(.1,.018,wide?3.56:2.95),iron);
-      strip.position.set(side*(wide?2.1:1.58),.25,0);t.add(strip);
-      const foot=new THREE.Mesh(new THREE.BoxGeometry(.38,.31,.32),iron);
-      foot.position.set(side*1.55,.36,0);t.add(foot);
-    }
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.16, 0.22), dark); trim.position.set(0, 0.28, tl); t.add(trim);
-    const trimB = trim.clone(); trimB.position.z = -tl; t.add(trimB);
-    for (const [px, pz] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.1], [1.5, 1.1], [0, -1.5], [0, 1.3], ...(wide ? [[-2.2, 0], [2.2, 0]] : [])]) {
-      const wx = x + Math.sin(yaw) * pz + Math.cos(yaw) * px, wz = z + Math.cos(yaw) * pz - Math.sin(yaw) * px;
-      const gHere = world.ground ? world.ground(wx, wz) : gy;
-      const len = Math.max(1.2, gy + 0.2 - (gHere - 0.8));
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, len, 6), dark);
-      post.position.set(px, 0.2 - len / 2, pz); t.add(post);
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, Math.min(len * 0.7, 2.4), 0.1), wood);
-      strut.position.set(px * 0.7, 0.05 - Math.min(len * 0.35, 1.0), pz * 0.5);
-      strut.rotation.x = pz > 0 ? 0.45 : -0.45; t.add(strut);
-    }
-    for (let s = 0; s < 4; s++) {
-      const st = new THREE.Mesh(new THREE.BoxGeometry(wide ? 2.8 : 2.2, 0.14, 0.55), wood);
-      st.position.set(0, 0.08 + s * 0.12, -2.15 - s * 0.48); t.add(st);
-    }
-    const railX = wide ? 2.4 : 1.95;
-    for (const sx of [-railX, railX]) {
-      for (const zz of [-1.4, 0.2, 1.4]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.95, 5), dark); post.position.set(sx, 0.7, zz); t.add(post);
-      }
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, wide ? 3.2 : 2.6), wood); rail.position.set(sx, 1.05, 0); t.add(rail);
-    }
-    for (const sx of [-1.55, 1.55]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, h + 0.16, 0.22), dark);
-      leg.position.set(sx, (h + 0.16) / 2 + 0.15, 0); t.add(leg);
-      const knee = new THREE.Mesh(new THREE.BoxGeometry(0.12, Math.min(h * 0.55, 1.5), 0.12), wood);
-      knee.position.set(sx * 0.55, 0.9, 0.35); knee.rotation.z = sx > 0 ? 0.55 : -0.55; t.add(knee);
-    }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.24, 0.24), dark); beam.position.y = h + 0.16; t.add(beam);
-    const xbrace = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 0.1), wood); xbrace.position.set(0, h * 0.55, 0); xbrace.rotation.z = 0.4; t.add(xbrace);
-    const xbrace2 = xbrace.clone(); xbrace2.rotation.z = -0.4; t.add(xbrace2);
-    const pul = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12).rotateZ(Math.PI / 2), brass);
-    pul.position.set(0, h + 0.2, 0.15); t.add(pul);
-    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.22), iron); clamp.position.set(0, h + 0.18, 0); t.add(clamp);
-    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.55, 8), iron); bol.position.set(-1.3, 0.55, -1.5); t.add(bol);
-    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.07, 6, 12), rope); coil.rotation.x = Math.PI / 2; coil.position.set(-1.3, 0.35, -1.5); t.add(coil);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.05, 5), dark); pole.position.set(1.6, 0.82, -1.4); t.add(pole);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), glow); lamp.position.set(1.6, 1.32, -1.4); t.add(lamp);
-    const pen = new THREE.Mesh(new THREE.PlaneGeometry(.55,.365),pfpFlagMaterial());
-    pen.position.set(1.875, 1.34, -1.4); t.add(pen);
-    g.add(t); return t;
-  }
-
-  /** Cantilevered timber balcony off the NE turret — flush y=42, gantry outside the red cone roof. */
-  function turretStation(CT, zipA, hGantry) {
-    const t = new THREE.Group();
-    t.name='zip_station_castle';t.position.set(CT.x, CT.y, CT.z); t.rotation.y = zipA; // local +Z = outward along cable
-    // planks from r≈1.6 (inside rim) out to r≈4.9
-    for (let i = 0; i < 5; i++) {
-      const z0 = 1.7 + i * 0.72;
-      const pl = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.12, 0.7), plank);
-      pl.position.set(0, 0.06, z0); t.add(pl);
-    }
-    for(const dz of [2.25,3.1])stationMark(t,0,dz,.129,1,brass);
-    // side guardrails + box colliders via decks below
-    for (const sx of [-1.45, 1.45]) {
-      for (let i = 0; i < 4; i++) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.95, 5), dark);
-        post.position.set(sx, 0.55, 2.0 + i * 0.7); t.add(post);
-      }
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.8), wood);
-      rail.position.set(sx, 0.95, 3.2); t.add(rail);
-    }
-    // knee braces into the stone cylinder
-    for (const sx of [-1.1, 1.1]) {
-      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), dark);
-      brace.position.set(sx, -1.1, 2.6); brace.rotation.x = 0.55; t.add(brace);
-      const kick = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 1.6), wood);
-      kick.position.set(sx * 0.3, -1.6, 2.0); t.add(kick);
-    }
-    // A-frame gantry at gantryR (local z = gantryR)
-    const gz = CT.gantryR;
-    for (const sx of [-1.45, 1.45]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, hGantry + 0.16, 0.22), dark);
-      leg.position.set(sx, (hGantry + 0.16) / 2 + 0.1, gz); t.add(leg);
-    }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.24, 0.24), dark); beam.position.set(0, hGantry + 0.14, gz); t.add(beam);
-    const pul = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12).rotateZ(Math.PI / 2), brass);
-    pul.position.set(0, hGantry + 0.02, gz + 0.12); t.add(pul);
-    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.22), iron); clamp.position.set(0, hGantry + 0.16, gz); t.add(clamp);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), glow); lamp.position.set(1.5, 1.4, gz - 0.8); t.add(lamp);
-    g.add(t); return t;
-  }
-
-  // Renderer-native LOD: preserve the authored gantry/collision at close
-  // range and submit the inexpensive silhouette only across the lagoon.
-  function summitStation(opts){
-    const lod=new THREE.LOD();lod.name='zip_station_summit_lod';
-    lod.position.set(opts.x,opts.y,opts.z);
-    const local={...opts,x:0,y:0,z:0};
-    const near=buildLaunch(local),far=buildLaunch({...local,low:true,far:true});
+  // Survey once per end in Foot coordinates, then place the same model and
+  // collision profile in the rotated harbor frame. Local +Z faces the span.
+  function station(Z, end, site, id, x, z, yaw) {
+    const A=Z[end], B=Z[end==='A'?'B':'A'], y=Z['g'+end], h=Z['h'+end];
+    const dx=(B[0]-A[0])/Z.L, dz=(B[1]-A[1])/Z.L;
+    const grade=(u,v)=>{
+      const fx=A[0]+dx*v+dz*u, fz=A[1]+dz*v-dx*u;
+      return Math.max(FM.H(fx,fz),FM.Htri?.(fx,fz)??-Infinity)-y;
+    };
+    const plan=landingPlan(site,grade);
+    const opts={plan,grade,x:0,y:0,z:0,yaw,h,low,flagMaterial:pfpFlagMaterial(),title:Z['label'+end]};
+    const lod=new THREE.LOD();lod.name='zip_station_'+site+'_lod';lod.position.set(x,y,z);
+    const near=buildLaunch(opts),far=buildLaunch({...opts,low:true,far:true});
     if(OPT_ON){mergeStaticGroup(near);mergeStaticGroup(far);}
     lod.addLevel(near,0);lod.addLevel(far,low?48:75,.12);far.visible=false;
-    return lod;
+    g.add(lod);
+    const deck={id,x:x+Math.sin(yaw)*plan.center,z:z+Math.cos(yaw)*plan.center,yaw,
+      hw:plan.half,hl:(plan.front+plan.back+plan.run)/2,y:y+plan.top,landing:plan};
+    layout.decks?.push(deck);
+    world.registerZipLanding?.(deck);
+    return deck;
   }
   const built = [];
   const spots = [];
@@ -481,34 +390,9 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const P = (t, out = new THREE.Vector3()) => out.set(ax + (bx - ax) * t, Z.y(t), az + (bz - az) * t);
     clearTreesUnder(world, Z.A, Z.B);
 
-    if (Z.id === 'castle_waterfall') {
-      const CT = Z.turret;
-      const [tx, tz] = toH(CT.x, CT.z);
-      // zipA is atan2(dz,dx) in foot xz; harbor yaw for +Z-forward stations uses atan2(dx,dz) via yawAB already
-      turretStation({ x: tx, z: tz, y: CT.y, gantryR: CT.gantryR }, yawAB, Z.hA);
-      g.add(summitStation({ x:bx, z:bz, y:Z.gB, h:Z.hB, yaw:yawAB + Math.PI, low, flagMaterial:pfpFlagMaterial() }));
-      if (layout.decks) {
-        const ox = Math.cos(Z.zipA), oz = Math.sin(Z.zipA);
-        const [cx, cz] = toH(CT.x + ox * 3.2, CT.z + oz * 3.2);
-        layout.decks.push(
-          { id: 'zip_castle_balc', x: cx, z: cz, yaw: yawAB, hw: 1.55, hl: 1.85, y: CT.y + 0.06 },
-          { id: 'zip_castle_wf', x: bx, z: bz, yaw: yawAB + Math.PI, hw: 2.6, hl: 2.26, y: Z.gB + 0.16 },
-        );
-      }
-    } else {
-      g.add(summitStation({ x:ax, z:az, y:Z.gA, h:Z.hA, yaw:yawAB, low, skull:true, flagMaterial:pfpFlagMaterial() }));
-      station(bx, bz, Z.gB, Z.hB, yawAB + Math.PI);
-      if (layout.decks) {
-        // Center planks run to ±1.8m, with the timber thresholds ending
-        // at ±1.96m. No support extends over the loose outer stairs.
-        const skullDeck={ id: 'zip_' + Z.id + '_B', x: bx, z: bz, yaw: yawAB + Math.PI, hw: 2.1, hl: 1.96, y: Z.gB + 0.24 };
-        layout.decks.push(
-          { id: 'zip_' + Z.id + '_A', x: ax, z: az, yaw: yawAB, hw: 2.6, hl: 2.8, y: Z.gA + 0.16 },
-          skullDeck,
-        );
-        world.registerSkullZipLanding?.(skullDeck);
-      }
-    }
+    const fort=Z.id==='castle_waterfall';
+    const startDeck=station(Z,'A',fort?'castle':'east',fort?'zip_castle_balc':'zip_waterfall_skull_A',ax,az,yawAB);
+    const endDeck=station(Z,'B',fort?'west':'peak',fort?'zip_castle_wf':'zip_waterfall_skull_B',bx,bz,yawAB+Math.PI);
 
     const pts = []; for (let i = 0; i <= 72; i++) pts.push(P(i / 72).clone());
     const cable = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), low ? 72 : 180, 0.055, low ? 4 : 6, false), rope);
@@ -517,24 +401,17 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const handle = makeTrolley(); handle.rotation.y = yawAB; handle.position.copy(P(0)); handle.userData.live = true; handle.matrixAutoUpdate = true; g.add(handle);
     const crewHandles = [];
 
-    function landAt(dir, crewScatter = false) {
-      if (Z.landA === 'turret' && dir < 0) {
-        // land inside round stone turret (harbor frame) with room to walk to N/E wall-walks
-        const CT = Z.turret, ang = Z.zipA + Math.PI + (Math.random() - 0.5) * 0.4;
-        const rr = 0.6 + Math.random() * 0.7;
-        const [fx, fz] = toH(CT.x + Math.cos(ang) * rr, CT.z + Math.sin(ang) * rr);
-        return { x: fx, z: fz, y: CT.y, yaw: yawAB + Math.PI };
-      }
-      const [lx, lz] = dir > 0 ? [bx, bz] : [ax, az], yaw = dir > 0 ? yawAB : yawAB + Math.PI;
-      // The Skull brow's back stairs are taller than their outer terrain.
-      // Put the rider down on the side aisle of the actual supported planks,
-      // beside the stairs instead of lowering through them.
-      const skullBrow = Z.id === 'waterfall_skull' && dir > 0 && !crewScatter;
-      const back = skullBrow ? 1.60 : Z.id === 'castle_waterfall' && dir > 0 ? 4.2 : 3.6;
-      const side = skullBrow ? -1.26 : 0;
-      const fx = lx + Math.sin(yaw) * back + Math.cos(yaw) * side;
-      const fz = lz + Math.cos(yaw) * back - Math.sin(yaw) * side;
-      return { x: fx, z: fz, y: world.stand ? world.stand(fx, fz) : world.ground(fx, fz), yaw };
+    // Set down on the level boards before the ramp. Leave the lane to
+    // the path open. Followers fill two files behind the rider.
+    function landAt(dir, member=-1) {
+      const deck=dir>0?endDeck:startDeck;
+      const [lx,lz]=dir>0?[bx,bz]:[ax,az],yaw=dir>0?yawAB:yawAB+Math.PI;
+      const back=member<0?1.25:.45-Math.floor(member/2)*.75;
+      const side=member<0?0:(member%2?1:-1)*(deck.landing.site==='castle'?.52:.82);
+      const fx=lx+Math.sin(yaw)*back+Math.cos(yaw)*side;
+      const fz=lz+Math.cos(yaw)*back-Math.sin(yaw)*side;
+      const floor=world.stand?world.stand(fx,fz):world.ground(fx,fz);
+      return {x:fx,z:fz,y:Math.max(floor,deck.y),yaw};
     }
 
     const line = { id: Z.id, Z, ax, az, bx, bz, yawAB, P, handle, crewHandles, landAt, labelA: Z.labelA, labelB: Z.labelB };
@@ -595,14 +472,12 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
   }
 
   function finishCrew(line, dir) {
-    const Lnd = line.landAt(dir,true);
     (crew?.list || []).forEach((c, i) => {
       if (!c.zip || c.zip.lineId !== line.id) return;
       const h = c.zip.handle; if (h) { h.visible = false; h.removeFromParent(); }
       zipGrip(c.p, false, 1);
-      const ang = Lnd.yaw + (i - 1) * 0.35, d = 1.4 + i * 0.7;
-      c.x = Lnd.x + Math.sin(ang) * d; c.z = Lnd.z + Math.cos(ang) * d;
-      c.y = world.stand ? world.stand(c.x, c.z) : world.ground(c.x, c.z); c.yaw = Lnd.yaw;
+      const where=line.landAt(dir,i);
+      c.x=where.x; c.z=where.z; c.y=where.y; c.yaw=where.yaw;
       if (c.body) { c.body.y = c.y; c.body.air = false; c.body.vy = 0; }
       c.zip = null;
     });
@@ -714,7 +589,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
       R.bob += dt * (4 + R.v * 0.12);
       if ((R.dir > 0 && R.t >= 1) || (R.dir < 0 && R.t <= 0)) { R.t = R.dir > 0 ? 1 : 0; R.ph = 'lower'; R.k = 0; R.to = line.landAt(R.dir); try { dispatchEvent(new CustomEvent('pfp-zip-land', { detail: { dir: R.dir } })); } catch {} } // [ch3] story hook (a ride finished)
       const p = P(R.t, v3); W.x = p.x; W.z = p.z;
-      bob = Math.sin(R.bob)*ZIP.bob*sm(4.5,16,R.v);
+      bob = Math.sin(R.bob)*ZIP.bob*sm(4.5,16,R.v)*sm(0,2,Math.min(R.t,1-R.t)*Z.L);
       W.y = p.y - ZIP.hang + bob;
     } else {
       R.k = Math.min(1, R.k + dt / ZIP.lower); const p = P(R.t, v3), e = R.k * R.k * (3 - 2 * R.k), T = R.to;
