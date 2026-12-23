@@ -3,14 +3,18 @@
 import * as THREE from 'three';
 import { language, tr } from '../i18n.js';
 import { TOWERS } from '../island/areas/roostSite.js';
-const COLORS={red:0xe43b3b,blue:0x2b83ef}, SIDES=['red','blue'];
+const COLORS={red:0xe43b3b,blue:0x2b83ef,yellow:0xffd21c}, SIDES=Object.keys(COLORS);
 export const CTF_MAX_TEAM=4, CTF_TARGET=3, CTF_PAY=100;
-export const otherSide=s=>s==='red'?'blue':s==='blue'?'red':null;
+// Only occupied teams have a playable flag. The tall cloth standard is a
+// permanent landmark. The small pickup and its blip track match ownership.
+const occupied=(s,side)=>s?.counts?.[side]>0;
+const defended=(s,side)=>occupied(s,side)&&(s.readyCounts?.[side]??1)>0;
+const heldBy=(s,id)=>id&&SIDES.find(k=>k!==s?.side&&defended(s,k)&&s.flags?.[k]?.state==='held'&&s.flags[k].holder===id)||null;
 export const nearCTF=(p,q,r=2.5,dy=1.15)=>!!p&&!!q&&Math.hypot(p.x-q.x,p.z-q.z)<=r&&Math.abs(p.y-q.y)<=dy;
 export function ctfBases(layout,towers=TOWERS){
- return Object.fromEntries(towers.filter(t=>SIDES.includes(t.side??(t.blue?'blue':'red'))).map(t=>{
+ return Object.fromEntries(towers.map(t=>{
   const p=(v)=>{const [x,z]=layout.footToHarbor(v.x,v.z);return{x,y:v.y,z};};
-  const side=t.side??(t.blue?'blue':'red');return [side,{side,name:t.name,home:p(t.flagHome),entry:p(t.entry),yaw:t.yaw}];
+  const {side}=t;return [side,{side,name:t.name,home:p(t.flagHome),entry:p(t.entry),yaw:t.yaw}];
  }));
 }
 // The scoreboard is distinct from the queue prompt, flag meshes and polling
@@ -21,18 +25,37 @@ export function ctfHudVisible(active,state,p,bases){
 export function ctfPrompt(state,pos,bases,selfId){
  if(!pos?.ground||!pos.alive||pos.air)return null;
  if(!state?.side||state.phase==='finished'){
-  for(const side of SIDES){const b=bases[side];if(b&&(nearCTF(pos,b.entry,4,2)||nearCTF(pos,b.home)))return state?.restartIn?{label:'NEXT ROUND IN '+state.restartIn+'s',disabled:true}:{op:'join',team:side,label:state?.phase==='live'?'JOIN MATCH':'JOIN '+side.toUpperCase()+' · CTF'};}
+  for(const side of SIDES){
+   const b=bases[side];
+   if(!b||(!nearCTF(pos,b.entry,4,2)&&!nearCTF(pos,b.home)))continue;
+   if(state?.restartIn)return {label:'NEXT ROUND IN '+state.restartIn+'s',disabled:true};
+   if(state?.phase==='live'){
+    const pair=SIDES.filter(k=>occupied(state,k));
+    if(!pair.includes(side))return {label:pair.join(' vs ').toUpperCase()+' · NEXT ROUND HERE',disabled:true};
+    if(pair.every(k=>state.counts[k]>=CTF_MAX_TEAM))return {label:'MATCH FULL',disabled:true};
+   }
+   if(state?.phase==='queue'&&occupied(state,side))
+    return {label:'START AT '+SIDES.filter(k=>k!==side).join(' OR ').toUpperCase(),disabled:true};
+   return {op:'join',team:side,label:'JOIN '+side.toUpperCase()+' · CTF'};
+  }
   return null;
  }
  if(state.phase!=='live'||state.paused||state.waiting||state.ready===false)return null;
- const own=state.side,enemy=otherSide(own);
- for(const side of [own,enemy]){
-  const f=state.flags?.[side];
-  if(f?.state==='dropped'&&nearCTF(pos,f,2.8,1.5))return{op:'take',team:side,label:side===own?'RETURN YOUR FLAG':'RECOVER ENEMY FLAG'};
+ const own=state.side,carried=heldBy(state,selfId),flag=state.flags?.[own];
+ if(flag?.state==='dropped'&&nearCTF(pos,flag,2.8,1.5))
+  return {op:'take',team:own,label:'RETURN YOUR FLAG'};
+ if(carried){
+  if(!nearCTF(pos,bases[own]?.home))return null;
+  return flag?.state==='home'?{op:'capture',label:'CAPTURE · +100 BOOTY'}:{label:'RETURN YOUR FLAG FIRST',disabled:true};
  }
- if(nearCTF(pos,bases[own]?.home)&&state.flags?.[enemy]?.state==='held'&&state.flags[enemy].holder===selfId)
-  return state.flags?.[own]?.state==='home'?{op:'capture',label:'CAPTURE · +100 BOOTY'}:{label:'RETURN YOUR FLAG FIRST',disabled:true};
- if(nearCTF(pos,bases[enemy]?.home)&&state.flags?.[enemy]?.state==='home')return{op:'take',team:enemy,label:'TAKE '+enemy.toUpperCase()+' FLAG'};
+ for(const side of SIDES){
+  if(side===own||!defended(state,side))continue;
+  const f=state.flags?.[side];
+  if(f?.state==='dropped'&&nearCTF(pos,f,2.8,1.5))
+   return {op:'take',team:side,label:'RECOVER ENEMY FLAG'};
+  if(f?.state==='home'&&nearCTF(pos,bases[side]?.home))
+   return {op:'take',team:side,label:'TAKE '+side.toUpperCase()+' FLAG'};
+ }
  return null;
 }
 function makeFlag(side){
@@ -45,21 +68,21 @@ function makeFlag(side){
 }
 function buildHUD(){
  const style=document.createElement('style');style.textContent=`
- #rook-ctf{position:fixed;z-index:8;top:calc(var(--safe-t,0px) + 10px);left:50%;transform:translateX(-50%);width:min(360px,61vw);box-sizing:border-box;background:var(--chrome-hud);border:1px solid var(--chrome-line);border-radius:12px;padding:8px 10px;color:#fff1ca;text-align:center;font:600 12px/1.35 system-ui;box-shadow:0 6px 25px #0006;pointer-events:none}
- #rook-ctf[hidden]{display:none}#rook-ctf .ctf-title{font-size:10px;letter-spacing:.12em;color:#e1b76e}#rook-ctf .ctf-score{display:flex;justify-content:space-around;gap:8px;font-size:17px;font-weight:800}
- #rook-ctf .red{color:#ff8a79}#rook-ctf .blue{color:#84c5ff}#rook-ctf small{display:block;color:#d1dbe0;font-weight:600;line-height:1.3}
+ #rook-ctf{position:fixed;z-index:8;top:calc(var(--safe-t,0px) + 10px);left:50%;transform:translateX(-50%);width:min(418px,68vw);box-sizing:border-box;background:var(--chrome-hud);border:1px solid var(--chrome-line);border-radius:12px;padding:8px 10px;color:#fff1ca;text-align:center;font:600 12px/1.35 system-ui;box-shadow:0 6px 25px #0006;pointer-events:none}
+ #rook-ctf[hidden]{display:none}#rook-ctf .ctf-title{font-size:10px;letter-spacing:.12em;color:#e1b76e}#rook-ctf .ctf-score{display:flex;justify-content:space-around;gap:4px;font-size:15px;font-weight:800}
+ #rook-ctf .yellow{color:#ffdc50}#rook-ctf .ctf-score span{white-space:nowrap}#rook-ctf .ctf-score [data-empty="true"]{opacity:.7}#rook-ctf .red{color:#ff8a79}#rook-ctf .blue{color:#84c5ff}#rook-ctf small{display:block;color:#d1dbe0;font-weight:600;line-height:1.3}
  #rook-ctf button{pointer-events:auto;touch-action:none;color:var(--action-ink);border:1px solid var(--action-line);border-radius:var(--action-radius);background:var(--action-fill);font:700 11px system-ui;padding:4px 12px;margin-top:5px;cursor:pointer;min-height:44px}
  #rook-ctf button:focus-visible{outline:2px solid #ffd689;outline-offset:2px}
- @media(max-width:600px){#rook-ctf{top:calc(var(--safe-t,0px) + 93px);width:min(280px,72vw);padding:5px 8px;font-size:10px}#rook-ctf .ctf-score{font-size:13px}#rook-ctf small{font-size:10px}}
+ @media(max-width:600px){#rook-ctf{top:calc(var(--safe-t,0px) + 93px);width:min(342px,90vw);padding:5px 8px;font-size:10px}#rook-ctf .ctf-score{font-size:clamp(10px,3.25vw,13px)}#rook-ctf small{font-size:10px}}
  `;document.head.append(style);
  const h=document.createElement('section');h.id='rook-ctf';h.hidden=true;
  h.setAttribute('aria-label','Capture the Flag scoreboard');
- h.innerHTML='<div class="ctf-title">⚑ THE ROOKS · CAPTURE THE FLAG</div><div class="ctf-score"><span class="red"></span><span class="blue"></span></div><div class="ctf-status"></div><small></small><button type="button">LEAVE MATCH</button>';document.body.append(h);
- return{h,red:h.querySelector('.red'),blue:h.querySelector('.blue'),status:h.querySelector('.ctf-status'),hint:h.querySelector('small'),leave:h.querySelector('button')};
+ h.innerHTML='<div class="ctf-title">⚑ THE ROOKS · CAPTURE THE FLAG</div><div class="ctf-score"><span class="red"></span><span class="blue"></span><span class="yellow"></span></div><div class="ctf-status"></div><small></small><button type="button">LEAVE MATCH</button>';document.body.append(h);
+ return{h,red:h.querySelector('.red'),blue:h.querySelector('.blue'),yellow:h.querySelector('.yellow'),status:h.querySelector('.ctf-status'),hint:h.querySelector('small'),leave:h.querySelector('button')};
 }
-export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,position,peerPosition,toast=()=>{},gold=()=>{},respawnAt,low=false,now=()=>performance.now(),makeUi=typeof document!=='undefined'?buildHUD:null}){
+export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,position,peerPosition,actorFor,toast=()=>{},gold=()=>{},respawnAt,low=false,now=()=>performance.now(),makeUi=typeof document!=='undefined'?buildHUD:null}){
  const bases=ctfBases(layout);
- if(!bases.red||!bases.blue)return null;
+ if(!SIDES.every(s=>bases[s]))return null;
  let state=null,busy=false,queued=0,lastPoll=-Infinity,lastPulse=-Infinity,shown=false,active=false,lastSig='',localDrop=false,epoch=0,chain=Promise.resolve(),pendingCapture=null,lastReceipt=null,leaving=false;
  const root=new THREE.Group();root.name='rook_ctf_dynamic';root.visible=false;world.root.add(root);
  const models=Object.fromEntries(SIDES.map(s=>{const f=makeFlag(s);f.visible=false;root.add(f);return[s,f];}));
@@ -72,38 +95,44 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
   return p&&p.ready!==false?p.side===state.side:null;
  }
  function mine(){return !!(active&&state?.phase==='live'&&state.side&&state.ready!==false);}
- function carry(){const e=otherSide(state?.side);return !localDrop&&mine()&&state.flags?.[e]?.state==='held'&&state.flags[e].holder===selfId()?e:null;}
+ function carry(){return !localDrop&&mine()?heldBy(state,selfId()):null;}
  function snapshot(p=position()){
   return p?{x:p.x,y:p.y,z:p.z,ground:p.ground===true,alive:p.alive===true}:{ground:false,alive:true};
  }
  const requestId=()=>globalThis.crypto?.randomUUID?.()||('ctf_'+Math.floor(Date.now()).toString(36)+'_'+Math.random().toString(36).slice(2,12));
  function setState(s){
   if(!s||!['queue','live','finished'].includes(s.phase))return;
-  const old=state;state=s;
+  const old=state;state=s;uniformUntil=now()+50000;
+  if(old?.match!==s.match)clearUniforms();
   if(old?.match!==s.match){pendingCapture=null;lastReceipt=null;localDrop=false;}
   if(!s.side||s.phase!=='live')localDrop=false;
-  if(localDrop&&s.flags?.[otherSide(s.side)]?.holder!==selfId())localDrop=false;
+  if(localDrop&&!heldBy(s,selfId()))localDrop=false;
   if(old?.phase==='live'&&old.side&&s.match===old.match&&s.phase==='finished')toast('CTF FINISHED · '+(s.winner?s.winner.toUpperCase()+' WINS':'DRAW')+' · '+String(s.reason||'round ended').toUpperCase(),3500);
   if(old?.paused!==s.paused&&s.phase==='live'&&s.side&&s.paused)toast('CTF PAUSED · WAIT FOR SMALLER TEAM',2500);
-  drawHUD();
+  drawHUD();render();
  }
  function drawHUD(){
   if(!ui)return;ui.h.hidden=!ctfHudVisible(active,state,position(),bases);if(ui.h.hidden)return;
-  const s=state,c=s.counts||{},score=s.score||{},side=s.side,enemy=otherSide(side),carried=carry(),sig=JSON.stringify([language(),s.phase,s.paused,s.waiting,c,score,side,s.flags?.red?.state,s.flags?.blue?.state,s.winner,s.reason,s.restartIn,s.ready,localDrop,carried]);
+  const s=state,c=s.counts||{},score=s.score||{},side=s.side,carried=carry();
+  const sig=JSON.stringify([language(),s.phase,s.paused,s.waiting,c,score,side,SIDES.map(k=>s.flags?.[k]?.state),s.winner,s.reason,s.restartIn,s.ready,carried]);
   if(sig===lastSig)return;lastSig=sig;
-  const known=n=>Number.isInteger(n)&&n>=0&&n<=CTF_MAX_TEAM;
-  const count=n=>(known(n)?n:'—')+'/'+CTF_MAX_TEAM;
-  const capacity=known(c.red)&&known(c.blue)
-   ? c.red===CTF_MAX_TEAM&&c.blue===CTF_MAX_TEAM?'MATCH LIVE · FULL':'MATCH LIVE · OPEN SLOTS'
-   : 'MATCH LIVE';
-  ui.red.textContent='RED '+(score.red||0)+' · '+count(c.red);ui.blue.textContent='BLUE '+(score.blue||0)+' · '+count(c.blue);
-  if(s.phase==='finished'){ui.status.textContent=(s.winner?s.winner.toUpperCase()+' WINS':'MATCH ENDED')+' · '+(s.reason||'round complete');ui.hint.textContent=s.restartIn?'Next round in '+s.restartIn+'s':'Join again at either Rook';}
+  for(const k of SIDES){
+   const el=ui[k];if(!el)continue;
+   el.hidden=s.phase==='live'?!occupied(s,k):s.phase==='finished'&&!s.flags?.[k];
+   el.textContent=k.toUpperCase()+' '+(score[k]||0)+' · '+(c[k]||0)+'/'+CTF_MAX_TEAM;
+   el.setAttribute('data-empty',String(!occupied(s,k)));
+  }
+  const capacity=SIDES.filter(k=>occupied(s,k)).every(k=>c[k]===CTF_MAX_TEAM)?'MATCH LIVE · FULL':'MATCH LIVE · OPEN SLOTS';
+  if(s.phase==='finished'){ui.status.textContent=(s.winner?s.winner.toUpperCase()+' WINS':'MATCH ENDED')+' · '+(s.reason||'round complete');ui.hint.textContent=s.restartIn?'Next round in '+s.restartIn+'s':'Join again at any Rook';}
   else if(s.paused){ui.status.textContent='PAUSED · TEAMS UNBALANCED';ui.hint.textContent='New players fill the smaller team';}
-  else if(s.phase==='queue'){ui.status.textContent=side?'YOU: '+side.toUpperCase()+' · WAITING':'JOIN AT EITHER ROOK';ui.hint.textContent='Starts with one player each · auto balance · max 4 per team';}
+  else if(s.phase==='queue'){ui.status.textContent=side?'YOU: '+side.toUpperCase()+' · WAITING':'JOIN AT ANY ROOK';ui.hint.textContent='Choose two different Rooks · Up to four pirates per team';}
   else if(side&&s.ready===false){ui.status.textContent='YOU: '+side.toUpperCase()+' · REPORT TO YOUR ROOK';ui.hint.textContent='Walk to your team entry to activate your flag slot';}
-  else if(s.waiting){ui.status.textContent='WAITING · BOTH TEAMS CHECK IN';ui.hint.textContent='Flags unlock when each team has arrived at its Rook';}
-  else {ui.status.textContent=side?'YOU: '+side.toUpperCase()+' · FIRST TO 3':tr(capacity);
-   ui.hint.textContent=carried?('CARRYING '+carried.toUpperCase()+' FLAG · '+(s.flags?.[side]?.state==='home'?'RETURN TO YOUR UPPER DECK':'YOUR FLAG MUST BE HOME')):side?('Enemy flag: '+(s.flags?.[enemy]?.state||'home').toUpperCase()+' · Yours: '+(s.flags?.[side]?.state||'home').toUpperCase()):'Steal the enemy flag; carry it to your own Rook';}
+  else if(s.waiting){ui.status.textContent='WAITING FOR TEAMS';ui.hint.textContent='Two teams must check in at their Rooks';}
+  else {
+   ui.status.textContent=side?'YOU: '+side.toUpperCase()+' · FIRST TO 3':tr(capacity);
+   ui.hint.textContent=carried?('CARRYING '+carried.toUpperCase()+' FLAG · '+(s.flags?.[side]?.state==='home'?'RETURN TO YOUR UPPER DECK':'YOUR FLAG MUST BE HOME')):
+    side?SIDES.filter(k=>defended(s,k)).map(k=>(k===side?'Yours':k[0].toUpperCase()+k.slice(1))+': '+(s.flags?.[k]?.state||'home')).join(' · '):'Steal one opposing flag and bring it to your Rook';
+  }
   ui.leave.hidden=!side;
  }
  async function doOp(op,team=null,p=position(),req=null,m=state?.match,gen=epoch){
@@ -141,11 +170,11 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
  }
  function leave(silent=false){
   if(leaving||!state?.side||!state.match)return false;
-  const m=state.match,p=position();localDrop=true;leaving=true;
+  const m=state.match,p=position();localDrop=true;leaving=true;syncUniforms();
   enqueue('leave',null,p,null,m).then(r=>{if(r?.ok&&!silent)toast('LEFT CAPTURE THE FLAG',1800);}).finally(()=>{leaving=false;});
   return true;
  }
- function exit(){if(state?.side)leave(true);epoch++;state=null;localDrop=false;pendingCapture=null;lastReceipt=null;lastSig='';shown=false;active=false;root.visible=false;if(ui)ui.h.hidden=true;lastPoll=-Infinity;lastPulse=-Infinity;}
+ function exit(){if(state?.side)leave(true);clearUniforms();epoch++;state=null;localDrop=false;pendingCapture=null;lastReceipt=null;lastSig='';shown=false;active=false;root.visible=false;if(ui)ui.h.hidden=true;lastPoll=-Infinity;lastPulse=-Infinity;}
  function ko(p=position()){
   if(!mine())return false;localDrop=true;pendingCapture=null;if(p?.air){const floor=typeof p.groundY==='function'?p.groundY():p.groundY;p={...p,ground:p.ground&&Number.isFinite(floor)&&Math.abs(p.y-floor)<=4,y:floor??p.y};}enqueue('ko',null,p?{...p,alive:false}:null,null,state.match);return true;
  }
@@ -153,14 +182,47 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
   if(!mine())return false;const b=bases[state.side];if(!b)return false;
   respawnAt?.(b.entry,b.yaw);return true;
  }
+ // Resolve by network identity, including spectators seeing the match.
+ // A remote actor can be parked or rebuilt between server replies.
+ const uniforms=new Map();
+ let uniformUntil=-Infinity;
+ function clearUniforms(){
+  for(const [actor] of uniforms)actor.setRookTeam(null);
+  uniforms.clear();
+ }
+ function syncUniforms(){
+  if(!actorFor)return;
+  if(!active||state?.phase!=='live'||now()>uniformUntil){
+   if(uniforms.size)clearUniforms();
+   return;
+  }
+  const id=selfId(),players=state.players||[];
+  for(const [actor,slot] of uniforms){
+   const net=slot.net;
+   if(actorFor(net)!==actor||!(net===id?state.side===slot.side&&!leaving:players.some(p=>p.net===net&&p.side===slot.side&&occupied(state,p.side)))){
+    actor.setRookTeam(null);uniforms.delete(actor);
+   }
+  }
+  for(const p of players){
+   if(p.net===id||!occupied(state,p.side))continue;
+   const actor=actorFor(p.net);
+   if(actor?.setRookTeam&&!uniforms.has(actor)){actor.setRookTeam(p.side);uniforms.set(actor,{net:p.net,side:p.side});}
+  }
+  if(state.side&&!leaving){
+   const actor=actorFor(id);
+   if(actor?.setRookTeam&&!uniforms.has(actor)){actor.setRookTeam(state.side);uniforms.set(actor,{net:id,side:state.side});}
+  }
+ }
  function render(){
+  syncUniforms();
   root.visible=shown&&!!state;
   if(!root.visible)return;
   for(const side of SIDES){
    const f=state.flags?.[side],m=models[side];let p=null,held=false;
-   if(!f||f.state==='home')p=bases[side].home;
-   else if(f.state==='dropped')p=f;
-   else if(f.state==='held'&&f.holder){held=true;p=f.holder===selfId()?(localDrop?null:position()):peerPosition(f.holder);}
+   if(!defended(state,side)||state.phase==='finished'){m.visible=false;continue;}
+   if(f?.state==='home')p=bases[side].home;
+   else if(f?.state==='dropped')p=f;
+   else if(f?.state==='held'&&f.holder){held=true;p=f.holder===selfId()?(localDrop?null:position()):peerPosition(f.holder);}
    m.visible=!!p&&[p.x,p.y,p.z].every(Number.isFinite);
    if(m.visible){m.position.set(p.x+(held?.3:0),p.y+(held?1.15:0),p.z);m.rotation.y=held?(p.yaw||0)+Math.PI/4:0;m.scale.setScalar(held?.8:1);}
   }

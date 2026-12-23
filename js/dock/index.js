@@ -1028,7 +1028,7 @@ export async function createDock(ctx) {
     notify:toast,
   });
   ctf=createRookCTF({world,layout,low:LOW,selfId:myId,
-    call:(a,b)=>ctx.pvp()?.inv?.call?.(a,b)||Promise.resolve({ok:false,error:'offline'}),
+    call:(a,b)=>{const p=ctx.pvp(),seat=p?.ctfSeat;return seat?p.inv?.call?.(a,{...b,seat})||Promise.resolve({ok:false,error:'offline'}):Promise.resolve({ok:false,error:'waiting for Harbor seat'});},
     refreshPresence:()=>getPulse()?.kick?.(),
     position:()=>{
       const w=walker.w,foot=on&&onFoot&&w.active&&!deckWalk&&!shipHull?.inHull&&!houses?.inHouse;

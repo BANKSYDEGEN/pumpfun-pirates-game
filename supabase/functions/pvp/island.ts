@@ -127,14 +127,15 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
         // Presence/movement is authenticated but still client-reported.
         const op = String(b.op || ""), team = b.team == null ? null : String(b.team);
         const net = typeof b.net_id === "string" && /^[a-z0-9]{6,20}$/.test(b.net_id) ? b.net_id : "";
+        const seat = typeof b.seat === "string" && b.seat.length === net.length + 16 && b.seat.startsWith(net) && /^[a-f0-9]{16}$/.test(b.seat.slice(net.length)) ? b.seat : "";
         const match = b.match == null ? null : uuidOf(b.match);
         const pos = (v: unknown) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 2000 ? v : null;
-        if (!["state","join","leave","take","capture","ko"].includes(op) || !net ||
+        if (!["state","join","leave","take","capture","ko"].includes(op) || !net || !seat ||
             (b.match != null && !match) || (["leave","take","capture","ko"].includes(op) && !match) ||
-            (["join","take"].includes(op) && !["red","blue"].includes(team || "")) ||
+            (["join","take"].includes(op) && !["red","blue","yellow"].includes(team || "")) ||
             (op === "capture" && !req))
           return c.json(400, { error: "bad request" });
-        const data = await rpc(c, "pvp_ctf_op", { p_player: pid, p_op: op, p_net: net,
+        const data = await rpc(c, "pvp_ctf_op_v2", { p_player: pid, p_op: op, p_net: net, p_seat: seat,
           p_team: team, p_match: match, p_req: req || null, p_x: pos(b.x), p_y: pos(b.y), p_z: pos(b.z),
           p_ground: b.ground === true, p_alive: b.alive !== false });
         if (!data?.ok) return c.json(200, { ok: false, error: playerError(data?.error || data?.why), state: data?.state });
