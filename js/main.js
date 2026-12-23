@@ -797,7 +797,7 @@ function refitGuns(e) { // re-build an enemy hull for a new gun count (harbor bo
   mesh.position.copy(e.mesh.position); mesh.rotation.copy(e.mesh.rotation);
   scene.remove(e.mesh); disposeShip(e.mesh); scene.add(mesh); e.mesh = mesh;
 }
-const pillyDetail=fleetDetail();
+const pillyDetail=fleetDetail(),pillyScopeDirection=new THREE.Vector3();
 function spawnEnemy(x, z, tier = 1, type = null, pilly = null) {
   // Class-tagged Harbor patrol spawn was prevalidated for its full room-sized hull.
   if(!pilly)[x, z] = islands.freeSpot(x, z, tier >= 2 ? 18 : 13); // [solid rocks] never spawn inside a rock
@@ -2212,7 +2212,7 @@ function frame() {
     floatShip(player, dt);
     setLocalSkin(player.mesh?.userData?.skinId,activeShipPalette(player.mesh)); // [Timothy] your shop clothes follow your ship skin (no-op unless it changed)
     if (game.mode !== 'pvp' && !player.mesh.userData.harborModel) shipTick(player.mesh, { speed: player.speed || 0, alive: player.alive, dt, t: game.t }); // [t1716u] Harbor skins (Flaming/Diamond/Ghost/Golden/Kraken/tierLooks)
-    if(game.mode==='pvp')pillyDetail.tick(enemies,camera.position,quality==='low'||PHONE_MQ.matches);
+    if(game.mode==='pvp')pillyDetail.tick(enemies,camera.position,quality==='low'||PHONE_MQ.matches,dock?.walker?.w?.spyglass?{fov:camera.fov,direction:camera.getWorldDirection(pillyScopeDirection)}:null);
     for (const e of enemies) updateEnemy(e, dt);
     escorts.update(dt); // [escorts]
     // [ship-collide] t2435u: bounce local ships off each other / remotes / moored hulls (no damage). Skip under NOCLIP.

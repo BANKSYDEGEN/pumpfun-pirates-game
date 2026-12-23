@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { pirateFigure } from './pirates.js';
 import { pirateLookRevision } from './pirateGLB.js';
 import { gfxFlags } from './phoneMode.js';
-import { v8CoatAsset, v8DeckAsset } from './pirateItems.js';
+import { v8CoatAsset, v8DeckAsset,skullTextureReady } from './pirateItems.js';
 import { applyGear, normalizeGear, raulItemOf, getWardrobeRenderer } from './pirateGear.js';
 
 const LOW = (() => { try { return /quality=low/.test(location.search) || matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
@@ -179,7 +179,7 @@ function setup(lod, body, borrow=false) {
   const t0 = performance.now();
   figP = new Promise((res, reject) => {
     fig = pirateFigure({ bodyFromGear: true, female: (body | 0) === 1, look: { skin: 0, hair: 0 }, low: lod === 'lo', height: 1.75, clip: 'idle',
-      onReady: (p) => { thumbStats.firstReadyMs = Math.round(performance.now() - t0); res(p); },
+      onReady: (p) => { p.wardrobePreview = true; thumbStats.firstReadyMs = Math.round(performance.now() - t0); res(p); },
       onLoadFailure: () => reject(new Error('Preview pirate model unavailable'))
     });
     scene.add(fig);
@@ -219,6 +219,7 @@ async function dressFor(slot, id, o) {
   // Framing-only coverage: keep classic pants beneath item close-ups unless these cards show pants/boots or explicitly use a crew uniform.
   const cover = (typeof location === 'undefined' || !/[?&]crewholes=0(?:&|$)/.test(location.search)) && slot !== 'pants' && slot !== 'boots' && !o.wear?.pants;
   await applyGear(fig, normalizeGear({ ...(o.wear || {}), [slot]: id, hatColor: o.hatColor | 0, hookSide: o.hookSide, legSide: o.legSide, skinColor: o.skinColor | 0, hairColor: o.hairColor | 0, body: o.body | 0, eyeColor: o.eyeColor | 0, outfitColor: o.outfitColor | 0, capeColor: o.capeColor | 0, pantsColor: o.pantsColor | 0, bootsColor: o.bootsColor | 0, ...(cover ? { pants: 'classic_pants' } : null) }), o.colors || (o.skin?{skin:o.skin}:null));
+  if ((slot==='outfit'&&['shirt','tshirt','tank','singlet'].includes(id))||id==='privateer_skull'||id==='privateer_sash')await skullTextureReady();
   fig.userData.thumbKey = dressKey(slot, id, o);
   } finally { dressing--; }
 }

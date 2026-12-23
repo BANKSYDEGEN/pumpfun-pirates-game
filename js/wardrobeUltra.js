@@ -7,11 +7,21 @@ export function ultraOutfitter(p){
   return !!(p?.v7&&p.v9&&p.lod==='hi'&&!p.forCrew&&gfxFlags.ultra&&!gfxFlags.compact&&!gfxFlags.phoneMode);
 }
 const tops=new Set(['shirt','cloth_tshirt','cloth_tank','cloth_singlet']);
+// Reuse the original cloth projection, not a new draw/mesh or fake logo.
+// Reduced in-world actors keep their current shaders. One isolated shop
+// mannequin can show the pattern even when the preview uses compact V9.
+export const v9FittingRoom=(p)=>!!(p?.v7&&p.v9&&!p.forCrew&&(p.localWardrobe||p.wardrobePreview));
+export const v9BadgeSurface=(p,id)=>v9FittingRoom(p)&&p.lod==='hi'&&
+  (id==='privateer_skull'||id==='privateer_sash')&&!gfxFlags.phoneMode&&!gfxFlags.compact;
 export function finishUltraWardrobe(p, def, material, texture) {
-  if(!ultraOutfitter(p)||!material?.isMeshToonMaterial||material.userData.wardrobeUltra) return;
-  const id=def.id;
-  const kind=tops.has(id)?1:id==='suit'||id==='cloth_coat'||id.startsWith('privateer_')&&def.slot==='outfit'?2:
-    def.slot==='cape'?3:id==='privateer_skull'?4:id==='privateer_sash'?5:0;
+  if(!material||material.userData.wardrobeUltra)return;
+  const id=def.id, full=ultraOutfitter(p)&&material.isMeshToonMaterial;
+  const shirt=tops.has(id)&&v9FittingRoom(p)&&(p.wardrobePreview||p.lod==='hi'&&!gfxFlags.phoneMode&&!gfxFlags.compact);
+  const badge=v9BadgeSurface(p,id)&&material.isMeshToonMaterial;
+  if(!full&&!shirt&&!badge)return;
+  const kind=tops.has(id)?1:id==='privateer_skull'?4:id==='privateer_sash'?5:
+    full&&(id==='suit'||id==='cloth_coat'||id.startsWith('privateer_')&&def.slot==='outfit')?2:
+    full&&def.slot==='cape'?3:0;
   if(!kind)return;
   material.userData.wardrobeUltra=true;
   const before=material.onBeforeCompile,key=material.customProgramCacheKey();

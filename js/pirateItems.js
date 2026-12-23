@@ -1,4 +1,4 @@
-import {ultraOutfitter, finishUltraWardrobe} from './wardrobeUltra.js';
+import {ultraOutfitter, finishUltraWardrobe,v9BadgeSurface} from './wardrobeUltra.js';
 import {COLLECTION_ROWS,collectionItem} from './collectionAuthority.js';
 import { finishCape } from './capeEmbroidery.js';
 import { eyeGeometry } from './eyewearFit.js';
@@ -943,7 +943,7 @@ async function build(p, def, opts) {
     if(!p.v7)throw Error('Privateers require native rig');
     const art=await import('./privateerMixPreview.js');
     const geo=r.slot==='outfit'?art.tailoredTop(p.female,names,'suit',low,{style:13+r.cut*5,hideHat:true,atelier:ultraOutfitter(p),v9:!!p.v9})
-      :art.collectionPiece(p.female,names,'suit',low,opts.colors?.cut||0,r.slot==='hat'?'hat':'trim',r.hat??r.trim,ultraOutfitter(p));
+      :art.collectionPiece(p.female,names,'suit',low,opts.colors?.cut||0,r.slot==='hat'?'hat':'trim',r.hat??r.trim,ultraOutfitter(p)||v9BadgeSurface(p,def.id));
     if(!geo)throw Error('Privateer item fit unavailable');
     const mat=wardrobeMaterial({},low,true); if(!low)finishGear(mat,r.slot+' '+r.id);
     const m=new THREE.SkinnedMesh(geo,mat);m.name='item_'+r.id;m.frustumCulled=false;m.castShadow=!low&&body.castShadow;m.receiveShadow=!low&&body.receiveShadow;m.userData.ownGeo=true;
@@ -2410,8 +2410,14 @@ function tuckHair(P, T, F, iH) {
 }
 // [v123] BANKSY: every skull hat carries the REAL PUMPFUN PIRATES skull (assets/pirates/skull_decal.png, alpha decal). The modelled
 // white skull on the hat is found by colour, painted over with the hat felt, and the decal sits on that spot (curved to the surface).
-let _skullTex = null;
-export function skullTexture() { if (_skullTex) return _skullTex; _skullTex = new THREE.TextureLoader().load('assets/pirates/skull_decal.png'); _skullTex.colorSpace = THREE.SRGBColorSpace; _skullTex.anisotropy = 4; return _skullTex; }
+let _skullTex = null,_skullReady;
+export function skullTexture() {
+  if(_skullTex)return _skullTex;
+  _skullReady=new Promise(resolve=>{_skullTex=new THREE.TextureLoader().load('assets/pirates/skull_decal.png',resolve,undefined,()=>resolve(null));});
+  _skullTex.colorSpace=THREE.SRGBColorSpace;_skullTex.anisotropy=4;
+  return _skullTex;
+}
+export function skullTextureReady(){skullTexture();return _skullReady;}
 export const SKULL = { size: 0.075, lift: 0.004 };   // ~9-10 cm in game (the figure is drawn 1.25x the bind size)
 export function skullDecal(geo, skel, body, low, opt = {}) {
   const P = geo.attributes.position, C = geo.attributes.color, N = geo.attributes.normal, n = P.count;

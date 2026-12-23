@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {FLEET_CLASSES} from './fleetClasses.js';
 import {PILLY_FLEET_SOCKETS} from './pillyFleetSockets.js';
 import {compileRemoteSteps,remoteHullSpec} from './upgradeVisuals.js';
-import {harborShipModel} from './dock/harborShipModel.js';
+import {fleetLodBody,fleetLodReady} from './pillyFleetLod.js';
 import {COMMODORE} from '../assets/ships/pvp/unlockSkins.js';
 import {disposeShip,SCHEMES,shipSwimProfile} from './ships.js';
 const guns=[0,1,2,3,5,8];
@@ -37,11 +37,12 @@ const livery=Object.freeze({id:'pilly-slime',swatch:{hull:p.wood,band:p.band,str
 export const fleetOptions=({flagMap,quality,shadows,boss=false}={})=>({skin:boss?COMMODORE:livery,scheme:boss?'commodore':'slime',flagMap,flagScale:boss?1.45:1.15,quality,shadows,pvp:true,aiPilly:true,...(boss?{boss:true}:{})});
 export function fleetSpec(def,boss=false){return remoteHullSpec(def.levels,boss?COMMODORE:livery);}
 export function distantPilly(def,opts){
- const spec=fleetSpec(def,!!opts.boss),mesh=harborShipModel({...spec,npcFleet:FLEET_CLASSES[def.id]},opts.skin),u=mesh.userData;
+ const spec=fleetSpec(def,!!opts.boss),mesh=new THREE.Group(),socket=PILLY_FLEET_SOCKETS[opts.boss?6:def.id];
+ const {body,authored}=fleetLodBody(opts.boss?6:def.id,opts,spec,FLEET_CLASSES[def.id],socket);mesh.add(body);
+ const u=mesh.userData={...spec,body,isShip:true,harborModel:true,authoredFleetLod:authored,skinId:opts.skin.id,npcMasts:FLEET_CLASSES[def.id].masts.length+(spec.sailTrim.fourthMast?1:0),muzzles:{port:[],star:[]},sails:[],lanterns:[]};
  u.fleetClass=def.id;
  // Match the actual compiled gun and captain positions at every LOD.
  // Stand-ins use dimension metadata in world units (root scale 1).
- const socket=PILLY_FLEET_SOCKETS[opts.boss?6:def.id];
  u.deckGuns=socket.deckGuns;u.deckY=socket.deckY;
  if(socket.lookout)u.walkInfo={lookoutClearance:true};
  u.lowerMuzzles={port:[],star:[]};
@@ -74,13 +75,24 @@ export function fleetDetail(){
   if(!job)return;
   job.steps.return();if(job.work.mesh)disposeShip(job.work.mesh);job=null;
  }
- function tick(ships,eye,low){
+ function tick(ships,eye,low,optics=null){
   // Peer compiler also lives on the same frame. Keep fewer full hulls on
   // phone, always favor closest, and keep a last good model on failures.
-  const near=low?140:205,far=near+65,max=low?2:4;
-  const nearby=ships.filter(e=>e.pilly&&e.alive&&e.mesh.parent).map(e=>({e,d:(e.x-eye.x)**2+(e.z-eye.z)**2})).sort((a,b)=>a.d-b.d);
-  const selected=new Set(nearby.filter(({e,d},i)=>i<max&&d<(e.mesh.userData.harborModel?near:far)**2).map(({e})=>e));
+  const near=low?160:240,far=near+65,max=low?2:4;
+  const zoom=optics?Math.max(1,Math.min(4,Math.tan(55*Math.PI/360)/Math.tan(optics.fov*Math.PI/360))):1;
+  const nearby=ships.filter(e=>e.pilly&&e.alive&&e.mesh.parent).map(e=>{
+   const dx=e.x-eye.x,dz=e.z-eye.z,d=dx*dx+dz*dz;
+   // Optical promotion targets a visible hull; preserve physical near hulls
+   // and the existing absolute full-detail mesh budget.
+   const aim=optics&&d>1&&(dx*optics.direction.x+dz*optics.direction.z)>Math.sqrt(d)*Math.hypot(optics.direction.x,optics.direction.z)*Math.cos(Math.max(12,optics.fov*1.4)*Math.PI/180);
+   const range=(e.mesh.userData.harborModel?near:far)*(aim?zoom:1);
+   return {e,d,range,rank:!optics||d<8100||e.boarded?d:8100+d/(aim?zoom*zoom:1)};
+  }).sort((a,b)=>a.rank-b.rank);
+  const selected=new Set(nearby.filter(({e,d,range})=>d<range*range||e.boarded).slice(0,max).map(({e})=>e));
   for(const {e} of nearby)if(!selected.has(e)&&!e.mesh.userData.harborModel&&!e.boarded)replace(e,distantPilly(e.pilly,e.fleetOpts));
+  // One late class asset upgrade per frame; preserve sockets and simulation.
+  const ready=nearby.find(({e})=>e.mesh.userData.harborModel&&!e.mesh.userData.authoredFleetLod&&fleetLodReady(e.fleetOpts.boss?6:e.pilly.id));
+  if(ready)replace(ready.e,distantPilly(ready.e.pilly,ready.e.fleetOpts));
   if(job&&(!selected.has(job.e)||!job.e.alive||!job.e.mesh.parent))clear();
   if(!job){
    const target=nearby.find(({e})=>selected.has(e)&&e.mesh.userData.harborModel&&!(e.retryAfter>performance.now()));

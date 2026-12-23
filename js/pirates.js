@@ -57,6 +57,7 @@ export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_
       if (old) { LIVE.delete(old); disposeFlyingParrot(old); old.root.removeFromParent(); try { old.dispose?.(); } catch {} }   // the old body goes once the new one is in (no blank frame)
       // Island actors share display geometry with player Low, not its full-bright wardrobe.
       p.worldLitWardrobe = worldLitWardrobe && !local;
+      p.localWardrobe = !!local;
       const dressed = gearOnReady(root, p);
       onReady?.(p, dressed);
       return Promise.resolve(dressed).then(() => {if(tk===ticket&&!root.userData.disposed&&root.userData.v4===p)readyForDetail=true;return p;});
