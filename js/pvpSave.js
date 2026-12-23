@@ -106,10 +106,15 @@ export function signOut() { clearCollectionAccount(); const s = session(); ls.se
 // POLLS asked during that wait fail at once without a request (their callers already treat a failed poll as "try later");
 // saves, buys and every other action still go out, and any good answer clears the wait.
 export const POLL_ACTIONS = new Set(['squad_invites', 'fr_list', 'admin_register_net', 'admin_my_state', 'pilly_walk', 'pet_walk', 'parrot_walk', 'top', 'me', 'isl_board', 'isl_state', 'pulse', 'join_gate', 'player_progress']);
+// These successful replies can adopt the authenticated utility catalog.
+const COLLECTION_RECEIPTS=new Set(['dev_sync','acct_sync','shop_state','shop_equip','shop_buy','load','save']);
 async function api(action, body = {}, opts = {}) {
+  const collectionRequest=COLLECTION_RECEIPTS.has(action)?equipIdentity():null;
   const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action)&&!opts.skipPoll, () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, signal:opts.signal, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive, signal:opts.signal });
   let j = null; try { j = await r.json(); } catch {}
   if (opts.beforeApply) await opts.beforeApply();
+  if (collectionRequest!==null&&collectionRequest!==equipIdentity())
+    throw Object.assign(new Error('identity_changed'),{status:409,staleCollection:true});
   if (opts.receiptCurrent&&!opts.receiptCurrent())throw new Error('identity_changed');
   // Account Prestige is a separate cycle. It must never trigger a legacy ship-upgrade reset.
   if (r.ok && j && Number.isFinite(j.prestige) && !['prestige', 'campaign_prestige', 'player_progress', 'player_prestige'].includes(action)) notePrestige(j.prestige);
@@ -202,9 +207,11 @@ export const isBlank = (p) => !p.gold && !p.stats.kills && !p.stats.deaths && !p
 // dev_sync sends the device save (~every 15 s while saving, right away before a purchase); the server keeps its own copy (same pace
 // caps as wallet saves) and answers with what this pirate OWNS + the shop revision. Gold the shop spends is the SERVER's copy.
 const DEV_SYNC_MS = 15000; let devPending = null, devTimer = 0, devChain = Promise.resolve(null);
-let serverCatalog=null, serverGear=null, serverOwner=false;
-function clearCollectionAccount(){serverCatalog=serverGear=null;serverOwner=false;adoptCollection(null);}
+let serverCatalog=null, serverGear=null, serverOwner=false, serverCollectionScope=null;
+function clearCollectionAccount(){serverCollectionScope=serverCatalog=serverGear=null;serverOwner=false;adoptCollection(null);}
 function takeShop(j,ownerGear=null) { if (!j) return;
+  const scope=equipIdentity();
+  if(serverCollectionScope!==scope){clearCollectionAccount();serverCollectionScope=scope;}
   const sk = j.owned?.skins || j.profile?.skins?.owned, gr = j.owned?.gear || j.profile?.gearOwned;
   if (Array.isArray(sk)) shop.skins = sk.filter(x => x !== 'classic'); if (Array.isArray(gr)) shop.gear = normalizeGearOwned(gr);
   if ('catalog' in j){serverCatalog=j.catalog;serverOwner=j.owner===true;}
@@ -212,7 +219,11 @@ function takeShop(j,ownerGear=null) { if (!j) return;
   if(echo)serverGear=cleanGear(echo);
   // Authenticated owner cosmetics use the existing group-local save; owner entitlement comes from shop_state.
   else if(serverOwner&&ownerGear)serverGear=cleanGear(ownerGear);
-  if(Array.isArray(gr))adoptCollection(collectionFromCatalog(serverCatalog,serverGear,shop.gear,serverOwner),shop.gear,serverOwner);
+  if(Array.isArray(gr)){
+    const expires=Date.parse((session()||acct())?.expires_at);
+    adoptCollection(collectionFromCatalog(serverCatalog,serverGear,shop.gear,serverOwner),shop.gear,serverOwner,
+      ()=>scope===serverCollectionScope&&(!Number.isFinite(expires)||Date.now()<expires));
+  }
   if (j.stats) shopStats = j.stats; if (Number.isFinite(j.gold)) shopGold = j.gold | 0; shopOwner = !!j.owner;
   try { dispatchEvent(new CustomEvent('pfp-shop-sync', { detail: { owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner(), goals: j.goals || null, modes: j.modes || null, boosts: j.boosts || null } })); } catch {} } // [Emerly] + the server's boosts (supabase lib.ts boostsFor) // [v105] + Timothy's goals.ts progress
 let shopStats = null, shopGold = null, shopOwner = false;
@@ -252,6 +263,20 @@ export async function shopState(profile) {
     else if (!s && !group && !ownerAll) { const r = await devSyncNow(profile); if (r?.catalog) return shopCache(); }
     const j = await api('shop_state', { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(ownerAll&&profile?{profile}:{}) }); if(!j?.catalog)clearCollectionAccount();takeShop(j,profile?.gear); return shopCache(); }
   catch (e) { console.warn('[shop] state', e.message); return null; }
+}
+// An already-open pocket view can cross identity in another tab. Fetch only
+// the current shop receipt; never send the old in-memory profile as a save.
+let utilityRead=null;
+export function refreshCollectionState(){
+  const auth=progressIdentity();
+  if(!auth||!PVP_FN_URL)return Promise.resolve(null);
+  const scope=equipIdentity();
+  if(utilityRead?.scope===scope)return utilityRead.job;
+  const job=api('shop_state',auth).then(j=>{
+    if(scope!==equipIdentity())return null;
+    if(!j?.catalog)clearCollectionAccount();takeShop(j);return shopCache();
+  }).catch(()=>null).finally(()=>{if(utilityRead?.job===job)utilityRead=null;});
+  utilityRead={scope,job};return job;
 }
 const reqId = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return b64(a).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 // v112 provides a real authenticated shop_equip action. Flush queued saves
@@ -559,7 +584,7 @@ export function saveProfile(profile, { now = false, keepalive = false } = {}) {
   if (!s) { devPending = p; if (now || keepalive) return devFlush(keepalive); if (!devTimer) devTimer = setTimeout(devFlush, DEV_SYNC_MS); return Promise.resolve({ ok: true, device: true }); }
   pending = p;
   const flush = () => { timer = 0; const body = pending; pending = null; if (!body) return inflight || Promise.resolve({ ok: true });
-    inflight = api('save', { token: s.token, profile: body, rev: body.rev }, { keepalive }).then(j => { takeShop(j); return { ok: true, profile: cleanProfile(j.profile) }; }).catch(e => { if (e.status === 401) ls.set(SESSION_KEY, null); return { ok: false, error: e.message, status: e.status }; });
+    inflight = api('save', { token: s.token, profile: body, rev: body.rev }, { keepalive }).then(j => { takeShop(j); return { ok: true, profile: cleanProfile(j.profile) }; }).catch(e => { if (e.status === 401) { ls.set(SESSION_KEY, null); signalProgressIdentityChange(); } return { ok: false, error: e.message, status: e.status }; });
     return inflight; };
   if (now || keepalive) { clearTimeout(timer); return flush(); }
   if (!timer) timer = setTimeout(flush, 3000);
@@ -698,6 +723,7 @@ function acctFlush(keepalive = false) {
         try { dispatchEvent(new CustomEvent('pfp-group-sync', { detail: { drift, levels: up ? x.levels : null, stats: sAny ? sd : null } })); } catch {} }
       return { ok: true, account: true, shop: j };
     } catch (e) {
+      if(e.staleCollection)return {ok:false,status:409};
       if (e.status === 401) { acctDrop('You were logged out (the password was changed or the session ended). This device is back to its own save.'); return { ok: false, status: 401 }; }
       if (!acctPending) acctPending = body; if (!acctTimer) acctTimer = setTimeout(acctFlush, 5000); return { ok: false, error: e.message, status: e.status };
     } }));
@@ -736,6 +762,7 @@ export async function acctLogin(name, pw) {
     takeShop(j); const p = cleanProfile({ ...j.profile, gold: j.owner ? 0 : j.profile?.gold });
     { let all; try { all = JSON.parse(ls.get(DEVICE_KEY) || '{}'); } catch { all = {}; } all.profiles = { ...(all.profiles || {}), device: { ...p, updated: Date.now() } }; ls.set(DEVICE_KEY, JSON.stringify(all)); }
     ls.set('pfp_name', j.name); ls.set(ACCT_KEY, JSON.stringify({ token: j.token, name: j.name, owner: !!j.owner, expires_at: j.expires_at }));
+    signalProgressIdentityChange();
     return { ok: true, name: j.name, owner: !!j.owner };
   } catch (e) { return { ok: false, error: e.message, status: e.status }; }
 }
@@ -776,6 +803,7 @@ function invalidateProgress() {
   progressReads.clear();
 }
 function signalProgressIdentityChange() {
+  if(serverCollectionScope!==null&&serverCollectionScope!==equipIdentity())clearCollectionAccount();
   invalidateProgress();
   clearAuraProof();
   try { dispatchEvent(new Event('pfp-xp-identity')); } catch {}

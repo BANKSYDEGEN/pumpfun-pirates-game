@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { PLAZA_EXT, VILLAGE_ROADS, villageRoadY, RUM_HILL_EDGE } from './village.js';
 import { pathGeometry, PARCEL } from '../tavern/parcel.js';
 
-const slate=0x475452, blue=0x36555a, ivory=0xdecba7, gilt=0xba8c49;
-const stones=[0xb8a58c,0xb8ab94,0xc5b89e,0xcabc9e,0xada18c,0xc9b797];
+const slate=0xa39f95, blue=0xa59f95, ivory=0xbdbaaf, gilt=0xb0a99a;
+const stones=[0xb6b4ad,0xbdbab1,0xc4c0b5,0xc3c0b7,0xb0aea5,0xbab7ad];
 
 
 // Register a strip along local +x. The signed cross offset is -local z.
@@ -38,7 +38,13 @@ function batch({k,T}) {
     for(const [mat,{points,colors}] of bins){
       const g=new THREE.BufferGeometry();
       g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));g.computeVertexNormals();
-      k.add(g,(_,i)=>colors[i],{mat,outline:false});
+      const piece=k.add(g,(_,i)=>colors[i],{mat,outline:false});
+      // Retag only raised stone courses, keeping exact batch keys, range
+      // offsets, geometry and pivots so existing Build Mode edits still apply.
+      if(mat===11 && piece?.attributes?.aMat){
+        const {normal:n,aMat:a}=piece.attributes;
+        for(let i=0;i<a.count;i++)if(n.getY(i)>.91)a.setX(i,10);
+      }
     }
     bins.clear();
   }
@@ -123,7 +129,7 @@ export function buildHarborPaving(h) {
     strip(h,'village_quay',a,b,c,0,y);
     for(let i=0;i<=n;i++){
       const u=i===n?stop:a+i*pitch,v=i===n?b:a+(i+1)*pitch;
-      rect(u,v,c,0,y,0,0xb9a890,11);
+      rect(u,v,c,0,y,0,0xb9b7ae,11);
       rect(u+.01,v-.01,c+.08,-.47,y,.012,stone());
       rect(u+.01,v-.01,-.41,-.07,y,.013,slate);
     }
@@ -186,15 +192,15 @@ export function buildHarborPaving(h) {
     for(const j of PV.JETTIES){
       const top=()=>j.y;
       for(const z of [9.2,PV.JETTY.lz1-1.15]){
-        rect(j.lx-5.7,j.lx+5.7,z-.24,z+.24,top,.024,0x614133,26);
-        for(const s of [-1,1])rect(j.lx-5.7,j.lx+5.7,z+s*.27-.023,z+s*.27+.023,top,.025,gilt,0);
-        for(let i=-5;i<=5;i++)rect(j.lx+i-.045,j.lx+i+.045,z-.045,z+.045,top,.035,0xc59f63,0);
+        rect(j.lx-5.7,j.lx+5.7,z-.24,z+.24,top,.024,0x927558,27);
+        for(const s of [-1,1])rect(j.lx-5.7,j.lx+5.7,z+s*.27-.023,z+s*.27+.023,top,.025,0x8f7559,0);
+        for(let i=-5;i<=5;i++)rect(j.lx+i-.045,j.lx+i+.045,z-.045,z+.045,top,.035,0x9c8366,0);
       }
       for(const s of [-1,1]){
         const x=j.lx+s*4.9;
         for(let i=0;i<8;i++){
           const z=9.56+i*6;
-          rect(x-.12,x+.12,z,z+5.93,top,.022,i%2?0x825936:0x704a2f,26);
+          rect(x-.12,x+.12,z,z+5.93,top,.022,i%2?0x907659:0x8f7357,27);
         }
       }
     }

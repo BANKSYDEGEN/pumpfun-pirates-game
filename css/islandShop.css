@@ -343,3 +343,47 @@
 .ishop-aura-color{display:inline-flex;align-items:center;gap:6px;color:#ffe8b5;font-size:11px;font-weight:700;letter-spacing:.05em}
 .ishop-aura-color[hidden]{display:none}
 .ishop-aura-color select{min-height:28px;padding:2px 7px;background:#0d171e;color:#f6ddaa;border:1px solid #8d774e;border-radius:5px}
+
+/* Owned ship/house closets and crew outfits share the same compact dresser.
+   Vendor catalog, balances and purchase controls keep their existing styles. */
+#island-shop.wardrobe .ishop-panel {
+  background: radial-gradient(ellipse at 85% 0%,#2b4354 0,#152635 38%,#111e2a 75%);
+  border-color:#b39463;box-shadow:inset 0 1px #e6cb9d55,0 12px 45px #0009;
+}
+#island-shop.wardrobe .ishop-awning{display:none}
+#island-shop.wardrobe .ishop-title small{color:#c5d1d6}
+#island-shop.wardrobe .ishop-chips,#island-shop.wardrobe .ishop-subchips{
+  flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;
+  scrollbar-color:#a88c62 transparent;scroll-padding-inline:6px;background:#12212d;
+}
+#island-shop.wardrobe .ishop-chips button,#island-shop.wardrobe .ishop-subchips button{flex:none}
+#island-shop.wardrobe .ishop-chips .ishop-look{
+  color:#ffe3ad;background:#293e4e;border-color:#8d7755;
+}
+#island-shop.wardrobe .ishop-chips .ishop-look:hover{background:#385167}
+#island-shop.wardrobe .ishop-detail{
+  background:linear-gradient(165deg,#263c4b,#131f2b 74%);border-color:#9a815d9c;
+}
+#island-shop.wardrobe .ishop-card{background:linear-gradient(#213443,#162632)}
+#island-shop.wardrobe .ishop-card.equipped{border-color:#66ab8d}
+#island-shop.wardrobe .ishop-card.sel{border-color:#f0cc91;box-shadow:inset 0 0 0 1px #efd09c77}
+#island-shop.wardrobe .ishop-card .ishop-name{min-height:0;align-items:start}
+#island-shop.wardrobe .ishop-grid{align-items:start}
+#island-shop .ishop-trim-none{display:grid;place-items:center;font:600 12px/1.3 system-ui,sans-serif;color:#becbd2}
+#island-shop.wardrobe .ishop-toolbar{flex-wrap:nowrap}
+#island-shop.wardrobe .ishop-search{min-width:0}
+#island-shop.wardrobe .ishop-count{flex:0 0 auto}
+#island-shop.wardrobe button:is(:focus-visible,.pad-focus){outline:2px solid #ffdf9d;outline-offset:-2px}
+@media (orientation:portrait){
+  #island-shop.wardrobe .ishop-chips button,#island-shop.wardrobe .ishop-subchips button{
+    min-height:44px;padding-inline:8px;font-size:12px;
+  }
+  #island-shop.wardrobe .ishop-body{grid-template-rows:minmax(0,32%) minmax(0,1fr)}
+  #island-shop.wardrobe .ishop-detail{grid-template-columns:minmax(82px,30%) 1fr}
+  #island-shop.wardrobe .ishop-info h4{font-size:16px}
+}
+#island-shop .pfp-lookcolor > div{
+  border-color:#b69765!important;background:linear-gradient(155deg,#273f51,#142432 70%)!important;
+}
+#island-shop .pfp-lookcolor button:not(:last-child){background-color:#142432!important}
+#island-shop .pfp-lookcolor button:is(:focus-visible,.pad-focus){outline:2px solid #ffe0a3;outline-offset:2px}

@@ -75,23 +75,27 @@ export function collectionEligible(state,slot,id,{buy=false}={}){
 }
 // In-memory accepted snapshot only. A browser save is never proof of a new purchase.
 let confirmed=null;
-export function adoptCollection(raw,owned,owner=false){
- const c=parseCollection(raw);
- confirmed=c?{source:'live',collection:c,owned:{gear:Array.isArray(owned)?owned.slice():[]},owner:owner===true,collectionOwner:owner===true}:null;
+function currentCollectionState(){
+ if(confirmed?.isCurrent&&!confirmed.isCurrent())confirmed=null;
  return confirmed;
 }
-export const confirmedCollection=()=>confirmed?.collection??null;
-export const confirmedCollectionOwner=()=>confirmed?.collectionOwner===true;
+export function adoptCollection(raw,owned,owner=false,isCurrent=null){
+ const c=parseCollection(raw);
+ confirmed=c?{source:'live',collection:c,owned:{gear:Array.isArray(owned)?owned.slice():[]},owner:owner===true,collectionOwner:owner===true,isCurrent}:null;
+ return confirmed;
+}
+export const confirmedCollection=()=>currentCollectionState()?.collection??null;
+export const confirmedCollectionOwner=()=>currentCollectionState()?.collectionOwner===true;
 export function sanitizeCollectionGear(g,slots=COLLECTION_SLOTS){
- const next={...g};
+ const next={...g},active=currentCollectionState();
  for(const slot of slots){
   const id=next[slot],r=collectionItem(id);
-  if(r&&(!confirmed||confirmed.collection.equipped[slot]!==id||!collectionEligible(confirmed,slot,id)))next[slot]=defaults[slot];
+  if(r&&(!active||active.collection.equipped[slot]!==id||!collectionEligible(active,slot,id)))next[slot]=defaults[slot];
  }
  return next;
 }
-export function confirmedScubaOwned(){return !!confirmed&&confirmed.collection.items.some(x=>x.key==='gear:scuba:scuba_kit')&&collectionOwned(confirmed.owned.gear,collectionItem('scuba_kit'),confirmed.collectionOwner)}
-export function confirmedScuba(){return confirmed?.collection.equipped.scuba==='scuba_kit'&&confirmedScubaOwned()}
+export function confirmedScubaOwned(){const active=currentCollectionState();return !!active&&active.collection.items.some(x=>x.key==='gear:scuba:scuba_kit')&&collectionOwned(active.owned.gear,collectionItem('scuba_kit'),active.collectionOwner)}
+export function confirmedScuba(){return confirmedCollection()?.equipped.scuba==='scuba_kit'&&confirmedScubaOwned()}
 export const collectionTrimWire=(id)=>['privateer_belt','privateer_chain','privateer_sash'].indexOf(id)+1+'';
 export const collectionTrimFromWire=w=>typeof w==='string'&&/^[1-3]$/.test(w)?['privateer_belt','privateer_chain','privateer_sash'][+w-1]:'none';
 
@@ -101,9 +105,9 @@ function validPortableConfig(v){
  if(v.maxCastRangeM!==18||v.minCastRangeM!==1.5||v.maxPlatformSpeedMps!==.35||v.maxElevationAboveWaterM!==14||v.minElevationAboveWaterM!==-.35||v.ticketMinMs!==1200||v.ticketTtlMs!==30000)return null;
  return {...v};
 }
-export function confirmedRod(){return confirmed?.collection.equipped.rod==='fishing_pole'&&confirmedRodOwned();}
+export function confirmedRod(){return confirmedCollection()?.equipped.rod==='fishing_pole'&&confirmedRodOwned();}
 
-export function confirmedRodOwned(){return !!confirmed?.collection.portableFishing&&confirmed.collection.items.some(x=>x.key===ROD_ROW.canonical)&&collectionOwned(confirmed.owned.gear,ROD_ROW,confirmed.collectionOwner);}
+export function confirmedRodOwned(){const active=currentCollectionState();return !!active?.collection.portableFishing&&active.collection.items.some(x=>x.key===ROD_ROW.canonical)&&collectionOwned(active.owned.gear,ROD_ROW,active.collectionOwner);}
 
 // Personal admin visibility only; this cannot create an NFT entitlement.
 export const canShowPersonalAura=(vendor,reply,verified=false)=>

@@ -24,8 +24,8 @@ import { evalSkyNow, setPhase as setSkyPhase, clearPhase as clearSkyPhase, skyPh
 import { createWakes } from './wake.js'; // [aaa water] Kelvin wake trails
 import { initKit } from './shipKit.js'; // [Timothy] Blender ship art kit
 import { attachCaptain, localCaptain, registerCaptainBuilder, setLocalCaptain } from './captainSlot.js'; // [Timothy v2] your captain pirate at the wheel
-import { setLocalSkin } from './pirateGear.js'; // [Timothy] shop clothes follow your ship skin
-import { applyStandardShipPaint, clearStandardShipPaint } from './shipPaintLocal.js';
+import { setLocalSkin, setWardrobeRenderer } from './pirateGear.js'; // [Timothy] shop clothes follow your ship skin
+import { applyStandardShipPaint, clearStandardShipPaint, activeShipPalette } from './shipPaintLocal.js';
 import { applyShipGear } from './shipGear.js'; // [Raul shop items 2] your shop FLAG + FIGUREHEAD on your ship
 import { buildCaptainV4, tickPirates } from './pirates.js'; // [v100] Raul's v4 pirates: you are the captain at your wheel + the on-foot pirate
 import { initCrewV4, V4 } from './crewV4.js'; import { pirateBodyLod } from './pirateGLB.js';
@@ -165,7 +165,7 @@ let localGear = getLocalGear(), crewGearT = 1, PGmod = null;
 import('./pirateGear.js').then(m => { PGmod = m; });
 import('./bondfx.js').then(m => m.startBondFx()).catch(() => {}); // [heliuswh] island-wide $SUNK BONDED celebration (chain-confirmed only)
 const localGearColors = () => getLocalColors();
-addEventListener('pfp-crew', () => { crewGearT = 0; }); addEventListener('pfp-gear', () => { crewGearT = 0; }); // [v109b] the crew reads getLocalGear() (your resolved gear + free colours), not the event's (the BR profile copy has no clothes colour)
+addEventListener('pfp-crew', () => { crewGearT = 0; }); addEventListener('pfp-wardrobe-livery',()=>{crewGearT=0;}); addEventListener('pfp-gear', () => { crewGearT = 0; }); // [v109b] the crew reads getLocalGear() (your resolved gear + free colours), not the event's (the BR profile copy has no clothes colour)
 
 if (bootStep) bootStep.textContent = 'Preparing the sea';
 // ---------- renderer / scene ----------
@@ -190,6 +190,7 @@ const PR0 = screenCap(innerWidth, innerHeight);
 const HI_DPR = PR0 >= 1.5; // [sharp] at high-DPI, drop MSAA (FXAA optional via ?fxaa=1; default is none, which stays sharper)
 // HIGH renders into its own multisampled scene target: a second MSAA canvas is unused.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !phoneBudget && !HIGH && !LOW_PICK && !HI_DPR, powerPreference: 'high-performance' });
+setWardrobeRenderer(renderer);
 // Set the size and ratio together. Separate setters resize twice when a
 // large display rotates or the viewport moves between monitors.
 function resizeSurface(w, h, ratio) {
@@ -2159,7 +2160,7 @@ function frame() {
     dock?.ship(dt); // [Emerly] docking ease / moored pose, SAFE HARBOR, on-foot pirate + prompts
     dockCoverTick(); // [v157] hide the sea spawn until the dock is on (it moors you on that frame)
     floatShip(player, dt);
-    setLocalSkin(player.mesh?.userData?.skinId); // [Timothy] your shop clothes follow your ship skin (no-op unless it changed)
+    setLocalSkin(player.mesh?.userData?.skinId,activeShipPalette(player.mesh)); // [Timothy] your shop clothes follow your ship skin (no-op unless it changed)
     if (game.mode !== 'pvp' && !player.mesh.userData.harborModel) shipTick(player.mesh, { speed: player.speed || 0, alive: player.alive, dt, t: game.t }); // [t1716u] Harbor skins (Flaming/Diamond/Ghost/Golden/Kraken/tierLooks)
     for (const e of enemies) updateEnemy(e, dt);
     escorts.update(dt); // [escorts]

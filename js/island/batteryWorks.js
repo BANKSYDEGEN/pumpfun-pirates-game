@@ -80,7 +80,7 @@ export function dressHeadland(g) {
   g.computeBoundingSphere();
 }
 
-const lime=[0xc7af8a,0xd5c19d,0xcfb996,0xbfa88a,0xdac7a7];
+const lime=[0xb4b2a9,0xc0beb5,0xbcb8ae,0xa9a79f,0xc6c2b9];
 const slate=0x454749,iron=0x333538,gilt=0xc3934c,oak=0x815033;
 function stair(P,low){
   for(let f=0;f<flights;f++){
@@ -95,12 +95,12 @@ function stair(P,low){
         for(let a=0;a<3;a++){
           const [u,v]=profile[a],[w,b]=profile[a+1];
           const z=bands[j-1],e=bands[j];
-          P.quad(edge?'slate':'paint',edge?slate:lime[(i*3+f+j*2)%5],
+          P.quad('paint',edge?0xa4a198:lime[(i*3+f+j*2)%5],
             [u,v,z],[u,v,e],[w,b,e],[w,b,z],a===0?.67:a===1?1.10:1);
         }
       }
       if(!low && i%5===0)for(const s of [-1,1])
-        P.box('brass',gilt,x+.19,y+.003,s*3.82,.21,.012,.084);
+        P.box('brass',0x8f8977,x+.19,y+.003,s*3.82,.21,.012,.084);
     }
     if(f===flights-1)break;
     const x=start+run+rest/2,y=base+rise;

@@ -62,7 +62,7 @@ export const HAT_SWATCHES = Object.freeze([
   ['PURPLE', '#7a3fb0'], ['PINK', '#ff5fa2'], ['ORANGE', '#ff7a1a'], ['WHITE', '#f4f1e8'], ['BLACK', '#1c1c20'], ['BROWN', '#8a5a32'],
 ]);
 const HAT_DEFAULT = { bandana: '#c8302c', tricorn: '#18181b', bicorne: '#e9b949', crown: '#8e1b2a', helmet_hq: '#5b6b32', mask_luchador: '#e2a823' };   // [Raul gear colours] helmet = his olive, mask = his gold (DEFAULT swatch)   // tricorn = Raul's black felt, crown = his velvet
-export const hatColorHex = (hat, i) => (i > 0 && HAT_SWATCHES[i - 1] ? HAT_SWATCHES[i - 1][1] : HAT_DEFAULT[hat] || '#c8302c');
+export const hatColorHex = (hat, i,c=null) => (i > 0 && HAT_SWATCHES[i - 1] ? HAT_SWATCHES[i - 1][1] : shipFabric(c)||HAT_DEFAULT[hat]||'#c8302c');
 
 // SKIN + HAIR COLOUR (BANKSY: "skin color and hair color choice"): free picks from these curated lists, 0 = Raul's baked default.
 // APPEND-ONLY (the index goes over the network). Natural tones first.
@@ -88,7 +88,8 @@ export const CLOTH_SWATCHES = Object.freeze([
 // [v6-store-clothes] BANKSY 2:03 PM "Also add color options to cape": free cape colour, 0 = the cape's own colours (every old save), 1..7 = these (APPEND-ONLY)
 export const CAPE_SWATCHES = Object.freeze([['RED', '#b3202a'], ['BLACK', '#1c1c22'], ['NAVY', '#1b2f6b'], ['EMERALD', '#1f8a5a'], ['PURPLE', '#5b2a86'], ['GOLD', '#d9a62e'], ['WHITE', '#ecebe4']]);
 // [v6-store-clothes] BANKSY 2:20 PM "Add colors to the pants and shoes": the same free swatches (0 = the item's own colours)
-const SHOE_TINT = (g) => (g.bootsColor ? { recolor: capeHex(g.bootsColor) } : null), PANTS_TINT = (g) => (g.pantsColor ? { recolor: capeHex(g.pantsColor) } : null);
+const fabricTint=(i,c)=>{const recolor=capeHex(i)||shipFabric(c);return recolor?{recolor}:null;};
+const SHOE_TINT = (g,c) => fabricTint(g.bootsColor,c), PANTS_TINT = (g,c) => fabricTint(g.pantsColor,c);
 export const capeHex = (i) => (i > 0 && CAPE_SWATCHES[i - 1] ? CAPE_SWATCHES[i - 1][1] : null);
 export const LOOK_KEYS = ['hatColor', 'hookSide', 'legSide', 'skinColor', 'hairColor', 'outfitColor', 'body', 'eyeColor', 'capeColor', 'pantsColor', 'bootsColor']; // [v115] eyeColor: 0 = DEFAULT, 1.. = EYE_SWATCHES // [v112] body: 0 = male (default, every old save), 1 = female
 // the clothes colours for this gear: the ship skin's (colors.skin) unless the player picked a clothes colour (trim stays the skin's)
@@ -108,13 +109,25 @@ const SKIN_CLOTH = {
   sunking: ['#faf2de', '#fff8ea', '#ffc23a'], poseidon: ['#1a6aa8', '#bff4ff', '#ffc23a'],
 };
 export const knownGearSkin = (id) => id === 'classic' || !!SKIN_CLOTH[id];
+// Stock classic references the shipped hull/sail/trim swatch in skins.js.
+// Match Ship is independent of an override on another clothing slot.
+const CLASSIC_LIVERY=['#6a4026','#e0cda7','#d2a257'];
+export function shipFabric(colors,light=false) {
+  if (!colors?.skin) return null;
+  const k=SKIN_CLOTH[colors.skin]||CLASSIC_LIVERY;
+  return (light?colors.shipSails:colors.shipHull)||k[light?1:0];
+}
+export function wardrobeFabric(slot,id,colors) {
+  return shipFabric(colors,slot==='outfit'&&id==='shirt')||
+    (slot==='outfit'?outfitColors(id,colors).cloth:slot==='hat'?hatColorHex(id,0):'#6a4026');
+}
 // colors: { skin } (ship skin id) and / or explicit { cloth, trim } overrides
 // [capes 2] the captain's cape fold valleys (its cyan key): the cape colour, 30% darker
 function capeFold(hex) { const n = parseInt(String(hex).replace('#', ''), 16) || 0, f = (v) => Math.round(v * 0.7).toString(16).padStart(2, '0'); return '#' + f(n >> 16 & 255) + f(n >> 8 & 255) + f(n & 255); }
 export function outfitColors(outfit, colors = {}) {
   // tank = all cloth, t-shirt = cream with cloth stripes, coat = cloth + trim edging over a cream shirt with navy (DEFAULT) / cloth stripes
   const k = SKIN_CLOTH[colors?.skin], d = { tank: '#f1ede2', tshirt: '#222c4e', coat: '#c8302c', shirt: '#f4efe3', suit: '#b3201f', singlet: '#c8302c' }[outfit] || '#f1ede2';
-  const cloth = colors?.cloth || (k ? (outfit === 'shirt' ? k[1] : k[0]) : d), trim = colors?.trim || (k ? k[2] : outfit === 'suit' ? '#1d2a52' : '#e9b949');   // shirt = the skin's light colour
+  const cloth = colors?.cloth || shipFabric(colors,outfit==='shirt') || d, trim = colors?.trim || colors?.shipTrim || (colors?.skin?(k||CLASSIC_LIVERY)[2]:outfit === 'suit' ? '#1d2a52' : '#e9b949');   // shirt = the skin's light colour
   return { cloth, trim, stripe: outfit === 'coat' && !k && !colors?.cloth ? '#222c4e' : cloth };
 }
 
@@ -130,8 +143,8 @@ const PARROTS = {
   parrot_diamond: { 1: '#bfe8ff', 2: '#eefaff', 3: '#8fd0f2', 4: '#ffffff', facets: true },     // crystal facets + glints
 };
 const PIECES = {
-  'hat:bandana': [['hat_bandana'], 'head', (g) => ({ 1: hatColorHex('bandana', g.hatColor) })],
-  'hat:bicorne': [['hat_bicorne'], 'head', (g) => ({ 1: hatColorHex('bicorne', g.hatColor) })],
+  'hat:bandana': [['hat_bandana'], 'head', (g,c) => ({ 1: hatColorHex('bandana', g.hatColor,c) })],
+  'hat:bicorne': [['hat_bicorne'], 'head', (g,c) => ({ 1: hatColorHex('bicorne', g.hatColor,c) })],
   'eyes:eyepatch': [['eyes_eyepatch'], 'head', null], 'eyes:sunglasses': [['eyes_sunglasses'], 'head', null], 'eyes:laser': [['eyes_vr'], 'head', null] /* [v121] id 'laser' = VR GOGGLES now (owners keep the purchase) */,
 };
 for (const [id, pal] of Object.entries(PARROTS)) PIECES['parrot:' + id] = [pal.crest ? ['parrot_parrot', 'parrot_crest'] : ['parrot_parrot'], 'spine', () => pal, pal];
@@ -140,10 +153,10 @@ for (const [id, pal] of Object.entries(PARROTS)) PIECES['parrot:' + id] = [pal.c
 // better in game (tricorn, hooks) or is his alone (crown, pegs, pirate shirt, captain's coat). Everything else is merged into
 // Timothy's single gear mesh. [Raul slot, item id, colours(gear, colors)]
 const RAUL = {
-  'hat:tricorn':   ['head', 'hat_tricorn', (g) => ({ hat: hatColorHex('tricorn', g.hatColor) })],
+  'hat:tricorn':   ['head', 'hat_tricorn', (g,c) => ({ hat: hatColorHex('tricorn', g.hatColor,c) })],
   'hat:crown':     ['head', 'crown', (g, c, p) => ({ accent: crownHairHex(p, g) })],   // [v109b] BANKSY: the crown's velvet = the wearer's hair colour (gold rim + gems untouched). [v643] V7 COLOR_0 hair is white (colour lives in the Meshy texture / v7Hair), so crownHairHex samples the live hair, including DEFAULT + locked NFT hair.
   'hat:crown_imperial': ['head', 'crown_imperial', null],
-  'hat:helmet_hq':  ['head', 'helmet_hq', (g) => (g.hatColor ? { recolor: hatColorHex('helmet_hq', g.hatColor) } : null)],   // [Raul gear colours] the hat colour repaints the olive shell (0 = his olive; js/gearRecolor.js)   // [v144] Raul's HQ Helmet (own texture, no tint)   // [v143] Raul's Imperial State Crown (own purple velvet, ermine rim, gems)
+  'hat:helmet_hq':  ['head', 'helmet_hq', (g,c) => ((g.hatColor||shipFabric(c)) ? { recolor: hatColorHex('helmet_hq', g.hatColor,c) } : null)],   // [Raul gear colours] the hat colour repaints the olive shell (0 = his olive; js/gearRecolor.js)   // [v144] Raul's HQ Helmet (own texture, no tint)   // [v143] Raul's Imperial State Crown (own purple velvet, ermine rim, gems)
   // hooks + peg: the side the player picked (gear.hookSide / legSide 'L' | 'R') = Raul's left or right model on that arm / leg
   'hook:hook_iron': [(g) => 'hand' + g.hookSide, (g) => 'hook_' + g.hookSide.toLowerCase(), null], 'hook:hook_gold': [(g) => 'hand' + g.hookSide, (g) => 'hook_' + g.hookSide.toLowerCase(), null, { gold: true }],
   'leg:peg':       [(g) => 'leg' + g.legSide, (g) => 'peg_' + g.legSide.toLowerCase(), null],
@@ -155,8 +168,8 @@ const RAUL = {
 };
 // [v123] v5 bodies: Raul's per-body fits (raul_polish) replace these merged pieces (js/pirateItems.js v5only items)
 const RAUL5 = {
-  'hat:bicorne':   ['head', 'hat_bicorne', (g) => ({ 1: hatColorHex('bicorne', g.hatColor) })],
-  'hat:bandana':   ['head', 'hat_bandana', (g) => ({ 1: hatColorHex('bandana', g.hatColor) })],
+  'hat:bicorne':   ['head', 'hat_bicorne', (g,c) => ({ 1: hatColorHex('bicorne', g.hatColor,c) })],
+  'hat:bandana':   ['head', 'hat_bandana', (g,c) => ({ 1: hatColorHex('bandana', g.hatColor,c) })],
   'eyes:eyepatch': ['eyes', 'eyes_eyepatch', null],
   'eyes:laser':    ['eyes', 'eyes_vr', null],
   'face:facepaint_retardio': ['face', 'facepaint_retardio', null],   // [v145] v4 bodies draw nothing for it
@@ -175,9 +188,9 @@ const RAUL5 = {
   // [V6 store] shoes in the boots slot (one pair at a time), pants = the body's 'base' item (boots cut them at the shaft, pegs at the knee)
   'boots:boots_classic': ['boots', 'boots_classic', SHOE_TINT], 'boots:sandals': ['boots', 'sandals', SHOE_TINT], 'boots:shoes_buckle': ['boots', 'shoes_buckle', SHOE_TINT], 'boots:boots_sea': ['boots', 'boots_sea', SHOE_TINT],
   'pants:classic_pants': ['base', 'classic_pants', PANTS_TINT], 'pants:canvas_pants': ['base', 'canvas_pants', PANTS_TINT], 'pants:sailor_trousers': ['base', 'sailor_trousers', PANTS_TINT], 'pants:leather_breeches': ['base', 'leather_breeches', PANTS_TINT],
-  'cape:cape_tattered': ['cape', 'cape_tattered', (g) => (g.capeColor ? { recolor: capeHex(g.capeColor) } : null)], 'cape:cape_captain': ['cape', 'cape_captain', (g, c) => { const k = capeHex(g.capeColor) || outfitColors('suit', c).cloth; return { 1: k, 2: capeFold(k) }; }], 'cape:cape_royal': ['cape', 'cape_royal', (g) => (g.capeColor ? { recolor: capeHex(g.capeColor) } : null)],   // [v6-store-clothes] cape colour
+  'cape:cape_tattered': ['cape', 'cape_tattered', (g,c) => fabricTint(g.capeColor,c)], 'cape:cape_captain': ['cape', 'cape_captain', (g, c) => { const k = capeHex(g.capeColor) || shipFabric(c) || outfitColors('suit', c).cloth; return { 1: k, 2: capeFold(k) }; }], 'cape:cape_royal': ['cape', 'cape_royal', (g,c) => fabricTint(g.capeColor,c)],   // [v6-store-clothes] cape colour
   'parrot:pet_monkey': ['shoulder', 'pet_monkey', null], 'parrot:pet_cat': ['shoulder', 'pet_cat', null], 'parrot:pet_cat_black': ['shoulder', 'pet_cat_black', null], 'parrot:pet_chimp': ['shoulder', 'pet_chimp', null], 'parrot:pet_gorilla': ['shoulder', 'pet_gorilla', null], 'parrot:pet_gorilla_white': ['shoulder', 'pet_gorilla_white', null], 'parrot:pet_tiger': ['shoulder', 'pet_tiger', null],
-  'hat:mask_luchador': ['head', 'mask_luchador', (g) => (g.hatColor ? { recolor: hatColorHex('mask_luchador', g.hatColor) } : null)],   // [Raul gear colours] the hat colour = the hood; flames + trim auto-contrast (0 = his gold)
+  'hat:mask_luchador': ['head', 'mask_luchador', (g,c) => ((g.hatColor||shipFabric(c)) ? { recolor: hatColorHex('mask_luchador', g.hatColor,c) } : null)],   // [Raul gear colours] the hat colour = the hood; flames + trim auto-contrast (0 = his gold)
 };
 const raulOf = (p, key) => {
   const [slot,id]=key.split(':'),r=collectionItem(id);
@@ -313,7 +326,10 @@ function localGear0() {
   if (!c || !c.gearV) return normalizeGear(c ? pickLook(c) : null);   // the look (skin / hair / sides) is kept even before any gear
   return normalizeGear({ hat: c.hat === 'none' && holiday(c.winterHat) ? c.winterHat : c.hat, outfit: c.outfit, eyes: c.eyes ?? c.face, parrot: c.parrot, hook: c.hook, leg: c.leg, face: c.facePaint, ...Object.fromEntries([...EXTRA_SLOTS, 'pants', 'trim', 'scuba'].map((k) => [k, c[k]])), ...pickLook(c) });
 }
-export const getLocalColors = () => ({ skin: _skin });
+let localLivery=null, wardrobeRenderer=null;
+export const getLocalColors = () => localLivery || { skin: _skin };
+export const setWardrobeRenderer = (r) => {wardrobeRenderer=r;};
+export const getWardrobeRenderer = () => wardrobeRenderer;
 const LOCAL = new Set();   // your own pirates (on-foot + captain at the wheel), re-dressed by setLocalGear / setLocalSkin
 export function markLocal(target) { const r = rootOf(target); if (r) LOCAL.add(r); return target; }
 export function unmarkLocal(root) { LOCAL.delete(root); } // [shop-exit-crash] a disposed figure (the old captain of a rebuilt ship) must not stay referenced
@@ -350,7 +366,15 @@ if (typeof window !== 'undefined') {
   window.applyPirateGear = (obj, gear) => { applyGear(obj, { ...normalizeGear(gear), ...pickLook(getLocalGear()) }, getLocalColors()); markLocal(obj); return true; };
 }
 // your ship skin changed (main.js calls this; cheap no-op when unchanged): your clothes take its colours at once
-export function setLocalSkin(id) { const k = knownGearSkin(id) ? id : 'classic'; if (k === _skin) return; _skin = k; redressLocal(); }
+let lastPalette=null;
+export function setLocalSkin(id,paint=null) {
+  const k=knownGearSkin(id)?id:'classic', applied=k==='classic'?paint:null;
+  if(k===_skin&&applied===lastPalette)return;
+  lastPalette=applied;_skin=k;
+  localLivery=applied?{skin:k,shipHull:applied.hull,shipTrim:applied.trim,shipSails:applied.sails}:{skin:k};
+  redressLocal();
+  try {dispatchEvent(new Event('pfp-wardrobe-livery'));} catch {}
+}
 
 // ---------- loading ----------
 let _loader = null; const _libs = {};

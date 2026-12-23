@@ -46,6 +46,7 @@ export function clearStandardShipPaint(ship) {
   for(const t of current.textures.values())t.dispose();
   painted.delete(ship);
 }
+export const activeShipPalette=(ship)=>{const state=painted.get(ship);return state?.bound.length?state.palette:null;};
 export const standardPaintEligible=(ship)=>!!(ship?.userData.skinId==='classic'&&!ship.userData.harborModel&&ship.userData.defaultPaintMaps);
 export function applyStandardShipPaint(ship,wallet,low) {
   const ud=ship?.userData;
@@ -56,7 +57,7 @@ export function applyStandardShipPaint(ship,wallet,low) {
   const current=painted.get(ship);
   if(current?.key===key)return current.bound.length>0;
   clearStandardShipPaint(ship);
-  const state={key,bound:[],materials:new Map(),textures:new Map()};
+  const state={key,palette,bound:[],materials:new Map(),textures:new Map()};
   function bind(mesh,role){
     const prev=mesh.material;
     if(!prev?.map||!layers.includes(role))return;

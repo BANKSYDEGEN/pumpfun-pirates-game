@@ -2,7 +2,7 @@
 // The pre-existing cave envelope and layered tunnel still own every seam.
 import * as THREE from 'three';
 import { skullTunnelFloor, SKULL_TUNNEL_LAMPS, skullExitFloor } from './skullCaveArt.js';
-import { capLip, capRise } from './skullDescent.js';
+import { exitPeak } from './skullDescent.js';
 import { vaultMaterial, surfaces } from './skullVaultLook.js';
 import { addHoard } from './skullHoard.js';
 import { addRibs } from './skullRibs.js';
@@ -238,62 +238,17 @@ export function createLowerGallery(route,low,uTime,flames){
       }
       for(const {a,b,c,d,first,last,name,open} of part.spans){
         quad(bed,up(a,.025),up(c,.025),up(d,.025),up(b,.025));
+        // Turn the raised tread down into the native trail at the sill.
+        if(last&&name!=='spine')quad(bed,up(c,.025),up(c,-.14),up(d,-.14),up(d,.025));
         if(open!==-1)join(profile(a,b,first),profile(c,d,last));
         if(open!==1)join(profile(d,c,last),profile(b,a,first));
-        const left=ridge(a,b,first),right=ridge(c,d,last&&name==='spine');
+        const left=ridge(a,b,first),right=last&&name!=='spine'?mid(c,d,exitPeak):ridge(c,d,last);
         if(first){
           roof.push(...up(a,3.62),...up(b,3.62),...right,
             ...up(a,3.62),...right,...up(c,3.62),...up(b,3.62),...up(d,3.62),...right);
         }else{
           quad(roof,up(a,3.62),left,right,up(c,3.62));
           quad(roof,left,up(b,3.62),up(d,3.62),right);
-        }
-        if(last&&name!=='spine'){
-          // A solid lintel and exposed returns bridge the exact terrain cut.
-          const dx=name==='west'?-1:1;
-          const back=p=>[p[0]+dx*4,p[1]+capRise,p[2]];
-          const A=up(c,capLip),B=up(d,capLip),C=back(A),D=back(B);
-          quad(rock,A,B,D,C);
-          // Bury the far edge in the native bank. The overlap closes the
-          // back of the lintel even with small terrain edits at its seam.
-          quad(rock,up(C,-.45),up(D,-.45),up(D,.02),up(C,.02));
-          // New east exit meets a much taller native ridge. Seal the rear above
-          // the existing lintel without lifting the actual walkable tread.
-          if(name==='east')quad(rock,C,D,up(D,8),up(C,8));
-          quad(rock,up(c,3.62),right,mid(A,B),A);
-          quad(rock,right,up(d,3.62),B,mid(A,B));
-          for(const p of [c,d]){
-            const t=up(p,capLip);
-            quad(rock,p,t,back(t),back(p));
-          }
-          // Split limestone voussoirs and the same irregular bedding planes
-          // as the inner arch. The bases sink into both mountain shoulders.
-          const [x,y,z]=mid(c,d);
-          // Fractured shoulders carry the arch back into the exposed face.
-          for(const side of [-1,1])for(let j=0;j<5;j++){
-            const a=.53*j+side*.46;
-            emit(new THREE.DodecahedronGeometry(1,low?0:1)
-              .scale(1.16+.23*Math.sin(a*4),1.48+.14*Math.cos(a*7),1.27+.26*Math.sin(a))
-              .rotateX(.35*Math.cos(a)).rotateY(.42*Math.sin(j))
-              .translate(x+dx*(.46+.15*j*j),y+.58+j*1.16,z+side*(3.65+.45*Math.sin(a*2))),
-              j%2?0x81786c:0x746e62,'rock');
-          }
-          for(let j=-2;j<=2;j++)emit(new THREE.DodecahedronGeometry(1,0)
-            .scale(1.32,.82+.13*Math.sin(j*4),1.61).rotateY(.35*j)
-            .translate(x+dx*(1.32+.4*Math.sin(j*2)),y+5.1+.42*Math.cos(j*2),z+j*1.18),
-            j%2?0x7e7463:0x736a60,'rock');
-          for(const side of [-1,1])for(let j=0;j<5;j++){
-            emit(new THREE.DodecahedronGeometry(1,low?0:1)
-              .scale(1.03+.13*Math.sin(j),.93,.89+.13*Math.sin(3*j))
-              .rotateY(side*.22*j).translate(x+dx*.4,y+.29+j*.86,z+side*(2.74-.06*j)),
-              [0x756e66,0x615957,0x716d68,0x68635b,0x665c52][j],'rock');
-          }
-          for(let j=-3;j<=3;j++){
-            const a=j*.374;
-            emit(new THREE.DodecahedronGeometry(1,low?0:1).scale(.81,.83,.76)
-              .rotateX(a*.56).translate(x+dx*.22,y+2.54+1.86*Math.cos(a),z+2.45*Math.sin(a)),
-              j%2?0x79716b:0x66635c,'rock');
-          }
         }
       }
       if(part.key==='fork'){

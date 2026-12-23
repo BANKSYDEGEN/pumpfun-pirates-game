@@ -1,5 +1,5 @@
 import { restorePadFocus } from '../gamepad.js';
-import { confirmedRod, confirmedRodOwned, confirmedCollection } from '../collectionAuthority.js';
+import { confirmedRod, confirmedRodOwned, confirmedScuba, confirmedScubaOwned, confirmedCollection } from '../collectionAuthority.js';
 import { chooseFittingArt, confirmFittingArt } from '../musketFittingArt.js';
 import { fittingPanel } from './fittingPanel.js';
 import {captureVoyage} from '../dock/voyageEvents.js';
@@ -204,42 +204,65 @@ async function uncarry(slot, eq) { // [rare-equip] back to your WEAPON STORE pic
     else G.setCarriedWeapons({ ...cur, [slot]: st[slot] ?? null }, eq[other] ? 'inventory' : 'profile'); } catch {} }
 export function createInventory({ pvp, toast, manualDrop = () => null, treasure = null, nearbyPlayers = () => [], captureOwner = null }) {
   const st = document.createElement('style'); st.textContent = CSS + packStyle + tradeStyle + `
-#inv-panel .iv-rod-card{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;margin:6px 14px;padding:8px 10px;background:#172a36;border:1px solid #967747;border-radius:9px;color:#ffe4a6}
-#inv-panel .iv-rod-card[hidden]{display:none!important}
-#inv-panel.iv-has-pole-result .iv-empty [data-pack-no-matches],#inv-panel.iv-has-pole-result .iv-act .ip-blank{display:none!important}
-#inv-panel .iv-rod-card small{display:block;color:#e0d2b2;font:12px/1.3 system-ui,sans-serif}
-#inv-panel .iv-rod-card button{max-width:52%;min-height:44px;padding:6px 10px;background:#14222b;color:#ffe4a6;border:1px solid #b19153;border-radius:8px;font:600 13px/1.2 system-ui,sans-serif;cursor:pointer}
-#inv-panel .iv-rod-card button[aria-disabled="true"]{opacity:.65;cursor:wait}
-#inv-panel .iv-rod-card button:focus-visible{outline:2px solid #ffe3a0;outline-offset:2px}
+#inv-panel .iv-gear-nav{display:contents}
+#inv-panel.iv-has-equipment-result .iv-gear-nav{display:flex;flex-direction:column;grid-area:3/1/4/2;min-width:0}
+#inv-panel .iv-equipment{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:6px;flex:0 0 auto;margin:8px 22px 2px;color:#ffe4a6}
+#inv-panel .iv-equipment[hidden],#inv-panel .iv-equipment-card[hidden]{display:none!important}
+#inv-panel .iv-equipment h3{margin:0;grid-column:1/-1;font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.11em;text-transform:uppercase;color:#d3b580}
+#inv-panel .iv-equipment-card{display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0;padding:6px 8px;background:linear-gradient(145deg,#20394b,#12202d);border:1px solid #806845;border-radius:8px;font:700 14px/1.2 system-ui,sans-serif}
+#inv-panel .iv-equipment-card[data-ready=true]{box-shadow:inset 2px 0 #90dbaa}
+#inv-panel .iv-equipment-card small{display:block;margin-top:2px;color:#e0d2b2;font:12px/1.3 system-ui,sans-serif}
+#inv-panel .iv-equipment-card button,#inv-panel .iv-equipment-card .iv-automatic{flex:none;padding:6px 8px;color:#ffe4a6;border:1px solid #a38757;border-radius:7px;font:650 12px/1.2 system-ui,sans-serif}
+#inv-panel .iv-equipment-card button{min-height:44px;background:#172934;cursor:pointer}
+#inv-panel .iv-equipment-card .iv-automatic{font-size:10px;color:#acd9e7;border-color:#42667a;text-transform:uppercase;letter-spacing:.06em}
+#inv-panel .iv-equipment-card button[aria-disabled="true"]{opacity:.65;cursor:wait}
+#inv-panel .iv-equipment-card button:is(:focus-visible,.pad-focus){outline:2px solid #ffe3a0;outline-offset:2px}
+#inv-panel.iv-has-equipment-result .iv-empty [data-pack-no-matches],#inv-panel.iv-has-equipment-result .iv-act .ip-blank{display:none!important}
+@media(max-width:580px){#inv-panel .iv-equipment{grid-template-columns:1fr;margin-inline:10px;gap:4px}#inv-panel .iv-equipment-card{padding-block:3px}}
 `; document.head.appendChild(st);
   const el = document.createElement('div'); el.id = 'inv-panel'; el.innerHTML = panelHtml();
   document.body.appendChild(el); for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
   const $ = (s) => el.querySelector(s); let data = { items: [], maps: [], flags: {}, equipped: {} }, mode = 'bag', sel = null, selI = -1, listings = [], busy = false, limits = marketLimits();
   // Utility ownership lives in the authenticated gear catalog, not the
   // stackable/giftable item list. Never fabricate a bag item or local equip.
-  const poleCard=document.createElement('section');poleCard.className='iv-rod-card';poleCard.hidden=true;
-  poleCard.innerHTML='<div><strong>Fishing Pole</strong><small role="status"></small></div><button type="button"></button>';
-  $('.iv-grid').before(poleCard);
-  const poleStatus=poleCard.querySelector('small'),poleButton=poleCard.querySelector('button');
+  const equipment=document.createElement('section');equipment.className='iv-equipment';equipment.hidden=true;
+  equipment.setAttribute('aria-labelledby','iv-equipment-label');
+  equipment.innerHTML=`<h3 id="iv-equipment-label">Gear in Pockets</h3>
+    <div class="iv-equipment-card iv-rod-card" hidden><div><strong id="iv-rod-label">Fishing Pole</strong><small role="status"></small></div><button type="button" aria-describedby="iv-rod-label"></button></div>
+    <div class="iv-equipment-card iv-scuba-card" hidden><div><strong>Scuba Kit</strong><small role="status"></small></div><span class="iv-automatic">Auto</span></div>`;
+  const tabs = $('.iv-tabs'), gearNav = document.createElement('div');
+  gearNav.className = 'iv-gear-nav';
+  tabs.before(gearNav); gearNav.append(tabs,equipment);
+  const poleCard=equipment.querySelector('.iv-rod-card'),scubaCard=equipment.querySelector('.iv-scuba-card');
+  const poleStatus=poleCard.querySelector('small'),poleButton=poleCard.querySelector('button'),scubaStatus=scubaCard.querySelector('small');
   let poleBusy=false,poleEpoch=0,poleError='';
-  function renderPole(){
+  function renderEquipment(){
     const words=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const fits=mode==='bag'&&(group==='all'||group==='arms')&&words.every(word=>'fishing pole rod'.includes(word));
-    poleCard.hidden=!fits||!confirmedRodOwned();
-    // The account-owned pole is a search result, not a tradable bag slot.
-    el.classList.toggle('iv-has-pole-result',!poleCard.hidden);
+    const fits=mode==='bag'&&(group==='all'||group==='arms');
+    poleCard.hidden=!fits||!confirmedRodOwned()||!words.every(word=>'fishing pole rod gear'.includes(word));
+    scubaCard.hidden=!fits||!confirmedScubaOwned()||!words.every(word=>'scuba kit diving diver oxygen gear'.includes(word));
+    equipment.hidden=poleCard.hidden&&scubaCard.hidden;
+    el.classList.toggle('iv-has-equipment-result',!equipment.hidden);
+    if(!scubaCard.hidden){
+      const ready=confirmedScuba();
+      scubaCard.dataset.ready=String(ready);
+      scubaStatus.textContent=ready?'Ready · worn automatically in water':'Owned · auto-equips during play';
+    }
     if(poleCard.hidden)return;
     const equipped=confirmedRod();
-    poleStatus.textContent=poleBusy?'Waiting for server confirmation…':poleError|| (equipped?'Equipped · ready to fish':'In inventory · equip to fish');
+    poleCard.dataset.ready=String(equipped);
+    poleStatus.textContent=poleBusy?'Waiting for server confirmation…':poleError|| (equipped?'Equipped · ready to fish':'In pockets · equip to fish');
     // Keep the same focus target while awaiting a receipt. The click guard
     // below still blocks duplicate activation without moving focus.
-    poleButton.setAttribute('aria-disabled',String(poleBusy));poleButton.textContent=poleBusy?'Confirming…':equipped?'Unequip Fishing Pole':'Equip Fishing Pole';
+    poleButton.setAttribute('aria-disabled',String(poleBusy));
+    poleButton.setAttribute('aria-label',equipped?'Unequip Fishing Pole':'Equip Fishing Pole');
+    poleButton.textContent=poleBusy?'Confirming…':equipped?'Unequip':'Equip';
   }
   const shopProvider=()=>import('../islandShop.js').then(m=>m.getShopProvider());
   poleButton.onclick=async()=>{
     if(poleBusy||!confirmedRodOwned()||!el.classList.contains('on')||mode!=='bag')return;
     const epoch=poleEpoch,player=who(),id=confirmedRod()?'none':'fishing_pole';
-    poleBusy=true;poleError='';renderPole();
+    poleBusy=true;poleError='';renderEquipment();
     try{
       const provider=await shopProvider();
       if(epoch!==poleEpoch||player!==who()||!el.classList.contains('on'))return;
@@ -248,11 +271,16 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if(receipt?.collection?.equipped?.rod!==id||confirmedCollection()?.equipped.rod!==id)
         poleError='The server did not confirm the change. Try again.';
     }catch{if(epoch===poleEpoch)poleError='Could not confirm the fishing pole. Try again.';}
-    finally{if(epoch===poleEpoch){poleBusy=false;renderPole();}}
+    finally{if(epoch===poleEpoch){poleBusy=false;renderEquipment();}}
   };
-  addEventListener('pfp-shop-sync',renderPole);
-  const invalidatePole=()=>{poleEpoch++;poleBusy=false;poleError='';renderPole();};
+  addEventListener('pfp-shop-sync',renderEquipment);
+  const invalidatePole=()=>{poleEpoch++;poleBusy=false;poleError='';renderEquipment();};
   addEventListener('pfp-acct',invalidatePole);
+  addEventListener('pfp-xp-identity',()=>{
+    invalidatePole();
+    if(!confirmedCollection()&&el.classList.contains('on')&&mode==='bag')
+      shopProvider().then(p=>p?.loadUtility?.()).catch(()=>{});
+  });
   addEventListener('storage',e=>{if(!e.key||/^pfp_(pvp_.*|acct_|session_)/.test(e.key))invalidatePole();});
   function infoOf(key) {
     const info = itemInfo(key); if (info?.kind !== 'parrot') return info;
@@ -508,7 +536,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     return slots().find(x=>x.key===sel);
   }
   function render() {
-    loadPrefs();showStatus();renderPole();
+    loadPrefs();showStatus();renderEquipment();
     const focus=document.activeElement, within=el.contains?.(focus), active=within?focus.dataset:{};
     const lastTop=$('.iv-grid').scrollTop;
     el.dataset.shopMode = mode;
@@ -969,7 +997,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if(!el.classList.contains('on'))previousFocus=document.activeElement;
     el.classList.add('on');render();$('.iv-grid').scrollTop=0;
     $('.iv-box').setAttribute('tabindex','-1');$('.iv-box').focus({preventScroll:true});refresh();
-    if(mode==='bag')shopProvider().then(p=>p?.load?.()).then(()=>{if(el.classList.contains('on'))renderPole();}).catch(()=>{});
+    if(mode==='bag')shopProvider().then(p=>p?.load?.()).then(()=>{if(el.classList.contains('on'))renderEquipment();}).catch(()=>{});
   }
   function close(){
     trade.closed();picker.close();resetAction();el.classList.remove('on');

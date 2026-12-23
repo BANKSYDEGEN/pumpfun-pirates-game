@@ -8,6 +8,7 @@
 //  - lost (> 40 m behind, e.g. after a long run or a fast jump): they quietly regroup behind you
 //  - cheap: one v4 Low pirate each (2 draw calls + their gear), hidden beyond 70 m, no per-frame allocation
 import { loadPirate } from './pirate.js';
+import { dryDockContext,dryDockSupport,dryDockFollowerStart } from './dockFollowerFooting.js';
 import { WALK } from './walker.js';
 import { PHYS, newBody, placeBody, jumpBody, stepBody, wadeFactor, poseBody, waterFX, bodyFX, climbing, SWIM_SURGE } from './physics.js'; // [Raul] they fall, wade + swim like you
 import { applyGear, getLocalGear, getLocalColors, normalizeGear } from '../pirateGear.js';
@@ -98,7 +99,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     for (const c of crew) { const r = c.p.object, v = r.userData?.v4 || null; let fig = v; if (!fig) r.traverse((o) => { if (!fig && o.userData?.v4) fig = o.userData.v4; });
       const off = gk(r.userData?.gear) !== gk(normalizeGear(w.g)) || (fig && !fig.gearKey && w.g !== NAKED);
       if (changed || force || off) { if (fig && off) fig.gearKey = null; applyGear(r, w.g, w.c); trimAccessoryShadows(r); } } }
-  if (!gearOf) { addEventListener('pfp-gear-local', () => setTimeout(redress, 0)); /* [crew-weapons] a weapon swap */ addEventListener('pfp-gear', () => setTimeout(redress, 0)); addEventListener('pfp-crew', () => setTimeout(redress, 0)); } // [Timothy] a Crew Shop equip // after pirateGear has merged it (its own 'pfp-gear' listener)
+  if (!gearOf) { addEventListener('pfp-gear-local', () => setTimeout(redress, 0)); /* [crew-weapons] a weapon swap */ addEventListener('pfp-gear', () => setTimeout(redress, 0)); addEventListener('pfp-crew', () => setTimeout(redress, 0)); addEventListener('pfp-wardrobe-livery',()=>redress()); } // [Timothy] a Crew Shop equip // after pirateGear has merged it (its own 'pfp-gear' listener)
   let active = false, lastJumps = 0, shorePaintTick = null;
   function enter(paceFirstPaint = false) {
     // The captain and the new on-foot view get a frame before the first crew GPU upload.
@@ -112,7 +113,8 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   function startFollower(c, i) {
     const W = walker.w, distance = 1.2 + i * 0.9;
     let x = W.x - Math.sin(W.yaw) * distance, z = W.z - Math.cos(W.yaw) * distance;
-    if (world.blocked(x, z, W.x, W.z)) { x = W.x; z = W.z; }
+    if(!gearOf&&dryDockContext(world,W))[x,z]=dryDockFollowerStart(world,W,distance,i);
+    else if (world.blocked(x, z, W.x, W.z)) { x = W.x; z = W.z; }
     Object.assign(c, { x, z, yaw: W.yaw, speed: 0, jt: 0, idleT: 0, stuck: 0 });
     placeBody(c.body, world, x, z, W.y); // use the captain's current bridge/deck layer
     c.y = c.body.y;
@@ -151,10 +153,12 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   function place(c) { c.pose = poseBody(c.p.object, c.body, c.x, c.z, c.yaw, c.speed, performance.now() / 1000 + c.yaw); }
   const trailAt = (d) => TR.at(d, walker.w.x, walker.w.z);
   const ko = (x, z, i) => { try { return keepOut ? keepOut(x, z, i) : null; } catch { return null; } };
-  const blocked = (x, z, fx, fz) => world.blocked(x, z, fx, fz) || (!!keepOut && !ko(fx, fz, 0) && !!ko(x, z, 0)); // [Emerly] never step into an arena
-  const mv0 = makeMover(blocked, DEFLECT), move = (c, dx, dz) => { world.layer?.(c.y); const g = mv0(c, dx, dz); world.layer?.(null); return g; }; // [path-fix2] high bridges: this follower's height; slide along walls like the walker, ≤0.3 m sub-steps; [Timothy collisions] walk round a post / barrel / lamp
-  const free = (x, z, fx, fz) => !world.blocked(x, z, fx, fz);
-  const snap = (c) => { placeBody(c.body, world, c.x, c.z, walker.w.y); c.y = c.body.y; }; // [path-fix2] regroup onto a high bridge when you're on it
+  let dryDock=false,keepDryMove=false;
+  const wetAt=(x,z)=>{const s=world.water?.(x,z);return Number.isFinite(s)&&s-world.ground(x,z)>=.13;};
+  const blocked = (x, z, fx, fz) => (keepDryMove&&wetAt(x,z))||world.blocked(x, z, fx, fz) || (!!keepOut && !ko(fx, fz, 0) && !!ko(x, z, 0)); // [Emerly] never step into an arena
+  const mv0 = makeMover(blocked, DEFLECT), move = (c, dx, dz) => { world.layer?.(c.y); keepDryMove=dryDock&&!c.body.swim&&!c.body.air;try{return mv0(c,dx,dz);}finally{keepDryMove=false;world.layer?.(null);} }; // [path-fix2] high bridges: this follower's height; slide along walls like the walker, ≤0.3 m sub-steps; [Timothy collisions] walk round a post / barrel / lamp
+  const free = (x, z, fx, fz) => !world.blocked(x, z, fx, fz)&&(!dryDock||dryDockSupport(world,x,z,walker.w.y));
+  const snap = (c) => { const W=walker.w;if(dryDock&&!dryDockSupport(world,c.x,c.z,W.y)){[c.x,c.z]=dryDockFollowerStart(world,W,1.2,Math.max(0,base.indexOf(c)));} placeBody(c.body, world, c.x, c.z, W.y); c.y = c.body.y; }; // [path-fix2] regroup onto a high bridge when you're on it
   const cap = (c, want) => {
     const b=c.body,W=walker.w;
     if(b.swim) return Math.min(want,(want>4.2?PHYS.swim[1]*1.1:PHYS.swim[0])*Math.max(1,SWIM_SURGE.live));
@@ -172,7 +176,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     if (!active) return;
     if ((chkT -= dt) <= 0) { chkT = 0.5; redress(); } // ship skin / colour changes (cheap string compare, re-dress only on a change)
     if (seats) { shorePaintTick = null; for (let i=0;i<crew.length;i++) if (seats[i]) {mirror?.(crew[i].p.object,dt,true);seatCrew(crew[i],seats[i],camera,dt);} return; }
-    const W = walker.w, now = performance.now();
+    const W = walker.w, now = performance.now(); dryDock=!gearOf&&dryDockContext(world,W);
     // breadcrumbs
     TR.push(W.x, W.z);
     if (W.jumps !== lastJumps) { lastJumps = W.jumps; base.forEach((c, i) => setTimeout(() => { if (active && !seats) jumpBody(c.body, FOLLOWER_HOP); }, 120 + i * 140)); }

@@ -14,7 +14,7 @@ import { buildCrimsonVerge } from './crimsonVerge.js';
 import { buildCrimsonPennants } from './crimsonPennants.js';
 import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
 import * as CAVE_ART from './skullCaveArt.js';
-import { createDescent, lowerApproaches, gradeMouths, portalTile, portalCut, portalClear } from './skullDescent.js';
+import { createDescent, lowerApproaches, gradeMouths, portalTile, portalCut, portalClear, mouths, buildPortal } from './skullDescent.js';
 import { createVault, vaultBlocked, vaultCameraLimit, createLowerGallery } from './skullVault.js';
 import { SKULL_FOOTPATH } from './skullApproach.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
@@ -290,7 +290,7 @@ const SKULL_VAULT=typeof CAVE_ART.caveEnvelope==='function'&&
   !(typeof location!=='undefined'&&/[?&](?:skullVault|caveLight|caveStrata)=0(?:&|$)/.test(location.search));
 export const SKULL_DESCENT=SKULL_TUNNELS&&COASTM&&
   !(typeof location!=='undefined'&&/[?&]skullDescent=0(?:&|$)/.test(location.search))
-  ?createDescent(SKULL,CAVE_ART.skullForkLip):null;
+  ?createDescent(SKULL,CAVE_ART.skullForkLip,H):null;
 if(SKULL_DESCENT)AREA_TERRAIN.paths.push(...lowerApproaches(TRAILS.B));
 const skullLocal=(x,z)=>[SKULL.x-x,SKULL.z-z];
 // Local weather roof matches the authored hall and tunnel floors; the
@@ -361,11 +361,32 @@ function skullTunnelBlock(x,z,px,pz,y){
   const [a,b]=skullLocal(x,z),[c,e]=skullLocal(px,pz);
   return CAVE_ART.skullTunnelMove(a,y-SKULL.y,b,c,e,SKULL_DESCENT);
 }
+// On the steep outside approaches the two ends of an orbit boom can
+// both clear the ground while the middle clips under the rising bank.
+// Limit only a camera on the exterior side of these two surveyed mouths;
+// the existing interior envelope continues to own the tunnel itself.
+function lowerApproachCamera(fx,hy,fz,tx,ty,tz){
+  if(!SKULL_DESCENT)return null;
+  for(const m of mouths){
+    const d=(fx-m.x)*m.into, td=(tx-m.x)*m.into;
+    if(d>=0||d< -14||Math.abs(fz-m.z)>6||td>0||hy<H(fx,fz)+.35)continue;
+    const n=Math.max(1,Math.min(90,Math.ceil(Math.hypot(tx-fx,ty-hy,tz-fz)/.16)));
+    for(let i=1;i<=n;i++){
+      const t=i/n,x=fx+(tx-fx)*t,z=fz+(tz-fz)*t,y=hy+(ty-hy)*t;
+      if(y<Math.max(H(x,z),Htri(x,z))+.52)return (i-1)/n;
+    }
+    return 1;
+  }
+  return null;
+}
 export function skullTunnelCam(fx,hy,fz,tx,ty,tz){
-  if(!SKULL_TUNNELS||!skullClose(fx,fz))return null;
+  if(!SKULL_TUNNELS)return null;
+  const approach=lowerApproachCamera(fx,hy,fz,tx,ty,tz);
+  if(!skullClose(fx,fz))return approach;
   const ray=[SKULL.x-fx,hy-SKULL.y,SKULL.z-fz,SKULL.x-tx,ty-SKULL.y,SKULL.z-tz];
-  const limit=CAVE_ART.skullTunnelCamera(...ray,SKULL_DESCENT);
-  return SKULL_VAULT?vaultCameraLimit(...ray,limit):limit;
+  const tunnel=CAVE_ART.skullTunnelCamera(...ray,SKULL_DESCENT);
+  const limit=SKULL_VAULT?vaultCameraLimit(...ray,tunnel):tunnel;
+  return approach===null?limit:limit===null?approach:Math.min(approach,limit);
 }
 const t0 = performance.now();
 stamp(TRAILS.A, 14, TRg); stamp(TRAILS.B, 14, TRg); stamp(STREETP, 30, STg);
@@ -849,6 +870,139 @@ const WALK_ORIGINAL = COASTM && RB_ON && RBB_ON ? gradeWalks({
   ascent:WATERFALL_WALK[0], connector:WATERFALL_WALK[1], lake:summitPath,
   grid:Hg,x0:X0,z0:Z0,nx:NX,nz:NZ,cell:G,shore:summitDistance
 }) : new Map();
+// Local survey of Hangman's Bridge. Edit offsets are in centimetres, in
+// runs [first x, z, ...offsets east every 4 m]. The old build brush used
+// the mountain before the trails were cut. Rebase just those offsets so
+// loading the existing world yields the same bed as a fresh island.
+// Keep the stored values intact: later strokes still change the surface
+// metre for metre, and removing the stroke restores the graded hillside.
+const GORGE_BASE=new Map();
+if(COASTM && RB_ON && RBB_ON){
+  const index=(x,z)=>IDX((x-X0)/G,(z-Z0)/G);
+  const survey=[
+    [24,-164,-49],
+    [24,-160,-178],
+    [16,-156,-176,-680,-93],
+    [12,-152,-332,-157,-289,-277,-115,11,-78,2],
+    [16,-148,-25,-92,-201,-58,26,47,68,109,59],
+    [16,-144,-33],
+    [24,-144,-1024,-310],
+    [24,-140,-908,-289],
+    [12,-136,-22],
+    [24,-136,-554,-283],
+    [12,-132,-314,-129],
+    [24,-132,-316,-301],
+    [12,-128,-351],
+    [4,-124,-1,-176],
+    [-4,-120,-3,-8,-58,-331,-5,-1],
+    [24,-120,-213],
+    [-8,-116,-3,-12,-75,-171,-438,-17,-7],
+    [24,-116,-403,-155],
+    [-8,-112,-7,-21,-35,-42,298,-28,-14,-3,-11,-302,-28,-19,-5],
+    [-12,-108,-1,-10,-26,-41,-49,-46,-34,-17,-23,-53,-83,-90,-72,-321,-7],
+    [-12,-104,-1,-9,-23,-38,-45,-43,-31,-113,-52,-105,-151,-166,-141,-88,-32,-2],
+    [12,-64,-12,-134,-10],
+    [-4,-60,-53,-153,-17],
+    [12,-60,-11,-270,-95,-40],
+    [-8,-56,-84,-567,-939,-265,-7,203,-251,-42,-12],
+    [-12,-52,67,-327,-853,-1134,-1377,-1213,1520,-375,-1],
+    [-16,-48,14,65,-367,-779,-1023,192,1621,347,-63,-5,-69,-16],
+    [-12,-44,61,963,1647,1285,113,-299,-256,-113,-84,-791,-263,-14],
+    [-56,-40,-28,-8,-8,-3,-4,-6,-78,-300,-306,-14,-153,-191,-212,-232,-253,-273,-306,-592,21,-73,-900,-638,-382,-22],
+    [-56,-36,-69,-114,-208,-229,-188,-304,-250,-109,-126,-124,-156,-187,-210,-300,-517,-1372,-1754,-360,260,14,-1089,-388,-50,-5],
+    [-56,-32,37,-21,-70,-76,-205,-267,-231,-125,-120,-98],
+    [-12,-32,-14,-159,-437,-771,-1248,-1857,-286,885,128,-768,-437,-10],
+    [-56,-28,45,-46,69,5,-113,-236,-220,-273,-186,-8],
+    [-12,-28,-28,-190,-535,-946,-1132,-1440,-286,864,131,-148,-157],
+    [-56,-24,157,113,154,149,73,-54,-304,-632,-2],
+    [-12,-24,-28,-175,-590,-1102,-1319,-1487,-174,987,294,-228,-238],
+    [-56,-20,-15,125,311,295,153,5,-207,-532,-204],
+    [-12,-20,-12,-126,-543,-1154,-1373,-1605,-159,937,183,-30,-34],
+    [-56,-16,48,76,179,378,312,100,-84,-423,-509,-5],
+    [-8,-16,-61,-472,-1205,-1499,-1656,-240,736,-56,-1],
+    [-56,-12,-4,17,127,184,347,176,-23,-311,-654,-405,-11],
+    [-8,-12,-62,-446,-1675,-2202,-2039,-230,460,-127,-118,-28],
+    [-48,-8,23,259,351,295,49,-192,-507,-812,-1121,-452,-83,-1295,-2067,-2372,-2718,-246,630,-217,-1046,-763,-33],
+    [-48,-4,1,-1,41,434,233,-107,-377,-737,-1221,-1639,-273,-1134,-2148,-2522,-2878,-475,413,-221,-1932,-856,-157],
+    [-48,0,13,3,-106,-89,350,32,-231,-580,-1091,-1666,-2070,-367,-2255,-2632,-2841,-2858,-2864,-2639,-2135,-1337,-316,-13],
+    [-48,4,16,21,-96,-99],
+    [-28,4,226,-185,-453,-910,-1485,-2063,-2161,-1018,-2051,-2343,-2523,-2580,-2647,-1971,-1454,-435,-106,-7,-1],
+    [-48,8,1,10,-19,-15],
+    [-24,8,-125,-344,-681,-1192,-1640,-2333,-2619,-1280,-833,-1704,-1843,-2439,-1453,-1379,-673,-263,-81,-27,-2],
+    [-24,12,131,-83,-435,-824,-1193,-1608,-2304,-2481,-538,-839,-1668,-1056,-1408,-1410,-754,-402,-196,-107,-42,-4],
+    [-24,16,53,-94,-389,-601,-820,-1046,-1350,-1851,-2092,-1727,-496,-784,-1092,-1091,-679,-471,-307,-217,-106,-27],
+    [-16,20,-29,-213,-406,-623,-799,-1063,-1524,-1972,-420,-493,-646,-716,-629,-583,-478,-353,-197,-61],
+    [-52,24,179,330,8],
+    [-36,24,1,7,-36,-2],
+    [-12,24,4,-61,-143,-478,-616,-952,-1464,-1751,-711,-421,-565,-748,-809,-698,-484,-276,-104],
+    [-56,28,121,1586,2054,1155,787,262,113,-110,-137],
+    [-8,28,12,285,114,-303,-544,-969,-1443,-1552,-316,-543,-775,-893,-796,-545,-302,-126],
+    [-56,32,183,1841,2443,2138,1820,528,198,-29,-108],
+    [-4,32,287,356,144,-54,-494,-874,-1280,-177,-354,-582,-732,-678,-466,-267,-113],
+    [-52,36,441,726,1159,1400,444,156,25,-7],
+    [-4,36,54,314,269,197,-67,-332,-726,-957,-166,-294,-429,-416,-302,-187,-80],
+    [-44,40,38,106,8,5],
+    [8,40,158,243,-41,-321,-673,-844,-241,-379,-186,-162,-105,-40],
+    [-28,44,-110],
+    [12,44,147,296,-59,-405,-717,-836,-202,-76,-66,-35,-6],
+    [12,48,2,474,149,-182,-406,-667,-770,-117,-6],
+  ];
+  const red=crimsonField([CRIMSON_WALK]);
+  // Fair the two dry banks only. Keep every sample supporting the stair
+  // treads, the two trail beds and the wet ravine in its original place.
+  for (const [x0,x1,z0,z1] of [[-36,68,-192,-100],[-64,64,-68,52]]) {
+    const nx=(x1-x0)/4+1, nz=(z1-z0)/4+1, count=nx*nz;
+    const src=new Float32Array(count), weight=new Float32Array(count);
+    const cells=[], fixed=[];
+    for(let j=0;j<nz;j++) for(let i=0;i<nx;i++){
+      const x=x0+i*4,z=z0+j*4,k=j*nx+i, y=src[k]=Hg[index(x,z)];
+      const slot=Math.abs(x-16)<=4 && (z<=-104 && z>=-152 || z>=-64 && z<=-44);
+      const road=slot || z!==-100 && z!==-68 && (Math.abs(red(x,z))<=6 || Math.abs(doubloonSide(x,z))<=6);
+      if(road){fixed.push([x,z,y]);continue;}
+      if(!i||!j||i===nx-1||j===nz-1)continue;
+      const edge=Math.min(x-x0,x1-x,z<-100?z-z0:z1-z);
+      weight[k]=sm(0,18,edge)*sm(19,32,y);
+      cells.push(k);
+    }
+    const target=src.slice();
+    for(const k of cells){
+      const x=x0+k%nx*4, z=z0+Math.floor(k/nx)*4;
+      // Close the old straight ramp beyond the bend in the Crimson Trail.
+      if(z>=-36 && z<0 && Math.abs(x-16)<=4){
+        const left=k-(x-8)/4, u=(x-8)/16;
+        target[k]=src[left]*(1-u)+src[left+4]*u;
+      }
+      // Roll into a gentler verge next to the flat bed, then allow a
+      // steeper rise into the ridge. Do not raise low river-facing rock.
+      for(const [a,b,y] of fixed){
+        const dx=a-x,dz=b-z,d=Math.sqrt(dx*dx+dz*dz);
+        target[k]=Math.min(target[k], y+1.65*d-3.6*sm(0,6,d));
+      }
+    }
+    // Relax the shoulders with the edges and both road profiles fixed.
+    let h=target.slice(),next=src.slice();
+    for(let pass=0;pass<24;pass++){
+      for(const k of cells){
+        const mean=(2*(h[k-1]+h[k+1]+h[k-nx]+h[k+nx])+
+          h[k-nx-1]+h[k-nx+1]+h[k+nx-1]+h[k+nx+1])/12;
+        const fair=Math.min(target[k]+2, .95*mean+.05*target[k]);
+        next[k]=src[k]+(fair-src[k])*weight[k];
+      }
+      const swap=h; h=next; next=swap;
+    }
+    for(const k of cells){
+      const q=index(x0+k%nx*4,z0+Math.floor(k/nx)*4);
+      if(Hg[q]===h[k])continue;
+      if(!WALK_ORIGINAL.has(q))WALK_ORIGINAL.set(q,Hg[q]);
+      Hg[q]=h[k];
+      GORGE_BASE.set(q,h[k]);
+    }
+  }
+  for(const [x,z,...cm] of survey)for(let k=0;k<cm.length;k++){
+    const q=index(x+k*G,z);
+    GORGE_BASE.set(q,Hg[q]-cm[k]/100);
+  }
+}
 // Keep the terrain editor's original height reference on the two cuts.
 if(SKULL_DESCENT)gradeMouths(H,(x,z,h)=>{
   const q=IDX((x-X0)/G,(z-Z0)/G);
@@ -890,7 +1044,21 @@ const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; if (old && old !== EMPTY_CHUNK_GEO) old.dispose(); } } }
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
-  base(q) { return MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
+  // A reset uses the new surface, even where the editor's saved zero
+  // reference is offset. Preserve the old brush behaviour outside D3.
+  brushHeight(q) { return GORGE_BASE.has(q) ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
+  brushDelta(q, y) {
+    const d=y-this.base(q);
+    if(!GORGE_BASE.has(q)) return d;
+    // terrain_put clips the serialized delta to ±30m. Use the same range
+    // before local display and never let a non-reset stroke round to the
+    // distinguished zero sentinel on a surveyed cell.
+    const clamped=Math.max(-30,Math.min(30,d)), authored=Hb ? Hb[q] : Hg[q];
+    if(Math.abs(clamped)<.005 && Math.abs(y-authored)>.015)
+      return (clamped || DELTA.get(q) || 1)<0 ? -.01 : .01;
+    return clamped;
+  },
+  base(q) { return GORGE_BASE.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
@@ -1282,6 +1450,13 @@ export function chunkGeo(ci, cj, step) {
     if(key!==null)urbanVertices.set(key,index);
     const ii = Math.round(i), jj = Math.round(j);
     let y = override ?? ((Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : gridHeight(x, z));
+    // The upper half-metre treads stand only 5 cm above their centre
+    // sample. Seat the visible bed below their uphill edge. Retain the
+    // exact profile used by the steps, handrails and walk collision.
+    if(x>=12 && x<=20 && GORGE_BASE.size && override===undefined &&
+       (z>=-148 && z<=-116 || z>=-52 && z<=-48)){
+      y-=.15+Math.min(.55,Math.max(0,y-gridHeight(16,z)));
+    }
     { const t = worldToTown(x, z);
       // Keep subdivision vertices on the same already-graded shoulder as H().
       // A second plaza-floor cut here would recreate the side dip on Low.
@@ -1353,6 +1528,11 @@ export function chunkGeo(ci, cj, step) {
   // The coarse diagonals otherwise collapse 5 m of the surveyed slope.
   const fallsRidge={x0:-300,x1:-264,z0:-212,z1:-182};
   const ridgeFar=COASTM&&fine===4&&overlaps(fallsRidge);
+  // The steps run beside the x=20 chunk boundary. Even the 32 m
+  // sailing LOD needs the same 4 m profile on both sides of that line.
+  const gorgeStrip={x0:8,x1:24,z0:-180,z1:-20};
+  const gorgeLod=GORGE_BASE.size && fine>=2 && overlaps(gorgeStrip);
+  const gorgeSeam=(i,j)=>gorgeLod && X0+i*G===20 && Z0+j*G>=-180 && Z0+j*G< -20;
   // Use the native 4 m grade for the whole Crimson corridor on Low,
   // supplemented by the first-leg retirement tile set. Existing other
   // high-resolution shoulder refinements retain their original resolution.
@@ -1369,7 +1549,7 @@ export function chunkGeo(ci, cj, step) {
   const landingTiles=LANDING_ON&&fine>=2&&overlaps(GILLY_BOUNDS);
   const hillTiles=COASTM && fine>=2 && overlaps(BT.HILL_BOUNDS);
   const tavernTiles=PV2 && fine>=2 && overlaps(TAVERN_LOT);
-  const lipN = summitFar || skullFar || eastFar || ridgeFar || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const lipN = summitFar || skullFar || eastFar || ridgeFar || (gorgeLod && fine>=4) || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   // Include the adjoining stitched tiles just outside the 9 m plank lip.
   // Otherwise an 8 m shoulder chord can lift one corner off the sand.
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
@@ -1384,6 +1564,7 @@ export function chunkGeo(ci, cj, step) {
     if(tavernTiles && farTile(x,z,TAVERN_LOT))return true;
     if(eastFar)return farTile(x,z,eastLanding);
     if(ridgeFar&&farTile(x,z,fallsRidge))return true;
+    if(gorgeLod&&farTile(x,z,gorgeStrip))return true;
     if(summitFar||skullFar)return (summitFar&&farTile(x,z,summitRect))||
       (skullFar&&farTile(x,z,skullSupportRect));
     if (lips.some(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1)) return true;
@@ -1412,12 +1593,52 @@ export function chunkGeo(ci, cj, step) {
     if(Math.abs(x)>=7.16||z<=-6.8||z>=5.9)return false;
     return Math.max(A,B,C)>.13&&Math.min(A,B,C)<7.76;
   };
+  // Rebuild the missing triangles with the mountain's existing material.
+  // Keep each face in its tile so streamed ground probes see the same cap.
+  let cliffTiles,cliffGrid,entry;
+  const gridPoint=p=>{
+    const x=pos[p*3],z=pos[p*3+2],key=x*2048+z;
+    if(cliffGrid.has(key))return cliffGrid.get(key);
+    cliffGrid.set(key,p);
+    const d=(x-entry.x)*entry.into,s=Math.abs(z-entry.z);
+    if(d<=0&&d>-3&&s<4){
+      const shade=1-.65*(1+d/3)*Math.min(1,(4-s)/1.6);
+      for(let k=0;k<3;k++)col[3*p+k]*=shade;
+    }
+    return p;
+  };
+  if(SKULL_DESCENT&&fine<=2)for(const m of mouths){
+    if(m.x<X0+i0*G||m.x>=X0+i1*G||m.z<Z0+j0*G||m.z>=Z0+j1*G)continue;
+    cliffTiles??=new Map();
+    cliffGrid=new Map();entry=m;
+    buildPortal(m,H,(x,y,z,rock,shade)=>{
+      const p=appendVertex((x-X0)/G,(z-Z0)/G,y),w=p*4;
+      if(!rock)return gridPoint(p);
+      for(let k=0;k<4;k++){w0[w+k]*=1-rock;w1[w+k]*=1-rock;}
+      w1[w]+=.35*rock;w1[w+1]+=.65*rock;
+      const salt=shade*(.94+.06*Math.sin(x*4.5+z*2.8+y*3.1));
+      let c=3*p;
+      for(const k of ['r','g','b']){
+        col[c]=col[c]*(1-rock)+rock*salt*(.35*SPLAT_C[4][k]+.65*SPLAT_C[5][k]);
+        c++;
+      }
+      return p;
+    },(p,q,r)=>{
+      const tile=(k,o)=>Math.floor(((pos[p*3+k]+pos[q*3+k]+pos[r*3+k])/3-o)/(fine*G));
+      const id=tile(0,X0+i0*G)+tile(2,Z0+j0*G)*(nx-1);
+      if(!cliffTiles.has(id))cliffTiles.set(id,[]);
+      const tris=cliffTiles.get(id);
+      if(m.into>0)tris.push(p,q,r);else tris.push(p,r,q);
+    });
+  }
   // Save each tile's actual contiguous triangle list, including local
   // subdivisions and holes. Exclude the vertical skirts appended below.
   const tileOffsets = new Uint32Array((nx - 1) * (nz - 1) + 1);
   for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) {
     const p = b * nx + a;
     tileOffsets[b * (nx - 1) + a] = idx.length;
+    const cliff=cliffTiles?.get(b*(nx-1)+a);
+    if(cliff)idx.push(...cliff);
     if (refineGrotto && j0 + 2*b === GROTTO_REAR_J - 1 && i0 + 2*a >= GROTTO_MIN_I && i0 + 2*a <= GROTTO_MAX_I) {
       // Low's 8 m mesh skips the corrected row. Subdivide only two tiles here; match unchanged
       // neighbours with edge midpoints on their straight edges, no extra draw or chunk-wide LOD raise.
@@ -1438,9 +1659,13 @@ export function chunkGeo(ci, cj, step) {
       // either side leaves a hairline through the otherwise solid cliff.
       const exitEdge=(j0)=>fine===2&&SKULL_EXIT&&X0+i*G===SKULL_EXIT_LIP.x1-fine*G
         && Z0+j0*G===SKULL_EXIT_LIP.z1-fine*G;
-      const top=(jaw?jawRefine(a,b-1):inLip(a,b-1))||exitEdge(j),
-        bottom=(jaw?jawRefine(a,b+1):inLip(a,b+1))||exitEdge(jj);
-      const left=jaw?jawRefine(a-1,b):inLip(a-1,b),right=jaw?jawRefine(a+1,b):inLip(a+1,b);
+      // Low's 1 m cuts and 4 m trail must agree at the native midpoints.
+      const nearPortal=cliffGrid&&portalTile(X0+i*G,Z0+j*G,fine*G);
+      const joins=(u,v)=>(jaw?jawRefine(u,v):inLip(u,v))||
+        (fine===2&&cliffGrid&&(jaw?nearPortal&&inLip(u,v):
+          jawRefine(u,v)&&portalTile(X0+(i0+u*fine)*G,Z0+(j0+v*fine)*G,fine*G)));
+      const top=joins(a,b-1)||exitEdge(j),bottom=joins(a,b+1)||exitEdge(jj);
+      const left=joins(a-1,b),right=joins(a+1,b);
       const lerpY = (q, r, u) => pos[q*3+1] * (1-u) + pos[r*3+1] * u;
       for (let v=0; v<=n; v++) for (let u=0; u<=n; u++) {
         let id, y;
@@ -1450,11 +1675,13 @@ export function chunkGeo(ci, cj, step) {
           // so neither a quality switch nor a chunk boundary introduces a seam.
           if (v===0 && !top && !lagoonSeam(X0+i*G,Z0+j*G)) y=lerpY(p,p+1,u/n);
           else if (v===n && !bottom && !lagoonSeam(X0+i*G,Z0+jj*G)) y=lerpY(p+nx,p+nx+1,u/n);
-          else if (u===0 && !left) y=lerpY(p,p+nx,v/n);
-          else if (u===n && !right) y=lerpY(p+1,p+nx+1,v/n);
+          else if (u===0 && !left && !gorgeSeam(i,j)) y=lerpY(p,p+nx,v/n);
+          else if (u===n && !right && !gorgeSeam(ii,j)) y=lerpY(p+1,p+nx+1,v/n);
           id=appendVertex(i+(ii-i)*u/n,j+(jj-j)*v/n,y);
         }
-        vertices[v*side+u]=id;
+        // Share native vertices and normals around the replacement, but
+        // keep the high brow separate from the tread directly below it.
+        vertices[v*side+u]=nearPortal?gridPoint(id):id;
       }
       for (let v=0; v<n; v++) for (let u=0; u<n; u++) {
         const k=v*side+u, q=vertices[k], r=vertices[k+1], s=vertices[k+side], t=vertices[k+side+1];
@@ -1799,7 +2026,7 @@ function foliageSpots() {
     if(d<=margin)return false;
     // Only the trail's immediate rocky verge: don't put trunks on a
     // steep face where a coarser rendered triangle leaves roots in air.
-    if(margin>4&&d<15){
+    if(margin>4&&(d<15||GORGE_BASE.has(IDX(Math.round((x-X0)/G),Math.round((z-Z0)/G))))){
       const slope=Math.hypot(H(x+1,z)-H(x-1,z),H(x,z+1)-H(x,z-1))*.5;
       if(slope>1||y-Htri(x,z)>.32)return false;
     }
@@ -2291,7 +2518,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   const workingDeck=(w,d,y,alongX)=>{
     const A=alongX?w:d,B=alongX?d:w, rim=.21, n=Math.ceil(A/(low?.63:.46));
     const pos=[],hex=[],edge=0x887054,dark=0x80674d;
-    const tint=[0xa28968,0xa79377,0xb19b7e,0xa18a71,0x9b8164,0xab9475,0xa99175];
+    const tint=[0x927558,0x95795b,0x967b5f,0x907659,0x8f7357,0x987c5f,0x927659];
     const quad=(a,b,c,e,color)=>{
       const order=alongX?[[a,c],[a,e],[b,c],[b,c],[a,e],[b,e]]:[[a,c],[b,c],[a,e],[b,c],[b,e],[a,e]];
       for(const [u,v] of order){pos.push(alongX?u:v,y,alongX?v:u);hex.push(color);}
@@ -2468,18 +2695,25 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
       const J = CO.MOLE_JOIN, R = CO.MOLE_RUN;
       // A stone slab graded directly from the boardwalk to the existing battery apron.
       // Shear a box rather than rotate it, so its end faces meet flush in plan.
+      // One existing Kit entry and its saved pivot/ranges: only upward
+      // triangles change material. Wet below-deck sides keep dressed stone.
+      const moleFloor=(g,color,m,outline)=>{
+        const o=W(k,g,color,11,m,outline);
+        const {normal:n,aMat:a}=o.attributes;
+        for(let i=0;i<a.count;i++)if(n.getY(i)>.91)a.setX(i,10);
+      };
       const slab = (x0, x1, z0, z1, thickness, height, color, material, outline = false) => {
         const w = x1 - x0, d = z1 - z0, lx = (x0 + x1) / 2, lz = (z0 + z1) / 2;
         const g = box(w, thickness, d), p = g.getAttribute('position');
         for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - thickness * 0.5 + height(lx + p.getX(i), lz + p.getZ(i)));
         g.computeVertexNormals();
-        at(lx, lz, 0, () => W(k, g, color, material, M(), outline), 0);
+        at(lx, lz, 0, () => moleFloor(g, color, M(), outline), 0);
       };
       // Keep the original three coast item slots. Added detailing uses stable named items.
       slab(m.lx - m.w / 2, m.lx + m.w / 2, J.lz1, m.lz1, 7.6, (_x, z) => CO.moleRunY(z) - 0.26, STONE_D, 11, true);
       slab(m.lx - R.hw, m.lx + R.hw, R.lzFlat, R.lzEnd, 0.27, () => m.y, STONE, 11);
-      at(m.lx, m.lz1, 0, () => W(k, cyl(m.tipR, m.tipR + 0.6, 7.6, CO.MOLE_CAP_SEGMENTS),
-        p => p.y < -3 ? 0x77766e : 0x9c9688, 11, M(0, CO.MOLE_CAP_Y - 3.8, 0)), 0);
+      at(m.lx, m.lz1, 0, () => moleFloor(cyl(m.tipR, m.tipR + 0.6, 7.6, CO.MOLE_CAP_SEGMENTS),
+        p => p.y < -3 ? 0x77766e : 0xbcb9b1, M(0, CO.MOLE_CAP_Y - 3.8, 0), true), 0);
       k.detail('mole_rescue_ladders', () => {
         for (const L of CO.MOLE_LADDERS || []) {
           at(...L.rung, 0, () => {
@@ -2508,7 +2742,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
         }
         const g=new THREE.BufferGeometry();
         g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
-        W(k,g,p=>p.y<0.5?STONE_D:STONE,11,M(),false);
+        moleFloor(g,p=>p.y<0.5?STONE_D:0xbcb9b1,M(),false);
       });
       k.detail('mole_plaza_stone_junction', () => {
         for (const [a,b] of [[J.lx0,m.lx],[m.lx,J.lx1]]) slab(a,b,J.lz0,J.lz1,5.4, x => CO.moleJoinY(x,MOLE_BOARD_Y), STONE, 11);
@@ -2516,13 +2750,13 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
         // Low coping stones and flush cream inlays read as one route without adding a barrier.
         for (const side of [-1, 1]) {
           const x = m.lx + side * (R.hw - 0.30);
-          slab(x - 0.17, x + 0.17, J.lz1, R.lzFlat, 0.12, (_x,z) => CO.moleRunY(z) + 0.026, 0xa69982, 11);
-          slab(x - 0.17, x + 0.17, R.lzFlat, m.lz1 - 8.9, 0.12, () => m.y + 0.026, 0xa69982, 11);
+          slab(x - 0.17, x + 0.17, J.lz1, R.lzFlat, 0.12, (_x,z) => CO.moleRunY(z) + 0.026, 0xa8a49a, 11);
+          slab(x - 0.17, x + 0.17, R.lzFlat, m.lz1 - 8.9, 0.12, () => m.y + 0.026, 0xa8a49a, 11);
           const lip = m.lx + side * 1.15;
-          slab(lip - 0.09, lip + 0.09, m.lz1 - 8.8, m.lz1 - 5.55, 0.07, () => CO.MOLE_CAP_Y + 0.018, 0xa69982, 11);
+          slab(lip - 0.09, lip + 0.09, m.lz1 - 8.8, m.lz1 - 5.55, 0.07, () => CO.MOLE_CAP_Y + 0.018, 0xa8a49a, 11);
         }
-        slab(J.lx0, m.lx - R.hw, 7.6, J.lz1, 0.13, x => CO.moleJoinY(x, MOLE_BOARD_Y) + 0.035, 0xd0c2a5, 11);
-        slab(m.lx + R.hw, J.lx1, 7.6, J.lz1, 0.13, () => J.hillY + 0.035, 0xd0c2a5, 11);
+        slab(J.lx0, m.lx - R.hw, 7.6, J.lz1, 0.13, x => CO.moleJoinY(x, MOLE_BOARD_Y) + 0.035, 0xbcb9b1, 11);
+        slab(m.lx + R.hw, J.lx1, 7.6, J.lz1, 0.13, () => J.hillY + 0.035, 0xbcb9b1, 11);
       });
     } else {
       at(m.lx, (m.lz0 + m.lz1) / 2, 0, () => { W(k, box(m.w, 7.6, m.lz1 - m.lz0), STONE_D, 11, M(0, m.y - 3.7, 0)); W(k, box(m.w + 0.4, 0.4, m.lz1 - m.lz0), STONE, 11, M(0, m.y + 0.1, 0), false); }, 0);
@@ -3188,11 +3422,18 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
         tx=a;tz=b;break;
       }
       if(EAST_SPUR.length&&path===TRAILS.A&&x===300&&z===-150){tx=305;tz=-156;}
+      // Keep both lamp slots. Avoid the west spur and the steep east cut.
+      const portalLamp=SKULL_DESCENT&&path===TRAILS.B&&portalClear(tx,tz);
+      if(portalLamp){
+        if(tx<24){tx=13;tz=475.4;}
+        else {tx=172;tz=385.5;}
+      }
       const y=Math.min(H(tx,tz),Htri(tx,tz))-.075;
       const kitIdx=KP?(KP.trail?.length||0):-1,first=k.pieces.length,flame=F.length;
       torchPost(k,F,tx,y,tz);
       // Re-seat only on the steep, LOD-sensitive verges.
-      if(path===TRAILS.B&&((x>=60&&x<=145&&z>=85&&z<=158)||skullLinkDist(tx,tz)<8||
+      // Re-seat the two moved portal lamps against actual distant LOD too.
+      if(portalLamp||path===TRAILS.B&&((x>=60&&x<=145&&z>=85&&z<=158)||skullLinkDist(tx,tz)<8||
           (x>49&&x<155&&z>414))||path===TRAILS.A&&x>=-226&&x<=-120&&z>-75&&z<-32)
         terrainTorches?.push({x:tx,z:tz,y,kitIdx,pieces:k.pieces.slice(first).map(p=>p.key),flame});
     }

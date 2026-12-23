@@ -8,22 +8,31 @@ import { SQUAD_HALL } from '../island/hillShops.js';
 const rooms=CASINO_ON?[CASINO_HALL.inner,CASINO_WING.inner,...(CLUB_ON?CLUB_ROOMS.map(r=>r.rect):[])]:[];
 const hall = SQUAD_HALL.interior;
 const ramp = (v, span) => { const t = Math.max(0,Math.min(1,v/span)); return t*t*(3-2*t); };
-const SEA = Object.freeze({ mode:'sea', fall:0, shelter:0, timber:false });
-const SHELTER = Object.freeze({ mode:'inside', fall:0, shelter:1, timber:false });
-const CANOE = Object.freeze({ mode:'canoe', fall:0, shelter:0, timber:false });
-const SWIM = Object.freeze({ mode:'swim', fall:0, shelter:0, timber:false });
+const SEA = Object.freeze({ mode:'sea', fall:0, shelter:0, timber:false, seaMix:1 });
+const SHELTER = Object.freeze({ mode:'inside', fall:0, shelter:1, timber:false, seaMix:0 });
+const CANOE = Object.freeze({ mode:'canoe', fall:0, shelter:0, timber:false, seaMix:.73 });
+const SWIM = Object.freeze({ mode:'swim', fall:0, shelter:0, timber:false, seaMix:.39 });
+// Full ocean wash at the water and public jetty, then a continuous gradual
+// transition to the existing quiet inland outdoor bed. Distance runs on the
+// authored coast, not the camera or the captain's ship position.
+export const INLAND_SEA_MIX=.2;
+export function shoreSeaMix(signedDistance){
+  if(!Number.isFinite(signedDistance))return INLAND_SEA_MIX;
+  return INLAND_SEA_MIX+(1-INLAND_SEA_MIX)*(1-ramp(Math.max(0,-signedDistance-8),120));
+}
 const timberIds = /^(?:bw2_\d+|boardwalk|jetty_|stem\d|head\d)/;
 
 export function createAmbientLocation(layout, world) {
   const deck = layout.CO ? layout.decks.filter(d=>timberIds.test(d.id)).map(d=>({...d,c:Math.cos(d.yaw),s:Math.sin(d.yaw)})) : [];
   const falls = world.foot?.pois?.find(p=>p.id==='falls') ?? null;
-  const result = { mode:'land', fall:0, shelter:0, timber:false };
+  const result = { mode:'land', fall:0, shelter:0, timber:false, seaMix:INLAND_SEA_MIX };
   return function listener({on, onFoot, inHull, inHouse, canoeing, w} = {}) {
     if (!on) return SEA;
     if (inHull || inHouse) return SHELTER;
     if (canoeing) return CANOE;
     if (!onFoot || !w?.active || !layout.harborToFoot) return SEA;
     const [x,z] = layout.harborToFoot(w.x,w.z), [lx,lz] = w2t(x,z);
+    result.seaMix=shoreSeaMix(layout.FM?.coastSD?.(x,z));
     if(layout.CO && w.y>2.4 && w.y<10)for(const r of rooms){
       const d=Math.min(lx-r.lx0,r.lx1-lx,lz-r.lz0,r.lz1-lz);
       if(d>0){result.mode='land';result.shelter=ramp(d,1.5);result.fall=0;result.timber=false;return result;}
@@ -39,7 +48,7 @@ export function createAmbientLocation(layout, world) {
       }
     }
     if (w.swim && !falls) return SWIM;
-    result.mode=w.swim?'swim':'land';result.shelter=0;
+    result.mode=w.swim?'swim':'land';result.shelter=0;if(w.swim)result.seaMix=SWIM.seaMix;
     if (falls) {
       const distance=Math.hypot(x-falls.x,z-falls.z);
       // The standing height varies between the plunge pool and the upper viewing path.
@@ -47,10 +56,17 @@ export function createAmbientLocation(layout, world) {
       const y=Number.isFinite(w.y)?w.y:20, rise=Math.max(0,18-y,y-56);
       result.fall=ramp(57-Math.hypot(distance,rise),37);
     } else result.fall=0;
+    const overWood=!w.swim&&deck.some(d=>{
+      const rx=w.x-d.x,rz=w.z-d.z;
+      return Math.abs(rx*d.s+rz*d.c)<=d.hl&&Math.abs(rx*d.c-rz*d.s)<=d.hw;
+    });
+    // During a jump over the pier keep the same coastal bed. Grounded
+    // timber detection remains independent; it owns only step/creak effects.
     const onWood=!w.swim&&!w.ride&&!w.air&&lz>=-2.5&&lz<=66&&w.y>1.9&&w.y<3.9&&deck.some(d=>{
       const rx=w.x-d.x,rz=w.z-d.z;
       return Math.abs(rx*d.s+rz*d.c)<=d.hl&&Math.abs(rx*d.c-rz*d.s)<=d.hw-.35&&Math.abs(w.y-d.y)<.55;
     });
+    if (overWood) result.seaMix=1;
     if(onWood) result.mode='deck';
     result.timber=onWood&&w.speed>.85;
     return result;

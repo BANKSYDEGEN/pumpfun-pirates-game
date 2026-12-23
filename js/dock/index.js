@@ -284,7 +284,7 @@ export async function createDock(ctx) {
     if(D?.cabinCrew){D.cabinCrew.userData.dispose();D.cabinCrew.removeFromParent();D.cabinCrew=null;}
   }
   function dressCabinCrew(){deckWalk?.cabinCrew?.userData.dressCrew(crewGear(),getLocalColors());}
-  addEventListener('pfp-crew',dressCabinCrew);
+  addEventListener('pfp-crew',dressCabinCrew);addEventListener('pfp-wardrobe-livery',dressCabinCrew);
   let moored=null, shoreJump=null;
   const mooringMeshPos=new THREE.Vector3(),wetRopeDrawOffset=new THREE.Vector3();
   let wetRopeRelease=null;
@@ -698,10 +698,18 @@ export async function createDock(ctx) {
   walkWorld.shoreAirContact=(W,dt)=>{
     if(!shoreJump||shoreJump.D!==moored||!onFoot||!W.body.air||W.jumps<=shoreJump.seq)return null;
     const J=shoreJump.plan,hit=shoreContactHit(W.x,W.z);
-    if(hit){J.entered=true;J.lastSupport={x:W.x,z:W.z,y:hit.y,stage:hit.stage};return null;}
+    if(hit){
+      J.entered=true;
+      // A rising board already crossed this descending foot. Keep the
+      // previous witnessed support until stepBody resolves the contact;
+      // replacing the proof with the new higher point would reject the
+      // exact same floor in the subsequent physics query.
+      if(W.body.y>=hit.y-.06)J.lastSupport={...hit,x:W.x,z:W.z};
+      return null;
+    }
     const bump=shoreAirDeflection(moored,W,J,shoreJump.pose,dt);
     if(!bump||world.blocked(bump.x,bump.z))return null;
-    J.lastSupport=null;J.railCleared=false;return bump;
+    if(!bump.support){J.lastSupport=null;J.railCleared=false;}else if(W.body.y>=bump.support.y-.06)J.lastSupport=bump.support;return bump;
   };
   walkWorld.diveBlocked=(x,y,z,cam=false)=>world.diveBlocked?.(x,y,z,cam)||
     (hullExterior()&&shipSwimHull.blocked(x,y,z,!cam));

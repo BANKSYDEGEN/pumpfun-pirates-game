@@ -478,12 +478,12 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
       if (pc.length) T.paint(pc); return; }
     for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) { if (i < 0 || j < 0 || i > T.NX || j > T.NZ) continue;
       const x = T.X0 + i * T.G, z = T.Z0 + j * T.G, d = Math.hypot(x - hit.x, z - hit.z); if (d > s) continue; const w = 0.5 + 0.5 * Math.cos(Math.PI * d / s), q = T.IDX(i, j);
-      const cur = T.base(q) + (T.delta.get(q) || 0); let nv = cur;
+      const cur = T.brushHeight(q); let nv = cur;
       if (ui.tool === 'raise') nv = cur + 1.5 * k * w; else if (ui.tool === 'lower') nv = cur - 1.5 * k * w;
       else if (ui.tool === 'flatten') nv = cur + (stroke.y - cur) * Math.min(1, k * 2 * w);
       else if (ui.tool === 'level') nv = cur + ((target ?? stroke.feet) - cur) * Math.min(1, k * 2 * w);
-      else { let a = 0, c = 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const qq = T.IDX(Math.min(T.NX, Math.max(0, i + di)), Math.min(T.NZ, Math.max(0, j + dj))); a += T.base(qq) + (T.delta.get(qq) || 0); c++; } nv = cur + (a / c - cur) * Math.min(1, k * 1.5 * w); }
-      if (Math.abs(nv - cur) < 0.002) continue; if (!stroke.old.has(q)) stroke.old.set(q, T.delta.get(q) || 0); ch.push([q, nv - T.base(q)]); }
+      else { let a = 0, c = 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const qq = T.IDX(Math.min(T.NX, Math.max(0, i + di)), Math.min(T.NZ, Math.max(0, j + dj))); a += T.brushHeight(qq); c++; } nv = cur + (a / c - cur) * Math.min(1, k * 1.5 * w); }
+      if (Math.abs(nv - cur) < 0.002) continue; if (!stroke.old.has(q)) stroke.old.set(q, T.delta.get(q) || 0); ch.push([q, T.brushDelta(q,nv)]); }
     if (ch.length) T.set(ch); }
   function endStroke() { if (stroke && stroke.old.size) { const n = new Map(); for (const q of stroke.old.keys()) n.set(q, T.delta.get(q) || 0); push({ k: 'cells', o: stroke.old, n }); }
     if (stroke && stroke.oldP.size) { const n = new Map(); for (const q of stroke.oldP.keys()) n.set(q, T.paintMap.get(q) || null); push({ k: 'paint', o: stroke.oldP, n }); } stroke = null; }

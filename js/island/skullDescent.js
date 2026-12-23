@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import {cutMines,insideMineProp} from './skullMines.js';
 
 const Z=472;
-export const capLip=4.75,capRise=2.85;
+const minCover=7.6;
+export const exitPeak=4.04;
 export const mouths=[
   {name:'west',x:24,z:Z,y:3.10,into:1},
   {name:'east',x:160,z:384,y:3.7,into:-1}
@@ -27,7 +28,7 @@ export function gradeMouths(read,write){
     for(let offset=-4;offset<=4;offset+=4){
       const v=z+offset;
       write(x,v,y);
-      write(x+4*into,v,into<0?Math.max(read(x+4*into,v),y+capLip+capRise):y+capLip+capRise);
+      write(x+4*into,v,into<0?Math.max(read(x+4*into,v),y+minCover):y+minCover);
       if(into<0)write(x+4,v,Math.min(read(x+4,v),y+3.3));
       if(into>0){
         write(x-4,v,2.93);
@@ -37,8 +38,104 @@ export function gradeMouths(read,write){
   }
 }
 export const portalTile=(x,z,d)=>mouths.some(m=>z<m.z+8&&z+d>m.z-8&&x<m.x+9&&x+d>m.x-9);
-export const portalCut=(x,z)=>mouths.some(m=>Math.abs(z-m.z)<2&&(x-m.x)*m.into>0&&(x-m.x)*m.into<4);
+export const portalCut=(x,z)=>mouths.some(m=>Math.abs(z-m.z)<4&&(x-m.x)*m.into>0&&(x-m.x)*m.into<4);
 export const portalClear=(x,z)=>mouths.some(m=>Math.abs(z-m.z)<5.2&&(x-m.x)*m.into<6&&(x-m.x)*m.into>-23);
+
+// Eight metres of hillside taper down around the four-metre passage.
+// Depth runs into the mountain, cross runs south. Use the original grid
+// on all three uphill boundaries, including the higher east bank.
+const lips={
+  west:[0,2.23,4.22,4.91,5.18,4.75,4.31,2.72,0],
+  east:[0,2.86,4.42,4.73,5.04,5.13,4.29,2.37,0]
+};
+function crest(m,d,s,read){
+  const ground=read?read(m.x+d*m.into,m.z+s):m.y+minCover*d/4;
+  if(d===4||Math.abs(s)===4)return ground;
+  const t=d/4,lip=lips[m.name][s+4];
+  return ground+(1-t)*lip*(1-.14*t)+.19*Math.sin(Math.PI*t)*Math.sin(s*1.7+d*m.into);
+}
+
+// Submit the brow and the weathered reveal to the same terrain batch as
+// the cliff. The inner edge follows the gallery walls and roof exactly.
+export function buildPortal(m,read,vertex,face){
+  const point=(d,h,s,stone,shade)=>vertex(m.x+d*m.into,m.y+h,m.z+s,stone,shade);
+  const strip=(a,b)=>{
+    for(let i=1;i<a.length;i++){
+      face(a[i-1],a[i],b[i-1]);
+      face(a[i],b[i],b[i-1]);
+    }
+  };
+  // From the left foot to the keystone. The bevel varies along the grain
+  // and on each side. An inset band shades the throat in broad daylight.
+  const inner=[[2,0],[2,.48],[2,1.47],[2,2.28],[2,2.86],[2,3.62],
+    [4/3,3.76],[2/3,3.9],[0,exitPeak]];
+  const throat=[[1.94,-.16],[1.87,.41],[1.86,1.38],[1.92,2.26],[1.76,2.81],
+    [1.5,3.19],[1.06,3.49],[.55,3.71],[0,3.81]];
+  const outer=[[3.02,-.27],[2.95,.42],[2.83,1.19],[2.69,1.99],[2.52,2.66],
+    [2.18,3.46],[1.59,3.96],[.86,4.34],[0,4.53]];
+  const rings=[[],[],[],[]],posts=[],lining=[];
+  for(let i=0;i<=16;i++){
+    const j=Math.min(i,16-i),sign=Math.sign(i-8),a=i*2.47+m.into*4.31;
+    const [u,v]=inner[j],[r,h]=throat[j],[q,k]=outer[j];
+    const wav=Math.sin(a),f=Math.cos(a*1.47);
+    const s=[4,3.85,3.54,3.21,3,2.5,2,1,0][j]*sign;
+    const n=Math.floor(s),l=crest(m,0,n,read),b=s===n?l:l+(crest(m,0,n+1,read)-l)*(s-n);
+    // Lift the bevel over the east approach as its tread rises to the road.
+    const rise=m.into<0?[0,.13,.24,.36,.41,.41,.34,.26,.22][j]:0;
+    lining.push(point(.22,v*1.05-.025,u*sign*1.05,1,.14));
+    rings[0].push(point(0,v,u*sign,1,.19));
+    rings[1].push(point(-.46+.12*f,h+rise+.12*wav,r*sign+.102*f,1,.38+.10*wav));
+    rings[2].push(point(-.86+.29*wav,k+rise+.18*f,q*sign+.21*wav,1,.74+.16*f));
+    rings[3].push(point(0,b-m.y,s,Math.min(1,(4-Math.abs(s))*.65),.88));
+    if(s===n)posts.push(i);
+  }
+  // Lap behind the local-space roof to conceal float rounding at the joint.
+  strip(lining,rings[0]);
+  for(let i=1;i<rings.length;i++)strip(rings[i-1],rings[i]);
+
+  // Share every rim vertex with the uphill skin. Split the first triangle
+  // at the extra bevel points so oblique views have no T-junctions.
+  let prev=rings[3];
+  for(let d=1;d<=4;d++){
+    const row=[];
+    for(let s=-4;s<=4;s++){
+      const w=Math.min(1,(4-d)*.45,(4-Math.abs(s))*.65);
+      row.push(point(d,crest(m,d,s,read)-m.y,s,w,1-.12*w));
+    }
+    if(d===1)for(let k=0;k<8;k++){
+      for(let i=posts[k];i<posts[k+1];i++)face(prev[i],prev[i+1],row[k]);
+      face(prev[posts[k+1]],row[k+1],row[k]);
+    }else strip(prev,row);
+    prev=row;
+  }
+
+  // Bedding planes exposed at the feet of the two shoulders. Sink each
+  // stone into the grade, outside the walking line, even on the east ramp.
+  function ledge(d,s,width,depth,rise,phase){
+    const base=read(m.x+d*m.into,m.z+s)-m.y;
+    const bottom=[],edge=[];
+    const peak=point(d+.35*depth,base+rise,s+.14*width,1,.82);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3+phase,b=Math.cos(a),c=Math.sin(a);
+      const h=base+rise*(.68+.16*b+.12*Math.sin(phase+i*3.5));
+      bottom.push(point(d+b*depth,base-rise-.28,s+c*width,1,.34));
+      edge.push(point(d+depth*(.86*b+.15),h,s+.94*c*width,1,.62+.16*c));
+    }
+    for(let i=0;i<6;i++){
+      const j=(i+1)%6;
+      face(edge[i],peak,edge[j]);
+      face(bottom[i],edge[i],edge[j]);
+      face(bottom[i],edge[j],bottom[j]);
+    }
+  }
+  for(const side of [-1,1]){
+    const a=m.into*side;
+    ledge(-.46,side*3.68,.93,.45,1.48+.56*a,a*.35);
+    ledge(-.84,side*3.05,.67,.57,.67-.14*a,a*.63);
+    ledge(-1.13,side*2.46,.34,.41,.27+.09*a,a*.23);
+    ledge(-1.54,side*3.32,.51,.46,.32-.13*a,a*.81);
+  }
+}
 
 // One spatial index for floor triangles and the unbroken rock edges. The
 // broad phase is also used when rasterising the cave's weather mask.
@@ -46,7 +143,7 @@ const bin=(x,z)=>(Math.floor(z/5)*128+Math.floor(x/5));
 const mix=(a,b,t)=>a.map((q,i)=>q+(b[i]-q)*t);
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
 const centre=([a,b])=>mix(a,b,.5);
-export function createDescent(origin,lip){
+export function createDescent(origin,lip,read){
   const toLocal=([x,y,z])=>[origin.x-x,y-origin.y,origin.z-z];
   const cells=new Map(),spans=[],routes={},lamps=[],gems=[];
   function index(k,record,pts){
@@ -151,12 +248,16 @@ export function createDescent(origin,lip){
     }
     return null;
   }
-  // On top of a cut the stone lintel replaces the removed terrain.
+  // Match the two triangles of each metre of the rebuilt bank. The tunnel
+  // still owns the lower layer and the threshold itself stays on the floor.
   function crown(x,z){
     for(const m of mouths){
-      if(Math.abs(z-m.z)>2)continue;
-      const d=(x-m.x)*m.into;
-      if(d>0&&d<4)return m.y+capLip+capRise*d/4;
+      const d=(x-m.x)*m.into,s=z-m.z;
+      if(d<=0||d>=4||Math.abs(s)>=4)continue;
+      const i=Math.floor(d),j=Math.floor(s),u=d-i,v=s-j;
+      const h=(a,b)=>crest(m,i+a,j+b,read);
+      return u+v<=1?(1-u-v)*h(0,0)+u*h(1,0)+v*h(0,1):
+        (u+v-1)*h(1,1)+(1-u)*h(0,1)+(1-v)*h(1,0);
     }
     return null;
   }

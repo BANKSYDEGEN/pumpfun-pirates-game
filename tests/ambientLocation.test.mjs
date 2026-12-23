@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAmbientLocation } from '../js/dock/ambientLocation.js';
-import { t2w } from '../js/island/coast.js';
+import { createAmbientLocation, shoreSeaMix } from '../js/dock/ambientLocation.js';
+import { t2w,w2t } from '../js/island/coast.js';
 
 const at = (lx,lz,y,extra={}) => {
   const [x,z]=t2w(lx,lz);
@@ -35,6 +35,24 @@ test('only the actual hall room, deck surface, and nearby falls influence their 
   assert.equal(here({...at(13,0,2),on:false}).mode,'sea');
 });
 
+test('ship, dock and air over the pier share the same surf level; inland distance tapers smoothly and no modes stick',()=>{
+  const l={...layout,FM:{...layout.FM,coastSD:(x,z)=>{const [lx,lz]=w2t(x,z);return lz;}}};
+  const here=createAmbientLocation(l,{foot:{pois:[fall]}});
+  const dock=at(90,2,2.73), ship={...dock,onFoot:false};
+  assert.equal(here(ship).seaMix,1);
+  assert.equal(here(dock).seaMix,1);
+  assert.equal(here(at(90,2,5.2,{air:true})).seaMix,1);
+  assert.equal(here(at(70,-1,2.73)).seaMix,1,'stone promenade also shares ocean gain');
+  const values=[0,-8,-30,-55,-90,-128,-200].map(lz=>here(at(70,lz,11)).seaMix);
+  assert.equal(values[0],1);assert.equal(values[1],1);assert.equal(values.at(-1),.2);
+  assert.ok(values.every((v,i)=>!i||v<=values[i-1]));
+  assert.ok(values[2]>values[3]&&values[3]>values[4]);
+  assert.equal(shoreSeaMix(-8.001)> .99999,true);
+  assert.equal(here(dock).seaMix,1,'return to dock restores full sea');
+  assert.equal(here({...dock,inHouse:true}).seaMix,0);
+  assert.equal(here({...dock,inHull:true}).seaMix,0);
+  assert.equal(here(at(90,2,0,{swim:true})).seaMix,.39);
+});
 class Param {
   constructor(value=0){this.value=value;this.events=[];}
   setTargetAtTime(v,t,tau){this.events.push({v,t,tau});}
@@ -107,4 +125,25 @@ test('Low mixes the existing recording smoothly across zones with no new looping
   assert.equal(last(g.next[0].gain).v,0,'same SFX level controls ambient bus');
   A.setMuted(true);
   assert.equal(last(master.gain).v,0,'same master mute');
+});
+
+
+test('moored sea/dock transfer preserves the exact gain, EQ, graph and settings; inland fades then returns',()=>{
+  A.setMuted(false);A.setLevel('sfx',.9);
+  const {ctx,master}=A.audioDebug();
+  const srcs=ctx.nodes.filter(n=>n.kind==='source'&&n.loop),rec=srcs.find(n=>n.buffer.sample?.endsWith('/amb_sea.mp3'));
+  const [filter]=rec.next,[gain]=filter.next,[sea]=srcs,seaGain=sea.next[0].next[0];
+  const last=p=>p.events.at(-1);
+  const read=()=>[last(gain.gain).v,last(seaGain.gain).v,last(filter.frequency).v];
+  const update=(t,location)=>{ctx.currentTime=t;A.updateAmbient({speed:0,sail:0,location,playing:true,hpFrac:1});};
+  update(36,{mode:'sea',seaMix:1});const moored=read();
+  update(37,{mode:'deck',seaMix:1});assert.deepEqual(read(),moored);
+  update(38,{mode:'land',seaMix:1});assert.deepEqual(read(),moored);
+  update(39,{mode:'land',seaMix:.6});const midway=read();assert.ok(midway[0]<moored[0]&&midway[2]<moored[2]);
+  update(40,{mode:'land',seaMix:.2});const inland=read();assert.ok(inland[0]>0&&inland[0]<midway[0]&&inland[2]<midway[2]);
+  update(41,{mode:'deck',seaMix:1});assert.deepEqual(read(),moored);
+  assert.equal(A.audioDebug().ctx,ctx);assert.equal(A.audioDebug().master,master);assert.deepEqual(ctx.nodes.filter(n=>n.kind==='source'&&n.loop),srcs);
+  assert.ok(last(gain.gain).tau>.35);
+  update(42,{mode:'inside',seaMix:0,shelter:1});assert.equal(last(gain.gain).v,0);
+  A.setLevel('sfx',.2);assert.ok(Math.abs(last(gain.next[0].gain).v-.22)<1e-9);
 });

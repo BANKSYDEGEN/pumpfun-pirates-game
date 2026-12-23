@@ -193,6 +193,12 @@ function geos(ud, q) {
 
 export function leviathanPartsOverride(ship, ctx) {
   const q = ctx.quality, G = cached('leviathan', ctx.ud, q, () => geos(ctx.ud, q));
+  // Both LODs author real tentacle silhouettes with different sampling.
+  // Keep their exact source geometry in the existing per-hull cache for
+  // a deterministic mooring envelope; no second mesh or draw call.
+  const other=q==='low'?'high':'low', canonical=cached('leviathan',ctx.ud,other,()=>geos(ctx.ud,other));
+  ctx.ud.parkCanonicalParts=[G.parts,canonical.parts];
+  ctx.ud.parkCanonicalEffects=[...G.glow,...canonical.glow];
   dressShip(ship, ctx, S, { outline: 0x02100e, glow: 0x6affd8, rope: 0x2a3a30 });
   // A static outline would separate from the animated tentacle tips.
   addParts(ctx, G.parts, partsMat(S, q, 0.32), { outline: 0 });

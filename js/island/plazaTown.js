@@ -856,7 +856,7 @@ export function buildPlazaV2(h) {
   }
   if (!DOCKS_KIT) { const B = BOARDWALK, D = B.lz1 - B.lz0, zc = (B.lz0 + B.lz1) / 2;
     const plank = (a, b, ya, yb) => { const L = b - a, ang = Math.atan2(ya - yb, L), len = Math.hypot(L, ya - yb);
-      at((a + b) / 2, zc, 0, () => { W(k, box(len, 0.3, D), C.WOOD_L, 2, M(0, -0.15, 0, 0, 0, -ang));
+      at((a + b) / 2, zc, 0, () => { W(k, box(len, 0.3, D), 0x927558, 27, M(0, -0.15, 0, 0, 0, -ang));
         for (let x = -L / 2 + 2; x < L / 2; x += 5) {
           W(k, cyl(0.25, 0.3, 7, 6), C.WOOD_D, 2, M(x, -3.65 - x * Math.tan(ang), D / 2 - 0.3), false);
           const mid=(ya+yb)*.5-3.65-x*Math.tan(ang);
@@ -895,18 +895,18 @@ export function buildPlazaV2(h) {
       g.setAttribute('position',new THREE.Float32BufferAttribute(out,3));
       g.computeVertexNormals();return g;
     };
-    const timber=[0xb09773,0xa98d67,0xb49a74,0xb99b70];
+    const timber=[0x927558,0x95795b,0x967b5f,0x907659];
     k.detail('boardwalk_join_'+j.side,()=>at(mid,0,0,()=>{
       W(k,geo(0,1,-.025),0x5d4731,2,M(),false);
       for(let i=0;i<count;i++){
         const a=i/count+(i===0?0:.0014), b=(i+1)/count-(i===count-1?0:.0014);
-        W(k,geo(a,b,0),timber[(i*3)%timber.length],2,M(),false);
+        W(k,geo(a,b,0),timber[(i*3)%timber.length],27,M(),false);
       }
     },0));
   }
   for (const j of JETTIES) { const L = JETTY.lz1 - j.lz0;
     if (!DOCKS_KIT) at(j.lx, (j.lz0 + JETTY.lz1) / 2, 0, () => {
-      { const n = Math.ceil(L / 6), st = L / n; for (let i = 0; i < n; i++) for (const sx of [-1, 1]) W(k, box(JETTY.w / 2, 0.3, st), C.WOOD_L, 2, M(sx * JETTY.w / 4, j.y - 0.15, -L / 2 + (i + 0.5) * st)); } // 6 x 6 m bays (grain at pier scale) for (let zz = -L / 2 + 2; zz < L / 2; zz += 6) for (const sx of [-JETTY.w / 2 + 0.4, 0, JETTY.w / 2 - 0.4]) W(k, cyl(0.28, 0.32, 8, 6), C.WOOD_D, 2, M(sx, j.y - 4.3, zz), false);
+      { const n = Math.ceil(L / 6), st = L / n; for (let i = 0; i < n; i++) for (const sx of [-1, 1]) W(k, box(JETTY.w / 2, 0.3, st), 0x927558, 27, M(sx * JETTY.w / 4, j.y - 0.15, -L / 2 + (i + 0.5) * st)); } // 6 x 6 m bays (grain at pier scale) for (let zz = -L / 2 + 2; zz < L / 2; zz += 6) for (const sx of [-JETTY.w / 2 + 0.4, 0, JETTY.w / 2 - 0.4]) W(k, cyl(0.28, 0.32, 8, 6), C.WOOD_D, 2, M(sx, j.y - 4.3, zz), false);
       for (const sx of [-1, 1]) for (const zz of [-16, 0, 16]) W(k, cyl(0.28, 0.34, 0.8, 8), C.IRON, 0, M(sx * (JETTY.w / 2 - 0.5), j.y + 0.4, JETTY.shipLz - (j.lz0 + JETTY.lz1) / 2 + zz), false); // bollards
     }, 0);
     if (!DOCKS_KIT) for (const sx of [-1, 1]) for (const zz of [-16, 0, 16]) addCirc(...T(j.lx + sx * (JETTY.w / 2 - 0.5), JETTY.shipLz + zz), 0.4,0,topProp(j.y));

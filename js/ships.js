@@ -1,7 +1,7 @@
 import {fitBattery, cutGunPorts} from './gunDeck.js';
 import { clearStandardShipPaint } from './shipPaintLocal.js';
 import {spareBoardingGunSlot} from './boardingGunSlot.js';
-import { cutDeck } from './shipAccess.js';
+import { cutDeck, boardingPlankY } from './shipAccess.js';
 // Procedural hulls, deck structures, canvas and rigging.
 import { SHIP_MERGE, mergeShipBody, atlasCandidate, shipAtlas, releaseShadowProxies } from './staticMerge.js';
 import { unmarkLocalIn } from './pirateGear.js'; // [shop-exit-crash] disposeShip drops the old captain from the local-gear list
@@ -920,24 +920,30 @@ export function* buildShipSteps(opts, work) {
           const hw=Math.min(.535,(boarding.half-.52)*.5),z=boarding.z+.435+hw;
           const t=ZM.t(z),start=shape.halfW(t)*.9-.49;
           const rim=hullX(t,.5)+.063,end=rim+1.79,y=deckAt(t)+.012;
-          boarding.plank={z,start,rim,end,hw,y};
-          const middle=(a,b)=>sx*(a+b)*.5;
+          // Compact decks sit lower than Harbor timber; the real plank
+          // rises toward its nose like a short boarding ramp. Big hulls
+          // retain the exact original flat deck boards.
+          const rise=F?[1.18,.98,.77,.45,0,0][F.rank]||0:0;
+          const plank=boarding.plank={z,start,rim,end,hw,y,rise};
+          const angle=Math.atan2(rise,end-start),theta=sx*angle,co=Math.cos(angle),sn=Math.sin(theta);
+          const mid=(start+end)*.5,Y=x=>boardingPlankY(plank,x);
+          const laid=(x,h,below,zz)=>[sx*x+sn*below,Y(x)-co*below,zz];
           // The anchor end laps the deck. Steel runners and two braces
           // connect to the existing side shell below the threshold.
           for(let n=0;n<5;n++){
             const zz=z+(n-2)*hw*2/5;
-            D.add(K.deck,new THREE.BoxGeometry(end-start,.13,hw*2/5-.006),[middle(start,end),y-.067,zz]);
+            D.add(K.deck,new THREE.BoxGeometry((end-start)/co,.13,hw*2/5-.006),laid(mid,.13,.067,zz),[0,0,theta]);
           }
           for(const zz of [z-hw+.074,z+hw-.074]){
-            D.add(K.mast,new THREE.BoxGeometry(end-start,.105,.092),[middle(start,end),y-.158,zz]);
-            const a=new THREE.Vector3(sx*(rim-.12),y-.88,zz),b=new THREE.Vector3(sx*(end-.23),y-.16,zz);
+            D.add(K.mast,new THREE.BoxGeometry((end-start)/co,.105,.092),laid(mid,.105,.158,zz),[0,0,theta]);
+            const a=new THREE.Vector3(sx*(rim-.12),y-.88,zz),b=new THREE.Vector3(sx*(end-.23),Y(end-.23)-.16,zz);
             const g=new THREE.CylinderGeometry(.046,.06,a.distanceTo(b),6);
             g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize()));
             D.add(K.iron,g,a.add(b).multiplyScalar(.5).toArray());
             for(const x of [start+.21,rim+.14,end-.12])
-              D.add(K.gold,cyl(.043,.043,.026,6),[sx*x,y+.006,zz]);
+              D.add(K.gold,cyl(.043,.043,.026,6),[sx*x,Y(x)+.006,zz]);
           }
-          D.add(K.iron,new THREE.BoxGeometry(.074,.14,hw*2),[sx*(end-.026),y-.061,z]);
+          D.add(K.iron,new THREE.BoxGeometry(.074,.14,hw*2),laid(end-.026,.14,.061,z),[0,0,theta]);
         }
         // Thin flush threshold joins the existing deck plank edge to the cut hull.
         D.add(K.deck,new THREE.BoxGeometry(Math.max(.09,x1-x0),.095,2*boarding.half),

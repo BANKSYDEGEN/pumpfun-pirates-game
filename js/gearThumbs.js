@@ -18,7 +18,7 @@ import { pirateFigure } from './pirates.js';
 import { pirateLookRevision } from './pirateGLB.js';
 import { gfxFlags } from './phoneMode.js';
 import { v8CoatAsset, v8DeckAsset } from './pirateItems.js';
-import { applyGear, normalizeGear, raulItemOf } from './pirateGear.js';
+import { applyGear, normalizeGear, raulItemOf, getWardrobeRenderer } from './pirateGear.js';
 
 const LOW = (() => { try { return /quality=low/.test(location.search) || matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
 // [v6-store-clothes] <slot>_<id>.png = male V6, <slot>_<id>_f.png = female V6 (tools: /tmp bake on the live V6 bodies)
@@ -145,7 +145,7 @@ function aimPreview(slot, id, opts, w, h, turn=false) {
   cam.lookAt(target);
 }
 const lookOf = (slot, o) => slot === 'map' ? '' : [slot === 'outfit' || o.wear?.outfit ? (o.skin || 'classic') + ':' + (o.outfitColor | 0) : '', slot === 'hat' ? (o.hatColor | 0) : '', slot === 'hook' ? (o.hookSide === 'L' ? 'L' : 'R') : '',
-  slot === 'leg' ? (o.legSide === 'L' ? 'L' : 'R') : '', o.skinColor | 0, o.hairColor | 0, o.body | 0, o.eyeColor | 0, slot === 'cape' ? (o.capeColor | 0) : '', slot === 'pants' ? (o.pantsColor | 0) : '', slot === 'boots' ? (o.bootsColor | 0) : '', o.wear ? JSON.stringify(o.wear) + (o.skin || '') : ''].join('|');   // [Timothy] wear = other items worn under it (the Crew Shop's uniform)
+  slot === 'leg' ? (o.legSide === 'L' ? 'L' : 'R') : '', o.skinColor | 0, o.hairColor | 0, o.body | 0, o.eyeColor | 0, slot === 'cape' ? (o.capeColor | 0) : '', slot === 'pants' ? (o.pantsColor | 0) : '', slot === 'boots' ? (o.bootsColor | 0) : '', o.wear ? JSON.stringify(o.wear) + (o.skin || '') : '',o.colors?JSON.stringify(o.colors):''].join('|');   // [Timothy] wear = other items worn under it (the Crew Shop's uniform)
 const keyOf = (slot, id, o) => `${slot}:${id}|${lookOf(slot, o)}|${o.w || TW}x${o.h || TH}|${assetKey(slot, id, o)}|${o.frame || ''}`;
 const TW = 200, TH = 102;   // the shop card swatch is 150 x 76 (css .ishop-sw), drawn at ~1.33x
 const cache = new Map();   // key -> dataURL
@@ -154,11 +154,13 @@ let R = null, scene = null, cam = null, fig = null, figP = null, figLod = null, 
 const queue = []; let pumping = false;
 export const thumbStats = { renders: 0, ms: [], dressMs: [], drawMs: [], firstReadyMs: 0 };
 
-function setup(lod, body) {
-  if (!R) {
+function setup(lod, body, borrow=false) {
+  if (!R&&!borrow) {
     const c = document.createElement('canvas'); c.width = c.height = 256;
     R = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: !LOW && gfxFlags.previewQuality !== 'low', preserveDrawingBuffer: true, powerPreference: 'low-power' });
     R.setPixelRatio(1); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.15; R.setClearColor(0x000000, 0);
+  }
+  if (!scene) {
     scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xfff4e0, 0x3a4a5a, 1.7));
     const key = new THREE.DirectionalLight(0xffffff, 2.3); key.position.set(2, 4, 3); scene.add(key);
@@ -183,8 +185,8 @@ function setup(lod, body) {
   return figP;
 }
 const IDLE_MS = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 3000 : 15000; // [shop-exit-crash] phones: free this 2nd GL context sooner (iOS drops the game's own context under memory pressure)
-function release(force = false) { if (!R || (!force && performance.now() - idleT < IDLE_MS) || queue.length || LIVE.size || dressing || pumping) return;
-  try { fig?.userData.dispose?.(); } catch {} R.dispose(); R.forceContextLoss?.(); R = scene = cam = fig = figP = figLod = null; }
+function release(force = false) { if (!scene || (!force && performance.now() - idleT < IDLE_MS) || queue.length || LIVE.size || dressing || pumping) return;
+  try { fig?.userData.dispose?.(); } catch {} R?.dispose(); R?.forceContextLoss?.(); R = scene = cam = fig = figP = figLod = null; }
 setInterval(release, IDLE_MS === 3000 ? 1500 : 5000);
 
 // a little treasure map scroll (parchment with a dotted path and a red X between two wooden rolls)
@@ -208,15 +210,15 @@ function mapScroll() {
 const dressKey = (slot, id, o) => `${slot}:${id}|${lookOf(slot, o)}|${assetKey(slot,id,o)}`;
 async function dressFor(slot, id, o) {
   dressing++; try {
-  await setup(lodOf(o), o.body);
+  await setup(lodOf(o), o.body,!!o.borrow);
   // [v280 crew holes] mannequin is a V6 body: classic pants cover the lo underwear hem gap unless this card IS the pants/boots (or &crewholes=0).
   const cover = (typeof location === 'undefined' || !/[?&]crewholes=0(?:&|$)/.test(location.search)) && slot !== 'pants' && slot !== 'boots' && !o.wear?.pants;
-  await applyGear(fig, normalizeGear({ ...(o.wear || {}), [slot]: id, hatColor: o.hatColor | 0, hookSide: o.hookSide, legSide: o.legSide, skinColor: o.skinColor | 0, hairColor: o.hairColor | 0, body: o.body | 0, eyeColor: o.eyeColor | 0, outfitColor: o.outfitColor | 0, capeColor: o.capeColor | 0, pantsColor: o.pantsColor | 0, bootsColor: o.bootsColor | 0, ...(cover ? { pants: 'classic_pants' } : null) }), slot === 'outfit' || o.wear?.outfit ? { skin: o.skin || 'classic' } : null);
+  await applyGear(fig, normalizeGear({ ...(o.wear || {}), [slot]: id, hatColor: o.hatColor | 0, hookSide: o.hookSide, legSide: o.legSide, skinColor: o.skinColor | 0, hairColor: o.hairColor | 0, body: o.body | 0, eyeColor: o.eyeColor | 0, outfitColor: o.outfitColor | 0, capeColor: o.capeColor | 0, pantsColor: o.pantsColor | 0, bootsColor: o.bootsColor | 0, ...(cover ? { pants: 'classic_pants' } : null) }), o.colors || (o.skin?{skin:o.skin}:null));
   fig.userData.thumbKey = dressKey(slot, id, o);
   } finally { dressing--; }
 }
 async function renderOne(slot, id, o) {
-  const p = await setup(lodOf(o), o.body); const w = Math.min(1024, o.w || TW), h = Math.min(1024, o.h || TH); const t0 = performance.now();
+  const p = await setup(lodOf(o), o.body,!!o.borrow); const w = Math.min(1024, o.w || TW), h = Math.min(1024, o.h || TH); const t0 = performance.now();
   const isMap = slot === 'map';
   if (isMap) { fig.visible = false; const s = mapScroll(); if (!s.parent) scene.add(s); s.visible = true; cam.position.set(0, 0.25, 1.9); cam.lookAt(0, 0, 0); }
   else {
@@ -227,10 +229,39 @@ async function renderOne(slot, id, o) {
     aimPreview(slot, id, o, w, h);
   }
   cam.aspect = w / h; cam.updateProjectionMatrix();
-  if (R.domElement.width !== w || R.domElement.height !== h) R.setSize(w, h, false);
-  const tr = performance.now(); R.render(scene, cam); const url = R.domElement.toDataURL('image/png'); thumbStats.drawMs.push(Math.round((performance.now() - tr) * 10) / 10);
+  const tr=performance.now();
+  let url;
+  if(o.borrow){url=sharedStill(w,h);}
+  else{
+    if(R.domElement.width!==w||R.domElement.height!==h)R.setSize(w,h,false);
+    R.render(scene,cam);url=R.domElement.toDataURL('image/png');
+  } thumbStats.drawMs.push(Math.round((performance.now() - tr) * 10) / 10);
   const ms = performance.now() - t0; thumbStats.renders++; thumbStats.ms.push(Math.round(ms * 10) / 10); idleT = performance.now();
   return url;
+}
+// Phones render one small still through the already-existing game context.
+ // Preserve every renderer setting we touch. No new context, image loop or
+ // resizing of the live canvas; the temporary render target is always freed.
+function sharedStill(w,h){
+  const r=getWardrobeRenderer();if(!r||r.xr.isPresenting||r.getContext().isContextLost())return null;
+  const target=new THREE.WebGLRenderTarget(w,h,{depthBuffer:true});
+  target.texture.colorSpace=THREE.SRGBColorSpace;
+  const saved=r.getRenderTarget(),face=r.getActiveCubeFace(),mip=r.getActiveMipmapLevel();
+  const clear=new THREE.Color();r.getClearColor(clear);
+  const alpha=r.getClearAlpha(),auto=r.autoClear,xr=r.xr.enabled;
+  const viewport=r.getViewport(new THREE.Vector4()),scissor=r.getScissor(new THREE.Vector4()),test=r.getScissorTest();
+  try {
+    r.xr.enabled=false;r.autoClear=true;r.setClearColor(0,0);r.setRenderTarget(target);
+    r.render(scene,cam);
+    const rgba=new Uint8Array(w*h*4);r.readRenderTargetPixels(target,0,0,w,h,rgba);
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const ctx=c.getContext('2d'),im=ctx.createImageData(w,h);
+    for(let y=0;y<h;y++)im.data.set(rgba.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);
+    ctx.putImageData(im,0,0);return c.toDataURL('image/png');
+  } finally {
+    r.setViewport(viewport);r.setScissor(scissor);r.setScissorTest(test);r.setRenderTarget(saved,face,mip);
+    r.setClearColor(clear,alpha);r.autoClear=auto;r.xr.enabled=xr;target.dispose();
+  }
 }
 function pump() {
   if (pumping) return; pumping = true;
@@ -245,14 +276,21 @@ function pump() {
 // [v368] BANKSY t1950u "crew shop crashes game on mobile": phones never open this 2nd WebGL context (a 2048 px V7 body next to the game's
 // own context = iOS kills the tab). They show the pre-baked PNGs only. ?livethumbs=1 forces the live renders back on.
 const PHONE_PNG_ONLY = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !(typeof location !== 'undefined' && /[?&]livethumbs=1(?:&|$)/.test(location.search));
+const paletteKeys=new Set();
 export function gearThumb(slot, id, opts = {}) {
   opts = { ...opts, lod: lodOf(opts) };
   previewGeneration++;
-  if (SHIP_SLOTS.has(slot) || PHONE_PNG_ONLY) return Promise.resolve(null);
+  if (SHIP_SLOTS.has(slot) || (PHONE_PNG_ONLY&&(!opts.palettePreview||!getWardrobeRenderer()))) return Promise.resolve(null);
+  if(PHONE_PNG_ONLY)opts={...opts,lod:'lo',borrow:true};
   const k = keyOf(slot, id, opts);
   if (cache.has(k)) { if (opts.priority) { const i = queue.findIndex((j) => j.k === k); if (i > 0) queue.unshift(...queue.splice(i, 1)); } return Promise.resolve(cache.get(k)); }   // [Timothy] the detail pane jumps the card queue
   const pr = new Promise((res) => { const job = { k, slot, id, o: opts, res }; if (opts.priority) queue.unshift(job); else queue.push(job); pump(); }).then((u) => { if (!u) cache.delete(k); else cache.set(k, u); return u; });
-  cache.set(k, pr); return pr;
+  cache.set(k,pr);
+  if(opts.palettePreview){
+    paletteKeys.add(k);
+    if(paletteKeys.size>24){const old=paletteKeys.values().next().value;paletteKeys.delete(old);cache.delete(old);}
+  }
+  return pr;
 }
 export const gearThumbCached = (slot, id, opts = {}) => { const v = cache.get(keyOf(slot, id, opts)); return v && typeof v.then !== 'function' ? v : null; };
 // Lazy cards keep their original per-card intersection order, but need only

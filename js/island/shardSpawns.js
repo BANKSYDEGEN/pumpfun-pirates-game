@@ -68,7 +68,7 @@ export const SPAWNS = Object.freeze([
   Object.freeze(["Gallows Rum Works, western bank", 98, -328]),
   Object.freeze(["Gallows Valley, east gate", 170, -312]),
   Object.freeze(["Crimson Trail, north foothill", 250, -256]),
-  Object.freeze(["Rope Bridge, south approach", 34, -128]),
+  Object.freeze(["Rope Bridge, south approach", 36, -130]),
   Object.freeze(["Rope Bridge, north verge", 42, -8]),
   Object.freeze(["Crimson Trail, eastern ridge", 362, -176]),
   Object.freeze(["Crimson Trail, eastern riverbank", 282, -96]),

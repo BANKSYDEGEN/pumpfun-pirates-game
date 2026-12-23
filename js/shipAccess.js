@@ -521,6 +521,7 @@ export function dockBoardLanding(D,W){
 // sits alongside it and can extend beyond the cutout's z interval.
 // Forecast a running jump against the interior lane as before. Its launch
 // height and pace must not change just because real edge contact is solid.
+export const boardingPlankY=(p,x)=>p.y+(p.rise||0)*Math.max(0,Math.min(1,(Math.abs(x)-p.start)/Math.max(.01,p.end-p.start)));
 const plankTakeoffLane=(q,u,v)=>q&&Math.abs(u)<=q.end-.075&&Math.abs(v-q.z)<=q.hw-.12;
 function shoreBoardSupport(D,x,z,side=null,passedSill=false,pose=null,planning=false){
   if(pose)return liveBoardSupport(D,x,z,side,passedSill,pose,planning);
@@ -564,7 +565,8 @@ function liveBoardSupport(D,x,z,side,entered,p,planning){
     return S.deck.layers(u,v).find(q=>q.stage===type);
   };
   if(b.plank){
-    const at=boardProject(p,x,z,b.plank.y);
+    let at=boardProject(p,x,z,b.plank.y);
+    for(let i=0;i<4;i++)at=boardProject(p,x,z,boardingPlankY(b.plank,at.u));
     if((!planning||plankTakeoffLane(b.plank,at.u,at.v))&&fits(at,'plank'))first={...at,stage:'plank'};
   }
   let height=U.deckY(z0);
@@ -705,6 +707,20 @@ export function shoreAirDeflection(D,W,jump,pose,dt){
   if(!W?.body?.air||W.body.vy>0||!D?.mesh?.userData?.walkInfo?.overboard)return null;
   const y=W.body.y,q=shoreLocal(D,pose,W.x,y,W.z),edge=shoreSide(D,q.v),pad=shoreBodyPad(D);
   if(!edge||Math.abs(q.u)>edge.outer+pad||shoreJumpContact(D,W,W.x,W.z,jump,pose))return null;
+  // A stopped, descending foot can lose a valid deck point as the moored
+  // hull rolls under it (e.g. the mast's rounded obstacle). Keep ONLY that
+  // previously witnessed local timber, by following its small live movement.
+  // No new surface, vertical snap, or movement through a solid obstacle.
+  const last=jump?.lastSupport;
+  if(pose&&D.deckFrame&&['deck','plank'].includes(last?.stage)&&Number.isFinite(last.u+last.v+last.localY)&&
+     Math.hypot(W.x-last.x,W.z-last.z)<.33&&y>=last.y-.06){
+    const p=D.deckFrame.localToWorld(new T.Vector3(last.u,last.localY,last.v));
+    if(Math.hypot(p.x-W.x,p.z-W.z)<=.33&&Math.abs(p.y-last.y)<=.25){
+      const hit=shoreJumpContact(D,W,p.x,p.z,jump,pose);
+      if(hit?.stage===last.stage&&Math.abs(hit.y-p.y)<.025)
+        return {x:p.x,z:p.z,support:{...hit,x:p.x,z:p.z}};
+    }
+  }
   const future=shoreLocal(D,pose,W.x,y+(W.body.vy-.5*PHYS.g*dt)*dt,W.z);
   if(future.feet>edge.top+.02)return null;
   const side=Math.sign(q.u)||jump.side,du=side*(edge.outer+pad+.045)-q.u;
@@ -963,11 +979,11 @@ export function dryRopeReach(W,world,dx,dz,toMouth,feetY,assistBeyond=1.9){
     if(world.blocked(...a))return null;
     if(!Number.isFinite(y))continue;
     const reach=t+.36;
-    if(t-toMouth<assistBeyond)return null; // a normal short hop is already sufficient
+    if(t-toMouth<assistBeyond&&y-feetY<.25)return null; // flat short hop remains natural
     const feet=[probe(reach),probe(reach,-.25),probe(reach,.25)];
     if(feet.some(p=>Math.abs((world.deckAt(...p)??-1e6)-y)>.18||world.blocked(...p)))continue;
     const rise=y-feetY;
-    if(rise>1.05||rise< -1.85)return null;
+    if(rise>1.78||rise< -1.85)return null;
     const speed=Math.min(9.6,Math.max(6.4,reach/.52));
     const g=32, time=reach/speed;
     if(time>.75)return null;
@@ -975,7 +991,7 @@ export function dryRopeReach(W,world,dx,dz,toMouth,feetY,assistBeyond=1.9){
     // otherwise the descending foot can hit the front face one step early.
     const flight=time+.085, vy=(rise+.13)/flight+g*flight*.5;
     const height=Math.max(1.10,vy*vy/(2*g));
-    if(height>1.72)return null;
+    if(height>2.12)return null;
     return {speed,height,dx,dz,landingY:y};
   }
   return null;
@@ -1060,7 +1076,9 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     const dry=!preview&&ropeLine&&!D.atSea&&gap>=-.04&&gap<=2.72
       ?dryRopeReach(W,world,(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,(Math.cos(yaw)*f+Math.sin(yaw)*side)/n,Math.max(0,gap/(outward*s)),W.y,plankLine?1.30:1.9)
       :null;
-    const runway=ropeLine&&(dry||(W.speed||0)>4.5);
+    // Deliberately jumping through the actual open bay can begin from
+    // the same short supported runway at walking pace. No rail/prop bypass.
+    const runway=ropeLine;
     if(gap<-.04||gap>(runway?2.72:1.16))continue;
     if(!preview&&((point(dx,dz)-point(x,z))*sign*s<.42))continue;
     if(preview)return true;
@@ -1070,7 +1088,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     const landingRadius=.26/s;
     const validDeck=(u,v)=>{
       const hit=S.deck.at(u,v,base);
-      return hit&&hit.stage===deck.stage&&Math.abs(hit.y-deck.y)*sy<.34?hit:null;
+      return hit&&hit.stage===deck.stage&&(deck.stage==='plank'||Math.abs(hit.y-deck.y)*sy<.34)?hit:null;
     };
     const pad=(u,v)=>{
       if(isSide&&Math.abs(v-z)>drift || !isSide&&Math.abs(u-x)>drift)return false;
@@ -1085,7 +1103,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     if(!pad(x,z))continue;
     // Rail top is from the rendered cap (not a guessed global jump height).
     const launchY=W.y;
-    const height=(u,v)=>isSide&&(onPlank(u,v)||open(u,v))?launchY: F.y+sample(u,isSide?v:end).y*sy;
+    const height=(u,v)=>isSide&&onPlank(u,v)?Math.max(launchY,F.y+boardingPlankY(plank,u)*sy):isSide&&open(u,v)?launchY:F.y+sample(u,isSide?v:end).y*sy;
     const h0=height(x,z);
     if(h0-launchY>1.75)continue;
     let jumpedOutside=false;
@@ -1102,8 +1120,8 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     return {crossed:false,outX,outZ,
       jumpHeight:Math.max(1.10,h0-launchY+.40,dry?.height??0),
       jumpPace:dry,
-      drawDryY:plankLine?dry?.landingY:null,
-      drawWet:plankLine&&!D.atSea&&!dry,
+      drawDryY:ropeLine?dry?.landingY:null,
+      drawWet:ropeLine&&!D.atSea&&!dry,
       outside,
       floor(a,b){const [u,v]=S.local(a,b),hit=validDeck(u,v);return hit?F.y+hit.y*sy:launchY;},
       onDeck(a,b){const [u,v]=S.local(a,b);return !!validDeck(u,v);},

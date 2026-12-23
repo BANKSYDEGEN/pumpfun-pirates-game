@@ -152,18 +152,28 @@ export const CREW_SLOT_LABELS = [['crewhat', 'CREW HATS'], ['crewoutfit', 'CREW 
 // Standard dress chips (Crew Room, clothes/gear shops, changing room). Slot ids and ownership stay the same.
 // Accessories groups eyewear / beard / face paint / cape and the same kind of extras (earrings, teeth, hook, peg legs).
 export const DRESS_CHIP_GROUPS = [
- { key:'trim',label:'Jewelry & belts',slots:['trim','crewtrim'] },{key:'scuba',label:'Diving',slots:['scuba']},{key:'rod',label:'Fishing',slots:['rod']},
   { key: 'hat', label: 'Hat', slots: ['hat', 'crewhat'] },
   { key: 'shirt', label: 'Shirt', slots: ['outfit', 'crewoutfit'] },
   { key: 'pants', label: 'Pants', slots: ['pants', 'crewpants'] },
   { key: 'shoes', label: 'Shoes', slots: ['boots', 'crewboots'] },
-  { key: 'accessories', label: 'Accessories', slots: ['eyes', 'creweyes', 'beard', 'crewbeard', 'face', 'crewface', 'cape', 'crewcape', 'ears', 'teeth', 'hook', 'leg'] },
+  { key: 'accessories', label: 'Accessories', slots: ['eyes', 'creweyes', 'beard', 'crewbeard', 'face', 'crewface', 'cape', 'crewcape', 'ears', 'teeth', 'hook', 'leg', 'trim', 'crewtrim'] },
 ];
-export const ACCESSORY_SUBCHIP_LABELS = {trim:'Jewelry & belts',crewtrim:'Jewelry & belts',scuba:'Diving',
+export const ACCESSORY_SUBCHIP_LABELS = {
+
   eyes: 'Eyewear', creweyes: 'Eyewear', beard: 'Beard', crewbeard: 'Beard',
   face: 'Face paint', crewface: 'Face paint', cape: 'Cape', crewcape: 'Cape',
   ears: 'Earrings', teeth: 'Teeth', hook: 'Hook', leg: 'Peg legs',
 };
+// Belts and necklaces are browse categories, not additional equipment slots.
+const TRIM_TYPES = Object.freeze({privateer_belt:'belts',privateer_sash:'belts',privateer_chain:'necklaces'});
+export const isTrimSlot = slot => slot === 'trim' || slot === 'crewtrim';
+export const trimCategory = id => TRIM_TYPES[id] ?? 'belts';
+export const kitMatchesTrim = (item, category) =>
+  !isTrimSlot(item.slot) || !category || item.id === 'none' || trimCategory(item.id) === category;
+export const accessorySubchipsFor = slots => slots.flatMap(slot => isTrimSlot(slot)
+  ? [{key:'belts',label:'Belts',slot},{key:'necklaces',label:'Necklaces',slot}]
+  : [{key:slot,label:ACCESSORY_SUBCHIP_LABELS[slot] || slot,slot}]);
+const UTILITY_LABELS = {scuba:'Diving',rod:'Fishing'};
 const DRESS_SLOT_SET = new Set(DRESS_CHIP_GROUPS.flatMap((g) => g.slots));
 export function dressChipsFor(slots) {
   const present = new Set(slots || []);
@@ -175,15 +185,17 @@ export function dressChipsFor(slots) {
   for (const [s, l] of [...GEAR_SLOTS, ...CREW_SLOT_LABELS]) {
     if (present.has(s) && !DRESS_SLOT_SET.has(s)) chips.push({ key: s, label: l, slots: [s] });
   }
+  for (const [slot,label] of Object.entries(UTILITY_LABELS)) {
+    if (present.has(slot)) chips.push({key:slot,label,slots:[slot]});
+  }
   return chips;
 }
 // The Accessories Store is already a category: list each slot directly in one
 // row instead of asking players to choose Hat vs Accessories first.
 export function accessoryChipsFor(slots) {
   const present = new Set(slots || []);
-  return ['hat', ...DRESS_CHIP_GROUPS.find(g => g.key === 'accessories').slots, 'trim']
-    .filter(slot => present.has(slot))
-    .map(slot => ({ key: slot, label: slot === 'hat' ? 'Hats' : ACCESSORY_SUBCHIP_LABELS[slot], slots: [slot] }));
+  return accessorySubchipsFor(['hat', ...DRESS_CHIP_GROUPS.find(g => g.key === 'accessories').slots].filter(slot => present.has(slot)))
+    .map(({key,label,slot}) => ({key, label: slot === 'hat' ? 'Hats' : label, slots: [slot]}));
 }
 export const dressGroupForSlot = (slot) => DRESS_CHIP_GROUPS.find((g) => g.slots.includes(slot)) || null;
 const CREW_OUTFIT_IDS = ['tank', ...GEAR_ITEMS.filter((g) => g.slot === 'outfit' && g.id !== 'shirtless').map((g) => g.id === 'tank' ? 'tanktop' : g.id).filter((id, i, a) => a.indexOf(id) === i)]; // every player shirt/top + free shirtless; tank -> tanktop

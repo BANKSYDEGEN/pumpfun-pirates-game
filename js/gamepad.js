@@ -261,6 +261,11 @@ function focusables(root) {
   }
   const out = []; for (const el of base) { if (el.disabled || emptyBrowseSlot(el) || el.closest('[hidden], .hidden')) continue;
     const sc = scrollBox(el, root);
+    const dresserRow = root.matches('#island-shop.wardrobe') && el.closest('.ishop-chips,.ishop-subchips');
+    if (dresserRow && dresserRow.scrollWidth > dresserRow.clientWidth + 2) {
+      if (styleShown(el)) out.push(el);
+      continue;
+    }
     if (sc) { // [pad-shore] a cell inside a scrolling grid / list: focusable even while scrolled out of view (setRing scrolls it in) - style checks only
       if (!styleShown(el)) continue; out.push(el); continue; }
     if (!shown(el)) continue;
@@ -283,7 +288,7 @@ export function restorePadFocus(previous,next) {
 }
 function startFocus(list) {
   const active=document.activeElement;
-  if(active?.matches('#iv-pick .gp-row, #iv-pick .gp-x')&&list.includes(active))return active;
+  if(active?.matches('#iv-pick .gp-row, #iv-pick .gp-x, #island-shop.wardrobe .ishop-look')&&list.includes(active))return active;
   for (const q of FIRST) { const e = list.find(x => x.matches(q)); if (e) return e; } return list.find(e => e.tagName === 'BUTTON') || list[0] || null; } // the main button of each screen first
 function nearestTo(list, p) { let best = null, bd = Infinity; for (const e of list) { const r = e.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - p.x, r.top + r.height / 2 - p.y); if (d < bd) { bd = d; best = e; } } return best; }
 function activate(el) {

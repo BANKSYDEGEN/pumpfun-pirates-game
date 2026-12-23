@@ -60,7 +60,7 @@ export function createHall(parent,low,skullUrl){
   }
  }
  deck(0,0,30,26,0);deck(19,7.5,8,11,0,true);
- for(const p of pathGeometry())mesh(p.positions,p.indices,p.uv,0xbaa181,'stone',1/3,1/3);
+ for(const p of pathGeometry())mesh(p.positions,p.indices,p.uv,0xc9c5b9,'stone',1/3,1/3);
  for(const [x,z,w,d] of walls){
   const side=w<d,run=Math.max(w,d),u=side?0:1,v=side?1:0;
   function panel(start,end,y,h,th,co,mat='wood'){

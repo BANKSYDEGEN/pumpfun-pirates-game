@@ -45,7 +45,7 @@ import { noteServerGold } from './pvpSave.js'; // [v342] casino: the server alre
 import { loadProfile, saveProfile, walletSignIn, linkWallet, walletSession, signOut, kd, cleanProfile, blankProfile, claimKill, holderStatus, holderClaim, saveAirdrop, confirmAirdrop, nameToast, pvpTicket, fetchMe, clearKillsTopCache, checkName, renameEverywhere, ownerAllSkins } from './pvpSave.js';
 import { setOwnedSkins } from './pvpSkins.js';
 import { BATTERY_GUNS, BATTERY_RANGE, shotRecent as batteryShotRecent } from './dock/battery.js'; // [v171] cliff guns: tagged hit validation
-import { shopState, shopBuy, voyageStarterShirt, collectionEquip, shopCache, cleanGear, mapsState, mapDig, prestigeNow, invApi, captureInventoryOwner, wishToss } from './pvpSave.js'; // [inventory] + invApi
+import { shopState, shopBuy, voyageStarterShirt, collectionEquip, shopCache, refreshCollectionState, cleanGear, mapsState, mapDig, prestigeNow, invApi, captureInventoryOwner, wishToss } from './pvpSave.js'; // [inventory] + invApi
 import { ensurePulse } from './pulse.js'; // [scale-free] batch background pvp polls
 import { emblemSvg, emblemLabel, rewardFor } from './prestige.js'; // [prestige]
 import { muskLevels, setMuskLevels } from './musketUpgrades.js'; // [Emerly musket-upgrades]
@@ -344,6 +344,7 @@ export function createPvp(K) {
       stats: { ...profile.stats, prestige: profile.prestige | 0, ...(st.stats || {}) }, owned: st.owned, collection:st.collection,collectionOwner:st.collectionOwner,equipped: { skin: skinId(), gear: { ...profile.gear } } }; };
   setShopProvider({
     load: shopStateNow,
+    loadUtility: refreshCollectionState,
     async buy(kind, key, quote={}) {
       if(kind==='gear'&&collectionItem(key.split(':')[1])){
         const now=await shopStateNow();if(!collectionEligible(now,...key.split(':'),{buy:true}))return {ok:false,error:'Collection item unavailable',state:now};if(now.collection.items.find(x=>x.key==='gear:'+key)?.price!==quote.price)return {ok:false,error:'Price changed; review it and retry',state:now};
@@ -1122,7 +1123,7 @@ export function createPvp(K) {
     // Snap a verified stationary berth transfer or fresh race recovery.
     // Ordinary sailing and arena updates keep their original speed limits.
     const transfer = hbv && (SAIL_ALL || m.ds===1) && p.ship && x === m.x && z === m.z &&
-      isBerthTransfer(K.dock?.layout?.berths, p.dk, p.st, m);
+      isBerthTransfer(K.dock?.layout?.berths, p.dk, p.st, m, p.key===key?p.ship:null);
     if (!transfer && p.st && p.st.l === m.l && p.ship) { const dt = Math.max(0.05, (now - prevHeard) / 1000), dx = x - p.st.x, dz = z - p.st.z, d = Math.hypot(dx, dz), lim = MAX_SPEED * dt + 6;
       if (d > lim) { x = p.st.x + dx / d * lim; z = p.st.z + dz / d * lim; [x, z] = clampXZ(x, z); } }
     const stats = modeStats({ levels: lv }, PVP_MODE); // [v95] BR gun count (4 + CANNONS level)

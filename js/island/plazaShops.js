@@ -203,7 +203,7 @@ export function dressBatteryPaving(g) {
     if (!flat && !ramp) continue;
     const variation = flat ? 0.5 : (c.getX(i) * 255 - 32) / 11;
     uv.setX(i, tile);
-    c.setXYZ(i, 0.447 + 0.096 * variation, 0.389 + 0.084 * variation, 0.300 + 0.063 * variation);
+    c.setXYZ(i, 0.447 + 0.096 * variation, 0.443 + 0.092 * variation, 0.420 + 0.088 * variation);
     changed++;
   }
   if (changed) { c.needsUpdate = true; uv.needsUpdate = true; }
@@ -265,7 +265,7 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
     for (let j=0; j<lv.length; j++) {
       const {i,s}=lv[j];
       const settled = removed && i === 0 ? batteryWithoutOrphanTufts(s, stripped[j]) : stripped[j];
-      if (i === 1) dressBatteryPaving(s);
+      dressBatteryPaving(s);
       dressBatteryBoulders(s, rocks); // preserve the current tint on untouched neighboring faces
       if (removed) s.setIndex(settled);
       dressHeadland(s);
@@ -321,7 +321,10 @@ export function dockWoodMaterial(low, near = false, ultra = gfxFlags.ultra) {
         // Per-chunk grain and grain offset now come from libTri.
         #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
         float silver = dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-        vColor.rgb = mix(vColor.rgb, silver * vec3(1.13, 1.02, 0.85), 0.26);
+        float deck = smoothstep(0.85,0.97,normal.y);
+        vec3 salted = mix(vColor.rgb, silver * vec3(1.13,1.02,0.85),0.26);
+        vec3 oak = mix(silver,0.21,0.45)*vec3(1.29,0.93,0.59);
+        vColor.rgb = mix(salted,mix(vColor.rgb,oak,0.72),deck);
         #endif
       }
     }`);

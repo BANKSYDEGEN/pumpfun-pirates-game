@@ -1261,7 +1261,7 @@ export function createShipHull({
   }
 
   function dressHullCrew() { const crew = interior?.userData?.crewRoom; if (crew && !crew.userData.disposed) syncCrewGear(crew, crewGear(), getLocalColors()); }
-  addEventListener('pfp-crew', dressHullCrew);
+  addEventListener('pfp-crew', dressHullCrew);addEventListener('pfp-wardrobe-livery',dressHullCrew);
 
   function placeRoom() {
     stopHatchRide();

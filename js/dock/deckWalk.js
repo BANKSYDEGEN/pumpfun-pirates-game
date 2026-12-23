@@ -1,7 +1,7 @@
 import {forwardLadderWalk,ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
 import {moveDir} from './ladders.js';
 import {FOOT_JUMP} from '../onfoot/physics.js';
-import { cabinLayer,inHold,holdStairLayer,cargoFloor,cargoAt } from '../shipAccess.js';
+import { cabinLayer,inHold,holdStairLayer,cargoFloor,cargoAt,boardingPlankY } from '../shipAccess.js';
 // A ship-local walking surface for Fleet geometry. Collision operates in
 // a fixed frame. Under sail the draw pass maps local feet to the live hull.
 const FOOT=.23, STEP=.52;
@@ -69,7 +69,7 @@ export function deckSurfaces(meta) {
     // insets left a walkable-looking strip with no floor on angled landings.
     // Each edge board is 3 mm narrower than its authored pitch.
     if(plank&&Math.abs(x)>=plank.start-.12&&Math.abs(x)<=plank.end&&Math.abs(z-plank.z)<=plank.hw-.003&&!plankSolid.some(q=>hits(q,x,z)))
-      out.push({stage:'plank',y:plank.y});
+      out.push({stage:'plank',y:boardingPlankY(plank,x)});
     if(lookout){
       const z0=z-lookout.mast;
       // The visible basket uses a circle trimmed by a straight stern chord at

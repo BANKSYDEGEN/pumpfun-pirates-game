@@ -697,9 +697,10 @@ export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1
     amb.mode=mode;amb.mixAt=t;
     // Walking on land keeps a soft, low-passed outdoor bed (quieter than the boardwalk). v713 dropped it to 0,
     // so stepping off the dock / out of the water faded every ambient layer out and walking went silent.
-    const sea = atSea ? 1 : mode==='canoe' ? .73 : mode==='swim' ? .39 : mode==='deck' ? .28 : mode==='land' ? LAND_AMB : 0;
+    const fallbackSea = atSea || mode==='deck' ? 1 : mode==='canoe' ? .73 : mode==='swim' ? .39 : mode==='land' ? LAND_AMB : 0;
+    const sea = Number.isFinite(location?.seaMix)?Math.max(0,Math.min(1,location.seaMix)):fallbackSea;
     const outside = mode==='inside'?0:1-shelter;
-    const shoreWind = mode==='deck' ? .13 : mode==='canoe' ? .55 : mode==='swim' ? .14 : mode==='land' ? LAND_AMB*.6 : 0;
+    const shoreWind = mode==='deck'||mode==='land'?sea*.6:mode==='canoe'?.55:mode==='swim'?.14:0;
     const wind = (atSea?(0.018+sp*.05*S.wind)*(.6+sail*.2):.018*shoreWind)*OCEAN_AMB;
     amb.windG.gain.setTargetAtTime(wind*outside*(1-.65*falls),t,.43);
     amb.windBp.frequency.setTargetAtTime(420+sp*380*S.wind,t,.5);
@@ -710,7 +711,8 @@ export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1
     if(amb.rec){
       const wash=(.07+sp*.05)*LVL.amb*sea*(1-falls)+.055*LVL.amb*falls;
       amb.recG.gain.setTargetAtTime(wash*outside*OCEAN_AMB,t,.56);
-      amb.recLP.frequency.setTargetAtTime(atSea?18500:Math.max(640,6200-4500*falls-3300*shelter),t,.47);
+      const coastal=mode==='land'||mode==='deck'?Math.max(0,Math.min(1,(sea-LAND_AMB)/(1-LAND_AMB))):0;
+      amb.recLP.frequency.setTargetAtTime(atSea?18500:Math.max(640,6200+12300*coastal-4500*falls-3300*shelter),t,.47);
     }
   }
   if (!playing) { amb.low = false; amb.timberSince = null; return; }
