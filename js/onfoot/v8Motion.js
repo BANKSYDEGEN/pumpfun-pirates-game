@@ -117,6 +117,9 @@ export function createV8Motion(p){
     // leg inputs with a demonstration-specific height. Boots/pegs also keep
     // the original measured sole geometry rather than a barefoot correction.
     const liveStair=!v.preview?.stair&&(realTread||abs(stair)>.001);
+    // Live stairs use the original walk/run clip and ground-contact pose.
+    // Keep the added flat-ground gait, but no added stair lean or bone offsets.
+    if(liveStair)return;
     if(!liveStair){
       if(!p.items?.boots&&!p.items?.legL&&!p.items?.legR)hip.y+=soleHeight(p.female,false,t)*walk+soleHeight(p.female,true,t)*run;
       hip.x-=drift*(walk*.014+run*.010);

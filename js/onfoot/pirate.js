@@ -201,10 +201,14 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
       !w.body?.swim && !w.body?.wade && !w.body?.climb && !w.slide && !w.crouch &&
       !w.rest && !w.ride && !w.fight && !w.zip && !w.camHook;
     const battery=planted ? world?.batteryFooting?.(w.x,w.z) ?? null : null;
-    const curved=planted&&((w.running&&w.speed>=4.45)||(v4.motionV8?.eligible()&&w.speed>.2))&&battery===null ? world?.curvedStairFooting?.(w.x,w.z) ?? null : null;
+    const motionCurved=planted&&((w.running&&w.speed>=4.45)||(v4.motionV8?.eligible()&&w.speed>.2))&&battery===null ? world?.curvedStairFooting?.(w.x,w.z) ?? null : null;
+    // Restore the original stair contact trigger. The Ultra visual layer may
+    // still detect a stair to avoid applying its added gait over the old pose.
+    const curved=w?.running&&w.speed>=4.45 ? motionCurved : null;
     const tread=battery!==null&&Math.abs(battery-w.y)<.045 ? true :
       curved!==null&&Math.abs(curved-w.y)<.14 ? world.curvedStairFooting : false;
-    v4.motionV8?.terrain(w,planted,tread);
+    const motionTread=tread||motionCurved!==null&&Math.abs(motionCurved-w.y)<.14;
+    v4.motionV8?.terrain(w,planted,motionTread);
     if(stairsOnly&&!tread&&!groundContact)return;
     groundContact ||= makeGroundContact();
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }

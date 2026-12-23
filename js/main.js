@@ -6,6 +6,7 @@ let playerView;
 import {writeRoofs} from './weatherRoofs.js';
 import { createUnderwaterLook } from './dock/underwaterLook.js';
 import { BUILD_VERSION } from './buildVersion.js';
+import {watchReleaseUpdate,updateLaunchBlocked} from './updateNotice.js';
 import { seaLife } from "./seaLife.js";
 import { breachSpray, waterSampler } from './breachSpray.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
@@ -1834,6 +1835,7 @@ function clearWorld() {
 }
 
 function startGame(mode = null) {
+  if(updateLaunchBlocked())return;updatePageEntered=true;
   clearWorldAfkNote(); worldAfk.start();
   clearEmotes(); // [v96]
   const leftPvp = game.mode === 'pvp' && mode !== 'pvp'; // [v330] Harbor / Island -> Storm Hunt (t1752u)
@@ -1890,7 +1892,7 @@ const PLAY_TARGET_MS = 3000;
 function arrivalMark(name) {
   if (enteredAt != null) window.__pfpLoad[name] = Math.round(performance.now() - enteredAt);
 }
-let pvpModulePromise = null, pvpJoinPending = false;
+let pvpModulePromise = null, pvpJoinPending = false, updatePageEntered=false;
 // Chapter cinematics play through the active story, not the loading/title menu.
 function loadPvpModule() {
   if (!pvpModulePromise) {
@@ -1899,8 +1901,8 @@ function loadPvpModule() {
   return pvpModulePromise;
 }
 async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only, no ship)
-  if (pvpJoinPending||arrivalHardFailed) return;
-  pvpJoinPending = true;
+  if (pvpJoinPending||arrivalHardFailed||updateLaunchBlocked()) return;
+  updatePageEntered=true;pvpJoinPending = true;
   if (!watch) {
     enteredAt = performance.now();
     window.__pfpLoad = { titleMs: window.__pfpLoad.titleMs, titleShipMs: window.__pfpLoad.titleShipMs, targetMs: PLAY_TARGET_MS };
@@ -1927,6 +1929,7 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
   }
 }
 async function startPvpEnter(watch = false) {
+  if(updateLaunchBlocked())return;updatePageEntered=true;
   const generation=joinEpoch();
   const b = $(watch ? 'btn-spectate' : 'btn-pvp'); if (b?.disabled) return; const label = b ? Array.from(b.childNodes) : []; if (b) { b.disabled = true; b.textContent = 'LOADING…'; }
   if (game.state === 'title') arrivalState('joining');
@@ -2654,11 +2657,14 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !/(^|\.)(it
   // game's own downloads; register only after the page has loaded and gone idle. &loadperf=0 = the old register-at-boot (and the old sw timing).
   const LP = !/[?&]loadperf=0(&|$)/.test(location.search), swUrl = (isMobile ? './sw.js?m=1' : './sw.js') + (LP ? '' : (isMobile ? '&' : '?') + 'lp=0');
   const swReg = () => navigator.serviceWorker.register(swUrl) /* [mobile-perf] ?m=1: the sw precaches only the light art */
-    .then(r => { if (!r) return; console.log('[pwa] service worker ready, scope', r.scope); if (navigator.serviceWorker.controller && !r.installing && !r.waiting) r.update().catch(() => {}); return r; })
+    .then(r => { if (!r) return; console.log('[pwa] service worker ready, scope', r.scope);
+      watchReleaseUpdate(r,{canUpdate:()=>!updatePageEntered&&game.state==='title'&&!pvpJoinPending&&!resumeBusy&&!anyModalOpen()&&
+        !document.activeElement?.matches?.('input,textarea,select,[contenteditable=true]')&&
+        document.documentElement.dataset.arrival==='title'&&document.documentElement.classList.contains('pfp-booted')&&!document.hidden});
+      if (navigator.serviceWorker.controller && !r.installing && !r.waiting) r.update().catch(() => {}); return r; })
     .catch(e => console.warn('[pwa] sw failed', e));
-  // A waiting worker stays dormant until old game tabs close. Never refresh
-  // a live or idle controlled tab from controllerchange; even on the title
-  // there may be a join, form entry or save in flight.
+  // A waiting worker stays dormant until all old game pages close or a
+  // sole, fresh-title page explicitly requests a safe update.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {});
   });

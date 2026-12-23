@@ -196,7 +196,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
   }
   function tick() { const o = !!isOn(), now = performance.now();
     if (o && (!wasOn || now - lastAt > 90000)) { lastAt = now; refresh(); }
-    if(now-lastGuide>=250||o!==wasOn){lastGuide=now;renderGuide();} wasOn = o; btn.style.display = o && (maps.length || inventory()) ? 'block' : 'none'; if (!o) { close(); tmap.dismiss(true); chest.hide(true); }
+    if(now-lastGuide>=250||o!==wasOn){lastGuide=now;renderGuide();} wasOn = o; btn.style.display = o && (maps.length || inventory()) ? 'flex' : 'none'; if (!o) { close(); tmap.dismiss(true); chest.hide(true); }
     if (prize) tickPrize(o, now);
     if (pending && !prize?.remove && o && !tmap.isOpen && !tmap.revealing && calm()) playReveal(); }
   const soon = (ms = 6000) => { lastAt = Math.min(lastAt, performance.now() - 90000 + ms); }; // ask the server again in ~ms (after a boss sinks)

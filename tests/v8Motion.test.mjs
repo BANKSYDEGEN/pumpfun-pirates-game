@@ -42,14 +42,14 @@ for(const female of [false,true]){
        p.action.time=j/120;
        m.terrain({x:0,y:direction*u*.021,z:u*.05},true,true);u++;
        m.capture();p.sample(1/120);
-       if(direction!==0 && j>30){assert.ok(B.root.position.equals(hip),'live tread pelvis unchanged');assert.ok(B['thigh.L'].quaternion.equals(original[p.bones.indexOf(B['thigh.L'])]),'live tread thigh is left for ground IK');}
-       if(j===44)angles.push(B.spine.rotation.x); // live treads preserve actual leg IK inputs
+       if(direction!==0 && j>30){assert.ok(B.root.position.equals(hip),'live tread pelvis unchanged');for(let i=0;i<original.length;i++)assert.ok(p.bones[i].quaternion.equals(original[i]),'original live stair bone pose');assert.ok(B['thigh.L'].quaternion.equals(original[p.bones.indexOf(B['thigh.L'])]),'live tread thigh is left for ground IK');}
+       if(j===44)angles.push(B.spine.rotation.x); // live treads preserve the entire original animation
        for(const b of p.bones)assert.ok(Math.abs(b.quaternion.length()-1)<.00001);
        m.restore();m.restore();assert.ok(hip.equals(B.root.position));
        for(let i=0;i<original.length;i++)assert.ok(p.bones[i].quaternion.equals(original[i]));
      }
    }
-   assert.ok(Math.abs(angles[0]-angles[1])>.02);
+   assert.ok(Math.abs(angles[0]-angles[1])<1e-8,'no new stair-specific lean');
    assert.equal(p.root.position.lengthSq(),0);assert.equal(p.root.scale.y,1.25);
  });
  test(sex+' transitions across water, ladder, slide, jump, rowing, combat, tools, dance and idle without cumulative drift',()=>{

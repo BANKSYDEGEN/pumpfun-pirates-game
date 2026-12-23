@@ -284,7 +284,7 @@ export function createVoiceChat(ctx) {
     if (room) wire(room);
     if (!on || !room || !supported()) {
       if (links.size) dropAll();
-      if (!on && stream) stopMic();
+      if ((!on || !room || !supported()) && stream) stopMic();
       drawBtn(); return;
     }
     if (now - lastHi > HI_MS) { lastHi = now; send('vc_hi', { f: p.myId, on: 1 }); }
@@ -320,35 +320,38 @@ export function createVoiceChat(ctx) {
   let parts = null, micHUD = '', settingsHUD = null;
   function drawBtn(busy = false) {
     if (!doc) return;
-    const show = on && supported() && inRoom();
+    // Keep the control present in Harbor/arena even when proximity voice is off.
+    // A click can deliberately enable voice; a missing room/device cannot capture.
+    const p = pv();
+    const show = !!p && !p.spectating && (p.where === 'harbor' || p.where === 'arena');
+    const available = supported() && inRoom();
     if (!btn && show) {
       css(); btn = doc.createElement('button'); btn.id = 'px-mic'; btn.type = 'button';
       btn.setAttribute('aria-label','Proximity microphone');
       btn.setAttribute('aria-describedby','px-mic-info');
       btn.innerHTML = '<svg viewBox="0 0 24 24" class="px-glyph" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/><path class="px-mute" d="m3 3 18 18"/></svg><span class="px-k" aria-hidden="true">NEARBY</span><span class="px-t" aria-hidden="true"></span><span class="px-n" aria-hidden="true" hidden></span><span id="px-mic-info" class="px-a11y"></span>';
       parts = { label:btn.querySelector('.px-t'), count:btn.querySelector('.px-n'), desc:btn.querySelector('#px-mic-info') };
-      const settings = doc.getElementById('btn-pause');
-      if (settings?.parentElement?.id === 'hud-icons') settings.after(btn);
+      const sound = doc.getElementById('btn-sound');
+      if (sound?.parentElement?.id === 'hud-icons') sound.after(btn);
       else doc.body.appendChild(btn);
       for (const ev of ['pointerdown','touchstart','mousedown']) btn.addEventListener(ev,(e)=>e.stopPropagation(),{passive:true});
       btn.addEventListener('keydown', e=>{ if(e.code==='Space'||e.code==='Enter')e.stopPropagation(); }); // preserve native focused Space/Enter
-      btn.onclick = (e)=>{e.stopPropagation();e.preventDefault();toggleMic();};
+      btn.onclick = (e)=>{e.stopPropagation();e.preventDefault();if (!supported() || !inRoom() || !micSupported() || asking) return; if (!on) setOn(true); toggleMic();};
     }
     if (!btn) return;
     if (btn.hidden === show) btn.hidden = !show;
     if (!show) return;
-    const live = micOn && !!stream, wait = !!busy || !!asking;
-    const listenOnly = !live && !wait && !micSupported();
+    const live = on && available && micOn && !!stream, wait = available && on && (!!busy || !!asking);
+    const listenOnly = !micSupported();
     const n = [...links.values()].filter(c=>c.pc.connectionState==='connected').length;
-    const label = wait ? 'WAITING' : live ? 'MIC ON' : listenOnly ? tr('Listen only').toLocaleUpperCase(language()) : micProblem || 'MUTED';
-    const talk = live && talking(), key = `${label}:${n}:${live}:${talk}:${listenOnly?language():''}`;
+    const label = !available ? 'UNAVAILABLE' : listenOnly ? tr('Listen only').toLocaleUpperCase(language()) : !on ? 'OFF' : wait ? 'WAITING' : live ? 'MIC ON' : micProblem || 'MUTED';
+    const talk = live && talking(), key = `${label}:${n}:${live}:${talk}:${available}:${on}:${listenOnly?language():''}`;
     if (key === micHUD) return;
     micHUD = key;
-    btn.disabled = listenOnly;
+    btn.disabled = !available || listenOnly || wait;
     btn.classList.toggle('live',live);btn.classList.toggle('talk',talk);
     btn.classList.toggle('busy',wait);btn.classList.toggle('mic-problem',!wait&&!live&&!!micProblem);
-    const desc = wait ? 'Waiting for the browser microphone prompt.' : live ? 'Mic on. Nearby pirates can hear you. Press to mute.' :
-      listenOnly ? tr('Microphone unavailable in this browser. You can still hear nearby pirates.') :
+    const desc = !available ? (supported() ? 'Microphone unavailable until connected to a live Harbor or arena.' : 'Voice chat is not supported in this browser.') : listenOnly ? tr('Microphone unavailable in this browser. You can still hear nearby pirates.') : !on ? 'Proximity voice is off. Press to enable voice and unmute your microphone.' : wait ? 'Waiting for the browser microphone prompt.' : live ? 'Mic on. Nearby pirates can hear you. Press to mute.' :
       micProblem === 'NO MIC' ? 'No microphone detected. Connect one and try again.' :
       micProblem === 'BLOCKED' ? 'Microphone blocked. Check this site’s microphone permission and try again.' :
       'Mic muted. Press to unmute and talk to nearby pirates.';
