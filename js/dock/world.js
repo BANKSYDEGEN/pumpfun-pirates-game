@@ -687,7 +687,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
         .finally(()=>{winterImport=null;});
       return;
     }
-    wonderland=winterFactory({parent:foot.root,CO:layout.CO,FM,foot,layout,ground:foot.H||FM.H,low:LOW});
+    wonderland=winterFactory({now:typeof holidayTime==='function'?holidayTime:Date.now,parent:foot.root,CO:layout.CO,FM,foot,layout,ground:foot.H||FM.H,low:LOW});
     wonderland.update(cam,t);
   }
   // Keep the non-Christmas geometry out of the normal island load. Changing
@@ -712,7 +712,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if(!display){
       const {lx,lz}=HARBOR_HOLIDAY_SITE;
       const [x,z]=layout.CO.t2w(lx,lz), [hx,hz]=layout.footToHarbor(x,z);
-      display=makeDisplay({theme,parent:foot.root,CO:layout.CO,FM,foot,layout,ground:foot.H||FM.H,low:LOW,
+      display=makeDisplay({theme,shelter:typeof weatherShelter==='function'?weatherShelter:null,parent:foot.root,CO:layout.CO,FM,foot,layout,ground:foot.H||FM.H,low:LOW,
         plaza:{x,z,yaw:layout.CO.t2wYaw(0),groundY:()=>ground(hx,hz)}});
       activeHoliday=theme;
     }
@@ -755,6 +755,8 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
+    get holidayHaze(){return !!display?.haze;},
+    hideHolidayMist(v){display?.setBlocked?.(v);},
     deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 

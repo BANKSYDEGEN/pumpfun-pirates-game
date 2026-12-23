@@ -26,7 +26,7 @@ test('clients read scorefeed first and fail open to PostgREST / pvp top; submit 
   assert.match(save, /r\.status === 404 \|\| r\.status === 400/);
   assert.match(save, /f\?\.koth\?\.\[period\]/);
   assert.match(save, /api\('top', \{ period \}\)/);
-  assert.match(save, /clearKillsTopCache = \(\) => \{ topCache\.clear\(\); scorefeedMemo = null; \}/);
+  assert.match(save, /clearKillsTopCache = \(\) => \{ topCache\.clear\(\); clearScorefeedCache\(\); \}/);
   const lb = src('js/leaderboard.js');
   assert.match(lb, /fetchScorefeed, clearScorefeedCache/);
   assert.match(lb, /f\?\.waves\?\.\[period\]/);

@@ -1273,7 +1273,7 @@ export function createSky(stormLook = false) {
     uMid: { value: new THREE.Color(0.38, 0.62, 0.92) },
     uHorizon: { value: new THREE.Color(0.72, 0.86, 0.94) },
     uSunColor: { value: new THREE.Color(1.0, 0.92, 0.78) },
-    uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uStarVis: { value: 0 },
+    uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uHarvest: { value: 0 }, uStarVis: { value: 0 },
     ...(stormLook ? {uTempestLight:{value:new THREE.Vector4(-.52,.35,.79,1.)}} : {}),
     uCloudWarm: { value: 0 }, uGolden: { value: 0 },
     uDiveWindow: { value: new THREE.Vector4(0,0,0,0) }, uDiveTint: { value: new THREE.Color() },
@@ -1285,7 +1285,7 @@ export function createSky(stormLook = false) {
     fragmentShader: /* glsl */`
       uniform float uTime; uniform float uFlash; uniform vec3 uFogColor; uniform vec3 uBolt; uniform float uStorm;
       uniform vec3 uSunDir; uniform vec3 uMoonDir; uniform vec3 uZenith; uniform vec3 uMid; uniform vec3 uHorizon;
-      uniform vec3 uSunColor; uniform float uSunVis; uniform float uMoonVis; uniform float uStarVis;
+      uniform vec3 uSunColor; uniform float uSunVis; uniform float uMoonVis; uniform float uHarvest; uniform float uStarVis;
       uniform float uCloudWarm; uniform float uGolden;
       varying vec3 vDir;
       ${DIVE_WINDOW}
@@ -1345,9 +1345,9 @@ export function createSky(stormLook = false) {
 
         // --- moon disc + soft lunar halo
         float moonDot = max(dot(d, normalize(uMoonDir)), 0.0);
-        float moonDisc = smoothstep(0.9975, 0.9994, moonDot);
+        float moonDisc = smoothstep(0.9975 - .0035*uHarvest, 0.9994 - .0028*uHarvest, moonDot);
         float moonHalo = pow(moonDot, 48.0) * 0.40 + pow(moonDot, 12.0) * 0.08; // [v393] BANKSY 'do same with moon glare': tighter, dimmer halo (was 28/5 @ .65/.22)
-        col += vec3(0.85, 0.90, 1.0) * (moonDisc * 2.4 + moonHalo * 0.8) * uMoonVis * (1.0 - uStorm);
+        col += mix(vec3(0.85, 0.90, 1.0),vec3(1.,.185,.038),uHarvest) * (moonDisc * 2.4 + moonHalo * 0.8) * uMoonVis * (1.0 - uStorm);
 
         // Two perspective decks. Four density octaves for the clustered
         // cumulus, two coarse samples toward the sun for self-shadow, two

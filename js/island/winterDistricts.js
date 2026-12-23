@@ -213,7 +213,7 @@ export function winterDistricts({FM, CO, foot, ground, low}) {
     const gallery=tower.userData?.gallery;
     if (!gallery) continue;
     const {x,y,z}=tower.position;
-    district(i===0?'causeway-lighthouse':'sandbar-lighthouse',[x,z],8,b => {
+    district(['causeway-lighthouse','sandbar-lighthouse','southstar-lighthouse','crimson-lighthouse'][i]||'light-'+i,[x,z],8,b => {
       // Mount just below the handrail. Leave the spiral stair exit open.
       const r=gallery.railR+.12, first=gallery.yaw+gallery.gap, last=gallery.yaw+Math.PI*2-.86;
       const rail = f => {

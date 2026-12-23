@@ -4,6 +4,8 @@ import { createTrimmings, winterMaterials } from './winterCraft.js';
 import { winterHill } from './winterHill.js';
 import { winterDistricts } from './winterDistricts.js';
 import { winterSailors } from './winterSailors.js';
+import {coastalSites} from './holidayCoasts.js';
+import {createSantaFlight} from './holidaySanta.js';
 import { holidayRoutes } from './holidayRoutes.js';
 
 export function winterSites(options) {
@@ -13,7 +15,7 @@ export function winterSites(options) {
 // Record the builder's individual strands so even a long shopping street can
 // yield between spans. Upload a single pair of finished buffers per district.
 function begin(site,low,makeBatch) {
-  const batch=makeBatch(low), tasks=[], recorder={};
+  const batch=(site.makeBatch||makeBatch)(low), tasks=[], recorder={};
   for(const key of Object.keys(batch))recorder[key]=(...args)=>tasks.push([key,args]);
   site.build(recorder);
   return {batch,tasks,cursor:0};
@@ -27,7 +29,17 @@ function removeSite(site) {
 }
 
 export function createWinterWonderland(options) {
-  return streamDistricts(options,winterSites(options),createTrimmings);
+  const streets=streamDistricts(options,[...winterSites(options),...coastalSites(options,'christmas')],createTrimmings);
+  const flight=createSantaFlight(options.parent,options.low);
+  let disposed=false;
+  return {
+    update(camera,t){
+      if(disposed)return;
+      streets.update(camera,t);
+      if(options.now)flight.update(camera,options.now());
+    },
+    dispose(){disposed=true;streets.dispose();flight.dispose();}
+  };
 }
 
 // Every season gets the same distance, CPU, memory and tavern-fog limits.

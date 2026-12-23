@@ -313,6 +313,7 @@ scene.add(sky.mesh);
 const underwaterLook = createUnderwaterLook({scene,sky:sky.mesh,ocean:ocean.mesh,hemi,sun,renderer,quality:FXQ});
 const rain = createRain(compact ? 900 : (PHONE_MODE || isMobile) ? 2000 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
 let snow = null;
+const hauntedFog=new THREE.Color(0x725986), hauntedZenith=new THREE.Color(0x381d58);
 const winterFog = new THREE.Color(0xc5dcec);
 const fx = new FX(scene, FXQ);
 const bolt = createBolt(); scene.add(bolt.mesh);
@@ -2293,7 +2294,10 @@ function frame() {
     game.storm = game.stormOverride ?? (game.storm || 0) + (targetStorm - (game.storm || 0)) * (1 - Math.exp(-dt * 0.6));
     const sm = game.storm;
     const skySt = evalSkyNow(sm);
-    const weatherDensity = skySt.fogDensity * FOG_K;
+    const autumn=game.holiday==='halloween'&&dock?.on;
+    const haze=autumn&&dock.world?.holidayHaze&&!dock.indoorWeatherBlocked&&camera.position.y>.08;
+    sky.uniforms.uHarvest.value=autumn?1:0;
+    const weatherDensity = Math.max(haze ? .0039 : 0, skySt.fogDensity * FOG_K);
     // Optics extend the readable fair-weather skyline; storm fog still
     // grows with the actual weather. No occluder or multiplayer state changes.
     const dens = dock?.walker?.w?.spyglass
@@ -2301,6 +2305,7 @@ function frame() {
     moodColor.setRGB(skySt.fogColor.r, skySt.fogColor.g, skySt.fogColor.b);
     if (sm > 0.01) moodColor.lerp(STORM_FOG, sm * 0.85);
     if (game.snow) moodColor.lerp(winterFog, 0.18);
+    if(haze)moodColor.lerp(hauntedFog,.39-.18*sm);
     scene.fog.color.copy(moodColor); scene.fog.density = dens;
     // [v344] background tracks zenith (not pale horizon) so any dome edge stays Caribbean blue / night indigo
     scene.background.setRGB(skySt.zenith.r, skySt.zenith.g, skySt.zenith.b);
@@ -2325,6 +2330,15 @@ function frame() {
     ocean.uniforms.uSunColor.value.setRGB(skySt.keyColor.r, skySt.keyColor.g, skySt.keyColor.b);
     ocean.uniforms.uSkyZenith.value.setRGB(skySt.zenith.r, skySt.zenith.g, skySt.zenith.b);
     ocean.uniforms.uSkyHorizon.value.setRGB(skySt.horiz.r, skySt.horiz.g, skySt.horiz.b);
+    if(autumn){
+      const wash=.32*(1-sm);
+      sky.uniforms.uZenith.value.lerp(hauntedZenith,wash);
+      sky.uniforms.uMid.value.lerp(hauntedFog,wash*.8);
+      sky.uniforms.uHorizon.value.lerp(hauntedFog,wash);
+      ocean.uniforms.uSkyZenith.value.copy(sky.uniforms.uZenith.value);
+      ocean.uniforms.uSkyHorizon.value.copy(sky.uniforms.uHorizon.value);
+      scene.background.lerp(hauntedZenith,wash);
+    }
     // scene lights
     sun.color.setRGB(skySt.keyColor.r, skySt.keyColor.g, skySt.keyColor.b);
     sun.intensity = skySt.keyIntensity * (1 - 0.15 * fl) + fl * 1.2;
@@ -2434,6 +2448,7 @@ function frame() {
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot
   rain.uniforms.uCam.value.copy(camera.position);
   const separateRoom=!!dock?.indoorWeatherBlocked;
+  dock?.world?.hideHolidayMist?.(separateRoom||!dock.on||camera.position.y<=.08||underView?.depth>.085);
   rain.mesh.visible=!separateRoom&&!game.snow&&rain.uniforms.uAlpha.value>.02;
   // Surface weather remains outdoors when the camera itself enters a room.
   dock?.setSurfaceWeather?.(rain.uniforms.uAlpha.value,!!game.snow,dt);

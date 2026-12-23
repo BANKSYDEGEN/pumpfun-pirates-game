@@ -674,27 +674,41 @@ export function fetchMe() {
 }
 const topCache = new Map();
 // [scale-scorefeed] one GET for every Storm Hunt + KOTH board; fail open to the old pvp POST / PostgREST path.
-let scorefeedMemo = null;
+let scorefeedMemo = null, scorefeedWork = null, scorefeedGeneration = 0;
 export async function fetchScorefeed() {
   if (!SCOREFEED_URL) return null;
   if (scorefeedMemo?.data && Date.now() - scorefeedMemo.at < 30000) return scorefeedMemo.data;
-  const h = {}; if (scorefeedMemo?.etag) h['If-None-Match'] = scorefeedMemo.etag;
-  const r = await fetch(SCOREFEED_URL, { headers: h, cache: 'default' });
-  if (r.status === 404 || r.status === 400) return null;
-  if (r.status === 304 && scorefeedMemo?.data) { scorefeedMemo.at = Date.now(); return scorefeedMemo.data; }
-  if (!r.ok) return null;
-  const data = await r.json(); if (!data?.ok) return null;
-  scorefeedMemo = { at: Date.now(), etag: r.headers.get('ETag'), data }; return data;
+  if (scorefeedWork) return scorefeedWork;
+  // Several visible boards can ask on the same frame. Share their public
+  // read, but a rename/score invalidation must start a new generation.
+  const generation = scorefeedGeneration, prior = scorefeedMemo;
+  const work = (async () => {
+    const h = {}; if (prior?.etag) h['If-None-Match'] = prior.etag;
+    const r = await fetch(SCOREFEED_URL, { headers: h, cache: 'default' });
+    if (r.status === 404 || r.status === 400) return null;
+    if (r.status === 304 && prior?.data) {
+      if (generation === scorefeedGeneration) scorefeedMemo = { ...prior, at: Date.now() };
+      return prior.data;
+    }
+    if (!r.ok) return null;
+    const data = await r.json(); if (!data?.ok) return null;
+    if (generation === scorefeedGeneration) scorefeedMemo = { at: Date.now(), etag: r.headers.get('ETag'), data };
+    return data;
+  })();
+  scorefeedWork = work;
+  try { return await work; } finally { if (scorefeedWork === work) scorefeedWork = null; }
 }
-export const clearScorefeedCache = () => { scorefeedMemo = null; };
+export const clearScorefeedCache = () => { scorefeedMemo = null; scorefeedWork = null; scorefeedGeneration++; };
 export async function fetchKillsTop(period = 'all') {
   const c = topCache.get(period); if (c && Date.now() - c.at < 45000) return c.rows; // [cache-queue] 20 s -> 45 s (the server caches it ~30 s too)
-  try { const f = await fetchScorefeed(); const rows = f?.koth?.[period]; if (Array.isArray(rows)) { topCache.set(period, { at: Date.now(), rows }); return rows; } } catch {}
+  const generation = scorefeedGeneration;
+  const remember = rows => { if (generation === scorefeedGeneration) topCache.set(period, { at: Date.now(), rows }); return rows; };
+  try { const f = await fetchScorefeed(); const rows = f?.koth?.[period]; if (Array.isArray(rows)) return remember(rows); } catch {}
   if (!PVP_FN_URL) return [];
   const j = await api('top', { period }); const rows = Array.isArray(j.rows) ? j.rows : [];
-  topCache.set(period, { at: Date.now(), rows }); return rows;
+  return remember(rows);
 }
-export const clearKillsTopCache = () => { topCache.clear(); scorefeedMemo = null; };
+export const clearKillsTopCache = () => { topCache.clear(); clearScorefeedCache(); };
 // [v72] rename: push a new name to MY OWN leaderboard rows. BATTLE ROYALE board: wallet session, else this device's key.
 // Waves board: only when a wallet is signed in (Waves rows are keyed by wallet). Name taken on the BR board -> toast, no merge.
 let renameT = 0;
@@ -886,14 +900,25 @@ export async function readPlayerProgress({ board = false } = {}) {
   const now = performance.now(), cached = progressReads.get(cacheKey);
   if (cached && (cached.pending || now - cached.at < 60000)) return cached.result;
   const generation = progressGeneration;
-  const entry = { at: now, pending: true, result: null };
+  const entry = { at: now, name: ls.get('pfp_name'), pending: true, result: null };
   progressReads.set(cacheKey, entry);
-  entry.result = api('player_progress', { ...id, board, ...(board ? { limit: 50 } : {}) })
-    .then(r => {
-      const current = progressIdentity();
-      const currentKey = current?.token ? 'token:' + current.token : current?.dk ? 'dk:' + current.dk : null;
-      return generation === progressGeneration && progressOwner === key && currentKey === key ? r : null;
-    }, () => null).finally(() => { entry.pending = false; });
+  const currentOwner = () => {
+    const current = progressIdentity();
+    const currentKey = current?.token ? 'token:' + current.token : current?.dk ? 'dk:' + current.dk : null;
+    return generation === progressGeneration && progressOwner === key && currentKey === key;
+  };
+  const request = () => api('player_progress', { ...id, board, ...(board ? { limit: 50 } : {}) }).catch(() => null);
+  // The board response already contains exactly the same signed self XP
+  // fields. Only share from a fresh board in this identity/generation, never
+  // turn a board failure into a level failure or extend the board's TTL.
+  const rich = !board && progressReads.get('board');
+  const reuse = rich && rich.name === entry.name && (rich.pending || now - rich.at < 60000);
+  entry.result = (reuse ? rich.result.then(r => {
+    if (!currentOwner()) return null;
+    if (r?.ok === true && rich.name === ls.get('pfp_name')) { entry.at = rich.at; return { ...r, board: [] }; }
+    entry.at = performance.now();
+    return request();
+  }) : request()).then(r => currentOwner() ? r : null).finally(() => { entry.pending = false; });
   return entry.result;
 }
 // [inventory] migration 036: one call for every inventory / shop / gift / Marketplace action. The SERVER decides everything (what you
