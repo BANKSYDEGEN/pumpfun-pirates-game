@@ -1,3 +1,4 @@
+import {gfxFlags} from './phoneMode.js';
 import {NEW_COLLECTION,COLLECTION_TABS,PREVIEW_PANTS,PREVIEW_BOOTS,newCollectionPick} from './newCollectionCatalog.js';
 // A quarantined collection preview. It never calls gear ownership, equip, shop
 // purchase, local player state, profile, or crew APIs, including for owners.
@@ -30,7 +31,7 @@ export function openNewWardrobePreview({parent=null,context='clothes'}={}){
  const dtitle=el('h3'),desc=el('div','nwp-description'),stage=el('div','nwp-stage'),scubaViews=el('div','nwp-scuba-views'),controls=el('div','nwp-controls'),renderButton=el('button','nwp-render','Try on in 3D'),status=el('div','nwp-status');status.setAttribute('role','status');renderButton.type='button';
  scubaViews.setAttribute('role','group');scubaViews.setAttribute('aria-label','Diving outfit views');
  detail.append(dtitle,desc,stage,scubaViews,controls,renderButton,status);
- let filter=context==='accessories'?'hat':'all',selection={body:0,cut:0,hat:-1,trim:0,pants:'classic_pants',boots:'boots_classic',detail:'lo',pose:'idle'},picked=NEW_COLLECTION.find(x=>x.slot===filter)||NEW_COLLECTION[0],renderer=null,rendering=false,closed=false,revision=0;
+ let filter=context==='accessories'?'hat':'all',selection={body:0,cut:0,hat:-1,trim:0,pants:'classic_pants',boots:'boots_classic',detail:(gfxFlags.ultra||gfxFlags.nativeTex)&&!gfxFlags.compact&&!gfxFlags.phoneMode?'hi':'lo',pose:'idle'},picked=NEW_COLLECTION.find(x=>x.slot===filter)||NEW_COLLECTION[0],renderer=null,rendering=false,closed=false,revision=0;
  const say=t=>status.textContent=t, showPhoto=(path,view)=>{stage.replaceChildren();const i=el('img');i.alt=picked.label+(view?' · '+view+' view':' preview');i.src=path;stage.append(i)};
  function closeRenderer(){revision++;renderer?.close();renderer=null;rendering=false;renderButton.disabled=false;renderButton.textContent='Try on in 3D'}
  const categoryButtons=new Map(), cards=new Map();

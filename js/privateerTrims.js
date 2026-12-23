@@ -5,7 +5,7 @@ const turn = 2*PI;
 const gold = '#f6bc50', gilt = '#ffe697', bronze = '#a0571e';
 const ink = '#141626', pearl = '#fff6df';
 
-export function privateerTrim({addon,cut,female,low,waist,neck,chest,torsoSkin,panel,cord,stud,bones}) {
+export function privateerTrim({addon,cut,female,low,detail=false,waist,neck,chest,torsoSkin,panel,cord,stud,bones}) {
   const count = low ? 12 : 24;
   const scale = female ? .93 : 1;
   const red = cut === 2 ? '#cd2136' : '#bb1632';
@@ -155,6 +155,7 @@ export function privateerTrim({addon,cut,female,low,waist,neck,chest,torsoSkin,p
     lathe([[.048,.043,-.024,bronze],[.052,.047,-.003,gold],[.049,.044,.001,gilt],
       [.045,.040,.001,bronze]]);
     lathe([[.046,.041,0,ink],[.001,.001,.001,ink]]);
+    if(detail&&!low)return; // the Ultra material inks the real symbol on the enamel face
     panel(8,5,(u,t,j)=>{
       const a=u*turn,[rx,v]=[[.016,-.017],[.029,-.011],[.027,.004],[.030,.015],[.021,.026],[.001,.031]][j];
       return mark(rx*sin(a),v,.003+(.52*rx)*cos(a),pearl,.68+.30*t);

@@ -2,6 +2,7 @@
 // A pattern is shared by all pirates with that skeleton. Only its dye buffer
 // and draw index belong to the individual wearer.
 import * as THREE from 'three';
+import {sleeveV9} from './pirateV9.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { singletShorts } from './trouserFit.js';
 
@@ -25,7 +26,7 @@ const dyes = { [COAT]: 'coat', [TRIM]: 'accent', [SHIRT]: 'shirt' };
 // One continuous panel between each pair of rows. Shared rings keep the
 // seams closed as the skeleton bends. Duplicate a ring only for a sharp
 // change in colour, such as a stripe or the folded edge of a cuff.
-function pattern(female, names, id, low, style, withHat, piece = null, choice = 0) {
+function pattern(female, names, id, low, style, withHat, piece = null, choice = 0, detail=false, v9=false) {
   const admiral = style?.cut === 0, jade = style?.cut === 1;
   const raider = style?.cut === 2, pearl = style?.cut === 3;
   const metal = style?.braid || brass, silk = style?.piping || thread;
@@ -292,6 +293,24 @@ function pattern(female, names, id, low, style, withHat, piece = null, choice = 
     panel(n,2,(u,t)=>({...outer(u,t*.027,.002),dye:edgeDye,shade:.88+t*.22}),false);
     for(const side of [1,-1]){
       const at=(u,t,pad)=>outer(side>0 ? u : 1-u,t,pad);
+      if(detail){
+        // Double-faced split tails, pointed pocket flaps and domed studs.
+        // Sample the skirt at the very same angles so the fittings follow the leg.
+        const border=metal, lining=edgeDye;
+        const flank=(u,t,pad)=>at(.053+.099*u,.245+.039*u+.072*t-(raider ? .050 : jade ? .027 : .037)*(1-abs(2*u-1))*(1-t),pad);
+        panel(low?4:10,3,(u,t)=>({...flank(u,t,.004+.003*sin(PI*t)),edge:0,dye:lining,shade:.63+.34*t}),false,side<0);
+        cord(low?5:12,u=>flank(u,.03,.006),.0028,border);
+        const clasp=flank(.5,.53,.010);
+        stud(clasp.p,clasp.skin,.0074,border);
+        if(!low){
+          cord(32,u=>at(.018+.477*u,.061,.003),.0019,border);
+          cord(10,u=>flank(u,1,.005),.0018,silk);
+          for(let j=0;j<3;j++){
+            const rivet=at(.451-j*.025,.153+.061*j,.006);
+            stud(rivet.p,rivet.skin,.0048,border);
+          }
+        }
+      }
       panel(4,24,(u,t)=>{
         const wide=style ? .018+.040*smoothstep(t,.44,.83)*(1-.49*smoothstep(t,.85,1)) : .010+(captain ? .036 : .018)*smoothstep(t,.48,.78)*(1-.54*smoothstep(t,.85,1));
         const v=at(wide*u,t,.003+.003*sin(u*PI));
@@ -334,6 +353,11 @@ function pattern(female, names, id, low, style, withHat, piece = null, choice = 
       const radius=(female ? .068 : .079)-.017*t+ease+.002*sin(t*22+cos(a)*2);
       const r=(radius+.003*(1-cap)+d)*(tee ? 1.05 : 1);
       const y=female ? .795-.010*t : .736-.018*t;
+      if(v9){
+        const q=sleeveV9(female,x,a,r,y);
+        return {p:[side*x,q.y,(female ? -.010 : -.006)+q.z*side],
+          skin:[upper,fore,q.arm,spine,q.spine],shade:.69+.18*cap+.08*cos(a)+.055*sin(22*t+cos(a)*2),edge:Math.min(.04,(1-t)*(x1-x0))};
+      }
       const skin=[upper,fore,cap*(1-bend),spine,1-cap];
       return {p:[side*x,y+cos(a)*r,(female ? -.010 : -.006)+sin(a)*r*side],
         skin,shade:.69+.18*cap+.08*cos(a)+.055*sin(22*t+cos(a)*2),edge:Math.min(.04,(1-t)*(x1-x0))};
@@ -409,8 +433,8 @@ function pattern(female, names, id, low, style, withHat, piece = null, choice = 
   }
   if (piece === 'trim' || piece === 'hat') {
     for (const a of [pos,col,joints,weights,tint,hem,faces]) a.length=0;
-    if (piece === 'trim' && choice) privateerTrim({addon:choice,cut:style.cut,female,low,waist,neck,chest,torsoSkin,panel,cord,stud,bones});
-    if (piece === 'hat' && choice>=0) privateerHat({cut:choice,female,low,bones,panel,cord,stud});
+    if (piece === 'trim' && choice) privateerTrim({addon:choice,cut:style.cut,female,low,detail,waist,neck,chest,torsoSkin,panel,cord,stud,bones});
+    if (piece === 'hat' && choice>=0) privateerHat({cut:choice,female,low,detail,bones,panel,cord,stud});
   } else if (style) {
     const cut = style.cut, addon = style.addon === 4 ? style.featured : style.addon;
     if (addon) privateerTrim({addon,cut,female,low,waist,neck,chest,torsoSkin,panel,cord,stud,bones});
@@ -433,9 +457,10 @@ export function tailoredTop(female,names,id,low,palette={}) {
   const style = id==='suit' || id==='cloth_coat' ? privateerStyle(palette.style) : null;
   const withHat = style?.addon===4 && !palette.hideHat && available.has('head');
   const cache = style ? costumeCache : patterns;
-  const key=[female,id,low,style ? palette.style : 0,withHat,...names].join('/');
+  const detail=!!palette.atelier&&!low,v9=!!palette.v9&&!low;
+  const key=[female,id,low,detail,v9,style ? palette.style : 0,withHat,...names].join('/');
   let source=cache.get(key);
-  if (!source) source=pattern(female,names,id,low,style,withHat);
+  if (!source) source=pattern(female,names,id,low,style,withHat,null,0,detail,v9);
   if (style) {
     cache.delete(key);
     if (cache.size>=MAX_COSTUMES) cache.delete(cache.keys().next().value);
@@ -446,6 +471,15 @@ export function tailoredTop(female,names,id,low,palette={}) {
   for (const [k,a] of Object.entries(source.attributes)) g.setAttribute(k,a);
   g.setIndex(source.index);
   g.userData.cutPattern = source.attributes.position;
+  if(detail){
+    const fitKey=[female,id,low,false,v9,style ? palette.style : 0,withHat,...names].join('/');
+    // Use the same undecorated shape to compute all body/hair coverage.
+    // The visual pocket/stitch details must never change body visibility.
+    const fit=cache.get(fitKey)||pattern(female,names,id,low,style,withHat,null,0,false,v9);
+    if(style&&!cache.has(fitKey)&&cache.size>=MAX_COSTUMES)cache.delete(cache.keys().next().value);
+    cache.set(fitKey,fit);
+    g.userData.fitPattern=fit;
+  }
   g.userData.sharedTop = true;
   const c=source.attributes.color.clone(), tags=source.attributes._tint;
   const dye={};
@@ -459,18 +493,18 @@ export function tailoredTop(female,names,id,low,palette={}) {
 }
 
 // QA-only independently bound mesh for a selected accessory; no account or wire state.
-export function previewPiece(female,names,id,low,cut,piece,choice) {
+export function previewPiece(female,names,id,low,cut,piece,choice,detail=false) {
   if (!['trim','hat'].includes(piece)) return null;
   if (piece==='hat' && (choice<0 || choice>3)) return null;
   if (piece==='trim' && (choice<1 || choice>3)) return null;
-  return pattern(female,names,id,low,privateerStyle(13+5*cut),false,piece,choice);
+  return pattern(female,names,id,low,privateerStyle(13+5*cut),false,piece,choice,detail&&!low);
 }
 
 // Cached independent visual patterns (never combine hats/addons into the coat).
 const splitCache=new Map();
-export function collectionPiece(female,names,id,low,cut,piece,choice){
- const key=[female,low,cut,piece,choice,...names].join('/');
- let src=splitCache.get(key);if(!src){src=previewPiece(female,names,id,low,cut,piece,choice);if(!src)return null;
+export function collectionPiece(female,names,id,low,cut,piece,choice,detail=false){
+ const key=[female,low,detail,cut,piece,choice,...names].join('/');
+ let src=splitCache.get(key);if(!src){src=previewPiece(female,names,id,low,cut,piece,choice,detail);if(!src)return null;
   if(splitCache.size>=32)splitCache.delete(splitCache.keys().next().value);splitCache.set(key,src);
  }
  const geo=new THREE.BufferGeometry();for(const [n,a] of Object.entries(src.attributes))geo.setAttribute(n,a);geo.setIndex(src.index);geo.userData.sharedTop=true;geo.computeBoundingSphere();return geo;

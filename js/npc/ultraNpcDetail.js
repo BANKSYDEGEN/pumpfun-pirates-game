@@ -3,7 +3,7 @@
 import { Vector3 } from 'three';
 import { gfxFlags } from '../phoneMode.js';
 export const NPC_ULTRA_DETAIL=Object.freeze({near:14,retain:22,max:4,cadence:250,buildGap:500,entryGrace:1500});
-export const npcUltraEnabled=flags=>!!(flags.ultra&&!flags.phoneMode&&!flags.compact);
+export const npcUltraEnabled=flags=>!!((flags.ultra||flags.nativeTex)&&!flags.phoneMode&&!flags.compact);
 
 // State records have distance in metres (negative/Infinity = hidden is
 // normalized by the caller), and active or pending High detail.
@@ -28,9 +28,10 @@ function change(e,high,now){
     if(ok&&!e.disposed)e.high=high;else e.retryAt=performance.now()+2000;
   }).catch(e=>console.warn('[npc ultra] detail swap skipped',e?.message)).finally(()=>{e.pendingHigh=false;if(inFlight===e)inFlight=null;});
 }
+export const npcV9Budget=flags=>flags.ultra?NPC_ULTRA_DETAIL.max:flags.nativeTex?2:0;
 export function tickNpcUltra(camera){
   if(!entries.size||!camera||typeof document==='undefined'||document.hidden)return;
-  const enabled=npcUltraEnabled(gfxFlags),arrived=document.documentElement.dataset.arrival==='off';
+  const enabled=npcUltraEnabled(gfxFlags),budget=npcV9Budget(gfxFlags),arrived=document.documentElement.dataset.arrival==='off';
   const now=performance.now();
   if(!arrived){entryAt=0;for(const e of entries)e.wanted=false;return;}
   if(!entryAt)entryAt=now;
@@ -41,12 +42,12 @@ export function tickNpcUltra(camera){
     e.distance=enabled&&visible(e.root)?e.root.getWorldPosition(point).distanceTo(camera.position):Infinity;
     e.wanted=false;
   }
-  if(enabled&&now-entryAt>=NPC_ULTRA_DETAIL.entryGrace)for(const e of selectNpcUltra([...entries]))e.wanted=true;
+  if(enabled&&now-entryAt>=NPC_ULTRA_DETAIL.entryGrace)for(const e of selectNpcUltra([...entries],budget))e.wanted=true;
   if(inFlight||now<nextBuild)return;
   // Release expensive offscreen/far detail before assigning another slot.
   const release=[...entries].find(e=>e.high&&!e.wanted&&now>=e.retryAt);
   if(release){change(release,false,now);return;}
-  if([...entries].filter(e=>e.high).length>=NPC_ULTRA_DETAIL.max)return;
+  if([...entries].filter(e=>e.high).length>=budget)return;
   const next=[...entries].filter(e=>e.wanted&&!e.high&&now>=e.retryAt).sort((a,b)=>a.distance-b.distance)[0];
   if(next)change(next,true,now);
 }

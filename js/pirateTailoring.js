@@ -2,6 +2,7 @@
 // A pattern is shared by all pirates with that skeleton. Only its dye buffer
 // and draw index belong to the individual wearer.
 import * as THREE from 'three';
+import {sleeveV9} from './pirateV9.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { singletShorts } from './trouserFit.js';
 
@@ -17,7 +18,7 @@ const dyes = { [COAT]: 'coat', [TRIM]: 'accent', [SHIRT]: 'shirt' };
 // One continuous panel between each pair of rows. Shared rings keep the
 // seams closed as the skeleton bends. Duplicate a ring only for a sharp
 // change in colour, such as a stripe or the folded edge of a cuff.
-function pattern(female, names, id, low) {
+function pattern(female, names, id, low, detail=false, v9=false) {
   const tank = id === 'cloth_tank', singlet = id === 'cloth_singlet';
   const tee = id === 'cloth_tshirt', linen = id === 'shirt';
   const captain = id === 'suit', coat = captain || id === 'cloth_coat';
@@ -223,6 +224,24 @@ function pattern(female, names, id, low) {
     panel(n,2,(u,t)=>({...outer(u,t*.027,.002),dye:edgeDye,shade:.88+t*.22}),false);
     for(const side of [1,-1]){
       const at=(u,t,pad)=>outer(side>0 ? u : 1-u,t,pad);
+      if(detail){
+        // Double-faced split tails, pointed pocket flaps and domed studs.
+        // Sample the skirt at the very same angles so the fittings follow the leg.
+        const border=brass, lining=TRIM;
+        const flank=(u,t,pad)=>at(.053+.099*u,.245+.039*u+.072*t-.034*(1-abs(2*u-1))*(1-t),pad);
+        panel(low?4:10,3,(u,t)=>({...flank(u,t,.004+.003*sin(PI*t)),edge:0,dye:lining,shade:.63+.34*t}),false,side<0);
+        cord(low?5:12,u=>flank(u,.03,.006),.0028,border);
+        const clasp=flank(.5,.53,.010);
+        stud(clasp.p,clasp.skin,.0074,border);
+        if(!low){
+          cord(32,u=>at(.018+.477*u,.061,.003),.0019,border);
+          cord(10,u=>flank(u,1,.005),.0018,thread);
+          for(let j=0;j<3;j++){
+            const rivet=at(.451-j*.025,.153+.061*j,.006);
+            stud(rivet.p,rivet.skin,.0048,border);
+          }
+        }
+      }
       panel(4,24,(u,t)=>{
         const wide=.010+(captain ? .036 : .018)*smoothstep(t,.48,.78)*(1-.54*smoothstep(t,.85,1));
         const v=at(wide*u,t,.003+.003*sin(u*PI));
@@ -252,6 +271,11 @@ function pattern(female, names, id, low) {
       const radius=(female ? .068 : .079)-.017*t+ease+.002*sin(t*22+cos(a)*2);
       const r=(radius+.003*(1-cap)+d)*(tee ? 1.05 : 1);
       const y=female ? .795-.010*t : .736-.018*t;
+      if(v9){
+        const q=sleeveV9(female,x,a,r,y);
+        return {p:[side*x,q.y,(female ? -.010 : -.006)+q.z*side],
+          skin:[upper,fore,q.arm,spine,q.spine],shade:.69+.18*cap+.08*cos(a)+.055*sin(22*t+cos(a)*2),edge:Math.min(.04,(1-t)*(x1-x0))};
+      }
       const skin=[upper,fore,cap*(1-bend),spine,1-cap];
       return {p:[side*x,y+cos(a)*r,(female ? -.010 : -.006)+sin(a)*r*side],
         skin,shade:.69+.18*cap+.08*cos(a)+.055*sin(22*t+cos(a)*2),edge:Math.min(.04,(1-t)*(x1-x0))};
@@ -269,6 +293,10 @@ function pattern(female, names, id, low) {
     panel(segments,rows.length-1,(u,t,j)=>{
       const [k,d,shade]=rows[j];return {...sleeve(u,k,d),dye:cuffDye,shade};
     });
+    if(detail&&(linen||tee)){
+      for(const k of [.827,.949])cord(segments,u=>sleeve(u,k,.011),.0024,linen?cream:thread);
+      const v=sleeve(side*.25,.89,.013);stud(v.p,v.skin,.0068);
+    }
     if(coat) {
       for (const k of [1-width+.02,.945]) cord(segments,u=>sleeve(u,k,k<.9 ? .012 : .009),.0038,captain ? brass : thread);
       const v=sleeve(side*.25,.875,.013);stud(v.p,v.skin,.0085);
@@ -301,13 +329,19 @@ export function tailoredTop(female,names,id,low,palette={}) {
   const available = new Set(names.map(n=>n.replace(/\W/g,'')));
   if (['root','spine','thighL','thighR','shinL','shinR','upperarmL','upperarmR','forearmL','forearmR']
     .some(b=>!available.has(b))) return null;
-  const key=[female,id,low,...names].join('/');
-  if (!patterns.has(key)) patterns.set(key,pattern(female,names,id,low));
+  const detail=!!palette.atelier&&!low,v9=!!palette.v9&&!low;
+  const key=[female,id,low,detail,v9,...names].join('/');
+  if (!patterns.has(key)) patterns.set(key,pattern(female,names,id,low,detail,v9));
   const source=patterns.get(key);
   const g=new THREE.BufferGeometry();
   for (const [k,a] of Object.entries(source.attributes)) g.setAttribute(k,a);
   g.setIndex(source.index);
   g.userData.cutPattern = source.attributes.position;
+  if(detail){
+    const fitKey=[female,id,low,false,v9,...names].join('/');
+    if(!patterns.has(fitKey))patterns.set(fitKey,pattern(female,names,id,low,false,v9));
+    g.userData.fitPattern=patterns.get(fitKey);
+  }
   g.userData.sharedTop = true;
   const c=source.attributes.color.clone(), tags=source.attributes._tint;
   const dye={};

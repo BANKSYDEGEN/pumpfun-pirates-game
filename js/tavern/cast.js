@@ -362,7 +362,7 @@ export function makeCast(parent,low=false){
     let p;
     try{
       p=await PirateGLB.create({female,lod:high?'hi':'lo',v8Display:true});
-      if(disposed||!valid()||!p.v7||(high&&(!p.v8||!(p._maleMotion||p._braidMotion)))){await releaseNpcDetailRig(p);return false;}
+      if(disposed||!valid()||!p.v7||(high&&!p.v9)){await releaseNpcDetailRig(p);return false;}
       p.worldLitWardrobe=true;await applyGear(p,gear);
       const nextRig=rig(p);
       if(disposed||!valid()||!nextRig||!p.gearKey||(high&&Object.entries(a.pirate.items||{}).some(([slot,it])=>p.items?.[slot]?.id!==it.id))){await releaseNpcDetailRig(p);return false;}

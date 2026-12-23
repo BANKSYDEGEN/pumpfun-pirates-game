@@ -92,7 +92,9 @@ export function planGunDeck(h,F,room,at){
   }
   // Each port inherits the visible upper barrel's exact longitudinal
   // station. Never fill a rope gap or move a lower gun independently.
-  for(const {z,i} of stations){
+  const lowerCount=room.holdShell.lowerGunCount;
+  const lowerStations=lowerCount==null?stations:Array.from({length:Math.min(lowerCount,stations.length)},(_,i)=>stations[lowerCount>1?Math.round(i*(stations.length-1)/(lowerCount-1)):stations.length>>1]);
+  for(const {z,i} of lowerStations){
     const v=at(z),w=atSide(at,z,.45);
     const fit=room.holdShell.gunFit||gunDimensions(1,0,.7375*.77,.40);
     // Keep the wheels on the actual sole. Elevate the casting about its
@@ -119,7 +121,7 @@ export function planGunDeck(h,F,room,at){
       blocks.push([side*gx-.193,side*gx+.193,z-.188,z+.188]);
     }
   }
-  const endGun=Math.max(L?.bottomZ??-Infinity,guns.at(-1).z);
+  const endGun=Math.max(L?.bottomZ??-Infinity,guns.at(-1)?.z??F.bottomZ);
   for(const s of [-1,1]){
     if(endGun+1.48<b-.77)store(s>0?'shot':'cask',s,endGun+1.48,.34,.37);
     const gap=guns.find((g,i)=>i&&g.z-guns[i-1].z>2.12&&g.z<topZ-.76);

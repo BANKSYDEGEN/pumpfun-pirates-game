@@ -1,10 +1,12 @@
 import './helpers/threeRegister.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const {npcUltraEnabled,selectNpcUltra,NPC_ULTRA_DETAIL}=await import('../js/npc/ultraNpcDetail.js');
-test('desktop Ultra only; phone/compact/High never request extra character rig',()=>{
+const {npcUltraEnabled,selectNpcUltra,NPC_ULTRA_DETAIL,npcV9Budget}=await import('../js/npc/ultraNpcDetail.js');
+test('desktop High/Ultra qualify at 2/4 actor cap; phone/compact never request extra rig',()=>{
  assert.equal(npcUltraEnabled({ultra:true,phoneMode:false,compact:false}),true);
- for(const f of [{ultra:false},{ultra:true,phoneMode:true},{ultra:true,compact:true}])assert.equal(npcUltraEnabled(f),false);
+ assert.equal(npcUltraEnabled({nativeTex:true,phoneMode:false,compact:false}),true);
+ assert.equal(npcV9Budget({nativeTex:true}),2);assert.equal(npcV9Budget({ultra:true}),4);
+ for(const f of [{ultra:false},{ultra:true,phoneMode:true},{ultra:true,compact:true},{nativeTex:true,phoneMode:true},{nativeTex:true,compact:true}])assert.equal(npcUltraEnabled(f),false);
 });
 test('bounded nearest budget, retain with hysteresis, hidden/far cannot consume slot and pending counts',()=>{
  const rows=[{id:'hidden',distance:Infinity,high:true},{id:'far',distance:24,high:true},{id:'held',distance:18,high:true},{id:'pending',distance:14.5,pendingHigh:true},

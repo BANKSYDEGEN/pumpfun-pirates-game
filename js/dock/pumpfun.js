@@ -50,7 +50,7 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
  async function loadPetKeeper(){
   const {lx,lz}=PET_SHOP.keeper;
   if(low){const{addShopKeepers}=await import('../island/shopKeepers.js');addShopKeepers(petKeeper,[{x:lx,y:petFloor(),z:lz,yaw:Math.PI/2}],true,'pet_store_keeper_low');return;}
-  if(gfxFlags.ultra&&!gfxFlags.phoneMode&&!gfxFlags.compact){
+  if((gfxFlags.ultra||gfxFlags.nativeTex)&&!gfxFlags.phoneMode&&!gfxFlags.compact){
     const {pirateFigure}=await import('../pirates.js');
     const keeper=pirateFigure({low:true,v8Display:true,worldLitWardrobe:true,gear:{outfit:'shirt',hat:'none',pants:'classic_pants',boots:'boots_classic'},
       onReady(p){p.root.scale.setScalar(1.1);p.root.position.y=0;p.mixer.setTime(.35);}});

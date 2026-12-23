@@ -49,14 +49,15 @@ const phoneAsset = () => typeof navigator !== 'undefined' && (/Android|iPhone|iP
 const lodOf = (o) => o.lod || (gfxFlags.previewQuality === 'low' || (!gfxFlags.previewQuality && LOW) ? 'lo' : 'hi');
 function assetKey(slot, id, o) {
   if (slot === 'map') return 'map';
-  const lod = lodOf(o), v8 = pirateLookRevision({ lod, phone: phoneAsset(), query: typeof location !== 'undefined' ? location.search : '' }) === 8;
+  const lod = lodOf(o), version = pirateLookRevision({ lod, phone: phoneAsset(), compact:gfxFlags.compact||gfxFlags.phoneMode,ultra:gfxFlags.ultra&&!gfxFlags.phoneMode,pcHigh:gfxFlags.nativeTex&&!gfxFlags.phoneMode, query: typeof location !== 'undefined' ? location.search : '' });
+  const v8=version>=8;
   const p = { lod, v8, female: (o.body | 0) === 1 };
   const activated = { ...(o.wear || {}), [slot]: id };
   const assets = ['outfit', 'pants', 'boots'].map((slot) => {
     const rid = raulItemOf(slot, activated[slot], o);
     return v8CoatAsset(p, rid, lod === 'lo') || v8DeckAsset(p, rid, lod === 'lo') || '';
   });
-  return `v${v8 ? 8 : 7}-${lod}:${assets.join(',')}`;
+  return `v${version}-${lod}:${assets.join(',')}`;
 }
 // framing per slot (pirate space: y up, +z = the pirate's front, +x = his left; height 1.75 m)
 //   c = look-at point, d = camera direction, r = half the shown height
@@ -167,10 +168,11 @@ function setup(lod, body, borrow=false) {
     const rim = new THREE.DirectionalLight(0xbfd8ff, 0.9); rim.position.set(-2, 2, -3); scene.add(rim);
     cam = new THREE.PerspectiveCamera(28, 1, 0.05, 20);
   }
-  if (figP && figLod === lod) return figP;
+  const profileKey=[lod,body|0,!!gfxFlags.ultra,!!gfxFlags.compact,!!gfxFlags.phoneMode,!!gfxFlags.nativeTex].join('/');
+  if (figP && figLod === profileKey) return figP;
   // Crew and desktop item details share this renderer, not the first mannequin's LOD.
   if (fig) { fig.removeFromParent(); fig.userData.dispose?.(); }
-  figLod = lod;
+  figLod = profileKey;
   const t0 = performance.now();
   figP = new Promise((res, reject) => {
     fig = pirateFigure({ bodyFromGear: true, female: (body | 0) === 1, look: { skin: 0, hair: 0 }, low: lod === 'lo', height: 1.75, clip: 'idle',

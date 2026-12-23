@@ -4,7 +4,8 @@ import { isKey } from './keybinds.js';
 // [Raul] ship upgrades — SHOP button (top HUD row) + shipwright overlay.
 // Tap SHOP (or press U / B) to pause and open the shop; close (or U / B / Esc) to resume.
 // In-game gold only. Nothing here touches a wallet, token, NFT or the leaderboard.
-import { UPGRADES, REPAIR, newRun, modeStats, applyStats, ROMAN } from './upgrades.js';
+import { UPGRADES, REPAIR, newRun, modeStats, stormStats, applyStats, ROMAN } from './upgrades.js';
+import {stormCannonAllowed,stormGunPlan} from './fleetClasses.js';
 import { shipProgression } from './shipProgression.js';
 import { sortByPrice } from './shopCatalog.js'; // [v157] shops sorted by price
 import { applyBoosts, activeBoosts, setStatsSource } from './boosts.js'; // [Emerly] ITEM SKILL BOOSTS: worn gear adds a capped % after the upgrade tiers
@@ -16,7 +17,7 @@ import { pvpTierCost, PVP_REPAIR_COST, PVP_BASE_HP, PVP_HULL_MUL, PVP_REPAIR_MUL
 const PVP = () => ctx?.game.mode === 'pvp';
 const TIER_IDX = new Map(); for (const u of UPGRADES) u.tiers.forEach((t, i) => TIER_IDX.set(t, i));
 const costOf = (t) => PVP() ? pvpTierCost(TIER_IDX.get(t) ?? 0) : t.cost; // [pvp] same price in the harbor and the arena
-const PVP_HULL = { base: PVP_BASE_HP, mul: PVP_HULL_MUL, boost: true }, shipStats = (r) => applyBoosts(modeStats(r, PVP() ? PVP_HULL : null), activeBoosts(ctx?.game.mode)), repairHp = () => REPAIR.hp * (PVP() ? PVP_REPAIR_MUL : 1); // [pvp hp] 300 HP base in Battle Royale
+const PVP_HULL = { base: PVP_BASE_HP, mul: PVP_HULL_MUL, boost: true }, shipStats = (r) => applyBoosts(PVP()?modeStats(r,PVP_HULL):stormStats(r), activeBoosts(ctx?.game.mode)), repairHp = () => REPAIR.hp * (PVP() ? PVP_REPAIR_MUL : 1); // [pvp hp] 300 HP base in Battle Royale
 
 const repairCost = () => PVP() ? PVP_REPAIR_COST : REPAIR.cost; // [pvp]
 const SUB_UPG = () => PVP() ? 'Spend PvP Booty on your ship. Upgrades are kept after you sink (and saved if you chose a save).' : 'Spend looted Booty on your ship. Upgrades last this voyage only.';
@@ -147,15 +148,15 @@ function render() {
   const rb = $('shop-repair'); rb.disabled = p.hp >= p.maxHp || game.gold < repairCost();
   rb.textContent = p.hp >= p.maxHp ? 'HULL IS SOUND' : `REPAIR HULL +${repairHp()} HP · ${formatGoldAmount(repairCost())} Booty`;
   $('shop-escort').classList.toggle('pvp-hide', PVP()); $('tab-skins')?.classList.add('pvp-hide'); $('tab-skins')?.setAttribute('hidden', ''); document.querySelector('.shop-tabs')?.classList.add('waves-upg-only'); // [t1716u] Waves: upgrades only
-  progression=shipProgression(run,game.gold,{pvp:PVP(),statsOf:shipStats,costOf});
+  progression=shipProgression(run,game.gold,{pvp:PVP(),statsOf:shipStats,costOf,storm:!PVP()});
   $('shop-progress').textContent=`${progression.installed} / ${progression.cap} tiers installed · ${progression.affordable} affordable now`;
   for(const t of progression.tracks){
     const c=$('shop-grid').querySelector(`[data-id="${t.id}"]`);
     c.classList.toggle('max',t.next===null);
-    c.classList.toggle('can-buy',t.short===0);
+    c.classList.toggle('can-buy',!t.blocked&&t.short===0);
     c.querySelectorAll('.sc-pips i').forEach((el,i)=>el.classList.toggle('on',i<t.level));
     c.querySelector('.ship-track-level').textContent=`${t.label} · ${t.owned} / ${ROMAN[t.cap-1]}`;
-    c.querySelector('.ship-track-next').textContent=t.next?`Next ${t.nextLabel} · ${formatGoldAmount(t.cost)} Booty`:'Track complete';
+    c.querySelector('.ship-track-next').textContent=t.blocked?`Requires ${t.blocked}`:t.next?`Next ${t.nextLabel} · ${formatGoldAmount(t.cost)} Booty`:'Track complete';
   }
   renderUpgradeDetail();
   renderEscorts();
@@ -176,13 +177,13 @@ function renderUpgradeDetail(){
     if(t.next)row.append(metric('span','ship-metric-arrow','→'),metric('b','ship-metric-next',t.next[i].value));
     return row;
   }));
-  const b=$('shop-install');b.disabled=t.short!==0;
+  const b=$('shop-install');b.disabled=!!t.blocked||t.short!==0;
   b.textContent=t.next?`Install ${t.nextLabel} · ${formatGoldAmount(t.cost)} Booty`:'Fully upgraded';
-  $('shop-buy-readiness').textContent=!t.next?'This track is complete.':t.short?`Need ${formatGoldAmount(t.short)} more Booty`:'Ready to install the next tier';
+  $('shop-buy-readiness').textContent=!t.next?'This track is complete.':t.blocked?`Upgrade hull to ${t.blocked} first.`:t.short?`Need ${formatGoldAmount(t.short)} more Booty`:'Ready to install the next tier';
   const roadmap=box.querySelector('.ship-tier-rows');
   roadmap.replaceChildren(...t.steps.map(step=>{
     const row=metric('div',`ship-tier-row${step.level===t.level+1?' is-next':''}`,'');
-    const state=step.level<=t.level?'Installed':step.level===t.level+1?'Next':`Requires ${ROMAN[step.level-2]}`;
+    const state=step.level<=t.level?'Installed':step.requiresHull?`Requires ${step.requiresHull}`:step.level===t.level+1?'Next':`Requires ${ROMAN[step.level-2]}`;
     row.append(metric('b','ship-tier-number',step.label),metric('span','ship-tier-result',step.value),
       metric('span','ship-tier-price',`${formatGoldAmount(step.cost)} Booty`),metric('small','ship-tier-lock',state));
     return row;
@@ -208,12 +209,12 @@ function canAfford() {
   if (!ctx || PVP()) return false; // [Timothy] BR: upgrades are bought at the island ship shop, so the chest never glows there
   const g = ctx.game.gold;
   if (!PVP() && ctx.escorts && ctx.escorts.count() < ctx.escorts.max && g >= ctx.escorts.cost) return true; // [escorts]
-  return UPGRADES.some(u => { const t = u.tiers[run.levels[u.id]]; return t && g >= costOf(t); });
+  return UPGRADES.some(u => { const t = u.tiers[run.levels[u.id]]; return t && g >= costOf(t) && (u.id!=='cannons'||stormCannonAllowed(run.levels.hull,run.levels.cannons+1)); });
 }
 
 function buy(id) {
   const u = UPGRADES.find(x => x.id === id), lv = run.levels[id], t = u && u.tiers[lv];
-  if (!t || ctx.game.gold < costOf(t)) { if(ctx.game.state==='shop')render(); return; }
+  if (!t || ctx.game.gold < costOf(t) || (!PVP()&&id==='cannons'&&!stormCannonAllowed(run.levels.hull,lv+1))) { if(ctx.game.state==='shop')render(); return; }
   const cost = costOf(t); ctx.game.gold -= cost; ctx.game.goldSpent = (ctx.game.goldSpent || 0) + cost; run.spent += cost;
   run.levels[id]++; setLoadout(run.levels);
   applyStats(ctx.getPlayer(), shipStats(run));
@@ -283,19 +284,20 @@ export function resetShop() {
 // [pvp] load / read the upgrade levels (PvP keeps them across lives and saves them)
 export function setRunLevels(lv = {}) {
   for (const u of UPGRADES) run.levels[u.id] = Math.max(0, Math.min(u.tiers.length, Math.floor(lv[u.id] || 0)));
+  if(!PVP())run.levels.cannons=stormGunPlan(run.levels).level;
   setLoadout(run.levels); if (ctx) { const p = ctx.getPlayer(); p.maxHp = 0; applyStats(p, shipStats(run)); p.hp = p.maxHp; ctx.rebuildShip?.(run.levels); if(ctx.game.state==='shop')render(); }
 }
 export const getRunLevels = () => ({ ...run.levels });
 // Read-only planner at the berth: no purchase, part, price or install calls.
 export function berthUpgradePreview(){
   if(!ctx)return null;
-  return shipProgression(run,ctx.game.gold,{pvp:PVP(),statsOf:shipStats,costOf});
+  return shipProgression(run,ctx.game.gold,{pvp:PVP(),statsOf:shipStats,costOf,storm:!PVP()});
 }
 // [Emerly] boosts changed (gear equipped / bought, harbor <-> Battle Royale, the SWORD PIT): re-apply the stats, keep the hull's damage
 addEventListener('pfp-boosts', () => { if (!ctx) return; const p = ctx.getPlayer(); if (!p) return; const dead = !(p.hp > 0) || p.alive === false, lost = Math.max(0, (p.maxHp || 0) - (p.hp || 0)); applyStats(p, shipStats(run)); p.hp = dead ? 0 : Math.max(1, Math.min(p.maxHp, p.maxHp - lost)); if (ctx.game.state === 'shop') render(); });
 
 export function initShop(c) {
-  ctx = c; setStatsSource((b) => applyBoosts(modeStats(run, PVP() ? PVP_HULL : null), b)); injectCss(); buildDom(); initSkinPreview(c.previewBase || {}); // [Emerly] boosts: the island shop's '2.20 s → 2.07 s' preview. [v164] FIX: v161 had put injectCss / buildDom / initSkinPreview inside this comment (no UPGRADE SHOP DOM)
+  ctx = c; setStatsSource((b) => applyBoosts(PVP()?modeStats(run,PVP_HULL):stormStats(run), b)); injectCss(); buildDom(); initSkinPreview(c.previewBase || {}); // [Emerly] boosts: the island shop's '2.20 s → 2.07 s' preview. [v164] FIX: v161 had put injectCss / buildDom / initSkinPreview inside this comment (no UPGRADE SHOP DOM)
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || document.querySelector('.ship-paint[open]')) return;
     if (isKey('shop', e.code)) toggle();
@@ -305,5 +307,5 @@ export function initShop(c) {
   devHook('PFP_UPGRADES', { openFromIsland: () => open({ island: true }), close, isOpen: () => ctx?.game.state === 'shop', islandPointer }); // [Timothy] island ship shop UPGRADES tab
   devHook('PFP_SHOP', { celebrateUpgrade, open, close, buy, repair, hire, get run() { return run; },
     // test/preview hook: set tiers directly (stats + model), e.g. PFP_SHOP.setLevels({ hull: 1, cannons: 2, armor: 2 })
-    setLevels(lv) { for (const u of UPGRADES) run.levels[u.id] = Math.max(0, Math.min(u.tiers.length, lv[u.id] || 0)); setLoadout(run.levels); const p = ctx.getPlayer(); applyStats(p, shipStats(run)); ctx.rebuildShip?.(run.levels); refreshPreviews(); } });
+    setLevels(lv) { for (const u of UPGRADES) run.levels[u.id] = Math.max(0, Math.min(u.tiers.length, lv[u.id] || 0)); if(!PVP())run.levels.cannons=stormGunPlan(run.levels).level; setLoadout(run.levels); const p = ctx.getPlayer(); applyStats(p, shipStats(run)); ctx.rebuildShip?.(run.levels); refreshPreviews(); } });
 }

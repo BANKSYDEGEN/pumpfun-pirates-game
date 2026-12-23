@@ -579,12 +579,12 @@ let pvp = null; // [pvp] PvP ARENA controller (js/pvp.js), loaded on first PVP t
 // [t1716u] Waves/Daily wear whatever skin was chosen in Harbor (same partsOverride / look as BR). Never fall back to Waves-only pfp_skins_v1.
 const harborSkinObj = () => (pvp ? pvp.skinObj() : pvpSkin(harborEquippedSkinId()));
 function applyMyShipPaint(mesh) { applyCabinDecor(mesh,cabinDecorStyle(walletSession()?.wallet)); return applyStandardShipPaint(mesh,walletSession()?.wallet,quality==='low'); }
-const shipOpts = () => ({ ...PLAYER_SHIP, skin: harborSkinObj(), pvp: true,
+const shipOpts = (storm=game.mode===null&&game.state!=='title') => ({ ...PLAYER_SHIP, skin: harborSkinObj(), pvp: true, storm,
   // The same local hull is built before Enter, and retained through profile sync.
   // Remote and shop-preview callers never receive the owned-interior flag.
   ownerGunDeck: true });
-function makePlayer() {
-  const mesh = compileShip({}, shipOpts());
+function makePlayer(storm=false) {
+  const mesh = compileShip({}, shipOpts(storm));
   attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); // [Raul shop items 2]
   applyMyShipPaint(mesh);
   mesh.userData.pfpLocalShip = true; scene.add(mesh);
@@ -1774,7 +1774,7 @@ function startGame(mode = null) {
     player.mesh.userData.body.rotation.set(0, 0, 0);
     crewGearT = 0;
   } else {
-    scene.remove(player.mesh); disposeShip(player.mesh); player = makePlayer();
+    scene.remove(player.mesh); disposeShip(player.mesh); player = makePlayer(game.mode===null);
   }
   ++_swapTok; dropStrayLocalShips(player.mesh);
   Object.assign(game, { escortSunk: 0, storm: 0, state: 'playing', score: 0, gold: 0, wave: 0, sunk: 0, saved: false, startTime: performance.now(), waveTimer: 1.2, clearAck: false });

@@ -37,7 +37,7 @@ test('Storm Hunt retains original separate progression economy and base stats',(
 });
 test('planner consumes the existing pricing/stat functions and shop routes; no change to save/backend implementation',()=>{
  const shop=readFileSync(new URL('../js/shop.js',import.meta.url),'utf8');
- assert.match(shop,/progression=shipProgression\(run,game.gold,\{pvp:PVP\(\),statsOf:shipStats,costOf\}\)/);
+ assert.match(shop,/progression=shipProgression\(run,game.gold,\{pvp:PVP\(\),statsOf:shipStats,costOf,storm:!PVP\(\)\}\)/);
  assert.match(shop,/\$\('shop-install'\).onclick=\(\)=>buy\(selectedTrack\)/);
  assert.match(shop,/ctx.game.gold -= cost/);
  assert.match(shop,/if \(PVP\(\) && !opts.island\)/);

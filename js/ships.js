@@ -748,7 +748,7 @@ export function* buildShipSteps(opts, work) {
   if (route) {
     buildCaptainDeck(parts, K, route, { body, shadows, lite: LITE, art: ART, deckY: z => floorAt(ZM.t(z)),
       holdWidth: (y,z) => {const t=ZM.t(z);return shellX(shape,t,shape.top(t)-y);},
-      holdShell:{singleDeck:compactDeck,...(!compactDeck&&opts.ropeBoarding?{mast:lookoutZ,rope:boarding?.z,
+      holdShell:{singleDeck:compactDeck,lowerGunCount:opts.storm?Math.max(0,opts.liveBroadsideGuns-GT.filter((t,i)=>i!==ropeSlot&&!gone.has(i)).length):undefined,...(!compactDeck&&opts.ropeBoarding?{mast:lookoutZ,rope:boarding?.z,
         gunRadius:gR,gunFit:fitted,gunDepth:depth,gunPitch:opts.gunPitch,gunFloorLift:F?.rank===3?.23:0,plankApproach:plannedPlank,fleetFit:!!F,stations:GT.flatMap((t,i)=>i===ropeSlot||gone.has(i)?[]:[{i,z:zAt(t)}])}:{}),
         start:zAt(0),end:zAt(1),keel:z=>shape.keel(ZM.t(z))},
       wallAt: z => {

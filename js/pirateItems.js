@@ -1,3 +1,4 @@
+import {ultraOutfitter, finishUltraWardrobe} from './wardrobeUltra.js';
 import {COLLECTION_ROWS,collectionItem} from './collectionAuthority.js';
 import { finishCape } from './capeEmbroidery.js';
 import { eyeGeometry } from './eyewearFit.js';
@@ -163,7 +164,9 @@ function bandCover(g, P, cloth) {
         const t = (e2x * qx2 + e2y * qy2 + e2z * qz2) * iv; if (t > -BAND_COVER.under && t < R) { out[i] = 1; break walk; } } } }
   m.set(P, out); return out;
 }
+const fitShape=g=>g?.userData?.fitPattern||g;
 function coverMask(P, T, cloth) {
+  cloth=fitShape(cloth);
   const shared = cloth.userData.cutPattern || cloth;
   let m = _cover.get(shared); if (!m) _cover.set(shared, (m = new WeakMap())); if (m.has(P)) return m.get(P);
   const C = cloth.attributes.position, CN = cloth.attributes.normal, H = cloth.attributes._hem, cs = CLOTH.r, grid = new Map(), n = P.count, out = new Uint8Array(n), iH = TINTS.indexOf('hair');
@@ -268,7 +271,7 @@ function applyHide(p) {
   // These sleeve and collar meshes were built on the authored base shape.
   const shoulders=p._maleProfile||p._femaleProfile;
   if(shoulders)for(const o of p.atlasMeshes||[]){
-    if(o.userData.v8Shoulder)setShoulderFit(shoulders,ownGeometry(o),!!p.items.outfit);
+    if(o.userData.v8Shoulder)setShoulderFit(shoulders,ownGeometry(o),!p.v9&&!!p.items.outfit);
   }
   const cape = p.items.cape;
   if (cape?.obj?.userData.capeFit !== undefined) fitCape(p, cape.id, cape.obj, p.atlasMeshes[0]);
@@ -323,12 +326,12 @@ function applyHide(p) {
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(out) : new Uint16Array(out), 1)); g.userData.shrink = shr; g.userData.under = null;
     if (isCloth) continue;
     const top = p.v5 && p.warp ? Object.values(p.items).find((it) => underOn(p, it.id) && it.obj?.geometry) : null;
-    if (top && o.geometry.attributes.normal) { const cg = top.obj.geometry; let m = _under.get(cg); if (!m) _under.set(cg, (m = new WeakMap()));
+    if (top && o.geometry.attributes.normal) { const cg = fitShape(top.obj.geometry); let m = _under.get(cg); if (!m) _under.set(cg, (m = new WeakMap()));
       if (!m.has(P)) m.set(P, underCloth(P, o.geometry.attributes.normal, cg, p.lod === 'lo' ? 0.055 : 0.032, o.geometry.attributes._tint)); const D = m.get(P); if (D) { g.userData.under = D; g.userData.shrink = null; } }
     // [v137] BANKSY "speckled hair / black speckles by the braid": the braid + long hair lie ON the coat / shirt and z-fought it: hair
     // over a worn top is lifted just outside the cloth (the female: the male's hair stays tucked in his collar)
     const tp = p.v5 && p.warp && !(p.female && p.v7 && HAIR_FIX.push) ? Object.values(p.items).find((it) => (it.id === 'suit' || it.id === 'shirt' || (it.cloth && it !== bIt)) && it.obj?.geometry) : null;
-    if (tp && g.attributes._tint) { const cg = tp.obj.geometry; let m = _hair.get(cg); if (!m) _hair.set(cg, (m = new WeakMap()));
+    if (tp && g.attributes._tint) { const cg = fitShape(tp.obj.geometry); let m = _hair.get(cg); if (!m) _hair.set(cg, (m = new WeakMap()));
       if (!m.has(P)) m.set(P, hairOver(P, g.attributes._tint, cg, !p.female, tp.cloth && tp.id !== 'cloth_singlet' ? 0.17 : 0)); const H = m.get(P);
       if (H) { const U0 = g.userData.under; if (U0) { const S2 = new Float32Array(U0.length); for (let i = 0; i < S2.length; i++) S2[i] = U0[i] + H[i]; g.userData.under = S2; } else g.userData.under = H; } }
     // [v136] body faces the cloth-coloured underlayer replaces go (Low's coarse chest poked through the lapels in big skin shards)
@@ -560,7 +563,7 @@ export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displac
   if (p.female && !p.forCrew && g.attributes._v8Plait && HAIR_FIX.push) {
     return drapePlait(p, g, P);
   }
-  const K = HAIR_FIX, gar = ['outfit', 'cape', 'base'].map((s) => p.items[s]?.obj?.geometry).filter(Boolean); if (!K.push || !gar.length || !T) return null;
+  const K = HAIR_FIX, gar = ['outfit', 'cape', 'base'].map((s) => fitShape(p.items[s]?.obj?.geometry)).filter(Boolean); if (!K.push || !gar.length || !T) return null;
   const cape = p.v8 && !!p.items.cape?.obj;
   const cs = 0.05, grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z, tris = [];
   for (const G of gar) { const Q = G.attributes.position, I = G.index, cnt = I ? I.count : Q.count; for (let t = 0; t < cnt; t += 3) { const ia = I ? I.getX(t) : t, ib = I ? I.getX(t + 1) : t + 1, ic = I ? I.getX(t + 2) : t + 2, id = tris.length;
@@ -627,7 +630,7 @@ function drapePlait(p, g, P) {
   for (const slot of ['outfit', 'cape', 'base', 'pants']) {
     const obj = p.items?.[slot]?.obj;
     if (obj?.visible === false) continue;
-    const pos = obj?.geometry?.attributes.position;
+    const pos = fitShape(obj?.geometry)?.attributes.position;
     if (!pos) continue;
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i), z = pos.getZ(i);
@@ -892,8 +895,8 @@ async function build(p, def, opts) {
     const r=def.privateer, body=p.atlasMeshes[0], names=body.skeleton.bones.map(b=>b.name),low=p.lod==='lo'||!!p.forCrew;
     if(!p.v7)throw Error('Privateers require native rig');
     const art=await import('./privateerMixPreview.js');
-    const geo=r.slot==='outfit'?art.tailoredTop(p.female,names,'suit',low,{style:13+r.cut*5,hideHat:true})
-      :art.collectionPiece(p.female,names,'suit',low,opts.colors?.cut||0,r.slot==='hat'?'hat':'trim',r.hat??r.trim);
+    const geo=r.slot==='outfit'?art.tailoredTop(p.female,names,'suit',low,{style:13+r.cut*5,hideHat:true,atelier:ultraOutfitter(p),v9:!!p.v9})
+      :art.collectionPiece(p.female,names,'suit',low,opts.colors?.cut||0,r.slot==='hat'?'hat':'trim',r.hat??r.trim,ultraOutfitter(p));
     if(!geo)throw Error('Privateer item fit unavailable');
     const mat=wardrobeMaterial({},low,true); if(!low)finishGear(mat,r.slot+' '+r.id);
     const m=new THREE.SkinnedMesh(geo,mat);m.name='item_'+r.id;m.frustumCulled=false;m.castShadow=!low&&body.castShadow;m.receiveShadow=!low&&body.receiveShadow;m.userData.ownGeo=true;
@@ -961,7 +964,7 @@ async function build(p, def, opts) {
   // Cut on the player rig before touching the old texture/mesh loaders.
   // Crew baking and older bodies continue to use their authored atlases.
   if (p.v7 && !p.forCrew && (def.slot === 'outfit' || def.pants)) {
-    const palette = { ...def.tint, ...opts.colors };
+    const palette = { ...def.tint, ...opts.colors, atelier:ultraOutfitter(p),v9:!!p.v9 };
     const geo = def.pants ? new THREE.BufferGeometry() : tailoredTop(p.female,names,def.id,low,palette);
     const ready = def.pants ? tailorTrousers(geo, p.female, names, def.id, low) : !!geo;
     if (ready) {
@@ -1576,8 +1579,8 @@ export const V7M_BAND = { cloth_tank: 0.80, shirt: 0.80, suit: 0.80, cloth_coat:
 export const V7F_TANK = { top: 0.78 };
 export const V7F_BAND = { shirt: 0.92, suit: 0.92, cloth_coat: 0.92, cloth_tshirt: 0.92 };   // [clothes v630] her closed-top band tops   // [clothes v628] her tank band top (under the armholes)
 // [clothes v628] the tank is closed cloth from 3 cm above its hem to the armholes: the torso inside that band hides (v7Under keeps |x| < .24, no arms / hair)
-function tankBand(it, top, female) { const P = it.obj.geometry.attributes.position; let y0 = 1e9; for (let i = 0; i < P.count; i++) y0 = Math.min(y0, P.getY(i));
-  it.v5hide = [...(it.v5hide || []), { v7Under: [y0 + BAND_COVER.hem, top], cover: it.obj.geometry, ...(female ? { female: 1 } : {}) }]; }
+function tankBand(it, top, female) { const shape=fitShape(it.obj.geometry), P = shape.attributes.position; let y0 = 1e9; for (let i = 0; i < P.count; i++) y0 = Math.min(y0, P.getY(i));
+  it.v5hide = [...(it.v5hide || []), { v7Under: [y0 + BAND_COVER.hem, top], cover: shape, ...(female ? { female: 1 } : {}) }]; }
 // [clothes v636] pants: skin really under the cloth hides from 1 cm above the hems to 1 cm under the waist top (back of the knee / hem pokes)
 function pantsBand(it, female) { const P = it.obj.geometry.attributes.position; let y0 = 1e9, y1 = -1e9; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
   it.extraHide = [{ v7Under: [y0 + 0.01, y1 - 0.01], cover: it.obj.geometry, ...(female ? { female: 1 } : {}) }]; }   // [clothes v628] his tank band top (under the armholes)
@@ -2657,6 +2660,8 @@ export async function equip(p, id, opts = {}) {
   }
   if (p.v7 && ['ears', 'teeth', 'beard'].includes(def.slot)) fitFace(p, id, it.obj, p.atlasMeshes[0]);
   if (def.slot==='beard' && p._maleMotion) fitMovingBeard(it.obj,id,p._maleMotion);
+  if(p.v9&&it.obj)it.obj.userData.characterVersion=9;
+  finishUltraWardrobe(p,def,it.obj?.material,skullTexture);
   if (p.items[def.slot]) drop(p.items[def.slot]);
   p.items[def.slot] = { id, hide: def.hide, paint: def.paint, ...it, v5hide: def.v5 ? (it.v5hide || def.v5hide) : null };
   updateCoverage(p, def.slot);

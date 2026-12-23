@@ -18,13 +18,13 @@ import { CANNON, CANNON_LOW } from './navalGuns.js';
 import { addLookout, dressHelm, dressCrew } from './crew.js'; // [v84] spy tower lookout · [v85] crew outfits follow the skin
 import { toon, glowMat, outlineFor } from './toon.js';
 import { shipWood as woodTexture, shipBrass as goldTexture, shipIron as metalTexture, finishShip } from './shipFinish.js';
-import { UPGRADES, BASE_SHIP, shipStats, pvpBoost } from './upgrades.js';
+import { UPGRADES, BASE_SHIP, shipStats, stormStats, pvpBoost } from './upgrades.js';
 import { AIM, BROADSIDE } from './broadsideAim.js';
 import { equippedSkin, skinBuildOpts, skinMaterialFx } from './skins.js';
 import { KIT, kitOn, dressMaterial } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
 import { squarePlan, YARD_Z } from './sailPlan.js';
 import { lookoutRoute } from './lookoutRoute.js';
-import { fleetFit, fleetClass, fleetClassIndex, fleetSailTrim, fleetRangeTrim } from './fleetClasses.js';
+import { fleetFit, fleetClass, fleetClassIndex, fleetSailTrim, fleetRangeTrim, stormGunPlan, stormCannonAllowed } from './fleetClasses.js';
 import { bindShipMotion } from './shipMotion.js';
 import { runPartsOverride } from '../assets/ships/pvp/partsOverride.js'; // [Raul] PvP skin parts-override API
 
@@ -904,15 +904,15 @@ const PARTS = {
 
 // ---------- compiler ----------
 const _parts = new Map(), PARTS_MAX = 64; // trait part templates, keyed by everything that shapes them
-function partKey(id, lv, skin, art) {
+function partKey(id, lv, skin, art, storm) {
   // Upgraded sails include actual cloth materials. Special hull options
   // (e.g. Commodore) can also change shape. All other slots are geometry.
   const variant = id === 'sails' || skin.shipOpts ? skin.id : 'standard';
   const ram = !!TRAITS.armor[lv.armor].ram;
-  return [id, lv[id], lv.hull, lv.sails, lv.cannons, ram, variant, LO, PV, !!art].join('|');
+  return [id, lv[id], lv.hull, lv.sails, lv.cannons, ram, variant, LO, PV, !!art, !!storm].join('|');
 }
 function partSet(id, A, lv, ship, skin) {
-  const key = partKey(id, lv, skin, ship?.userData?.art);
+  const key = partKey(id, lv, skin, ship?.userData?.art, ship?.userData?.buildOpts?.storm);
   let tpl = _parts.get(key);
   if (!tpl) { const Ly = new Layer(id); PARTS[id](A, id==='hull'?A.hull:id==='sails'?A.sails:id==='range'&&ship.userData.buildOpts.fleetClass?fleetRangeTrim(TRAITS.range[lv.range],ship.userData.buildOpts.fleetClass):TRAITS[id][lv[id] || 0], Ly, ship, lv); tpl = Ly.build(); }
   _parts.delete(key); _parts.set(key, tpl); // [shop-exit-crash] LRU: was unbounded (every buy + pre-build + skin preview added ~7 templates per level combo x skin: phones ran out of memory)
@@ -920,7 +920,7 @@ function partSet(id, A, lv, ship, skin) {
   return tpl;
 }
 const normLevels = (levels = {}) => Object.fromEntries(TRAIT_IDS.map(id => [id, Math.max(0, Math.min(TRAITS[id].length - 1, levels[id] || 0))]));
-const shipKey = (lv, skin, q, shadows, pvp, ownerGunDeck) => `${TRAIT_IDS.map(id => lv[id]).join('')}|${skin.id}|${q}|${shadows ? 1 : 0}${pvp ? '|pvp' : ''}${ownerGunDeck?'|owned-gun-deck':''}`; // [pvp skins] PvP builds add skin parts
+const shipKey = (lv, skin, q, shadows, pvp, ownerGunDeck, storm) => `${TRAIT_IDS.map(id => lv[id]).join('')}|${skin.id}|${q}|${shadows ? 1 : 0}${pvp ? '|pvp' : ''}${ownerGunDeck?'|owned-gun-deck':''}${storm?'|storm':''}`; // [pvp skins] PvP builds add skin parts
 let BASE_RIG = 0, lastOpts = {}; const _streamMats = [];
 
 
@@ -1139,14 +1139,15 @@ function buildCompiled(lv, opts, skin) {
 // Resolve gun rows and physical dimensions identically for both levels of
 // detail. The compact model must not bake skin textures, materials or crew.
 function planHull(lv, opts, skin, look) {
-  const F=opts.pvp?fleetFit(lv):{legacy:true,rank:lv.hull}, H=TRAITS.hull[F.rank], W=TRAITS.cannons[lv.cannons], S=fleetSailTrim(TRAITS.sails[lv.sails],F);
+  const storm=opts.storm?stormGunPlan(lv):null;
+  const F=storm?fleetClass(lv.hull):opts.pvp?fleetFit(lv):{legacy:true,rank:lv.hull}, H=TRAITS.hull[F.rank], W=TRAITS.cannons[lv.cannons], S=fleetSailTrim(TRAITS.sails[lv.sails],F);
   const { quality, skin: _s, pvp: _pvp, ...bopts } = opts;
-  const paidStats=shipStats({levels:lv});
-  if(opts.pvp)pvpBoost(paidStats);
+  const paidStats=storm?stormStats({levels:lv}):shipStats({levels:lv});
+  if(opts.pvp&&!storm)pvpBoost(paidStats);
   const gunPitch=Math.atan(.5*AIM.G*(paidStats.range*.5/BROADSIDE.speed)/BROADSIDE.speed);
-  const nG = gunCount(lv, opts.pvp); let nV = F.legacy?nG+sideExtra(lv):Math.min(F.gunCap,nG); const fG = stretchFor(nG, H.len, 1.55, 1.06);
+  const nG = storm?storm.total:gunCount(lv, opts.pvp); let nV = storm?storm.upper:F.legacy?nG+sideExtra(lv):Math.min(F.gunCap,nG); const fG = stretchFor(nG, H.len, 1.55, 1.06);
   const fOf = (n) => stretchFor(n + 0.3 * (n - nG), H.len, GUN_GAP, 1.06); // [v97] the waist grows with the gun row (modest at 4, ~2x at 12); [Raul] nV visual barrels a side, fG = the gameplay stretch (hit box)
-  const captainDeck = { giltGuns: !!W.gold, fourth: !!S.fourthMast, lookoutGroups:lv.hull===TRAITS.hull.length-1&&lv.cannons===TRAITS.cannons.length-1, upperRise: H.poop ? 1.3 * H.depth / 3.1 : 0 };
+  const captainDeck = { giltGuns: !!W.gold, fourth: !!S.fourthMast, lookoutGroups:!storm&&lv.hull===TRAITS.hull.length-1&&lv.cannons===TRAITS.cannons.length-1, upperRise: H.poop ? 1.3 * H.depth / 3.1 : 0 };
   const kitArt = skin?.shipOpts ? null : { ram: !!TRAITS.armor[lv.armor].ram };
   const makeOpts = stretch => ({ len: H.len, beam: H.beam, depth: H.depth, scheme: 'player',
     cannonsPerSide: nV, bigGun: F.legacy?(W.big||0):Math.min(W.big||0,F.bigCap), masts: 3, stretch,
@@ -1241,7 +1242,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   ud.body.add(traits); ud.traitsMesh = traits;
   if (extraMuzzles.some(m => m.userData.order < 100)) { ud.muzzles.port = []; ud.muzzles.star = []; } // [v95] big deck guns: their own tip markers replace buildShip's
   extraMuzzles.sort((a, b) => a.userData.order - b.userData.order).forEach(m => ud.muzzles[m.userData.upgMuzzle].push(m));
-  ud.deckGuns = F ? ud.gunSlots.filter(g=>g.sx>0).length : nV; ud.fireGuns = nG; // [Raul] the first nV muzzles a side are the deck row (stern -> bow); a volley fires nG of them spread along it
+  ud.deckGuns = F ? ud.gunSlots.filter(g=>g.sx>0).length : nV; ud.fireGuns = nG; ud.stormFleet=!!opts.storm; // [Raul] the first nV muzzles a side are the deck row (stern -> bow); a volley fires nG of them spread along it
   yield;
   // The lookout patrols the starboard side, leaving the ladder and
   // the port-side spyglass clear. Keep the unupgraded bonus-free nest.
@@ -1299,7 +1300,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   const rig = (ud.layout.flagPole.position.y + 2.5 + (ud.flag?.geometry?.parameters?.height || 4)) * s; // flag top
   if (!BASE_RIG && TRAIT_IDS.every(id => !lv[id])) BASE_RIG = rig;
   ud.rigTop = rig; ud.frameK = Math.max(1, rig / (BASE_RIG || rig)); // camera framing factor (fits the tallest mast)
-  ud.levels = lv; ud.hullName = H.name; ud.fleetClass=fleetClassIndex(lv.hull); ud.skinId = skin.id; ud.key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
+  ud.levels = lv; ud.hullName = H.name; ud.fleetClass=fleetClassIndex(lv.hull); ud.skinId = skin.id; ud.key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck, opts.storm);
   return ship;
 }
 
@@ -1308,7 +1309,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
 export function compileShip(levels = {}, opts = {}) {
   lastOpts = opts;
   const lv = normLevels(levels), skin = opts.skin || equippedSkin();
-  const key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
+  const key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck, opts.storm);
   if (_ready.has(key)) { const ship = _ready.get(key); _ready.delete(key); return ship; }
   _queue = _queue.filter(q => q.key !== key);
   const t0 = performance.now(), ship = buildCompiled(lv, opts, skin);
@@ -1319,11 +1320,11 @@ export function compileShip(levels = {}, opts = {}) {
 // The player can change direction midway through a build. Retain only its
 // detached, partially assembled mesh so the caller can clean it up on cancel.
 export function skinBuildKey(levels, opts) {
-  return shipKey(normLevels(levels), opts.skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
+  return shipKey(normLevels(levels), opts.skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck, opts.storm);
 }
 export function* compileSkinSteps(levels, opts, work) {
   const lv = normLevels(levels), skin = opts.skin;
-  const key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
+  const key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck, opts.storm);
   _queue = _queue.filter(q => q.key !== key);
   if (_ready.has(key)) {
     work.mesh = _ready.get(key);
@@ -1402,13 +1403,13 @@ export function warmUp(skin = equippedSkin()) {
 // queue the ships one purchase away from `levels` (cheapest next tier first); built only while not in active play
 export function prebuildNext(levels = {}, { gold = Infinity } = {}) {
   const lv = normLevels(levels), skin = lastOpts.skin || equippedSkin();
-  const cands = UPGRADES.filter(u => lv[u.id] < u.tiers.length && TRAITS[u.id])
+  const cands = UPGRADES.filter(u => lv[u.id] < u.tiers.length && TRAITS[u.id] && (!lastOpts.storm || u.id!=='cannons' || stormCannonAllowed(lv.hull,lv.cannons+1)))
     .map(u => ({ id: u.id, cost: u.tiers[lv[u.id]].cost }))
     .sort((a, b) => (b.cost <= gold) - (a.cost <= gold) || a.cost - b.cost); // affordable first, then cheapest
   _queue = []; // older candidates are one purchase stale now
   const want = new Set();
   for (const c of cands.slice(0, PREBUILD_N)) { // [shop-exit-crash] BANKSY "lags really hard when buy an upgrade": every buy pre-built a ship for EVERY next upgrade (~7 full builds on the main thread); now the likeliest few
-    const nl = { ...lv, [c.id]: lv[c.id] + 1 }, key = shipKey(nl, skin, lastOpts.quality, lastOpts.shadows, lastOpts.pvp, lastOpts.ownerGunDeck);
+    const nl = { ...lv, [c.id]: lv[c.id] + 1 }, key = shipKey(nl, skin, lastOpts.quality, lastOpts.shadows, lastOpts.pvp, lastOpts.ownerGunDeck, lastOpts.storm);
     want.add(key);
     if (!_ready.has(key)) _queue.push({ key, lv: nl, skin, opts: lastOpts });
   }
@@ -1419,7 +1420,7 @@ export function prebuildNext(levels = {}, { gold = Infinity } = {}) {
 // uses the baked cards and never queues a catalog of playable ships.
 const SKIN_PREWARM = !(typeof location !== 'undefined' && /[?&]skinwarm=0(&|$)/.test(location.search));
 export function prebuildSkin(levels, opts, skin) {
-  if (!SKIN_PREWARM || !skin) return false; const lv = normLevels(levels), key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
+  if (!SKIN_PREWARM || !skin) return false; const lv = normLevels(levels), key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck, opts.storm);
   if (_ready.has(key) || _queue.some(q => q.key === key)) return true;
   _queue = _queue.filter(q => !q.force);
   _queue.unshift({ key, lv, skin, opts, force: true }); pump(); return true;

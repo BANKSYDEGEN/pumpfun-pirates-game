@@ -26,7 +26,7 @@ export const lookColors = (look = {}) => ({ skin: SKIN[(look.skin || 0) % SKIN.l
 // opts: { look, low, height (m), clip, female, onReady(p), gear ({ hat, outfit, eyes, parrot, hook, hatColor }, see js/pirateGear.js), gearColors ({ skin }), local }
 // [v112] bodyFromGear: this figure is a PLAYER (yours, a remote player's captain / on-foot pirate, the shop thumbs): its body
 // (male / female) = gear.body, the free BODY pick, and applyGear swaps it live (js/pirateGear.js). Crew + followers keep their seat look.
-export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_HEIGHT, clip = 'idle', female = !!look.female, onReady = null, onLoadFailure = null, gear = null, local = false, gearColors = null, bodyFromGear = local, v8Display = false, worldLitWardrobe = false, ultraNear = true, voiceKey = null } = {}) {
+export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_HEIGHT, clip = 'idle', female = !!look.female, onReady = null, onLoadFailure = null, gear = null, local = false, gearColors = null, bodyFromGear = local, v8Display = false, worldLitWardrobe = false, ultraNear = true, remoteDetail=false, voiceKey = null } = {}) {
   const root = new THREE.Group(); root.name = 'pirate-v4'; root.userData.v4 = null;
   if (gear) { root.userData.gear = normalizeGear(gear); root.userData.gearColors = local ? getLocalColors() : gearColors; } if (local) markLocal(root);
   root.userData.bodyFromGear = bodyFromGear; root.userData.voiceFaceKey = voiceKey;
@@ -66,19 +66,19 @@ export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_
   // initial spawn, skin, body, wardrobe or public identity. The ordinary
   // figure API remains the only active model, and swaps stage off-scene.
   let unregisterDetail=null;
-  if(ultraNear&&low&&v8Display&&worldLitWardrobe&&!local&&!bodyFromGear){
+  if(ultraNear&&low&&!local&&((v8Display&&worldLitWardrobe&&!bodyFromGear)||remoteDetail)){
     unregisterDetail=registerNpcUltra(root,async(high,valid)=>{
       const old=root.userData.v4,tk=ticket;
       if(!readyForDetail||!old||old.lod===(high?'hi':'lo')||!valid())return false;
       let p;
       try{
-        p=await PirateGLB.create({female:root.userData.bodyF,lod:high?'hi':'lo',v8Display,colors:lookColors(look)});
+        p=await PirateGLB.create({female:root.userData.bodyF,lod:high?'hi':'lo',v8Display,colors:bodyFromGear?null:lookColors(look)});
         if(root.userData.disposed||tk!==ticket||old!==root.userData.v4||!valid()||!p.v7||
-          (high&&(!p.v8||!(p._maleMotion||p._braidMotion)))){await releaseNpcDetailRig(p);return false;}
+          (high&&!p.v9)){await releaseNpcDetailRig(p);return false;}
         const box=p.copyStandingBounds(new THREE.Box3()),h=Math.max(.01,box.max.y-box.min.y);
         p.root.scale.setScalar(height/h);p.root.position.y=-box.min.y*height/h;
         p.root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.frustumCulled=false;}});
-        p.worldLitWardrobe=true;
+        p.worldLitWardrobe=worldLitWardrobe;
         const g=root.userData.gear,colors=root.userData.gearColors;
         const dressed=gearOnReady(root,p);await dressed;
         if(root.userData.disposed||tk!==ticket||old!==root.userData.v4||!valid()||
@@ -106,4 +106,4 @@ export function tickPirates(dt, camera) { if (camera) setOptCamera(camera); for 
 // gear: captain.gear ({ hat, outfit, eyes, parrot, hook, hatColor }), captain.skin = their ship skin (clothes colours); captain.local = YOUR captain (re-dressed by setLocalGear, reads the local save)
 // captain.remote = another player's captain (Low LOD everywhere: 2 draw calls + 1 for the gear)
 export const buildCaptainV4 = (low) => (captain) => pirateFigure({ look: captain?.look || captain || {}, low: low || !!captain?.remote, height: 2.1, clip: 'steer',
-  gear: captain?.local ? getLocalGear() : (captain?.gear || null), gearColors: captain?.skin ? { skin: captain.skin } : null, local: !!captain?.local, voiceKey: captain?.local ? LOCAL_VOICE_FACE : captain?.voiceId, bodyFromGear: !!(captain?.local || captain?.gear) });
+  gear: captain?.local ? getLocalGear() : (captain?.gear || null), gearColors: captain?.skin ? { skin: captain.skin } : null, local: !!captain?.local, voiceKey: captain?.local ? LOCAL_VOICE_FACE : captain?.voiceId, bodyFromGear: !!(captain?.local || captain?.gear),remoteDetail:!low&&!!captain?.remote });

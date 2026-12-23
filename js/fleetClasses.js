@@ -29,3 +29,14 @@ export function fleetRangeTrim(raw,def){
   const bigger=def.masts.length>=2,watchtower=!!(raw.watchtower&&def.rank>=5);
   return {...raw,lookout:true,crowsNest:!!(raw.crowsNest&&bigger),jibGlass:!!(raw.jibGlass&&bigger),railScopes:!!(raw.railScopes&&def.rank>=3),watchtower,lamps:!!(raw.lamps&&watchtower)};
 }
+
+// Run-only cannon fitting: every purchased tier installs one distinct barrel.
+export const STORM_GUN_CAP=Object.freeze([3,4,5,7,9,11]);
+export const stormGunCap=hull=>STORM_GUN_CAP[fleetClassIndex(hull)];
+export const stormCannonAllowed=(hull,tier)=>tier>=1&&tier<=8&&tier+3<=stormGunCap(hull);
+export const stormCannonHull=tier=>FLEET_HULL_MAP.findIndex((_,h)=>stormCannonAllowed(h,tier));
+export function stormGunPlan(levels={}){
+ const f=fleetClass(levels.hull),capacity=stormGunCap(levels.hull),level=Math.max(0,Math.min(8,capacity-3,Math.floor(Number(levels.cannons)||0)));
+ const total=3+level,upper=Math.min(total,f.gunCap);
+ return {level,total,upper,lower:total-upper,capacity};
+}

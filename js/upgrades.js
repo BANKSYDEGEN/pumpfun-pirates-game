@@ -7,6 +7,7 @@
 // m/s per sail level (1–3). Top speed = sail × SAIL_SPEED × speed mul (BASE_SHIP.speed, or a SAILS upgrade).
 // HUD knots = speed × 1.2; 50/9 makes the starting ship at 3 sails read exactly 20.0 kn (16 2/3 m/s).
 // Prestige skins use the same formula; SAILS tiers stay relative to this.
+import {stormGunPlan} from './fleetClasses.js';
 export const SAIL_SPEED = 50 / 9;
 export const BASE_SHIP = {
   maxHp: 100,      // hull hit points
@@ -82,6 +83,13 @@ export function pvpBoost(s, B = PVP_BOOST, base = BASE_SHIP) {
   s.reload = Math.max(0.8, r3(g('reload', B.reload))); s.range = Math.round(g('range', B.range));
   return s;
 }
+export function stormStats(run){
+  const {level,total}=stormGunPlan(run.levels);
+  const s=shipStats({...run,levels:{...run.levels,cannons:level}});
+  s.gunDmg=s.cannons*s.gunDmg/total;
+  s.cannons=total;
+  return s;
+}
 export function modeStats(run, pvp = null) { const s = shipStats(run); if (pvp) { s.maxHp = Math.round(pvp.base + (s.maxHp - BASE_SHIP.maxHp) * pvp.mul * (pvp.boost ? PVP_BOOST.maxHp : 1)); if (pvp.boost) pvpBoost(s); } return s; }
 // every track at its top level (Battle Royale sanity caps for remote ships)
 export const maxRun = () => ({ levels: Object.fromEntries(UPGRADES.map(u => [u.id, u.tiers.length])) });
@@ -118,6 +126,7 @@ export function gunList(ship, side) {
   const m = ship.mesh.userData.muzzles[side];
   const n = ship.cannons || m.length;
   const lower=ship.mesh.userData.lowerMuzzles?.[side];
+  if(ship.mesh.userData.stormFleet)return [...m.filter(g=>!g.userData?.boardingOpening),...(lower||[])];
   if(lower?.length){
     const upper=m.filter(g=>!g.userData?.boardingOpening);
     if(upper.length){
