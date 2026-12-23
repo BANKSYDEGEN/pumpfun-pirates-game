@@ -48,6 +48,32 @@ export function validatedPeerCanoe(cn,ft,world){
   if(Number.isFinite(water)&&water>2)return Math.abs(cn[0]-water)<=1.9?cn:null;
   return Math.abs(cn[0])<20?cn:null;
 }
+// Distinguish a late-arriving walker underground from a captain on the
+// surface above. Never reuse fy (zipline/ladder), and never trust a supplied
+// height as a collision/damage value. The code must match the exact receiver
+// survey at the quantized sent pose. 0/absent is the legacy surface path.
+export function fallsPoseCode(w,ft,world){
+  if(!w||!ft||w.ride||w.swim||w.body?.swim||!Number.isFinite(w.y))return 0;
+  const local=world?.peerFallsFloor?.(w.x,w.z,w.y);
+  if(!Number.isFinite(local))return 0;
+  const bed=world.peerFallsFloor(ft[0],ft[1]);
+  return Number.isFinite(bed)&&Math.abs(local-bed)<1.5?Math.round(bed*10):0;
+}
+export function validatedPeerFalls(code,ft,world){
+  if(!Number.isInteger(code)||code<20||code>320||!Array.isArray(ft)||ft.length!==4||!ft.every(Number.isFinite))return false;
+  const bed=world?.peerFallsFloor?.(ft[0],ft[1]);
+  return Number.isFinite(bed)&&Math.round(bed*10)===code;
+}
+export function peerFallsVisual(p,world){
+  if(!p.fallsHint||p.cn||p.fy!=null){p.fallsPose=null;return null;}
+  const bed=world?.peerFallsFloor?.(p.x,p.z);
+  if(!Number.isFinite(bed)){p.fallsPose=null;return null;}
+  // Separate presentation body; p.body remains the original simulation
+  // consumed by battle targeting and other game systems.
+  const V=p.fallsPose ||= newBody();
+  V.y=V.last=bed;
+  return V;
+}
 export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, crewSeats = null, spectatorRoster = null, followerStance = null, crewSafe = null }) {
   const peers = new Map();
   // [dock-lag] BANKSY t3070u "lag when other players are loading in and out": a pirate going back aboard (or stepping off again) used to
@@ -73,16 +99,16 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     }, () => nearRank(getCamera?.(), { x:task.m.ft[0], z:task.m.ft[1] }));
   }
   const CREW_N = typeof location !== 'undefined' && /[?&](followers|rcrew)=0(&|$)/.test(location.search) ? 0 : low ? 1 : 2, CREW_PEERS = low ? 2 : 3; // [remote-crew] &rcrew=0 = off
-  let ftLast = '', ftAt = 0;
+  let ftLast = '', ftAt = 0, fcLast=0;
   function netState(me, fast = false) { // fields merged into YOUR outgoing room state; the walk pose refreshes at most ~3 Hz (FT_MS), so the
     // transport (which only sends changed fields) adds ~3 small messages / s while you walk and nothing while you stand still
     const now = performance.now();
     if (me.active && me.w.ride) fast = true; // [Emerly zipline] sliding: send the pose at the fast rate
-    if (!me.active) ftLast = ''; else if (!ftLast || now - ftAt >= (fast ? 90 : FT_MS)) { ftAt = now; const q = fast ? 10 : 2; ftLast = [Math.round(me.w.x * q) / q, Math.round(me.w.z * q) / q, Math.round(me.w.yaw * 20) * 5, Math.round(me.w.speed * 2) * 5]; }
+    if (!me.active) {ftLast='';fcLast=0;} else if (!ftLast || now - ftAt >= (fast ? 90 : FT_MS)) { ftAt = now; const q = fast ? 10 : 2; ftLast = [Math.round(me.w.x * q) / q, Math.round(me.w.z * q) / q, Math.round(me.w.yaw * 20) * 5, Math.round(me.w.speed * 2) * 5]; fcLast=fallsPoseCode(me.w,ftLast,world); }
     // [v106] fj: your jump counter (changes once per jump; the transport only sends changed fields, older clients ignore it)
     // [weapon-sync] wl: your sword / musket rarity + fitted musket attachments (one int 0..511, js/onfoot/weaponLook.js; STATIC in transport.js)
     return { fs: skinCode(currentFootSkin()), fp: me.active ? stanceCode(me.w) : 0,
-      dk: docking.berth && docking.mode === 'docked' ? docking.berth.id : '', ds: docking.fresh?.() ? 1 : 0, ft: ftLast, ...(WSYNC_ON ? { wl: localWireLook() } : {}),   // [v152] ds = 1 for a few s after the join spawn moored you (older clients ignore it)
+      dk: docking.berth && docking.mode === 'docked' ? docking.berth.id : '', ds: docking.fresh?.() ? 1 : 0, ft: ftLast, fc:me.active&&Array.isArray(ftLast)?fcLast:0, ...(WSYNC_ON ? { wl: localWireLook() } : {}),   // [v152] ds = 1 for a few s after the join spawn moored you (older clients ignore it)
       ...(me.active && me.w.jumps ? { fj: me.w.jumps } : {}), ...(me.active && (me.w.ride || me.w.zipSent) ? { fy: (me.w.zipSent = !!me.w.ride) ? Math.round(me.w.y * 10) : 0 } : {}) }; // [Emerly zipline] fy = your height x10 while riding (0 = back on the ground)
   }
   function onPeerState(m, spawning = false) { // a peer's state (any transport); m.i = id, m.n = name
@@ -113,7 +139,9 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       { const lk = decodeWeaponLook(WSYNC_ON ? m.wl : 0); if (lk !== p.look) { p.look = lk; setObjLook(p.pirate.object, lk); } } // [weapon-sync] their look -> held + holstered weapons (battle.js / carryWeapons.js)
       p.cn=validatedPeerCanoe(m.cn,ft,world);
       p.ladder = ladderWeight(m.fp,m.fy);
-      p.fy = Number.isFinite(m.fy) && (p.ladder != null || m.fy !== 0) ? m.fy / 10 : null; // [Emerly zipline] riding a zipline: their height
+      p.fy = Number.isFinite(m.fy) && (p.ladder != null || m.fy !== 0) ? m.fy / 10 : null;
+      p.fallsHint=!p.cn&&p.fy==null&&validatedPeerFalls(m.fc,ft,world);
+      p.fallsHintKnown=m.fc===0||p.fallsHint; // [Emerly zipline] riding a zipline: their height
       if (typeof m.pc === 'string') p.pc = m.pc.slice(0, 8); // [v340] Harbor squad party tag for on-foot minimap colors
       p.tx = ft[0]; p.tz = ft[1]; p.tyaw = ft[2] / 100; p.tspeed = ft[3] / 10; p.heard = performance.now();
       const name = String(m.n ?? p.name ?? '').replace(/[<>&"'`\\]/g, '').slice(0, 20) || 'PIRATE';
@@ -134,18 +162,19 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       if (now - p.heard > 6000) { drop(id,false); continue; }
       const k = Math.min(1, dt * 8); p.x += (p.tx - p.x) * k; p.z += (p.tz - p.z) * k; let d = p.tyaw - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); p.yaw += d * k;
       p.speed += ((p.tspeed || 0) - p.speed) * k;
-      if (!p.body) { p.body = newBody(); placeBody(p.body, world, p.x, p.z, world.layer ? 1e4 : null); } /* [roundabout-bridge] first seen on a high bridge's deck strip = up on the deck (the wire has no height; one under it drops down as they walk off the strip) */ stepBody(p.body, world, p.x, p.z, dt, p.speed); bodyFX(fx, p.body, p.x, p.z, p.speed, dt, world.water);
+      if (!p.body) { p.body = newBody(); placeBody(p.body, world, p.x, p.z, world.layer ? 1e4 : null); } /* [roundabout-bridge] first seen on a high bridge's deck strip = up on the deck (the wire has no height; one under it drops down as they walk off the strip) */ stepBody(p.body, world, p.x, p.z, dt, p.speed); const visualFalls=peerFallsVisual(p,world);if(!visualFalls)bodyFX(fx, p.body, p.x, p.z, p.speed, dt, world.water);
       if (p.jt && p.jt !== p.jtH) { p.jtH = p.jt; if (p.body.swim) jumpBody(p.body, 0); }   // [Raul swim-anim] they jumped in deep water: the surface kick here too
-      const jh = p.jt && !p.body.swim && !p.body.hop ? jumpArc((now - p.jt) / 1000) : 0; if (p.jt && now - p.jt > 900) p.jt = 0;
+      const visual=visualFalls||p.body;
+      const jh = p.jt && !visual.swim && !visual.hop ? jumpArc((now - p.jt) / 1000) : 0; if (p.jt && now - p.jt > 900) p.jt = 0;
       const riding = p.fy != null, ladder = p.ladder != null && riding;
       if (riding) {
         const B = p.body;
         B.y = p.fy; B.air = B.hop = B.swim = false;
         B.off = B.vy = B.wade = B.climb = 0; B.ev = null;
       } // [Emerly zipline] pin peer height to the cable
-      const st = poseBody(p.pirate.object, p.body, p.x, p.z, p.yaw, p.fy != null ? 0 : p.speed, now / 1000, p.fy != null ? 0 : jh);
-      readStance(p.pirate.object.userData, p.footPose, !p.cn && p.fy == null && !p.body.swim &&
-        !p.body.climb && !p.pirate.object.userData.air);
+      const st = poseBody(p.pirate.object, visual, p.x, p.z, p.yaw, p.fy != null ? 0 : p.speed, now / 1000, p.fy != null ? 0 : jh);
+      readStance(p.pirate.object.userData, p.footPose, !p.cn && p.fy == null && !visual.swim &&
+        !visual.climb && !p.pirate.object.userData.air);
       const poseData = p.pirate.object.userData;
       if (ladder) {
         const height = p.climbY == null ? p.fy : p.climbY + (p.fy-p.climbY)*(1-Math.exp(-dt*17));
@@ -160,7 +189,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       zipGrip(p.pirate, riding && !ladder, dt); // [Emerly zipline-v2] both arms up on the bar
       p.pirate.object.userData.canoeSeat = !!p.cn;
       if (p.cn) { p.pirate.object.position.y = p.cn[0]; p.pirate.object.rotation.set(p.cn[1], p.yaw, p.cn[2], 'YXZ'); }
-      const peerScuba=!!(p.scuba&&!p.cn&&!riding&&(p.body.swim||(p.body.air&&p.body.hop)||p.body.wade>=.23));
+      const peerScuba=!!(p.scuba&&!p.cn&&!riding&&(visual.swim||(visual.air&&visual.hop)||visual.wade>=.23));
       p.pirate.setScubaOutfit(peerScuba);
       p.pirate.update(dt, p.cn || p.fy != null ? 0 : p.speed, p.cn ? 'canoe' : ladder ? 'ladder' : st);
       if (p.cn) {

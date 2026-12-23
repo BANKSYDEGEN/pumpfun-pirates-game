@@ -1,3 +1,4 @@
+import { COAST_ON } from '../coast.js';
 import { confirmedRod } from '../../collectionAuthority.js';
 import { LANDING_ON, LANDING_Y, VENDOR, LADDER, FISH_PATHS } from './gillySite.js';
 import { registerFishery, buildFishery } from './gillyLanding.js';
@@ -84,7 +85,11 @@ export default {
     // wall footprints in height so they do not block the hill above.
     const back = GROTTO.z0 + 0.04, side = 0.35, mouth = GROTTO.z1 - 0.19;
     const span = { y0: GROTTO.y - 0.15, y1: GROTTO.y + 6.0 };
-    h.addBox((GROTTO.x0 + GROTTO.x1) / 2, back, GROTTO.x1 - GROTTO.x0 - 2 * side + 0.24, 0.24, 0, span);
+    if (COAST_ON) {
+      // Split the back wall around the four-metre passage beside the chest.
+      for (const [a,b] of [[GROTTO.x0+side-.12,-204],[-200,GROTTO.x1-side+.12]])
+        h.addBox((a+b)/2,back,b-a,.24,0,span);
+    } else h.addBox((GROTTO.x0 + GROTTO.x1) / 2, back, GROTTO.x1 - GROTTO.x0 - 2 * side + 0.24, 0.24, 0, span);
     for (const x of [GROTTO.x0 + side, GROTTO.x1 - side])
       h.addBox(x, (back + mouth) / 2, 0.24, mouth - back + 0.12, 0, span);
     h.addCirc(-206, GROTTO.z0 + 2.2, 0.75);                                    // the grotto chest
@@ -128,13 +133,13 @@ export default {
       W(k, cyl(s.r * 1.2, s.r * 1.35, s.y - LAKE.y + 2.0, 7), C.STONE_D, M(s.x, LAKE.y - 2 + (s.y - LAKE.y + 2) / 2 - 1, s.z), false); if (i % 3 === 0) W(k, box(s.r * 0.9, 0.06, s.r * 0.7), C.MOSS, M(s.x + 0.2, s.y + 0.02, s.z, i), false); });
     // grotto: dark back wall + roof lip, crystals, a lantern, glow mushrooms, the pearl clam
     { const gx = (GROTTO.x0 + GROTTO.x1) / 2, y = GROTTO.y;
-      if (LAGOON_ART) k.detail('grotto_rock_vault', () => buildGrottoRock(k, GROTTO, low));
+      if (LAGOON_ART || COAST_ON) k.detail('grotto_rock_vault', () => buildGrottoRock(k, GROTTO, low, COAST_ON));
       else {
         W(k, box(GROTTO.x1 - GROTTO.x0 + 1, 7, 1.2), 0x3a3631, M(gx, y + 3.4, GROTTO.z0 - 0.4)); W(k, box(GROTTO.x1 - GROTTO.x0 + 2, 1.4, GROTTO.z1 - GROTTO.z0 + 1), 0x6d665c, M(gx, y + 6.6, (GROTTO.z0 + GROTTO.z1) / 2 - 0.5));
         for (const s of [-1, 1]) W(k, box(1.2, 7, GROTTO.z1 - GROTTO.z0 + 1), 0x57514a, M(s < 0 ? GROTTO.x0 - 0.2 : GROTTO.x1 + 0.2, y + 3.4, (GROTTO.z0 + GROTTO.z1) / 2));
       }
-      for (let i = 0; i < 7; i++) { const x = GROTTO.x0 + 1.5 + hash(i, 9) * (GROTTO.x1 - GROTTO.x0 - 3), z = GROTTO.z0 + 0.6 + hash(i, 4) * 1.5; W(k, cyl(0, 0.28 + hash(i, 1) * 0.2, 0.9 + hash(i, 2) * 0.9, 5), i % 2 ? 0x7ee0ff : 0xb98cff, M(x, y + 0.4, z, i, (hash(i, 3) - 0.5) * 0.5), false); }
-      W(k, cyl(0.05, 0.05, 1.2, 4), C.IRON, M(gx + 3.6, y + 1.8, GROTTO.z0 + 0.4), false); W(k, box(0.36, 0.5, 0.36), 0xffd27a, M(gx + 3.6, y + 1.05, GROTTO.z0 + 0.5), false);
+      for (let i = 0; i < 7; i++) { const x = GROTTO.x0 + 1.5 + hash(i, 9) * (COAST_ON ? 6.85 : GROTTO.x1 - GROTTO.x0 - 3), z = GROTTO.z0 + 0.6 + hash(i, 4) * 1.5; W(k, cyl(0, 0.28 + hash(i, 1) * 0.2, 0.9 + hash(i, 2) * 0.9, 5), i % 2 ? 0x7ee0ff : 0xb98cff, M(x, y + 0.4, z, i, (hash(i, 3) - 0.5) * 0.5), false); }
+      W(k, cyl(0.05, 0.05, 1.2, 4), C.IRON, M(gx + (COAST_ON ? .68 : 3.6), y + 1.8, GROTTO.z0 + 0.4), false); W(k, box(0.36, 0.5, 0.36), 0xffd27a, M(gx + (COAST_ON ? .68 : 3.6), y + 1.05, GROTTO.z0 + 0.5), false);
       for (let i = 0; i < 5; i++) { const x = gx - 5 + i * 1.1, z = GROTTO.z0 + 1.2 + hash(i, 6); W(k, cyl(0.04, 0.05, 0.25, 4), C.WHITE, M(x, y + 0.12, z), false); W(k, ball(0.16, 6, 3), 0x9bffb0, M(x, y + 0.28, z, 0, 0, 0, [1, 0.5, 1]), false); }
       W(k, ball(0.5, 8, 4), 0xd9c2a8, M(gx - 3.2, y + 0.2, GROTTO.z0 + 1.6, 0, 0, 0, [1, 0.45, 0.8])); }
     let lanterns = design?.lamps || []; if (LAGOON_ART&&!design) { lanterns = dockDressing({ k, DOCK, DOCK_Y, LAKE, H }); // [lagoon-rework] gateway, rail lanterns, tackle station
@@ -165,7 +170,9 @@ export default {
     if (FISH2) fs2 = createFishing2({ MATS, OUT, near, lakeY: LAKE.y, dockY: DOCK_Y, dock: DOCK, journal: JOURNAL, low }); // [fish2]
     // far impostor: dock deck strip + Gill box + the stones row (one small merged mesh)
     const kf = new Kit(); if(!LANDING_ON&&design)gillTimber(kf,{DOCK,DOCK_Y,GILL,H,LAKE,low:true,far:true});else if(!LANDING_ON) W(kf, box(DOCK.hw * 2, 0.3, L), C.WOOD, M(DOCK.x, DOCK_Y - 0.15, zc), false); STONES.forEach((s, i) => { if (i % 2 === 0) W(kf, cyl(s.r, s.r, 0.8, 5), C.STONE, M(s.x, s.y - 0.4, s.z), false); });
-    W(kf, box(GROTTO.x1 - GROTTO.x0, 7, 1.2), 0x3a3631, M((GROTTO.x0 + GROTTO.x1) / 2, GROTTO.y + 3.4, GROTTO.z0 - 0.4), false); far.add(kf.build(MATS, OUT));
+    if (COAST_ON) buildGrottoRock(kf, GROTTO, true, true);
+    else W(kf, box(GROTTO.x1 - GROTTO.x0, 7, 1.2), 0x3a3631, M((GROTTO.x0 + GROTTO.x1) / 2, GROTTO.y + 3.4, GROTTO.z0 - 0.4), false);
+    far.add(kf.build(MATS, OUT));
     let art = null; if (LAGOON_ART) try { art = buildLagoonArt({ MATS, OUT, low, H, waterfallHeight, uTime, ocean, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns, landing:LANDING_ON, dockHasSign:!!design, PATH: this.terrain.paths[0].pts }); } catch (e) { console.warn('[lagoon-art]', e); } // [lagoon-rework]
     return { near, far, chest: ch, art, fishing: fs2, onDispose() { st.token++; st.mode = 'idle'; art?.dispose();gilly?.dispose();fishery?.dispose();fs2?.dispose(); }, tick(t, cam) { fishery?.tick(t,cam);gilly?.tick(cam);ch.tick(t); art?.tick(t,cam); if (fs2) { fs2.tick(t, Math.min(0.1, Math.max(0, t - (lastFishFrame ?? t)))); lastFishFrame = t; } else fishTick(t); } };
   },

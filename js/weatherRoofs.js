@@ -7,6 +7,7 @@ export const ROOF_LIMIT=4;
 // particles AND surface film, without shifting those rectangles or town maps.
 export function makeCaveWeatherUniforms(){
   return {uCaveEnabled:{value:0},uCaveMap:{value:null},uCaveUV:{value:new Matrix3()},uCaveBaseY:{value:0},
+    uFallsUV:{value:new Matrix3()},uCaveLimit:{value:new Vector4(1,1,0,0)},
     uGrottoEnabled:{value:0},uGrottoRoof:{value:new Vector4()},uGrottoBounds:{value:new Vector4()},
     uGillyEnabled:{value:0},uGillyRoof:{value:new Vector4()},uGillyBounds:{value:new Vector4()},
     uFortRoof:{value:new Vector4()},uFortBounds:{value:new Vector4()},uFortWell:{value:new Vector4()},uFortTop:{value:0}};
@@ -62,27 +63,55 @@ export function createCaveWeather(FM,worldToFoot){
   // Keep ~30 cm texels, including the deep fork. Use the compact atlas
   // on maps without the southern gallery.
   const [z0,sx,sz,w,h]=FM.SKULL_DESCENT?[-288,149,294,497,980]:[-45,38,51,128,170];
-  const bytes=new Uint8Array(w*h*4),enc=v=>Math.max(0,Math.min(65535,Math.round((v+112)*65535/128)));
+  // Pack the northern passage below the old mask. Its 4 channels
+  // hold independent half-metre samples (0 = outdoors, 8 steps per metre).
+  // The encoded floor is absolute, independent of Skull Peak's height.
+  const passage=FM.FALLS_PASSAGE,rows=passage?362:0,width=passage?Math.max(504,w):w;
+  const bytes=new Uint8Array(width*(h+rows)*4),enc=v=>Math.max(0,Math.min(65535,Math.round((v+112)*65535/128)));
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const r=FM.skullWeatherRange(x0+(i+.5)*sx/w,z0+(j+.5)*sz/h);
     if(!r)continue;
-    const k=(j*w+i)*4,lo=enc(r[0]),hi=enc(r[1]);
+    const k=(j*width+i)*4,lo=enc(r[0]),hi=enc(r[1]);
     bytes[k]=lo>>8;bytes[k+1]=lo&255;bytes[k+2]=hi>>8;bytes[k+3]=hi&255;
   }
-  const map=new DataTexture(bytes,w,h,RGBAFormat,UnsignedByteType);
+  if(passage){
+    // Only sample near the centre lines, once per sub-pixel, including
+    // the wider octagonal fork. Keep the narrow openings clear of weather.
+    const stamp=([px,,pz],radius)=>{
+      const cx=Math.floor(2*(passage.origin.x-px+326)),cz=Math.floor(2*(passage.origin.z-pz+560));
+      for(let j=Math.max(0,cz-radius);j<Math.min(2*rows,cz+radius+1);j++)
+      for(let i=Math.max(0,cx-radius);i<Math.min(2*width,cx+radius+1);i++){
+        const k=((h+(j>>1))*width+(i>>1))*4+(j&1)*2+(i&1);
+        if(bytes[k])continue;
+        const X=i*.5-325.75,Z=j*.5-559.75;
+        const bed=passage.bed(X,Math.min(Z,passage.origin.z));
+        if(bed!=null)bytes[k]=Math.round(bed*8)+1;
+      }
+    };
+    for(const path of Object.values(passage.routes))for(const p of path)stamp(p,10);
+    stamp(passage.hub,9);
+  }
+  const map=new DataTexture(bytes,width,h+rows,RGBAFormat,UnsignedByteType);
   map.name='skull_cave_weather';map.colorSpace=NoColorSpace;
   map.magFilter=map.minFilter=NearestFilter;map.wrapS=map.wrapT=ClampToEdgeWrapping;
   map.flipY=false;map.generateMipmaps=false;map.needsUpdate=true;
   const a=worldToFoot(0,0),b=worldToFoot(1,0),c=worldToFoot(0,1);
   uniforms.uCaveUV.value.set((a[0]-b[0])/sx,(a[0]-c[0])/sx,(x-a[0]-x0)/sx,
     (a[1]-b[1])/sz,(a[1]-c[1])/sz,(z-a[1]-z0)/sz,0,0,1);
+  if(passage){
+    uniforms.uFallsUV.value.set(b[0]-a[0],c[0]-a[0],a[0]+326,b[1]-a[1],c[1]-a[1],a[1]+560,0,0,1);
+    const u=w/width,v=h/(h+rows);
+    uniforms.uCaveLimit.value.set(u,v,1/width,1/rows);
+    uniforms.uCaveUV.value.premultiply(new Matrix3().set(u,0,0,0,v,0,0,0,1));
+  }
   uniforms.uCaveMap.value=map;uniforms.uCaveBaseY.value=y;uniforms.uCaveEnabled.value=1;
   return uniforms;
 }
 export const caveWeatherGLSL=`
 uniform int uCaveEnabled;
 uniform sampler2D uCaveMap;
-uniform mat3 uCaveUV;
+uniform mat3 uCaveUV,uFallsUV;
+uniform vec4 uCaveLimit;
 uniform float uCaveBaseY;
 uniform int uGrottoEnabled;
 uniform vec4 uGrottoRoof,uGrottoBounds;
@@ -112,11 +141,23 @@ bool insideCaveWeather(vec3 p){
   if(insideGrottoWeather(p)||insideFortGalleryWeather(p))return true;
   if(uGillyEnabled!=0&&insideStaticWeatherBox(p,uGillyRoof,uGillyBounds))return true;
   if(uCaveEnabled==0)return false;
+  if(uCaveLimit.w>0.0&&p.y>2.5&&p.y<32.0){
+    vec2 q=(uFallsUV*vec3(p.xz,1.0)).xy;
+    if(all(greaterThanEqual(q,vec2(0.)))&&all(lessThan(q,vec2(504.,362.)))){
+      vec2 st=(floor(q)+.5)*uCaveLimit.zw;
+      st.y=mix(uCaveLimit.y,1.,st.y);
+      vec4 floors=texture2D(uCaveMap,st);
+      vec2 ab=fract(q.y)<.5?floors.rg:floors.ba;
+      float code=fract(q.x)<.5?ab.x:ab.y;
+      float floorY=(floor(code*255.+.5)-1.)*.125;
+      return code>0.&&p.y>=floorY-.55&&p.y<=floorY+5.35;
+    }
+  }
   // The deep floor reaches roughly -106 m below the skull.
   float y=p.y-uCaveBaseY;
   if(y< -112.0||y>16.0)return false;
   vec2 uv=(uCaveUV*vec3(p.xz,1.0)).xy;
-  if(any(lessThan(uv,vec2(0.0)))||any(greaterThanEqual(uv,vec2(1.0))))return false;
+  if(any(lessThan(uv,vec2(0.0)))||any(greaterThanEqual(uv,uCaveLimit.xy)))return false;
   vec4 r=texture2D(uCaveMap,uv);
   float lo=caveUnpack(r.rg),hi=caveUnpack(r.ba);
   return hi>lo+.01&&y>=lo&&y<=hi;
@@ -166,7 +207,7 @@ export function writeRoofs(uniforms,selection){
  const n=selection?.len||0;
  uniforms.uRoofCount.value=n;
  const cave=selection?.caveWeather;
- for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY','uGrottoEnabled','uGrottoRoof','uGrottoBounds','uGillyEnabled','uGillyRoof','uGillyBounds','uFortRoof','uFortBounds','uFortWell','uFortTop'])
+ for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY','uFallsUV','uCaveLimit','uGrottoEnabled','uGrottoRoof','uGrottoBounds','uGillyEnabled','uGillyRoof','uGillyBounds','uFortRoof','uFortBounds','uFortWell','uFortTop'])
    if(uniforms[k]){if(cave?.[k])uniforms[k].value=cave[k].value;else if(k==='uCaveEnabled'||k==='uGrottoEnabled'||k==='uGillyEnabled'||k==='uFortTop')uniforms[k].value=0;}
  for(let i=0;i<n;i++){
   const r=selection.rooms[i];uniforms.uRoofFrame.value[i].set(r.x,r.z,r.ux,r.uz);

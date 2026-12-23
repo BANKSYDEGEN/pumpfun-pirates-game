@@ -27,7 +27,7 @@ const STRATA = [0xb08e6a, 0x8a7a68, 0xc9a97e, 0x7a6f64, 0xa5876a, 0xd6bb8e, 0x8f
 const MOSS = new THREE.Color(0x5e9a3c), MOSS_D = new THREE.Color(0x3f7a30), WET = new THREE.Color(0x4a4d50);
 
 // Sculpt only the old four-box grotto shell; anchors, floor, stone decks and clearance are external.
-export function grottoRockGeometry(G, low) {
+export function grottoRockGeometry(G, low, opening=false) {
   const nx = low ? 4 : 8, nz = low ? 2 : 4, ny = low ? 2 : 4;
   const left = G.x0 + 0.41, right = G.x1 - 0.41, back = G.z0 + 0.14, mouth = G.z1;
   const pos = [], tint = [], rgb = new THREE.Color(), shade = new THREE.Color();
@@ -74,7 +74,17 @@ export function grottoRockGeometry(G, low) {
     },.81);
   }
   // Layered rock face behind the chest. Keep every projection behind the original back wall face.
-  plane(ny,nx,(u,v) => [x(u),G.y - 0.10 + v * (lip(u) - G.y + 0.20),
+  if(opening){
+    // Joined to the gallery's flat first roof edge. Overlap the ceiling
+    // slightly so both detail levels stay sealed between the scallops.
+    for(const [a,b,h] of [[left,-204,-.1],[-204,-200,3.62],[-200,right,-.1]]){
+      plane(ny,Math.max(3,Math.ceil(nx*(b-a)/(right-left))),(u,v)=>{
+        const X=a+u*(b-a),t=(X-left)/(right-left),base=G.y+h;
+        return [X,base+v*(lip(t)+.32-base),
+          back-.24*Math.sin(u*Math.PI*2)**2*Math.sin(v*Math.PI*3)**2];
+      },.77);
+    }
+  }else plane(ny,nx,(u,v) => [x(u),G.y - 0.10 + v * (lip(u) - G.y + 0.20),
     back - 0.28 * Math.sin(u * Math.PI * 3) ** 2 * Math.sin(v * Math.PI * 3) ** 2],0.77);
   for (const side of [-1,1]) {
     plane(ny,nz,(u,v) => [(side < 0 ? left : right) + side * 0.14 * Math.sin(u * Math.PI * 3) ** 2 * Math.sin(v * Math.PI) ** 2,
@@ -88,8 +98,8 @@ export function grottoRockGeometry(G, low) {
   return { g, tint: new Float32Array(tint) };
 }
 
-export function buildGrottoRock(k, G, low) {
-  const { g, tint } = grottoRockGeometry(G, low);
+export function buildGrottoRock(k, G, low, opening=false) {
+  const { g, tint } = grottoRockGeometry(G, low, opening);
   const part = k.add(g, 0xffffff, { mat: 3, outline: false });
   part.attributes.color.array.set(tint);
 }

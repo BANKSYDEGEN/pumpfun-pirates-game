@@ -244,6 +244,7 @@ export const HARBOR_MODULES = [
   "js/island/skullCaveArt.js",
   "js/island/skullDentition.js",
   "js/island/skullDescent.js",
+  "js/island/fallsPassage.js",
   "js/island/skullGallery.js",
   "js/island/skullGate.js",
   "js/island/skullHoard.js",

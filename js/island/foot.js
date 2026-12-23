@@ -15,6 +15,7 @@ import { buildCrimsonPennants } from './crimsonPennants.js';
 import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
 import * as CAVE_ART from './skullCaveArt.js';
 import { createDescent, lowerApproaches, gradeMouths, portalTile, portalCut, portalClear, mouths, buildPortal } from './skullDescent.js';
+import { createFallsPassage, northMouths, northPortal, gradeNorth, northTile, northCut, northClear, openGrottoCell } from './fallsPassage.js';
 import { createVault, vaultBlocked, vaultCameraLimit, createLowerGallery } from './skullVault.js';
 import { SKULL_FOOTPATH } from './skullApproach.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
@@ -292,6 +293,9 @@ export const SKULL_DESCENT=SKULL_TUNNELS&&COASTM&&
   !(typeof location!=='undefined'&&/[?&]skullDescent=0(?:&|$)/.test(location.search))
   ?createDescent(SKULL,CAVE_ART.skullForkLip,H):null;
 if(SKULL_DESCENT)AREA_TERRAIN.paths.push(...lowerApproaches(TRAILS.B));
+let LAYER = null;
+export const FALLS_PASSAGE=COASTM?createFallsPassage(H):null;
+const terrainMouths=[...(SKULL_DESCENT?mouths:[]),...(FALLS_PASSAGE?northMouths:[])];
 const skullLocal=(x,z)=>[SKULL.x-x,SKULL.z-z];
 // Local weather roof matches the authored hall and tunnel floors; the
 // mountain and exterior cap above these ceiling heights stay exposed.
@@ -324,12 +328,16 @@ if(SKULL_EXIT)AREA_TERRAIN.paths.push({id:'skull_east_ledge',pave:false,grade:fa
 const lowerClose=(x,z)=>SKULL_DESCENT&&z>226&&z<478&&x>17&&x<166;
 const skullClose=(x,z)=>lowerClose(x,z)||x>SKULL.x-22&&x<SKULL.x+(SKULL_EXIT?30:22)&&z>SKULL.z-12&&z<SKULL.z+47;
 export function skullJumpCeiling(x,z,y){
+  const passage=FALLS_PASSAGE?.level(x,z,y);
+  if(passage!=null)return passage+3.55;
   if(!lowerClose(x,z))return null;
   const bed=SKULL_DESCENT.floor(SKULL.x-x,SKULL.z-z);
   if(bed===null||Math.abs(y-SKULL.y-bed)>3.2)return null;
   return SKULL.y+bed+3.55;
 }
 function skullTunnelGround(x,z,y){
+  const passage=FALLS_PASSAGE?.level(x,z,y)??FALLS_PASSAGE?.crown(x,z);
+  if(passage!=null)return passage;
   if(!SKULL_TUNNELS||!skullClose(x,z))return null;
   if(!Number.isFinite(y))return SKULL_DESCENT?.crown(x,z)??null;
   const [a,b]=skullLocal(x,z);
@@ -380,6 +388,8 @@ function lowerApproachCamera(fx,hy,fz,tx,ty,tz){
   return null;
 }
 export function skullTunnelCam(fx,hy,fz,tx,ty,tz){
+  const clip=FALLS_PASSAGE?.camera(fx,hy,fz,tx,ty,tz);
+  if(clip!=null)return clip;
   if(!SKULL_TUNNELS)return null;
   const approach=lowerApproachCamera(fx,hy,fz,tx,ty,tz);
   if(!skullClose(fx,fz))return approach;
@@ -1004,11 +1014,13 @@ if(COASTM && RB_ON && RBB_ON){
   }
 }
 // Keep the terrain editor's original height reference on the two cuts.
-if(SKULL_DESCENT)gradeMouths(H,(x,z,h)=>{
+function setMouthHeight(x,z,h){
   const q=IDX((x-X0)/G,(z-Z0)/G);
   if(!WALK_ORIGINAL.has(q))WALK_ORIGINAL.set(q,Hg[q]);
   Hg[q]=h;
-});
+}
+if(SKULL_DESCENT)gradeMouths(H,setMouthHeight);
+if(FALLS_PASSAGE)gradeNorth(H,setMouthHeight);
 // [stairfix] the paint distance: = TRg, except near the dead leg of trail A, where only the live trails / area paths count
 const TRP_G = (() => { if (!DEAD_A.length) return TRg; const DG = new Float32Array(Hg.length).fill(99), OG = new Float32Array(Hg.length).fill(99), T = new Float32Array(TRg); for (const P of DEAD_A) stamp(P, 14, DG);
   for (const P of TRAIL_A_PAINT) stamp(P, 14, OG); stamp(TRAILS.B, 14, OG); for (const p of AREA_TERRAIN.paths) stamp(catmull(p.pts, false, 3), 12, OG);
@@ -1128,6 +1140,7 @@ export function mainMoleDeckAt(x, z) {
   return CO.moleWalkY(...CO.w2t(x, z), MOLE_BOARD_Y);
 }
 export function waterAt(x, z, W = WATER_KIND) { const h = H(x, z); W.h = h; W.k = null; W.mouth = false;
+  if(FALLS_PASSAGE?.level(x,z,LAYER)!=null)return null;
   const upper=summitWaterAt(x,z,h);
   if(upper!==null){ W.k='lake'; return upper; }
   if (mainMoleDeckAt(x, z) !== null) return null;
@@ -1580,8 +1593,10 @@ export function chunkGeo(ci, cj, step) {
   const lipSide = lipN + 1, lipVerts = lipN ? new Uint32Array(lipSide * lipSide) : null;
   // Refine only the few native tiles touching the back of the stone jaw.
   const jawRefine=(a,b)=>{
-    if(!SKULL_TUNNELS||fine>2||a<0||b<0||a>=nx-1||b>=nz-1)return false;
+    if(fine>2||a<0||b<0||a>=nx-1||b>=nz-1)return false;
     const [i,j]=at(a,b),x=X0+i*G,z=Z0+j*G,d=fine*G;
+    if(FALLS_PASSAGE&&z< -512&&northTile(x,z,d))return true;
+    if(!SKULL_TUNNELS)return false;
     return (SKULL_DESCENT&&portalTile(x,z,d)) || (x<97.50&&x+d>82.5&&z<195.50&&z+d>181.5) || (SKULL_EXIT&&x<118&&x+d>109.5&&z<219.5&&z+d>211.8);
   };
   const underJaw=(a,b,c)=>{
@@ -1589,6 +1604,7 @@ export function chunkGeo(ci, cj, step) {
     const z=SKULL.z-(pos[a*3+2]+pos[b*3+2]+pos[c*3+2])/3;
     const A=pos[a*3+1]-SKULL.y,B=pos[b*3+1]-SKULL.y,C=pos[c*3+1]-SKULL.y;
     if(SKULL_DESCENT&&portalCut(SKULL.x-x,SKULL.z-z))return true;
+    if(FALLS_PASSAGE&&northCut(SKULL.x-x,SKULL.z-z))return true;
     if(SKULL_EXIT&&CAVE_ART.skullExitCutsTerrain(x,z,Math.min(A,B,C),Math.max(A,B,C)))return true;
     if(Math.abs(x)>=7.16||z<=-6.8||z>=5.9)return false;
     return Math.max(A,B,C)>.13&&Math.min(A,B,C)<7.76;
@@ -1600,18 +1616,19 @@ export function chunkGeo(ci, cj, step) {
     const x=pos[p*3],z=pos[p*3+2],key=x*2048+z;
     if(cliffGrid.has(key))return cliffGrid.get(key);
     cliffGrid.set(key,p);
-    const d=(x-entry.x)*entry.into,s=Math.abs(z-entry.z);
+    const d=entry.north?z-entry.z:(x-entry.x)*entry.into;
+    const s=Math.abs(entry.north?x-entry.x:z-entry.z);
     if(d<=0&&d>-3&&s<4){
       const shade=1-.65*(1+d/3)*Math.min(1,(4-s)/1.6);
       for(let k=0;k<3;k++)col[3*p+k]*=shade;
     }
     return p;
   };
-  if(SKULL_DESCENT&&fine<=2)for(const m of mouths){
+  if(fine<=2)for(const m of terrainMouths){
     if(m.x<X0+i0*G||m.x>=X0+i1*G||m.z<Z0+j0*G||m.z>=Z0+j1*G)continue;
     cliffTiles??=new Map();
     cliffGrid=new Map();entry=m;
-    buildPortal(m,H,(x,y,z,rock,shade)=>{
+    (m.north?northPortal:buildPortal)(m,H,(x,y,z,rock,shade)=>{
       const p=appendVertex((x-X0)/G,(z-Z0)/G,y),w=p*4;
       if(!rock)return gridPoint(p);
       for(let k=0;k<4;k++){w0[w+k]*=1-rock;w1[w+k]*=1-rock;}
@@ -1639,12 +1656,14 @@ export function chunkGeo(ci, cj, step) {
     tileOffsets[b * (nx - 1) + a] = idx.length;
     const cliff=cliffTiles?.get(b*(nx-1)+a);
     if(cliff)idx.push(...cliff);
-    if (refineGrotto && j0 + 2*b === GROTTO_REAR_J - 1 && i0 + 2*a >= GROTTO_MIN_I && i0 + 2*a <= GROTTO_MAX_I) {
-      // Low's 8 m mesh skips the corrected row. Subdivide only two tiles here; match unchanged
-      // neighbours with edge midpoints on their straight edges, no extra draw or chunk-wide LOD raise.
+    if (refineGrotto && (j0 + 2*b === GROTTO_REAR_J - 1 || (FALLS_PASSAGE && j0 + 2*b === GROTTO_REAR_J + 1)) && i0 + 2*a >= GROTTO_MIN_I && i0 + 2*a <= GROTTO_MAX_I) {
+      // Keep the real 4 m sill and shared floor row in Low. Interpolating
+      // the chamber edge would raise a wedge of rock across the doorway.
       const i = i0 + 2*a, j = j0 + 2*b, qa = p + 1, qb = p + nx, qc = qb + 1;
       const middle = (aa, bb) => (pos[aa * 3 + 1] + pos[bb * 3 + 1]) * 0.5;
-      const m0 = appendVertex(i + 1, j, middle(p, qa)), m1 = appendVertex(i + 1, j + 2, middle(qb, qc));
+      const sharedFloor = row => FALLS_PASSAGE && row === GROTTO_REAR_J + 1;
+      const m0 = appendVertex(i + 1, j, sharedFloor(j) ? undefined : middle(p, qa));
+      const m1 = appendVertex(i + 1, j + 2, sharedFloor(j+2) ? undefined : middle(qb, qc));
       const sharedLeft = i - 2 >= GROTTO_MIN_I, sharedRight = i + 2 <= GROTTO_MAX_I;
       const m2 = appendVertex(i, j + 1, sharedLeft ? undefined : middle(p, qb));
       const m3 = appendVertex(i + 2, j + 1, sharedRight ? undefined : middle(qa, qc));
@@ -1660,10 +1679,10 @@ export function chunkGeo(ci, cj, step) {
       const exitEdge=(j0)=>fine===2&&SKULL_EXIT&&X0+i*G===SKULL_EXIT_LIP.x1-fine*G
         && Z0+j0*G===SKULL_EXIT_LIP.z1-fine*G;
       // Low's 1 m cuts and 4 m trail must agree at the native midpoints.
-      const nearPortal=cliffGrid&&portalTile(X0+i*G,Z0+j*G,fine*G);
+      const nearPortal=cliffGrid&&(entry.north?northTile:portalTile)(X0+i*G,Z0+j*G,fine*G);
       const joins=(u,v)=>(jaw?jawRefine(u,v):inLip(u,v))||
         (fine===2&&cliffGrid&&(jaw?nearPortal&&inLip(u,v):
-          jawRefine(u,v)&&portalTile(X0+(i0+u*fine)*G,Z0+(j0+v*fine)*G,fine*G)));
+          jawRefine(u,v)&&(entry.north?northTile:portalTile)(X0+(i0+u*fine)*G,Z0+(j0+v*fine)*G,fine*G)));
       const top=joins(a,b-1)||exitEdge(j),bottom=joins(a,b+1)||exitEdge(jj);
       const left=joins(a-1,b),right=joins(a+1,b);
       const lerpY = (q, r, u) => pos[q*3+1] * (1-u) + pos[r*3+1] * u;
@@ -1703,6 +1722,9 @@ export function chunkGeo(ci, cj, step) {
         }
         if(top)idx.push(end,p+nx,p+nx+1);else idx.push(p,end,p+1);
       } else idx.push(p,p+nx,p+1,p+1,p+nx,p+nx+1);
+    }
+    if(FALLS_PASSAGE&&fine<=2&&pos[3*p]===-204&&pos[3*p+2]===-204){
+      openGrottoCell(idx,tileOffsets[b*(nx-1)+a],pos,(x,y,z)=>appendVertex((x-X0)/G,(z-Z0)/G,y));
     }
   }
   const cp = (arr, p, n) => arr.push(...arr.slice(p * n, p * n + n));
@@ -1981,7 +2003,7 @@ function foliageSpots() {
   for (let j = 1; j < NZ; j += 2) for (let i = 1; i < NX; i += 2) {
     const x = X0 + i * G + (hash(i, j) - 0.5) * 7, z = Z0 + j * G + (hash(j, i) - 0.5) * 7, h = H(x, z), q = IDX(i, j), r = hash(i * 3.1, j * 1.7);
     // Skip the old trunk and any saved move of its collider together.
-    if (atTower(x,z)||clearSouth(x,z)||(SKULL_DESCENT&&portalClear(x,z))) { retireRockCirc(x,z); continue; }
+    if (atTower(x,z)||clearSouth(x,z)||(SKULL_DESCENT&&portalClear(x,z))||(FALLS_PASSAGE&&northClear(x,z))) { retireRockCirc(x,z); continue; }
     if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),4)) {
       retireRockCirc(x,z);
       continue;
@@ -2081,6 +2103,7 @@ export function makeFoliageIndex() {
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
   if(SKULL_DESCENT&&portalClear(x,z))return 0;
+  if(FALLS_PASSAGE&&northClear(x,z))return 0;
   if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),.5)) return 0;
   if (EAST_SPUR.length && x>294 && x<504 && z> -166 && z< -136 && Math.abs(crimsonSide(x,z))<3.7)return 0;
   if (inSummit(x,z) && (summitDistance(x,z)<1.5||Math.abs(lakeSide(x,z))<2.6)) return 0;
@@ -2186,6 +2209,7 @@ export const MAP_CIRCS = () => CIRC.filter(o=>!o.retiredRouteProp); // [v300] co
 export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb&&!o.retiredSkullRear&&!o.retiredRouteStair&&!o.retiredRouteProp); // omit retired built-in obstacle IDs
 export function hitCollider(x, z, rad = 0.45) {
   if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; // [v346] BANKSY's PASS ZONE: nothing blocks inside it
+  if(FALLS_PASSAGE?.level(x,z,LAYER)!=null)return FALLS_PASSAGE.level(x,z,LAYER,rad)==null||FALLS_PASSAGE.prop(x,z);
   if(fortMantleMerlon(x,z,LAYER,rad))return true;
   const list = HASH.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
   if (list) for (const o of list) { if (o.off || o.sup || (o.y0 !== undefined && !yIn(o, 0, LAYER ?? H(x, z)))) continue; if(o.fortWestSill&&LAYER!=null&&LAYER>=fortWestSillY(z))continue; if (o.t === 0) {
@@ -3096,7 +3120,7 @@ export const BRIDGE = {};
 // [path-fix2] HIGH bridges (areas/hillRound.js): walkable only for whoever is up at deck height. The caller says how high the body is
 // (setLayer(feet y) around its ground / blocked queries: physics, walker, followers); null = not up there = the ground below (the valley
 // trail runs on under it). { ax, az, bx, bz, L, yaw, half, yAt(u) }. D3's BRIDGE (bridgeAt) is unchanged: always the floor.
-export const HIGH_BRIDGES = []; let LAYER = null;
+export const HIGH_BRIDGES = [];
 export function setLayer(y) { LAYER = y === undefined || y === null || !isFinite(y) ? null : y; }
 export function highBridgeAt(x, z, ly = LAYER) { if (ly === null || !HIGH_BRIDGES.length) return null;
   for (const B of HIGH_BRIDGES) { const dx = x - B.ax, dz = z - B.az, sn = Math.sin(B.yaw), cs = Math.cos(B.yaw), along = dx * sn + dz * cs, across = dx * cs - dz * sn;
@@ -3615,6 +3639,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   if(vault){vault.finish(inland);root.add(vault.root);}
   const lower=SKULL_DESCENT&&createLowerGallery(SKULL_DESCENT,low,uTime,F);
   if(lower)root.add(lower.root);
+  const fallsGallery=FALLS_PASSAGE&&createLowerGallery(FALLS_PASSAGE,low,uTime,F);
+  if(fallsGallery)root.add(fallsGallery.root);
   let goldStatueStarted = false;
   if (!low) { goldStatueStarted = true; goldPirateStatue(root, low); } // [opt] on mobile/low, lazy-load when approaching Skull Cave
   const fishStreamOn=!!renderer && PV2 && !TRADE_ROW_ON && fishMarketStreamEnabled();
@@ -3977,6 +4003,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       if (far) { const useFar = all || d > (g.visible ? 178 : 170); g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
     vault?.update(cam,all);
     lower?.update(cam,all);
+    fallsGallery?.update(cam,all);
     if (!goldStatueStarted && ((cam.x - SKULL.x) ** 2 + (cam.z - SKULL.z) ** 2 < 140 * 140 || all)) { goldStatueStarted = true; goldPirateStatue(root, low); }
     if (terrainTorches.length) seatTrailTorches();
     if (lights.length) {
@@ -4057,7 +4084,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // [Raul] foot physics (BANKSY "fall off cliffs" + "float / swim"): you may now walk OFF any ledge (js/onfoot/physics.js drops you
   // with gravity) and into water (deeper than chest height = swim at the surface). Uphill keeps the v105 grade limit; out of the
   // water you can pull yourself up onto anything up to FOOT_SWIM.climb above the surface (shore rocks, the lake rim, low jetties).
-  function blocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; /* [v346] owner PASS ZONE carves every check (props, rails, slopes, sea limit) */ if(skullDressingBlocks(x,z,fx,fz,LAYER))return true; const under=skullTunnelBlock(x,z,fx,fz,LAYER);if(under!==null)return under||hitCollider(x,z); if(skullRockBlocks(x,z,fx,fz))return true; const hb = highBridgeAt(x, z); if (hb) return !hb.inside; const b = bridgeAt(x, z); if (b) return !b.inside;          // on the deck: rails bound you
+  function blocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; /* [v346] owner PASS ZONE carves every check (props, rails, slopes, sea limit) */
+    const falls=FALLS_PASSAGE?.block(x,z,fx,fz,LAYER);
+    if(falls!=null)return falls;
+    if(skullDressingBlocks(x,z,fx,fz,LAYER))return true; const under=skullTunnelBlock(x,z,fx,fz,LAYER);if(under!==null)return under||hitCollider(x,z); if(skullRockBlocks(x,z,fx,fz))return true; const hb = highBridgeAt(x, z); if (hb) return !hb.inside; const b = bridgeAt(x, z); if (b) return !b.inside;          // on the deck: rails bound you
     if (hitCollider(x, z)) return true; const h = H(x, z);
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return true;
     const surf = waterAt(x, z); if (surf !== null && seaLimit(x, z, h, surf)) return true;       // open sea / the berths stay off limits
@@ -4076,7 +4106,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (coveDeckAt(fx, fz) !== null && rise <= FOOT_SWIM.step) return false;                       // jetty -> sand
     const ux = (x - fx) / d, uz = (z - fz) / d, e = Math.max(d, 0.1), g = (to - groundAt(x - ux * e, z - uz * e)) / e;   // [ground-lowres] grade of the WALK surface (decks / roads / floors), not the raw 4 m terrain which can still interpolate a shared-wall hill through a lower room
     return g > WALK_RULES.slope; }
-  function whyBlocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return ''; if(skullDressingBlocks(x,z,fx,fz,LAYER))return 'skull treasury'; const underground=skullTunnelBlock(x,z,fx,fz,LAYER);if(underground!==null)return underground||hitCollider(x,z)?'cave rock':''; if(skullRockBlocks(x,z,fx,fz))return 'cave rock'; const hb = highBridgeAt(x, z); if (hb) return hb.inside ? '' : 'rail'; const b = bridgeAt(x, z); if (b) return b.inside ? '' : 'rail';  // [v105] dev: reachability report
+  function whyBlocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return '';
+    const falls=FALLS_PASSAGE?.block(x,z,fx,fz,LAYER);
+    if(falls!=null)return falls?'waterfall cave':'';
+    if(skullDressingBlocks(x,z,fx,fz,LAYER))return 'skull treasury'; const underground=skullTunnelBlock(x,z,fx,fz,LAYER);if(underground!==null)return underground||hitCollider(x,z)?'cave rock':''; if(skullRockBlocks(x,z,fx,fz))return 'cave rock'; const hb = highBridgeAt(x, z); if (hb) return hb.inside ? '' : 'rail'; const b = bridgeAt(x, z); if (b) return b.inside ? '' : 'rail';  // [v105] dev: reachability report
     if (hitCollider(x, z)) return 'prop'; const h = H(x, z);
     if (AREA_DECKS.length && areaDeckAt(x, z) !== null) return blocked(x, z, fx, fz) ? 'deck step' : '';
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return 'edge';

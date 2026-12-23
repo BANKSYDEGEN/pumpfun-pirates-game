@@ -148,7 +148,8 @@ export function createVault(low,tunnels,uTime,origin){
 export function createLowerGallery(route,low,uTime,flames){
   const {origin,spans,lamps,gems,hub,rim}=route;
   const root=new THREE.Group();
-  root.name='skull_descent';root.position.copy(origin);root.rotation.y=Math.PI;root.userData.noMerge=true;
+  const falls=route.name==='falls_passage';
+  root.name=route.name||'skull_descent';root.position.copy(origin);root.rotation.y=Math.PI;root.userData.noMerge=true;
   const lights=[],sections=new Map();
   function section(key){
     if(!sections.has(key))sections.set(key,{key,spans:[],lamps:[],gems:[],teeth:[],bounds:new THREE.Box3()});
@@ -159,7 +160,9 @@ export function createLowerGallery(route,low,uTime,flames){
   const mid=(a,b,h=0)=>[(a[0]+b[0])*.5,(a[1]+b[1])*.5+h,(a[2]+b[2])*.5];
   const doors=new Set(route.mines.flatMap(m=>m.door));
   for(const s of spans){
-    const part=section(s.name==='spine'?'bend_'+Math.floor((s.index-1)/18):s.name);
+    const bend=Math.floor((s.index-1)/18);
+    const part=section(falls?s.name+'_'+bend:s.name==='spine'?'bend_'+bend:s.name);
+    if(falls&&(s.name==='spine'?s.first:s.last))part.entry=true;
     part.spans.push(s);
     for(const p of [s.a,s.b,s.c,s.d])part.bounds.expandByPoint(v(p));
     if(s.index%3===1&&!s.first&&!s.last&&!doors.has(s.c)&&!doors.has(s.d)){
@@ -191,11 +194,15 @@ export function createLowerGallery(route,low,uTime,flames){
     flames.push({x:origin.x-p[0],y:origin.y+p[1]+1.98,z:origin.z-p[2],cave:true,flameGain:.39});
   }
   for(const p of gems)decorate(p,'gems');
-  for(const key of ['west','east']){
-    const [x,y,z]=route.routes[key].at(-1);
-    lights.push(new THREE.Vector4(x+(key==='west'?2:-2),y+4.9,z,2));
+  if(route.lights){
+    for(const [x,y,z,kind=2] of route.lights)lights.push(new THREE.Vector4(x,y,z,kind));
+  }else{
+    for(const key of ['west','east']){
+      const [x,y,z]=route.routes[key].at(-1);
+      lights.push(new THREE.Vector4(x+(key==='west'?2:-2),y+4.9,z,2));
+    }
+    lights.push(new THREE.Vector4(6.87,-5.57,-39.17,1));
   }
-  lights.push(new THREE.Vector4(6.87,-5.57,-39.17,1));
   const point=new THREE.Vector3();
   let stone;
   function build(part){
@@ -209,7 +216,7 @@ export function createLowerGallery(route,low,uTime,flames){
     });
     const lampTops=part.lamps.map(p=>up(p,2.24));
     const faces=new Map();
-    const mesh=batch('skull_lower_'+part.key,material,emit=>{
+    const mesh=batch((falls?'falls_':'skull_lower_')+part.key,material,emit=>{
       const bed=[],rock=[],roof=[];
       function quad(buffer,a,b,c,d){buffer.push(...a,...b,...c,...a,...c,...d);}
       function surface(data,color,kind){
@@ -234,7 +241,8 @@ export function createLowerGallery(route,low,uTime,flames){
         for(let j=1;j<a.length;j++)quad(rock,a[j-1],b[j-1],b[j],a[j]);
       }
       function ridge(a,b,flat){
-        return mid(a,b,flat?3.62:4.08+.155*Math.cos(.84*(a[0]+b[2])));
+        const rise=falls?Math.max(0,Math.hypot(a[0]-b[0],a[2]-b[2])-5)*.31:0;
+        return mid(a,b,flat?3.62:4.08+rise+.155*Math.cos(.84*(a[0]+b[2])));
       }
       for(const {a,b,c,d,first,last,name,open} of part.spans){
         quad(bed,up(a,.025),up(c,.025),up(d,.025),up(b,.025));
@@ -251,6 +259,7 @@ export function createLowerGallery(route,low,uTime,flames){
           quad(roof,left,up(b,3.62),up(d,3.62),right);
         }
       }
+      if(falls&&part.key==='spine_0')route.collar(rock,bed,quad);
       if(part.key==='fork'){
         for(let i=0;i<rim.length;i++){
           const a=rim[i],b=rim[(i+1)%rim.length];
@@ -286,8 +295,9 @@ export function createLowerGallery(route,low,uTime,flames){
   return {root,update(cam,all=false){
     point.set(origin.x-cam.x,cam.y-origin.y,origin.z-cam.z);
     for(const part of parts){
-      const entry=part.key==='west'||part.key==='east';
-      const show=all||part.bounds.distanceToPoint(point)<(entry?225:low?59:81);
+      const entry=falls?part.entry:part.key==='west'||part.key==='east';
+      const range=falls?(entry?105:low?46:68):(entry?225:low?59:81);
+      const show=all||((!falls||entry||point.y<part.bounds.max.y+12)&&part.bounds.distanceToPoint(point)<range);
       if(show&&!part.group)build(part);
       if(part.group)part.group.visible=show;
     }

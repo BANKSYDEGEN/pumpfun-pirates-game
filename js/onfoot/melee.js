@@ -51,3 +51,26 @@ export function clearSwordPath(world, from, x, z, targetY) {
     return true;
   } finally { world.layer?.(null); }
 }
+
+// Deny-only check within the existing victim-client trust model. The new
+// presentation hint is never a damage position. Require it to agree with
+// the existing simulated body when the target overlaps the waterfall
+// route, so a surface hit can't be relayed through solid rock. Missing,
+// forged or ambiguous layer data cannot open an otherwise denied hit.
+export function fallsLayerAllowsHit(world,local,peer){
+  if(typeof world?.peerFallsFloor!=='function')return true;
+  if(!local||!peer)return false;
+  const query=(x,z,y)=>Number.isFinite(world.peerFallsFloor(x,z,y));
+  const localInside=query(local.x,local.z);
+  const peerInside=query(peer.x,peer.z);
+  if(!localInside&&!peerInside&&!peer.fallsHint)return true;
+  if(localInside&&!Number.isFinite(local.y))return false;
+  const localLow=localInside&&query(local.x,local.z,local.y);
+  if(!peerInside)return !localLow&&!peer.fallsHint;
+  // A canoe or zipline has its own separate height/presentation wire.
+  if(peer.cn||peer.fy!=null){const y=peer.cn?.[0]??peer.fy;return !localLow&&!peer.fallsHint&&Number.isFinite(y)&&!query(peer.x,peer.z,y);}
+  if(!peer.fallsHintKnown||!Number.isFinite(peer.body?.y))return false;
+  const peerLow=query(peer.x,peer.z,peer.body.y);
+  if(peerLow!==!!peer.fallsHint)return false;
+  return localLow===peerLow;
+}

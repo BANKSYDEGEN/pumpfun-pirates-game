@@ -369,6 +369,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const lighthouse = LH_CLIMB.lighthouseWalks?.(foot.lighthouses) ?? LH_CLIMB.lighthouseWalk(tower);
   let lhLayer = null;
   function layer(y) { lhLayer = y; foot.setLayer?.(y); }
+  // Presentation-only authored floor query. Never touches the mutable
+  // local terrain layer, movement, damage, or reward authority.
+  function peerFallsFloor(x,z,y){
+    const F=FM.FALLS_PASSAGE;if(!F||!Number.isFinite(x)||!Number.isFinite(z))return null;
+    const [fx,fz]=toF(x,z);
+    return y===undefined?F.bed(fx,fz):F.level(fx,fz,y);
+  }
   // Affine world -> height texel centres. The harbor frame rotates the island.
   const { X0, Z0, G, NX, NZ } = FM.TERRAIN;
   const a = toF(0,0), b = toF(1,0), c = toF(0,1);
@@ -688,7 +695,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerSkullZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerSkullZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

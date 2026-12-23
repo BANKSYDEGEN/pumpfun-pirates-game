@@ -143,7 +143,9 @@ const bin=(x,z)=>(Math.floor(z/5)*128+Math.floor(x/5));
 const mix=(a,b,t)=>a.map((q,i)=>q+(b[i]-q)*t);
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
 const centre=([a,b])=>mix(a,b,.5);
-export function createDescent(origin,lip,read){
+// One survey builds both visual spans and the exact walk triangles.
+// The waterfall branch uses the same section, bevels and lamp spacing.
+export function gallerySurvey(origin){
   const toLocal=([x,y,z])=>[origin.x-x,y-origin.y,origin.z-z];
   const cells=new Map(),spans=[],routes={},lamps=[],gems=[];
   function index(k,record,pts){
@@ -176,19 +178,11 @@ export function createDescent(origin,lip,read){
     }
     return null;
   }
-  const forkY=20.1;
-  const rim=[[62,458],[66,458],[68,460],[68,464],[66,466],[62,466],[60,464],[60,460]]
-    .map(([x,z])=>toLocal([x,forkY,z]));
-  const hub=toLocal([64,forkY,462]);
-  for(let i=0;i<rim.length;i++){
-    const a=rim[i],b=rim[(i+1)%rim.length];triangle(hub,a,b);
-    if(i!==0&&i!==2&&i!==6)wall(a,b);
-  }
   // Sample by arc length. Keep the first and last sections coincident with
   // their neighbours, including the skew and slope of the upper loop.
-  function passage(name,points,start,end,spacing){
+  function passage(name,points,start,end,spacing,north=false,profile=null,caverns=[]){
     const line=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(origin.x-x,0,origin.z-z)));
-    line.arcLengthDivisions=600;
+    line.arcLengthDivisions=north?Math.max(600,points.length*90):600;
     const len=line.getLength(),n=Math.ceil(len/1.55),rows=[],path=[];
     const y0=centre(start)[1],y1=centre(end)[1];
     const ease=name==='spine'?7:3;
@@ -196,11 +190,19 @@ export function createDescent(origin,lip,read){
     let socket=spacing*.53,side=1,order=0;
     for(let i=0;i<=n;i++){
       const t=i/n,s=t*len,p=line.getPointAt(t),d=line.getTangentAt(t);
-      const y=y0+(y1-y0)*grade(s)/(len-ease);
-      const w=2+Math.min(1,s/6,(len-s)/6)*(.15+.18*Math.sin(s*.35)+.115*Math.sin(s*.82));
+      const u=grade(s)/(len-ease);
+      const y=profile?profile(u,y0,y1):y0+(y1-y0)*u;
+      let w=2+Math.min(1,s/6,(len-s)/6)*(.15+.18*Math.sin(s*.35)+.115*Math.sin(s*.82));
+      // Continuous vaulted pockets along the straight sections. Lamp
+      // sockets, ledges and collision all follow the widened cross section.
+      for(const [at,r,length] of caverns){
+        const v=(s-at)/length;
+        if(Math.abs(v)<1)w+=r*(1-v*v)**2;
+      }
       const row=i===0?start:i===n?end:[1,-1].map(sign=>[p.x-sign*d.z*w,y,p.z+sign*d.x*w]);
       if(name!=='spine'&&len-s<5)for(const a of row){
-        const endZ=centre(end)[2]; a[2]=endZ+Math.sign(a[2]-endZ)*2;
+        const axis=north?0:2,mid=centre(end)[axis];
+        a[axis]=mid+Math.sign(a[axis]-mid)*2;
       }
       if(i){
         const [a,b]=rows[i-1],[c,d]=row;
@@ -218,6 +220,26 @@ export function createDescent(origin,lip,read){
       }
     }
     routes[name]=path;
+  }
+  return {toLocal,floor,triangle,wall,passage,routes,spans,lamps,gems};
+}
+
+export function portalSurface(m,d,s,read){
+  const i=Math.floor(d),j=Math.floor(s),u=d-i,v=s-j;
+  const h=(a,b)=>crest(m,i+a,j+b,read);
+  return u+v<=1?(1-u-v)*h(0,0)+u*h(1,0)+v*h(0,1):
+    (u+v-1)*h(1,1)+(1-u)*h(0,1)+(1-v)*h(1,0);
+}
+
+export function createDescent(origin,lip,read){
+  const {toLocal,floor,triangle,wall,passage,routes,spans,lamps,gems}=gallerySurvey(origin);
+  const forkY=20.1;
+  const rim=[[62,458],[66,458],[68,460],[68,464],[66,466],[62,466],[60,464],[60,460]]
+    .map(([x,z])=>toLocal([x,forkY,z]));
+  const hub=toLocal([64,forkY,462]);
+  for(let i=0;i<rim.length;i++){
+    const a=rim[i],b=rim[(i+1)%rim.length];triangle(hub,a,b);
+    if(i!==0&&i!==2&&i!==6)wall(a,b);
   }
   const start=centre(lip);
   passage('spine',[[origin.x-start[0],origin.z-start[2]],[79,234],[77,244],[70,258],[73,271],
@@ -254,10 +276,7 @@ export function createDescent(origin,lip,read){
     for(const m of mouths){
       const d=(x-m.x)*m.into,s=z-m.z;
       if(d<=0||d>=4||Math.abs(s)>=4)continue;
-      const i=Math.floor(d),j=Math.floor(s),u=d-i,v=s-j;
-      const h=(a,b)=>crest(m,i+a,j+b,read);
-      return u+v<=1?(1-u-v)*h(0,0)+u*h(1,0)+v*h(0,1):
-        (u+v-1)*h(1,1)+(1-u)*h(0,1)+(1-v)*h(1,0);
+      return portalSurface(m,d,s,read);
     }
     return null;
   }

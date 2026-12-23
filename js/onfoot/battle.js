@@ -1,7 +1,7 @@
 import {reportVoyage} from '../dock/voyageEvents.js';
 import { GUILD_ON, GUILD_RANGE } from '../island/guildSwitch.js';
 import { newRangeTarget } from '../island/guildFinish.js';
-import { clearSwordPath, createSwordBuffer } from './melee.js';
+import { clearSwordPath, createSwordBuffer, fallsLayerAllowsHit } from './melee.js';
 import { stanceDrop } from './stanceMotion.js';
 import { PILLY_ENABLED } from '../features.js';
 // [Timothy] PUMPFUN PIRATES · BATTLE AREAS, game side (BANKSY, approved 1:40 PM Nov 3): on-foot SWORD fights in the SWORD PIT and
@@ -751,7 +751,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     me.seq = (me.seq + 1) % 1000; atk.classList.add('hit'); setTimeout(() => atk.classList.remove('hit'), 120); return true;
   }
   const victimOpen = (p) => !SAFEZONES_ON || canFightOnFoot({}, ...layout.harborToFoot(p.x, p.z), 0); // nobody snipes INTO (or out of) a Safe Zone
-  const canHitPeer = (r, p, need, id) => !!r && !r.ba[6] && r.guard <= 0 && !isMate(id, r) && (STANCES_ON ? (me.pvpOk && victimOpen(p)) : r.ba[0] === need);
+  const canHitPeer = (r, p, need, id) => !!r && !r.ba[6] && r.guard <= 0 && !isMate(id, r) && fallsLayerAllowsHit(world,walker.w,p) && (STANCES_ON ? (me.pvpOk && victimOpen(p)) : r.ba[0] === need);
   function addDmg(id, life, n) { const d = dealt.get(id); if (!d || d.life !== life) dealt.set(id, { life, n }); else d.n += n; }
   function swordHit(attackStory) { // my blade at its hit frame
     const W = walker.w, f = fwd(W.yaw, _v);
@@ -1028,7 +1028,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
         const d = Math.hypot(p.x - walker.w.x, p.z - walker.w.z);
         const ok = STANCES_ON ? me.onFoot && d <= peerReach(ba[0]) && victimOpen(p) // [backpack-pvp] any stance of mine, their weapon's reach, never from inside a Safe Zone
           : me.zone && ba[0] === me.zone && d <= (me.zone === Z_PIT ? 5.5 : 70);
-        if (delta > 0 && ok && !isMate(m.i, r)) takeHit(delta, r.name, m.i); } }
+        if (delta > 0 && ok && !isMate(m.i, r) && fallsLayerAllowsHit(world,walker.w,p)) takeHit(delta, r.name, m.i); } }
   }
   // HP bars over the pirates you fight (canvas sprite, redrawn only when it changes)
   function hpBar(r) { if (!r.bar) { const c = document.createElement('canvas'); c.width = 128; c.height = 20; const t = new THREE.CanvasTexture(c); r.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); r.bar.scale.set(1.3, 0.2, 1); r.bar.renderOrder = 9; r.bar.position.y = 2.45; r.bar.userData.c = c; r.obj.add(r.bar); r.barV = -1; }
