@@ -1,19 +1,19 @@
 // Read-only mission HUD presentation. Story progression, clues, rewards and
 // save ownership remain in storyMissions.js; this widget stores no preference.
 const CSS = `
-#story-obj{position:fixed;z-index:9;left:calc(var(--safe-l,0px) + 8px);top:100px;width:min(var(--vh-rail,252px),63vw);max-width:calc(100vw - var(--safe-l,0px) - var(--safe-r,0px) - 16px);box-sizing:border-box;
+#story-obj{position:fixed;z-index:9;left:calc(var(--safe-l,0px) + 8px);top:100px;width:min(212px,63vw);max-width:calc(100vw - var(--safe-l,0px) - var(--safe-r,0px) - 16px);box-sizing:border-box;
  display:none;pointer-events:auto;color:var(--vh-ink,#fff1cb);font:600 13px/1.35 var(--vh-type,system-ui,sans-serif);background:var(--vh-surface,#091d29f5);
  border:1px solid var(--vh-edge,#b69a63aa);border-radius:12px;box-shadow:var(--vh-shadow,0 4px 14px #0006);text-shadow:none;-webkit-tap-highlight-color:transparent}
 #story-obj.on{display:block}
 #story-obj [hidden]{display:none!important}
-#story-obj .so-toggle{box-sizing:border-box;width:100%;min-height:44px;display:grid;grid-template-columns:22px minmax(0,1fr) auto 12px;align-items:center;gap:7px;
- border:0;border-radius:inherit;margin:0;padding:5px 9px;background:transparent;color:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
+#story-obj .so-toggle{box-sizing:border-box;width:100%;min-height:44px;display:grid;grid-template-columns:18px minmax(0,1fr) auto 10px;align-items:center;gap:5px;
+ border:0;border-radius:inherit;margin:0;padding:4px 7px;background:transparent;color:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
 #story-obj .so-toggle:hover{background:#f7dc9a13}
 #story-obj .so-icon{grid-column:1;width:19px;height:22px;color:var(--vh-brass,#f3cf88);flex:none}
 #story-obj .so-identity{grid-column:2;display:block;min-width:0}
 #story-obj .so-k{display:block;color:var(--vh-brass,#f3cf88);font:750 9px/1.2 var(--vh-type,system-ui,sans-serif);letter-spacing:.105em;text-transform:uppercase}
 #story-obj .so-h{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:750 13px/1.19 var(--vh-type,system-ui,sans-serif);letter-spacing:.015em}
-#story-obj .so-step{grid-column:3;max-width:84px;overflow:hidden;text-overflow:ellipsis;font:750 9px/1.15 var(--vh-type,system-ui,sans-serif);white-space:nowrap;letter-spacing:.045em;font-variant-numeric:tabular-nums;
+#story-obj .so-step{grid-column:3;max-width:65px;overflow:hidden;text-overflow:ellipsis;font:750 9px/1.15 var(--vh-type,system-ui,sans-serif);white-space:nowrap;letter-spacing:.045em;font-variant-numeric:tabular-nums;
  color:#f3d59c;background:#050f18;border:1px solid #b894593f;padding:3px 5px;border-radius:5px}
 #story-obj .so-chev{grid-column:4;width:7px;height:7px;justify-self:center;border:solid var(--vh-brass,#f3cf88);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
 #story-obj .so-toggle[aria-expanded="true"] .so-chev{transform:rotate(225deg) translate(-1px,-1px)}
@@ -33,12 +33,12 @@ const CSS = `
 @keyframes soPulse{50%{box-shadow:0 0 15px #ffcb6688;border-color:#ffe1a1}}
 html.hud-hide #story-obj,html.pfp-inhull #story-obj{display:none!important}
 @media (max-width:600px),(max-height:520px){
- #story-obj{width:min(var(--vh-rail,252px),63vw)}
+ #story-obj{width:min(180px,59vw)}
  #story-obj .so-toggle{padding:4px 7px;gap:5px;grid-template-columns:16px minmax(0,1fr) auto 10px}
  #story-obj .so-icon{width:15px;height:18px}
  #story-obj .so-h{font-size:12px}
  #story-obj .so-step{font-size:8px;padding:3px 4px}
- #story-obj .so-body{padding:7px;max-height:42vh}
+ #story-obj .so-body{padding:7px;max-height:38vh}
  #story-obj .so-actions button{min-height:40px}
 }
 @media (prefers-reduced-motion:reduce){#story-obj.pulse{animation:none}}

@@ -67,20 +67,25 @@ export function initHarborCard() {
   // Click the backdrop to close.
   card.addEventListener('pointerdown', (e) => { if (e.target === card && card.classList.contains('hb-modal-open')) close(); });
 
-  // live label: "⚔ PLAY · HARBOR #1" / "⚔ QUEUED" / player count
+  // live label: "HARBOR #1" / "QUEUED" / player count; keep initial/auto state distinct
   const lab = hub.querySelector('.hb-lab'), chip = hub.querySelector('.hb-chip'), nameEl = () => document.getElementById('hb-srv-name');
   let latest = {};
   const paint = (info = {}) => {
     latest = info;
     const label = info.label || info.serverLabel || 'HARBOR';
     const n = Math.max(0, (info.n ?? info.pirates) | 0), queued = !!info.queued;
-    if (lab) lab.textContent = queued ? tr('QUEUED') : `${tr('PLAY')} · ${tr(label)}`;
-    if (chip) { if (queued) { chip.hidden = false; chip.textContent = info.pos ? `#${info.pos}` : '…'; } else if (n > 0) { chip.hidden = false; chip.textContent = `${n}`; } else chip.hidden = true; }
+    const activeServer = /^(?:HARBOR #\d+|OWN · [A-Z0-9]+)$/.test(label);
+    const knownCount = info.n != null || info.pirates != null;
+    if (lab) lab.textContent = queued ? tr('QUEUED') : activeServer ? tr(label) : `${tr('PLAY')} · ${tr(label)}`;
+    if (chip) { if (queued) { chip.hidden = false; chip.textContent = info.pos ? `#${info.pos}` : '…'; } else if ((activeServer && knownCount) || n > 0) { chip.hidden = false; chip.textContent = `${n}`; } else chip.hidden = true; }
+    const ico = hub.querySelector('.hb-ico'); if (ico) ico.hidden = activeServer && !queued;
     const nm = nameEl(); if (nm) nm.textContent = tr(label);
     const count = document.getElementById('hb-srv-count');
     if (count) { count.hidden = info.n == null && info.pirates == null; count.textContent = `${n} ${tr(n === 1 ? 'pirate' : 'pirates')}`; }
     hub.classList.toggle('queued', queued);
-    hub.setAttribute('aria-label',tr('Play and servers'));
+    const countText = `${n} ${tr(n === 1 ? 'pirate' : 'pirates')}`;
+    const statusText = queued ? `${tr('QUEUED')}${info.pos ? ` #${info.pos}` : ''}` : `${tr(label)}${knownCount && activeServer ? ` · ${countText}` : ''}`;
+    hub.setAttribute('aria-label', `${tr('Play and servers')} · ${statusText}`);
     hub.title = queued ? tr('QUEUED') : `${tr('Play & Servers')} · ${tr(label)}`;
   };
   // [v340] BANKSY t1804u: on mobile the pill is a ship-only control — hide it (and close the modal) the moment you go on foot

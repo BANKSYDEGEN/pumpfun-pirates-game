@@ -1259,6 +1259,7 @@ onAudioState((a) => {
   b.classList.toggle('off', a.muted); b.classList.toggle('locked', !a.muted && !a.running);
   b.title = a.muted ? `Sound OFF (tap to turn on, ${keyName(binds('sound')[0])})` : a.running ? `Sound ON (tap to mute, ${keyName(binds('sound')[0])})` : 'Tap anywhere to enable sound';
   b.setAttribute('aria-pressed', a.muted ? 'true' : 'false');
+  b.setAttribute('aria-label', a.muted ? 'Unmute game sound' : 'Mute game sound');
   const t = $('btn-sound-title'); // [start mute] start-page button mirrors the same state
   if (t) { const ic = a.muted ? '🔇' : '🔊'; if (t.textContent !== ic) t.textContent = ic; // only on change: swapping the text node mid-press cancels the click in Chrome
     t.classList.toggle('off', a.muted); t.setAttribute('aria-pressed', a.muted ? 'true' : 'false');

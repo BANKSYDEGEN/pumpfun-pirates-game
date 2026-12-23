@@ -1321,7 +1321,7 @@ html.dk-harbor #hud-top, html.dk-harbor #enemies-left { display: none !important
 #map-loc-hud, #hud-logo { display: none !important; }
 #hint { pointer-events: none; }
 html.pfp-hint-faded #hint { opacity: 0 !important; }
-#hud-icons > #btn-sound, #hud-icons > #btn-cam, #hud-icons > #btn-full { display: none !important; }
+#hud-icons > #btn-cam, #hud-icons > #btn-full { display: none !important; }
 #hud-icons > #btn-pause { width: 36px; height: 36px; font-size: 21px; }
 html.dk-harbor #btn-pvp-menu { display: none !important; }
 #pause-quick-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 10px 0; }
@@ -2987,4 +2987,38 @@ html[data-arrival="warp"] #arrival-montage .arrival-reel {
   html[data-arrival="warp"] #arrival-montage { display:none; animation:none; }
   html[data-arrival="warp"] #arrival-montage .arrival-reel { animation:none; }
   #arrival-montage video { display:none; }
+}
+
+
+/* Compact captain tools: keep one row beside Settings, with thumb-sized controls. */
+#hud #hud-inv-row { width:max-content; max-width:100%; gap:5px; }
+#hud #hud-icons { gap:5px; min-width:0; }
+#hud #hud-inv-row #tm-btn { flex:none; min-width:44px; max-width:103px; padding:0 5px; font-size:10px; letter-spacing:0; text-transform:uppercase; }
+#hud #tm-btn .tm-hud-name { vertical-align:middle; }
+#hud #tm-btn:before { width:16px; height:16px; margin:0 4px 0 0; }
+#hud #tm-btn b { margin:0 0 0 3px; padding:2px 3px; vertical-align:middle; }
+#hud #hud-icons > :is(#btn-pause,#px-mic,#btn-sound) {
+  position:relative!important; inset:auto; display:grid; place-items:center; align-self:center; width:44px; height:44px; min-width:44px; min-height:44px; padding:0; margin:0;
+  background:var(--vh-surface); color:var(--vh-brass); border:1px solid var(--vh-edge); border-radius:12px;
+  box-shadow:var(--vh-shadow); font-size:19px; line-height:1; text-shadow:none;
+}
+#hud #hud-icons > #px-mic[hidden] { display:none; }
+#hud #hud-icons > #px-mic :is(.px-k,.px-t) { display:none; }
+#hud #hud-icons > #px-mic .px-glyph { display:block; width:21px; height:21px; pointer-events:none; }
+#hud #hud-icons > #px-mic.live { color:#aaf0c1; border-color:#89d9a7; }
+#hud #hud-icons > #px-mic.live .px-mute { display:none; }
+#hud #hud-icons > #px-mic.talk { box-shadow:0 0 0 3px #72dc9c80, var(--vh-shadow); }
+#hud #hud-icons > #px-mic:is(.busy,.mic-problem) { border-color:#e5a975; }
+#hud #hud-icons > #px-mic .px-n { right:-3px; top:-5px; }
+#hud #hud-icons > #btn-sound.off { border-color:#e58c7a; }
+#hud #hud-icons > :is(#px-mic,#btn-sound):focus-visible,
+#hud #hud-inv-row #tm-btn:focus-visible { outline:2px solid #ffdc93; outline-offset:2px; }
+html:not(.pvp) #hud #hud-inv-row { width:100%; }
+@media (max-width:760px),(max-height:520px),(pointer:coarse) {
+  #hud #hud-inv-row #tm-btn { padding:0 6px; }
+  #hud #tm-btn .tm-hud-name { display:none; } /* the button retains its explicit accessible name and tooltip */
+}
+@media (max-width:365px) {
+  #hud #hud-inv-row,#hud #hud-icons { gap:4px; }
+  #hud #hud-inv-row #tm-btn { padding:0 4px; }
 }

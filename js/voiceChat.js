@@ -28,6 +28,7 @@ const CSS = `
 #px-mic{position:fixed;left:calc(14px + var(--safe-l,0px));bottom:calc(212px + var(--safe-b,0px));z-index:41;min-width:58px;min-height:48px;box-sizing:border-box;
  border:1px solid #a29eb0;border-radius:11px;background:#18202bf7;color:#ffe6c2;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;
  gap:4px;padding:5px 7px;box-shadow:0 3px 10px #0008;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#px-mic .px-glyph{display:none}
 #px-mic[hidden],#px-mic .px-n[hidden],#px-stat[hidden]{display:none}
 #px-mic:focus-visible,#btn-prox:focus-visible{outline:2px solid #ffdc93;outline-offset:3px}
 #px-mic .px-k{font:650 9px/1 system-ui,sans-serif;letter-spacing:.05em;color:#dbd4e0}
@@ -307,9 +308,11 @@ export function createVoiceChat(ctx) {
       css(); btn = doc.createElement('button'); btn.id = 'px-mic'; btn.type = 'button';
       btn.setAttribute('aria-label','Proximity microphone');
       btn.setAttribute('aria-describedby','px-mic-info');
-      btn.innerHTML = '<span class="px-k" aria-hidden="true">NEARBY</span><span class="px-t" aria-hidden="true"></span><span class="px-n" aria-hidden="true" hidden></span><span id="px-mic-info" class="px-a11y"></span>';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" class="px-glyph" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/><path class="px-mute" d="m3 3 18 18"/></svg><span class="px-k" aria-hidden="true">NEARBY</span><span class="px-t" aria-hidden="true"></span><span class="px-n" aria-hidden="true" hidden></span><span id="px-mic-info" class="px-a11y"></span>';
       parts = { label:btn.querySelector('.px-t'), count:btn.querySelector('.px-n'), desc:btn.querySelector('#px-mic-info') };
-      doc.body.appendChild(btn);
+      const settings = doc.getElementById('btn-pause');
+      if (settings?.parentElement?.id === 'hud-icons') settings.after(btn);
+      else doc.body.appendChild(btn);
       for (const ev of ['pointerdown','touchstart','mousedown']) btn.addEventListener(ev,(e)=>e.stopPropagation(),{passive:true});
       btn.addEventListener('keydown', e=>{ if(e.code==='Space'||e.code==='Enter')e.stopPropagation(); }); // preserve native focused Space/Enter
       btn.onclick = (e)=>{e.stopPropagation();e.preventDefault();toggleMic();};

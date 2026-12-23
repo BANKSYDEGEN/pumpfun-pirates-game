@@ -447,7 +447,8 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       ctx.fillStyle = th.nBg; ctx.beginPath(); ctx.arc(ax, ay, W / 15, 0, 7); ctx.fill();
       ctx.fillStyle = th.nFg; ctx.font = `bold ${Math.round(W / 11)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('N', ax, ay + 1); }
     if (SAFEZONES_ON) {
-      const t = szHere ? 'SAFE' : 'OUTSIDE', fs = Math.max(9, Math.round(W / 13));
+      // This badge describes sanctuary membership only, not your location or whether combat is possible.
+      const t = szHere ? 'SAFE ZONE' : 'OPEN AREA', fs = Math.max(9, Math.round(W / 13));
       ctx.font = `bold ${fs}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const tw = ctx.measureText(t).width + fs * (szHere ? 2.05 : 1.1), py = W - fs * .95;
       ctx.fillStyle = szHere ? '#14273f' : '#292721'; ctx.strokeStyle = szHere ? '#acf2ff' : '#d1c6ae'; ctx.lineWidth = 1.5;

@@ -364,7 +364,7 @@ test('t1726u/t1727u Safe Zone vector on full map + on-foot minimap; ZERO on ship
   assert.match(map, /#acf2ff/);
   const fn = (name) => { const a = map.indexOf(`function ${name}(`); const b = map.indexOf('\n  }\n', a); return map.slice(a, b); };
   assert.match(fn('drawLocal'), /drawSafeZoneRings\(ctx, T, k, 1, \{ labels: false \}\)/, 'rotating corner minimap');
-  assert.match(fn('drawLocal'), /szHere \? 'SAFE' : 'OUTSIDE'/, 'rim pill');
+  assert.match(fn('drawLocal'), /szHere \? 'SAFE ZONE' : 'OPEN AREA'/, 'rim pill');
   assert.doesNotMatch(fn('draw'), /drawSafeZoneRings/, 't1726u: NO Safe Zone on ship/island radar draw()');
   assert.match(fn('frame'), /drawSafeZoneRings\(c, T, k, dpr/, 'full-screen map');
   assert.match(map, /<i style="background:rgba\(94,178,246,\.35\);border:1\.5px solid #14273f"><\/i>safe zone/, '.im-key legend');

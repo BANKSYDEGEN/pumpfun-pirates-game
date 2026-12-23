@@ -2,7 +2,7 @@
 <html lang="en" data-arrival="boot">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v1077">
+<meta name="pfp-build" content="v1078">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -307,9 +307,9 @@
       </div>
       <div id="hud-inv-row"><!-- [gear-inv] BANKSY t2757u: INVENTORY + ⚙ share this row -->
         <div id="hud-icons"><!-- [hud v71] one icon row: (shop) · sound · camera · ⚙ settings · fullscreen · (🏴 PvP) -->
-        <button class="icon" id="btn-sound" title="Sound (N)">🔊</button>
         <button class="icon" id="btn-cam" title="Reset camera (C)">🎥</button>
         <button class="icon" id="btn-pause" title="Settings: key bindings, sound, graphics (P / Esc)" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m10 2 4 0 .7 2.5 2.1 1.2 2.6-.6 2 3.5-1.8 2v2.8l1.8 2-2 3.5-2.6-.6-2.1 1.2L14 22h-4l-.7-2.5-2.1-1.2-2.6.6-2-3.5 1.8-2v-2.8l-1.8-2 2-3.5 2.6.6 2.1-1.2z"/><circle cx="12" cy="12" r="3.4"/></svg></button>
+        <button class="icon" id="btn-sound" type="button" aria-label="Game sound" aria-pressed="false" title="Game sound">🔊</button>
         <button class="icon" id="btn-full" title="Fullscreen (F)">⛶</button>
         </div>
       </div>
