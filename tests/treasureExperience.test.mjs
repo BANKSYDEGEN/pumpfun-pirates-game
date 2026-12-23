@@ -18,7 +18,7 @@ test('pan-zoom keeps the world coordinate under the cursor stable',()=>{
 });
 test('every live server map has a readable area and clue; islets use actual marked position',()=>{
  const live=DIG_SPOTS.filter(s=>s.active);
- assert.equal(live.length,19);
+ assert.equal(live.length,20);
  for(const s of live) {
   const d=describeTreasure({spot:s.id,tier:s.id==='cave'?'legendary':'rare',source:'boss'},s);
   assert.ok(d.title!=='Island cache'&&d.clue.length>30);

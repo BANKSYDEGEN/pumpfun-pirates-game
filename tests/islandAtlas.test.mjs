@@ -46,6 +46,44 @@ test('Survey covers all public stations, light centres, Rooks, bridges, dock geo
     assert.deepEqual([q.x,q.z],[p.x+p.entry[0],p.z+p.entry[1]]);
   }
 });
+test('Bell & Bone has one walkable beach, the existing yard and seven reachable maps',async()=>{
+  const {describeTreasure}=await import('../js/dock/treasure.js');
+  const {spotById}=await import('../js/island/digSpots.js');
+  const bell=pos('bell_bone'),winch=F.INTERACT.find(s=>s.id==='bell_bone');
+  assert.deepEqual([bell.x,bell.z,winch.x,winch.z],[-330,560,-330,563]);
+  assert.ok(Math.abs(F.H(winch.x,winch.z)-winch.y)<.01);
+  const ink=new Color();
+  for(let z=372;z<=468;z+=4)for(let x=-518;x<=-422;x+=4){
+    assert.ok(F.H(x,z)<-6 && F.waterAt(x,z)!==null && F.WATER_KIND.k==='sea');
+    assert.equal(F.mapPixel(x,z,ink),2);
+    assert.ok(!F.hitCollider(x,z));
+  }
+  // Flood from the west landing on the terrain mesh, excluding wet, steep
+  // and obstructed ground. A disconnected sandbar cannot pass this test.
+  const start=[-552,600],queue=[start],key=(x,z)=>z*2048+x,seen=new Set([key(...start)]);
+  for(let i=0;i<queue.length;i++){
+    const [x,z]=queue[i],y=F.Htri(x,z);
+    for(const [a,b] of [[x-2,z],[x+2,z],[x,z-2],[x,z+2]]){
+      const k=key(a,b);
+      if(seen.has(k)||a< -600||a> -200||b<480||b>700)continue;
+      const h=F.Htri(a,b);
+      if(h<.65||Math.abs(h-y)>2*F.WALK_RULES.slope||F.hitCollider(a,b))continue;
+      seen.add(k);queue.push([a,b]);
+    }
+  }
+  const reaches=(x,z)=>seen.has(key(2*Math.round(x/2),2*Math.round(z/2)));
+  assert.ok(reaches(winch.x,winch.z));
+  for(const [x,z] of [[-550,612],[-462,664],[-408,582],[-330,512],[-242,578]])
+    assert.ok(reaches(x,z)&&F.mapPixel(x,z,ink)!==2,[x,z].join());
+  for(const n of [16,17,21,22,25,26,27]){
+    const id='dig'+n,s=spotById(id),d=F.DIGS.find(q=>q.id===id);
+    assert.deepEqual([d.x,d.z],[s.x,s.z]);
+    assert.ok(reaches(d.x,d.z)&&!F.hitCollider(d.x,d.z)&&F.waterAt(d.x,d.z)===null,id);
+    const desc=describeTreasure({spot:id},d);
+    assert.equal(desc.title,'Bell & Bone');
+    assert.deepEqual(desc.landmark,{x:bell.x,z:bell.z});
+  }
+});
 test('All six styles use a single terrain registration and deterministic independent inks',()=>{
   const s=sampleSurvey(newSurvey(),F,new Color()),keys=new Set();
   assert.deepEqual([s.w,s.h],[411,401]);
@@ -68,6 +106,7 @@ function fakeDOM(){
       classList:{add(){},remove(){},contains(){return false;}},
       getBoundingClientRect:()=>({top:0,left:0,right:tag==='canvas'?1240:226,width:1240,height:860}),
       querySelector:q=>q==='.im-padhint'?null:element(q==='canvas'?q:'div'),querySelectorAll:()=>[],
+      closest:()=>node,contains:()=>false,focus(){},scrollTop:0,
       appendChild(){},append(){},replaceChildren(){},setAttribute(){},addEventListener(){}};
     const ctx=new Proxy({canvas:node,measureText:t=>({width:t.length*7}),
       createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),

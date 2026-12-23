@@ -1022,6 +1022,7 @@ export async function createDock(ctx) {
   setInterval(sampleScuba,1000);
   const harborOn = () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse;
   const patrolRewards=createPatrolRewards({
+    onChart:()=>treasure.soon(250),
     call:(a,b)=>ctx.pvp()?.inv?.call?.(a,b),
     refreshPresence:()=>getPulse()?.kick(),
     netId:()=>{const p=ctx.pvp?.();return typeof p?.myId==='function'?p.myId():p?.myId;},
@@ -1041,6 +1042,7 @@ export async function createDock(ctx) {
     respawnAt:(p,yaw)=>{walker.enter(p.x,p.z,yaw);crewF?.enter(paceShoreCrew);petF?.enter(walker.w);},
     toast:(m,ms)=>toast(m,ms),gold:r=>{try{ctx.pvp()?.serverGold?.(r.gold,{rev:r.rev??null,owner:!!r.owner});ctx.sfx?.coin?.();}catch{}}});
   patrol = createPillyPatrol({ world, layout, low: LOW || touch, say: toast, reward:patrolRewards,
+    strongholdEnabled:()=>window.PFP_INV_FLAGS?.bell_stronghold===true,
     actor: () => {
       const w=walker.w;
       if (!harborOn() || !onFoot || !w.active || w.swim || zip?.riding || ladders?.climbing ||

@@ -57,8 +57,8 @@ test('gates avoid the lighthouses and outer islets, inside the sailing and rock-
   const shoals = [
     [...toHarbor(...t2w(ISLET.lx, ISLET.lz)), ISLET.r],
     [...toHarbor(...t2w(MOLE.lx, MOLE.lz1)), MOLE.tipR],
-    // Outer islet centers in island/foot.js.
-    ...[[-330, 560, 70], [-470, 420, 42], [420, 560, 38], [560, -420, 34], [-150, -770, 30]]
+    // Bell & Bone has a separate passage test against its actual footprint in coastEntry.
+    ...[[420, 560, 38], [560, -420, 34], [-150, -770, 30]]
       .map(([x,z,r]) => [...toHarbor(x, z), r]),
   ];
   for (const g of Object.values(COURSES).flat()) {

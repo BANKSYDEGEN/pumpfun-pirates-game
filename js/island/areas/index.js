@@ -5,6 +5,7 @@
 // Gold: nothing here pays gold while js/island/areas/flags.js AREA_GOLD_ON is false (PRICES_FOR_BANKSY.md, all pending).
 import { SKULL_FOOTPATH } from '../skullApproach.js';
 import lagoon from './lagoon.js';
+import { pillyStronghold } from './pillyStronghold.js';
 import { coastAreas } from './southCoast.js';
 import { rooks } from './roost.js';
 import { summitNature } from './summitDetails.js';
@@ -22,7 +23,7 @@ import { libAreaBuilt } from '../libTex.js';   // [Timothy] shared material libr
 import { gfxFlags } from '../../phoneMode.js'; // [sharp] t2514u: tighter far-area load / drop on phone AUTO
 export { FORT_WALKIN };
 export const RB_ON = !(typeof location !== 'undefined' && /[?&]roundabout=0(&|$)/.test(location.search)); // [path-fix2] &roundabout=0 = no roundabout / high bridge: the old gate + dip path exactly
-export const AREA_MODS = [lagoon, summitNature, jungle, rumValley, ...route, ropeBridge, fort, invShops, bldNums, cottages, ...(RB_ON ? [hillRound] : []), usa250, ...rooks, ...coastAreas];
+export const AREA_MODS = [lagoon, summitNature, jungle, rumValley, ...route, ropeBridge, fort, invShops, bldNums, cottages, ...(RB_ON ? [hillRound] : []), usa250, ...rooks, ...coastAreas, pillyStronghold];
 // terrain edits (applied by foot.js to the height grid at load): pads = flat floors [x0, x1, z0, z1, y], paths = trails (painted + kept clear)
 export const AREA_TERRAIN = { pads: AREA_MODS.flatMap(a => a.terrain?.pads || []), paths: [...AREA_MODS.flatMap(a => a.terrain?.paths || []), SKULL_FOOTPATH], cuts: AREA_MODS.flatMap(a => a.terrain?.cuts || []) };
 const dRect = (x, z, r) => Math.hypot(Math.max(r[0] - x, 0, x - r[1]), Math.max(r[2] - z, 0, z - r[3]));

@@ -1,4 +1,4 @@
-// Forty logical roaming Pilly across ten dry, contested camps. Nearby groups stream under a fixed device budget.
+// Forty mainland Pilly and twelve logical Bell & Bone defenders, streamed within device budgets.
 import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyBodyShot } from '../raiderMotion.js';
 import { pillyApproach } from '../npc/encounter.js';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
@@ -6,10 +6,10 @@ import { pointInPoly } from '../island/safeZones.js';
 import * as THREE from 'three';
 import { musketGeo } from '../onfoot/swords.js';
 
-import { PATROL_SITES } from './pillySites.js';
+import { PATROL_SITES, ALL_PATROL_SITES } from './pillySites.js';
 export { PATROL_SITES };
 export const PATROL_SITE = PATROL_SITES[0];
-export const PATROL_TOTAL = PATROL_SITES.reduce((n,s)=>n+s.stops.length,0);
+export const PATROL_TOTAL = ALL_PATROL_SITES.reduce((n,s)=>n+s.stops.length,0);
 export const PATROL_SHOT = Object.freeze({ min:5.4, max:19, aim:.82, cooldown:3.8, halfWidth:.48, dmg:8 });
 export const PILLY_PATROL_ON = typeof location === 'undefined' || !/[?&]patrol=0(?:&|$)/.test(location.search);
 const STIR = 9, WINDUP = .48, TIMEOUT = 6.5;
@@ -40,6 +40,8 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   const [hx, hz] = layout.footToHarbor(...site.home);
   const stops = site.stops.map(p => layout.footToHarbor(...p));
   const radius = site.leash;
+  const wake=site.stronghold?128:expanded?(low?PATROL_STREAM.lowWake:PATROL_STREAM.wake):site.wake;
+  const sleep=site.stronghold?148:expanded?(low?PATROL_STREAM.lowSleep:PATROL_STREAM.sleep):site.sleep;
   const lanes=stops.map(q=>patrolLane([hx,hz],q,radius));
   const ring = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x-hx,z-hz) <= radius;
   // Fixed world safety mask even with the global PvP debug override enabled.
@@ -130,7 +132,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         return { x:e.x, z:e.z, chase:false, hold:true };
       }
       if (e.swing > 0) return { x:e.x, z:e.z, chase:false, hold:true };
-      if (dd <= STIR && now >= (e.nextSee || 0)) { e.nextSee=now+.24; if (see(e,p)) {
+      if (dd <= (site.stronghold?21:STIR) && now >= (e.nextSee || 0)) { e.nextSee=now+.24; if (see(e,p)) {
         // Pilly initiate fights. Only other Pilly in this camp answer the alarm.
         alert(e);
         for(const mate of pve.list)if(!mate.dead&&mate!==e&&distance(mate,e.x,e.z)<13)alert(mate);
@@ -200,9 +202,9 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   function tick(dt, active, capacity=expanded?4:low?1:2) {
     now+=dt;
     const p=active?actor():null;
-    if (!p || !p.alive || distance(p,hx,hz)>(expanded?(low?PATROL_STREAM.lowSleep:PATROL_STREAM.sleep):site.sleep)) { clear(); return; }
+    if (!p || !p.alive || distance(p,hx,hz)>sleep) { clear(); return; }
     const d=distance(p,hx,hz);
-    if (d<(expanded?(low?PATROL_STREAM.lowWake:PATROL_STREAM.wake):site.wake) && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<capacity) {
+    if (d<wake && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<capacity) {
       nextSpawn=now+1;
       const ids=expanded?stops.map((_,i)=>i).sort((a,b)=>distance(p,...stops[b])-distance(p,...stops[a])):pve.list.length?[2,3,0,1]:[0,1,2,3];
       for (const i of ids) {
@@ -324,12 +326,12 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   return { tick, clear, hearShot, trace, hit, sword, crewTargets, aimables, visibleMarkers, count:()=>pve.list.length, owns:e=>pve.list.includes(e) };
 }
 
-// Keep at most four actors on Low/phones and six on desktop. The primary
+// Mainland keeps four actors on Low/phones and six on desktop. The primary
 // encounter fills up to four; a nearby second encounter can fill spare budget.
 // Never evict individual wounded actors just to make a distant group denser.
 export function createPillyPatrol(opts) {
   if(!PILLY_PATROL_ON)return null;
-  const sites=opts.sites||PATROL_SITES, expanded=sites.length>1;
+  const sites=opts.sites||ALL_PATROL_SITES, expanded=sites.length>1;
   if(!expanded)return createCamp({...opts,site:sites[0],expanded:false});
   const centers=sites.map(site=>opts.layout.footToHarbor(...site.home)), camps=new Map();
   const wake=opts.low?PATROL_STREAM.lowWake:PATROL_STREAM.wake;
@@ -341,15 +343,18 @@ export function createPillyPatrol(opts) {
     const p=on?opts.actor():null;
     if(!p?.alive){clear();return;}
     const d=centers.map(([x,z])=>distance(p,x,z));
-    const ranked=d.map((_,i)=>i).sort((a,b)=>d[a]-d[b]);
+    const ranked=d.map((_,i)=>i).filter(i=>!sites[i].stronghold||opts.strongholdEnabled?.()!==false).sort((a,b)=>d[a]-d[b]);
     let nearest=ranked[0];
-    if(current>=0&&d[current]<sleep&&(d[current]<60||d[nearest]+12>=d[current]))nearest=current;
-    if(d[nearest]>=sleep){clear();return;}
+    if(nearest===undefined){clear();return;}
+    if(current>=0&&ranked.includes(current)&&d[current]<sleep&&
+       (sites[current].stronghold ? d[nearest]+7>=d[current] : d[current]<60||d[nearest]+12>=d[current]))nearest=current;
+    const fort=sites[nearest].stronghold;
+    if(d[nearest]>=(fort?148:sleep)){clear();return;}
     current=nearest;
-    // On mobile retain one full group; desktop uses one additional nearby
-    // camp without raising the active model ceiling above six.
-    const ids=[current];
-    if(!opts.low){
+    // Keep twelve logical guard slots; only nearby squads render.
+    // Four on phones, eight at most on desktop, staggered spawns.
+    const ids=fort?[current,...ranked.filter(i=>i!==current&&sites[i].stronghold&&d[i]<(active.includes(i)?148:128)).slice(0,opts.low?0:1)]:[current];
+    if(!fort&&!opts.low){
       const next=ranked.find(i=>i!==current&&d[i]<(active.includes(i)?sleep:wake));
       if(next!==undefined)ids.push(next);
     }
@@ -359,7 +364,7 @@ export function createPillyPatrol(opts) {
     for(const [id,c] of camps)if(!active.includes(id))c.tick(dt,false);
     for(const id of active){
       const c=camps.get(id),other=active.reduce((n,i)=>n+(i===id?0:camps.get(i).count()),0);
-      c.tick(dt,true,Math.min(id===current?4:2,Math.max(0,max-other)));
+      c.tick(dt,true,fort?Math.min(4,Math.max(0,(opts.low?4:8)-other)):Math.min(id===current?4:2,Math.max(0,max-other)));
     }
   }
   const invoke=(name,...args)=>active.map(id=>camps.get(id)?.[name]?.(...args));

@@ -10,7 +10,7 @@ const {createPatrolRewards}=await import('../js/dock/pillyRewards.js');
 const atlas=new Proxy({},{get:()=>[0,0,1,1]});
 F.buildStreet(atlas,true,[]);F.buildInland(atlas,true,[]);F.buildCoast(atlas,true,[],false);
 test('40 unique slots and every camp ring dry, contested, clear of authored POIs and decks',()=>{
- assert.equal(PATROL_TOTAL,40);
+ assert.equal(PATROL_TOTAL,52);
  const ids=PATROL_SITES.flatMap(s=>s.stops.map((_,i)=>s.firstId+i));
  assert.deepEqual(ids,Array.from({length:40},(_,i)=>i));
  for(const s of PATROL_SITES){

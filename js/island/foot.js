@@ -2,6 +2,7 @@ import { THORN_BRIDGE, thornTrail } from './thornTrail.js';
 import { buildThornBridge } from './thornBridge.js';
 import {walkField,plankPose,gradeWalks} from './walkField.js';
 import { SOUTH_ON, COAST_LIGHTS, STATIONS, southLight, sandbarSpec, gradeSouth, clearSouth } from './areas/southSites.js';
+import { inStronghold, strongholdHit } from './areas/pillyStronghold.js';
 import { southHit } from './areas/southCoast.js';
 import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
 import { LANDING_ON, GILLY_BOUNDS, gradeShore, FISH_PATHS } from './areas/gillySite.js';
@@ -93,7 +94,19 @@ const GATE_ARCH_OFF = typeof location !== 'undefined' && !/[?&](rbblend|roundabo
 const COAST = [[95,60],[150,40],[215,35],[270,45],[330,60],[385,85],[420,110],[430,150],[440,200],[432,250],[418,290],[395,330],[370,365],
   [345,400],[330,430],[318,470],[300,500],[280,520],[262,525],[250,505],[236,470],[220,430],[200,395],[180,365],[160,340],[150,320],[130,300],
   [110,285],[85,270],[60,255],[48,230],[45,200],[50,170],[62,140],[70,110],[80,85]].map(([x, y]) => [(x - 240) * 2.6, (y - 280) * 2.6]);
-const ISLETS = [[-330, 560, 70], [-470, 420, 42], [420, 560, 38], [560, -420, 34], [-150, -770, 30]];           // outer islets
+const ISLETS = [[420, 560, 38], [560, -420, 34], [-150, -770, 30]];
+// Bell & Bone is one continuous shore. The salvage yard stays on the
+// eastern rise, with a long western beach south of the open channel.
+const bellRim = catmull([
+  [-568,584],[-549,555],[-511,529],[-472,525],[-430,526],[-393,519],
+  [-352,501],[-320,495],[-290,502],[-269,516],[-245,520],[-232,553],
+  [-222,582],[-226,596],[-259,600],[-282,622],[-316,639],[-358,645],
+  [-405,661],[-459,681],[-497,668],[-531,664],[-566,648],[-566,618]
+], true, 8).slice(0,-1);
+const bellShore = polygonDistance(bellRim);
+const bellX = bellRim.map(p=>p[0]), bellZ = bellRim.map(p=>p[1]);
+const bellWest = Math.min(...bellX), bellEast = Math.max(...bellX);
+const bellNorth = Math.min(...bellZ), bellSouth = Math.max(...bellZ);
 const HEADLANDS = [[-548, -232, 34]];                                                                              // lighthouse point
 const COVES = [[262, 300, 46, 'smugglers'], [-420, -470, 50], [470, 120, 40], [-240, 170, 36]];                    // bays cut into the coast
 // mountain ranges: polylines [x, z, height, width]
@@ -116,7 +129,7 @@ const ROPE_BRIDGE = { c: [16, -82], a: [16, -103], b: [16, -64] }; // [island-re
 // ---------- helpers ----------
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function segD(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return [Math.hypot(px - ax - dx * t, pz - az - dz * t), t]; }
-// The two shorelines are fixed for the entire height grid. Compare squared
+// The shorelines are fixed for the entire height grid. Compare squared
 // distances without allocating a [distance, t] pair per edge. Use the same
 // projection, ray crossing and final hypot as segD, including at vertices.
 function polygonDistance(points) {
@@ -223,6 +236,14 @@ export function coastSD(x, z) {
     if (!radiusScale) radiusScale = 0.85 + 0.25 * vnoise(x * 0.03, z * 0.03);
     d = Math.min(d, Math.hypot(dx, dz) - p[2] * radiusScale);
   }
+  // Reject distant tiles before evaluating the spline. Shore variation
+  // is bounded by 4 m and fades out before the interior and deep water.
+  if (Math.max(bellWest-x,x-bellEast,bellNorth-z,z-bellSouth) <= d+4) {
+    const shore = bellShore(x,z);
+    const ripple = Math.abs(shore) < 32
+      ? (vnoise(x*.055,z*.055)-.5)*8*(1-sm(0,32,Math.abs(shore))) : 0;
+    d = Math.min(d,shore+ripple);
+  }
   for (let i = 0; i < COVES.length; i++) {
     const p = COVES[i], dx = x - p[0], dz = z - p[1];
     if (Math.max(Math.abs(dx), Math.abs(dz)) <= p[2] - d + 1e-6) d = Math.max(d, p[2] - Math.hypot(dx, dz));
@@ -261,8 +282,18 @@ function offshoreBed(x,z,sd){
   }
   return original+(Math.min(original,-OFFSHORE_DEPTH)-original)*factor;
 }
+const southWreck = DEEP_TREASURE_SITES.find(site=>site.id==='deep_south');
 function rawH(x, z, sd) {
-  if (sd > 0) return -2 - Math.min(sd,70)*.22; // original shelf before protected basin fit
+  if (sd > 0) {
+    // Ease the new east beach down to the existing Southern Graveyard
+    // dive platform. Keep the regular shallow band for canoe landings.
+    let shelf = Math.min(sd,70);
+    if (sd<70 && southWreck && Math.abs(x-southWreck.x)<72 && Math.abs(z-southWreck.z)<72) {
+      const r = Math.hypot(x-southWreck.x,z-southWreck.z);
+      shelf += (70-shelf)*sm(4,24,sd)*(1-sm(36,72,r));
+    }
+    return -2 - shelf*.22;
+  }
   const t = -sd;
   let h = 0.8 + 2.4 * sm(0, 26, t) + 16 * sm(26, 190, t);                           // beach (~25 m of sand) -> lowland plateau ~19
   if (t > 40) h += (fbm(x * 0.006, z * 0.006) - 0.45) * 26 * sm(40, 150, t);       // rolling jungle hills + valleys
@@ -1250,6 +1281,13 @@ const C = (h) => new THREE.Color(h);
 const GALLOWS_GRAVEL = C(0x928673), GALLOWS_SCREE = C(0x777c70);
 const SAND = C(0xffe3a1), WETS = C(0xd9b878), SHALLOW = C(0x52d6d0), GRASS = C(0x6fcf4a), JUNGLE = C(0x2a8a38), JUNGLE2 = C(0x1f7432), ROCK = C(0x8a8f99), ROCK2 = C(0x6d6a72),
   DIRT = C(0xc99a5e), COBBLE = C(0xb7a58c), BANK = C(0x8a7a4a), _c = new THREE.Color();
+// Two worn gate approaches meet under the treasury. Soften the edges
+// into undisturbed grass and leave the existing beach intact.
+function guardPath(x,z){
+  const u=Math.abs(x+452),v=Math.abs(z-596);
+  const edge=Math.min(Math.max(u-3,v-43),Math.max(v-3,u-76),Math.hypot(u,v)-8);
+  return 1-sm(-1,3.7,edge);
+}
 function colorAt(i, j, out) {
   const q = IDX(i, j), h = Hg[q], x = X0 + i * G, z = Z0 + j * G, sd = SDg[q];
   if (grottoFloorAt(x, z, h)) return out.copy(ROCK);
@@ -1262,6 +1300,7 @@ function colorAt(i, j, out) {
   if (RVg[q] < 12 && h < RVl[q] + 2) out.lerp(BANK, 0.6);
   out.lerp(ROCK, sm(0.4, 0.7, slope) * (1 - sm(10, 22, TRP_G[q]))); // [path-hotfix] trail cuttings / bridge slots: grey cliff rock (matches splat layer 5 there)
   out.lerp(DIRT, (1 - sm(2.4, 4.4, TRP_G[q])) * (1 - sm(0.75, 1.05, slope))); out.lerp(COBBLE, paveAt(q, x, z) * PAVE_FLAT(slope)); // [path-hotfix] cutting / slot walls keep the rock colour
+  if (x>=-532&&x<=-372&&z>=548&&z<=644) out.lerp(DIRT,guardPath(x,z)*.94);
   if (inSummit(x,z)) out.lerp(BANK, .92*(1-sm(.2,3.4,summitDistance(x,z))));
   { const [track, bank] = gallowsSurface(x,z,slope); if (track>0 || bank>0) out.lerp(GALLOWS_SCREE,bank*.83).lerp(GALLOWS_GRAVEL,track*.88); }
   out.lerp(COBBLE, 1 - sm(STREET.half - 0.5, STREET.half + 1, STg[q]));
@@ -1321,6 +1360,7 @@ function splatAt(i, j, w) {
   { const [track, bank] = gallowsSurface(x,z,sl);
     applySplat(w, 4,bank*.99); applySplat(w, 3,track*.94); }
   if (COASTM && FORT_WALKIN) applySplat(w, 4, fortRidgeRock(x,z,h,sl));
+  if (x>=-532&&x<=-372&&z>=548&&z<=644) applySplat(w,3,guardPath(x,z));
   // Road edges and their earthen shoulders come from roadMask, never the 4 m vertex grid.
   if (x >= -54 && x <= 70 && z >= -172 && z <= -10) {
     const approach=ropeApproachStone(x,z);
@@ -2086,7 +2126,7 @@ function foliageSpots() {
   for (let j = 1; j < NZ; j += 2) for (let i = 1; i < NX; i += 2) {
     const x = X0 + i * G + (hash(i, j) - 0.5) * 7, z = Z0 + j * G + (hash(j, i) - 0.5) * 7, h = H(x, z), q = IDX(i, j), r = hash(i * 3.1, j * 1.7);
     // Skip the old trunk and any saved move of its collider together.
-    if (atTower(x,z)||clearSouth(x,z)||(SKULL_DESCENT&&portalClear(x,z))||(FALLS_PASSAGE&&northClear(x,z))) { retireRockCirc(x,z); continue; }
+    if (atTower(x,z)||inStronghold(x,z)||clearSouth(x,z)||(SKULL_DESCENT&&portalClear(x,z))||(FALLS_PASSAGE&&northClear(x,z))) { retireRockCirc(x,z); continue; }
     if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),4)) {
       retireRockCirc(x,z);
       continue;
@@ -3583,7 +3623,7 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
         const offset=path===thorn.loop? -4.2:4.2;
         const a=x+dz*offset/len,b=z-dx*offset/len;
         if(Math.min(Math.abs(thornSide(a,b)),Math.abs(doubloonSide(a,b)))<3.85||
-          clearSouth(a,b)||Math.abs(H(a,b)-H(x,z))>1.1)continue;
+          inStronghold(a,b)||clearSouth(a,b)||Math.abs(H(a,b)-H(x,z))>1.1)continue;
         k.detail('thorn_lamp_'+F.length,()=>torchPost(k,F,a,Math.min(H(a,b),Htri(a,b))-.075,b));
         distance=0;
       }
@@ -3808,7 +3848,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const rayTrees = (o,d,min,max) => {
     const tree=WALK_RULES.trees ? firstTrunkHit(o,d,min,max,CELL,colliderBucket,H) : null;
     const nearest=towerHit(o,d,min,tree??max)??tree;
-    const scenery=southHit(o,d,min,nearest??max)??nearest;
+    const stockade=strongholdHit(o,d,min,nearest??max)??nearest;
+    const scenery=southHit(o,d,min,stockade??max)??stockade;
     return COASTM && FORT_WALKIN ? (fortHit(o,d,min,scenery??max)??scenery) : scenery;
   };
   if (COASTM) root.add(crimsonDressing(low,uTime,F));

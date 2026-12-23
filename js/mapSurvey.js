@@ -56,9 +56,13 @@ export function atlasPlan(FM,layout,spots,world={},buildings=mapBuildings(FM,FM.
   }
   const names={lighthouse:'Harbor Light',sandbar_lh:'Sandbar Light',southstar_lh:'Southstar Light',crimson_lh:'Crimson Light'};
   for(const p of FM.LIGHTHOUSES||[])add(p.id,'light',names[p.id]||p.name||'Lighthouse',p,0);
+  add('pilly_stronghold','bastion','Pilly Stronghold',point('pilly_stronghold'),0);
   for(const s of STATIONS)if(FM.CO?.COAST_ON||point(s.id))add(s.id,({thornwatch:'bastion',cape_ember:'ember',bell_bone:'salvage'})[s.id],s.name,s,0);
   if(layout.decks?.some(d=>d.remote))add('crimson_wharf','quay',WHARF_NAME,{x:QUAY.start-5,z:QUAY.z},0);
-  for(const id of ['red_rook','blue_rook'])add(id,id,id==='red_rook'?'Red Rook':'Blue Rook');
+  for(const side of ['red','blue','yellow']){
+    const id=side+'_rook';
+    add(id,id,side[0].toUpperCase()+side.slice(1)+' Rook');
+  }
   add('skullpeak','skull','Skull Cave',FM.SKULL||point('skullpeak'),0);
   add('jungle_temple','ruins','Sunken Ruins');
   add('mossbeard_outpost','camp','Mossbeard’s Outpost');

@@ -13,9 +13,17 @@ const camps = [
   ['Red Rook Backcountry',130,-405],
   ['Thornwatch Approach',215,125],
 ];
+const fort=[
+  ['Bell & Bone West Guard',-496,596],
+  ['Bell & Bone Treasury',-452,596],
+  ['Bell & Bone Yard Guard',-408,596],
+];
 const offsets=[[-8,-8],[8,-8],[8,8],[-8,8]];
-export const PATROL_SITES=Object.freeze(camps.map(([label,x,z],i)=>Object.freeze({
-  label,firstId:i*4,home:Object.freeze([x,z]),
+const sites=(list,start=0)=>Object.freeze(list.map(([label,x,z],i)=>Object.freeze({
+  label,firstId:start+i*4,home:Object.freeze([x,z]),
   stops:Object.freeze(offsets.map(([dx,dz])=>Object.freeze([x+dx,z+dz]))),
-  leash:24,wake:52,sleep:66,minSpawn:19,hearing:39,
+  leash:start?32:24,wake:52,sleep:66,minSpawn:19,hearing:39,stronghold:start!==0,
 })));
+export const PATROL_SITES=sites(camps);
+export const STRONGHOLD_SITES=sites(fort,40);
+export const ALL_PATROL_SITES=Object.freeze([...PATROL_SITES,...STRONGHOLD_SITES]);

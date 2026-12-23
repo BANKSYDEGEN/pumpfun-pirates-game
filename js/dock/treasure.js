@@ -1,7 +1,7 @@
 import { formatGoldAmount } from '../goldFormat.js';
 import { itemIconHtml } from '../inventory/itemIcon.js';
 // [v122] TREASURE MAPS in the harbor (server: supabase/migrations/026 + pvp maps_state / map_dig). Maps drop server-side from boss kills
-// (common) and confirmed BR kills (rare; legendary = the cave). The matching dig site (or the cave) asks the server, which checks the
+// (common) and confirmed BR kills (rare; legendary = cave or treasury). The matching dig site (or the cave) asks the server, which checks the
 // spot + rate limits and credits the gold (pvp.js adds the same gold to your save in the same tick; logged-in devices send mirror: true).
 // [v145] BANKSY: "make it more of a moment when they get a treasure map, also when they open it a treasure map needs to pop up with
 // island map on it with the treasure hunt" (js/dock/treasureMap.js draws both):
@@ -14,6 +14,7 @@ import { itemIconHtml } from '../inventory/itemIcon.js';
 //     the X painted on the sand sat 4.3 m off the mound (js/island/foot.js); both now sit on the spot the DIG prompt + server use.
 import { createTreasureMap, chartBearing } from './treasureMap.js';
 import { validIds, spotById, AREAS } from '../island/digSpots.js'; // [island-rework] the shared dig-spot registry (server lists are generated from it)
+import { BELL } from '../island/areas/southSites.js';
 import { createChestReveal, chestItemInfo } from './chestReveal.js'; // [v152] chest items (server-picked)
 import { relicForKey } from '../legendary/collection.js';
 import { musketForKey } from '../legendary/firearms.js';
@@ -30,7 +31,7 @@ const WHY = {
   'wrong spot': 'NOTHING HERE<br><small>this map points somewhere else · tap INVENTORY</small>',
   'already dug': 'ALREADY DUG UP', 'not your map': 'THAT MAP IS GONE',
 };
-const SRC = { boss: 'from the Commodore', kill: 'from a battle kill', streak: 'from a 3-kill streak' };
+const SRC = { stronghold: 'from the Bell & Bone garrison', boss: 'from the Commodore', kill: 'from a battle kill', streak: 'from a 3-kill streak' };
 import { escHtml } from '../safe.js';
 const AREAS_TEXT = {
   west_inlet:['West Inlet','Follow the western inlet to the sand where land meets sea.'],
@@ -40,21 +41,26 @@ const AREAS_TEXT = {
   east_bay:['East Bay','Follow the eastern bay to the marked stretch of coast.'],
   town_shore:['Harbor Shore','Search the shore west of the harbor town.'],
   skull_cave:['Skull Cave','A legendary secret lies at the cave beneath Skull Peak.'],
-  islet_6a:['Southwest Islet','Cross to the western of the two southern islets.'],
-  islet_6b:['Southern Islet','Cross to the larger southern islet.'],
+  pilly_stronghold:['Pilly Stronghold','On Bell & Bone, enter the treasury beneath the green pennants.'],
+  islet_6b:['Bell & Bone','Find the salvage yard on the east end of Bell & Bone.'],
   islet_6c:['Southeast Islet','Head offshore toward the south-eastern islet.'],
   islet_6d:['Northeast Islet','Head offshore toward the north-eastern islet.'],
   islet_6e:['Northern Islet','Go beyond the northern coast to the isolated small islet.']
 };
-const isletCentres=AREAS.find(a=>a.id==='islets').circles;
+// The yard is a visible bearing reference even from the far western beach.
+const [,southEast,northEast,north]=AREAS.find(a=>a.id==='islets').circles;
+const isletCentres={pilly_stronghold:[-452,564],islet_6b:[BELL.x,BELL.z],islet_6c:southEast,islet_6d:northEast,islet_6e:north};
 export function describeTreasure(m,t){
   const spot=spotById(m?.spot), base=AREAS_TEXT[spot?.area]||['Island cache','Match the stamped X to your surroundings.'];
   const [tier,color]=TIER[m?.tier]||TIER.common, code=spot?.n?'Site '+String(spot.n).padStart(2,'0'):'Cave';
   let clue=base[1], landmark=null;
   if(spot?.needs&&t){
-    const i=spot.area.charCodeAt(spot.area.length-1)-97;
-    const c=isletCentres[i];
-    if(c){landmark={x:c[0],z:c[1]};const b=chartBearing(landmark,t);clue+=' The mark lies '+Math.round(b.distance)+' m '+b.dir+' of its centre.';}
+    const c=isletCentres[spot.area];
+    if(c){
+      landmark={x:c[0],z:c[1]};
+      const b=chartBearing(landmark,t),from=spot.area==='pilly_stronghold'?'the north gate':spot.area==='islet_6b'?'the yard':'its centre';
+      clue+=' The mark lies '+Math.round(b.distance)+' m '+b.dir+' of '+from+'.';
+    }
   }
   return {tier,color,code,title:base[0],clue,source:'Recovered '+(SRC[m?.source]||'at sea'),landmark};
 }
@@ -201,7 +207,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
     if (pending && !prize?.remove && o && !tmap.isOpen && !tmap.revealing && calm()) playReveal(); }
   const soon = (ms = 6000) => { lastAt = Math.min(lastAt, performance.now() - 90000 + ms); }; // ask the server again in ~ms (after a boss sinks)
   const mapFor = (id) => (sel && sel.spot === id) ? sel : maps.find(m => m.spot === id);
-  const label = (q) => mapFor(q.id) ? (q.id === 'cave' ? 'DIG FOR THE LEGENDARY CHEST' : 'DIG · TREASURE MAP') : null;
+  const label = (q) => mapFor(q.id) ? (q.id === 'dig28' ? 'DIG FOR THE STRONGHOLD TREASURE' : q.id === 'cave' ? 'DIG FOR THE LEGENDARY CHEST' : 'DIG · TREASURE MAP') : null;
   function activateDig(q, t) {
     const fresh = !q.used && !q.src?.used;
     world.activate(q, t);

@@ -161,7 +161,7 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
         const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 2000;
         const net = b.net_id == null ? null : typeof b.net_id === "string" && /^[a-z0-9]{6,20}$/.test(b.net_id) ? b.net_id : "";
         const spawn = b.spawn;
-        if (!req || !finite(spawn) || !Number.isInteger(spawn) || spawn < 0 || spawn >= 40 || !finite(b.x) || !finite(b.z) || net === "")
+        if (!req || !finite(spawn) || !Number.isInteger(spawn) || spawn < 0 || spawn >= (v2 ? 52 : 40) || !finite(b.x) || !finite(b.z) || net === "")
           return c.json(400, { error: "bad request" });
         const encounter = start ? null : uuidOf(b.encounter);
         const damage = b.damage;

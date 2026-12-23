@@ -300,7 +300,7 @@ function vignette(g,kind,x,y,r,id){
   }else if(kind.endsWith('_rook')){
     for(const [u,v,t] of [[-7,-4,6],[5,-6,8],[-2,-10,6]])ring(u,v,t,blue?f:p.leaf);
     rect(-3,0,6,11,shade);l(-9,2,-2,9);l(9,2,2,9);house(0,3,15,7);rect(-12,3,24,2,shade);
-    flag(6,-6,kind==='blue_rook'?'#398bec':'#e64035');
+    flag(6,-6,kind==='blue_rook'?'#398bec':kind==='yellow_rook'?'#ffd21c':'#e64035');
   }else if(kind==='bastion'||kind==='citadel'){
     rect(-12,-3,24,13,shade);
     for(const i of [-1,1]){const q=i*9;rect(q-4,-7,8,17,f);for(let j=-1;j<=1;j++)rect(q+j*3-1.1,-10,2.2,3,shade);window(q,-2);}

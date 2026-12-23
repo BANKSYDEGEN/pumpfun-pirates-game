@@ -4,7 +4,7 @@ import {PATROL_LAYOUT} from './pillySites.js';
 // server encounter and retried only with its original idempotency key.
 const rid=()=>globalThis.crypto?.randomUUID?.()||('patrol_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2));
 const retryable=r=>!r || (!r.ok && ((r.status|0)>=500 || /offline|network|failed to fetch|timeout/i.test(String(r.error||''))));
-export function createPatrolRewards({call,refreshPresence,netId,credit,notify,now=Date.now}){
+export function createPatrolRewards({call,refreshPresence,netId,credit,notify,onChart,now=Date.now}){
   let lastAt=-Infinity,lastPoint=null,refresh=null,lastNotice=-Infinity,chain=Promise.resolve(),live=false;
   const tell=(m)=>{if(now()-lastNotice>=2500){lastNotice=now();notify?.(m);}};
   async function request(action,b){
@@ -42,7 +42,16 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,no
     const r=await request('isl_patrol_v2_hit',{...s,encounter:e.encounter});
     if(r.ok){
       if(r.gold!=null&&Number.isFinite(+r.gold))credit?.(r);
-      if(r.dead&&Number(r.delta)===50&&!e.rewardShown){e.rewardShown=true;if(!r.practice&&!r.retry&&e.encounter){ voyage('patrol',{key:String(e.encounter)}); }notify?.('+50 BOOTY · PILLY DEFEATED',2000);}
+      if(r.dead&&Number(r.delta)===50&&!e.rewardShown){
+        e.rewardShown=true;
+        if(!r.practice&&!r.retry&&e.encounter)voyage('patrol',{key:String(e.encounter)});
+        if(r.fort_chart==='legendary'||r.fort_chart==='rare'){
+          onChart?.(r.fort_chart);
+          notify?.('+50 BOOTY · '+r.fort_chart.toUpperCase()+' TREASURY MAP · CHECK YOUR CHARTS',4800);
+        }else if(r.fort_progress>0&&r.fort_progress<4){
+          notify?.('+50 BOOTY · STRONGHOLD '+r.fort_progress+'/4 · DEFEAT DIFFERENT GUARDS',2800);
+        }else notify?.('+50 BOOTY · PILLY DEFEATED',2000);
+      }
       return r;
     }
     if(/encounter|expired|not found/i.test(String(r.error||'')))e.encounter=null;

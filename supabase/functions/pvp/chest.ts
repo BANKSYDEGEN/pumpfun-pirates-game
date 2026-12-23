@@ -67,10 +67,13 @@ import { CHEST_VALUABLES, CHEST_EXTRA_VALUABLE, CHEST_WEAPON, WEAPON_BASES, VALU
 const LEGENDARY_MUSKETS=["relic_navy","relic_blunder","relic_dragoon","relic_bone"];
 const pickW = (table: Record<string, number>, roll: number) => { let r = roll; for (const [k, w] of Object.entries(table)) { if (r < w) return k; r -= w; } return Object.keys(table).at(-1)!; };
 export type ChestItem = { item: string; qty: number };
-export function chestItems(mapId: string, tier: string, holder = false, rareWeapons = false, lucky = false, relicMuskets = false): ChestItem[] {
+export function chestItems(mapId: string, tier: string, holder = false, rareWeapons = false, lucky = false, relicMuskets = false, stronghold = false): ChestItem[] {
   const t = (tier in CHEST_VALUABLES ? tier : "common") as keyof typeof CHEST_VALUABLES, out: ChestItem[] = [], q = holder ? 2 : 1; // holders: x2 valuables (was x2 gold)
   const vt = lucky ? luckyTable(CHEST_VALUABLES[t], (k) => (VALUABLES as any)[k]?.rarity) : CHEST_VALUABLES[t];   // [wish] server-only, never sent to a client
   out.push({ item: "val:" + pickW(vt, chestRoll("val:" + mapId)), qty: q });
+  // Only server-owned treasury charts qualify. Stack this alongside the usual rolls.
+  if (stronghold && (tier === "rare" || tier === "legendary"))
+    out.push({ item: tier === "legendary" ? "val:crown_jewel" : "val:diamond", qty: q });
   if (chestRoll("val2:" + mapId) < CHEST_EXTRA_VALUABLE[t] + (lucky && CHEST_EXTRA_VALUABLE[t] ? WISH.extraValuable : 0)) out.push({ item: "val:" + pickW(vt, chestRoll("val2p:" + mapId)), qty: q });
   const w = CHEST_WEAPON[t];
   if (chestRoll("wpn:" + mapId) < w.chance + (lucky ? WISH.weaponChance : 0)) {
