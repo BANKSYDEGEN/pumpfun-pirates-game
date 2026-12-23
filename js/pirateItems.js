@@ -1475,7 +1475,28 @@ function cleanPantsTex(map, sash = true, snapshot = null) {
   // sash mask = red texels, grown 5 px over the sash's own highlights / dark edges (white or dark-red texels next to it)
   const sm = new Uint8Array(N); for (let i = 0; i < N; i++) if (isRed(i * 4)) sm[i] = 1;
   const sashy = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); return (r > 45 && g < r * 0.7 && b < r * 0.7) || (mx > 160 && mx - mn < 60) || mx < 40; };
-  for (let it = 0; it < 5; it++) { const add = []; for (let i = 0; i < N; i++) { if (sm[i] || !sashy(i * 4)) continue; const x = i % w; if ((x > 0 && sm[i - 1]) || (x < w - 1 && sm[i + 1]) || (i >= w && sm[i - w]) || (i + w < N && sm[i + w])) add.push(i); } for (const i of add) sm[i] = 1; }
+  // Eligibility depends on the original, unchanged pixels. Grow the same
+  // five Manhattan-distance layers, but later layers only need the previous
+  // layer's new pixels, not another scan over the entire texture.
+  let frontier = [];
+  for (let i = 0; i < N; i++) {
+    if (sm[i]) continue;
+    const x = i % w;
+    if (((x > 0 && sm[i - 1]) || (x < w - 1 && sm[i + 1]) || (i >= w && sm[i - w]) || (i + w < N && sm[i + w])) && sashy(i * 4)) frontier.push(i);
+  }
+  for (const i of frontier) sm[i] = 1;
+  for (let it = 1; it < 5 && frontier.length; it++) {
+    const next = [];
+    const add = j => { if (!sm[j] && sashy(j * 4)) { sm[j] = 1; next.push(j); } };
+    for (const i of frontier) {
+      const x = i % w;
+      if (x > 0) add(i - 1);
+      if (x + 1 < w) add(i + 1);
+      if (i >= w) add(i - w);
+      if (i + w < N) add(i + w);
+    }
+    frontier = next;
+  }
   for (let i = 0; i < N; i++) { if (!sm[i]) continue; const k = i * 4, l = (0.299 * D[k] + 0.587 * D[k + 1] + 0.114 * D[k + 2]) / 255, s = 0.78 + Math.min(0.3, l * 0.45);
     D[k] = Math.min(255, fr * s); D[k + 1] = Math.min(255, fg * s); D[k + 2] = Math.min(255, fb * s); }
   }

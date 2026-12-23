@@ -171,7 +171,7 @@ function metal(base,seed,brass,cpu=false) {
   return t;
 }
 export const shipBrass=({base,cpu=false})=>metal(base,592,true,cpu);
-export const shipIron=({base,seed=190})=>metal(base,seed,false);
+export const shipIron=({base,seed=190,cpu=false})=>metal(base,seed,false,cpu);
 
 // Share one shader across surface types. The BRDF receives shadowed incident
 // radiance for each light, including the ship's lanterns. All vectors here are

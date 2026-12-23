@@ -76,12 +76,14 @@ export function detailize(tex, kind, { flipX = false, cpuRead = false } = {}) {
   if (!KIT.ready || !tex?.image || !KIT.img[kind]) return tex;
   let per = _det.get(tex); if (!per) _det.set(tex, per = new Map());
   const lowCabin = KIT.lo && cpuRead && kind === 'deck' && tex.name === 'ship.timber';
-  const key = kind + (flipX ? '-x' : '') + (lowCabin ? '-cpu' : ''); if (per.has(key)) return per.get(key);
+  const lowDeck = KIT.lo && cpuRead && kind === 'deck' && tex.name === 'ship.deck';
+  const cpuComposite=lowCabin||lowDeck;
+  const key = kind + (flipX ? '-x' : '') + (cpuComposite ? '-cpu' : ''); if (per.has(key)) return per.get(key);
   const d = KIT.img[kind], c = document.createElement('canvas');
   c.width = d.width; c.height = d.height;
-  // The Low cabin's color is flattened on the CPU before being drawn.
-  // Keep only that composite CPU-backed, not the other ship finish maps.
-  const g = c.getContext('2d', lowCabin ? { willReadFrequently: true } : undefined);
+  // Low deck/cabin colors are flattened on the CPU before drawing.
+  // Keep those composites CPU-backed, not the remaining ship finish maps.
+  const g = c.getContext('2d', cpuComposite ? { willReadFrequently: true } : undefined);
   g.drawImage(tex.image, 0, 0, c.width, c.height);
   g.globalCompositeOperation = 'multiply';
   if (flipX) { g.save(); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(d, 0, 0, c.width, c.height); g.restore(); }
@@ -95,6 +97,7 @@ export function detailize(tex, kind, { flipX = false, cpuRead = false } = {}) {
   g.globalCompositeOperation = 'source-over';
   const t = new THREE.CanvasTexture(c);
   if (lowCabin) t.userData.lowCabin = true;
+  if (lowDeck) t.userData.lowDeck = true;
   t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.repeat.copy(tex.repeat); t.offset.copy(tex.offset); t.anisotropy = Math.max(tex.anisotropy || 1, KIT.lo ? 2 : 8);
   per.set(key, t); return t;
 }
