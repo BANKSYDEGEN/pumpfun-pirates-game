@@ -312,53 +312,136 @@ export function cabinSurface(glass,lite){
   cache.set(key,mat);return mat;
 }
 
-// Session-only interior textile finish, applied exclusively to the local captain's
-// onboard fittings. Cached materials have fixed palettes; remote ships retain
-// the stock material and all fitted geometry, obstacles and storage IDs stay put.
-export const CABIN_DECOR = Object.freeze([
-  Object.freeze({id:'garnet',label:'Garnet',hex:0x992e23}),
-  Object.freeze({id:'navy',label:'Navy',hex:0x284b83}),
-  Object.freeze({id:'sea-green',label:'Sea green',hex:0x267259}),
-]);
-let selectedDecor='garnet';
-const decorMaterials=new WeakMap();
-const decorKey=wallet=>/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet||'')?'pfp_cabin_decor_v1:'+wallet:null;
+// Automatic palette follows the effective exterior; the decor tab controls
+// placement, never overrides the captain's skin or paint.
+const eliteStyles={golden:1,sunking:1,ghost:2,leviathan:2,poseidon:2,diamond:3,opal:3,celestial:4,kraken:2,flaming:5,commodore:4};
+const safeColor=(x,fallback)=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x)||Number.isInteger(x)&&x>=0&&x<=0xffffff?new THREE.Color(x):new THREE.Color(fallback);
+export function cabinPalette(skin,custom){
+  const s=skin?.swatch||{},p=skin?.palette||{},id=skin?.id||'classic';
+  const paint=custom&&id==='classic';
+  const cloth=safeColor(paint?custom.hull:s.sail??p.sail,0x78432b);
+  const wood=safeColor(paint?custom.hull:s.hull??p.wood,0x78432b);
+  const trim=safeColor(paint?custom.trim:s.trim??p.trim,0xd2a257);
+  const accent=safeColor(paint?custom.sails:s.stripe??p.stripe,0xa1743d);
+  // Retain texture detail in deep blacks and highly saturated emissive skins.
+  cloth.lerp(new THREE.Color(0x594b38),.11);
+  return {cloth,wood,trim,accent,elite:eliteStyles[id]||0};
+}
+const v3=c=>c.toArray().map(x=>x.toFixed(7)).join(',');
+const colorTest=(name)=>'distance(diffuseColor.rgb,vec3('+v3(new THREE.Color(palette[name][0]))+'))<.011';
+const themes=new WeakMap();
+function themed(material,theme){
+  const mat=material.clone();mat.name=material.name+'.ship-theme';
+  mat.customProgramCacheKey=()=>material.customProgramCacheKey()+'-ship-theme-v2';
+  const uniforms={qShipCloth:{value:theme.cloth},qShipWood:{value:theme.wood},qShipTrim:{value:theme.trim},qShipAccent:{value:theme.accent},qElite:{value:theme.elite}};
+  mat.onBeforeCompile=(shader,renderer)=>{
+    material.onBeforeCompile(shader,renderer);
+    Object.assign(shader.uniforms,uniforms);
+    shader.fragmentShader='uniform vec3 qShipCloth,qShipWood,qShipTrim,qShipAccent; uniform float qElite;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        bool cabinUpper=qP.y>-.011 && qP.y<qSize.z && qP.z>=-.02 && qP.z<=qSize.y+.07;
+        float cabinKind=floor(qKind+.5);
+        bool cabinFabric=cabinKind==7. || (cabinKind==2. && (${colorTest('red')} || ${colorTest('blue')}));
+        bool cabinPaint=cabinKind==0. && ${colorTest('paint')};
+        bool cabinTimber=cabinKind==0. && (${colorTest('walnut')} || ${colorTest('teak')} || ${colorTest('ebony')});
+        if(cabinUpper){
+          if(cabinFabric) diffuseColor.rgb=qShipCloth;
+          else if(cabinPaint) diffuseColor.rgb=mix(qShipWood,qShipAccent,.22);
+          else if(cabinTimber) diffuseColor.rgb=mix(diffuseColor.rgb,qShipWood,qElite>.5?.46:.17);
+          else if(cabinKind==1. && (${colorTest('brass')} || ${colorTest('gilding')})) diffuseColor.rgb=qShipTrim;
+        }`)
+      .replace('vec3(.41,.222,.08),threadGold','qShipTrim,threadGold')
+      .replace('vec3(.59,.385,.145),embroidery','qShipTrim,embroidery')
+      .replace('#include <opaque_fragment>',`
+        if(cabinUpper && qElite>0.5){
+          // Distinct jacquard motifs, sewn metallic threads and fine inlay.
+          // Derivative fade keeps them stable on mobile and at oblique angles.
+          vec2 m=qUV*vec2(8.,12.);
+          float f=1.-smoothstep(.02,.20,length(fwidth(m)));
+          float ray=abs(sin(6.*atan(qUV.y-.5,qUV.x-.5)));
+          float wave=abs(sin(m.x*3.14159+sin(m.y*1.7)));
+          vec2 cell=abs(fract(m)-.5);
+          float motif=qElite<1.5?1.-smoothstep(.13,.21,ray):
+            qElite<2.5?1.-smoothstep(.06,.16,wave):
+            qElite<3.5?1.-smoothstep(.03,.09,abs(cell.x+cell.y-.36)):
+            qElite<4.5?1.-smoothstep(.06,.14,min(length(cell),abs(cell.x-cell.y)+max(cell.x,cell.y)*.3)):
+            1.-smoothstep(.06,.16,abs(sin(m.y*3.2+sin(m.x*4.8))));
+          if(cabinFabric)
+            outgoingLight+=qShipAccent*motif*f*.24+qShipTrim*motif*f*.13;
+          if(cabinKind==1.)outgoingLight+=qShipTrim*.09;
+          if(cabinKind==5.)outgoingLight=mix(outgoingLight,qShipAccent*1.8+vec3(.55,.38,.24),.45);
+          if(cabinPaint)outgoingLight+=qShipAccent*motif*f*.09;
+          if(cabinTimber && qP.y>2.3 && qP.y<qSize.z-.35 && qP.z>qSize.y-.25) outgoingLight+=qShipTrim*motif*f*.11;
+        }
+        #include <opaque_fragment>`);
+  };
+  return {mat,uniforms};
+}
+export function applyCabinTheme(ship,skin,custom){
+  const fitting=ship?.getObjectByName?.('quarters.fittings'),stock=fitting?.userData.cabinMaterial;
+  if(!stock)return false;
+  const theme=cabinPalette(skin,custom);
+  for(const mesh of [fitting,ship.getObjectByName('quarters.chart-display')].filter(Boolean)){
+    let entry=themes.get(mesh);
+    if(!entry){
+      entry=themed(mesh.userData.cabinMaterial,theme);themes.set(mesh,entry);
+      mesh.material=entry.mat;
+      const previous=mesh.userData.dispose;
+      mesh.userData.dispose=()=>{entry.mat.dispose();previous?.();themes.delete(mesh);};
+    }else{
+      for(const [k,v] of [['qShipCloth',theme.cloth],['qShipWood',theme.wood],['qShipTrim',theme.trim],['qShipAccent',theme.accent]])entry.uniforms[k].value.copy(v);
+      entry.uniforms.qElite.value=theme.elite;
+    }
+  }
+  const group=ship.getObjectByName('captain-quarters');if(group)group.userData.theme=theme;
+  for(const object of group?.getObjectByName('cabin-decor-props')?.children||[])object.material.color.copy(theme.trim);
+  return true;
+}
+// Three physical arrangements and optional wall-mounted compass medallions.
+// The actual existing island chart is movable. None of these invade the
+// walkable floor, hatch, furniture, doorway or access/interaction volumes.
+export const CABIN_DECOR=Object.freeze([
+  {id:'original',label:'Original layout',hex:0xc49957,chart:0,crest:0},
+  {id:'raised-chart',label:'Raise island chart',hex:0xc49957,chart:.74,crest:0},
+  {id:'port-compass',label:'Add port compass',hex:0xc49957,chart:0,crest:-1},
+  {id:'center-compass',label:'Move compass above door',hex:0xc49957,chart:0,crest:1},
+  {id:'gallery',label:'Raised chart + port compass',hex:0xc49957,chart:.74,crest:-1}
+].map(Object.freeze));
+let selectedDecor='original';const sessionByWallet=new Map();
+const decorKey=wallet=>/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet||'')?'pfp_cabin_layout_v2:'+wallet:null;
 const localDecorStorage=()=>{try{return globalThis.localStorage;}catch{return null;}};
 export function cabinDecorSaved(wallet,storage=localDecorStorage()){
   const key=decorKey(wallet);if(!key)return null;
   try{const id=storage?.getItem(key);return CABIN_DECOR.some(d=>d.id===id)?id:null;}catch{return null;}
 }
-export const cabinDecorStyle=(wallet,storage)=>cabinDecorSaved(wallet,storage)||selectedDecor;
-export function clearCabinDecorSession(){selectedDecor='garnet';}
+export const cabinDecorStyle=(wallet,storage)=>decorKey(wallet)?sessionByWallet.get(wallet)||cabinDecorSaved(wallet,storage)||'original':selectedDecor;
+export function clearCabinDecorSession(){selectedDecor='original';sessionByWallet.clear();}
 export function applyCabinDecor(ship,id=selectedDecor){
-  const spec=CABIN_DECOR.find(s=>s.id===id);
-  const fitting=ship?.getObjectByName?.('quarters.fittings');
-  const stock=fitting?.userData?.cabinMaterial;
-  if(!stock||!spec)return false;
-  if(id==='garnet'){fitting.material=stock;return true;}
-  let variants=decorMaterials.get(stock);
-  if(!variants){variants=new Map();decorMaterials.set(stock,variants);}
-  if(!variants.has(id)){
-    const color=new THREE.Color(spec.hex);
-    const mat=stock.clone();
-    mat.name=stock.name+'.'+id;
-    mat.customProgramCacheKey=()=>stock.customProgramCacheKey()+'-decor-'+id;
-    mat.onBeforeCompile=(shader,renderer)=>{
-      stock.onBeforeCompile(shader,renderer);
-      // qKind 7 = patterned runner; qKind 2 contains bedding/leather/cloth.
-      // Replace only the red fabric before the existing thread/gold embroidery.
-      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+
-        'if(floor(qKind+.5)==7. || (floor(qKind+.5)==2. && diffuseColor.r>2.1*diffuseColor.g && diffuseColor.r>2.1*diffuseColor.b)) diffuseColor.rgb=vec3('+[color.r,color.g,color.b].map(v=>v.toFixed(7)).join(',')+');');
-    };
-    variants.set(id,mat);
+  const spec=CABIN_DECOR.find(x=>x.id===id),group=ship?.getObjectByName?.('captain-quarters');
+  const chart=group?.getObjectByName('quarters.chart-display'),room=ship?.userData.captainRoute?.room;
+  if(!spec||!room||!chart)return false;
+  chart.position.y=spec.chart;
+  const old=group.getObjectByName('cabin-decor-props');
+  if(old?.userData.crest===spec.crest)return true;
+  if(old){old.userData.dispose();old.removeFromParent();}
+  if(!spec.crest)return true;
+  const props=new THREE.Group();props.name='cabin-decor-props';props.userData.crest=spec.crest;
+  const x=spec.crest<0?-(room.half+.20+.69)/2:0,y=room.height-.48,z=room.length-.17;
+  const mat=new THREE.MeshStandardMaterial({color:group.userData.theme?.trim??0xc49957,roughness:.37,metalness:.48});
+  const face=new THREE.Mesh(new THREE.TorusGeometry(.17,.018,6,24),mat);face.position.set(x,y,z);props.add(face);
+  const positions=[];
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,r=i%2?.093:.145,dx=Math.sin(a),dy=Math.cos(a);
+    positions.push(x+dx*r,y+dy*r,z-.02,x+dy*.034,y-dx*.034,z-.02,x-dy*.034,y+dx*.034,z-.02);
   }
-  fitting.material=variants.get(id);
-  return true;
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();
+  mat.side=THREE.DoubleSide;props.add(new THREE.Mesh(geometry,mat));
+  props.traverse(o=>{o.userData.noMerge=true;o.userData.sharedGeo=true;});
+  props.userData.dispose=()=>{props.traverse(o=>o.geometry?.dispose());mat.dispose();};
+  group.add(props);return true;
 }
 export function setCabinDecorStyle(ship,id,wallet,storage=localDecorStorage()){
   if(!applyCabinDecor(ship,id))return false;
-  selectedDecor=id;
-  const key=decorKey(wallet);
-  if(key)try{storage?.setItem(key,id);}catch{}
+  const key=decorKey(wallet);if(key){sessionByWallet.set(wallet,id);try{storage?.setItem(key,id);}catch{}}else selectedDecor=id;
   return true;
 }

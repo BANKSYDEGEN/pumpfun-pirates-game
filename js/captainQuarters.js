@@ -16,6 +16,7 @@ const cabins=new Map();
 function releaseCabin(cabin){
   if(--cabin.refs!==0)return;
   for(const geometry of cabin.geometries)geometry.dispose();
+  cabin.chartGeometry?.dispose();
   cabin.cancelDecor?.();
   for(const g of cabin.lateGeometry||[])g.dispose();
 }
@@ -64,6 +65,10 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,ho
       return true;
     };
   }
+  if(cabin.chartGeometry){
+    const mesh=new THREE.Mesh(cabin.chartGeometry,cabinSurface(false,lite));
+    mesh.name="quarters.chart-display";mesh.userData.cabinMaterial=mesh.material;mesh.userData.noMerge=true;mesh.userData.sharedGeo=true;mesh.receiveShadow=shadows;group.add(mesh);
+  }
   route.leaves=[];
   for(let i=0;i<cabin.geometries.length;i++){
     const material=cabinSurface(i===1,lite);
@@ -89,7 +94,7 @@ function bakeCabin(room,B,door,lite,plan){
   const {z:aft,floor:base,length:L,half:W,height:H,windows}=room;
   const size=[W,L,H], zero=[0,0,0], unit=new THREE.BoxGeometry(1,1,1);
   const bins=[[],[],[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
-  let batch=0;
+  let batch=0,chartOnly=false; const chartParts=[];
   // Bake positions, normals and finish selectors into two indexed batches.
   function add(key,src,pos=zero,rot=zero,scale=[1,1,1]){
     const g=src.clone();
@@ -121,7 +126,7 @@ function bakeCabin(room,B,door,lite,plan){
         rgb.setXYZ(i,rgb.getX(i)*(shade+glow),rgb.getY(i)*(shade+.51*glow),rgb.getZ(i)*(shade+.17*glow));
       }
     }
-    bins[batch || +(key==='glass')].push(g);
+    (chartOnly?chartParts:bins[batch || +(key==='glass')]).push(g);
   }
   function box(key,x,y,z,w,h,d,rotation=zero,bevel=0){
     if(!lite && bevel>0) add(key,new RoundedBoxGeometry(w,h,d,1,Math.min(bevel,w*.46,h*.46,d*.46)),[x,y,z],rotation);
@@ -361,6 +366,7 @@ function bakeCabin(room,B,door,lite,plan){
   // Real island survey in the old clock's place. The gilded oak frame
   // shares the existing fitting batch and uses no cabin lights or collider.
   {
+    chartOnly=true;
     const x=(B+.69)/2,z=L-.146,y=1.54,w=1.19,h=.96;
     box('walnut',x,y,z,w+.16,h+.17,.14,zero,.025);
     box('ebony',x,y,z-.077,w+.06,h+.055,.036);
@@ -372,6 +378,7 @@ function bakeCabin(room,B,door,lite,plan){
         add('gilding',new THREE.OctahedronGeometry(.035),[x+t*(w/2+.022),y+k*(h/2+.021),z-.13],zero,[1,1,.40]);
     }
   }
+  chartOnly=false;
   if(!lite){
     // Carved relief above the central compass echoes the stern rail.
     for(const s of [-1,1]){
@@ -393,7 +400,7 @@ function bakeCabin(room,B,door,lite,plan){
     try{return mergeGeometries(list,false);}
     finally{for(const g of list)g.dispose();list.length=0;}
   };
-  const cabin={geometries:bins.map(merge),windows,refs:1};
+  const cabin={geometries:bins.map(merge),chartGeometry:merge(chartParts),windows,refs:1};
   if(plan.hold?.bulkhead){
     cabin.lateGeometry=[];cabin.decorReady=false;
     let iterator=null,finished=false,count=0;

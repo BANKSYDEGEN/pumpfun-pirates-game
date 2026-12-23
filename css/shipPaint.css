@@ -110,3 +110,58 @@
 .ship-paint .paint-colors{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .ship-paint .paint-colors button{border-radius:6px;box-shadow:inset 0 1px 1px #fff4,inset 0 -2px 3px #0005}
 @media(max-width:640px){.work-skin-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ship-paint .work-skin-grid button{padding:6px;gap:5px}.ship-paint .work-skin-grid button strong{font-size:12px}}
+
+/* One berth workshop: current gold, live track cards and tier installs.
+   Stable controls and an internal phone scroller preserve keyboard/pad focus. */
+.work-upgrade-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin-bottom:5px}
+.work-upgrade-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.work-upgrade-gold{background:#263344;border:1px solid #b99557;border-radius:7px;padding:5px 9px;color:var(--paint-brass);font-size:14px;font-variant-numeric:tabular-nums}
+.work-upgrade-count{font-size:11px;font-weight:600;color:var(--paint-muted)}
+.paint-upgrades .work-upgrade-status{min-height:1em;color:var(--paint-brass);margin:5px 0 9px}
+.paint-upgrades .work-upgrade-status:empty{display:none}
+.paint-tracks .work-upgrade-card{min-width:0;display:flex;flex-direction:column;gap:5px;padding:12px;background:#182730;border:1px solid #5d503a}
+.paint-tracks .work-upgrade-card.ready{border-color:#b38b4b}
+.work-upgrade-title{display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.work-upgrade-title h4{font:800 14px/1.25 system-ui,sans-serif;color:#f6dfad;margin:0}
+.work-upgrade-state{font-size:11px;font-weight:700;color:#e6bc78}
+.work-upgrade-card.complete .work-upgrade-state,.work-upgrade-card.ready .work-upgrade-state{color:#a7edc1}
+.work-upgrade-pips{display:flex;gap:3px}
+.work-upgrade-pips i{height:4px;flex:1;background:#39464b;border-radius:3px}
+.work-upgrade-pips i.installed{background:#f0c579}
+.paint-tracks .work-upgrade-tip{font-size:11px;line-height:1.4;margin:0}
+.work-upgrade-card .paint-track-stats{margin:2px 0 5px;flex:1}
+.ship-paint .work-upgrade-install{min-height:44px;width:100%;font-size:12px;margin-top:4px}
+.ship-paint .work-upgrade-install:disabled{opacity:.65;cursor:default;background:#27343b;color:#c6c4b7;border-color:#687073}
+.work-upgrade-roadmap{font-size:11px;color:var(--paint-muted)}
+.work-upgrade-roadmap summary{padding:7px 2px;cursor:pointer;color:#ebcf9b}
+.work-upgrade-roadmap summary:focus-visible{outline:2px solid #fff0bd;outline-offset:2px}
+.work-upgrade-tier-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:3px 8px;padding:6px 3px;border-top:1px solid #38484e;font-variant-numeric:tabular-nums}
+.work-upgrade-tier-row.next{color:var(--paint-brass);background:#23313a}
+.work-upgrade-tier-row small{grid-column:2/-1;color:var(--paint-muted);font-size:10px}
+.work-upgrade-tier-price{text-align:right}
+.paint-tracks .work-upgrade-remaining{font-size:11px;margin:5px 0}
+@media(max-width:640px){
+  .paint-tracks .work-upgrade-card{padding:10px}
+  .work-upgrade-head{align-items:flex-start;gap:4px}
+  .work-upgrade-summary{width:100%}
+}
+.work-upgrade-tip:empty{display:none}
+.work-upgrade-supplies{display:grid;gap:4px;padding:7px 8px;background:#10222c;border-radius:6px;border:1px solid #41545b;font:500 11px/1.25 system-ui,sans-serif}
+.work-upgrade-supplies>b{color:#eac88e}
+.work-upgrade-supply{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:baseline}
+.work-upgrade-supply strong{font-size:11px;color:#ffedca;text-align:right}
+.work-upgrade-no-supplies{color:var(--paint-muted)}
+.work-upgrade-tier-supplies{grid-column:2/-1}
+
+/* The default view is deliberately compact; the complete metric list and
+   all-tier recipes live in the card's expandable details, never a new modal. */
+.paint-upgrades .paint-tracks{align-items:start}
+.ship-paint .work-upgrade-install[hidden]{display:none}
+.ship-paint .work-upgrade-install:not(:disabled){background:#233948;color:#f5d89c;border-color:#ad8b50}
+.work-upgrade-card .work-upgrade-extra-stats:empty{display:none}
+@media(min-width:900px){.paint-upgrades .paint-tracks{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Cabins use real wall anchor presets rather than obsolete textile swatches. */
+.paint-layout-sample {display:block;background:#14242e;border:1px solid #8d754d;border-radius:5px;padding:3px}
+.paint-layout-sample svg {display:block;width:100%;height:64px}
+@media(max-width:640px){.paint-layout-sample svg{height:42px}.paint-decor-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}

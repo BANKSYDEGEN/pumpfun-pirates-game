@@ -1,4 +1,4 @@
-import { applyCabinDecor, cabinDecorStyle, clearCabinDecorSession } from './quartersFinish.js';
+import { applyCabinTheme, applyCabinDecor, cabinDecorStyle, clearCabinDecorSession } from './quartersFinish.js';
 import { tr, language, onLanguageChange } from './i18n.js';
 import { createPlayerView } from './playerView.js';
 import { onBindsChange } from './keybinds.js';
@@ -663,7 +663,7 @@ const PLAYER_SHIP = { mainSailMap: sailTex, flagMap: flagTex, light: true, shado
 let pvp = null; // [pvp] PvP ARENA controller (js/pvp.js), loaded on first PVP tap; null = solo only
 // [t1716u] Waves/Daily wear whatever skin was chosen in Harbor (same partsOverride / look as BR). Never fall back to Waves-only pfp_skins_v1.
 const harborSkinObj = () => (pvp ? pvp.skinObj() : pvpSkin(harborEquippedSkinId()));
-function applyMyShipPaint(mesh) { applyCabinDecor(mesh,cabinDecorStyle(walletSession()?.wallet)); return applyStandardShipPaint(mesh,walletSession()?.wallet,quality==='low'); }
+function applyMyShipPaint(mesh) { const wallet=walletSession()?.wallet;const painted=applyStandardShipPaint(mesh,wallet,quality==='low');applyCabinTheme(mesh,pvpSkin(mesh?.userData.skinId),activeShipPalette(mesh));applyCabinDecor(mesh,cabinDecorStyle(wallet));return painted; }
 const shipOpts = (storm=game.mode===null&&game.state!=='title') => ({ ...PLAYER_SHIP, skin: harborSkinObj(), pvp: true, storm,
   // The same local hull is built before Enter, and retained through profile sync.
   // Remote and shop-preview callers never receive the owned-interior flag.

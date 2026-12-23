@@ -23,7 +23,7 @@ export function upgradeMetrics(id,s,pvp,levels={},storm=false){
  switch(id){
   case 'hull':return [num('Maximum hull',s.maxHp,' HP'),num('Self-repair delay',s.regenWait,' s'),num('Hull restored every 4 s',s.regenPct*100,'%'),...(storm?[{name:'Hull class',value:f.name},num('Gun capacity / side',stormGunCap(levels.hull))]:pvp?[{name:'Hull class',value:f.name},num('Upper-deck mount capacity / side',f.gunCap),{name:'Storage access',value:f.rank<3?'Cabin sea chest':'Lower cargo hold'}]:[])];
   case 'armor':return [num('Damage blocked',s.armor*100,'%')];
-  case 'cannons':return [num('Average full broadside',Math.round(s.cannons*s.gunDmg*(BALL_DMG[0]+BALL_DMG[1])/2*(pvp?PVP_DMG_MUL:1)),' dmg'),num(pvp?'Broadside shots / side':'Cannons per side',s.cannons),...(storm?[num('Hull mount capacity / side',stormGunCap(levels.hull))]:pvp?[num('Hull mount capacity / side',f.gunCap)]:[])];
+  case 'cannons':return [num('Average full broadside',Math.round(s.cannons*s.gunDmg*(BALL_DMG[0]+BALL_DMG[1])/2*(pvp?PVP_DMG_MUL:1)),' dmg'),num(pvp?'Broadside shots / side (all decks)':'Cannons per side',s.cannons),...(storm?[num('Hull mount capacity / side',stormGunCap(levels.hull))]:pvp?[num('Upper-deck mount capacity / side',f.gunCap)]:[])];
   case 'reload':return [num('Reload time per side',s.reload,' s')];
   case 'range':return [num('Cannon range',s.range,' m'),...((pvp||storm)?[{name:'Tightest optical field of view',value:f.fovs.at(-1)+'°'}]:[])];
   case 'sails':return [num('Nominal speed at 3 sails',Math.round(SAIL_SPEED*3*1.2*s.speed*10)/10,' kn')];

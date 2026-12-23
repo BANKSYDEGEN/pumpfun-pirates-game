@@ -1,0 +1,44 @@
+// Read-only draft contract. Server is the only source of inventory and prices at transaction time.
+import {pvpTierCost} from './config.js';
+import {UPGRADES} from './upgrades.js';
+export const PART_STANDS=Object.freeze([
+ {category:'timber',label:'HULL TIMBER',x:-7.43,z:-3.18},
+ {category:'canvas',label:'CANVAS & RIGGING',x:7.43,z:-3.18},
+ {category:'fittings',label:'FITTINGS',x:-8.20,z:-1.06},
+ {category:'yard',label:'YARD SUPPLIES',x:8.20,z:-1.06}
+].map(Object.freeze));
+const pairs=Object.freeze({
+ hull:['timber:oak','timber:pegs'],armor:['fittings:ironplate','fittings:rivets'],
+ sails:['canvas:cloth','canvas:thread'],rudder:['timber:rudderstock','fittings:hingepin'],
+ cannons:['fittings:cannonmount','fittings:mountpin'],reload:['yard:tackle','yard:cord'],
+ range:['yard:glass','yard:brassring']
+});
+const names=Object.freeze({
+ 'timber:oak':'Oak timber','timber:pegs':'Wooden pegs',
+ 'fittings:ironplate':'Iron plates','fittings:rivets':'Rivets',
+ 'canvas:cloth':'Sail canvas','canvas:thread':'Sail thread',
+ 'timber:rudderstock':'Rudder stock','fittings:hingepin':'Hinge pins',
+ 'fittings:cannonmount':'Cannon mounts','fittings:mountpin':'Mount pins',
+ 'yard:tackle':'Training tackle','yard:cord':'Training cord','yard:glass':'Optical glass','yard:brassring':'Brass rings'
+});
+export const PARTS=Object.freeze(Object.entries(pairs).flatMap(([track,skus])=>
+ skus.map((sku,i)=>Object.freeze({track,sku,label:names[sku],category:sku.split(':')[0],price:i===0?50:5}))));
+export function recipe(track,tier){
+ const u=UPGRADES.find(u=>u.id===track);
+ if(!u||!Number.isInteger(tier)||tier<1||tier>u.tiers.length)return [];
+ const cost=pvpTierCost(tier-1);
+ return [{sku:pairs[track][0],qty:Math.floor(cost/50),price:50},{sku:pairs[track][1],qty:(cost%50)/5,price:5}].filter(r=>r.qty>0).map(r=>({...r,label:names[r.sku],category:r.sku.split(':')[0]}));
+}
+export function partsState(s){
+ if(s?.ok!==true||typeof s.enabled!=='boolean')return null;
+ if(s.enabled===false)return {enabled:false};
+ if(s.enrolled!==true||!s.stock||typeof s.stock!=='object'||Array.isArray(s.stock))return null;
+ const stock=Object.create(null);
+ for(const p of PARTS){
+  const qty=s.stock[p.sku]??0;
+  if(!Number.isSafeInteger(qty)||qty<0||qty>10000)return null;
+  stock[p.sku]=qty;
+ }
+ return {enabled:true,enrolled:true,stock};
+}
+export function partsOwned(s,sku){return s?.enabled===true&&s.enrolled===true?s.stock[sku]??0:null;}

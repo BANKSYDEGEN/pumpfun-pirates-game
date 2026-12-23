@@ -1905,7 +1905,16 @@ export async function createDock(ctx) {
           try{await getShopProvider()?.equip('skin',id);}catch{}
           return profile.skins?.equipped===id;
         },
-        upgrades:()=>canWork()&&!!window.PFP_OPEN_UPGRADES?.(),
+        installUpgrade:async(id,expectedLevel)=>{
+          if(!canWork())return false;
+          const {installBerthUpgrade}=await import('../shop.js');
+          if(!canWork())return false;
+          const ok=installBerthUpgrade(id,expectedLevel,canWork);
+          // Same existing save path as the old shipwright, persisted now so
+          // returning to title or a reload cannot lose an installed tier.
+          if(ok)dispatchEvent(new CustomEvent('pfp-save-now'));
+          return ok;
+        },
         decor:()=>cabinDecorStyle(wallet),
         decorSaved:id=>cabinDecorSaved(wallet)===id,
         setDecor:id=>canWork()&&setCabinDecorStyle(P()?.mesh,id,wallet)

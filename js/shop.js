@@ -212,9 +212,9 @@ function canAfford() {
   return UPGRADES.some(u => { const t = u.tiers[run.levels[u.id]]; return t && g >= costOf(t) && (u.id!=='cannons'||stormCannonAllowed(run.levels.hull,run.levels.cannons+1)); });
 }
 
-function buy(id) {
+function buy(id, {inline=false} = {}) {
   const u = UPGRADES.find(x => x.id === id), lv = run.levels[id], t = u && u.tiers[lv];
-  if (!t || ctx.game.gold < costOf(t) || (!PVP()&&id==='cannons'&&!stormCannonAllowed(run.levels.hull,lv+1))) { if(ctx.game.state==='shop')render(); return; }
+  if (!t || ctx.game.gold < costOf(t) || (!PVP()&&id==='cannons'&&!stormCannonAllowed(run.levels.hull,lv+1))) { if(ctx.game.state==='shop')render(); return false; }
   const cost = costOf(t); ctx.game.gold -= cost; ctx.game.goldSpent = (ctx.game.goldSpent || 0) + cost; run.spent += cost;
   run.levels[id]++; setLoadout(run.levels);
   applyStats(ctx.getPlayer(), shipStats(run));
@@ -223,11 +223,12 @@ function buy(id) {
   const mesh = ctx.rebuildShip?.(run.levels);
   const label = `+${u.name} ${ROMAN[lvl - 1]}${legendary ? ' · LEGENDARY' : ''}`;
   celebrateUpgrade(mesh, id, { camera: ctx.camera, label, legendary });
-  lastBuy = { id, label, legendary };
+  if(!inline)lastBuy = { id, label, legendary };
   if (ctx.sfx?.upgrade) ctx.sfx.upgrade(legendary); else ctx.sfx?.coin?.();
-  ctx.updateHud(); render(); tierUp(id, lvl, legendary); ctx.onRunChange?.(run); // [pvp] save upgrades
+  ctx.updateHud(); if(!inline){render();tierUp(id,lvl,legendary);} ctx.onRunChange?.(run); // [pvp] save upgrades
   ctx.prebuildShips?.(run.levels, ctx.game.gold); // [Raul] next likely purchases, built while the shop is open
-  refreshPreviews(); // [Raul] skin previews: the build changed
+  if(!inline)refreshPreviews(); // [Raul] skin previews: the build changed
+  return true;
 }
 function repair() {
   const p = ctx.getPlayer();
@@ -288,10 +289,17 @@ export function setRunLevels(lv = {}) {
   setLoadout(run.levels); if (ctx) { const p = ctx.getPlayer(); p.maxHp = 0; applyStats(p, shipStats(run)); p.hp = p.maxHp; ctx.rebuildShip?.(run.levels); if(ctx.game.state==='shop')render(); }
 }
 export const getRunLevels = () => ({ ...run.levels });
-// Read-only planner at the berth: no purchase, part, price or install calls.
+// The same live planner and purchase path are used by the berth cards.
+export const berthUpgradeStamp=()=>ctx?JSON.stringify([ctx.game.gold,run.levels,activeBoosts(ctx.game.mode)]):'';
+export function installBerthUpgrade(id,expectedLevel,allowed){
+  if(!ctx||!PVP()||ctx.game.state!=='playing'||!ctx.getPlayer()?.alive||!allowed?.()||!Number.isInteger(expectedLevel)||run.levels[id]!==expectedLevel)return false;
+  const u=UPGRADES.find(x=>x.id===id),tier=u?.tiers[expectedLevel];
+  if(!tier||ctx.game.gold<costOf(tier))return false;
+  return buy(id,{inline:true});
+}
 export function berthUpgradePreview(){
   if(!ctx)return null;
-  return shipProgression(run,ctx.game.gold,{pvp:PVP(),statsOf:shipStats,costOf,storm:!PVP()});
+  return {...shipProgression(run,ctx.game.gold,{pvp:PVP(),statsOf:shipStats,costOf,storm:!PVP()}),gold:ctx.game.gold};
 }
 // [Emerly] boosts changed (gear equipped / bought, harbor <-> Battle Royale, the SWORD PIT): re-apply the stats, keep the hull's damage
 addEventListener('pfp-boosts', () => { if (!ctx) return; const p = ctx.getPlayer(); if (!p) return; const dead = !(p.hp > 0) || p.alive === false, lost = Math.max(0, (p.maxHp || 0) - (p.hp || 0)); applyStats(p, shipStats(run)); p.hp = dead ? 0 : Math.max(1, Math.min(p.maxHp, p.maxHp - lost)); if (ctx.game.state === 'shop') render(); });

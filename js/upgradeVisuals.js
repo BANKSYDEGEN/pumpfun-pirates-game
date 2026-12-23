@@ -1,3 +1,4 @@
+import { applyCabinTheme } from './quartersFinish.js';
 // [Raul] upgrade visuals — PUMPFUN PIRATES · Storm Hunt — modular trait-part ship compiler
 // The player's ship is COMPILED from the Shipwright upgrade levels (js/upgrades.js) + the equipped skin (js/skins.js):
 //   1. HULL picks one of seven hull builds (sloop → brig → frigate → man-o'-war). Each is a real hull from
@@ -1279,6 +1280,8 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   if (!BASE_RIG && TRAIT_IDS.every(id => !lv[id])) BASE_RIG = rig;
   ud.rigTop = rig; ud.frameK = Math.max(1, rig / (BASE_RIG || rig)); // camera framing factor (fits the tallest mast)
   ud.levels = lv; ud.hullName = H.name; ud.fleetClass=fleetClassIndex(lv.hull); ud.skinId = skin.id; ud.key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck, opts.storm);
+  // Skin-derived cabin finish is intrinsic to every rendered ship; local paint overrides it only on the owner.
+  applyCabinTheme(ship,skin,null);
   return ship;
 }
 

@@ -3,6 +3,7 @@ import { PAINT, PAINT_LABELS, PAINT_THEMES, freshPaint, loadPaint, savePaint, pa
 import { walletSession } from './pvpSave.js';
 import { onLanguageChange, tr } from './i18n.js';
 import { CABIN_DECOR } from './quartersFinish.js';
+import {renderWorkshopUpgrades} from './shipWorkshopUpgrades.js';
 
 const keys = Object.keys(PAINT);
 let style, active;
@@ -77,11 +78,11 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     <div class="paint-themes" aria-label="Starter designs">${Object.keys(PAINT_THEMES).map(s=>`<button type="button" data-theme="${s}">${s}</button>`).join('')}</div>
     ${keys.map(k=>`<fieldset><legend>${PAINT_LABELS[k]} <span data-label="${k}"></span></legend><div class="paint-colors">${PAINT[k].map(c=>`<button type="button" data-area="${k}" data-color="${c.id}" style="--paint-chip:${c.hex}" aria-label="${PAINT_LABELS[k]}: ${c.label}" title="${c.label}"></button>`).join('')}</div></fieldset>`).join('')}
     </section></div>${work?`<section id="berth-skin-panel" class="paint-work-panel" role="tabpanel" aria-labelledby="berth-tab-skin" hidden><h3>Ship skins</h3><p>Equip a ship skin you already own. Special skins keep their designed colors.</p><div class="work-skin-grid" aria-label="Owned ship skins"></div><p class="work-skin-status" role="status"></p></section>
-    <section id="berth-decor-panel" class="paint-work-panel" role="tabpanel" aria-labelledby="berth-tab-decor" hidden><h3>Captain’s quarters</h3><p>Choose the fabric and patterned runner inside your cabin. Furniture and access routes stay in place. This free local style saves on this device when you have a connected wallet; otherwise it lasts this session.</p><div class="paint-decor-choices">${CABIN_DECOR.map(x=>`<button type="button" data-decor="${x.id}" aria-pressed="false"><span class="paint-decor-sample" style="--fabric:#${x.hex.toString(16).padStart(6,'0')}" aria-hidden="true"></span><strong>${x.label}</strong></button>`).join('')}</div><p class="paint-decor-status" role="status"></p></section>`:''}${berth?`<div id="berth-upgrades-panel" class="paint-upgrades" role="tabpanel" tabindex="0" aria-labelledby="berth-tab-upgrades" hidden><h3>Upgrade planner</h3><p class="paint-plan-note">Preview your current and next upgrades here. Upgrades are still handled at the Harbor Upgrade Shop. Installing with parts at the berth isn’t available yet.</p><div class="paint-tracks" role="status">Reading your ship’s upgrades…</div>${work?'<div class="paint-upgrade-action"><button type="button" class="paint-save" data-open-upgrades>Open existing ship upgrades</button></div>':''}</div>`:''}<footer><div class="paint-commands"><button type="button" data-reset>Use original colors</button><button type="button" data-save>Save draft</button><button type="button" class="paint-save" data-apply>Apply paint</button></div><span class="paint-status" role="status"></span></footer>`;
+    <section id="berth-decor-panel" class="paint-work-panel" role="tabpanel" aria-labelledby="berth-tab-decor" hidden><h3>Captain’s quarters</h3><p>Your cabin automatically matches your equipped ship skin or paint. Rearrange the island chart, add or move the brass compass. Fixed furniture and access routes stay clear. Layout saves on this device for connected wallets; otherwise it lasts this session.</p><div class="paint-decor-choices">${CABIN_DECOR.map(x=>`<button type="button" data-decor="${x.id}" aria-pressed="false"><span class="paint-layout-sample" aria-hidden="true"><svg viewBox="0 0 120 64"><path d="M4 59V7H116V59H77V28H43V59Z" fill="#203743" stroke="#b89456" stroke-width="2"/><rect x="84" y="${x.chart?12:32}" width="22" height="17" rx="1" fill="#d6ba82" stroke="#745e35" stroke-width="2"/><path d="M87 ${x.chart?24:44}l6-6 4 3 6-4" fill="none" stroke="#725f40"/>${x.crest?`<circle cx="${x.crest<0?22:60}" cy="17" r="7" fill="#142934" stroke="#edc17a" stroke-width="2"/><path d="M${x.crest<0?22:60} 10v14m-7-7h14" stroke="#edc17a"/>`:''}</svg></span><strong>${x.label}</strong></button>`).join('')}</div><p class="paint-decor-status" role="status"></p></section>`:''}${berth?`<div id="berth-upgrades-panel" class="paint-upgrades" role="tabpanel" tabindex="0" aria-labelledby="berth-tab-upgrades" hidden><div class="work-upgrade-head"><h3>Ship upgrades</h3><div class="work-upgrade-summary"></div></div><p class="paint-plan-note">Planned supplies for your next tier. Material purchases and owned counts are unavailable for now; Booty upgrades still work.</p><p class="work-upgrade-status" role="status"></p><div class="paint-tracks" aria-label="Ship upgrade tracks">Reading your ship’s upgrades…</div></div>`:''}<footer><div class="paint-commands"><button type="button" data-reset>Use original colors</button><button type="button" data-save>Save draft</button><button type="button" class="paint-save" data-apply>Apply paint</button></div><span class="paint-status" role="status"></span></footer>`;
   const canvas=el.querySelector('canvas'), g=canvas.getContext('2d'), loading=el.querySelector('.paint-loading');
   const query=(selector)=>el.querySelector(selector);
   const status=(s)=>{query('.paint-status').textContent=s;};
-  let busy=false, watcher=0, plan, planRequest=0, stopLanguage=()=>{};
+  let busy=false, watcher=0, plan, planRequest=0, upgradeShop=null, upgradeStamp='', stopLanguage=()=>{};
   function close(){
     if(!alive) return; alive=false; active=null; clearInterval(watcher); stopLanguage(); cancelAnimationFrame(raf); sources.clear();
     pixels=paintedSource=paintedColors=null;
@@ -133,13 +134,13 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     if(section==='skin'){paintGrid();return;}
     if(section==='decor'){renderDecor();return;}
     if(section!=='upgrades')return;
+    if(upgradeShop){refreshUpgradePlan(true);return;}
     plan=undefined;
     localizeBerth();
     const request=++planRequest;
     import('./shop.js').then(x=>{
       if(!alive||request!==planRequest)return;
-      plan=x.berthUpgradePreview();
-      localizeBerth();
+      upgradeShop=x;refreshUpgradePlan(true);
     }).catch(()=>{if(alive&&request===planRequest){plan=null;localizeBerth();}});
   }
   function localizeBerth(){
@@ -153,33 +154,34 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     if(work){
       query('#berth-tab-skin').textContent=tr('Skins');
       query('#berth-tab-decor').textContent=tr('Interior decor');
-      query('[data-open-upgrades]').textContent=tr('Open existing ship upgrades');
       for(const b of el.querySelectorAll('[data-decor] strong'))b.textContent=tr(CABIN_DECOR.find(d=>d.id===b.parentElement.dataset.decor).label);
     }
-    query('.paint-upgrades h3').textContent=tr('Upgrade planner');
-    query('.paint-plan-note').textContent=tr(work?'Review your existing ship upgrades and prices here. Current upgrades still use Booty; installing purchased parts is not available yet.':'Preview your current and next upgrades here. Upgrades are still handled at the Harbor Upgrade Shop. Installing with parts at the berth isn’t available yet.');
-    const tracks=query('.paint-tracks');
-    if(plan===undefined){tracks.textContent=tr('Reading your ship’s upgrades…');return;}
-    if(!plan){tracks.textContent=tr('Ship progress is not available here.');return;}
-    tracks.replaceChildren(...plan.tracks.map(t=>{
-      const it=document.createElement('article'), h=document.createElement('strong'), tier=document.createElement('p'), stats=document.createElement('dl');
-      h.textContent=tr(t.name);
-      tier.className='paint-track-tier';
-      tier.textContent=tr(t.nextLabel ? 'Current: {current} · Next: {next}' : '{current} · Fully upgraded')
-        .replace(/\{(current|next)\}/g, (_, key)=>key==='current'?tr(t.owned):t.nextLabel);
-      stats.className='paint-track-stats';
-      const next=new Map((t.next||[]).map(metric=>[metric.name,metric.value]));
-      for(const metric of t.base){
-        const row=document.createElement('div'), name=document.createElement('dt'), value=document.createElement('dd');
-        name.textContent=tr(metric.name);
-        const upgraded=next.get(metric.name);
-        value.textContent=upgraded==null?metric.value:metric.value+' → '+upgraded;
-        row.append(name,value);stats.append(row);
-      }
-      it.append(h,tier,stats);
-      if(work&&t.cost!=null){const cost=document.createElement('p');cost.textContent=tr('Next tier')+' · '+Number(t.cost).toLocaleString()+' Booty';it.append(cost);}
-      return it;
-    }));
+    query('.paint-upgrades h3').textContent=tr('Ship upgrades');
+    query('.paint-plan-note').textContent=tr('Planned supplies for your next tier. Material purchases and owned counts are unavailable for now; Booty upgrades still work.');
+    renderWorkshopUpgrades(query('#berth-upgrades-panel'),plan,{busy});
+  }
+  function refreshUpgradePlan(force=false){
+    if(!upgradeShop||!alive||section!=='upgrades')return;
+    const stamp=upgradeShop.berthUpgradeStamp();
+    if(!force&&stamp===upgradeStamp)return;
+    upgradeStamp=stamp;plan=upgradeShop.berthUpgradePreview();
+    renderWorkshopUpgrades(query('#berth-upgrades-panel'),plan,{busy});
+  }
+  async function upgrade(id,expectedLevel){
+    if(busy||!allowed()||section!=='upgrades'||!work.installUpgrade)return;
+    const t=plan?.byId[id],note=query('.work-upgrade-status');
+    if(!t||t.level!==expectedLevel||!t.next||t.short!==0||t.blocked)return refreshUpgradePlan(true);
+    // Disable only while a real install is in progress, then read the actual
+    // run state again. A stale click cannot purchase a second tier.
+    busy=true;note.textContent=tr('Installing upgrade…');
+    const button=query('[data-install-upgrade="'+id+'"]');
+    button?.setAttribute('aria-busy','true');
+    let ok=false;try{ok=await work.installUpgrade(id,expectedLevel);}catch{}
+    busy=false;button?.removeAttribute('aria-busy');
+    if(!allowed())return;
+    refreshUpgradePlan(true);
+    const advanced=(plan?.byId[id]?.level??-1)>expectedLevel;
+    note.textContent=tr(ok||advanced?'Upgrade installed.':'Upgrade not installed. Check your Booty and try again.');
   }
   const allowed=()=>alive&&work?.allowed?.()&&walletSession()?.wallet===wallet;
   function paintGrid(){
@@ -268,9 +270,9 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     if(walletSession()?.wallet!==wallet){close();return;}
     if(b.dataset.section)return setSection(b.dataset.section);
     if(work&&b.dataset.workSkin)return equipSkin(b.dataset.workSkin);
-    if(work&&b.hasAttribute('data-open-upgrades')){close();work.upgrades();return;}
+    if(work&&b.dataset.installUpgrade)return upgrade(b.dataset.installUpgrade,Number(b.dataset.expectedLevel));
     if(work&&b.dataset.decor){
-      query('.paint-decor-status').textContent=work.setDecor(b.dataset.decor)?tr(work.decorSaved?.(b.dataset.decor)?'Cabin style saved on this device.':'Cabin style applied for this session.'):tr('Cabin style unavailable.');
+      query('.paint-decor-status').textContent=work.setDecor(b.dataset.decor)?tr(work.decorSaved?.(b.dataset.decor)?'Cabin layout saved on this device.':'Cabin layout applied for this session.'):tr('Cabin layout unavailable.');
       renderDecor();return;
     }
     if(b.hasAttribute('data-save'))return status(savePaint(storage,draft,wallet)?'Draft saved on this device.':'Could not save to this device.');
@@ -295,6 +297,6 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
   document.body.append(el);
   if(typeof el.showModal==='function'){try{el.showModal();}catch{el.setAttribute('open','');}}else el.setAttribute('open','');
   query('.paint-close').focus({preventScroll:true});
-  watcher=setInterval(()=>{if(!allowed())close();},500);
+  watcher=setInterval(()=>{if(!allowed()){close();return;}if(section==='upgrades'&&!busy)refreshUpgradePlan();},500);
   prepare(0);render();
 }
