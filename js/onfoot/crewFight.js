@@ -42,7 +42,7 @@ export function crewTargets(attackers = [], defenders = []) {
  */
 export function createCrewFight({ crewOf, captainOf, inSafe = () => false, ground = () => 0, rayTrees = null, THREE = null, scene = null, sfx = null, now = () => performance.now() / 1000, isSquadMate = () => false, flagEscort = () => null, sameTeam = () => false, walkBlocked = null, strikeClear = () => true, nativeStance = false, healthHud = null, weaponReady = () => true, muzzleOf = null } = {}) {
   const fights = new Map();                 // attackerId -> { mode, target, until, t0 }
-  let hp = new WeakMap(), cool = new WeakMap();const wounds = new Map();
+  let hp = new WeakMap(), cool = new WeakMap(), peeks=new WeakMap();const wounds = new Map();
   const available=c=>!!c&&Number.isFinite(c.x+c.z)&&c.p?.object?.visible!==false&&!c.shoreDead&&!c.spectating&&!c.zip&&!c.body?.swim&&!c.body?.air&&!c.body?.climb&&!c.p?.object?.userData?.canoeSeat;
   let moving=null,contacts=[];
   const mover=walkBlocked?makeMover((x,z,px,pz)=>walkBlocked(x,z,px,pz)||inSafe(x,z)||contacts.some(q=>q!==moving&&((q.x-x)**2+(q.z-z)**2)<.81&&((q.x-x)**2+(q.z-z)**2)<((q.x-px)**2+(q.z-pz)**2)-1e-6&&Math.abs((q.y??ground(q.x,q.z))-ground(x,z))<1.2),[.45,-.45,.9,-.9,1.35,-1.35]):null;
@@ -70,7 +70,7 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     fights.get(attacker).escort=true;return true;
   }
   function stopProtection(attacker){if(fights.get(attacker)?.escort)stop(attacker);}
-  function stop(attacker) { const f = fights.get(attacker); if (!f) return; fights.delete(attacker); for (const c of new Set([...f.actors,...(crewOf(attacker)||[])])) { if(!c.shoreFight)c.fight = null; showWeapon(c, null); } }
+  function stop(attacker) { const f = fights.get(attacker); if (!f) return; fights.delete(attacker); for (const c of new Set([...f.actors,...(crewOf(attacker)||[])])) { if(!c.shoreFight)c.fight = null; peeks.delete(c);showWeapon(c, null); } }
   function setMode(attacker,mode){const f=fights.get(attacker);if(!f||f.escort)return false;if(!modeCode(mode)){stop(attacker);return false;}if(f.mode===mode)return true;f.mode=mode;for(const c of f.actors){showWeapon(c,null);cool.set(c,Math.max(cool.get(c)||0,(c.shoreSlot||0)*CF.gunStagger));}return true;}
   const safeAt = (p) => !!p && inSafe(p.x, p.z);
   // ---- fx (only with THREE) ----
@@ -132,8 +132,23 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
           const barrel=blockedBarrel(c,d);
           if(barrel&&mover&&!escort&&cd<=0){const side=i%2?1:-1,step=Math.min(dt,.1)*2.4;moveCrew(c,dz/dist*side*step,-dx/dist*side*step,dt);}
           const ready=cd<=0&&dist<=CF.range&&!barrel&&weaponReady(c,'gun'), clear=ready&&strikeClear(c,d,'gun');
-          if(ready&&!clear)cd=.25; // bounded occlusion retry; no long terrain ray every frame
-          if (clear) { cd = CF.gunEvery;
+          if(ready&&!clear){
+            cd=.25; // bounded occlusion retry; no long terrain ray every frame
+            if(mover&&!escort){
+              const old=peeks.get(c),p=old?.target===d?old:{target:d,side:i%2?1:-1,x:c.x,z:c.z};
+              peeks.set(c,p);
+              // Move incrementally while the firing line is obstructed.
+              // Never leave the captain's formation or chase a retreating foe.
+              if(Math.hypot(c.x-p.x,c.z-p.z)>1.25)p.side*=-1;
+              const step=Math.min(dt,.1)*2.8;
+              const px=c.x+dz/dist*p.side*step,pz=c.z-dx/dist*p.side*step;
+              if(Math.hypot(px-cap.x,pz-cap.z)<CF.lineMax){
+                moveCrew(c,px-c.x,pz-c.z,dt);
+                if(c.speed<.2)p.side*=-1;
+              }else p.side*=-1;
+            }
+          }
+          if (clear) { peeks.delete(c);cd = CF.gunEvery;
             const yaw = c.yaw, hand=c.p?.object?.userData?.gear?.carryHand==='L'?-1:1, nativeMuzzle=muzzleOf?.(c), mz=nativeMuzzle&&Number.isFinite(nativeMuzzle.x+nativeMuzzle.y+nativeMuzzle.z)?V(nativeMuzzle.x,nativeMuzzle.y,nativeMuzzle.z):V(c.x+Math.sin(yaw)*1.05+Math.cos(yaw)*.22*hand,ground(c.x,c.z)+1.36,c.z+Math.cos(yaw)*1.05-Math.sin(yaw)*.22*hand), end = V(d.x, ground(d.x, d.z) + 1.1, d.z);
             const delta = [end.x-mz.x, end.y-mz.y, end.z-mz.z];
             const wood = rayTrees?.([mz.x, mz.y, mz.z], delta, 0, 1);
@@ -181,7 +196,7 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     for (const a of [...fights.keys()]) stop(a);
     for (const c of ko.keys()) if (c.p?.object?.rotation) c.p.object.rotation.x = 0;
     ko.clear();
-    for(const c of wounds.keys())healthHud?.release?.(c);wounds.clear();hp=new WeakMap();cool=new WeakMap();
+    for(const c of wounds.keys())healthHud?.release?.(c);wounds.clear();hp=new WeakMap();cool=new WeakMap();peeks=new WeakMap();
     for (const e of fx){scene?.remove(e.m);e.m.geometry?.dispose?.();e.m.material?.dispose?.();} fx.length = 0;
   }
   return { engage, protect, stopProtection, stop, setMode, tick, wire, remote, clear, log, fights, hpOf: (c) => hp.get(c) ?? CF.hp, koOf: (c) => ko.get(c) || 0, get active() { return fights.size > 0; }, get recovering() { return ko.size > 0||wounds.size>0; } };

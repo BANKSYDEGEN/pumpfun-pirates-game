@@ -26,7 +26,7 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
  // Local companion movement only: keep the same attack range, cadence and
  // receipt authority. Sweep real body separation as well as terrain.
  const CREW_CLEAR=.90, CAPTAIN_CLEAR=.86;
- let moving=null,bodyNear=[];
+ let moving=null,bodyNear=[],captain=null;
  const collides=(x,z,fx,fz)=>{
   for(const a of bodyNear){const q=a.body;if(q===moving)continue;
    const tx=x-q.x,tz=z-q.z,from=(fx-q.x)**2+(fz-q.z)**2,to=tx*tx+tz*tz;
@@ -35,7 +35,7 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
   }
   return false;
  };
- const move=makeMover((x,z,fx,fz)=>walk(x,z,fx,fz)||collides(x,z,fx,fz),[.45,-.45,.9,-.9,1.35,-1.35]);
+ const move=makeMover((x,z,fx,fz)=>walk(x,z,fx,fz)||collides(x,z,fx,fz)||(captain&&d({x,z},captain)>SHORE_CREW.leash&&d({x,z},captain)>=d({x:fx,z:fz},captain)),[.45,-.45,.9,-.9,1.35,-1.35]);
  function overlap(c){return bodyNear.some(({body:q,r})=>q!==c&&d(c,q)<r-.035&&Math.abs((q.y??ground(q.x,q.z))-(c.y??ground(c.x,c.z)))<1.2);}
  // A unique facing point on the same reachable circle. Shared targets
  // keep a little spread instead of three bodies rushing through each other.
@@ -54,10 +54,43 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
   try{move(c,dx/span*step,dz/span*step);}finally{moving=null;}
   return Math.hypot(c.x-x,c.z-z);
  }
+ // Bounded local route probe: sample real walkable segments, not a guessed
+ // teleport. Cache a waypoint per crew for the duration of a tactical scan.
+ // A corner can be rounded without seeing through it or granting damage.
+ function routeClear(a,b,cap){
+  const span=d(a,b);if(span<.02)return true;
+  let px=a.x,pz=a.z;
+  const steps=Math.ceil(span/.40);
+  for(let j=1;j<=steps;j++){
+   const x=a.x+(b.x-a.x)*j/steps,z=a.z+(b.z-a.z)*j/steps;
+   if(d({x,z},cap)>SHORE_CREW.leash||walk(x,z,px,pz))return false;
+   px=x;pz=z;
+  }
+  return true;
+ }
+ function flank(c,q,p,s,gun){
+  if(now<s.routeUntil&&s.routeActor===q&&d(q,s.routeTarget)<1.5&&(!s.route||d(c,s.route)>.35))return s.route;
+  s.route=null;s.routeUntil=now+.46+(c.shoreSlot||0)*.07;
+  s.routeTarget={x:q.x,z:q.z};s.routeActor=q;
+  const dx=q.x-c.x,dz=q.z-c.z,n=Math.hypot(dx,dz)||1;
+  const sign=c.shoreSlot===1?1:-1;
+  // Try a short lateral peek, then a longer corner; mirrored slots avoid
+  // the entire crew exposing themselves on the same side.
+  const offsets=[.9,-.9,1.7,-1.7],forwards=[.35,1.2];
+  let best=null,cost=Infinity;
+  for(const side of offsets)for(const forward of forwards){
+   const v={x:c.x+dx/n*forward+dz/n*side*sign,z:c.z+dz/n*forward-dx/n*side*sign};
+   if(!open(v)||!routeClear(c,v,p)||!sight(v,q))continue;
+   if(bodyNear.some(({body:b,r})=>b!==c&&d(v,b)<r+.14))continue;
+   const score=d(c,v)+.18*d(v,q)+(side<0?.25:0);
+   if(score<cost){cost=score;best=v;}
+  }
+  s.route=best;return best;
+ }
  const state=new WeakMap(),enemyFocus=new WeakMap();
  let order="protect",now=0;
  const orderReach=()=>order==="attack"?SHORE_CREW.leash:10;
- function clear(c){if(c.shoreFight){c.shoreAim=c.shoreRecoil=c.shoreReload=c.shorePitch=0;c.shoreFight=false;c.fight=null;c.speed=0;c.shoreStrike=0;c.shoreWind=0;if(c.p?.object)c.p.object.userData.shoreCrewStrike=0;}const s=state.get(c);if(s){s.target=null;s.wind=s.aim=0;}}
+ function clear(c){if(c.shoreFight){c.shoreAim=c.shoreRecoil=c.shoreReload=c.shorePitch=0;c.shoreFight=false;c.fight=null;c.speed=0;c.shoreStrike=0;c.shoreWind=0;if(c.p?.object)c.p.object.userData.shoreCrewStrike=0;}const s=state.get(c);if(s){s.target=null;s.wind=s.aim=0;s.route=null;s.routeUntil=0;}}
  function available(c){return c&&!c.shoreDead&&!c.spectating&&!c.zip&&!c.body?.swim&&!c.body?.air&&!c.body?.climb&&!c.p?.object?.userData?.canoeSeat&&open(c);}
  function sight(a,b){
   const span=d(a,b);if(span<.02)return true;
@@ -81,7 +114,7 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
   for(const c of list()){if(eligible(c)&&sight(e,c)){const ds=d(e,c);if(ds<Math.min(score+.25,SHORE_CREW.acquire)){best=c;score=ds;}}}
   enemyFocus.set(e,{target:best===p?null:best,until:now+240});return best;
  }
- function hurt(c,n){const ok=followers()?.hurtShore?.(c,n)||false;const s=state.get(c);if(ok&&s?.held===2){s.aim=0;c.shoreAim=c.shoreRecoil=0;c.shoreFlinch=.2;}return ok;}
+ function hurt(c,n){const ok=followers()?.hurtShore?.(c,n)||false;const s=state.get(c);if(ok&&s){s.aim=s.wind=0;c.shoreAim=c.shoreRecoil=c.shoreWind=0;c.shoreFlinch=.2;s.cool=Math.max(s.cool,.24);}return ok;}
  // A friend crossing the barrel cancels the shot. Step to a clear angle
  // during recovery, never turn a shot into a hit on another actor.
  function clearBarrel(c,q,span){
@@ -95,7 +128,7 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
   }
   return true;
  }
- function aimGun(c,s,t,span,dt){
+ function aimGun(c,s,t,span,dt,p){
   const q=t.actor,G=SHORE_MUSKET;
   c.shoreReload=s.reload;c.shoreRecoil=Math.max(0,(c.shoreRecoil||0)-dt*5);
   const a=c.yaw=Math.atan2(q.x-c.x,q.z-c.z),ux=Math.sin(a),uz=Math.cos(a);
@@ -111,11 +144,16 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
    }
    return;
   }
-  if(!s.aim&&!sight(c,q)){s.target=null;return;}
+  if(!s.aim&&!sight(c,q)){
+   const v=flank(c,q,p,s,true);
+   if(v)c.speed=advance(c,v,SHORE_CREW.speed*.66*dt)/Math.max(.001,dt);
+   else s.cool=.18;
+   return;
+  }
   s.aim+=dt;c.shoreAim=Math.min(1,s.aim/G.aim);
   if(s.aim<G.aim)return;
   s.aim=c.shoreAim=0;
-  if(!sight(c,q)){s.target=null;return;}
+  if(!sight(c,q)){s.cool=.18;return;}
   if(t.shoot?.(c)!==true){s.scan=0;s.cool=.18;return;}
   c.shoreRecoil=1;s.readyAt=now+G.reload;c.shoreReload=s.reload=G.reload;
   const tip=Math.min(.92,span*.55);
@@ -123,7 +161,7 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
  }
 
  function tick(dt){
-  const p=player(),F=followers(),all=F?.list||[];
+  const p=player(),F=followers(),all=F?.list||[];captain=p;
   now+=dt;const held=weapon(),gun=held===2;
   if(!enabled()||!open(p)||order==='regroup'||(!gun&&held!==1)){bodyNear=[];for(const c of all)clear(c);return;}
   // Three crew, <= installed nearby hostile budgets. No new render actors.
@@ -137,26 +175,35 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
    s.reload=Math.max(0,(s.readyAt||0)-now);c.shoreFlinch=Math.max(0,(c.shoreFlinch||0)-dt);
    s.cool=Math.max(0,s.cool-dt);s.scan-=dt;
    let t=pool.find(t=>t.actor===s.target);
-   if(!t||(s.scan<=0&&(!gun||!s.aim))){s.scan=.32;let score=Infinity;t=null;
-    for(const q of pool){const ds=d(c,q.actor);if(ds>(gun?SHORE_MUSKET.reach:(order==="attack"?SHORE_CREW.acquire:9))||!sight(c,q.actor))continue;
-     const cost=ds+4*(assigned.get(q.actor)||0)-(q.actor===s.target?1:0);
+   if((!t&&s.target)||(s.scan<=0&&(!gun||!s.aim))){s.scan=.32+(c.shoreSlot||0)*.055;let score=Infinity;t=null;let occluded=null,occludedScore=Infinity;
+    for(const q of pool){const ds=d(c,q.actor);if(ds>(gun?SHORE_MUSKET.reach:(order==="attack"?SHORE_CREW.acquire:9)))continue;
+     const visible=sight(c,q.actor);
+     // One bounded flank probe only for the current/nearest occluded foe.
+     // An unreachable foe never traps a follower in combat forever.
+     const cost=ds+4*(assigned.get(q.actor)||0)-(q.actor===s.target?1:0)+(visible?0:2)+(order==='protect'?.35*d(p,q.actor):0);
+     if(!visible){if(cost<occludedScore){occluded=q;occludedScore=cost;}continue;}
      if(cost<score){score=cost;t=q;}}
-    if(s.target!==t?.actor){s.wind=s.aim=c.shoreWind=c.shoreAim=0;}s.target=t?.actor||null;
+    if(occluded&&occludedScore<score&&flank(c,occluded.actor,p,s,gun))t=occluded;
+    if(t)s.visible=t!==occluded;
+    if(s.target!==t?.actor){s.wind=s.aim=c.shoreWind=c.shoreAim=0;if(s.routeActor!==t?.actor){s.route=null;s.routeUntil=0;}s.lineUntil=0;}s.target=t?.actor||null;
    }
-   if(!t){clear(c);continue;}
+   if(!t){if(c.shoreFight)clear(c);continue;}
    assigned.set(t.actor,(assigned.get(t.actor)||0)+1);
    c.shoreFight=true;c.fight=gun?'gun':'sword';c.speed=0;
-   if(gun){aimGun(c,s,t,d(c,t.actor),dt);continue;}
+   if(gun){aimGun(c,s,t,d(c,t.actor),dt,p);continue;}
    const q=t.actor,dx=q.x-c.x,dz=q.z-c.z,span=d(q,c);c.yaw=Math.atan2(dx,dz);
+   if(c.shoreFlinch){s.wind=c.shoreWind=0;continue;}
    if(s.wind>0){
     s.wind=Math.max(0,s.wind-dt);c.shoreWind=s.wind;
     if(!s.wind){s.cool=SHORE_CREW.swing;
       if(span<=SHORE_CREW.reach&&sight(c,q)){const ok=t.canStrike===false?t.intercept?.(c):t.hit(c,12);if(ok)c.shoreStrike=.31;}
     }
-   }else if(span>SHORE_CREW.reach){
+   }else if(span>SHORE_CREW.reach||s.visible===false){
     const shared=pool.length===1||(assigned.get(q)||0)>1;
-    const aim=approach(c,q,p,span,shared);
-    const traveled=advance(c,aim,Math.min(span-(SHORE_CREW.reach-.12),SHORE_CREW.speed*dt));
+    if(now>=(s.lineUntil||0)){s.visible=sight(c,q);s.lineUntil=now+.20;}
+    const aim=s.visible?approach(c,q,p,span,shared):flank(c,q,p,s,false);
+    if(!aim){clear(c);continue;}
+    const traveled=advance(c,aim,Math.min(s.visible?Math.max(0,span-(SHORE_CREW.reach-.12)):d(c,aim),SHORE_CREW.speed*dt));
     c.speed=Math.min(SHORE_CREW.speed,traveled/Math.max(.001,dt));
    }else if(overlap(c)){
     // Already in reach but tangled with a companion/captain. A short

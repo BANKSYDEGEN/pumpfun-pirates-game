@@ -884,7 +884,7 @@ export function initAdminMenu(ctx) {
       if(!k||(!ownTools.weaponNative&&!st.mine?.items?.some(p=>p.item===source&&p.qty>0)))continue;
       const r=ownTools.weaponNative?await call('admin_weapon_upgrade',{source,mode}):await call('admin_pocket_give',{target_pid:ownerPid,item:k,qty:1});
       if(epoch!==upgradeEpoch||!same())return;
-      if(r?.ok&&r.gave?.item===k){n++;if(r.target)st.mine={...r.target,pid:ownTools.weaponNative?r.pid:ownerPid};}
+      if(r?.ok&&r.gave?.item===k){if(!ownTools.weaponNative||r.changed===true)n++;if(r.target)st.mine={...r.target,pid:ownTools.weaponNative?r.pid:ownerPid};}
       else{toast(r?.error||'Upgrade unavailable. Refresh inventory before retrying.');break;}
     }
     if(n)refreshMyPockets();

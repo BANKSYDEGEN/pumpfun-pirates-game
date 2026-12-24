@@ -1060,8 +1060,10 @@ export async function invApi(action, body = {}) {
   await ownerReady;
   if(!same())return stale;
   const s = session(), { action: subAct, ...rest } = body || {};
+  const needsAdminAccount = action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'));
+  const adminAccount = needsAdminAccount&&!s ? acct()?.token : null;
   try {
-    const r=await api(action, { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(subAct != null && rest.subAction == null ? { subAction: subAct } : {}), ...rest, ...(action==='inv_state'?{mapPoolRevision:2}:{}) },
+    const r=await api(action, { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(subAct != null && rest.subAction == null ? { subAction: subAct } : {}), ...rest, ...(action==='inv_state'?{mapPoolRevision:2}:{}), ...(adminAccount?{acct:adminAccount}:{}) },
       {receiptCurrent:same});
     return same()?r:stale;
   }catch(e){return same()?{...(action==='deep_treasure_claim'&&e.body?e.body:{}),ok:false,error:e.message,status:e.status}:stale;}
