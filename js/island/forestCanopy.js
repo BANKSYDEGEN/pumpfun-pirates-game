@@ -102,27 +102,34 @@ function coat(spec, uniforms, depth=false){
   const m=depth?new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide}):
     close?new T.MeshStandardMaterial({...options,roughness:.88}):new T.MeshLambertMaterial(options);
   const name=['forest',palm?'palm':'canopy',tier,low?'low':'full',depth?'depth':'color'].join('_');
-  m.name=name;m.customProgramCacheKey=()=>name;
+  // The near palm and canopy have the same Three material options and
+  // wind vertex path. Keep their distinct silhouette/lighting math but use
+  // a per-vertex species marker to share the actual GPU programs (both color and shadow).
+  // This avoids first-use palm reflection when walking from helm to deck.
+  const sharedClose=close&&Number.isInteger(spec.variant)&&spec.variant>=0;
+  const family=sharedClose?['forest','near',low?'low':'full',depth?'depth':'color'].join('_'):name;
+  m.name=family;m.customProgramCacheKey=()=>family;
   if(spec.variant===-1)m.defines={...m.defines,SHARED_FORM:1,GROWTH:palm?'0.4':'0.3',...(palm?{IS_PALM:1}:{})};
   if(!far)m.defines={...m.defines,BREEZE:1};
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms);
-    s.vertexShader=vertexDecl+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+vertexWind);
+    s.vertexShader=(sharedClose?'attribute float aForestPalm; varying float vForestPalm;\n':'')+vertexDecl+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+(sharedClose?'vForestPalm=aForestPalm;\n':'')+vertexWind);
     const edge=far?'.315':tier===1?'.395':'.46';
-    s.fragmentShader='#define CUT_EDGE '+edge+'\n'+fragDecl+s.fragmentShader;
+    s.fragmentShader='#define CUT_EDGE '+edge+'\n'+(sharedClose?'varying float vForestPalm;\n':'')+fragDecl+s.fragmentShader;
     if(depth){
-      if(!palm)s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>',
-        '#include <alphatest_fragment>\n if(vSpray.z>.5){'+leaves+'}');
+      if(sharedClose||!palm)s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>',
+        '#include <alphatest_fragment>\n if('+(sharedClose?'vForestPalm<.5 && ':'')+'vSpray.z>.5){'+leaves+'}');
       return;
     }
-    const foliage=palm?`
+    const palmFoliage=`
       diffuseColor.rgb*=mix(vec3(.87,.96,1.05),vec3(1.15,1.07,.93),vSpray.w);
       ${far?'':`
       float ridge=sin(vSpray.x*94.+vSpray.y*13.)*.043+sin(vSpray.x*157.-vSpray.y*7.)*.025;
       diffuseColor.rgb*=(.86+.27*vSpray.y+ridge)*mix(vec3(.80,1.,1.12),vec3(1.16,1.04,.78),vSpray.y);
       `}
       totalEmissiveRadiance+=diffuseColor.rgb*.127;
-    `:`
+    `;
+    const canopyFoliage=`
       ${leaves}
       vec3 tint=spray.rgb;
       // Keep a cooler, translucent underside. Reduce the fluorescent edge on sunlit leaf tips.
@@ -134,9 +141,10 @@ function coat(spec, uniforms, depth=false){
       diffuseColor.rgb*=tint;
       totalEmissiveRadiance+=diffuseColor.rgb*(gl_FrontFacing?.102:.205);
     `;
-    const trunk=palm?`
+    const palmTrunk=`
       ${far?'':'if(uBarkOK>.5){vec3 b=texture2D(uForestB,vSpray.xy*vec2(.77,1.46)).rgb; barkTone=dot(b,vec3(.27,.59,.14));diffuseColor.rgb*=clamp(.64+2.1*barkTone,.63,1.55);}'}
-    ` : far?`
+    `;
+    const canopyTrunk=far?`
       diffuseColor.rgb*=vec3(.255,.149,.084);
     `:`
       vec3 b=uBarkOK>.5?texture2D(uForestB,vSpray.xy).rgb:vec3(.25,.137,.083);
@@ -149,6 +157,8 @@ function coat(spec, uniforms, depth=false){
       timber*=mix(vec3(1.),vec3(.46,.69,.44),damp);
       diffuseColor.rgb*=timber;
     `;
+    const foliage=sharedClose?`if(vForestPalm>.5){${palmFoliage}}else{${canopyFoliage}}`:palm?palmFoliage:canopyFoliage;
+    const trunk=sharedClose?`if(vForestPalm>.5){${palmTrunk}}else{${canopyTrunk}}`:palm?palmTrunk:canopyTrunk;
     s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float barkTone=.0;
@@ -204,8 +214,13 @@ export function forestPlan(low=false,ultra=false){
 export function islandForest({low=false,ultra=false,uTime={value:0},urls}={}){
   const uniforms={...forestMaps(low,urls),uForestTime:uTime}, geometries=new Map(),paints=new Map();
   function mesh(spec,count=spec.cap){
-    const {palm,form,tier,shadow}=spec,key=(palm?'p':'t')+tier+(spec.variant===-1?'Any':''),shape=(palm?'p':'t')+tier+form;
-    if(!geometries.has(shape))geometries.set(shape,(palm?shorePalm:forestGeometry)(form,tier));
+    const {palm,form,tier,shadow}=spec,sharedClose=tier===0&&Number.isInteger(spec.variant)&&spec.variant>=0,
+      key=sharedClose?'near0':(palm?'p':'t')+tier+(spec.variant===-1?'Any':''),shape=(palm?'p':'t')+tier+form;
+    if(!geometries.has(shape)){
+      const g=(palm?shorePalm:forestGeometry)(form,tier);
+      if(sharedClose)g.setAttribute('aForestPalm',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(palm?1:0),1));
+      geometries.set(shape,g);
+    }
     if(!paints.has(key))paints.set(key,coat({...spec,low},uniforms));
     const m=new T.InstancedMesh(geometries.get(shape),paints.get(key),count);
     m.name='foot_'+spec.kind+'_'+spec.id;

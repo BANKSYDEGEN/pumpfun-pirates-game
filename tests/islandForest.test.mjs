@@ -105,3 +105,22 @@ test('forest integration keeps unrelated plant and cover calls',()=>{
   const src=readFileSync(new URL('../js/island/foot.js',import.meta.url),'utf8');
   for(const key of ['islandForest({','woodland.mesh(g)','PV.PALM_SPOTS.filter','coastalShrub(low)','firstTrunkHit(','removeTreesIn(','bakeTreeTiles(','collectTreeTiles('])assert.ok(src.includes(key),key);
 });
+
+test('near palm and canopy share actual color and depth materials with immutable geometry species',()=>{
+  const f=islandForest({low:false});
+  const a=f.mesh(f.batches.find(b=>!b.palm&&b.tier===0));
+  const b=f.mesh(f.batches.find(b=>b.palm&&b.tier===0));
+  for(const [x,y] of [[a.material,b.material],[a.customDepthMaterial,b.customDepthMaterial]]){
+    assert.equal(x.customProgramCacheKey(),y.customProgramCacheKey());
+    assert.equal(x,y);
+    const before=()=>({vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>\n#include <alphatest_fragment>\n#include <normal_fragment_maps>',uniforms:{}});
+    const p=before(),q=before();x.onBeforeCompile(p);y.onBeforeCompile(q);
+    assert.equal(p.vertexShader,q.vertexShader);assert.equal(p.fragmentShader,q.fragmentShader);
+    assert.match(p.vertexShader,/vForestPalm=aForestPalm/);assert.match(p.fragmentShader,/varying float vForestPalm/);
+    assert.ok(a.geometry.getAttribute('aForestPalm').array.every(x=>x===0));
+    assert.ok(b.geometry.getAttribute('aForestPalm').array.every(x=>x===1));
+    assert.equal(p.uniforms.uForestC,q.uniforms.uForestC);
+  }
+  const am=f.mesh(f.batches.find(b=>!b.palm&&b.tier===1)),bm=f.mesh(f.batches.find(b=>b.palm&&b.tier===1));
+  assert.notEqual(am.material.customProgramCacheKey(),bm.material.customProgramCacheKey());
+});
