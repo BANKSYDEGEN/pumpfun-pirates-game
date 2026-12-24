@@ -57,3 +57,46 @@ test('flag guard stays behind the captain with two distinct flanks and a rear gu
  assert.deepEqual(FLAG_ESCORT_BACK,[2,2,3.6]);assert.deepEqual(FLAG_ESCORT_SIDE,[-1.6,1.6,0]);
  assert.ok(FLAG_ESCORT_BACK.every(x=>x>=1.5));assert.ok(FLAG_ESCORT_SIDE[0]!==FLAG_ESCORT_SIDE[1]);
 });
+
+function downedEscortFixture(){
+ let t=0,guard=true;
+ const a=unit(1,0),d=unit(2,0),b=unit(1,0);
+ d.p.object.rotation={x:0};
+ const crews={me:[a],[enemy]:[d],second:[b]},caps={me:unit(0,0),[enemy]:unit(4,0),second:unit(0,0)};
+ const fight=createCrewFight({crewOf:id=>crews[id]||[],captainOf:id=>caps[id],now:()=>t,
+   flagEscort:id=>id==='me'&&guard?{rivals:[enemy]}:null});
+ const step=dt=>{t+=dt;fight.tick(dt,t);};
+ fight.protect('me','sword',enemy);
+ for(let i=0;i<5;i++)step(.85);
+ assert.equal(fight.log.filter(e=>e.kind==='slash').length,5);
+ assert.ok(fight.koOf(d)>0);
+ assert.ok(d.p.object.rotation.x<0);
+ return {fight,d,crews,step,drop(){guard=false;fight.stopProtection('me');}};
+}
+test('knockdown expires after capture/drop removes the final escort fight',()=>{
+ const {fight,d,step,drop}=downedEscortFixture();
+ drop();
+ assert.equal(fight.fights.size,0);
+ assert.equal(fight.wire().cm,0);
+ for(let i=0;i<60;i++)step(.1);
+ assert.equal(fight.koOf(d),0);
+ assert.equal(d.p.object.rotation.x,0);
+ assert.equal(fight.log.length,5);
+});
+test('shared target recovery advances once per tick, even with two fights naming it',()=>{
+ const {fight,d,step}=downedEscortFixture();
+ fight.engage('second','sword',enemy);
+ const start=fight.koOf(d);
+ step(.1);
+ assert.ok(Math.abs(fight.koOf(d)-(start-.1))<1e-9);
+});
+test('a clear on departure resets a pending knockdown, including removed follower objects',()=>{
+ const {fight,d,crews,drop}=downedEscortFixture();
+ drop();
+ crews[enemy]=[];
+ assert.equal(fight.recovering,true);
+ fight.clear();
+ assert.equal(fight.recovering,false);
+ assert.equal(fight.koOf(d),0);
+ assert.equal(d.p.object.rotation.x,0);
+});

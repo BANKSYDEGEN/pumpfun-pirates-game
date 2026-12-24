@@ -2709,7 +2709,7 @@ export async function createDock(ctx) {
       if(rival)crewFight.protect('me',battle.zone===2?'gun':'sword',rival);
       else crewFight.stopProtection('me');
       crewFight.tick(dt);
-    } else {shoreCombat.clear();if (crewFight.active) crewFight.clear();} // [backpack-pvp] after every crew moved
+    } else {shoreCombat.clear();if (crewFight.active || crewFight.recovering) crewFight.clear();} // [backpack-pvp] after every crew moved
     if (!onFoot) lootBags?.tick?.(dt, { ship: P(), sailing: !canoe || canoe.mode !== 'canoe', canoe: canoe?.mode === 'canoe' ? { x: canoe.state.cx, z: canoe.state.cz } : null }); // sea crates bob + scoop while sailing
     if (bcLink) bcLink.tick();
   }

@@ -31,7 +31,8 @@ export function crewTargets(attackers = [], defenders = []) {
  */
 export function createCrewFight({ crewOf, captainOf, inSafe = () => false, ground = () => 0, rayTrees = null, THREE = null, scene = null, sfx = null, now = () => performance.now() / 1000, isSquadMate = () => false, flagEscort = () => null } = {}) {
   const fights = new Map();                 // attackerId -> { mode, target, until, t0 }
-  const hp = new WeakMap(), ko = new WeakMap(), cool = new WeakMap();
+  const hp = new WeakMap(), cool = new WeakMap();
+  const ko = new Map(); // pending cosmetic recoveries, independent of active fights
   const log = [];                           // { t, kind: 'shot' | 'slash', by, i, target, victim }
   const fx = [];
   function engage(attacker, mode, target, t = now()) {
@@ -126,9 +127,12 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
         const w = c.p?.object?.userData?._cfW; if (w?.sword?.userData?.sw) { w.sword.userData.sw = Math.max(0, w.sword.userData.sw - dt * 4); w.sword.rotation.x = 0.9 - Math.sin(w.sword.userData.sw * Math.PI) * 1.8; }
       });
     }
-    // knocked-down rival crew: lie down, then get back up
-    for (const id of [...fights.keys(), ...[...fights.values()].map((f) => f.target)]) for (const c of crewOf(id) || []) {
-      const k = ko.get(c); if (!(k > 0)) continue; const nk = k - dt; ko.set(c, nk);
+    // A flag drop/capture can end the last fight before a rival gets up.
+    // Visit each pending recovery only once, even if several crews fight it.
+    for (const [c,k] of ko) {
+      const nk = Math.max(0,k-dt);
+      if (nk > 0) ko.set(c,nk);
+      else ko.delete(c);
       if (c.p?.object?.rotation) c.p.object.rotation.x = nk > 0 ? -1.35 * Math.min(1, (CF.koS - nk) * 4) : 0;
     }
     for (let i = fx.length - 1; i >= 0; i--) { const e = fx[i]; e.t += dt; const u = e.t / e.life;
@@ -146,6 +150,11 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     const mode = modeOfCode(cm | 0); if (!mode || typeof ct !== 'string' || !ct) { if (fights.has(id)) stop(id); return; }
     engage(id, mode, targetId);
   }
-  function clear() { for (const a of [...fights.keys()]) stop(a); for (const e of fx) scene?.remove(e.m); fx.length = 0; }
-  return { engage, protect, stopProtection, stop, tick, wire, remote, clear, log, fights, hpOf: (c) => hp.get(c) ?? CF.hp, koOf: (c) => ko.get(c) || 0, get active() { return fights.size > 0; } };
+  function clear() {
+    for (const a of [...fights.keys()]) stop(a);
+    for (const c of ko.keys()) if (c.p?.object?.rotation) c.p.object.rotation.x = 0;
+    ko.clear();
+    for (const e of fx) scene?.remove(e.m); fx.length = 0;
+  }
+  return { engage, protect, stopProtection, stop, tick, wire, remote, clear, log, fights, hpOf: (c) => hp.get(c) ?? CF.hp, koOf: (c) => ko.get(c) || 0, get active() { return fights.size > 0; }, get recovering() { return ko.size > 0; } };
 }
