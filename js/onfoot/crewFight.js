@@ -8,6 +8,7 @@
 //   the battle state you already send: cm (1 gun | 2 sword) + ct (target pirate id), so the other pirates see your crew attack too.
 // No three.js import: THREE is injected (dock/index.js) so the logic + event log is unit-testable in node.
 import { makeMover } from './followPath.js';
+import { nextCrewSwing } from './shoreCrew.js';
 export const CREW_FIGHT_ON = !(typeof location !== 'undefined' && /[?&]crewfight=0(&|$)/.test(location.search || ''));
 // Cosmetic health uses the same text-free native strip, kept in a
 // separate presentation slot from the real PVE shore roster's health.
@@ -169,7 +170,7 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
         } else {
           if (dist > CF.reach) { let ax=dx,az=dz;if(mover&&tg.filter(x=>x===d).length>1){const vx=d.x-cap.x,vz=d.z-cap.z,n=Math.hypot(vx,vz)||1,theta=(i%2===0?-1:1)*.75,cs=Math.cos(theta),sn=Math.sin(theta);ax=d.x-(CF.reach-.18)*(vx*cs-vz*sn)/n-c.x;az=d.z-(CF.reach-.18)*(vz*cs+vx*sn)/n-c.z;}const span=Math.hypot(ax,az)||1e-3,step=Math.min(span,dist-(CF.reach-.08),CF.rush*(mover?Math.min(dt,.1):dt));moveCrew(c,ax/span*step,az/span*step,dt); }
           else { c.speed = 0; if (cd <= 0 && weaponReady(c,'sword') && strikeClear(c,d,'sword')) { cd = CF.swordEvery; const w = c.p?.object?.userData?._cfW; if (w) w.sword.userData.sw = 1; puff(V((c.x + d.x) / 2, ground(d.x, d.z) + 1.2, (c.z + d.z) / 2), 0xfff1b0, 0.12, 0.18);
-            if(pose)pose.shoreStrike=.31;sfx?.hit?.(0.25); hitCrew(d, CF.swordDmg,f.target,t); log.push({ t, kind: 'slash', by: a, i, target: f.target, victim: d }); } }
+            if(pose){pose.shoreStrike=.31;nextCrewSwing(pose,c.shoreSlot??i);}sfx?.hit?.(0.25); hitCrew(d, CF.swordDmg,f.target,t); log.push({ t, kind: 'slash', by: a, i, target: f.target, victim: d }); } }
         }
         cool.set(c, cd);
         const w = c.p?.object?.userData?._cfW; if (w?.sword?.userData?.sw) { w.sword.userData.sw = Math.max(0, w.sword.userData.sw - dt * 4); w.sword.rotation.x = 0.9 - Math.sin(w.sword.userData.sw * Math.PI) * 1.8; }

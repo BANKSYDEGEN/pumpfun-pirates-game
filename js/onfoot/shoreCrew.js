@@ -2,6 +2,14 @@
 import { makeMover } from './followPath.js';
 export const SHORE_CREW=Object.freeze({hp:100,leash:18,acquire:12,reach:1.8,speed:4.7,swing:1.48});
 export const SHORE_MUSKET=Object.freeze({reach:18,aim:.43,reload:1.83,damage:12});
+// Cosmetic V7/V9 sword sequence only. The two authored cuts share guard
+// and contact timing. Alternate on the existing committed action, not on
+// a render frame or target reevaluation. Stable slots start on opposite
+// cuts; no gameplay RNG, authority, saved state or wire fields are used.
+export function nextCrewSwing(visual,slot=0){
+ const prior=visual.shoreSwingSeq??(slot&1);
+ visual.shoreSwingSeq=(prior&1)+1;
+}
 const d=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createShoreRoster({scope=()=> 'device',store,notice=()=>{}}={}){
  let key='',hp=[100,100,100];
@@ -219,11 +227,11 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
     // never a forced position or an extra hit from the movement.
     const aim=approach(c,q,p,span,true),gap=Math.hypot(aim.x-c.x,aim.z-c.z);
     if(gap>.05)c.speed=Math.min(SHORE_CREW.speed,advance(c,aim,Math.min(gap,SHORE_CREW.speed*dt*.65))/Math.max(.001,dt));
-    if(!s.cool&&d(c,q)<=SHORE_CREW.reach&&sight(c,q)&&(t.canStrike!==false||t.intercept)){s.wind=.55;c.shoreDraw=.55;c.shoreWind=s.wind;}
+    if(!s.cool&&d(c,q)<=SHORE_CREW.reach&&sight(c,q)&&(t.canStrike!==false||t.intercept)){s.wind=.55;c.shoreDraw=.55;c.shoreWind=s.wind;nextCrewSwing(c,c.shoreSlot);}
    }else if(!s.cool&&sight(c,q)){
     // In a receipt-backed patrol the crew guards/holds a blade but
     // cannot fake a successful hit or issue a receipt as the captain.
-    if(t.canStrike!==false||t.intercept){s.wind=.55;c.shoreDraw=.55;c.shoreWind=s.wind;}else s.cool=SHORE_CREW.swing;
+    if(t.canStrike!==false||t.intercept){s.wind=.55;c.shoreDraw=.55;c.shoreWind=s.wind;nextCrewSwing(c,c.shoreSlot);}else s.cool=SHORE_CREW.swing;
    }
    if(c.shoreStrike>0){c.shoreStrike=Math.max(0,c.shoreStrike-dt);if(c.p?.object)c.p.object.userData.shoreCrewStrike=c.shoreStrike/.31;}
   }

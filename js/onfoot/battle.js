@@ -561,7 +561,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       const {hitAt,dur}=ARENA.sword;
       const t=shore.shoreWind?hitAt*(1-shore.shoreWind/shore.shoreDraw):
         hitAt+(dur-hitAt)*(1-shore.shoreStrike/.31);
-      r.st.act={kind:1,t,hit:true};
+      r.st.act={kind:1,t,hit:true,seq:shore.shoreSwingSeq??1};
     }
     dress(r,r.st.zone,localShore?swordId:sw,localShore?musketId:mu);
     if(external)carryArmed(obj,requested===Z_PIT,requested===Z_RANGE);
