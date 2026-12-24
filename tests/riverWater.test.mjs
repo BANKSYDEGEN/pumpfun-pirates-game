@@ -49,7 +49,8 @@ test('river strip + lagoon disc triangles face +Y (not backface-culled from abov
   assert.ok(nL > 100 && upL === nL, `lagoon +Y ${upL}/${nL}`);
   assert.match(src('js/island/riverWater.js'), /idx\.push\(a, a \+ 1, b/);
   assert.match(src('js/island/riverWater.js'), /frustumCulled = false/);
-  assert.match(src('js/island/riverWater.js'), /vec3\(0\.15, 0\.52, 0\.48\)/);
+  const shade=src('js/island/riverWater.js').match(/vec3 shallow = mix\(vec3\(([.\d]+),\s*([.\d]+),\s*([.\d]+)\)/);
+  assert.ok(shade&&+shade[1]<+shade[2]&&+shade[1]<+shade[3]&&+shade[2]<=.52&&+shade[3]<=.48,'shallow water retains bounded green-blue pigment');
 });
 
 test('river width covers carved bed; discards inside lagoon; seamless elevation at r=58', () => {

@@ -652,7 +652,7 @@ export function createOcean(quality, stormLook = false) {
               waterPath = mix(waterPath,correctedPath*(1.0-.18*shelfClarity),bentWeight);
             }
           }
-          vec3 extinction = vec3(.29,.122,.108);
+          vec3 extinction = vec3(.32,.113,.097);
           #ifdef HARBOR_CLARITY
           // Fresnel is still evaluated normally. Reduce suspended pigment in
           // the near, genuinely shallow layer, then give the deeper shelf its
@@ -676,13 +676,13 @@ export function createOcean(quality, stormLook = false) {
             sand *= 1.0 + causticWeb * (.48 + .32*bottomGrain);
           }
           // Crystal tropical turquoise volume in shallow-to-mid depths -> rich emerald/cobalt offshore
-          vec3 shallowTint = vec3(.036,.42,.47);
-          vec3 midTint = vec3(.014,.185,.245);
+          vec3 shallowTint = vec3(.027,.36,.41);
+          vec3 midTint = vec3(.012,.158,.218);
           vec3 volume = mix(shallowTint, midTint, smoothstep(1.2, 7.5, depth));
           vec3 shallows = mix(volume,sand,transmission);
           if (hasCoast && depth < 11.2) {
             // True Beer-Lambert optical see-through to the real 3D seabed, reefs, wrecks, and marine life
-            float clearDepth = exp(-depth * mix(.27, .185, shelfClarity)) * (1.0 - smoothstep(7.8, 11.2, depth));
+            float clearDepth = exp(-depth * mix(.25, .172, shelfClarity)) * (1.0 - smoothstep(7.8, 11.2, depth));
             float viewClear = (1.0 - smoothstep(20.0, 86.0, dist)) * (1.0 - smoothstep(.22, .78, st));
             seeThrough = clamp(clearDepth * viewClear * (1.0 - fres * .92), 0.0, 1.0);
             // Where real 3D seabed shows through, shift surface scatter toward luminous turquoise + shimmering caustics
@@ -692,9 +692,10 @@ export function createOcean(quality, stormLook = false) {
           col = mix(col,shallows,shelf*(1.0-fres)*.96);
         }
         #else
-        vec3 tropical = mix(vec3(0.020,0.38,0.44),vec3(0.24,0.74,0.68),exp(-depth*(0.52-.09*shelfClarity)));
+        vec3 tropical = mix(vec3(.014,.19,.25),vec3(.10,.48,.43),exp(-depth*(.46-.11*shelfClarity)));
+        tropical *= (.62+.38*smoothstep(.01,.4,uSun.y))*(1.-.36*st);
         if (hasCoast && depth < 9.2 && dist < 54.0) {
-          float lowClear = exp(-depth * .29) * (1.0 - smoothstep(5.8, 9.2, depth)) * (1.0 - smoothstep(16.0, 54.0, dist)) * (1.0 - smoothstep(.22, .75, st));
+          float lowClear = exp(-depth * .22) * (1.0 - smoothstep(5.8, 9.2, depth)) * (1.0 - smoothstep(16.0, 54.0, dist)) * (1.0 - smoothstep(.22, .75, st));
           seeThrough = clamp(lowClear * (1.0 - fres * .92) * .84, 0.0, 1.0);
           if (uSun.y > .10 && depth < 6.0) {
             float cLow = 1.0 - smoothstep(.03, .16, abs(noise(p * 1.15 + wind * uTime * .28) - .5));

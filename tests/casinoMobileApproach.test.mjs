@@ -31,10 +31,10 @@ test('actual foot position gates low-tier casino jobs; explicit ensure drains ex
     T:{tables3dJobs:()=>Array.from({length:5},()=>()=>made++),tables3d:()=>[],setTables3dVisible(){}}};
   S.mods=mods;S.modsP=Promise.resolve(mods);
   feet=[...t2w(H.arch.lx-25,H.lz),Y];
-  await sleep(260);hook.onBeforeRender(null,null,camera);
+  await sleep(260);hook.update(camera);
   assert.equal(lazyCasinoState().inside,false);assert.equal(queue.length,0);assert.equal(made,0);
   feet=[...t2w(H.arch.lx+2,H.lz),Y];
-  await sleep(260);hook.onBeforeRender(null,null,camera);await Promise.resolve();
+  await sleep(260);hook.update(camera);await Promise.resolve();
   assert.equal(queue.length,1);assert.equal(lazyCasinoState().queued,6);
   assert.equal(await ensureCasinoTables(),true);assert.equal(made,6);assert.equal(queue.length,1,'no extra scheduled callbacks during explicit drain');
   queue.shift()();await sleep(15);
@@ -54,8 +54,8 @@ test('mobile approach preloads decor and explicit play waits for the first roule
   const mods={W:{liveWheelJobs:()=>{assert.ok(K.kit?.felts);return [()=>made++];},liveTables:()=>[],setLiveTablesVisible(){}},
     T:{tables3dJobs:()=>[],tables3d:()=>[],setTables3dVisible(){}}};
   S.mods=mods;S.modsP=Promise.resolve(mods);
-  feet=[...t2w(H.arch.lx-15,H.lz),Y]; await sleep(260);hook.onBeforeRender(null,null,camera);assert.equal(loads,0);assert.equal(warms,1);
-  feet=[...t2w(H.arch.lx-3,H.lz),Y]; await sleep(260);hook.onBeforeRender(null,null,camera);assert.equal(warms,1);assert.equal(loads,1);
+  feet=[...t2w(H.arch.lx-15,H.lz),Y]; await sleep(260);hook.update(camera);assert.equal(loads,0);assert.equal(warms,1);
+  feet=[...t2w(H.arch.lx-3,H.lz),Y]; await sleep(260);hook.update(camera);assert.equal(warms,1);assert.equal(loads,1);
   assert.equal(S.inside,false);assert.equal(S.approaching,true);assert.equal(K.allowLiveTables(),false);assert.equal(made,0);
   const play=ensureCasinoTables();await sleep(5);assert.equal(made,0);
   K.kit={felts:{roulette:{}}};resolveDecor();

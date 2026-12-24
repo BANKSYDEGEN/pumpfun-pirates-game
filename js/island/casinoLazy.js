@@ -75,15 +75,28 @@ export function lazyCasinoTables(K, hall, prefetchDecor) {
   S.ensure = () => { S.inside = true; if (S.mods && !prefetchDecor) { try { return Promise.resolve(drain()); } catch (e) { console.warn('[casino] lazy tables: build failed', e); return Promise.resolve(false); } }
     S.building = true; return tableAssets().then(() => drain()).catch(e => { console.warn('[casino] lazy tables: modules failed to load, tables stay 2D', e); S.building = false; S.modsP = null; return false; }); };
   const viewing = () => { try { return (S.mods?.W?.liveTables?.() || []).some(T => T.view) || (S.mods?.T?.tables3d?.() || []).some(T => T.view); } catch { return false; } };   // [v668] never hide a table someone is playing at
-  const hook = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.001, 0, 0, 0, 0.001, 0], 3)), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-  hook.name = 'casino_lazy_hook'; hook.frustumCulled = false;
+  // Three r165 calls an auto-updated LOD's update(camera) while
+  // projecting visible scene nodes on the camera's layers. Unlike the
+  // former opacity-zero triangle, this empty LOD needs no GPU program,
+  // vertex buffer or transparent draw, even far from the casino.
+  const hook = new THREE.LOD();
+  hook.name = 'casino_lazy_hook';
   let last = 0;
-  hook.onBeforeRender = (r, sc, cam) => {
+  hook.update = (cam) => {
+    // Optional warmup also restores LODs by manually calling update().
+    // Keep that path and hidden ancestors/layers from advancing the timer.
+    if (!hook.autoUpdate || !cam?.position || (cam.layers && !hook.layers.test(cam.layers))) return;
+    for (let o=hook; o; o=o.parent) if (!o.visible) return;
     const now = performance.now(); if (now - last < 250) return; last = now;
     if (globalThis.__pfpTutOpen && !viewing()) return;   // [mobilecrash] the harbor tutorial camera passing the hall is not the player walking in
     // [v668] the zone test also uses the hall's real world box: casinoZone() said "outside" while standing at the tables, so 20 s after a table
     // was opened every live table was hidden (the plain kit felt showed, the chips vanished and the wheel stopped being drawn).
-    if (!S.box) { try { S.box = new THREE.Box3().setFromObject(hall); } catch { S.box = null; } }
+    if (!S.box) { try {
+      S.box = new THREE.Box3().setFromObject(hall);
+      // Preserve the legacy preview's camera-box fallback, including the
+      // tiny former hook's bounding rectangle when the hall has no geometry.
+      S.box.union(new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(.001,.001,0)).applyMatrix4(hook.matrixWorld));
+    } catch { S.box = null; } }
     const p = cam.position, m = S.inside ? OUT_M : IN_M, B = S.box, inBox = !!B && !B.isEmpty() && p.x >= B.min.x - m && p.x <= B.max.x + m && p.z >= B.min.z - m && p.z <= B.max.z + m;
     const feet = casinoFootInside();
     const inside = (feet ?? (inBox || casinoZone(p.x, p.z, S.inside))) || viewing();

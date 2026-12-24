@@ -3164,10 +3164,10 @@ export function coveWater(uTime, low) {
         float nv = clamp(dot(N,V),0.,1.);
         float air = max(.12,max(V.y,0.));
         float edge = 1.-nv, e2=edge*edge;
-        float ref = (.0204+.9796*e2*e2*edge)*.78;
+        float ref = (.0204+.9796*e2*e2*edge)*.84;
         float path = d * (1.0 + .37*(1.0-air));
-        float absorb = 1.-exp(-path*.43);
-        vec3 pigment = mix(vec3(.086,.301,.291),vec3(.026,.194,.238),smoothstep(.16,2.15,d));
+        float absorb = 1.-exp(-path*.34);
+        vec3 pigment = mix(vec3(.072,.264,.254),vec3(.022,.168,.212),smoothstep(.16,2.15,d));
         // Non-parallel, warped light filaments; use a wider falloff only
         // where the bed and projected footprint can actually resolve them.
         float b0 = sin(dot(p,vec2(.633,.492))+warp+t*.31);
@@ -3192,11 +3192,11 @@ export function coveWater(uTime, low) {
         float rim=1.0-smoothstep(.987,1.020,vD.y);
         gl_FragColor=vec4(c,alpha*rim);
         #else
-        vec3 col = mix(vec3(0.42, 0.86, 0.84), vec3(0.08, 0.5, 0.74), smoothstep(0.1, 2.2, d));
+        vec3 col = mix(vec3(.15,.48,.43),vec3(.027,.20,.25),smoothstep(.1,2.2,d));
         float caus = pow(abs(sin(vP.x * 0.6 + uTime * 0.5 + sin(vP.z * 0.35)) * sin(vP.z * 0.5 - uTime * 0.45 + sin(vP.x * 0.3))), 6.0);
         col += caus * 0.22 * smoothstep(2.6, 0.2, d);
         float lip = smoothstep(0.12, 0.0, d) * 0.35 + smoothstep(0.97, 1.02, vD.y) * 0.2;
-        col = mix(col, vec3(1.0), lip); float a = mix(0.20, 0.80, smoothstep(0.06, 2.2, d)); a = max(a, lip);
+        col = mix(col, vec3(1.0), lip); float a = mix(.14,.70,smoothstep(.06,2.7,d)); a = max(a, lip);
         gl_FragColor = vec4(col, a * (1.0 - smoothstep(0.99, 1.02, vD.y) * 0.5));
         #endif
         #include <tonemapping_fragment>

@@ -264,9 +264,9 @@ ${low ? `        ${WATER_FOOTPRINT_FILTER}` : `        uniform vec3 uSkyZenith; 
         #endif
         float facing = max(dot(n, V), 0.0), fres = pow(1.0 - facing, 4.0);
         // Beer-Lambert depth: crystal shallow banks -> rich emerald/sapphire channel (all < 0.78)
-        vec3 shallow = mix(vec3(0.15, 0.52, 0.48), vec3(0.08, 0.28, 0.26), st);
-        vec3 mid = mix(vec3(0.055, 0.33, 0.37), vec3(0.028, 0.16, 0.18), st);
-        vec3 deep = mix(vec3(0.022, 0.17, 0.23), vec3(0.012, 0.08, 0.11), st);
+        vec3 shallow = mix(vec3(.12,.47,.43),vec3(.08,.28,.26),st);
+        vec3 mid = mix(vec3(.045,.30,.34),vec3(.028,.16,.18),st);
+        vec3 deep = mix(vec3(.018,.153,.209),vec3(.012,.08,.11),st);
         float dm = smoothstep(0.08, 1.5, d), dd = smoothstep(1.3, 5.0, d);
         vec3 col = mix(mix(shallow, mid, dm), deep, dd);
         float lit = (0.70 + 0.40 * clamp(dot(n, uSun), 0.0, 1.0)) * (1.0 - 0.30 * st);
@@ -284,7 +284,7 @@ ${low ? `        #ifdef ULTRA_Q
           vec3 skyHigh = mix(uSkyZenith, vec3(.11,.14,.19), st);
           vec3 reflectedSky = mix(skyLow,skyHigh,smoothstep(0.0,.75,reflect(-V,n).y));
           float grazing = 1.0 - smoothstep(.07,.59,abs(V.y));
-          float opticalMirror = mix(.025 + fres*.38, .025 + grazing*.68, calm*(1.0-st*.37));
+          float opticalMirror = mix(.025 + fres*.38, .025 + grazing*.72, calm*(1.0-st*.37));
           col = mix(col,reflectedSky,opticalMirror);
         #endif
         #ifdef ULTRA_Q
@@ -293,7 +293,7 @@ ${low ? `        #ifdef ULTRA_Q
           col += uSunColor * ultraSunGlint(n, V, uSun, waterWorldXZ(localWind), st, max(1.0 - rf, subpixel * 0.62), speedRough) * 0.67;
         #else
         vec3 sky = mix(mix(vec3(0.12, 0.19, 0.24), vec3(0.22, 0.30, 0.37), clamp(reflect(-V, n).y * 2.0, 0.0, 1.0)), vec3(0.07, 0.10, 0.13), st);
-${low ? `        col = mix(col, sky, 0.04 + fres * 0.40);` : `        #ifdef LOW_Q
+${low ? `        col = mix(col, sky, .025 + fres * .68);` : `        #ifdef LOW_Q
         col = mix(col, sky, 0.04 + fres * 0.40);
         #endif`}
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
@@ -367,7 +367,7 @@ ${low ? `        float foam = clamp(bank * 0.72 + boil * 0.85 + wake * 0.55 + st
         }
         // Crystal-clear see-through emerald/turquoise depth transparency (see riverbed, lakebed, rocks & fish)
         float downView = smoothstep(0.18, 0.76, V.y);
-        float a = mix(0.24, 0.86, smoothstep(0.05, 3.0, d));
+        float a = mix(.22,.85,smoothstep(.05,3.3,d));
 ${low ? `        a -= (1.0 - smoothstep(0.35, 2.6, d)) * downView * 0.14 * (1.0 - st * 0.72);` : `        #ifndef LOW_Q
           float nearBed = (1.0 - smoothstep(.45, 4.4, d));
           float downward = smoothstep(.24,.73,V.y);
@@ -378,7 +378,7 @@ ${low ? `        a -= (1.0 - smoothstep(0.35, 2.6, d)) * downView * 0.14 * (1.0 
         // At the falls and in storms keep the existing scatter/foam instead.
         float bedWindow = smoothstep(.35,.80,V.y) * (1.0-smoothstep(4.3,7.8,d)) *
           (1.0-smoothstep(.24,.77,st)) * (1.0-clamp(boil+wake,0.0,1.0));
-        a = clamp(a - .26 * bedWindow, 0.14, 0.96);
+        a = clamp(a - .29 * bedWindow, .12, .96);
         a = max(a, foam * 0.91) * smoothstep(-0.12, 0.10, vD);
         a *= 1.0 - (1.0 - lake) * smoothstep(uMouth.x - uMouth.y * 0.75, uMouth.x - 4.0, vF.x);
         gl_FragColor = vec4(col, a);

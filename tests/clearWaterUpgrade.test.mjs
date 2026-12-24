@@ -174,7 +174,10 @@ test('underwater atmosphere adds bounded sun rays on both tiers, tiered particle
 test('lakes, lagoon, and river water have clear depth transparency, dual-layer caustics, and fuller fish shoals', () => {
   const rwSrc = fs.readFileSync(new URL('../js/island/riverWater.js', import.meta.url), 'utf8');
   assert.ok(rwSrc.includes('Animated sunlight caustics on shallow lakebed & riverbed'));
-  assert.ok(rwSrc.includes('float a = mix(0.24, 0.86, smoothstep(0.05, 3.0, d));'));
+  const alpha=rwSrc.match(/float a = mix\(([.\d]+),\s*([.\d]+),\s*smoothstep\(([.\d]+),\s*([.\d]+),\s*d\)\);/);
+  assert.ok(alpha,'bounded depth opacity formula is retained');
+  const [,a0,a1,d0,d1]=alpha.map(Number);
+  assert.ok(a0>=.15&&a0<=.24&&a1>=.8&&a1<=.9&&a1>a0&&d0>=0&&d1>d0&&d1<=4,'clear shallow/deep contrast');
   assert.ok(rwSrc.includes('nFish = low ? 5 : 8'));
   assert.ok(rwSrc.includes('maxRiverSchools = low ? 2 : 4'));
 });

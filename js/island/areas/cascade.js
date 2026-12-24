@@ -234,7 +234,12 @@ const waterFS=atm+`
     foam=clamp(foam+fall*(.075+.26*fizz)+.29*plunge,0.,1.);
     vec3 froth=mix(vec3(.44,.73,.75),vec3(.96,.99,1.),.22+.58*fizz+.2*foam);
     col=mix(col,froth*lit*(.79+.27*body.g),foam);
-    float opacity=mix(.17,.90,smoothstep(.0,2.35,optical));
+    #ifdef RESERVOIR
+      // Quieter headwater only. The spill/side curtains keep their original opacity.
+      float opacity=mix(.15,.84,smoothstep(.0,2.7,optical));
+    #else
+      float opacity=mix(.17,.90,smoothstep(.0,2.35,optical));
+    #endif
     opacity=max(opacity,clamp(fres*.88+.74*foam+spec*.7,.0,.99));
     opacity=mix(opacity,.81+.16*foam,proximity);
     vec2 sides=vec2(vUv.x,1.-vUv.x);

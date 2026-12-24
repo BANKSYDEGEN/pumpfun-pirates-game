@@ -16,7 +16,7 @@ for(const low of [true,false])test('exterior casino render does not wake animate
  const mods={W:{liveWheelJobs:()=>[()=>made++],liveTables:()=>playing?[{view:true}]:[],setLiveTablesVisible:v=>shown=v},T:{tables3dJobs:()=>[],tables3d:()=>[],setTables3dVisible(){}}};
  state.mods=mods;state.modsP=Promise.resolve(mods);
  const callbacks=[],prev=globalThis.requestAnimationFrame;globalThis.requestAnimationFrame=fn=>callbacks.push(fn);t.after(()=>globalThis.requestAnimationFrame=prev);
- const visit=async()=>{await sleep(265);hook.onBeforeRender(null,null,camera);await Promise.resolve()};
+ const visit=async()=>{await sleep(265);hook.update(camera);await Promise.resolve()};
  v7Dealers(hall,[[0,0,0,0,0]],low);
  const dealers=hall.getObjectByName('casino_dealers_lod');
  // Camera is above the table, but there is no active player ashore.
