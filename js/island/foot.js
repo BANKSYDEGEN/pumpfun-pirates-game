@@ -7,7 +7,7 @@ import { southHit } from './areas/southCoast.js';
 import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
 import { LANDING_ON, GILLY_BOUNDS, gradeShore, FISH_PATHS } from './areas/gillySite.js';
 import { islandForest } from './forestCanopy.js';
-import { createHorizonForest, createCanopyShade, registerTerrainTiles, terrainProbeGeometry, renderedTreeGround } from './forestHorizon.js';
+import { createHorizonForest, createCanopyShade, registerTerrainTiles, terrainProbeGeometry, renderedTreeGround, uploadVegetationPrefix } from './forestHorizon.js';
 import {remoteOn} from '../dock/eastPort.js';
 import { eastTrail } from './eastTrail.js';
 import { crimsonField, openVerge, pennantSites } from './crimsonSurface.js';
@@ -4004,7 +4004,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         const y=Math.fround(fernY(slot.t,slot.base)),index=i*16+13;
         if(matrix.array[index]!==y){matrix.array[index]=y;dirty=true;}
       }
-      if(dirty)matrix.needsUpdate=true;
+      if(dirty)uploadVegetationPrefix(matrix,b.n);
     }
   }
 
@@ -4057,7 +4057,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         renderedTrees.add(t);
       }
     }
-    for (const b of BUCKETS) { b.m.count = b.n; b.m.instanceMatrix.needsUpdate = true; if(b.fernSlots)b.fernSlots.length=b.n; }
+    for (const b of BUCKETS) { b.m.count = b.n; uploadVegetationPrefix(b.m.instanceMatrix,b.n); if(b.fernSlots)b.fernSlots.length=b.n; }
     if(all){if(horizon)horizon.mesh.visible=false;}else fillHorizon(cx,cz);
   }
   // Keep the original High wildflowers; the tall triangular grass layer is gone.

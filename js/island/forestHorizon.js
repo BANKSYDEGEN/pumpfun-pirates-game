@@ -101,6 +101,19 @@ export function horizonGeometry(cap){
   return g;
 }
 
+// Instanced vegetation only draws the active prefix. Keep the largest
+// still-pending range across refills until WebGLAttributes consumes it;
+// a hidden bucket may shrink and regrow without an intervening draw.
+export function uploadVegetationPrefix(attr,count){
+  let end=Math.min(attr.array.length,count*attr.itemSize);
+  if(end<=0)return false;
+  for(const range of attr.updateRanges)end=Math.max(end,range.start+range.count);
+  end=Math.min(attr.array.length,end);
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0,end);
+  attr.needsUpdate=true;
+  return true;
+}
 export function createHorizonForest({low=false}={}){
   const rules=low?HORIZON_FOREST.low:HORIZON_FOREST.high;
   let ready=false;
@@ -155,7 +168,7 @@ export function createHorizonForest({low=false}={}){
       n++;
     }
     mesh.count=n;mesh.visible=n>0;
-    if(dirty){mesh.instanceMatrix.needsUpdate=true;forms.needsUpdate=true;}
+    if(dirty){uploadVegetationPrefix(mesh.instanceMatrix,n);uploadVegetationPrefix(forms,n);}
   }
   return {mesh,ready:()=>ready,fill,rules};
 }
