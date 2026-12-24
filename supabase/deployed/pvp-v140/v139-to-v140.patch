@@ -1,0 +1,15 @@
+--- a/pvp/admin.ts
++++ b/pvp/admin.ts
+@@ -244,7 +244,11 @@
+   // Public world records have no identity-dependent fields. Preserve the
+   // existing uncached read/freshness; resolve credentials only for other routes.
+   if (action === "admin_world_get") { // [v346] ANY pirate (no identity needed): the owner's sky / weather + collision edits, read from the SERVER (never from a peer)
+-    const { data, error } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();
++    // The projection only excludes non-! keys; worldOf remains the wire allowlist.
++    let {data,error}=await db.rpc("pvp_world_projection_v1").maybeSingle();
++    // The additive SQL may not yet be installed/visible in PostgREST's schema cache.
++    // Never mask authorization, timeout, malformed result, or other DB failures.
++    if(error?.code==="PGRST202")({data,error}=await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle());
+     if (error) return json(503, { ok: false, error: "World settings unavailable." });
+     return json(200, { ok: true, populationV1: true, populationDensityV1:densityEnabled, holidayV1: true, serverNow: c.now ? c.now() : Date.now(), world: worldOf(data?.pieces), at: data?.updated_at ?? null });
+   }
