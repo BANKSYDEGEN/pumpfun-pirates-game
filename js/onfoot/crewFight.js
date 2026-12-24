@@ -118,6 +118,14 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
         if (!d || c===d || safeAt(c) || safeAt(d) || ko.get(c) > 0 || Math.abs((c.y??ground(c.x,c.z))-(d.y??ground(d.x,d.z)))>1.7) { c.fight = null; showWeapon(c, null); return; } // 0 enemy crew: hold fire (never the captain)
         // Do not abandon the runner or sprint after a rival through scenery.
         // Once out of reach, normal terrain-aware following retakes control.
+        // The follower owns the breadcrumb gait while the flag runner moves.
+        // Even an in-range gun guard must not plant its feet every frame until
+        // the runner drags it beyond the leash. Let cooldown elapse normally;
+        // stopping briefly can resume defense without a free shot or reset.
+        if(escort&&Math.abs(cap.speed||0)>.65){
+          c.fight=null;showWeapon(c,null);
+          cool.set(c,Math.max(0,(cool.get(c)||0)-dt));return;
+        }
         if(escort&&(Math.hypot(c.x-cap.x,c.z-cap.z)>4.4||Math.hypot(d.x-cap.x,d.z-cap.z)>8||
           Math.abs((c.y??ground(c.x,c.z))-(d.y??ground(d.x,d.z)))>1.7||
           (f.mode==='sword'&&Math.hypot(d.x-c.x,d.z-c.z)>CF.reach))){c.fight=null;showWeapon(c,null);return;}
