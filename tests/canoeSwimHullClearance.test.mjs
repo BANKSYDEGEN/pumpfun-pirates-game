@@ -20,6 +20,10 @@ const {createCanoe,SAIL,islandSpawnRing}=await import('../js/dock/canoe.js');
 const F=await import('../js/island/foot.js'), CO=await import('../js/island/coast.js');
 const {insideSafeZoneH}=await import('../js/island/safeZones.js');
 const layout={FM:F,harborToFoot:CO.fromHarbor};
+// Start the seated canoe using the existing cinematic fixture API. The
+// removed helm action no longer launches or seats a captain by teleport.
+const deploy=(canoe,ctx)=>{const {s,docking}=ctx;const ok=canoe.tutDeploy(s,docking,{x:s.x,z:s.z,yaw:s.yaw});canoe.state.script=false;return ok;};
+
 for(const low of [true,false])test(`real ${low?'Low':'High'} canoe refuses blocked swim exit, seeks clear side and rechecks moving hull`,()=>{
  for(const config of ['clear','starboard','port','both','moving']){
  const canvas=dom.doc.createElement('canvas'),camera=new T.PerspectiveCamera(),scene=new T.Scene(),pirate={object:new T.Group(),update(){}};
@@ -32,7 +36,7 @@ for(const low of [true,false])test(`real ${low?'Low':'High'} canoe refuses block
    swimHullAt:(x,z)=>{hull.prepare(ship,peers,x,z);return (x,y,z)=>hull.blocked(x,y,z);}});
  let exit=null;
  const ctx={s:ship,docking,walker,controls,walkerExit(){walker.exit();},goSwimAt(x,z,yaw){walker.enter(x,z,yaw);exit=[x,walker.w.y,z];return true;}};
- assert.ok(canoe.act('launchCanoe',ctx));
+ assert.ok(deploy(canoe,ctx));
  const run=(n)=>{for(let i=0;i<n;i++)canoe.tick(1/60,{s:ship,joy:walker.w.joy,camera,controls,pirateObj:pirate.object});};
  canoe.onKey({code:'KeyW'},true);run(220);canoe.onKey({code:'KeyW'},false);run(110);
  const c=canoe.state, right=[Math.cos(c.cyaw),-Math.sin(c.cyaw)],forward=[Math.sin(c.cyaw),Math.cos(c.cyaw)],water=world.water(c.cx,c.cz);

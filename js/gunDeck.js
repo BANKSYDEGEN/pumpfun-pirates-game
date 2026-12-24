@@ -263,6 +263,7 @@ export function* gunDeckArt(kit,p,{propsOnly=false,deferProps=false}={}){
       B('ebony',x+s*.41,y+.482,z,.02,.064,.029);
   }
   if(!propsOnly){
+  kit.structure?.(true);
   // Recessed sliding doors disappear into a double-skinned bulkhead.
   const H=d.top-d.y,mid=d.y+H*.5,z=d.z;
   for(const s of [-1,1]){
@@ -339,6 +340,7 @@ export function* gunDeckArt(kit,p,{propsOnly=false,deferProps=false}={}){
     B('teak',L.bottomX+.02,L.top-.166,L.z,.046,.324,wide);
     B('brass',L.bottomX+.02,L.top-.011,L.z,.055,.020,wide);
   }
+  kit.structure?.(false);
   const chest=h.stores.find(v=>v.type==='chest');
   if(chest)strongbox(chest);
   }

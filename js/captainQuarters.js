@@ -94,7 +94,7 @@ function bakeCabin(room,B,door,lite,plan){
   const {z:aft,floor:base,length:L,half:W,height:H,windows}=room;
   const size=[W,L,H], zero=[0,0,0], unit=new THREE.BoxGeometry(1,1,1);
   const bins=[[],[],[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
-  let batch=0,chartOnly=false; const chartParts=[];
+  let batch=0,chartOnly=false,structure=true; const chartParts=[];
   // Bake positions, normals and finish selectors into two indexed batches.
   function add(key,src,pos=zero,rot=zero,scale=[1,1,1]){
     const g=src.clone();
@@ -102,7 +102,7 @@ function bakeCabin(room,B,door,lite,plan){
     g.applyMatrix4(m);
     if(!g.attributes.normal)g.computeVertexNormals();
     if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i));
-    finishPiece(g,key,size);
+    finishPiece(g,key,size,structure);
     if(src.userData.hold){
       const h=src.userData.hold,d=h.bulkhead,pos=g.attributes.position,rgb=g.attributes.color;
       // These factors live in the cached vertex colors, costing no per-frame
@@ -132,7 +132,7 @@ function bakeCabin(room,B,door,lite,plan){
     if(!lite && bevel>0) add(key,new RoundedBoxGeometry(w,h,d,1,Math.min(bevel,w*.46,h*.46,d*.46)),[x,y,z],rotation);
     else add(key,unit,[x,y,z],rotation,[w,h,d]);
   }
-  const kit={box,add,lite,batch(i){batch=i;bins[i]??=[];}};
+  const kit={box,add,lite,batch(i){batch=i;bins[i]??=[];},structure(value){structure=value;}};
   // The floor covers the projecting wings of the gallery as well as the
   // regular hull planking. The ceiling follows the underside of the helm.
   const o=plan.opening,hatch=o?o.z-aft:L+.2;
@@ -336,6 +336,7 @@ function bakeCabin(room,B,door,lite,plan){
     const a=i*Math.PI/4;
     add('gilding',new THREE.OctahedronGeometry(1),[.068*Math.sin(a),dy+dh+.304+.068*Math.cos(a),dz+.188],[0,0,-a],[.022,.075,.025]);
   }
+  structure=false;
   // Each end curtain gathers into a braided tie below the arch, leaving
   // the middle of each sash unobstructed. Both faces share the same weave.
   for(const s of [-1,1]){
@@ -379,6 +380,7 @@ function bakeCabin(room,B,door,lite,plan){
     }
   }
   chartOnly=false;
+  structure=true;
   if(!lite){
     // Carved relief above the central compass echoes the stern rail.
     for(const s of [-1,1]){
@@ -389,6 +391,7 @@ function bakeCabin(room,B,door,lite,plan){
       }
     }
   }
+  structure=false;
   fitOut(kit,room,door,plan);
   buildChartDesk(kit,room);
   buildBerth(kit,room);

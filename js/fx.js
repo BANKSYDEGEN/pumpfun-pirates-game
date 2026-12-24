@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { waveHeight } from './ocean.js';
 import { toonRamp } from './toon.js';
 
+import { shipShotPalette } from './shipPaint.js';
+
+// Resolve only the displayed compiled model's finite authored palette.
+export function shipRoundShotSkin(owner) {
+  const ud=owner?.mesh?.userData;
+  const id=ud?.shotPaint || ud?.skinId;
+  return shipShotPalette(id) ? id : 'classic';
+}
+
 // Only active point/instance rows draw. Each private attribute has one
 // reusable range; a new update replaces it because every current active row
 // is already valid in the backing array, even when a frame was not rendered.
@@ -247,9 +256,13 @@ export class FX {
   // Keep the physical mesh at the barrel. Once its projection gets very
   // small, preserve a few pixels of iron and sky reflection, in the same
   // opaque, depth-tested draw. No halo, extra lights or collider scaling.
-  roundShotMaterial(radius, maxRadius) {
-    return new THREE.ShaderMaterial({
-      uniforms: { uHeight: this.shotHeight, uRadius: { value: radius }, uMax: { value: maxRadius } },
+  roundShotMaterial(radius, maxRadius, skin = 'classic') {
+    const palette = shipShotPalette(skin);
+    const tint = palette ? new THREE.Color(palette.body) : new THREE.Color();
+    const glint = palette ? new THREE.Color(palette.glint) : new THREE.Color();
+    const material = new THREE.ShaderMaterial({
+      uniforms: { uHeight: this.shotHeight, uRadius: { value: radius }, uMax: { value: maxRadius },
+        uSkin: { value: palette ? 1 : 0 }, uTint: {value:tint}, uGlint:{value:glint} },
       vertexShader: `
         uniform float uHeight, uRadius, uMax;
         varying vec3 vNormalEye;
@@ -265,6 +278,8 @@ export class FX {
           gl_Position = projectionMatrix * (eye + modelViewMatrix * vec4(position * (r/uRadius), 0.));
         }`,
       fragmentShader: `
+        uniform float uSkin;
+        uniform vec3 uTint, uGlint;
         varying vec3 vNormalEye;
         varying float vFar;
         void main(){
@@ -274,11 +289,17 @@ export class FX {
           float rim = 1. - smoothstep(.23, .64 + .24*vFar, n.z);
           vec3 iron = mix(vec3(.009,.008,.009),vec3(.13,.16,.19),sky);
           vec3 light = mix(vec3(.49,.52,.55),vec3(.98,.82,.57),sky);
+          iron = mix(iron, uTint * mix(.25, .88, sky), uSkin);
+          light = mix(light, uGlint, uSkin);
           gl_FragColor = vec4(iron + light * (rim * (.37+.49*vFar) + glint*.67), 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
     });
+    // Ash remains ash; just a small reflection of the colored shot. Cached
+    // once per material, consumed by the existing particle pool without allocation.
+    material.userData.shotAsh = palette ? [.85*.84+glint.r*.16,.81*.84+glint.g*.16,.73*.84+glint.b*.16] : null;
+    return material;
   }
   createSight() {
     const g = new THREE.BufferGeometry();
@@ -415,6 +436,7 @@ export class FX {
     if (!(speed > 0) || !Number.isFinite(speed)) return;
     const spacing = (this.q < 1 ? .81 : .54) * (speed > 90 ? 1.85 : 1);
     const stride = spacing / speed;
+    const ash=b.mesh?.material?.userData?.shotAsh;
     let t = b.ashDelay ?? stride;
     for (; t <= dt; t += stride) {
       const a = dt - t;
@@ -422,7 +444,7 @@ export class FX {
       const y = p.y - a * (v.y + .5 * gravity * a);
       const w = speed > 90 ? 1.95 : 1.28;
       this.soft.emitRaw(x, y, z, rnd(-.16,.16), rnd(.12,.48), rnd(-.16,.16),
-        .85, .81, .73, w * rnd(.91,1.16), rnd(.21,.32), -.24, 1.9,
+        ash?.[0] ?? .85, ash?.[1] ?? .81, ash?.[2] ?? .73, w * rnd(.91,1.16), rnd(.21,.32), -.24, 1.9,
         this.q < 1 ? .42 : .34, false, .7);
     }
     b.ashDelay = t - dt;

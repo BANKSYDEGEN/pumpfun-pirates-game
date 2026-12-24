@@ -41,7 +41,7 @@ const palette = {
   parchment:[0xe3c998,3], map:[0xffffff,4], candle:[0xffda91,5], floor:[0x98704f,6], carpet:[0x992e23,7],
   islandChart:[0xffffff,9], gilding:[0xc89951,1], paint:[0x1b343b,0], glass:[0xb9dded,8]
 };
-export function finishPiece(g,key,size) {
+export function finishPiece(g,key,size,structure=false) {
   const [hex,mode]=palette[key];
   const c=new THREE.Color(hex), n=g.attributes.position.count;
   const rgb=new Float32Array(n*3), dims=new Float32Array(n*3);
@@ -50,7 +50,7 @@ export function finishPiece(g,key,size) {
   for(let i=0;i<n;i++){
     rgb[i*3]=c.r;rgb[i*3+1]=c.g;rgb[i*3+2]=c.b;
     dims.set(size,i*3);
-    uv.setX(i,mode*2+Math.max(.001,Math.min(.999,uv.getX(i))));
+    uv.setX(i,(mode+(structure&&(mode===0||mode===6)?10:0))*2+Math.max(.001,Math.min(.999,uv.getX(i))));
   }
   g.setAttribute('color',new THREE.BufferAttribute(rgb,3));
   g.setAttribute('aRoom',new THREE.BufferAttribute(dims,3));
@@ -110,11 +110,11 @@ const vertex=`
 attribute vec3 aRoom;
 varying vec3 qP,qN,qSize;
 varying vec2 qUV;
-varying float qKind;`;
+varying float qKind,qStructure;`;
 const varying=`
 varying vec3 qP,qN,qSize;
 varying vec2 qUV;
-varying float qKind;`;
+varying float qKind,qStructure;`;
 const surf=`
 uniform sampler2D qChart;
 uniform sampler2D qIslandChart;
@@ -285,10 +285,10 @@ export function cabinSurface(glass,lite){
   if(glass) mat.forceSinglePass=true;
   const chart=glass?null:seaChart();
   const island=glass?null:islandChartTexture(chart);
-  mat.customProgramCacheKey=()=> 'quarters-v4-'+key;
+  mat.customProgramCacheKey=()=> 'quarters-v5-'+key;
   mat.onBeforeCompile=s=>{
     s.vertexShader=vertex+'\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      qP=position;qN=normal;qSize=aRoom;qKind=floor(uv.x*.5);qUV=vec2(uv.x-qKind*2.,uv.y);`);
+      qP=position;qN=normal;qSize=aRoom;float encoded=floor(uv.x*.5);qStructure=step(10.,encoded);qKind=encoded-qStructure*10.;qUV=vec2(uv.x-encoded*2.,uv.y);`);
     if(glass){
       s.fragmentShader=varying+'\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
         float rim=pow(1.-abs(dot(normalize(vViewPosition),normal)),4.);
@@ -325,19 +325,24 @@ export function cabinPalette(skin,custom){
   const accent=safeColor(paint?custom.sails:s.stripe??p.stripe,0xa1743d);
   // Retain texture detail in deep blacks and highly saturated emissive skins.
   cloth.lerp(new THREE.Color(0x594b38),.11);
-  return {cloth,wood,trim,accent,elite:eliteStyles[id]||0};
+  const parts=skin?.parts||{};
+  const structure=!!paint||id!=='classic';
+  const boards=safeColor(paint?custom.hull:parts.plank??p.wood??s.hull,0x78432b);
+  const deck=safeColor(paint?custom.deck??custom.hull:parts.deck??parts.plank??p.wood??s.hull,0x98704f);
+  const film=id==='diamond'?1:id==='opal'?2:id==='celestial'?3:id==='ghost'?4:id==='golden'||id==='sunking'?5:0;
+  return {cloth,wood,trim,accent,elite:eliteStyles[id]||0,structure,boards,deck,film};
 }
 const v3=c=>c.toArray().map(x=>x.toFixed(7)).join(',');
 const colorTest=(name)=>'distance(diffuseColor.rgb,vec3('+v3(new THREE.Color(palette[name][0]))+'))<.011';
 const themes=new WeakMap();
 function themed(material,theme){
   const mat=material.clone();mat.name=material.name+'.ship-theme';
-  mat.customProgramCacheKey=()=>material.customProgramCacheKey()+'-ship-theme-v2';
-  const uniforms={qShipCloth:{value:theme.cloth},qShipWood:{value:theme.wood},qShipTrim:{value:theme.trim},qShipAccent:{value:theme.accent},qElite:{value:theme.elite}};
+  mat.customProgramCacheKey=()=>material.customProgramCacheKey()+'-ship-theme-v3';
+  const uniforms={qShipCloth:{value:theme.cloth},qShipWood:{value:theme.wood},qShipTrim:{value:theme.trim},qShipAccent:{value:theme.accent},qElite:{value:theme.elite},qShipBoards:{value:theme.boards},qShipDeck:{value:theme.deck},qStructureOn:{value:+theme.structure},qShipFilm:{value:theme.film}};
   mat.onBeforeCompile=(shader,renderer)=>{
     material.onBeforeCompile(shader,renderer);
     Object.assign(shader.uniforms,uniforms);
-    shader.fragmentShader='uniform vec3 qShipCloth,qShipWood,qShipTrim,qShipAccent; uniform float qElite;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform vec3 qShipCloth,qShipWood,qShipTrim,qShipAccent; uniform float qElite,qStructureOn,qShipFilm; uniform vec3 qShipBoards,qShipDeck;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         bool cabinUpper=qP.y>-.011 && qP.y<qSize.z && qP.z>=-.02 && qP.z<=qSize.y+.07;
         float cabinKind=floor(qKind+.5);
@@ -349,10 +354,34 @@ function themed(material,theme){
           else if(cabinPaint) diffuseColor.rgb=mix(qShipWood,qShipAccent,.22);
           else if(cabinTimber) diffuseColor.rgb=mix(diffuseColor.rgb,qShipWood,qElite>.5?.46:.17);
           else if(cabinKind==1. && (${colorTest('brass')} || ${colorTest('gilding')})) diffuseColor.rgb=qShipTrim;
+        }
+        if(qStructureOn>.5 && qStructure>.5){
+          // Structural boards retain the grain and distinct panel relief rather
+          // than inheriting the unpainted furniture stain.
+          float originalLight=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+          vec3 structurePaint=cabinKind==6.?qShipDeck:qShipBoards;
+          diffuseColor.rgb=structurePaint*(.78+.44*smoothstep(.02,.36,originalLight));
         }`)
       .replace('vec3(.41,.222,.08),threadGold','qShipTrim,threadGold')
       .replace('vec3(.59,.385,.145),embroidery','qShipTrim,embroidery')
       .replace('#include <opaque_fragment>',`
+        if(qStructureOn>.5 && qStructure>.5){
+          // The same local timber grain continues underneath prestige finishes.
+          // Cyan/violet prism and shell colours shift with view angle, not with
+          // geometry or collision. The glass, metalwork and furniture are excluded.
+          float prism=pow(1.-clamp(abs(dot(normalize(vViewPosition),normal)),0.,1.),2.);
+          float phase=dot(qP,vec3(.19,.33,.12))+.42*normal.x+.29*normal.y+.27*prism;
+          vec3 spectrum=.5+.5*cos(6.283185*(phase+vec3(.0,.36,.67)));
+          if(qShipFilm==1. || qShipFilm==2.){
+            vec3 sheen=mix(vec3(.16,.31,.70),vec3(.75,.94,1.),spectrum);
+            if(qShipFilm==2.)sheen=mix(vec3(.22,.48,.56),vec3(.95,.75,.98),spectrum);
+            outgoingLight=mix(outgoingLight,sheen*(.48+.28*prism),.56)+sheen*(.09+.24*prism);
+          }else if(qShipFilm==3.){
+            vec3 nebula=mix(vec3(.025,.035,.15),vec3(.37,.09,.57),spectrum.r);
+            outgoingLight=mix(outgoingLight,nebula,.45)+nebula*prism*.24;
+          }else if(qShipFilm==4.)outgoingLight+=vec3(.035,.29,.13)*(.32+.7*prism);
+          else if(qShipFilm==5.)outgoingLight+=vec3(.75,.43,.12)*(.15+.58*prism);
+        }
         if(cabinUpper && qElite>0.5){
           // Distinct jacquard motifs, sewn metallic threads and fine inlay.
           // Derivative fade keeps them stable on mobile and at oblique angles.
@@ -381,7 +410,12 @@ export function applyCabinTheme(ship,skin,custom){
   const fitting=ship?.getObjectByName?.('quarters.fittings'),stock=fitting?.userData.cabinMaterial;
   if(!stock)return false;
   const theme=cabinPalette(skin,custom);
-  for(const mesh of [fitting,ship.getObjectByName('quarters.chart-display')].filter(Boolean)){
+  const names=['quarters.chart-display','portLeaf','starboardLeaf','store.left','store.right'];
+  for(const mesh of [fitting,...names.map(k=>ship.getObjectByName(k))].filter(Boolean)){
+    // Default doors retain the stock look; a changed skin has an isolated
+    // theme material per movable leaf. Resetting uses the existing stock again.
+    const leaf=mesh!==fitting&&mesh.name!=='quarters.chart-display';
+    if(leaf&&!theme.structure&&!themes.has(mesh))continue;
     let entry=themes.get(mesh);
     if(!entry){
       entry=themed(mesh.userData.cabinMaterial,theme);themes.set(mesh,entry);
@@ -389,9 +423,11 @@ export function applyCabinTheme(ship,skin,custom){
       const previous=mesh.userData.dispose;
       mesh.userData.dispose=()=>{entry.mat.dispose();previous?.();themes.delete(mesh);};
     }else{
-      for(const [k,v] of [['qShipCloth',theme.cloth],['qShipWood',theme.wood],['qShipTrim',theme.trim],['qShipAccent',theme.accent]])entry.uniforms[k].value.copy(v);
+      for(const [k,v] of [['qShipCloth',theme.cloth],['qShipWood',theme.wood],['qShipTrim',theme.trim],['qShipAccent',theme.accent],['qShipBoards',theme.boards],['qShipDeck',theme.deck]])entry.uniforms[k].value.copy(v);
       entry.uniforms.qElite.value=theme.elite;
+      entry.uniforms.qStructureOn.value=+theme.structure;entry.uniforms.qShipFilm.value=theme.film;
     }
+    if(leaf)mesh.material=theme.structure?entry.mat:mesh.userData.cabinMaterial;
   }
   const group=ship.getObjectByName('captain-quarters');if(group)group.userData.theme=theme;
   for(const object of group?.getObjectByName('cabin-decor-props')?.children||[])object.material.color.copy(theme.trim);

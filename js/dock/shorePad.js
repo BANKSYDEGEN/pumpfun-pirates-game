@@ -1,6 +1,6 @@
 // [shore-pad] BANKSY 3:00–3:04 AM Dec 7: the sailing-to-shore-to-hull loop on a pad.
-// Pure helpers (node-tested). At sea, A / Cross = auto-slow + drop anchor + enter hull (ANCHOR & HULL);
-// R3 = auto-slow + drop anchor + launch canoe (ANCHOR & CANOE), from any speed.
+// Pure helpers (node-tested). Underway auto-anchor shortcuts are removed.
+// Manually anchor, exit helm and walk to the ship deck canoe launch point.
 // Cannons stay on the triggers / bumpers, so A and Y never fire a broadside. Square / X drops or weighs
 // the anchor without leaving the helm. Cross sets sail when moored; Triangle exits the helm.
 // A at a DOCK prompt still docks (promptA beats the underway fallback).
@@ -35,9 +35,9 @@ export function shorePadPlan({
   if (onFoot && nearShip && !docked) return { Y: 'RETURN TO SHIP', stick: 'WALK' };
   if (docked && !onFoot) return { Y: 'EXIT HELM', A: 'SET SAIL' };
   if (atSea && !onFoot) {
-    if (canDock) return { A: 'DOCK', Y: 'EXIT HELM', R3: 'ANCHOR & CANOE', X: 'DROP ANCHOR', down: 'SAILS DOWN' };
-    if (anchored) return { A: 'ENTER HULL', Y: 'EXIT HELM', R3: 'LAUNCH CANOE', X: 'WEIGH ANCHOR' };
-    return { A: 'ANCHOR & HULL', Y: 'EXIT HELM', R3: 'ANCHOR & CANOE', X: 'DROP ANCHOR', down: 'SAILS DOWN' };
+    if (canDock) return { A: 'DOCK', Y: 'EXIT HELM', X: 'DROP ANCHOR', down: 'SAILS DOWN' };
+    if (anchored) return { A: 'ENTER HULL', Y: 'EXIT HELM', X: 'WEIGH ANCHOR' };
+    return { Y: 'EXIT HELM', X: 'DROP ANCHOR', down: 'SAILS DOWN' };
   }
   return {};
 }

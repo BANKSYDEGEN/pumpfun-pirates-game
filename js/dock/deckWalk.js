@@ -532,6 +532,35 @@ export function mountDeckSurface(meta,frame,w,seats,contacts){
 // Fishing uses the same physical floor as the walker. The stern roof and
 // the cabin can share X/Z, so a footprint or the door's open bit is not enough.
 const FISHING_DECK = new Set(['deck','quarter','quarterBridge','helm','forecastle','stairs','upperStairs','lookout']);
+// Use the existing mirrored boarding aperture rather than putting furniture
+// in a cannon aisle. Smaller hulls with only rope bays get a deck-edge station.
+export function deckCanoeSites(meta,deck){
+  const w=meta?.walkInfo,b=w?.boardingBay;
+  if(!b||!deck)return [];
+  const sites=[];
+  for(const side of [-1,1]){
+    if(b.plank){
+      const p=b.plank,x=side*(p.end-.30),z=p.z,y=boardingPlankY(p,x);
+      if(deck.at(x,z,y)?.stage==='plank'){sites.push({x,y,z,side});continue;}
+    }
+    const z=b.z,y=w.deckY(z);
+    for(let inset=.24;inset<=.84;inset+=.10){
+      const x=side*(w.half(z)-inset);
+      if(deck.at(x,z,y)?.stage==='deck'){sites.push({x,y,z,side});break;}
+    }
+  }
+  return sites;
+}
+export function nearDeckCanoeSite(D,W){
+  if(!D||!W?.active||D.visit||D.scope||D.dockJump||D.deckHop||
+    W.ride||W.rest||W.air||W.body?.air||W.swim||W.body?.swim||W.down)return null;
+  const F=D.frame,S=D.surface,[x,z]=S.local(W.x,W.z),y=(W.y-F.y)/(F.scaleY??F.scale);
+  const layer=S.deck.at(x,z,y);
+  if(!layer||!['deck','plank'].includes(layer.stage))return null;
+  return (D.canoeSites??=deckCanoeSites(D.mesh.userData,S.deck)).find(p=>
+    Math.abs(y-p.y)<.36&&Math.hypot(x-p.x,z-p.z)<.75)||null;
+}
+
 export function isExposedFishingDeck({surface,frame}, W){
   const [x,z]=surface.local(W.x,W.z), y=(W.y-frame.y)/(frame.scaleY??frame.scale);
   const floor=surface.deck.at(x,z,y);

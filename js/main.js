@@ -40,7 +40,7 @@ import { warmProceduralDeck } from './shipFinish.js';
 import { buildShip, animateShip, makeSkullTexture, makePillTexture, wind, disposeShip, ENEMY_SCHEMES, stretchFor, setShipDetail } from './ships.js';
 import { makeChest, chestTime, createIslands } from './props.js';
 import { toon } from './toon.js'; // [enemy variety] ram spike
-import { FX } from './fx.js';
+import { FX, shipRoundShotSkin } from './fx.js';
 import { bindCrewDeckLights, setCrewQuality, crewFire, crewHit, crewSteer, rebakeCrewV4 } from './crew.js';
 import { initEmotes, emoteTick, clearEmotes } from './emotes.js'; // [v96] quick-chat wheel // [Raul] deck crew · [v87] crew react to hits
 import { ARMORED_ENEMIES as ARMORED } from './soundProfile.js'; // [Raul] damage sounds
@@ -786,7 +786,15 @@ const enemies = [], balls = [], loot = [];
 const ballGeo = new THREE.SphereGeometry(0.22, 14, 10);
 const ballMat = fx.roundShotMaterial(.22, 1.45);
 const ballPool = []; // [escorts] pooled cannonballs: meshes stay in the scene, hidden when idle
-function getBall() { const m = ballPool.pop() || (() => { const b = new THREE.Mesh(ballGeo, ballMat); scene.add(b); return b; })(); m.visible = false; return m; }
+const ballMaterials = new Map([['classic',ballMat]]);
+function getBall(owner) {
+  const key=shipRoundShotSkin(owner);
+  if(!ballMaterials.has(key))ballMaterials.set(key,fx.roundShotMaterial(.22,1.45,key));
+  const m = ballPool.pop() || (() => { const b = new THREE.Mesh(ballGeo, ballMat); scene.add(b); return b; })();
+  // Each pooled mesh snapshots the firing ship's displayed skin. Active shots
+  // keep their own material through other volleys or a later skin swap.
+  m.material=ballMaterials.get(key);m.visible = false; return m;
+}
 function freeBall(m) { m.visible = false; ballPool.push(m); }
 
 // ---------- enemies ----------
@@ -996,7 +1004,7 @@ function fire(shooter, side, target = null, accuracy = 1) {
     const v = new THREE.Vector3(vol.x, vol.y, vol.z);
     // [v95] the ball is LAUNCHED from its muzzle when its turn in the ripple comes (updateBalls, after this frame's ship moves):
     // spawning it here left delayed balls hanging where the gun WAS (up to ~8 m behind a ship at full speed) and a frame stale
-    const mesh = getBall(); mesh.position.copy(p); mesh.visible = false;
+    const mesh = getBall(shooter); mesh.position.copy(p); mesh.visible = false;
     balls.push({ mesh, v, owner: shooter, life: 6, delay: i * gap, muzzle: m, gi: i, side, p0: p.clone(), ...(plan?{fleetVolley,fleetShoreLethal:plan.shore.has(i)}:{}) });
     if (shot && !plan) shot.push({ p: p.clone(), v: v.clone(), delay: i * gap, side, i }); // [pvp]
   });

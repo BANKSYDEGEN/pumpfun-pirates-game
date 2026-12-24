@@ -266,6 +266,7 @@ export function fitOut(kit,room,door,p=quartersPlan({room,door})){
   add('brass',new T.CylinderGeometry(.063,.046,.08,8),[cx+.1,1.28,cz+.096]);
   if(!p.hold)return; // single-deck cabin: no lower geometry or stair
   const low=p.low-p.floor;
+  kit.structure?.(true);
   if(p.hold.loft)buildCargoLoft({add,box,lite},p);
   else{
   const h=p.hold.z-p.z;
@@ -294,11 +295,13 @@ export function fitOut(kit,room,door,p=quartersPlan({room,door})){
     box('teak',s*.45,low/2,h+.47,.072,-low,.08);
     box('candle',s*1.18,-.54,h-1.33,.1,.28,.115);
     for(const y of [-.7,-.38])box('brass',s*1.18,y,h-1.33,.16,.045,.165);
+    kit.structure?.(false);
     for(const t of [-1,1]){
       const crate=h+(t<0&&s>0?-1.08:t*1.67);
       box('teak',s*.89,low+.35,crate,.64,.7,.72);
       for(const y of [.08,.61])box('iron',s*.89,low+y,crate,.66,.048,.735);
     }
+    kit.structure?.(true);
   }
   }
   // Same run and rise as the cut deck and walker layer. The only pieces
@@ -315,6 +318,7 @@ export function fitOut(kit,room,door,p=quartersPlan({room,door})){
     const x=F.x+side*(F.hx-.028);
     box('walnut',x,low*.5-.11,(A+B)/2,.054,.094,Math.hypot(sh,F.top-F.low),[Math.atan2(F.top-F.low,sh),0,0]);
   }
+  kit.structure?.(false);
   if(p.hold.bulkhead)return dressHold(kit,p,{deferProps:true});
   // Visible lower-hold cargo chest: the same real storage is opened here.
   const chest=p.hold.chest-p.z;

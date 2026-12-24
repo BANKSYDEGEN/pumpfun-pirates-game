@@ -1,4 +1,5 @@
 import { applyCabinTheme } from './quartersFinish.js';
+import { shotRackColor } from './shipPaint.js';
 // [Raul] upgrade visuals — PUMPFUN PIRATES · Storm Hunt — modular trait-part ship compiler
 // The player's ship is COMPILED from the Shipwright upgrade levels (js/upgrades.js) + the equipped skin (js/skins.js):
 //   1. HULL picks one of seven hull builds (sloop → brig → frigate → man-o'-war). Each is a real hull from
@@ -60,8 +61,8 @@ export const TRAITS = {
     { perSide: tierVal('cannons', 4), big: 1.38, swivels: true, bowChaser: true, sternGuns: true },
     { perSide: tierVal('cannons', 5), big: 1.42, swivels: true, bowChaser: true, sternGuns: true },
     { perSide: tierVal('cannons', 6), big: 1.48, swivels: true, bowChaser: true, sternGuns: true, lowerDeck: true },
-    { perSide: tierVal('cannons', 7), big: 1.54, swivels: true, bowChaser: true, sternGuns: true, lowerDeck: true, mortar: true },
-    { perSide: tierVal('cannons', 8), big: 1.6, swivels: true, bowChaser: true, sternGuns: true, lowerDeck: true, mortar: true, gold: true },
+    { perSide: tierVal('cannons', 7), big: 1.54, swivels: true, bowChaser: true, sternGuns: true, lowerDeck: true },
+    { perSide: tierVal('cannons', 8), big: 1.6, swivels: true, bowChaser: true, sternGuns: true, lowerDeck: true, gold: true },
   ],
   reload: [{}, { racks: true }, { racks: true, litPorts: true }, { racks: true, litPorts: true, linstocks: true }, { racks: true, litPorts: true, linstocks: true, magazine: true },
     { racks: true, litPorts: true, linstocks: true, magazine: true, lockers: true }, { racks: true, litPorts: true, linstocks: true, magazine: true, lockers: true, gold: true }],
@@ -115,11 +116,12 @@ function mats(skin) {
     rivet: toon(0xffffff, goldT), // same look as gold, but never outlined (hundreds of tiny parts)
     red: toon(0xfa0d0d, null, { side: THREE.DoubleSide }),
     dark: toon(0x161616),
-    ball: toon(0x22252b),
+    ball: toon(shotRackColor(skin.id)),
     glow: glowMat(P.glow ?? 0xffb04a, 2.6),
     lens: glowMat(0x9fe8ff, 2.4),
     gleam: glowMat(P.gold ?? 0xffcd77, 1.8),
   };
+  m.ball.userData.shotRack=true;
   m.iron.name = 'upg-iron'; // [Raul] tests find the gun barrels by it
   if (kitOn()) { // [Timothy] baked plank detail and normals for upgrade timber
     dressMaterial(m.oak, 'deck', { strength: 0.45 }); dressMaterial(m.plank, 'deck', { strength: 0.45 }); dressMaterial(m.deck, 'deck', { strength: 0.5 });
@@ -313,14 +315,6 @@ function rackAt(A, ship, i, sx) { const G = ship?.userData?.gunSlots?.filter(g =
   const atMast = (q) => q && A.masts.some((m, mi) => !(mi === 2 && A.zB != null) && Math.abs(q.inner) - 0.38 < 0.88 && Math.abs(q.z - m.z) < 0.88); // that gunner has to stand beside his gun (where the rack would go)
   if (Math.abs((n || p || { z: z + 2 }).z - g.z) < 1.45 || rackBlocked(A, x, z) || atMast(g) || atMast(n || p)) return null; return { x, z }; }
 // Decorative deck powder kegs are retired; keep the existing reload tier and clear walking aisle.
-// [Raul] mortar spot: the clearest main-deck t (off the masts + the now-open powder aisle), sized so its bed stays clear of the gunners behind the
-// breeches either side (it sat at t 0.68 between big-gun breeches, inside the gun crews)
-function mortarAt(A, ship) { const S = ship?.userData?.gunSlots || [], s0 = 1.15 * A.k; let best = null;
-  for (let t = 0.54; t <= 0.8; t += 0.01) { const z = A.zAt(t); let s = s0;
-    for (const g of S) if (Math.abs(g.z - z) < g.r + 0.95 * s0 + 0.45) s = Math.min(s, (Math.abs(g.inner) - 0.38 - 0.3 - 0.12) / 0.95);
-    const h = 0.95 * s + 0.1, clear = clearLookout(ship,z,h+.45*s) && z - h > A.masts[0].z && A.masts.every((m, i) => i === 2 || Math.abs(m.z - z) > 0.72 + h + 0.15) && Math.abs(z - A.zAt(A.fourthT)) > 2.0 + h + 0.1;
-    const sc = (clear ? 0 : -9) + s - Math.abs(t - 0.68) * 0.2; if (!best || sc > best.sc) best = { t, z, y: A.deckAt(t), s, sc }; }
-  return best && best.sc > -1 && best.s >= 0.3 * A.k ? best : null; } // null: no room on this deck (small hull + big guns): no mortar
 function rackBlocked(A, cx, z) {
   if (Math.abs(cx) < 0.87 && z < A.masts[0].z) return true;
   if (A.zB == null) return false; // the castle ladders (x 0.6..1.2 off centre) + the shot lockers next to them
@@ -330,7 +324,6 @@ function deckObstacles(A, lv, ship, crewReserve) {
   const out = [], C = TRAITS.cannons[lv.cannons || 0], R = TRAITS.reload[lv.reload || 0];
   const sq = (x, z, h) => out.push([x - h, x + h, z - h, z + h]);
   out.push(crewReserve);
-  if (C.mortar && mortarAt(A, ship)) { const M0 = mortarAt(A, ship), h = 0.95 * M0.s + 0.1; out.push([-h, h, M0.z - h, M0.z + h + 0.45 * M0.s]); }
   if (C.swivels) A.midT.forEach(t => { if(!clearBoarding(A,A.zAt(t),.45)||!clearLookout(ship,A.zAt(t),.45))return; const w = A.shape.halfW(t) * 0.92, z = A.zAt(t); for (const sx of [1, -1]) out.push([sx * w - 0.4, sx * w + 0.4, z - 0.4, z + 0.4]); }); // rail swivels
   if (R.racks) A.gunT.forEach((t, i) => { for (const sx of [1, -1]) { const P = rackAt(A, ship, i, sx); if (!P) continue;
     if (i % 2 === 0) sq(P.x, P.z, 0.36); if (R.linstocks && !LO && i % 2 === 1) sq(P.x, P.z, 0.2); } });
@@ -693,7 +686,7 @@ const PARTS = {
       }
     }
   },
-  // WEAPONS: shared broadside markers, Waves lower deck and swivels, mortar.
+  // WEAPONS: shared broadside markers, Waves lower deck and swivels. The decorative centre-deck mortar and its walk blocker are retired.
   cannons(A, T, Ly, ship, lv) {
     // buildShip fits the tier directly. Retain the established muzzle
     // objects in the upgrade layer for the combat and aiming systems.
@@ -743,30 +736,7 @@ const PARTS = {
       }
     }
     // Former chase guns stay in the broadside rows via sideExtra.
-    if (T.mortar) {
-      const at=mortarAt(A, ship); if (!at) return;
-      const {z,y,s}=at, tilt=0.35;
-      const axis = h => [0,y+0.32+Math.cos(tilt)*h*s,z+Math.sin(tilt)*h*s];
-      const bronze = T.gold ? M.gold : M.iron;
-      // Recessed bore and cast muzzle flare. The mouth remains at the
-      // original elevation and the bed stays in its reserved footprint.
-      const tubeProfile = [[0.001,0],[0.255,0],[0.385,0.15],[0.419,0.30],
-        [0.421,0.389],[0.393,0.412],[0.355,0.946],[0.396,0.988],[0.406,1.083],
-        [0.388,1.12],[0.267,1.12],[0.248,1.08],[0.241,0.44],[0.001,0.44]];
-      Ly.add(M.oak,box(1.61*s,0.315,1.72*s,0.036),[0,y+0.149,z]);
-      Ly.add(M.iron,lathe(tubeProfile,seg(20,10)),axis(0),[tilt,0,0],s);
-      Ly.add(M.dark,new THREE.CircleGeometry(0.246*s,12),axis(0.45),[tilt-Math.PI/2,0,0]);
-      Ly.add(bronze,lathe([[0.393,0.989],[0.408,0.994],[0.411,1.027],[0.396,1.032]],seg(20,10)),axis(0),[tilt,0,0],s);
-      const pin=axis(0.30);
-      Ly.span(M.iron,[-0.677*s,pin[1],pin[2]],[0.677*s,pin[1],pin[2]],0.087*s);
-      for (const sx of [-1,1]) {
-        const x=sx*0.536*s;
-        Ly.add(M.plank,box(0.18*s,0.32*s,1.28*s,0.023),[x,y+0.298+0.158*s,z+0.051*s]);
-        Ly.add(bronze,box(0.21*s,0.057*s,0.33*s,0.011),[x,pin[1]+0.086*s,pin[2]]);
-        for (const dz of [-1,1])
-          Ly.add(M.iron,box(0.139*s,0.327,0.077*s,0.009),[sx*0.524*s,y+0.15,z+dz*0.848*s]);
-      }
-    }
+
   },
   // GUN CREW: oak shot garlands, port linings, stowed linstocks and sealed powder kegs.
   reload(A, T, Ly, ship, lv) {

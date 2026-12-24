@@ -6,6 +6,8 @@ import {readFileSync,existsSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { shipShotPalette } from '../js/shipPaint.js';
+const { shipRoundShotSkin }=await import('../js/fx.js');
 import * as BA from '../js/broadsideAim.js';
 import {gunList,BALL_DMG} from '../js/upgrades.js';
 const vendor = ['three.module.min.js','three.module.js'].map(f=>new URL('../vendor/three-0.165.0/build/'+f,import.meta.url)).find(p=>existsSync(p));
@@ -19,8 +21,8 @@ const part=(txt,a,b)=>{
 const noop=()=>{}, clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 function fxScene(q='low') {
   const scene=new THREE.Scene();
-  const FX=runInNewContext(read('fx').replace(/^import .*$/gm,'').replace('export class FX','class FX')+'\nFX',
-    {THREE,waveHeight:()=>0,toonRamp:()=>null});
+  const FX=runInNewContext(read('fx').replace(/^import .*$/gm,'').replace('export class FX','class FX').replace('export function shipRoundShotSkin','function shipRoundShotSkin')+'\nFX',
+    {THREE,waveHeight:()=>0,toonRamp:()=>null,shipShotPalette});
   const fx=new FX(scene,q);
   fx.setScale(400,680,1);
   return {fx,scene};
@@ -43,7 +45,7 @@ function range(actual){
     player.x=12;player.z=29;
   }
   const camera=new THREE.PerspectiveCamera();camera.lookAt(1,0,0);
-  const ctx={THREE,BA,fx,scene,player,camera,balls,enemies,gunList,BALL_DMG,clamp,
+  const ctx={THREE,BA,fx,scene,shipRoundShotSkin,player,camera,balls,enemies,gunList,BALL_DMG,clamp,
     dock:{on:false,canFire:()=>true},seaMapOpen:()=>false,shipLocked:()=>false,
     anyModalOpen:()=>false,window:{},document:{documentElement:{classList:{contains:()=>false}}},
     escorts:{list:[]},sfx:{broadside:noop,splash:noop,enemyBroadside:noop},

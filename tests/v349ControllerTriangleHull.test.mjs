@@ -52,12 +52,12 @@ test('v349 glyphs: PlayStation △, Xbox Y, Nintendo X (positional Y face)', () 
 test('v349 MAP_HELP.sea documents Cross for hull and Triangle for shore', () => {
   const y = MAP_HELP.sea.find((row) => row[0] === 'Y');
   assert.ok(y, 'MAP_HELP.sea has a Y row');
-  assert.match(MAP_HELP.sea.find(row=>row[0]==='R3')[1], /take canoe/i);
+  assert.match(MAP_HELP.sea.find(row=>row[0]==='R3')[1], /quick chat/i);
   assert.match(y[1], /go ashore/i);
   assert.match(MAP_HELP.sea.find(row => row[0] === 'A')[1], /enter hull/i);
   assert.match(y[1], /helm/i);
   assert.doesNotMatch(y[1], /island map/i);
-  assert.match(G, /Anchor & canoe \/ take canoe to shore/);
+  assert.match(G, /Quick chat · go ashore when available/);
 });
 
 test('v349 gamepad wiring: resolve gate, doAction enterHull, context.canEnterHull, promptKey padBtn', () => {
@@ -75,13 +75,13 @@ test('v349 dock: canEnterHull + enterHull hooks; ENTER HULL pad:A; keyboard keys
   assert.match(D, /docking\.mode === 'docked' \|\| \(docking\.mode === 'sea' && !!P\(\)\?\.anchor\)/);
   // keyboard keys unchanged (existing hull/dock tests also assert these)
   assert.ok(D.includes("{ label: 'ENTER HULL', key: 'H'"));
-  assert.ok(D.includes("label: 'ANCHOR & HULL', key: 'E'"));
+  assert.doesNotMatch(D, /ANCHOR & (HULL|CANOE)/);
   assert.match(D, /pad:\s*'Y'/);
   assert.match(D, /promptKey\(s\.key \|\| 'E', i, contextualPad \|\| \(s\.label === 'ENTER HULL' \? 'A' : null\)\)/);
   // GO ASHORE / SET SAIL / LAUNCH CANOE / WEIGH ANCHOR keyboard keys stay
   assert.match(D, /exitMooredHelm: \(\) => \{/);
   assert.match(D, /label:'SET SAIL', key:sailKey/);
-  assert.match(D, /key: 'Q'/); // LAUNCH CANOE / CHANGE SKIN
+  assert.match(D, /key: ?'Q'/); // RETURN TO HELM / CHANGE SKIN
   assert.match(D, /label: 'WEIGH ANCHOR', key: 'W'/);
 });
 
@@ -180,7 +180,7 @@ test('v349 sw.js VERSION = pfp-v349', () => {
   assert.ok(+SW.match(/const VERSION = 'pfp-v(\d+)'/)[1] >= 349); // future releases preserve v349 mapping
 });
 
-test('t2351u: port Triangle walks ashore without canoe; anchored Triangle takes canoe', () => {
+test('t2351u: port Triangle walks ashore without canoe; anchored Triangle never launches canoe', () => {
   // Execute the actual pad hook with minimal dock state, without loading the world.
   const hook = D.match(/goAshore: \(\) => \{([\s\S]*?)\n      \},\n      enterHull:/)[1];
   const run = new Function('game', 'actA', 'actB', 'SAIL_ALL', 'P', 'canoe', 'controls', 'press', 'firstDockHelm', hook);
@@ -192,13 +192,13 @@ test('t2351u: port Triangle walks ashore without canoe; anchored Triangle takes 
   assert.equal(ship.anchor, false, 'port walk-off does not alter ship anchor');
   calls.length = 0;
   run({ state: 'playing' }, { label: 'ENTER HULL' }, launch, true, () => ship, canoe, controls, a => calls.push(a),()=>false);
-  assert.deepEqual(calls, [launch]);
+  assert.deepEqual(calls, [], 'helm no longer launches canoe');
   calls.length = 0;
   run({ state: 'paused' }, shore, launch, true, () => ship, canoe, controls, a => calls.push(a),()=>false);
   assert.deepEqual(calls, []);
   assert.match(D, /label:'EXIT HELM', key:'E', pad:'Y'/);
   assert.doesNotMatch(D, /padLabel: SAIL_ALL \? 'TAKE CANOE'/);
-  assert.match(D, /padLabel: 'GO TO SHORE · CANOE'/);
+  assert.doesNotMatch(D, /padLabel: 'GO TO SHORE · CANOE'/);
   assert.ok(D.indexOf("} else if (canoe?.mode === 'canoe')") < D.indexOf("else if (firstDockHelm()) {"), 'canoe prompts override moored ship prompts');
   assert.match(D, /!onFoot && !inCanoe && !inHull && docking.mode === 'docked'/, 'paddling W cannot set sail on the moored ship');
 });

@@ -1445,7 +1445,7 @@ export function createPvp(K) {
       recent.push({sig,at:now});fleetShotSeen.set(owner,recent);
       const {plan,velocity}=decoded,volley=pillyVolley(plan),[vx,vy,vz]=velocity;
       for(let i=0;i<plan.row.length;i++){
-        const muzzle=plan.row[i],mesh=K.getBall();muzzle.getWorldPosition(mesh.position);mesh.visible=false;
+        const muzzle=plan.row[i],mesh=K.getBall(owner);muzzle.getWorldPosition(mesh.position);mesh.visible=false;
         balls.push({mesh,v:new THREE.Vector3(clamp(vx,-80,80),clamp(vy,-40,60),clamp(vz,-80,80)),owner,life:6,delay:i*rippleGap(plan.row.length),visual:false,muzzle,gi:i,side:plan.side,aimT:0,fleetVolley:volley,fleetShoreLethal:plan.shore.has(i)});
       }
       crewFire(owner.mesh,plan.side);
@@ -1453,7 +1453,7 @@ export function createPvp(K) {
       return;
     }
     for (const b of m.b.slice(0, 14)) { // [v95] up to 12 guns a side; launched from the RENDERED ship's own muzzle (v95 senders)
-      const mesh = K.getBall(); mesh.position.set(b[0], b[1], b[2]); mesh.visible = false;
+      const mesh = K.getBall(owner); mesh.position.set(b[0], b[1], b[2]); mesh.visible = false;
       const side = b[7] === 1 ? 'star' : 'port', ms = b[7] != null && owner.mesh ? gunList(owner, side) : null, muzzle = ms && ms.length ? ms[(b[8] | 0) % ms.length] : null;
       balls.push({ mesh, v: new THREE.Vector3(clamp(b[3], -80, 80), clamp(b[4], -40, 60), clamp(b[5], -80, 80)), owner, life: 6, delay: clamp(b[6], 0, 1), visual: !aiBall, muzzle, gi: b[8] | 0, side, aimT: 0 });
     }

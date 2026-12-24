@@ -617,32 +617,46 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     mesh.position.set(st.cx, st.y + Math.sin(bobT * 2.2) * 0.02, st.cz);
     mesh.rotation.set(st.pitch + Math.sin(bobT * 1.7) * 0.012, st.cyaw, st.roll + Math.sin(bobT * 1.3) * 0.015);
   }
-  function boardCanoeFromShip(s, controls) {
-    if (st.mode !== 'sea' || !s?.alive || !s.anchor) return false;
-    st.pierTrip=false;st.pierHome=null;st.pierLanding=null;
-    st.ax = s.x; st.az = s.z; st.ayaw = s.yaw; s.anchor = true; s.sail = 0; s.speed = 0; s._offshore = true;
-    const yaw = s.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw); // ship local +X
-    const off = Math.max(6.5, (s.mesh?.userData?.beam || 8) * 0.5 + 4.5); // clear of the hull (big ships are 10+ m wide)
-    // launch off whichever side is closer to land (and clear of rocks)
-    const sideScore = (sd) => { const x = s.x + rx * off * sd, z = s.z + rz * off * sd; if (H(x, z) > -1.0) return 1e9;
-      for (let r = 10; r <= 220; r += 10) if (H(s.x + rx * r * sd, s.z + rz * r * sd) > -0.2) return r; return 500; };
-    const side = sideScore(1) <= sideScore(-1) ? 1 : -1;
-    st.cx = s.x + rx * off * side; st.cz = s.z + rz * off * side;
-    const sh = shoreHeading(st.cx, st.cz, 220);
-    st.cyaw = sh ? sh.yaw : yaw; st.cspd = 0; st.mode = 'canoe'; s._canoeAway = true; s.sail = 0; s.speed = 0; s.turn = 0;
-    clearKeys(); resetCam(); st.snap = true; bobT = 0;
-    mesh.visible = true; placeFloat(0, true); st.snap = false;
-    if (controls) controls.enabled = false;
-    document.documentElement.classList.add('pfp-canoe');
-    // from sea: crew/pet are not ashore yet — enter them so they seat in the canoe right away
-    try {
-      crewF?.enter?.();
-      const seat = { x: st.cx, z: st.cz, yaw: st.cyaw };
-      petF?.enter?.(seat);
-      // pet mesh only loads after update() sees a ground-pet id from gear
-      petF?.update?.(0, seat, { pirateObj: pirate?.object, petId: getLocalGear()?.parrot || 'none' });
-    } catch {}
-    toast('CANOE LAUNCHED · WASD to paddle to the island'); sfx?.coin?.(); return true;
+  // Lower the existing one-person-controlled canoe into the water at the
+  // approached side; the captain stays on deck. The normal swim/board path
+  // is the only way to enter it. No second inventory item or network reward.
+  function deckLaunchSpot(s,docking,site){
+    if(st.mode!=='sea'||!s?.alive||s.sinking||!s.anchor||
+      Math.abs(s.speed||0)>.35||docking?.mode!=='sea'||nearMainDock(s,docking)||
+      !site||![-1,1].includes(site.side)||!Number.isFinite(site.x+site.z))return null;
+    const yaw=s.yaw||0,rx=Math.cos(yaw),rz=-Math.sin(yaw),side=site.side;
+    const dx=site.x-s.x,dz=site.z-s.z;
+    const across=(dx*rx+dz*rz)*side;
+    const half=(s.mesh?.userData?.beam||8)*.5;
+    if(across<half-2.7||across>half+5.5)return null;
+    const offset=Math.max(1.9,half+1.75-across);
+    const x=site.x+rx*offset*side,z=site.z+rz*offset*side;
+    // Full hull and the access side stay in deep, clear water. Reject
+    // crowded water, rocks and adjacent ships, rather than trying the far side.
+    if(gillyBusy(x,z,5))return null;
+    const blocked=swimHullAt?.(x,z);
+    for(const a of [-2.8,0,2.8])for(const b of [-.85,0,.85]){
+      const px=x+Math.sin(yaw)*a+rx*b,pz=z+Math.cos(yaw)*a+rz*b;
+      if(!clearSwimCell(px,pz,s)||blocked?.(px,world.water(px,pz)-.5,pz))return null;
+    }
+    return {x,z,yaw};
+  }
+  function launchFromDeck(s,docking,site){
+    const p=deckLaunchSpot(s,docking,site);
+    if(!p)return false;
+    st.pierTrip=false;st.pierHome=null;st.pierLanding=null;st.keepMoor=false;
+    st.ax=s.x;st.az=s.z;st.ayaw=s.yaw;
+    st.cx=p.x;st.cz=p.z;st.cyaw=p.yaw;st.cspd=0;st.mode='afloat';st.deckLaunch=true;
+    clearKeys();st.snap=true;bobT=0;
+    mesh.visible=true;placeFloat(0,true);st.snap=false;
+    toast('CANOE LOWERED · jump into the water and climb in');
+    sfx?.coin?.();return true;
+  }
+  function stowDeckLaunch(s){
+    if(!st.deckLaunch||st.mode!=='afloat')return false;
+    st.deckLaunch=false;st.mode='sea';mesh.visible=false;clearKeys();
+    if(s){s._offshore=false;s._canoeAway=false;}
+    return true;
   }
   function canBoardShipFromCanoe(s,docking) {
     if (st.mode !== 'canoe' || !s?.alive || s.sinking > 0 || docking && docking.mode !== 'sea') return false;
@@ -651,7 +665,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   }
   function boardShipFromCanoe(s, goAboardShip, controls,docking) {
     if (!canBoardShipFromCanoe(s,docking)) return false;
-    mesh.visible = false; st.mode = 'sea'; st.pierTrip=false;st.pierHome=null;st.pierLanding=null; clearKeys();
+    mesh.visible = false; st.deckLaunch=false; st.mode = 'sea'; st.pierTrip=false;st.pierHome=null;st.pierLanding=null; clearKeys();
     document.documentElement.classList.remove('pfp-canoe'); // ship HUD back (html.pfp-canoe hides #controls / #hint)
     if (controls) controls.enabled = true;
     try { crewF?.exit?.(); petF?.exit?.(); } catch {}
@@ -768,7 +782,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   }
   function boardCanoeFromWater(s,W,walkerExit) {
     if(!canBoardAfloat(W,s)||typeof walkerExit!=='function')return false;
-    walkerExit();st.mode='canoe';st.cspd=0;clearKeys();resetCam();st.snap=true;
+    walkerExit();st.deckLaunch=false;st.mode='canoe';s._canoeAway=true;st.cspd=0;clearKeys();resetCam();st.snap=true;
     document.documentElement.classList.add('pfp-canoe');mesh.visible=true;placeFloat(0,true);st.snap=false;
     try{crewF?.enter?.();petF?.enter?.({x:st.cx,z:st.cz,yaw:st.cyaw});}catch{}
     lockShip(s);toast('BACK IN THE CANOE');return true;
@@ -777,7 +791,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     if(station && (!station.target || !docking?.isFree(station.target))){toast('ALL LOCAL BERTHS TAKEN');return false;}
     if (!s?.alive || !docking) return false;
     // clear canoe / offshore
-    mesh.visible = false; st.mode = 'sea'; st.pierTrip=false;st.pierHome=null;st.pierLanding=null; s._offshore = false; s._canoeAway = false; s.anchor = false; clearKeys(); uprightRiders();
+    mesh.visible = false; st.deckLaunch=false; st.mode = 'sea'; st.pierTrip=false;st.pierHome=null;st.pierLanding=null; s._offshore = false; s._canoeAway = false; s.anchor = false; clearKeys(); uprightRiders();
     document.documentElement.classList.remove('pfp-canoe');
     if (controls) controls.enabled = true;
     // if we were canoeing (not on foot), stow crew/pet back off the canoe
@@ -794,7 +808,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   }
   function clearAll(s, controls) {
     for(const p of stations){if(p.spare)p.spare.visible=false;p.clear=1;p.poll=0;}
-    mesh.visible = false; st.mode = 'sea'; st.script = false; st.stackMoor = false; st.pierTrip=false;st.pierHome=null;st.pierLanding=null; clearKeys(); uprightRiders();
+    mesh.visible = false; st.deckLaunch=false; st.mode = 'sea'; st.script = false; st.stackMoor = false; st.pierTrip=false;st.pierHome=null;st.pierLanding=null; clearKeys(); uprightRiders();
     if (s) { s._offshore = false; s._canoeAway = false; }
     document.documentElement.classList.remove('pfp-canoe');
     if (controls) controls.enabled = true;
@@ -866,7 +880,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
       // anchoring maneuver. No build on the way into an ordinary berth.
       if ((s?.anchor && !s._safe) || (cam && stations.some(p=>Math.hypot(cam.x-p.x,cam.z-p.z)<(p.id==='gilly'?170:110)))) prepareCanoe();
     }
-    if(st.mode==='afloat'&&!s?.alive)clearAll(s,controls);
+    if(st.mode==='afloat'&&(!s?.alive||st.deckLaunch&&s.sinking>0))clearAll(s,controls);
     if ((st.mode === 'canoe' || st.mode === 'beached' || st.mode === 'afloat') && s) lockShip(s); // locked only while you are off the ship
     if (st.mode === 'canoe') {
       if (!st.script) {
@@ -985,12 +999,6 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
       if (st.mode === 'beached' && !st.pierTrip && canReachBeached(W))
         return { a: { label: 'BOARD CANOE', key: 'E', primary: true, tag: 'boardCanoeShore' }, b: null };
     }
-    // aboard ship at sea: nothing pops up while sailing; anchored (on-screen ⚓) offshore, away from the main dock = the canoe
-    if (!onFoot && st.mode === 'sea' && s?.alive && (!docking || docking.mode === 'sea')) {
-      if (s.anchor && !nearMainDock(s, docking) && !(s.sinking > 0) && Math.abs(s.speed || 0) < 3.5)
-        return { a: { label: 'GO TO ISLAND · CANOE', key: 'E', primary: true, tag: 'launchCanoe' }, b: null };
-      return null;
-    }
     // harbor recall: on foot, ship not at a berth
     if (onFoot && W && docking && s?.alive && docking.mode === 'sea' && st.mode !== 'canoe') {
       const berths = docking.berths || [];
@@ -1027,7 +1035,6 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
          !pierHullFits(st.cx,st.cz,st.cyaw))return false;
       enterPierCanoe(s,controls,walkerExit);return true;
     }
-    if (tag === 'launchCanoe') return boardCanoeFromShip(s, controls);
     if (tag === 'boardShip') {
       return boardShipFromCanoe(s, () => { goAboard?.(true); }, controls,docking);
     }
@@ -1115,7 +1122,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   }
   function tutBoardShip(s) {
     st.script = true;
-    mesh.visible = false; st.mode = 'sea'; st.cspd = 0; clearKeys();
+    mesh.visible = false; st.deckLaunch=false; st.mode = 'sea'; st.cspd = 0; clearKeys();
     document.documentElement.classList.remove('pfp-canoe');
     try { crewF?.exit?.(); petF?.exit?.(); } catch {}
     uprightRiders();
@@ -1145,6 +1152,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     get keys() { return keys; },
     get cam() { return cam; },
     mesh, nearMainDock, tick, prompts, act, clearAll, recallShip, onKey, clearKeys, padLook, camBehind, hullCap,
+    deckLaunchSpot, launchFromDeck, stowDeckLaunch,
     canLandAshore, findDry, nearLand, inSailSea, clampSail,
     tutDeploy, tutPlace, tutBeach, tutRelaunch, tutBoardShip, tutRestore,
   };

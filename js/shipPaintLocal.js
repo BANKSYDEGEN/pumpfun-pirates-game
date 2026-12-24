@@ -1,5 +1,5 @@
 // Local standard-ship paint. No schema, network or ship-skin/catalog code.
-import { paintColors, loadAppliedPaint } from './shipPaint.js';
+import { paintColors, loadAppliedPaint, shotRackColor } from './shipPaint.js';
 const painted = new WeakMap();
 const layers = ['hull','upper','trim','sails','flag'];
 const shadeAt=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -44,6 +44,7 @@ export function clearStandardShipPaint(ship) {
   }
   for(const m of current.materials.values())m.dispose();
   for(const t of current.textures.values())t.dispose();
+  delete ship.userData.shotPaint;
   painted.delete(ship);
 }
 export const activeShipPalette=(ship)=>{const state=painted.get(ship);return state?.bound.length?state.palette:null;};
@@ -75,13 +76,21 @@ export function applyStandardShipPaint(ship,wallet,low) {
   const defaultFlag=!ud.shipGearKey?.split('|')[0];
   try{
     ship.traverse(o=>{
-      if(!o.isMesh||!o.material?.map||o.userData.waterMask)return;
+      if(!o.isMesh||o.userData.waterMask)return;
+      const prev=o.material;
+      if(prev?.userData.shotRack){
+        let next=state.materials.get(prev);
+        if(!next){next=prev.clone();next.color.set(shotRackColor('paint:'+preset.hull));state.materials.set(prev,next);}
+        o.material=next;state.bound.push({mesh:o,prev,next});return;
+      }
+      if(!prev?.map)return;
       const map=o.material.map;
       const role=ud.defaultPaintMaps[map.uuid] || (o.material.userData.uEdge?'sails':null);
       if(role)bind(o,role);
     });
     if(defaultFlag)for(const o of flag?.children||[])bind(o,'flag');
     painted.set(ship,state);
+    if(state.bound.length)ud.shotPaint='paint:'+preset.hull;
   } catch(error){
     painted.set(ship,state);clearStandardShipPaint(ship);
     console.warn('[standard paint] stock appearance restored',error);return false;

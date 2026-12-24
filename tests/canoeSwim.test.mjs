@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {readFileSync} from 'node:fs';
 import {fakeDom} from './helpers/fakeDom.mjs';
-import {BTN,padAction,resolve} from '../js/gamepad.js';
+import {BTN,padAction,resolve,footPromptBindings} from '../js/gamepad.js';
 const dom=fakeDom({search:'?coast=1'});
 const {createWalker}=await import('../js/onfoot/walker.js');
 const {createCanoe,SAIL,islandSpawnRing}=await import('../js/dock/canoe.js');
@@ -11,6 +11,10 @@ const F=await import('../js/island/foot.js'),CO=await import('../js/island/coast
 const {insideSafeZoneH}=await import('../js/island/safeZones.js');
 const {openSeaOutsideTerrain}=await import('../js/dock/world.js');
 const layout={FM:F,harborToFoot:CO.fromHarbor};
+// Start the seated canoe using the existing cinematic fixture API. The
+// removed helm action no longer launches or seats a captain by teleport.
+const deploy=(canoe,ctx)=>{const {s,docking}=ctx;const ok=canoe.tutDeploy(s,docking,{x:s.x,z:s.z,yaw:s.yaw});canoe.state.script=false;return ok;};
+
 const scenario=(low,override={})=>{
  const canvas=dom.doc.createElement('canvas'),camera=new T.PerspectiveCamera(),scene=new T.Scene();
  const pirate={object:new T.Group(),update(){}};
@@ -33,7 +37,7 @@ const scenario=(low,override={})=>{
 };
 for(const low of [false,true])test(`${low?'Low':'High'} actual canoe + Walker exit to open sea, dive, surface and climb back three times`,()=>{
  const g=scenario(low),{canoe,walker,world,ship,ctx,prompts,run,find}=g,w=walker.w,d=walker.freeSwim;
- assert.equal(canoe.act('launchCanoe',ctx),true);
+ assert.equal(deploy(canoe,ctx),true);
  const anchor=[ship.x,ship.z,ship.yaw];
  // Paddle enough that the ship is no longer the immediate boarding target.
  canoe.onKey({code:'KeyW'},true);run(220);canoe.onKey({code:'KeyW'},false);run(110);
@@ -43,7 +47,10 @@ for(const low of [false,true])test(`${low?'Low':'High'} actual canoe + Walker ex
  assert.equal(F.insideTerrainWalkGrid(...CO.fromHarbor(...boat.slice(0,2))),false,'boat is outside authored terrain grid');
  for(let n=0;n<3;n++){
    const a=find(prompts(),'leaveCanoeSwim');assert.ok(a&&!a.disabled);
-   assert.equal(resolve(padAction('foot',a.key==='E'?BTN.A:a.key==='Q'?BTN.X:BTN.Y,{}, {alternateFoot:true}),{prompt:[true,true,true]}),a.key==='E'?'promptA':a.key==='Q'?'promptB':'promptC');
+   const pa=prompts(),slots=[pa?.a,pa?.b,pa?.c],i=slots.findIndex(x=>x?.tag===a.tag);
+   const input={alternateFoot:true,prompt:slots.map(x=>!!(x&&!x.disabled))};
+   const button=footPromptBindings(input)[i];assert.ok(button);
+   assert.equal(resolve(padAction('foot',BTN[button],{},input),input),['promptA','promptB','promptC'][i]);
    assert.equal(canoe.act(a.tag,ctx),true);assert.equal(canoe.mode,'afloat');assert.equal(g.onFoot,true);assert.ok(w.body.swim);
    assert.ok(canoe.mesh.visible);assert.ok(canoe.hullCap());assert.ok(canoe.hullCap().speed===0);
    const start=[w.x,w.z];assert.ok(d.canEnter());assert.ok(d.enter());run(70);
@@ -63,7 +70,7 @@ for(const low of [false,true])test(`${low?'Low':'High'} actual canoe + Walker ex
 function pirateSeat(canoe,walker){return canoe.mode==='canoe'&&!walker.w.active;}
 test('reboard is surface-only and reach-limited; distant swimmer can return directly to anchored ship',()=>{
  const g=scenario(false),{canoe,walker,ctx,run,ship}=g;
- assert.ok(canoe.act('launchCanoe',ctx));assert.ok(canoe.act('leaveCanoeSwim',ctx));
+ assert.ok(deploy(canoe,ctx));assert.ok(canoe.act('leaveCanoeSwim',ctx));
  const anchor=[ship.x,ship.z,ship.yaw],w=walker.w;
  walker.enter(w.x+200,w.z,w.yaw);
  assert.equal(canoe.act('boardCanoeWater',ctx),false);assert.equal(canoe.mode,'afloat');assert.ok(canoe.mesh.visible);
@@ -74,10 +81,10 @@ test('reboard is surface-only and reach-limited; distant swimmer can return dire
 });
 test('cannot dismount into blocked or shallow water, or while steering quickly',()=>{
  for(const override of [{blocked:()=>true},{water:(x,z)=>F.H(...CO.fromHarbor(x,z))+.5}]){
-   const g=scenario(false,override);assert.ok(g.canoe.act('launchCanoe',g.ctx));
+   const g=scenario(false,override);assert.ok(deploy(g.canoe,g.ctx));
    assert.equal(g.find(g.prompts(),'leaveCanoeSwim'),undefined);assert.equal(g.canoe.act('leaveCanoeSwim',g.ctx),false);
  }
- const g=scenario(false);g.canoe.act('launchCanoe',g.ctx);
+ const g=scenario(false);deploy(g.canoe,g.ctx);
  g.canoe.onKey({code:'KeyW'},true);g.run(100);
  assert.equal(g.canoe.act('leaveCanoeSwim',g.ctx),false);assert.equal(g.canoe.mode,'canoe');
 });
@@ -103,7 +110,7 @@ test('open sea outside the terrain grid is navigable within sailing disc, never 
 test('canoe BOARD SHIP requires a reachable, live ship when shown and when used',()=>{
  for(const reason of ['sinking','dead','out of reach']){
    const g=scenario(true),{canoe,ship,ctx}=g;
-   assert.equal(canoe.act('launchCanoe',ctx),true);
+   assert.equal(deploy(canoe,ctx),true);
    assert.ok(g.find(g.prompts(),'boardShip'));
    if(reason==='sinking')ship.sinking=.3;
    else if(reason==='dead')ship.alive=false;
@@ -121,7 +128,7 @@ test('canoe BOARD SHIP requires a reachable, live ship when shown and when used'
    if(reason==='out of reach')assert.ok(g.find(g.prompts(),'leaveCanoeSwim'),'normal water exit stays available');
  }
  const g=scenario(true),{canoe,ship,ctx}=g;
- assert.equal(canoe.act('launchCanoe',ctx),true);
+ assert.equal(deploy(canoe,ctx),true);
  let returns=0;
  assert.ok(g.find(g.prompts(),'boardShip'));
  assert.equal(canoe.act('boardShip',{...ctx,goAboard(){returns++;}}),true);
@@ -130,13 +137,13 @@ test('canoe BOARD SHIP requires a reachable, live ship when shown and when used'
 
 test('no moored Board Ship teleport: only offshore Return to Ship remains available',()=>{
   const g=scenario(true),{canoe,ship,ctx,walker}=g;
-  assert.ok(canoe.act('launchCanoe',ctx));
+  assert.ok(deploy(canoe,ctx));
   assert.equal(g.find(g.prompts(),'boardShip')?.label,'RETURN TO SHIP');
   ctx.docking.mode='docked';
   assert.equal(g.find(g.prompts(),'boardShip'),undefined);
   assert.equal(canoe.act('boardShip',ctx),false);
   assert.equal(canoe.mode,'canoe');
-  const h=scenario(true);assert.ok(h.canoe.act('launchCanoe',h.ctx));
+  const h=scenario(true);assert.ok(deploy(h.canoe,h.ctx));
   assert.ok(h.canoe.act('leaveCanoeSwim',h.ctx));
   h.walker.enter(h.ship.x-7,h.ship.z,0);
   assert.equal(h.find(h.prompts(),'boardShipSwim')?.label,'RETURN TO SHIP');
