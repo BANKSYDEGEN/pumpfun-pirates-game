@@ -2,7 +2,7 @@
 <html lang="en" data-arrival="boot">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v1157">
+<meta name="pfp-build" content="v1158">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -81,6 +81,7 @@
 <link rel="modulepreload" href="./assets/ships/thumbs/manifest.js">
 <link rel="modulepreload" href="./js/accountProgressHud.js">
 <link rel="modulepreload" href="./js/accountUi.js">
+<link rel="modulepreload" href="./js/actionNotices.js">
 <link rel="modulepreload" href="./js/adminState.js">
 <link rel="modulepreload" href="./js/audio.js">
 <link rel="modulepreload" href="./js/avatar.js">
@@ -109,6 +110,7 @@
 <link rel="modulepreload" href="./js/coastalRig.js">
 <link rel="modulepreload" href="./js/coastalSwim.js">
 <link rel="modulepreload" href="./js/collectionAuthority.js">
+<link rel="modulepreload" href="./js/commodoreCloth.js">
 <link rel="modulepreload" href="./js/config.js">
 <link rel="modulepreload" href="./js/controlsUi.js">
 <link rel="modulepreload" href="./js/crew.js">
@@ -124,6 +126,8 @@
 <link rel="modulepreload" href="./js/deviceXp.js">
 <link rel="modulepreload" href="./js/dive/seabedLight.js">
 <link rel="modulepreload" href="./js/dock/deepTreasure.js">
+<link rel="modulepreload" href="./js/dock/digVisual.js">
+<link rel="modulepreload" href="./js/dock/harborShipModel.js">
 <link rel="modulepreload" href="./js/dock/holdWater.js">
 <link rel="modulepreload" href="./js/dock/lighthouseClimb.js">
 <link rel="modulepreload" href="./js/dock/shipSwimHull.js">
@@ -139,6 +143,7 @@
 <link rel="modulepreload" href="./js/features.js">
 <link rel="modulepreload" href="./js/femaleHair.js">
 <link rel="modulepreload" href="./js/fishForms.js">
+<link rel="modulepreload" href="./js/fleetClasses.js">
 <link rel="modulepreload" href="./js/fx.js">
 <link rel="modulepreload" href="./js/gamepad.js">
 <link rel="modulepreload" href="./js/gearRecolor.js">
@@ -148,6 +153,8 @@
 <link rel="modulepreload" href="./js/gunCarriage.js">
 <link rel="modulepreload" href="./js/gunDeck.js">
 <link rel="modulepreload" href="./js/harborCard.js">
+<link rel="modulepreload" href="./js/harborDirectory.js">
+<link rel="modulepreload" href="./js/harborTraffic.js">
 <link rel="modulepreload" href="./js/headwearFit.js">
 <link rel="modulepreload" href="./js/healthDrops.js">
 <link rel="modulepreload" href="./js/hudDeclutter.js">
@@ -173,6 +180,7 @@
 <link rel="modulepreload" href="./js/lookoutRoute.js">
 <link rel="modulepreload" href="./js/mapIcons.js">
 <link rel="modulepreload" href="./js/marineForms.js">
+<link rel="modulepreload" href="./js/marineV9.js">
 <link rel="modulepreload" href="./js/musketFittingArt.js">
 <link rel="modulepreload" href="./js/musketUpgrades.js">
 <link rel="modulepreload" href="./js/nativeViewArm.js">
@@ -181,6 +189,8 @@
 <link rel="modulepreload" href="./js/newCollectionCatalog.js">
 <link rel="modulepreload" href="./js/newShips.js">
 <link rel="modulepreload" href="./js/newShipsTable.js">
+<link rel="modulepreload" href="./js/npc/ultraNpcDetail.js">
+<link rel="modulepreload" href="./js/npcSpeech.js">
 <link rel="modulepreload" href="./js/ocean.js">
 <link rel="modulepreload" href="./js/onfoot/followPath.js">
 <link rel="modulepreload" href="./js/onfoot/gunAccMesh.js">
@@ -190,7 +200,9 @@
 <link rel="modulepreload" href="./js/onfoot/retarget.js">
 <link rel="modulepreload" href="./js/onfoot/scubaSuit.js">
 <link rel="modulepreload" href="./js/onfoot/skinChoice.js">
+<link rel="modulepreload" href="./js/onfoot/swimPose.js">
 <link rel="modulepreload" href="./js/onfoot/swords.js">
+<link rel="modulepreload" href="./js/onfoot/v8Motion.js">
 <link rel="modulepreload" href="./js/onfoot/weaponDecor.js">
 <link rel="modulepreload" href="./js/onfoot/weaponLook.js">
 <link rel="modulepreload" href="./js/opt.js">
@@ -198,12 +210,19 @@
 <link rel="modulepreload" href="./js/petMotion.js">
 <link rel="modulepreload" href="./js/petRig.js">
 <link rel="modulepreload" href="./js/phoneMode.js">
+<link rel="modulepreload" href="./js/pillyBroadside.js">
+<link rel="modulepreload" href="./js/pillyFleet.js">
+<link rel="modulepreload" href="./js/pillyFleetLod.js">
+<link rel="modulepreload" href="./js/pillyFleetSockets.js">
+<link rel="modulepreload" href="./js/pillyV9.js">
 <link rel="modulepreload" href="./js/pirateAccount.js">
 <link rel="modulepreload" href="./js/pirateGear.js">
 <link rel="modulepreload" href="./js/pirateGLB.js">
 <link rel="modulepreload" href="./js/pirateItems.js">
 <link rel="modulepreload" href="./js/pirates.js">
 <link rel="modulepreload" href="./js/pirateTailoring.js">
+<link rel="modulepreload" href="./js/pirateV8Ultra.js">
+<link rel="modulepreload" href="./js/pirateV9.js">
 <link rel="modulepreload" href="./js/playerView.js">
 <link rel="modulepreload" href="./js/pollScale.js">
 <link rel="modulepreload" href="./js/preloadList.js">
@@ -224,7 +243,6 @@
 <link rel="modulepreload" href="./js/seaLife.js">
 <link rel="modulepreload" href="./js/shipAccess.js">
 <link rel="modulepreload" href="./js/shipCollide.js">
-<link rel="modulepreload" href="./js/harborTraffic.js">
 <link rel="modulepreload" href="./js/shipCompile.js">
 <link rel="modulepreload" href="./js/shipCrewRoster.js">
 <link rel="modulepreload" href="./js/shipFinish.js">
@@ -253,19 +271,25 @@
 <link rel="modulepreload" href="./js/tutorial.js">
 <link rel="modulepreload" href="./js/ui/padKeyboard.js">
 <link rel="modulepreload" href="./js/uiProfile.js">
+<link rel="modulepreload" href="./js/updateNotice.js">
 <link rel="modulepreload" href="./js/upgrades.js">
 <link rel="modulepreload" href="./js/upgradeVisuals.js">
 <link rel="modulepreload" href="./js/v6Legacy.js">
 <link rel="modulepreload" href="./js/v7fFitData.js">
 <link rel="modulepreload" href="./js/v7mFitData.js">
+<link rel="modulepreload" href="./js/viewGripV9.js">
 <link rel="modulepreload" href="./js/viewHands.js">
 <link rel="modulepreload" href="./js/viewMotion.js">
 <link rel="modulepreload" href="./js/viewStations.js">
+<link rel="modulepreload" href="./js/voiceFace.js">
 <link rel="modulepreload" href="./js/wake.js">
 <link rel="modulepreload" href="./js/wallet.js">
+<link rel="modulepreload" href="./js/wardrobeUltra.js">
 <link rel="modulepreload" href="./js/weatherRoofs.js">
 <link rel="modulepreload" href="./js/whaleForms.js">
+<link rel="modulepreload" href="./js/wildlifeContact.js">
 <link rel="modulepreload" href="./js/worldAfk.js">
+<link rel="modulepreload" href="./js/worldPopulation.js">
 <link rel="modulepreload" href="./vendor/three-0.165.0/examples/jsm/controls/OrbitControls.js">
 <link rel="modulepreload" href="./vendor/three-0.165.0/examples/jsm/geometries/RoundedBoxGeometry.js">
 <link rel="modulepreload" href="./vendor/three-0.165.0/examples/jsm/libs/meshopt_decoder.module.js">

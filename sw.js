@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1157'; // Crew weapon mirroring and Pilly presentation refinements.
+const VERSION = 'pfp-v1158'; // Crew weapon mirroring and Pilly presentation refinements.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -331,7 +331,7 @@ const SHELL = [
   "./js/island/hillShops.js", // [Timothy] hill street shop data (RENTABLE_SHOPS)
   "./js/island/harbor.js",
   "./js/island/kit.js",
-  "./js/island/look.js",
+  "./js/island/look.js", "./js/island/terrainDetail.js", "./js/island/terrainDetailWorker.js",
   "./js/island/ground.js",
   "./js/island/thornTrail.js", "./js/island/thornBridge.js",
   "./js/island/crimsonRoute.js", "./js/island/crimsonSurface.js",
@@ -754,7 +754,6 @@ const VENDOR_FILES = [
 const isPhone = () => new URL(self.location.href).searchParams.get('m') === '1' || /Android|iPhone|iPad|iPod|Mobile/i.test(self.navigator?.userAgent || '');
 const heavy = (u) => (u.startsWith('./assets/passage/') && u.endsWith('-wide.webp')) || /_hi\.glb$/.test(u) || (/\/island\/[a-z_]+(\.webp)?\.glb$/.test(u) && !/_low/.test(u)) || (/\/kit\/[a-z_]+\.(glb|jpg)$/.test(u) && !/_lo\.(glb|jpg)$/.test(u)) || /captains_quarters\.glb$/.test(u);
 async function pool(list, n, fn) { let i = 0; const run = async () => { while (i < list.length) { const u = list[i++]; try { await fn(u); } catch {} } }; await Promise.all(Array.from({ length: Math.min(n, list.length) }, run)); }
-const POOL = 8;
 const releaseNumber = k => { const m=/^pfp-v(\d+)(-bridge)?$/.exec(k); return m ? Number(m[1])+(m[2]?.length ? .5 : 0) : NaN; };
 const olderRelease = k => releaseNumber(k) < releaseNumber(VERSION);
 const olderNames = keys => keys.filter(olderRelease).sort((a,b)=>releaseNumber(b)-releaseNumber(a));
@@ -799,7 +798,7 @@ async function migrateArt(oldCaches, target, phone) {
     let urls;
     try { urls = new Set((await old.keys()).map(r => r.url).filter(url => wanted.has(url))); }
     catch { urls = [...wanted.keys()]; } // storage enumeration unavailable
-    await pool([...urls], phone ? 3 : POOL, async url => {
+    await pool([...urls], phone ? 3 : 8, async url => {
       const path = wanted.get(url);
       if (await target.match(path)) { wanted.delete(url); return; }
       const hit = await old.match(inScope(path));
@@ -813,19 +812,19 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1157",
+  "version": "v1158",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "7e32cab7412e611f37f8b8552cbf181e247a2926c0ec1e610706410082173ac7",
-    "./index.html": "eed64980ea1db93a32887ab6f8f4e8f27f799e34d5ac1b267a716684898d05f4",
+    "./index.html": "72aac5e41f1378b9ee5fd42c8b6b7c8d7027db633a8660136b8dbdf413741ec4",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "f4b383a25921f6b25071fb5967c530cf4d2756d927158df1bd76e483b155d095",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "c07028cffee05a9b7fba1b2ddfcb33e90bb28f539e18f2d02a301ee04fcfc5b8",
     "./js/adminWorld.js": "40572ab0437541043c5515901462368fffc278479e02bc6e3d34394b259b314d",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "e2c36faaa55898ef48fdb76ec74e9a19135bf812908ace75d964692ba9b41883",
+    "./js/buildVersion.js": "1757f40ae1f446cd626e64f88a65ab005f172739016c1e5875ca20599d49d043",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "bf0829ab94d1fd643f808b24dee7ff2ac247d14d183bce2235ad60f8cc0097c4",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -859,7 +858,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/storyMissions.js": "eadcd908738c77d1acc76c6b0289eb2aa7252090d19812df6d086889d4654e0a",
     "./js/dock/treasure.js": "e239ad4ab1c7d5abd60d2a815471624da91918058a4e1de07a832bd852183e40",
     "./js/dock/underwaterLook.js": "93d93ad597689513f3fab6e5e80ffa3dbd9d2965cbd1835d38f2cd2d1c6bc6c3",
-    "./js/dock/world.js": "c0de97cca1c8071da7449309fd28a1fac881a5b4d5d7a483e737016b4ca10dd3",
+    "./js/dock/world.js": "24ffed6f246cddc15b1c0091a0640d6c8983db78df8d58b9799217f36b07c93c",
     "./js/dock/zipline.js": "7c62ead555f1202cf1395aa82c3c8bcb4250e1ce96017cc817f2e7c0bd8b8537",
     "./js/friends.js": "54fd83a7f082111f919727e65ccdf30ef4bc17047d4367f04ac9a03c9a209b47",
     "./js/fx.js": "4c9f6539dfa5b7237ca26892605f96a46238a9ba012be2e57f3c6f90dcd57005",
@@ -907,7 +906,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/holidayPlaza.js": "173cb557b2bf01747f5b1766c856ce732a7267a9f52504ac5faa1687d3fea42f",
     "./js/island/holidayRoutes.js": "c5dc843c58703a402a1de6b1d77769affb11d51b56e52093ee24eddd1614a48a",
     "./js/island/holidaySanta.js": "5e4c263d48dbd027574e8c2c0b3801d17dad86a2a4c2ed4658d8b1194f4bd2c6",
-    "./js/island/look.js": "440fb0ad94cc150187ac1259d77dd402f6f5603ad8488df02cfe18c1a40325fc",
+    "./js/island/look.js": "0b751bb16f0de729ad935fc482df0de31ca12c1add00ec5b412f716bd0b79794",
     "./js/island/moneyMakers/enemies.js": "5ffc09dff8099435f06eb5050eba42f511697546ee59b226938426d20029c5aa",
     "./js/island/moneyMakers/index.js": "1a000177190af80172ed15de7ddca2a88ce5596198fd709a33a330fbcf1e08e0",
     "./js/island/moneyMakers/pillyHud.js": "1636a207cb966474f975e4c309de6151229f5ad0399d781fd4321b182576f47d",
@@ -924,6 +923,8 @@ const RELEASE_INTEGRITY = {
     "./js/island/skullVaultLook.js": "60e0d63decaf791be7b87bf5c2391e7c4f69a2357dea4272d0d0dc02c5150225",
     "./js/island/skullWeathering.js": "409ffa089dd11b517a00b0f23a00d05bc7b68b3a3f6fb2f037aeb16499a66730",
     "./js/island/summit.js": "bab7e83f5ef7d7420f521baa5ecb30b55c32e5d7dbe0ca047b3599969d47347e",
+    "./js/island/terrainDetail.js": "351f5e85a2fd690791caf1173de37f69f2dab52945f834abf3501d3142deac80",
+    "./js/island/terrainDetailWorker.js": "8a8b808f56ee51179de541943524e048d1a1d0dfd7ebd8d6f68abeb0ebb91c5e",
     "./js/island/wildCrabs.js": "0d2c1dfad579e5b04f9248313b8155cb93b2c5ed9b294288a9fed661b2aeb13c",
     "./js/island/winterDistricts.js": "4398c2eb71f4db19aba9634eb5df1ff436c210b29658d2eb39de08ed607e82bb",
     "./js/island/winterWonderland.js": "d9fa6853a01ef5af5cd01b94b51fea20ba2132a41ddf5b3f675c72b411c02e6c",
@@ -931,7 +932,7 @@ const RELEASE_INTEGRITY = {
     "./js/islandShop.js": "197aee17d73ebb3a971eeaf981e2965168f4fa3860d8ad20731d663571a1e371",
     "./js/joinQueue.js": "848d93517b572d1be40fef9e56c469fab6cce3bbe24190258e4ca24597630907",
     "./js/leaderboard.js": "336915dab10079f4cc110732286393f4972eaca7c8cc2199057ef373ece18a97",
-    "./js/main.js": "f96e37d25ad9ddd39b57d1a04bd21834a24c83c524c99a44f26793c2e78386cf",
+    "./js/main.js": "183fe486253fdf03d985276adda6ad08a057ac5864094bf3bc39f54c44bd0577",
     "./js/mapAtlas.js": "f82f905c82a522553576ab5becb594684a326c1b0f65cc95214982adfa9ecf8a",
     "./js/mapBuildings.js": "9805eb88a0463b0ba511806f543928b1a04fbe22b5aca48df4d1810a9c8d4a46",
     "./js/mapIcons.js": "afd3af44f3db6b69b8089ec02bb3d03a47b606f52472d98be2d9d62c27ea91eb",
@@ -974,7 +975,7 @@ const RELEASE_INTEGRITY = {
     "./js/pirateV9.js": "afe8c7658cfe6f4294515d42301543389d897fab2aaf7b32f5a2b790512ab2a1",
     "./js/pirates.js": "d554312abf349ff8bcde3d76a6748748ae2aaa3257dd50c9bd1d428089b709a8",
     "./js/playerView.js": "1914f771eb181dd9484f9215374ebce6d435abbf54307e76c320b5bff3b09bac",
-    "./js/preloadList.js": "dd4038b26cc7cecf8fbd91da9d4d6b4e60c7f3dc7a9f393dd7fe9f6d9ea933ac",
+    "./js/preloadList.js": "a468c7a5bde8d2bfc3147120e4eb956a3bb1da1d6b0e33593f2e413a5400f84a",
     "./js/privateerPreviewRig.js": "e2e769e234b0e1cec0f9e3e626a870d65962f11198dd6260999b96003153de90",
     "./js/props.js": "0617529d8f12554d0015c02d8e6d7a421a2abd4fc7b86f2bbc83ae607abb6a2a",
     "./js/pvp.js": "f72f843a81d524944f2117891696bd6f1926d9290d1da61bd067040b16e6ca6b",
@@ -1033,7 +1034,8 @@ self.addEventListener('install', (e) => {
     let shellFail = null;
     // The first install can coincide with the first dock load. Keep the shell
     // atomic but let foreground downloads take priority, especially on phones.
-    await pool(SHELL, isPhone() ? 3 : POOL, async (u) => { try { const r = await fetch(u, { cache: 'no-cache', priority: 'low' }); if (!r.ok) throw 0; await c.put(inScope(u), r); } catch { shellFail = u; } });
+    const POOL = isPhone() ? 2 : 3;
+    await pool(SHELL, POOL, async (u) => { try { const r = await fetch(u, { cache: 'no-cache', priority: 'low' }); if (!r.ok) throw 0; await c.put(inScope(u), r); } catch { shellFail = u; } });
     if (shellFail) throw new Error('shell ' + shellFail); // same contract as cache.addAll: a broken shell never installs
     // Resist partial static deployments: do not install a shell with another build stamp.
     const [index, build] = await Promise.all(['./index.html','./js/buildVersion.js'].map(async path=>(await c.match(inScope(path)))?.text()));

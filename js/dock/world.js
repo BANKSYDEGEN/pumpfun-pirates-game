@@ -313,6 +313,9 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const skull = await skullP;
   if (fontP) await fontP;
   const atlas = makeAtlas(skull);
+  // If admission started the atlas on another core, use that same result.
+  // Serial/compact and non-worker builds keep the original local path.
+  await ShoreLook.terrainReady(LOW);
   // The two actual plaza lamps above the first-contact lane, in Foot metres.
   // Skip legacy plaza and debug lighting so the old real lamps aren't doubled.
   const plazaLamps = !LOW && FM.PLAZA_SHOPS_ON && FM.PLAZA_SHOPS_ON !== FM.PLAZA_SHOPS &&

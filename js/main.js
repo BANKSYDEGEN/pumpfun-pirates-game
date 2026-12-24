@@ -405,6 +405,12 @@ function prepareHarborLayout() {
       appleTouchStartup || lowMemPhone || ctxSafe || navigator.connection?.saveData ||
       /(?:2g|3g)$/.test(navigator.connection?.effectiveType || '') ||
       /[?&](prefetch|parworld)=0(&|$)/.test(location.search)) return;
+  // Start the 13-layer terrain atlas alongside the import graph. The same
+  // numerical generator remains available if this browser blocks workers.
+  if (!gfxFlags.compact && typeof Worker !== 'undefined') {
+    const size = quality === 'low' || isMobile ? 256 : 512;
+    import('./island/terrainDetail.js').then(m=>m.prepareDetail(size)).catch(()=>{});
+  }
   // Fetch the small survey module directly. The dock's UI graph can load
   // in parallel and shares the same ES module instances.
   import('./dock/layout.js').then(m => {
