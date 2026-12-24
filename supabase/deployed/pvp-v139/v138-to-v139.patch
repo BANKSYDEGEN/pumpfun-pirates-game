@@ -1,0 +1,20 @@
+--- a/pvp/admin.ts
++++ b/pvp/admin.ts
+@@ -241,13 +241,15 @@
+ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknown>): Promise<Response> {
+   const { db, json } = c; const densityEnabled=c.populationDensityEnabled??populationDensityDefault(typeof Deno!=="undefined"?Deno.env.get("PFP_POPULATION_DENSITY_ENABLED"):undefined); const now = c.now ? c.now() : Date.now();
+   const noStoreJson = (status: number, body: Record<string, unknown>) => json(status, body, { "Cache-Control": "private, no-store" });
+-  const who = await c.whoAmI(b).catch(() => null);
+-  if (OWNER_ACTIONS.includes(action) && !who?.owner) return json(403, { error: "Owner only." });
++  // Public world records have no identity-dependent fields. Preserve the
++  // existing uncached read/freshness; resolve credentials only for other routes.
+   if (action === "admin_world_get") { // [v346] ANY pirate (no identity needed): the owner's sky / weather + collision edits, read from the SERVER (never from a peer)
+     const { data, error } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();
+     if (error) return json(503, { ok: false, error: "World settings unavailable." });
+     return json(200, { ok: true, populationV1: true, populationDensityV1:densityEnabled, holidayV1: true, serverNow: c.now ? c.now() : Date.now(), world: worldOf(data?.pieces), at: data?.updated_at ?? null });
+   }
++  const who = await c.whoAmI(b).catch(() => null);
++  if (OWNER_ACTIONS.includes(action) && !who?.owner) return json(403, { error: "Owner only." });
+   if (!who) return json(401, { error: "no identity" });
+   const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await db.rpc(fn, args); if (error) throw error; return data; };
+   try {

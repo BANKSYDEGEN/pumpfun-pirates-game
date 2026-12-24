@@ -1,0 +1,23 @@
+(node:46) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+AUTH SAVINGS anonymous 0 pvp_main 0 session reads
+AUTH SAVINGS bad dk 0 pvp_main 0 session reads
+AUTH SAVINGS malformed 0 pvp_main 0 session reads
+AUTH SAVINGS unknown token 0 pvp_main 1 session reads
+AUTH SAVINGS expired token 0 pvp_main 1 session reads
+AUTH SAVINGS expired plus device 1 pvp_main 1 session reads
+AUTH SAVINGS ordinary device 1 pvp_main 0 session reads
+AUTH SAVINGS signed regular wallet 1 pvp_main 1 session reads
+AUTH SAVINGS signed owner wallet 1 pvp_main 1 session reads
+AUTH SAVINGS owner device 1 pvp_main 0 session reads
+AUTH SAVINGS owner wallet plus other dk 1 pvp_main 1 session reads
+PASS 1 11 actual v138 auth lane responses identical including anonymous, malformed, expired, device, regular and signed owner wallet; zero auth DB calls on public read, preexisting no rate limit unchanged
+PASS 2 auth read errors still yield public answer; real terrain failure still 503, density disabled and fresh server clock preserved, no data writes
+PASS 3 all 16 unrelated admin action auth gates identical; every owner-only action rejects anonymous and ordinary identity
+PASS 4 actual signed-owner density auth and admin CAS preserved; concurrent native terrain build CAS retries preserving both world settings and terrain
+PASS 5 missing terrain row preserves empty world and null timestamp response
+BENCH device original 140 polls 955ms {"auth":140,"main":140,"sessions":0,"terrain":140,"write":0,"rate":0,"other":0}
+BENCH device candidate 140 polls 307ms {"auth":0,"main":0,"sessions":0,"terrain":140,"write":0,"rate":0,"other":0}
+BENCH signed-wallet original 140 polls 917ms {"auth":140,"main":140,"sessions":140,"terrain":140,"write":0,"rate":0,"other":0}
+BENCH signed-wallet candidate 140 polls 274ms {"auth":0,"main":0,"sessions":0,"terrain":140,"write":0,"rate":0,"other":0}
+TOTAL 5

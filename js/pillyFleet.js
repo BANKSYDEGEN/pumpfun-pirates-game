@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {FLEET_CLASSES} from './fleetClasses.js';
 import {PILLY_FLEET_SOCKETS} from './pillyFleetSockets.js';
+import {GUN_POSE_SLOTS} from './crewGunPose.js';
 import {compileRemoteSteps,remoteHullSpec} from './upgradeVisuals.js';
 import {fleetLodBody,fleetLodReady} from './pillyFleetLod.js';
 import {COMMODORE} from '../assets/ships/pvp/unlockSkins.js';
@@ -46,8 +47,15 @@ export function distantPilly(def,opts){
  u.deckGuns=socket.deckGuns;u.deckY=socket.deckY;
  if(socket.lookout)u.walkInfo={lookoutClearance:true};
  u.lowerMuzzles={port:[],star:[]};
- for(const side of ['port','star'])for(const [rows,output] of [[socket.gun,u.muzzles[side]],[socket.lower,u.lowerMuzzles[side]]])for(const [x,y,z,opening] of rows){
-  const m=new THREE.Object3D();m.position.set(side==='port'?x:-x,y,z);if(opening)m.userData.boardingOpening=true;u.body.add(m);output.push(m);
+ for(const side of ['port','star'])for(const [rows,output,lower] of [[socket.gun,u.muzzles[side],false],[socket.lower,u.lowerMuzzles[side],true]])for(const [x,y,z,opening,station] of rows){
+  const m=new THREE.Object3D();m.position.set(side==='port'?x:-x,y,z);
+  if(opening)m.userData.boardingOpening=true;
+  // Proxy barrels must identify the same sparse station and floor as the
+  // detailed hull, so delayed exact gunner launches remain exact across LOD.
+  // Missing/invalid metadata stays on the existing legacy animation path.
+  if(Number.isInteger(station)&&station>=0&&station<GUN_POSE_SLOTS)m.userData.station=station;
+  if(lower)m.userData.lowerGun=true;
+  u.body.add(m);output.push(m);
  }
  u.anchors=[{role:'captain',pos:new THREE.Vector3(...socket.captain)}];
  u.buildOpts={boss:!!opts.boss};
