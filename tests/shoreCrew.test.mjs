@@ -67,7 +67,7 @@ test('crew mortality and commands do not route through reward or PvP wire; only 
  A.match(dock,/rebaseShoreContact\(D,W,hit,camera\);[\s\S]{0,180}replenishOwnCrew\(D.mesh\)/);
  A.match(dock,/own.mesh!==mesh\|\|deckWalk\?\.visit\)return false/);
  A.doesNotMatch(follower.slice(follower.indexOf('function enter('),follower.indexOf('function startFollower')),/recover/);
- A.match(patrol,/canStrike:!reward/);A.match(patrol,/if\(reward\)return false;/);
+ A.match(patrol,/canStrike:!reward/);A.match(patrol,/if\(reward&&!e\.practice\)return false;/);
  A.match(ui,/K\?\.crewOrder\?\.\(o.dataset.order\)/);A.doesNotMatch(ui.slice(ui.indexOf('const CREW_ORDERS'),ui.indexOf('export function showEmote')),/Defend Base/);
 });
 test('real Pilly patrol bounds a crew-targeted strike, crew cannot modify receipt HP or submit kill',async()=>{

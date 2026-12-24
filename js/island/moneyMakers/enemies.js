@@ -34,6 +34,39 @@ function dressPilly(e, ctx) {
 const SPREAD_TRIES=[0,.65,-.65,1.3,-1.3,2.05,-2.05,Math.PI];
 const BONE_TRIES=[0,.65,-.65];
 const crowdRadius=q=>pillyHitRadius(q)||(q.pilly?.pending?LAND_PILLY_HIT_R*(q.K.scale||1):0);
+// Shared ground PvE tactics: pick a stable approach side and steer around
+// nearby obstructions, never move through an invalid floor or wall. These
+// are local movement goals only; reach and strike validity use the victim.
+export function pillyClearLeg(e,p,blocked) {
+  const d=Math.hypot(e.x-p.x,e.z-p.z),n=Math.max(1,Math.ceil(d/.3));
+  for(let i=1;i<n;i++)if(blocked(e.x+(p.x-e.x)*i/n,e.z+(p.z-e.z)*i/n,e))return false;
+  return true;
+}
+export function pillyCombatGoal(e,p,mates,legal) {
+  const d=Math.hypot(e.x-p.x,e.z-p.z);
+  if(d<=e.K.reach) return {x:p.x,z:p.z};
+  const a=Math.atan2(e.x-p.x,e.z-p.z),sign=e.id%2?1:-1;
+  const r=e.K.reach*.88,turn=d>5? .82:.44;
+  for(const offset of [sign*turn,-sign*turn,0,sign*1.3,-sign*1.3]) {
+    const x=p.x+Math.sin(a+offset)*r,z=p.z+Math.cos(a+offset)*r;
+    if(legal(x,z)&&mates.every(q=>q===e||q.dead||Math.hypot(q.x-x,q.z-z)>=1.48))return{x,z};
+  }
+  // A legal direct target is preferable to becoming permanently stuck in
+  // a narrow arena; the movement solver still checks each actual step.
+  return legal(p.x,p.z)?p:{x:e.x,z:e.z};
+}
+export function pillySteer(e,dx,dz,step,legal) {
+  const d=Math.hypot(dx,dz);
+  if(d<.001||step<=0)return null;
+  const s=Math.min(step,d),a=Math.atan2(dx,dz),sign=e.steerSide||(e.id%2?1:-1);
+  for(const turn of [0,sign*.65,sign*1.3,-sign*.65,-sign*1.3,sign*1.9,-sign*1.9]) {
+    const x=e.x+Math.sin(a+turn)*s,z=e.z+Math.cos(a+turn)*s;
+    if(!legal((e.x+x)*.5,(e.z+z)*.5)||!legal(x,z))continue;
+    if(turn)e.steerSide=Math.sign(turn);
+    return{x,z};
+  }
+  return null;
+}
 const BONE = 0xe9e1c8, BONED = 0xb9ae90;
 const KINDS = {
   raider:    { hp: 45, dmg: 7,  speed: 3.1, reach: 1.7, cool: 1.3, scale: 1.0, bone: BONE, cloth: 0x7b2a1c, eye: 0xff3b2a, name: 'SKELETON RAIDER' },
@@ -137,7 +170,7 @@ export function createEnemies(ctx) {
     e.hitSide=impact.side||1; e.highHit=!!impact.high;
     e.hitDuration=e.tag==='local_patrol'&&e.pilly?.root?PATROL_FLINCH:RAIDER_FLINCH;
     e.hitT=e.hitDuration;e.lastHitFrom=from;
-    if(e.tag==='local_patrol'&&e.pilly?.root){
+    if(e.pilly?.root){
       e.swing=e.wind=0;e.aim=null;e.flashUntil=0;e.cool=Math.max(e.cool||0,.45);
     }
     return true;
@@ -227,7 +260,17 @@ export function createEnemies(ctx) {
         ({ x: tx, z: tz, chase, hold = false, attackTarget=null } = ctx.directive(e, me, dt, t));
         near ||= chase;
       } else if (me && me.alive) { const dm = Math.hypot(me.x - e.x, me.z - e.z), dh = Math.hypot(me.x - e.hx, me.z - e.hz);
-        if (dm < e.aggro && dh < e.leash + 6 && canHit(e, me.x, me.z)) { tx = me.x; tz = me.z; chase = true; near = true; } }
+        if (dm < e.aggro && dh < e.leash + 6 && canHit(e, me.x, me.z)) { tx = me.x; tz = me.z; chase = true; near = true;
+          if(e.pilly?.root){
+            // Tactical goal samples are throttled, but collision and real
+            // attack range are checked on every movement/strike frame.
+            let g=e.combatGoal;
+            if(!g||t>=g.until||Math.hypot(me.x-g.px,me.z-g.pz)>.6||dm<=K.reach){
+              g={...pillyCombatGoal(e,me,list,(x,z)=>!blocked(x,z,e)),px:me.x,pz:me.z,until:t+.24};
+              e.combatGoal=g;
+            }
+            tx=g.x;tz=g.z;attackTarget=me;
+          } } }
       const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz);
       const ad=attackTarget?Math.hypot(attackTarget.x-e.x,attackTarget.z-e.z):d;
       // Formation locations never decide attack range.
@@ -265,7 +308,7 @@ export function createEnemies(ctx) {
         return after+1e-5<before;
       };
       let moving = false;
-      if (prevSwing > 0 && !ctx.windup) {
+      if(e.pilly?.root&&e.hitT>0){hold=true;} else if (prevSwing > 0 && !ctx.windup) {
         // Hold facing through the strike. Re-check at the crossing, once,
         // even when a long frame skips the exact contact sample.
         hold = true;
@@ -273,20 +316,25 @@ export function createEnemies(ctx) {
           const target = ctx.me();
           if (target?.alive && !e.hitT && chase && canHit(e,target.x,target.z) &&
               inRaiderArc(e,target) && (target.y == null || Math.abs(target.y - ctx.ground(e.x,e.z)) < 1.5) &&
+              (!e.pilly?.root||pillyClearLeg(e,target,blocked)) &&
               !blocked((target.x+e.x)*.5,(target.z+e.z)*.5,e))
             ctx.hurt?.(K.dmg,e.kind,e);
         }
-      } else if (chase && ad <= K.reach) { // swing
+      } else if (chase && ad <= K.reach && !hold && (!e.pilly?.root||!attackTarget||pillyClearLeg(e,attackTarget,blocked))) { // swing
         if (ad > 0.001) e.yaw = Math.atan2(ax, az);
         if (e.cool <= 0 && e.hitT <= 0) {
           e.cool = K.cool;
           e.windup = ctx.windup?.(e) || RAIDER_WINDUP;
           e.swing = e.windup + RAIDER_RECOVERY;
         }
-      } else if (d > (attackTarget ? .15 : chase ? K.reach * 0.8 : 0.8)) {
+      } else if (!hold && d > (attackTarget ? .15 : chase ? K.reach * 0.8 : 0.8)) {
         const sp = (chase ? K.speed : K.speed * 0.45) * dt, nx = e.x + dx / d * sp, nz = e.z + dz / d * sp;
-        if (!blocked(nx, nz, e)&&separated(nx,nz)) { e.x = nx; e.z = nz; moving = true; } else if (!blocked(nx, e.z, e)&&separated(nx,e.z)) { e.x = nx; moving = true; } else if (!blocked(e.x, nz, e)&&separated(e.x,nz)) { e.z = nz; moving = true; }
-        e.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - e.yaw), Math.cos(Math.atan2(dx, dz) - e.yaw)) * Math.min(1, dt * 8);
+        if(radius&&chase){
+          const move=pillySteer(e,dx,dz,Math.min(sp,.27),(x,z)=>!blocked(x,z,e)&&separated(x,z));
+          if(move){e.x=move.x;e.z=move.z;moving=true;}
+        } else if (!blocked(nx, nz, e)&&separated(nx,nz)) { e.x = nx; e.z = nz; moving = true; } else if (!blocked(nx, e.z, e)&&separated(nx,e.z)) { e.x = nx; moving = true; } else if (!blocked(e.x, nz, e)&&separated(e.x,nz)) { e.z = nz; moving = true; }
+        const heading=radius&&attackTarget?Math.atan2(ax,az):Math.atan2(dx,dz);
+        e.yaw += Math.atan2(Math.sin(heading-e.yaw),Math.cos(heading-e.yaw))*Math.min(1,dt*8);
       }
       // Even a wind-up or aiming guard yields a little if overlapping.
       // Deterministically untangle perfectly coincident spawns.

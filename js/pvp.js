@@ -58,7 +58,7 @@ import { SKIN_ITEMS, goalProgress } from './shopCatalog.js';
 import { TIERS, pvpSkin, canUse, nextTier, tierOf, shipTick, SHIP_TICKS, UNLOCKS, unlockOf, unlockProgress, knownSkin, skinName } from './pvpSkins.js';
 import { previewShipId } from './newShips.js'; // [Emerly] the new hulls' preview flag
 import { SQUADS, HARBOR_NET, HARBOR_SQUAD_MAX } from './config.js';
-import { LOBBY_HARBOR_MS, LOBBY_QUEUE_MS, LOBBY_ARENA_MS } from './pollScale.js'; // [scale] Fix 2: quieter lobby polls
+import { LOBBY_HARBOR_MS, LOBBY_QUEUE_MS, LOBBY_ARENA_MS, lobbyDemandMs } from './pollScale.js'; // [scale] Fix 2: quieter lobby polls
 import { Room } from './net.js';
 import { isNetId, escHtml, num } from './safe.js';
 import { showLootCard } from './lootCard.js'; // [v370]
@@ -571,15 +571,21 @@ export function createPvp(K) {
   function lobbyTick(dt) {
     const now = performance.now();
     if (lob.offerUntil) { const left = Math.max(0, (lob.offerUntil - now) / 1000); const el = $('pvp-offer-t'); if (el) el.textContent = Math.ceil(left); if (left <= 0) { lob.offerUntil = 0; showOffer(false); lobbyCall('poll').then(harborUi); } }
-    const every = lob.state === 'queue' || lob.state === 'offer' ? LOBBY_QUEUE_MS : where === 'harbor' ? (spec.on || document.hidden ? 0 : LOBBY_HARBOR_MS) : LOBBY_ARENA_MS; // [scale] harbor head-count 15 s (was 6); queue/offer 3 s (15 s expiry); arena 10 s (25 s expiry)
-    if (!every || lob.busy || now - (lob.lastPoll || 0) < every) return;
+    const card=$('pvp-harbor');
+    const every=lobbyDemandMs({state:lob.state,where,hidden:document.hidden,spectating:spec.on,
+      hub:!!card?.classList.contains('hb-hub'),hubOpen:!!card?.classList.contains('hb-modal-open'),
+      waves:harborTab==='waves',cardHidden:!!card?.classList.contains('hidden')});
+    if (!every || lob.busy || lob.pollPending || now - (lob.lastPoll || 0) < every) return;
     if (lob.state !== 'queue' && lob.state !== 'offer' && netGate.wait('lobby') > 0) return; // [cache-queue] busy lobby: read-only head-count polls back off (a queued seat keeps polling)
-    lob.lastPoll = now;
+    // When the panel reopens after a long idle, do not present the previous
+    // count as fresh while the normal read-only poll completes.
+    if(where==='harbor'&&lob.state==='harbor'&&now-(lob.lastPoll||0)>2*LOBBY_HARBOR_MS)lob.known=false;
+    lob.lastPoll = now;lob.pollPending=true;
     lobbyCall(where === 'spec' && !spec.harbor ? 'spec' : 'poll').then((r) => { // [v99] harbor spectators only read the arena count
       if (!active) return;
       if (where === 'arena' && !lob.queuedByDeath && r.state === 'harbor') lobbyCall('play').then((r2) => { if (r2.state !== 'play' && where === 'arena') toHarbor('BACK IN THE HARBOR', r2.state === 'queue' ? `your arena seat expired · queue #${r2.pos}` : 'your arena seat expired'); });
       harborUi();
-    });
+    }).catch(()=>{}).finally(()=>{lob.pollPending=false;});
   }
   // ---------------- AFK: no input for PVP_AFK.kick s in the arena = back to the harbor ----------------
   const markInput = () => { me.lastInput = performance.now(); if (me.afkWarned) { me.afkWarned = false; $('pvp-afk')?.classList.add('hidden'); } };

@@ -58,8 +58,8 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   let now = 0, spawnIn = 0, nextSpawn = 0, nextWarning = 0, nextSwingNotice = 0, gunMat;
   function clearDistance(x,y,z,dx,dy,dz,max) {
     let stop=world.rayTrees?.([x,y,z],[dx,dy,dz],.15,max-.15) ?? max;
-    for (let a=.5;a<stop-.1;a+=1) {
-      if (!outside(x+dx*a,z+dz*a) || world.ground(x+dx*a,z+dz*a)>y+dy*a-.08) return a;
+    for (let a=.35;a<stop-.1;a+=.35) {
+      if (!outside(x+dx*a,z+dz*a) || world.blocked(x+dx*a,z+dz*a,x+dx*Math.max(0,a-.35),z+dz*Math.max(0,a-.35)) || world.ground(x+dx*a,z+dz*a)>y+dy*a-.08) return a;
     }
     return stop;
   }
@@ -68,6 +68,13 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     return span<=.3 || clearDistance(ax,ay,az,(bx-ax)/span,(by-ay)/span,(bz-az)/span,span)>=span;
   }
   function see(e,p) { return clearSight(e.x,world.ground(e.x,e.z)+1.3,e.z,p.x,(p.y ?? world.ground(p.x,p.z))+1.2,p.z); }
+  // Ranged positioning does not need a ray against the entire terrain
+  // collision mask every animation frame. Aim/impact still use live LOS.
+  function repositionSight(e,p) {
+    const r=e.repositionSight;
+    if(r&&now<r.until&&Math.hypot(e.x-r.ex,e.z-r.ez)<.55&&Math.hypot(p.x-r.px,p.z-r.pz)<.55)return r.clear;
+    const clear=see(e,p);e.repositionSight={until:now+.24,ex:e.x,ez:e.z,px:p.x,pz:p.z,clear};return clear;
+  }
   function alert(e) {
     if (e.dead) return;
     e.alertUntil=now+TIMEOUT;
@@ -78,7 +85,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     e.yaw=Math.atan2(p.x-e.x,p.z-e.z);
     const dx=(p.x-e.x)/d,dz=(p.z-e.z)/d, y=world.ground(e.x,e.z)+1.27;
     const dy=((p.y??world.ground(p.x,p.z))+1.15-y)/d;
-    e.aim={dx,dz,dy,at:now+PATROL_SHOT.aim,target:p.p?p:null};
+    e.aim={dx,dz,dy,x:e.x,z:e.z,at:now+PATROL_SHOT.aim,target:p.p?p:null};
     e.fireAfter=now+PATROL_SHOT.aim+PATROL_SHOT.cooldown;
     if (!e.pilly?.setWeaponPose && !e.musket) {
       gunMat ||= new THREE.MeshLambertMaterial({vertexColors:true});
@@ -121,7 +128,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
       const dd = valid ? distance(p,e.x,e.z) : Infinity;
       if (!valid) { e.alertUntil=0; e.wind=e.swing=0; e.aim=null; e.flashUntil=0; }
       if (e.aim) {
-        if (e.hitT>0 || dd<PATROL_SHOT.min*.78) e.aim=null; // hit or close pressure interrupts aim
+        if (e.hitT>0 || dd<PATROL_SHOT.min*.78 || Math.hypot(e.x-e.aim.x,e.z-e.aim.z)>.3) e.aim=null; // hit or close pressure interrupts aim
         else if (now>=e.aim.at) { const aim=e.aim; e.aim=null; fireMusket(e,p,aim); }
       }
       if(e.pilly?.root&&e.hitT>0){e.aim=null;e.wind=e.swing=0;e.flashUntil=0;if(e.musket)e.musket.visible=false;return {x:e.x,z:e.z,chase:false,hold:true};}
@@ -146,6 +153,14 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         if (e.marksman && dd>=PATROL_SHOT.min && dd<=PATROL_SHOT.max && now>=e.fireAfter && !e.hitT && see(e,p)) {
           aimMusket(e,p,dd);
           return { x:e.x, z:e.z, chase:false, hold:true };
+        }
+        // Reloading marksmen keep a ranged lane if safe, rather than
+        // sprinting into the sword group. Close pressure still permits the
+        // existing sword defense. No changes to fire rate or damage.
+        if(e.marksman&&dd>=PATROL_SHOT.min*.78&&dd<=PATROL_SHOT.max&&repositionSight(e,p)){
+          if(dd>=6.4&&dd<=12){e.yaw=Math.atan2(p.x-e.x,p.z-e.z);return{x:e.x,z:e.z,chase:false,hold:true};}
+          const lane=patrolFormation(e,p,walk,pve.list);
+          return{x:lane.x,z:lane.z,chase:true,attackTarget:p};
         }
         const aim=expanded?patrolFormation(e,p,walk,pve.list):pillyApproach(e,p,dd,walk);
         return { x:aim.x, z:aim.z, chase:true,attackTarget:p };

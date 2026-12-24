@@ -50,7 +50,9 @@ function surface(low,far){
   const m=finishMaterial(new T.MeshStandardMaterial({...opts,roughness:.79}),low||far);
   const finish=m.onBeforeCompile;
   m.name='harbor_guild_'+tag;
-  m.customProgramCacheKey=()=>m.name;
+  // The compact and distant masonry use the same Low finish shader.
+  // Keep separate LOD materials/names, but one program for identical source.
+  m.customProgramCacheKey=()=>low||far?'harbor_guild_compact':'harbor_guild_full';
   m.onBeforeCompile=(s,r)=>{
     finish(s,r);
     s.uniforms.shopTime=clock;

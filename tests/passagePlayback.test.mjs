@@ -13,7 +13,7 @@ function scene({width=1545,dpr=1,phone=false,portrait=phone&&width<600,caps=null
  const doc={documentElement:root,getElementById:()=>shell,hidden:false,
  createElement(){const classes=new Set();return {src:'',paused:true,readyState:4,isConnected:false,
   classList:{add:s=>classes.add(s),remove:s=>classes.delete(s),contains:s=>classes.has(s)},
-  canPlayType:t=>t.includes('mp4')?(mp4?'maybe':''):(webm?'probably':''),
+  canPlayType:t=>t.includes('mp4')?(typeof mp4==='function'?mp4(t):mp4?'maybe':''):(webm?'probably':''),
   setAttribute(){},removeAttribute(){this.src=''},load(){},remove(){film=null;this.isConnected=false},
   play(){this.paused=false;media.push(this.src);return denied?Promise.reject(Object.assign(Error('not allowed'),{name:typeof denied==='string'?denied:'Error'})):Promise.resolve()},pause(){this.paused=true;this.onpause?.();}};},
  addEventListener(type,fn){events[type]=fn}};
@@ -121,4 +121,18 @@ test('recovered playback, restored network, warp and visibility cancel pending a
 test('a pre-decode low-readyState source or hard codec error at entry yields without a second download',()=>{
  const early=scene();early.stage('title');early.tick();const v=early.film();v.readyState=1;early.network('3g',1.2);early.stage('joining');early.advance(1500);assert.equal(early.film(),null);assert.equal(early.media.length,1);
  const error=scene();error.stage('title');error.tick();error.stage('joining');error.film().onerror();assert.equal(error.film(),null);assert.equal(error.media.length,1);
+});
+
+test('browser that only decodes H264 Level 2.2 skips unsupported wide source before downloading',()=>{
+ const levels=[];const t=scene({mp4:codec=>{levels.push(codec);return codec.includes('640016')?'probably':''}});
+ t.stage('title');t.tick();assert.deepEqual(t.media,['assets/passage/montage-compact.mp4']);
+ assert.ok(levels.every(x=>x.includes('avc1.6400')));
+});
+
+test('exact codec levels preserve normal source selection on desktop and handset',async()=>{
+ for(const [op,expected] of [[{},'sharp-wide'],[{width:900},'sharp-compact'],[{net:'3g'},'compact'],[{phone:true,width:390},'portrait']]){
+  const seen=[];const t=scene({...op,mp4:codec=>{seen.push(codec);return 'probably'}});
+  t.stage('title');t.tick();await new Promise(r=>setImmediate(r));assert.deepEqual(t.media,['assets/passage/montage-'+expected+'.mp4']);
+  assert.ok(seen.every(x=>['video/mp4; codecs="avc1.64001f"','video/mp4; codecs="avc1.640016"','video/mp4; codecs="avc1.640015"'].includes(x)));
+ }
 });

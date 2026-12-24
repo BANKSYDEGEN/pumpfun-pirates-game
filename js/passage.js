@@ -57,14 +57,17 @@
     if (!playingStage() || !allowed() || film || blocked) return;
     const v = film = document.createElement('video');
     const options = [];
-    const small = compact(), mp4 = v.canPlayType('video/mp4'), vp9 = v.canPlayType('video/webm; codecs="vp9"');
+    const small = compact(), vp9 = v.canPlayType('video/webm; codecs="vp9"');
+    // Query the actual H.264 level, not just the MP4 container: a browser
+    // may play the old compact reel without supporting our sharp profile.
+    const h264=level=>!!v.canPlayType('video/mp4; codecs="avc1.6400'+level+'"');
     const variant=small?(portrait.matches?'portrait':'compact'):'wide';
     // Native H.264 is the normal hardware-decoded path. The remaster uses
     // the same 24fps timeline, with more source detail rather than 4K decode.
     // A slower link keeps the original byte-light rendition, and older/low
     // memory phones were already rejected by the boot guard.
     const slow=slowLink();
-    let sharp=!!mp4&&!slow;
+    let sharp=h264('1f')&&!slow;
     if(sharp&&handheld.matches){
       // A phone's network speed alone says nothing about decoder throughput.
       // Only select the sharper phone profile when the browser confirms this
@@ -86,8 +89,8 @@
       if(film!==v||stage!=='title'||!allowed()){if(film===v)stop();return;}
     }
     if(sharp) options.push('assets/passage/montage-sharp-'+variant+'.mp4');
-    if(mp4) options.push('assets/passage/montage-'+variant+'.mp4');
-    if(small&&portrait.matches&&mp4) options.push('assets/passage/montage-compact.mp4');
+    if(h264(variant==='wide'?'1f':variant==='portrait'?'15':'16')) options.push('assets/passage/montage-'+variant+'.mp4');
+    if((variant==='portrait'||(variant==='wide'&&!h264('1f'))) && h264('16')) options.push('assets/passage/montage-compact.mp4');
     // Efficient VP9 remains the no-H264 fallback, never a speculative parallel
     // decoder. The phone-only bounded probe above runs on the title only.
     if(vp9) options.push('assets/passage/montage-compact.webm');

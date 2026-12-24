@@ -9,6 +9,15 @@ export const HOME_LIVE_MS = 60000;
 export const LOBBY_HARBOR_MS = 15000;
 export const LOBBY_QUEUE_MS = 3000;
 export const LOBBY_ARENA_MS = 10000;
+// The modern PLAY & SERVERS pill displays Harbor occupancy from the real
+// Harbor heartbeat, not arena head-count. Arena counts only appear inside
+// its open Battle modal. Keep queue/offer and arena leases at original rates.
+export function lobbyDemandMs({state,where,hidden=false,spectating=false,hub=false,hubOpen=false,waves=false,cardHidden=false}){
+  if(state==='queue'||state==='offer')return LOBBY_QUEUE_MS;
+  if(where!=='harbor')return LOBBY_ARENA_MS;
+  if(hidden||spectating||waves||cardHidden||hub&&!hubOpen)return 0;
+  return LOBBY_HARBOR_MS;
+}
 // Squad-hall invite pill (js/dock/squadHall.js). Was 4 s; the open hall already refreshes the roster every 8 s.
 export const SQUAD_INVITE_MS = 15000;
 // Admin / presence heartbeat (js/adminMenu.js). Was 25 s.

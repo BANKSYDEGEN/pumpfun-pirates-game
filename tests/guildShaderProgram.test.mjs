@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import './helpers/threeRegister.mjs';
+globalThis.location=new URL('http://localhost/?coast=1');
+const T=await import('three');
+const {buildGuildHall}=await import('../js/island/guildFinish.js');
+const {GUILD_SITES}=await import('../js/island/guildSites.js');
+const shader=m=>{const s={uniforms:T.UniformsUtils.clone(T.ShaderLib.standard.uniforms),vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};m.onBeforeCompile(s,{});return s};
+test('compact and distant guild masonry share GPU shader source, textures and clock but keep separate LOD materials',()=>{
+ const near=buildGuildHall(GUILD_SITES[0],true,false).children[0],far=buildGuildHall(GUILD_SITES[0],false,true).children[0],full=buildGuildHall(GUILD_SITES[0],false,false).children[0];
+ assert.notEqual(near.material,far.material);
+ assert.equal(near.material.name,'harbor_guild_compact');
+ assert.equal(far.material.name,'harbor_guild_distant');
+ assert.equal(near.material.customProgramCacheKey(),far.material.customProgramCacheKey());
+ assert.notEqual(full.material.customProgramCacheKey(),near.material.customProgramCacheKey());
+ const a=shader(near.material),b=shader(far.material),c=shader(full.material);
+ assert.equal(a.vertexShader,b.vertexShader);assert.equal(a.fragmentShader,b.fragmentShader);
+ assert.notEqual(c.fragmentShader,a.fragmentShader);
+ assert.equal(a.uniforms.courtRGB,b.uniforms.courtRGB);assert.equal(a.uniforms.courtReady,b.uniforms.courtReady);assert.equal(a.uniforms.shopTime,b.uniforms.shopTime);
+ assert.equal(near.receiveShadow,true);assert.equal(far.receiveShadow,false);
+ assert.ok(near.geometry.index.count>far.geometry.index.count);
+});
