@@ -29,7 +29,7 @@ export function crewTargets(attackers = [], defenders = []) {
  * @param o.ground(x, z) -> y   o.rayTrees(origin, direction, min, max) -> hit t or null
  * o.THREE / o.scene optional (fx)   o.now() seconds
  */
-export function createCrewFight({ crewOf, captainOf, inSafe = () => false, ground = () => 0, rayTrees = null, THREE = null, scene = null, sfx = null, now = () => performance.now() / 1000, isSquadMate = () => false } = {}) {
+export function createCrewFight({ crewOf, captainOf, inSafe = () => false, ground = () => 0, rayTrees = null, THREE = null, scene = null, sfx = null, now = () => performance.now() / 1000, isSquadMate = () => false, flagEscort = () => null } = {}) {
   const fights = new Map();                 // attackerId -> { mode, target, until, t0 }
   const hp = new WeakMap(), ko = new WeakMap(), cool = new WeakMap();
   const log = [];                           // { t, kind: 'shot' | 'slash', by, i, target, victim }
@@ -44,6 +44,14 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     for (const c of crewOf(attacker) || []) cool.set(c, (crewOf(attacker).indexOf(c)) * CF.gunStagger);
     return true;
   }
+  // Automatic escort engagements use the same crew-vs-crew cosmetic
+  // fight as manual swings/shots, never captain damage or new reward receipts.
+  function protect(attacker,mode,target,t=now()){
+    const guard=flagEscort(attacker);
+    if(!guard?.rivals?.includes(target)||!engage(attacker,mode,target,t))return false;
+    fights.get(attacker).escort=true;return true;
+  }
+  function stopProtection(attacker){if(fights.get(attacker)?.escort)stop(attacker);}
   function stop(attacker) { const f = fights.get(attacker); if (!f) return; fights.delete(attacker); for (const c of crewOf(attacker) || []) { c.fight = null; showWeapon(c, null); } }
   const safeAt = (p) => !!p && inSafe(p.x, p.z);
   // ---- fx (only with THREE) ----
@@ -79,18 +87,27 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
       // [v328] if a Harbor squad forms mid-fight, stop immediately
       if ((a === 'me' && isSquadMate(f.target)) || (f.target === 'me' && isSquadMate(a))) { stop(a); continue; }
       const mine = crewOf(a) || [], theirs = crewOf(f.target) || [], cap = captainOf(a), foe = captainOf(f.target);
+      const escort=flagEscort(a);
+      if((f.escort&&!escort)||(escort&&(!escort.rivals.includes(f.target)||!cap||!foe||Math.hypot(cap.x-foe.x,cap.z-foe.z)>10))){stop(a);continue;}
+
       if (t > f.until || !mine.length || !cap || !foe || safeAt(cap) || safeAt(foe)) { stop(a); continue; }
       const tg = crewTargets(mine, theirs.filter((d) => !(ko.get(d) > 0)));
       mine.forEach((c, i) => {
         const d = tg[i];
         if (!d || safeAt(c) || safeAt(d) || ko.get(c) > 0) { c.fight = null; showWeapon(c, null); return; } // 0 enemy crew: hold fire (never the captain)
+        // Do not abandon the runner or sprint after a rival through scenery.
+        // Once out of reach, normal terrain-aware following retakes control.
+        if(escort&&(Math.hypot(c.x-cap.x,c.z-cap.z)>4.4||Math.hypot(d.x-cap.x,d.z-cap.z)>8||
+          Math.abs((c.y??ground(c.x,c.z))-(d.y??ground(d.x,d.z)))>1.7||
+          (f.mode==='sword'&&Math.hypot(d.x-c.x,d.z-c.z)>CF.reach))){c.fight=null;showWeapon(c,null);return;}
+
         c.fight = f.mode; showWeapon(c, f.mode);
         const dx = d.x - c.x, dz = d.z - c.z, dist = Math.hypot(dx, dz) || 1e-3; c.yaw = Math.atan2(dx, dz);
         let cd = (cool.get(c) ?? 0) - dt;
         if (f.mode === 'gun') {
           // firing line: stay within lineMax of your captain (step out a little for a clear shot), never sprint into melee
           const cx = c.x - cap.x, cz = c.z - cap.z, cdst = Math.hypot(cx, cz); c.speed = 0;
-          if (cdst > CF.lineMax) { const k = Math.min(1, (cdst - CF.lineMax) / cdst); c.x -= cx * k * Math.min(1, dt * 3); c.z -= cz * k * Math.min(1, dt * 3); c.speed = 2; }
+          if (!escort && cdst > CF.lineMax) { const k = Math.min(1, (cdst - CF.lineMax) / cdst); c.x -= cx * k * Math.min(1, dt * 3); c.z -= cz * k * Math.min(1, dt * 3); c.speed = 2; }
           if (cd <= 0 && dist <= CF.range) { cd = CF.gunEvery;
             const yaw = c.yaw, mz = V(c.x + Math.sin(yaw) * 1.05 + Math.cos(yaw) * 0.22, ground(c.x, c.z) + 1.36, c.z + Math.cos(yaw) * 1.05 - Math.sin(yaw) * 0.22), end = V(d.x, ground(d.x, d.z) + 1.1, d.z);
             const delta = [end.x-mz.x, end.y-mz.y, end.z-mz.z];
@@ -130,5 +147,5 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     engage(id, mode, targetId);
   }
   function clear() { for (const a of [...fights.keys()]) stop(a); for (const e of fx) scene?.remove(e.m); fx.length = 0; }
-  return { engage, stop, tick, wire, remote, clear, log, fights, hpOf: (c) => hp.get(c) ?? CF.hp, koOf: (c) => ko.get(c) || 0, get active() { return fights.size > 0; } };
+  return { engage, protect, stopProtection, stop, tick, wire, remote, clear, log, fights, hpOf: (c) => hp.get(c) ?? CF.hp, koOf: (c) => ko.get(c) || 0, get active() { return fights.size > 0; } };
 }

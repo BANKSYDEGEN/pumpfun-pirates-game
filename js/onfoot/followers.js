@@ -64,11 +64,15 @@ export function appendCrewCaption(toast, status, note) {
 }
 
 const BACK = [2.4, 4.0, 5.6], SIDE = [-1.1, 1.1, 0], STEP = 0.8, TRAIL_N = 64;
+// Two close rear-flank guards, one rear guard; never run in front of the
+// carrier. Follow the same collision-aware breadcrumb path and wet/zip routes.
+export const FLAG_ESCORT_BACK=[2.0,2.0,3.6],FLAG_ESCORT_SIDE=[-1.60,1.60,0];
+
 const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location.search) ? null : [0.6, -0.6, 1.2, -1.2];   // [Timothy collisions] ?deflect=0 = old
 // [Emerly] keepOut(x, z, i) -> null | [x, z]: places the crew must not walk into (the SWORD PIT / MUSKET RANGE, js/onfoot/battle.js);
 // a target inside one becomes that place's waiting spot for follower i (outside the gate), and they never step across its edge.
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
-export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null }) {
+export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null, flagEscort = null }) {
   // Three actual combat slots on every local quality; remote/cosmetic legacy budgets remain intact.
   const n = count ?? (shoreRoster ? 3 : low ? 2 : 3), base = [], crew = [];
   const treadCrew=!gearOf&&!!world.batteryFooting;
@@ -199,6 +203,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     if ((chkT -= dt) <= 0) { chkT = 0.5; redress(); } // ship skin / colour changes (cheap string compare, re-dress only on a change)
     if (seats) { shorePaintTick = null; for (let i=0;i<crew.length;i++) if (seats[i] && !crew[i].shoreDead) {mirror?.(crew[i].p.object,dt,true);seatCrew(crew[i],seats[i],camera,dt);} return; }
     const W = walker.w, now = performance.now(); dryDock=!gearOf&&dryDockContext(world,W);
+    const escort=!!(shoreRoster&&flagEscort?.()&&!W.swim&&!W.ride&&!W.air&&!W.body?.swim&&!W.body?.air);
     // breadcrumbs
     TR.push(W.x, W.z);
     if (W.jumps !== lastJumps) { lastJumps = W.jumps; hops.schedule(base); }
@@ -209,7 +214,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         if(c.shoreFall>0)c.p.object.rotation.x=-1.45*Math.min(1,(1.15-c.shoreFall)*5);
         return;
       }
-      env.back = BACK[i]; env.side = SIDE[i]; env.i = i;
+      env.back = escort?FLAG_ESCORT_BACK[i]:BACK[i]; env.side = escort?FLAG_ESCORT_SIDE[i]:SIDE[i]; env.i = i;
       if(trail.length>1||c.fight||c.zip||c.body.swim||c.body.air)c.holdStart=null;
       env.fixedStart=c.holdStart;
       const suppress=c.zip||c.body.swim||c.p.object.userData.canoeSeat||crewSafe?.(c.x,c.z);

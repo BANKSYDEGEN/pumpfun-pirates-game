@@ -10,6 +10,18 @@ export const CTF_MAX_TEAM=4, CTF_TARGET=3, CTF_PAY=100;
 const occupied=(s,side)=>s?.counts?.[side]>0;
 const defended=(s,side)=>occupied(s,side)&&(s.readyCounts?.[side]??1)>0;
 const heldBy=(s,id)=>id&&SIDES.find(k=>k!==s?.side&&defended(s,k)&&s.flags?.[k]?.state==='held'&&s.flags[k].holder===id)||null;
+// Read confirmed live team/flag state only; do not infer a carrier from
+// nearby flag art or from an unauthenticated peer movement packet.
+export function ctfFlagEscort(s,id,self,age=Infinity){
+ if(!id||!s?.match||s.phase!=='live'||s.paused||s.waiting||!Number.isFinite(age)||age<0||age>10000)return null;
+ const members=Array.isArray(s.players)?s.players:[];
+ const p=members.find(q=>q.net===id),side=id===self?s.side:p?.side;
+ if(!SIDES.includes(side)||!defended(s,side)||(id===self?s.ready===false:p?.ready===false)||p&&p.side!==side)return null;
+ const flag=SIDES.find(k=>k!==side&&defended(s,k)&&s.flags?.[k]?.state==='held'&&s.flags[k].holder===id);
+ if(!flag)return null;
+ return {match:s.match,side,flag,rivals:members.filter(q=>q.net!==id&&q.ready!==false&&q.side!==side&&SIDES.includes(q.side)&&defended(s,q.side)).map(q=>q.net)};
+}
+
 export const nearCTF=(p,q,r=2.5,dy=1.15)=>!!p&&!!q&&Math.hypot(p.x-q.x,p.z-q.z)<=r&&Math.abs(p.y-q.y)<=dy;
 export function ctfBases(layout,towers=TOWERS){
  return Object.fromEntries(towers.map(t=>{
@@ -97,6 +109,11 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},scope=()
  }
  function mine(){return !!(active&&sameScope()&&state?.phase==='live'&&state.side&&state.ready!==false);}
  function carry(){return !localDrop&&mine()?heldBy(state,selfId()):null;}
+ function escort(id=selfId()){
+  if(!active||!sameScope()||id===selfId()&&(localDrop||leaving||!position()?.alive))return null;
+  return ctfFlagEscort(state,id,selfId(),now()-(uniformUntil-50000));
+ }
+
  function snapshot(p=position()){
   return p?{x:p.x,y:p.y,z:p.z,ground:p.ground===true,alive:p.alive===true}:{ground:false,alive:true};
  }
@@ -271,5 +288,5 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},scope=()
   if(!sameScope()||!shown||!state)return[];
   return SIDES.flatMap(side=>{const m=models[side];return m.visible?[{side,x:m.position.x,z:m.position.z}]:[];});
  }
- return{tick,exit,prompt,act,leave,ko,respawn,mine,carry,relation,blips,get state(){return sameScope()?state:null;},root};
+ return{tick,exit,prompt,act,leave,ko,respawn,mine,carry,escort,relation,blips,get state(){return sameScope()?state:null;},root};
 }

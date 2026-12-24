@@ -824,7 +824,7 @@ export async function createDock(ctx) {
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)
   let crewStorage;try{crewStorage=globalThis.localStorage;}catch{}
   const shoreRoster=createShoreRoster({scope:()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';},store:crewStorage,notice:toast});
-  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', shoreRoster, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0,shore=null)=>battle?.followerStance(obj,shore&&suppress?0:fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight&&!shore,shore) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
+  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', shoreRoster, flagEscort:()=>ctf?.escort(), keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0,shore=null)=>battle?.followerStance(obj,shore&&suppress?0:fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight&&!shore,shore) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
   addEventListener('pfp-xp-identity',()=>crewF?.syncShoreIdentity?.());
   const zip = createZipline({ scene, world, layout, walker, pirate, crew: crewF, toast: (m, ms) => toast(m, ms), low: LOW }); // [Emerly zipline-v2] pirate grip + crew train
   const petF = new URLSearchParams(location.search).get('pets') === '0' ? null : createPetFollower({ scene, world, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Raul items redo 2] ?pets=0 = the pet stays by your boots
@@ -969,7 +969,7 @@ export async function createDock(ctx) {
   let ctf = null;
   const isSquadMateDock = (id) => { try { const relation=ctf?.relation(id); return relation==null ? !!ctx.pvp?.()?.isSquadMate?.(id) : relation; } catch { return false; } };
   const crewFight = createCrewFight({ THREE, scene, sfx: ctx.sfx, ground: (x, z) => world.ground(x, z), rayTrees: world.rayTrees, inSafe: (x, z) => insideSafeZoneH(x, z),
-    isSquadMate: (id) => isSquadMateDock(id),
+    isSquadMate: (id) => isSquadMateDock(id), flagEscort:(id)=>ctf?.escort(id==='me'?myId():id),
     ships: { test: (...a) => ctx.pvp?.()?.gunShipTest?.(...a) || null, hit: (...a) => ctx.pvp?.()?.gunShipHit?.(...a) || 0, aim: () => ctx.pvp?.()?.gunAimCyls?.() || [] }, // [v347] t1821u shoot ships from the island
     crewOf: (id) => (id === 'me' ? (onFoot && crewF?.active ? crewF.list.filter((c) => !c.spectating && !c.shoreFight && (c.p.object.visible || c.fight)) : []) : (fnet.peers.get(id)?.crew?.list || []).filter(c=>!c.spectating)),
     captainOf: (id) => (id === 'me' ? (onFoot ? walker.w : null) : (fnet.peers.get(id) || null)) });
@@ -2691,7 +2691,25 @@ export async function createDock(ctx) {
     ctf?.tick(on&&inHarbor());
     tavern?.after(dt);
     stands.drawOverflow(scene, camera, myId(), fnet.peers);
-    if (onFoot) {shoreCombat.tick(dt);crewFight.tick(dt);} else {shoreCombat.clear();if (crewFight.active) crewFight.clear();} // [backpack-pvp] after every crew moved
+    if (onFoot) {
+      shoreCombat.tick(dt);
+      const escort=harborOn()&&!deckWalk&&!battle.me.down&&!battle.me.guard&&!walker.w.swim&&!walker.w.ride&&!walker.w.air&&!restPosed()&&ctf?.escort();
+      let rival=null,range=10;
+      if(escort){
+        const W=walker.w,now=performance.now();
+        for(const id of escort.rivals){
+          const q=fnet.peers.get(id),o=q?.pirate?.object;
+          if(!o?.visible||now-(q.heard??-Infinity)>4500||q.body?.swim||q.body?.air||
+             !q.crew?.list?.some(c=>!c.spectating&&!c.shoreDead&&c.p?.object?.visible)||
+             Math.abs(o.position.y-W.y)>1.7)continue;
+          const d=Math.hypot(q.x-W.x,q.z-W.z);
+          if(d<range){range=d;rival=id;}
+        }
+      }
+      if(rival)crewFight.protect('me',battle.zone===2?'gun':'sword',rival);
+      else crewFight.stopProtection('me');
+      crewFight.tick(dt);
+    } else {shoreCombat.clear();if (crewFight.active) crewFight.clear();} // [backpack-pvp] after every crew moved
     if (!onFoot) lootBags?.tick?.(dt, { ship: P(), sailing: !canoe || canoe.mode !== 'canoe', canoe: canoe?.mode === 'canoe' ? { x: canoe.state.cx, z: canoe.state.cz } : null }); // sea crates bob + scoop while sailing
     if (bcLink) bcLink.tick();
   }
