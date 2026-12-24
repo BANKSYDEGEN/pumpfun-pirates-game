@@ -3220,8 +3220,8 @@ html:not(.pvp) #hud #hud-inv-row { width:100%; }
 #title :is(.faq-btn,.soc) { background:rgba(9,22,29,.48);border-color:#e0b97480;color:#ffda91; }
 #title :is(.faq-btn,.soc):hover { border-color:#ffe4ae; }
 #title .start-row button.big.mode-btn {
-  background:linear-gradient(180deg,rgba(17,35,43,.87),rgba(10,21,29,.76))!important;
-  color:#ffdc9d!important;border-color:#f8ce83!important;
+  background:var(--title-control)!important;
+  color:var(--title-control-ink)!important;border-color:#f8ce83!important;
   box-shadow:0 4px 0 #040e14,0 9px 20px #0005,inset 0 1px 0 #fff1cd20!important;
 }
 @media (hover:hover) { #title .start-row button.big.mode-btn:hover { background:linear-gradient(180deg,#ffe5ae,#e5b363)!important;color:#19222a!important;box-shadow:0 4px 0 #8c6737,0 9px 20px #0004!important; } }
@@ -3238,10 +3238,97 @@ html:not(.pvp) #hud #hud-inv-row { width:100%; }
 #title #pfp-release-update button,#title .gfx-reload {
   background:linear-gradient(180deg,#203743e8,#10232eea)!important;color:#ffdb9d!important;
   border:1px solid #e7be7b!important;border-radius:999px!important;
-  font:700 14px/1.2 system-ui,sans-serif!important;letter-spacing:.025em;text-shadow:none!important;
+  font:400 23px/1.1 'Just Another Hand',system-ui,sans-serif!important;letter-spacing:.055em;text-shadow:none!important;
   box-shadow:inset 0 1px 0 #fff0c522,0 3px 8px #0005!important;
 }
 #arrival-recovery .big,#dk-cover button,#loading.passage #boot-reload,#title #pfp-release-update button { min-height:44px; }
 @media (hover:hover) { #arrival-recovery .big:not(:disabled):hover,#dk-cover button:not(:disabled):hover,#loading.passage #boot-reload:not(:disabled):hover,#title #pfp-release-update button:hover,#title .gfx-reload:hover { background:#edd098!important;color:#18242b!important; } }
 #arrival-recovery .big:focus-visible,#dk-cover button:focus-visible,#loading.passage #boot-reload:focus-visible,#title #pfp-release-update button:focus-visible,#title .gfx-reload:focus-visible { outline:2px solid #fff0c1!important;outline-offset:3px; }
 #arrival-recovery .big:disabled,#dk-cover button:disabled,#loading.passage #boot-reload:disabled { opacity:.55;cursor:default;box-shadow:none!important; }
+
+/* One brass-and-navy control family for the commercial-backed title.
+   Preserve existing geometry, native select, contract-copy success/error,
+   and active segment semantics. No filters on the moving picture. */
+:is(#title,#arrival-recovery,#dk-cover,#loading.passage) {
+  --title-control:linear-gradient(180deg,rgba(31,52,65,.94),rgba(12,26,37,.88));
+  --title-control-soft:linear-gradient(180deg,rgba(28,47,60,.72),rgba(10,23,32,.68));
+  --title-control-line:#d6ad6c;
+  --title-control-ink:#ffe1a6;
+  --title-control-edge:inset 0 1px 0 #ffedbe26,0 2px 5px #0004;
+  --title-active:linear-gradient(180deg,#ffe5ae,#e5b363);
+  --title-active-ink:#172632;
+}
+#title :is(.faq-btn,.soc,#btn-spectate,#btn-acct-login,.tk-pick),
+#title #pfp-lang-home {
+  background:var(--title-control)!important;
+  color:var(--title-control-ink)!important;
+  border-color:var(--title-control-line)!important;
+  box-shadow:var(--title-control-edge)!important;
+  text-shadow:none!important;
+}
+#title #btn-acct-login {
+  border:1px solid var(--title-control-line)!important;
+  border-radius:999px;
+  text-decoration:none;
+  font-weight:400;
+}
+#title #btn-spectate { font-weight:400; }
+#title :is(.token-row.tk2 .ca-line,.lb-modes,.spec-sw,.gfx-seg) {
+  border-color:#d6ad6c8a!important;
+  background:var(--title-control-soft)!important;
+  box-shadow:inset 0 1px 0 #ffe6b219!important;
+}
+#title .token-row.tk2 .ca-chip { color:var(--title-control-ink); }
+#title .token-row.tk2 .ca-chip:not(.copied):not(.failed) .ca { color:#fff1d1; }
+#title .token-row.tk2 .ca-chip .cp-toast { background:#10232f;border-color:var(--title-control-line); }
+#title .token-row.tk2 .ca-chip.failed .cp-toast { border-color:#ff8a8a; }
+#title .token-row.tk2 .ca-chip:not(.tba):hover { background:#e6bd771f; }
+#title :is(.lb-modes,.spec-sw,.gfx-seg) button {
+  color:var(--title-control-ink)!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  text-shadow:none!important;
+}
+#title :is(.lb-modes,.spec-sw,.gfx-seg) button:is(.on,[aria-selected="true"],[aria-checked="true"]) {
+  background:var(--title-active)!important;
+  color:var(--title-active-ink)!important;
+  box-shadow:inset 0 1px 0 #fff1ce,0 2px 0 #8a6739!important;
+}
+#arrival-recovery .big,#dk-cover button,#loading.passage #boot-reload,
+#title #pfp-release-update button,#title .gfx-reload {
+  background:var(--title-control)!important;
+  color:var(--title-control-ink)!important;
+  border-color:var(--title-control-line)!important;
+  box-shadow:var(--title-control-edge)!important;
+}
+#title #pfp-release-update button { font-size:22px!important; }
+#title .gfx-reload { font-size:18px!important; }
+#title #pfp-release-update [role="status"] { color:#fff0cf; }
+@media (hover:hover) {
+  #title :is(.faq-btn,.soc,#btn-spectate,#btn-acct-login,.tk-pick,#pfp-lang-home):not(:disabled):hover,
+  #title :is(.lb-modes,.spec-sw,.gfx-seg) button:not(:disabled):hover,
+  #title :is(#pfp-release-update button,.gfx-reload):not(:disabled):hover,
+  #arrival-recovery .big:not(:disabled):hover,#dk-cover button:not(:disabled):hover,
+  #loading.passage #boot-reload:not(:disabled):hover {
+    background:var(--title-active)!important;color:var(--title-active-ink)!important;
+    border-color:#ffe6b4!important;
+  }
+}
+#title :is(button,a,select):focus-visible,
+#arrival-recovery .big:focus-visible,#dk-cover button:focus-visible,
+#loading.passage #boot-reload:focus-visible {
+  outline:2px solid #fff0c1!important;outline-offset:3px;
+}
+#title button:disabled,#title .start-row button.big.mode-btn:disabled,#title #pfp-release-update button:disabled,
+#arrival-recovery .big:disabled,#dk-cover button:disabled,#loading.passage #boot-reload:disabled {
+  background:#21323b!important;color:#c6c4b7!important;border-color:#67757b!important;
+  box-shadow:none!important;cursor:not-allowed;
+}
+@media (max-width:600px), (orientation:landscape) and (max-height:520px) {
+  #title #pfp-release-update button { font-size:20px!important; }
+  #title .gfx-reload { font-size:17px!important; }
+  #arrival-recovery .big,#dk-cover button,#loading.passage #boot-reload { font-size:21px!important; }
+}
+html:is(:lang(ru),:lang(zh),:lang(ja),:lang(ko),:lang(tr)) :is(#arrival-recovery .big,#dk-cover button,#loading.passage #boot-reload,#title #pfp-release-update button,#title .gfx-reload) {
+  font-family:system-ui,sans-serif!important;font-size:14px!important;letter-spacing:0;
+}

@@ -212,9 +212,9 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       env.back = BACK[i]; env.side = SIDE[i]; env.i = i;
       if(trail.length>1||c.fight||c.zip||c.body.swim||c.body.air)c.holdStart=null;
       env.fixedStart=c.holdStart;
-      if(c.shoreBladePose&&!c.shoreFight){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}
       const suppress=c.zip||c.body.swim||c.p.object.userData.canoeSeat||crewSafe?.(c.x,c.z);
-      mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0);
+      const armed=mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0,c.shoreFight?c:null);
+      if(c.shoreBladePose&&(!c.shoreFight||armed||c.fight==='gun')){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}
       if (c.zip) { if(treadCrew)c.p.groundFrame?.(null,null,true); // [Emerly zipline-v2] riding the cable: zipline.js owns x/y/z + grip; no trail / no 40 m teleport
         const far = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far;
         place(c); if (!far) c.p.update(dt, 0, c.pose); return;
@@ -224,14 +224,14 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         if (!c.body.air || Math.hypot(c.zipVx, c.zipVz) < 0.4) { c.zipVx = c.zipVz = null; }
       }
       if (c.fight) {
-        if(c.shoreFight){
+        if(c.shoreFight&&!armed&&c.fight==='sword'){
           const rig=c.p.viewLook.v4;
           if(rig&&c.shoreBladeRig!==rig){
             const pose=c.shoreBladePose={anger:0,wind:0,cool:0,flinch:0};
             shoreBladeMat??=new THREE.MeshLambertMaterial({vertexColors:true});
             attachBlade(pose,rig,rig.root,shoreBladeMat);c.shoreBladeRig=rig;
           }
-          if(c.shoreBladePose)Object.assign(c.shoreBladePose,{anger:1,wind:c.shoreWind||0,cool:c.shoreStrike>0?.79+.31*Math.sin(Math.PI*c.shoreStrike/.31):0,flinch:0});
+          if(c.shoreBladePose)Object.assign(c.shoreBladePose,{anger:1,wind:c.shoreWind||0,cool:c.shoreStrike>0?.79+.31*Math.sin(Math.PI*c.shoreStrike/.31):0,flinch:c.shoreFlinch||0});
         }
         if(treadCrew)c.p.groundFrame?.(null,null,true); stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; const far0 = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far0; place(c); if (!far0) c.p.update(dt, c.speed, c.pose); return; } // [backpack-pvp] crewFight.js owns x / z / yaw while they fight
       if (followStep(c, W, dt, env) === 'tp') { if(treadCrew)c.p.groundFrame?.(null,null,true); return place(c); } // lost (> 40 m behind): regroup on your trail

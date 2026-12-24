@@ -44,6 +44,7 @@ import { pitSwordOn, pitWeaponId } from '../carryRules.js'; // [Emerly pitsword]
 import { carriedWeapons } from '../pirateGear.js';
 import { isKey, binds, keyName, anyModalOpen } from '../keybinds.js'; // [v339] weapon key (Q) replaces Tab for stance cycle // [Emerly pitsword] inventory USE AS PRIMARY
 import { swordHand, mirrorTwist, handAxis } from './swordHand.js';
+import { SHORE_MUSKET } from './shoreCrew.js';
 import { createCombatFeedback, pillyFeedback, rifleFeedback, meleeFeedback, isConfirmedFeedback } from './combatFeedback.js';
 import { v7SwordPose, makeV7SwordApply } from './v7Sword.js'; // [v7 sword fight] BANKSY t452u / t453u: V7 male + female guard / wind-up / strike / follow-through / recovery
 import { isNetId } from '../safe.js';
@@ -525,18 +526,18 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
         const root = R.musket.parent; root.updateWorldMatrix(true, false); const inv = _mArm.copy(root.matrixWorld).invert();
         if (sh) { sh.getWorldPosition(_gS); _gS.applyMatrix4(inv); R.musket.position.set(_gS.x * 0.55, _gS.y + 0.02 + rc * 0.04, Math.max(0.08, _gS.z + 0.12) - rc * 0.07); }
         else R.musket.position.set(-0.13, 0.9 + rc * 0.04, 0.1 - rc * 0.07);
-        R.musket.rotation.set(-.04 - rc*.22 + .34*settle, .04 + .12*settle, -.21*settle);
+        R.musket.rotation.set((R.shorePitch||0) -.04 - rc*.22 + .34*settle, .04 + .12*settle, -.21*settle);
         R.musket.position.y -= .048*settle;
       } else { R.musket.position.set(-0.13, 0.9 + rc * 0.04, 0.1 - rc * 0.07); R.musket.rotation.set(-0.04 - rc * 0.22, 0.04, 0); } }
   }
   // Appearance-only rig for followers. Never register with player battle,
   // aim assist, damage, authority or networking.
   const followerRigs=new WeakMap();
-  function followerStance(obj,requested,dt,look=null,external=false){
+  function followerStance(obj,requested,dt,look=null,external=false,shore=null){
     const gear=obj?.userData?.gear;
     if(!obj)return false;
     let r=followerRigs.get(obj);
-    const zone=(requested===Z_PIT&&SWORD_IDS.includes(gear?.carrySword))?Z_PIT:
+    const zone=shore?requested:(requested===Z_PIT&&SWORD_IDS.includes(gear?.carrySword))?Z_PIT:
       (requested===Z_RANGE&&MUSKET_IDS.includes(gear?.carryMusket))?Z_RANGE:0;
     if(!r&&(!zone||external)){
       carryArmed(obj,external&&requested===Z_PIT,external&&requested===Z_RANGE);
@@ -548,7 +549,20 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     r.followerHand=gear?.carryHand==='L'?'L':'R';
     r.st.zone=external?0:zone;
     r.st.w=r.st.zone ? r.st.w+(1-r.st.w)*Math.min(1,dt*10) : 0;
-    dress(r,r.st.zone,gear?.carrySword,gear?.carryMusket);
+    // Reuse the captain's equipped models, socket grips, cosmetics and
+    // timing curves. Only the companion AI can resolve these attacks.
+    r.st.flinch=(shore?.shoreFlinch||0)/.2;
+    r.st.recoil=shore?.shoreRecoil||0;
+    r.st.reloadLength=SHORE_MUSKET.reload;r.st.reloadTime=shore?.shoreReload||0;
+    r.shorePitch=shore?.shorePitch||0;
+    r.st.act=null;
+    if(shore&&zone===Z_PIT&&(shore.shoreWind||shore.shoreStrike)){
+      const {hitAt,dur}=ARENA.sword;
+      const t=shore.shoreWind?hitAt*(1-shore.shoreWind/shore.shoreDraw):
+        hitAt+(dur-hitAt)*(1-shore.shoreStrike/.31);
+      r.st.act={kind:1,t,hit:true};
+    }
+    dress(r,r.st.zone,shore?swordId:gear?.carrySword,shore?musketId:gear?.carryMusket);
     if(external)carryArmed(obj,requested===Z_PIT,requested===Z_RANGE);
     return !!r.st.zone;
   }

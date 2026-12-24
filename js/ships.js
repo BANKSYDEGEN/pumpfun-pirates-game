@@ -725,6 +725,14 @@ export function* buildShipSteps(opts, work) {
   const half=boardZ==null?0:Math.min(grouped?1.61:1.44,...gunZ.map(z=>Math.abs(z-boardZ)-.47));
   const boarding=half>=.34?{slot:ropeSlot,z:boardZ,half,
     edges:[-.09,0,2*half,2*half+.09].map(u=>ZM.t(boardZ-half+u))}:null;
+  if(boarding){
+    // The wide flagship opening has a decorative iron hoop near its
+    // centre. Place the ladder on the clear aft side of that opening,
+    // opposite the permanent forward boarding plank. Keep the authored
+    // cutout, cannon stations, plank and hull shape exactly where they are.
+    boarding.ropeZ=boarding.z-(boarding.half>=1.52?.84:0);
+    boarding.ropeRim=shellX(shape,ZM.t(boarding.ropeZ),.5)+.063;
+  }
   // Gun-deck stairs must not eat the inboard foot path to an existing plank.
   const plannedPlank=opts.ropeBoarding&&boarding?.half>=1.32?(()=>{
     const hw=Math.min(.535,(boarding.half-.52)*.5),z=boarding.z+.435+hw;

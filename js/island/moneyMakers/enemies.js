@@ -143,7 +143,9 @@ export function createEnemies(ctx) {
     if (e.hp <= 0) { e.dead = RAIDER_KO; e.swing = e.wind = 0; e.aim = null; e.hp = 0; e.bar.visible = e.bar.material.visible = false;
       try { e.onDefeat?.(); } catch {}
       if (ctx.emitKills !== false) try { dispatchEvent(new CustomEvent('pfp-pve-kill', { detail: { kind: e.kind, tag: e.tag, id: e.id, x: e.x, z: e.z, from } })); } catch {} }
-    if(e.pilly?.root||e.tag==='local_patrol'){const amount=Math.max(0,before-e.hp);impact.report?.({amount,hp:e.hp,high:!!impact.high,dead:e.hp===0,from});}
+    // Confirm an existing local defeat/impact even during the lazy Pilly rig swap.
+    // HP and defeat events above remain the sole source of truth.
+    if(e.pilly?.pending||e.pilly?.root||e.tag==='local_patrol'){const amount=Math.max(0,before-e.hp);impact.report?.({amount,hp:e.hp,high:!!impact.high,dead:e.hp===0,from});}
     return true;
   }
   function remove(e) { releaseHud(e); try { e.pilly?.dispose?.(); } catch {}
@@ -265,10 +267,12 @@ export function createEnemies(ctx) {
           if(((!ctx.directive&&e.kind!=='stalker'&&!hordeHasFloor(e)&&!spacing)||!blocked(nx,nz,e))&&separated(nx,nz)){e.x=nx;e.z=nz;break;}
         }
       }
-      e.walk += moving ? dt * (chase ? 9 : 5) : 0;
+      const vx=e.x-oldX,vz=e.z-oldZ,step=Math.hypot(vx,vz),side=step>1e-5?(vx*Math.cos(e.yaw)-vz*Math.sin(e.yaw))/step:0;
+      // The fallback pose follows distance actually walked, not elapsed time.
+      // The movement, hit, reward and full-rig animation paths are untouched.
+      e.walk += moving ? step * (chase ? 2.9 : 3.6) : 0;
       o.position.set(e.x, ctx.ground(e.x, e.z), e.z); o.rotation.y = e.yaw;
       tickPillyHud(e,dt,me);
-      const vx=e.x-oldX,vz=e.z-oldZ,step=Math.hypot(vx,vz),side=step>1e-5?(vx*Math.cos(e.yaw)-vz*Math.sin(e.yaw))/step:0;
       if (e.pilly?.update) e.pilly.update({ moving, chase, side,hitSide:e.hitSide,high:e.highHit,pace:moving?Math.min(1.25,step/Math.max(.001,dt*K.speed*(chase?1:.45))):1, swing: e.swing, windup: e.windup,
         hitT: e.hitT, hitDuration:e.hitDuration, hitFrom:e.lastHitFrom, dt, t, still: !moving && !(e.swing > 0) });
       else poseSkeleton(e, moving, chase, dt, t);

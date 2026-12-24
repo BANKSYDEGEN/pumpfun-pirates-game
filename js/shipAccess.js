@@ -421,7 +421,7 @@ export function makeBoarding(D,berth,world){
   if(!bay)return null;
   const {x,z}=berth.ashore,[ax,az]=local(x,z);
   if(!Number.isFinite(world.ground(x,z))||Math.abs(ax)>38||Math.abs(az)>42)return null;
-  const info=mesh.userData.walkInfo,ropeZ=bay.z, deckY=info.deckY(ropeZ);
+  const info=mesh.userData.walkInfo,ropeZ=bay.ropeZ??bay.z,ropeRim=bay.ropeRim??bay.rim, deckY=info.deckY(ropeZ);
   const at=(u,v,w)=>new T.Vector3(u,v,w);
   const ladders=[-1,1].map(side=>{
     const edge=info.half(ropeZ)-.29;
@@ -429,7 +429,7 @@ export function makeBoarding(D,berth,world){
     for(let x=edge;x>=.84;x-=.13){
       if([-.13,0,.13].every(j=>deck.layers(side*x,ropeZ+j).some(q=>q.stage==='deck'))){land=x;break;}
     }
-    return land==null?null:{side,R:at(side*(bay.rim+.14),deckY+.10,ropeZ),
+    return land==null?null:{side,R:at(side*(ropeRim+.14),deckY+.10,ropeZ),
       L:at(side*land,deckY+.025,ropeZ)};
   });
   if(ladders.some(l=>!l))return null;

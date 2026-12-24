@@ -824,7 +824,7 @@ export async function createDock(ctx) {
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)
   let crewStorage;try{crewStorage=globalThis.localStorage;}catch{}
   const shoreRoster=createShoreRoster({scope:()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';},store:crewStorage,notice:toast});
-  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', shoreRoster, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0)=>battle?.followerStance(obj,fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
+  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', shoreRoster, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0,shore=null)=>battle?.followerStance(obj,shore&&suppress?0:fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight&&!shore,shore) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
   addEventListener('pfp-xp-identity',()=>crewF?.syncShoreIdentity?.());
   const zip = createZipline({ scene, world, layout, walker, pirate, crew: crewF, toast: (m, ms) => toast(m, ms), low: LOW }); // [Emerly zipline-v2] pirate grip + crew train
   const petF = new URLSearchParams(location.search).get('pets') === '0' ? null : createPetFollower({ scene, world, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Raul items redo 2] ?pets=0 = the pet stays by your boots
@@ -986,6 +986,7 @@ export async function createDock(ctx) {
   const npcEnabled = !/[?&]npcai=0(?:&|$)/.test(location.search);
   let mm = null;
   const shoreCombat=createShoreCrewCombat({world,followers:()=>crewF,player:()=>walker.w,
+    weapon:()=>battle.zone,shot:(...coords)=>battle.patrolShotFx(...coords),
     safe:(x,z)=>insideSafeZoneH(x,z)||pointInPoly(...layout.harborToFoot(x,z)),canOrder:crewOrderAvailable,
     enabled:()=>onFoot&&harborOn()&&!deckWalk&&!ctf?.mine?.()&&!battle.me.down&&!battle.me.guard&&!battle.me.arena&&
       !walker.w.swim&&!walker.w.ride&&!walker.w.air&&!walker.w.carryK&&!restPosed()&&!ADM.god&&!ADM.noclip&&!ADM.frozen&&

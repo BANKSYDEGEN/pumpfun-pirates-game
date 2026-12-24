@@ -5,6 +5,7 @@ import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { pointInPoly } from '../island/safeZones.js';
 import * as THREE from 'three';
 import { musketGeo } from '../onfoot/swords.js';
+import { SHORE_MUSKET } from '../onfoot/shoreCrew.js';
 
 import { PATROL_SITES, ALL_PATROL_SITES } from './pillySites.js';
 export { PATROL_SITES };
@@ -110,7 +111,8 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     directive(e,cap,dt) {
       // Only a living eligible captain activates a camp. A nearby living crew
       // member can draw attacks. Windup/aim stays locked to the original victim.
-      const p=openActor(cap)?(e.aim?e.aim.target||cap:e.wind>0?e.windTarget||cap:crewDefender?.(e,cap,c=>openActor(c)&&see(e,c))||cap):null;
+      const diversion=e.challengeUntil>now&&openActor(e.challenger)&&!e.challenger.shoreDead&&e.challenger.shoreFight&&distance(e.challenger,e.x,e.z)<=SHORE_MUSKET.reach&&see(e,e.challenger)?e.challenger:null;
+      const p=openActor(cap)?(e.aim?e.aim.target||cap:e.wind>0?e.windTarget||cap:diversion||crewDefender?.(e,cap,c=>openActor(c)&&see(e,c))||cap):null;
       e.nextVictim=p;
       const valid = openActor(p) && (p.y == null || Math.abs(world.ground(p.x,p.z)-p.y)<1.5);
       const dd = valid ? distance(p,e.x,e.z) : Infinity;
@@ -302,17 +304,46 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     }
     return any;
   }
+  // On a paid patrol only a captain receipt can remove HP. A supporting
+  // shot or cut draws the next attack and never cancels one in progress.
+  function challenge(e,c){
+    if(!pve.list.includes(e)||e.dead||!openActor(actor())||!c?.p||c.shoreDead||
+       !openActor(c)||!see(e,c)||e.alertUntil<=now)return false;
+    e.challenger=c;e.challengeUntil=now+1.9;
+    return true;
+  }
+  function crewShot(e,c){
+    if(!c?.p||c.shoreDead||!openActor(c)||!openActor(actor())||!pve.list.includes(e)||
+       e.dead||e.rewardBusy||e.alertUntil<=now||!ring(e.x,e.z)||!outside(e.x,e.z))return false;
+    const span=distance(c,e.x,e.z);
+    if(span<.75||span>SHORE_MUSKET.reach)return false;
+    const y=world.ground(c.x,c.z)+1.34,f={x:(e.x-c.x)/span,z:(e.z-c.z)/span};
+    const slope=(world.ground(e.x,e.z)+1.06-y)/span;
+    const ray={o:[c.x,y,c.z],d:[f.x,slope,f.z]};
+    const first=pillyBodyShot(e,world.ground,c.x,c.z,f,span,{ray});
+    if(first==null||clearDistance(c.x,y,c.z,f.x,slope,f.z,first)<first)return false;
+    for(const other of pve.list)if(e!==other&&!other.dead&&
+      pillyBodyShot(other,world.ground,c.x,c.z,f,first,{ray})!=null)return false;
+    if(reward)return challenge(e,c);
+    return crewDamage(e,SHORE_MUSKET.damage);
+  }
   function crewTargets(){
     if(!openActor(actor()))return [];
     return pve.list.filter(e=>!e.dead&&e.alertUntil>now&&ring(e.x,e.z)&&outside(e.x,e.z))
-      .map(e=>({actor:e,canStrike:!reward,hit:(c,n)=>{
+      .map(e=>({actor:e,shoot:c=>crewShot(e,c),canStrike:!reward,
+      intercept:reward?c=>distance(c,e.x,e.z)<=1.81&&
+        !world.blocked((c.x+e.x)*.5,(c.z+e.z)*.5,c.x,c.z)&&challenge(e,c):null,hit:(c,n)=>{
         if(!pve.list.includes(e)||e.dead||!openActor(c)||distance(c,e.x,e.z)>2.05||!see(e,c)||!(n>0))return false;
         // Production patrol HP is receipt-backed. Companion strikes cannot
         // impersonate captain hits, claim kills, emit XP or mint Booty.
         if(reward)return false;
-        if(pve.damage(e,n,'crew')&&e.dead)defeated(e);
-        return true;
+        return crewDamage(e,n);
       }}));
+  }
+  function crewDamage(e,n){
+    if(!pve.damage(e,n,'crew'))return false;
+    if(e.dead)defeated(e);
+    return true;
   }
   function aimables(){
     const p=actor();
