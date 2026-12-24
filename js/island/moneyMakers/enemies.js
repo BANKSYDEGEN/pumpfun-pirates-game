@@ -342,6 +342,10 @@ export function createEnemies(ctx) {
         const heading=radius&&attackTarget?Math.atan2(ax,az):Math.atan2(dx,dz);
         e.yaw += Math.atan2(Math.sin(heading-e.yaw),Math.cos(heading-e.yaw))*Math.min(1,dt*8);
       }
+      // A legal axis-only fallback can accept a zero-length step. Save
+      // actual locomotion before crowd spacing so the visual gait never
+      // mistakes that no-op (or a gentle shoulder yield) for a sprint.
+      const locomoting=moving&&Math.hypot(e.x-oldX,e.z-oldZ)>1e-5;
       // Even a wind-up or aiming guard yields a little if overlapping.
       // Deterministically untangle perfectly coincident spawns.
       if(!hold||spacing||radius)for(const q of list)if(q!==e&&!q.dead){
@@ -357,14 +361,17 @@ export function createEnemies(ctx) {
         }
       }
       const vx=e.x-oldX,vz=e.z-oldZ,step=Math.hypot(vx,vz),side=step>1e-5?(vx*Math.cos(e.yaw)-vz*Math.sin(e.yaw))/step:0;
-      // The fallback pose follows distance actually walked, not elapsed time.
-      // The movement, hit, reward and full-rig animation paths are untouched.
-      e.walk += moving ? step * (chase ? 2.9 : 3.6) : 0;
+      // Drive both native and fallback poses from actual root travel, not
+      // an accepted move command. A spacing-only yield uses walking gait;
+      // a stopped actor stays idle while the existing swing clock continues.
+      moving=step>1e-5;
+      const gaitChase=chase&&(!moving||locomoting);
+      e.walk += moving ? step * (gaitChase ? 2.9 : 3.6) : 0;
       o.position.set(e.x, ctx.ground(e.x, e.z), e.z); o.rotation.y = e.yaw;
       tickPillyHud(e,dt,me);
-      if (e.pilly?.update) e.pilly.update({ moving, chase, side,hitSide:e.hitSide,high:e.highHit,pace:moving?Math.min(1.25,step/Math.max(.001,dt*K.speed*(chase?1:.45))):1, swing: e.swing, windup: e.windup,
+      if (e.pilly?.update) e.pilly.update({ moving, chase:gaitChase, side,hitSide:e.hitSide,high:e.highHit,pace:moving?Math.min(1.25,step/Math.max(.001,dt*K.speed*(gaitChase?1:.45))):1, swing: e.swing, windup: e.windup,
         hitT: e.hitT, hitDuration:e.hitDuration, hitFrom:e.lastHitFrom, dt, t, still: !moving && !(e.swing > 0) });
-      else poseSkeleton(e, moving, chase, dt, t);
+      else poseSkeleton(e, moving, gaitChase, dt, t);
     }
     return near;
   }
