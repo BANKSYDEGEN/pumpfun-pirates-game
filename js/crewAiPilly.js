@@ -536,6 +536,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   if(mixer&&pillyUltra(low))try{v9=makePillyV9(body,T.root,{seed:(g.id%37)/37});}catch(e){console.warn('[Pilly V9] retained original raider',e);}
   if(mixer&&!v9)applyPillyCompact(body);
   g.userData.pillyRaider = true;
+  const clipActions=Object.values(actions);
   const play = (n) => {
     if (!mixer || cur === n || !actions[n]) return;
     const a = actions[n], b = actions[cur];
@@ -574,7 +575,15 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     if (mixer) {
       for (const j of joints) j.bone.quaternion.copy(j.base);
       play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle');
-      mixer.update(dt*(st.moving?pace:1));
+      // Locomotion pace changes the stride, not the blend envelope: a
+      // half-step during a shoulder yield should not freeze the idle→walk
+      // crossfade. Keep the mixer clock in actual frame time, but advance
+      // both incoming and outgoing clip clocks at the same travel-derived
+      // rate as before. Combat clocks and weapon overlays are supplied by
+      // the encounter and remain independent of this blend.
+      const rate=st.moving?pace:1;
+      for(const a of clipActions)a.timeScale=rate;
+      mixer.update(dt);
       for (const j of joints) j.base.copy(j.bone.quaternion);
       rotate(torso,pitch,yaw,roll);
       // Carry the weapon out from the body and roll the free arm back as
