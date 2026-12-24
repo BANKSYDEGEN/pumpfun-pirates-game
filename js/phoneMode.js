@@ -38,7 +38,7 @@ export function compactIOS(ua) {
   const os = /(?:iPhone|iPod).*?OS (\d+)[_.]/i.exec(ua);
   return !!os && Number(os[1]) <= 15;
 }
-export const gfxFlags = { ultra: false, compact: false, phoneMode: false, nativeTex: false, lodBias: 1 };
+export const gfxFlags = { ultra: false, compact: false, phoneMode: false, nativeTex: false, lodBias: 1, meadow: false };
 
 export function adaptPlan(pr0, { minFps = 50 } = {}) {
   const p = Math.max(0.1, Number(pr0) || 1);

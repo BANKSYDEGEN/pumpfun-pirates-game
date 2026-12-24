@@ -2304,6 +2304,21 @@ const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round
   if (Math.abs(x-SKULL.x)<6.65 && z>SKULL.z-5.5 && z<SKULL.z+12.6) return 0; // Skull Peak room only, not the surrounding approach
   const [lx, lz] = worldToTown(x, z); if (Math.hypot(lx, lz) < 100) return 0; if (PV.hillClear && PV.hillClear(lx, lz)) return 0; if (PV.villageClear && PV.villageClear(lx, lz)) return 0; if (PV.casinoClear && PV.casinoClear(lx, lz)) return 0; if (COASTM && BT.pave(lx, lz) > 0.2) return 0; if (COASTM && CO.coveQ(lx, lz) < 1.3) return 0; return 1; };
 
+// Local-only opt-in meadow: reuse terrain paint and authored exclusions.
+export function meadowGroundAllowed(x,z,weight=new Float32Array(8),probe={}){
+  if(!grassOK(x,z)||onWalkway(x,z,.65)||waterAt(x,z,probe)!==null||
+    areaDeckAt(x,z)!==null||hitCollider(x,z,.45)||mainMoleDeckAt(x,z)!==null||
+    coveDeckAt(x,z)!==null)return false;
+  const i=Math.round((x-X0)/G),j=Math.round((z-Z0)/G),q=IDX(i,j);
+  const paint=PAINTM.get(q);
+  if(paint&&paint[0]!==2&&paint[1]>.3)return false;
+  splatAt(i,j,weight);
+  if(inSummit(x,z))dressSummit(x,z,weight);
+  if(x>=40&&x<=153&&z>=118&&z<=241)dressSkullTerrain(x,z,slopeAt(i,j),weight);
+  const mix=paint?Math.min(1,paint[1]):0;
+  return weight[2]*(1-mix)+(paint?.[0]===2?mix:0)>.44;
+}
+
 // [v122] the six dig sites (server lib.ts MAP_SPOTS dig1..dig6; a treasure map names one of them, the legendary one the cave)
 // [island-rework] now read from js/island/digSpots.js (active spots only, BAKED coords = today's beachNear() results, so no X moves)
 export const DIG_HINTS = activeDigs().map(d => [d.x, d.z, d.n]);
@@ -4110,6 +4125,45 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       uploadFlowerPrefix(imFlow.instanceColor,flowerColorRange,n);
     }
   }
+  // This optional field uses the exact same already-rendered material as
+  // wildflowers. Never introduce a separate custom shader on land entry.
+  let meadowWarm=false,meadowWarmXR=false;
+  if(imFlow)imFlow.onAfterRender=()=>{if(renderer?.xr?.isPresenting)meadowWarmXR=true;else meadowWarm=true;};
+  let meadow=null,meadowModule=null,meadowLoading=false,meadowRev=0,meadowTerrain=-1,meadowCollider=-1,meadowDecks=-1;
+  let meadowTiles=null,meadowWeight=null,meadowProbe=null,meadowEligible=0;
+  function hideMeadow(){meadow?.hide();meadowEligible=0;}
+  function meadowAllow(x,z){return meadowGroundAllowed(x,z,meadowWeight,meadowProbe);}
+  function meadowHeight(x,z){
+    const tile=chunkForTree(x,z);if(!tile)return null;
+    const geo=tile.streamVisible?tile.mesh.geometry:null;meadowTiles.set(tile,geo?.id);
+    return geo?.index?renderedTreeGround(geo,x,z):null;
+  }
+  function updateMeadow(t,opts){
+    const w=opts.walker,xr=!!renderer?.xr?.isPresenting;
+    if(!gfxFlags.meadow||low||!w||opts.all||!Number.isFinite(w.x+w.y+w.z)||Math.abs(w.y-H(w.x,w.z))>1.25){hideMeadow();return;}
+    if(!meadowTiles){meadowTiles=new Map();meadowWeight=new Float32Array(8);meadowProbe={};}
+    if(!meadowAllow(w.x,w.z)){hideMeadow();return;}
+    // Wait for an actual draw of the existing flower program and three
+    // eligible foot updates. Do not use game time as a loading gate on a
+    // stalled renderer, nor wait for unrelated far terrain chunks to swap.
+    // Each root still requires a visible live triangle and is invalidated
+    // if the relevant tile changes below.
+    if(renderer?.isWebGLRenderer&&!(xr?meadowWarmXR:meadowWarm)){hideMeadow();return;}
+    if(meadowEligible<3){meadowEligible++;return;}
+    if(!meadow){
+      if(!meadowModule){if(!meadowLoading){meadowLoading=true;import('./meadow.js').then(m=>{meadowModule=m;}).catch(()=>{});}return;}
+      meadow=meadowModule.createMeadow({root,material:imFlow.material,ultra:gfxFlags.ultra,allow:meadowAllow,height:meadowHeight});
+    }
+    if(meadowTerrain!==TERRAIN.rev||meadowCollider!==ADMIN_COL.ver||meadowDecks!==AREA_DECKS.length){
+      meadowTerrain=TERRAIN.rev;meadowCollider=ADMIN_COL.ver;meadowDecks=AREA_DECKS.length;meadowRev++;meadowTiles.clear();
+    }else{
+      for(const [tile,id] of meadowTiles){
+        if(Math.abs(tile.cx-w.x)>CH*G*.5+8||Math.abs(tile.cz-w.z)>CH*G*.5+8){meadowTiles.delete(tile);continue;}
+        if((tile.streamVisible?tile.mesh.geometry?.id:undefined)!==id){meadowRev++;meadowTiles.clear();break;}
+      }
+    }
+    meadow.update(w,t,opts,meadowRev,xr);
+  }
   // flames + flickering point lights (High: the nearest few torches get a real light)
   // The landmark belongs to the mountain's streamed terrain. The skull
   // must never float on its own while a distant ship's support chunk is
@@ -4242,6 +4296,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       if(foliageChunksChanged&&!refill)refreshFernGround();
       if (imFlow && cam.distanceTo(lastG) > 4) { fillFlowers(cam.x, cam.z); lastG.copy(cam); } }
     for (const b of BUCKETS) b.m.visible = b.m.count > 0; if (imFlow) imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
+    if(gfxFlags.meadow||meadow)updateMeadow(t,opts);
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
       if (far) { const useFar = all || d > (g.visible ? 178 : 170); g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
     vault?.update(cam,all);
@@ -4373,7 +4428,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   function jumpCeiling(x,z,y) {
     return (COASTM && FORT_WALKIN ? fortJumpCeiling(x,z,y) : null) ?? skullJumpCeiling(x,z,y);
   }
-  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, jumpCeiling, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, setDigMaps, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
+  return { areas, root, update, hideMeadow, battery, lighthouses: lhs, H, groundAt, jumpCeiling, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, setDigMaps, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
 }
 // ---------- 2D review map (canvas) ----------
 export function drawMap(cv, extraPois = []) {

@@ -142,6 +142,12 @@ gfxFlags.previewQuality = isMobile ? 'low' : quality; // shop cards match the re
 gfxFlags.phoneMode = !!PHONE_MODE;
 gfxFlags.nativeTex = !isMobile && quality !== 'low'; // [opt] phones always use _lo KTX2/GLB tier to stay inside WebKit VRAM ceiling
 gfxFlags.lodBias = PHONE_MODE || phoneLow || (isMobile && ctxSafe) ? 1.2 : 1; // [sharp] far areas load a bit later / drop sooner on phone AUTO
+// High/Ultra desktop only, Off by default. Settings change locally and
+// immediately; neither preference nor preview query changes saved players.
+const meadowSupported=!isMobile&&quality!=='low'&&!gfxFlags.compact&&!/[?&]nature=0(?:&|$)/.test(location.search);
+const MEADOW_KEY='pfp_meadow_opt_in';
+try{gfxFlags.meadow=meadowSupported&&(new URLSearchParams(location.search).get('meadow')==='1'||localStorage.getItem(MEADOW_KEY)==='1');}catch{}
+
 const FXQ = ULTRA ? 'ultra' : (PHONE_MODE || isMobile ? 'low' : quality); // [opt] phones always use low water / wakes / FX even if HIGH is saved
 setCrewQuality(quality, isMobile); setAudioQuality({ phone: isMobile, lite: gfxPick === 'low' }); // [v101] crew voice caps (phone 3, LOW 2) // [Raul] crew budget: high / phone (medium) / low = off
 setShipDetail(quality === 'low' || isMobile); // [v97][opt] LOW / phones: lighter cannon + carriage geometry
@@ -2852,6 +2858,14 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
     else if (appleAuto) note.textContent = 'AUTO uses compact graphics on iPhone and iPad. HIGH is optional and uses more memory.';
     else if ((nativePhone || phoneModeAuto) && !gfxPick) note.textContent = 'AUTO uses a phone graphics budget. Choose LOW to reduce load or HIGH for more detail.';
   }
+  {const box=$('meadow-pause');if(box){
+    box.innerHTML='<span class="label">DYNAMIC GRASS</span><span class="gfx-seg" role="radiogroup" aria-label="Dynamic grass"></span><small class="gfx-note muted"></small>';
+    const seg=box.querySelector('.gfx-seg'),note=box.querySelector('.gfx-note');
+    const sync=()=>{for(const b of seg.querySelectorAll('button')){const selected=(b.dataset.grass==='on')===gfxFlags.meadow;b.classList.toggle('on',selected);b.setAttribute('aria-checked',String(selected));}};
+    for(const id of ['off','on']){const b=document.createElement('button');b.type='button';b.dataset.grass=id;b.textContent=id.toUpperCase();b.setAttribute('role','radio');b.disabled=id==='on'&&!meadowSupported;
+      b.onclick=()=>{gfxFlags.meadow=meadowSupported&&id==='on';try{gfxFlags.meadow?localStorage.setItem(MEADOW_KEY,'1'):localStorage.removeItem(MEADOW_KEY);}catch{}if(!gfxFlags.meadow)dock?.world?.foot?.hideMeadow?.();sync();};seg.appendChild(b);}
+    note.textContent=meadowSupported?'Optional close-range grass on dry land. Off reduces rendering load.':'Available on desktop High and Ultra only.';sync();
+  }}
   // [v153] BANKSY: MINIMAP STYLE in settings: COLORED (default) or PAPER (the MAPS parchment look), saved on this device, applies at once
   { const box = $('map-style-pause'); if (box) { const cur = getMapStyle();
     box.innerHTML = '<span class="label">MINIMAP</span><span class="gfx-seg" role="radiogroup" aria-label="Minimap style"></span>';

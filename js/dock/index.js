@@ -1,3 +1,4 @@
+import { gfxFlags } from '../phoneMode.js';
 import {routineActionNotice,mountGameNotice} from '../actionNotices.js';
 import {coastContacts} from '../wildlifeContact.js';
 import { populationEnabled } from '../worldPopulation.js';
@@ -2859,7 +2860,9 @@ export async function createDock(ctx) {
       t:game.t,camera});
     // Keep the previous island presentation briefly during the camera cut.
     // The ship, walker, water mask, simulation and controls still update.
-    if (!helmFrames && !shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera, reveal.allow); } catch (e) { console.warn('[world] update', e); }
+    const meadowWalker=gfxFlags.meadow&&onFoot&&!deckWalk&&!tut&&!shipHull?.inHull&&!houses?.inHouse&&walker.w.active&&!walker.w.body?.swim&&!walker.w.freeSwimming&&!walker.w.ride?walker.w:null;
+    if(!meadowWalker)world.foot?.hideMeadow?.();
+    if (!helmFrames && !shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera, reveal.allow, meadowWalker); } catch (e) { console.warn('[world] update', e); }
     if(tut&&!(P()?._wakeInQuarters||deckWalk?.deathWake)){crewF?.endPatrol();if(patrolBody){setDeckCrewAway(patrolBody,!!crewF?.active);patrolBody=null;}deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return true;}
     showQuartersWake(P()); // The ship's final mooring/buoyancy transform is ready now.
     presentOwnDeckhands(dt);
