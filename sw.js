@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1171'; // Water optical grade and geometry-free casino lazy loading.
+const VERSION = 'pfp-v1172'; // Live-sky river and lagoon grazing reflections without new GPU resources.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -812,19 +812,19 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1171",
+  "version": "v1172",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "7e32cab7412e611f37f8b8552cbf181e247a2926c0ec1e610706410082173ac7",
-    "./index.html": "99a772cc97a67a0547d6060e31bf159c5d0ecb4c74b44878537d3c3cb6060580",
+    "./index.html": "ad7210ad79890ca6479365bbdcafe85a29d5df2cf33a6b90c0a0ec8c810d78ed",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "e48cb6daf48c84b2a022f9847e3b49f1149c37ca7793c4cdc7a538edfeab529d",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "c07028cffee05a9b7fba1b2ddfcb33e90bb28f539e18f2d02a301ee04fcfc5b8",
     "./js/adminWorld.js": "40572ab0437541043c5515901462368fffc278479e02bc6e3d34394b259b314d",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "b96908f16e0091e6cad761c46f972e85e6685661a2bc110855375accdad4ad56",
+    "./js/buildVersion.js": "03df988129e2bd768cef78250296aec55e127362cf775c33b34210bdde01236a",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "bf0829ab94d1fd643f808b24dee7ff2ac247d14d183bce2235ad60f8cc0097c4",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -918,7 +918,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/moneyMakers/props.js": "c00db65e1847ad92cb0b67e79dc715e52a746487d8e54d8a216523fed6415a32",
     "./js/island/moneyMakers/ui.js": "42a1d9cf98f60bc8b50898f92e5785bd9f3ebdbfde9d00a56a6fc701e8604415",
     "./js/island/plazaMannequins.js": "01a6f94ed9ab2a58bbbc756f8fd1878e71f98e845a204056033fe972090eafa4",
-    "./js/island/riverWater.js": "2a59995ab3e3131cc8b94035c15ad249c2dd780e1bd5254c7ca8d7ee694c3c82",
+    "./js/island/riverWater.js": "652f242fcbb818a62ec71c9ddf24c982000b28d1faf99b7fdc4a9916984675eb",
     "./js/island/shardSpawns.js": "27d9df3c3d25896d13a27407f1fc268668a0d0b4ae915284a910ac93141d53fe",
     "./js/island/shoreLifeV9.js": "806ef20bcc4f32dd119c6ed6dee7f4c5e749fa93fc12bac7d8a8cc0c1d9e7efe",
     "./js/island/skullApproach.js": "a860caea66691e24017cb694973d1a9a7a3f3d9a8688a82b15219d5ce2f1d26a",

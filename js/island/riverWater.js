@@ -284,7 +284,7 @@ ${low ? `        #ifdef ULTRA_Q
           vec3 skyHigh = mix(uSkyZenith, vec3(.11,.14,.19), st);
           vec3 reflectedSky = mix(skyLow,skyHigh,smoothstep(0.0,.75,reflect(-V,n).y));
           float grazing = 1.0 - smoothstep(.07,.59,abs(V.y));
-          float opticalMirror = mix(.025 + fres*.38, .025 + grazing*.72, calm*(1.0-st*.37));
+          float opticalMirror = mix(.025 + fres*.64, .025 + grazing*.72, calm*(1.0-st*.37));
           col = mix(col,reflectedSky,opticalMirror);
         #endif
         #ifdef ULTRA_Q
@@ -292,10 +292,12 @@ ${low ? `        #ifdef ULTRA_Q
           vec2 localWind = normalize(mix(fd, vec2(0.92, 0.39), lake * (1.0 - outBlend) * 0.85) + 1e-4);
           col += uSunColor * ultraSunGlint(n, V, uSun, waterWorldXZ(localWind), st, max(1.0 - rf, subpixel * 0.62), speedRough) * 0.67;
         #else
-        vec3 sky = mix(mix(vec3(0.12, 0.19, 0.24), vec3(0.22, 0.30, 0.37), clamp(reflect(-V, n).y * 2.0, 0.0, 1.0)), vec3(0.07, 0.10, 0.13), st);
-${low ? `        col = mix(col, sky, .025 + fres * .68);` : `        #ifdef LOW_Q
-        col = mix(col, sky, 0.04 + fres * 0.40);
-        #endif`}
+${low ? `        // The Low tier already receives these live sky uniforms for
+        // the tidal join. Use them inland too; no added sampler or varying.
+        vec3 skyLow = mix(uReachSky, vec3(.055,.085,.11), st);
+        vec3 skyHigh = mix(uReachZenith, vec3(.11,.14,.19), st);
+        vec3 sky = mix(skyLow,skyHigh,smoothstep(0.0,.75,reflect(-V,n).y));
+        col = mix(col, sky, .025 + fres * .68);` : ``}
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
         col += vec3(1.0, 0.88, 0.70) * (pow(ndh, 90.0) * 0.11 * rf) * (1.0 - 0.85 * st);
         #ifndef LOW_Q
@@ -379,6 +381,10 @@ ${low ? `        a -= (1.0 - smoothstep(0.35, 2.6, d)) * downView * 0.14 * (1.0 
         float bedWindow = smoothstep(.35,.80,V.y) * (1.0-smoothstep(4.3,7.8,d)) *
           (1.0-smoothstep(.24,.77,st)) * (1.0-clamp(boil+wake,0.0,1.0));
         a = clamp(a - .29 * bedWindow, .12, .96);
+        // A grazing mirror should occlude the real bed even where the
+        // water is shallow. No new effect when looking down; retain bank
+        // coverage, foam and the tidal seam below.
+        a = max(a,.84*fres);
         a = max(a, foam * 0.91) * smoothstep(-0.12, 0.10, vD);
         a *= 1.0 - (1.0 - lake) * smoothstep(uMouth.x - uMouth.y * 0.75, uMouth.x - 4.0, vF.x);
         gl_FragColor = vec4(col, a);
