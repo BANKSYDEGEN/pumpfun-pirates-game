@@ -2654,10 +2654,26 @@ if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) se
     } catch {}
   } })();
 }, { timeout: 600 }), warmDesktop() ? 0 : 450);
+// r165 schedules its next animation callback *after* the callback returns.
+// An uncaught transient deck exception therefore used to stop simulation and
+// heartbeat permanently even though normal DOM events continued to work.
+// Keep this retry bounded, only for a just-entered own wheel/deck.
+let helmFrameErrors=0;
 renderer.setAnimationLoop(() => {
   if(arrivalHardFailed)return;
-  try{frame();}catch(error){
+  try{frame();helmFrameErrors=0;}catch(error){
     if(entryPending()){failArrival('Drawing the first Harbor frame',error);return;}
+    if(!glLost&&game.state==='playing'&&dock?.recoveringHelmCut&&helmFrameErrors<3){
+      helmFrameErrors++;
+      console.warn('[helm] deck frame interrupted',helmFrameErrors,error);
+      if(helmFrameErrors===3){
+        // Don't blindly retry failing code forever. Return to the same wheel;
+        // no saved progress, movement receipt or graphics setting is altered.
+        try{if(dock.recoverHelmCut()){banner('Deck view recovered','Try Exit Helm again.');return;}}catch(recovery){console.warn('[helm] recovery failed',recovery);}
+        throw error;
+      }
+      return; // next animation callback, never replay this frame
+    }
     throw error;
   }
 });

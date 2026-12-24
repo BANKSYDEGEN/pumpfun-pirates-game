@@ -14,7 +14,7 @@ function part(src,start,end) {
 function bench(){
   const actions=[], idle=[], frames=[], tasks=[], ship={mesh:{},yaw:1.5};
   const ctx={acts:{style:{display:'flex'},classList:new Set(['berth-four'])},actA:null,actB:'SET SAIL',actC:null,actD:'EXIT HELM',uiSig:'helm',
-    ctx:{},on:true,markCanoeSites(){},world:{},scene:{},renderer:null,camera:{},createHarborReveal,mobileDev:true,navigator:{},document:{hidden:false,documentElement:{classList:{add(){}}}},
+    ctx:{},performance:{now:()=>1000},on:true,markCanoeSites(){},world:{},scene:{},renderer:null,camera:{},createHarborReveal,mobileDev:true,navigator:{},document:{hidden:false,documentElement:{classList:{add(){}}}},
     window:{requestIdleCallback:fn=>idle.push(fn)},requestAnimationFrame:fn=>frames.push(fn),
     setTimeout:fn=>tasks.push(fn),controls:{enabled:true},closeBoard(){},toast(){},
     firstDockHelm:()=>true,canDeckWalk:()=>true,seaDeck:()=>true,P:()=>ship,anyModalOpen:()=>false,

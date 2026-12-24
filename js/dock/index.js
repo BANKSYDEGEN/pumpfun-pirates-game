@@ -254,7 +254,7 @@ export async function createDock(ctx) {
   const landScopeKeys=new Set();
   let deckWalk=null, deckReturn=false, walkableParrotPanel=null;
   // Count completed world draws so a long frame cannot consume the grace period.
-  let helmFrames=0, pierFrames=0;
+  let helmFrames=0, pierFrames=0, helmCutAt=-Infinity;
   // At sea the walker changes to world coordinates in midair. Keep the
   // transition budget until the first real water, island or dock contact.
   let landingPending=false;
@@ -1843,7 +1843,7 @@ export async function createDock(ctx) {
     deckWalk=D;
     deckWalk.fromHelm=fromHelm;
     markCanoeSites(D);
-    helmFrames=2;
+    helmFrames=2;helmCutAt=performance.now();
     if(scene.userData)scene.userData.helmTransition=true;
     // Retire the helm controls now. A quick second input before the next
     // draw must not start sailing or activate an obsolete helm prompt.
@@ -1874,7 +1874,7 @@ export async function createDock(ctx) {
     if(!deckWalk)return false;
     const leaving=ashore&&!deckWalk.visit&&deckWalk.dockJump?.crossed;
     if(leaving)protectLanding(!!walker.w.body.air);
-    if(!ashore){helmFrames=2;if(scene.userData)scene.userData.helmTransition=true;canoe?.stowDeckLaunch(P());}
+    if(!ashore){helmFrames=2;helmCutAt=performance.now();if(scene.userData)scene.userData.helmTransition=true;canoe?.stowDeckLaunch(P());}
     for(const m of deckWalk.canoeMarks||[]){m.removeFromParent();m.geometry.dispose();m.material.dispose();}
     deckWalk.canoeMarks=null;
     deckWaterOcclusion.restore();
@@ -3063,6 +3063,14 @@ export async function createDock(ctx) {
     get deckWake(){return !!deckWalk?.deathWake;},
     viewRestEye(out){const q=shipRest.state?.spot.cabinRest;if(!deckWalk||!q)return false;deckWalk.deckFrame.localToWorld(out.fromArray(q.eye));return true;},
     afterHarborDraw, get helmTransition(){return helmFrames>0;}, get pierTransition(){return pierBusy();},
+    // A camera cut can fail after the prompt already switched to TAKE HELM.
+    // Only own-ship wheel entries qualify; never teleport a visitor, swimmer,
+    // cabin explorer or a captain who has already moved away.
+    get recoveringHelmCut(){return !!(on&&deckWalk?.fromHelm&&!deckWalk.visit&&!deckWalk.atSea&&
+      (helmFrames>0||performance.now()-helmCutAt<12000)&&!walker.w.ride&&!walker.w.rest&&
+      deckWalk.surface.nearHelm()&&canDeckWalk());},
+    recoverHelmCut(){if(!api.recoveringHelmCut)return false;helmCutAt=-Infinity;return stopDeckWalk();},
+
     get deckAtSea(){return !!deckWalk?.atSea;},
     get deckSeaManual(){return !!(deckWalk?.atSea&&deckWalk?.controllerSea);},
     get deckYaw(){return deckWalk?.atSea?P().yaw-deckWalk.frame.yaw:0;},
