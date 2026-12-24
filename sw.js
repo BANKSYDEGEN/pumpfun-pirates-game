@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1189'; // Fitted shirts, full colored-chart ocean, compact missions.
+const VERSION = 'pfp-v1190'; // Register default captain names and refresh renamed leaderboard entries.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -813,19 +813,19 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1189",
+  "version": "v1190",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "7c0924d934ec3e659937d3d16730dd3b38a78bf7f8ce6e4a7ca277a040e8bacd",
-    "./index.html": "33d36eb7d030a0ec36f7c41b35cbe3b1a4c1318f587d8989d11163d9447c7ab8",
+    "./index.html": "42e115961b7ab1708f44ce99d73679d7f47b8b40466475f778023a8a062d910a",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "e48cb6daf48c84b2a022f9847e3b49f1149c37ca7793c4cdc7a538edfeab529d",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "c07028cffee05a9b7fba1b2ddfcb33e90bb28f539e18f2d02a301ee04fcfc5b8",
     "./js/adminWorld.js": "40572ab0437541043c5515901462368fffc278479e02bc6e3d34394b259b314d",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "2b8c2fb4f66dd03c024a008a7967d46231cc3f96ccb75369ef71e7a6af28ab1b",
+    "./js/buildVersion.js": "50a9d9c5c8c9b08f72d46a0a4a11b2e9983a72ae6886cf5f7dd54a1e47e24118",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "bf0829ab94d1fd643f808b24dee7ff2ac247d14d183bce2235ad60f8cc0097c4",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -993,9 +993,9 @@ const RELEASE_INTEGRITY = {
     "./js/preloadList.js": "c5ba16c0df4461e3178ed0f69aa40dd8e747bc51b772cda660b568c1cb44d61c",
     "./js/privateerPreviewRig.js": "e2e769e234b0e1cec0f9e3e626a870d65962f11198dd6260999b96003153de90",
     "./js/props.js": "0617529d8f12554d0015c02d8e6d7a421a2abd4fc7b86f2bbc83ae607abb6a2a",
-    "./js/pvp.js": "ed7ebcfc8eb7e13da7154fb5fd327a002cbb68f87bfc724f927a00b996c8080c",
+    "./js/pvp.js": "6eb16eba9e0bf0791b3f12179eb4b4f2d5a67933a0fe8a88b4f0a24f7dee462b",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
-    "./js/pvpSave.js": "ac364d816555c5c2848814c6fc718dccb395a852c416a81d27f6c1e81e83a8d1",
+    "./js/pvpSave.js": "0f7e0b15e5b72fc3b81382972d77c65625b0ec6ae700cd6aa9917bb0ac5ca18e",
     "./js/quartersFinish.js": "9d18e5ec589df8c203b390a1d6f97957b2513731617fd7e5dc0c5b0b3f890df4",
     "./js/raiderMotion.js": "6b35386c6a1f84bb464b8f78f21ebc2ad7ca26cfbb2a536c9c290a0c7c28fa10",
     "./js/seaLife.js": "2d4bf40fbea3826f54421faeca9aad1a51da181db48863a6f705f7e54272ed82",
@@ -1023,6 +1023,7 @@ const RELEASE_INTEGRITY = {
     "./js/viewMotion.js": "e2eab50090dbf34f12daf8d8b9f4ad194d02eea42bca156dbba4328c81e1a7f5",
     "./js/voiceChat.js": "15eb4c7a67508d7933af4ea98e1cc5fbf607da58a0221954d2526ba32f9b04a2",
     "./js/wake.js": "02987cecb400608baa218fe6a7ff3ddf71fab5d78435f3abc8f7de37474f1c41",
+    "./js/wallet.js": "7694e4390d79bb22afb7861ab4d6236a3a0cca2582596b38a57f020358a5634f",
     "./js/wardrobeUltra.js": "c63133e308dfc73cdc21216a9f316faa2a6f9b9493713f0fc69cffeb605fcbb2",
     "./js/weatherRoofs.js": "0994e2ac161a8390e6a6b084f4f806938467e1ff08dbfc70303b488c9b46cdef",
     "./js/wildlifeContact.js": "6396adfb8dbeedd6fb23fe6d33683a93c463e005918a5682afcb8344b427f3df",

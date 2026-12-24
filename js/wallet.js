@@ -33,10 +33,10 @@ export function shortWallet(a) {
 export const getSavedWallet = () => localStorage.getItem(KEY) || '';
 export const saveWallet = (a) => localStorage.setItem(KEY, a.trim());
 export const getSavedName = () => localStorage.getItem('pfp_name') || '';
-export const saveName = (n) => { // [v72] a changed name is also pushed to the caller's own leaderboard rows (pvpSave.js listens)
+export const saveName = (n,{registrationOnly=false}={}) => { // [v72] a changed name is also pushed to the caller's own leaderboard rows (pvpSave.js listens)
   const v = (n || '').trim().slice(0, 20), old = localStorage.getItem('pfp_name') || '';
   localStorage.setItem('pfp_name', v);
-  if (v && v !== old) { try { dispatchEvent(new CustomEvent('pfp-name', { detail: { name: v, old } })); } catch {} }
+  if (v && v !== old) { try { dispatchEvent(new CustomEvent('pfp-name', { detail: { name: v, old, registrationOnly } })); } catch {} }
 };
 // [v74] pop-up SAVE / SET SAIL: always sync the name to my own board rows (also when it didn't change on this device)
-export const syncName = (n) => { const v = (n || '').trim().slice(0, 20); if (v) { try { dispatchEvent(new CustomEvent('pfp-name', { detail: { name: v, force: true } })); } catch {} } };
+export const syncName = (n,{registrationOnly=false}={}) => { const v = (n || '').trim().slice(0, 20); if (v) { try { dispatchEvent(new CustomEvent('pfp-name', { detail: { name: v, force: true, registrationOnly } })); } catch {} } };

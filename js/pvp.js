@@ -2338,23 +2338,25 @@ export function createPvp(K) {
         const free = await checkName(cand);
         if (free === false) continue;
         if (free === null) { picked = i === 0 ? fit(cand, num()) : cand; settled = true; break; } // offline
-        const r = await renameEverywhere(cand);
+        const r = await renameEverywhere(cand,{registrationOnly:true});
         if (r?.br?.ok) { picked = String(r.br.name || cand).slice(0, 20); settled = true; break; }
         if (r?.br?.status === 409) continue;
+        if (r?.br?.status===503&&r.br.error==='profile not ready; name not registered'){picked=cand;settled=true;break;}
         picked = fit(cand, num()); settled = true; break; // server error: keep locally
       }
       if (!settled) picked = fit(pirateName(), String(Date.now() % 10000));
       if (getSavedName()) return;
-      setName(picked || name, true); entryAirdrop();
-    } catch (e) { console.warn('[easy-account] default name', e); if (!getSavedName()) setName(name || pirateName(), true); }
+      setName(picked || name, true, true); entryAirdrop();
+    } catch (e) { console.warn('[easy-account] default name', e); if (!getSavedName()) setName(name || pirateName(), true, true); }
     finally { autoNaming = false; }
   }
   const capNo = () => game.captain; // the captain portrait number (default CAPT. #N name); the HUD '#' is the rank
-  function setName(v, keep = true) { // the chosen PvP name everywhere: HUD (top-left), menu field, name tag / feed / boards (via state 'n')
-    name = v; if (keep) saveName(v);
+  function setName(v, keep = true, registrationOnly=false) { // the chosen PvP name everywhere: HUD (top-left), menu field, name tag / feed / boards (via state 'n')
+    name = v; if (keep) saveName(v,{registrationOnly});
     showRank();
     const mn = $('pvp-name'); if (mn) mn.value = name;
   }
+  addEventListener('pfp-registered-name',e=>{const q=e.detail;if(active&&q?.requested===getSavedName()&&q.requested===name&&typeof q.name==='string'&&q.name&&q.name!==name)setName(q.name,true,true);});
   function addrCheck() {
     const inp = $('pvp-entry-addr'), msg = $('pvp-entry-addr-msg'); if (!inp) return false;
     const v = inp.value.trim(), ok = isValidSolanaAddress(v);
@@ -2729,7 +2731,7 @@ export function createPvp(K) {
     // [easy-account] BANKSY t3083u/t3084u/t3085u: no name card on ENTER GAME. Straight into the Harbor: a saved name stays; a brand-new
     // pirate gets a default name from the existing pirate list, made unique on the server (name_check + rename) before it is saved.
     const en = $('pvp-entry'); if (en) en.classList.add('hidden');
-    if (getSavedName()) { setName(getSavedName(), false); entryAirdrop(); syncName(name); }
+    if (getSavedName()) { setName(getSavedName(), false); entryAirdrop(); syncName(name,{registrationOnly:true}); }
     else autoGuestName();
   }
   // quit-to-dodge / AFK in a fight: leaving the arena within 10 s of taking PvP damage counts as a death (gold drops for the others)

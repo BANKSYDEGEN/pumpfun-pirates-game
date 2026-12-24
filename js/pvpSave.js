@@ -842,20 +842,49 @@ export function nameToast(msg) {
   if (!t) { t = document.createElement('div'); t.id = 'copy-toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
   t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600);
 }
-export async function renameEverywhere(name) {
+let pendingGuestName=null,registeredGuestName=null;
+const namePending = r => r?.status===503&&r.error==='profile not ready; name not registered';
+function retryGuestName(reason){
+  const p=pendingGuestName;
+  if(!p||p.running||p.tried.has(reason)||!p.current()||ls.get('pfp_name')!==p.name)return;
+  p.tried.add(reason);p.running=true;
+  void renameEverywhere(p.name,{registrationOnly:true}).finally(()=>{p.running=false;});
+}
+addEventListener('pfp-shop-sync',()=>retryGuestName('profile'));
+addEventListener('pfp-xp-refresh',()=>retryGuestName('xp'));
+addEventListener('pfp-xp-identity',()=>{pendingGuestName=null;registeredGuestName=null;});
+export async function renameEverywhere(name,{registrationOnly=false}={}) {
   const out = {};
-  if (PVP_FN_URL) { const s = session();
-    out.br = await api('rename', { ...(s ? { token: s.token } : { dk: deviceKey() }), name }).then(j => (clearKillsTopCache(), j), e => ({ ok: false, status: e.status, error: e.message }));
+  if (PVP_FN_URL) { const same=captureInventoryOwner(),s = session();
+    out.br = await api('rename', { ...(s ? { token: s.token } : { dk: deviceKey() }), name, ...(registrationOnly?{registrationOnly:true}:{}) },{receiptCurrent:same}).catch(e => ({ ok: false, status: e.status, error: e.message }));
+    if(same()&&out.br?.ok){
+      if(pendingGuestName?.name===name)pendingGuestName=null;
+      if(registrationOnly){
+        registeredGuestName={name:out.br.name,current:same};
+        if(ls.get('pfp_name')===name&&out.br.name&&out.br.name!==name){
+          try{dispatchEvent(new CustomEvent('pfp-registered-name',{detail:{requested:name,name:out.br.name}}));}catch{}
+        }
+      }
+      clearKillsTopCache();signalProgressRefresh();
+    }else if(same()&&registrationOnly&&namePending(out.br)){
+      if(!pendingGuestName||pendingGuestName.name!==name||!pendingGuestName.current())pendingGuestName={name,current:same,tried:new Set(),running:false};
+    }
     if (out.br?.status === 409) nameToast(`"${name}" is taken on the Battle Royale board`); }
+  if(registrationOnly)return out; // only the KOTH account, no automatic Storm Hunt rename
   try { const ws = JSON.parse(ls.get('pfp_session_v1') || 'null');
     if (ws?.token && Date.parse(ws.expires_at) > Date.now() && PIRATE_FN_URL) {
       const r = await fetch(PIRATE_FN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ action: 'rename', token: ws.token, name }) });
       out.waves = await r.json().catch(() => null); } } catch {}
   return out;
 }
-let renamedTo = '';
-addEventListener('pfp-name', (e) => { const n = e.detail?.name; if (!n || (e.detail?.force && n === renamedTo)) return; clearTimeout(renameT);
-  renameT = setTimeout(async () => { const r = await renameEverywhere(n); if (r.br?.ok || r.waves?.ok) { renamedTo = n; try { dispatchEvent(new CustomEvent('pfp-renamed', { detail: { name: n } })); } catch {} } }, 800); });
+let renamedTo = '',renamedOwner=null;
+addEventListener('pfp-name', (e) => { const n=e.detail?.name,registrationOnly=e.detail?.registrationOnly===true;
+  if(!n||(registrationOnly&&registeredGuestName?.name===n&&registeredGuestName.current())||(e.detail?.force&&n===renamedTo&&renamedOwner?.()))return;
+  if(pendingGuestName?.name!==n)pendingGuestName=null;
+  clearTimeout(renameT);
+  const current=captureInventoryOwner();
+  renameT=setTimeout(async()=>{if(!current()||ls.get('pfp_name')!==n)return;const r=await renameEverywhere(n,{registrationOnly});if(current()&&(r.br?.ok||r.waves?.ok)){renamedTo=registrationOnly&&r.br?.name?r.br.name:n;renamedOwner=current;try{dispatchEvent(new CustomEvent('pfp-renamed',{detail:{name:renamedTo}}));}catch{}}},800);
+});
 // [v76] one name = one pirate (BR + Waves). true = free / mine, false = taken by someone else, null = couldn't check
 // (offline: the server still blocks a taken name when it lands).
 // [uniqname] the server compares names by this key (lower case, look-alike letters folded, spaces / punctuation dropped), so
