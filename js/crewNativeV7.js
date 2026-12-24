@@ -159,9 +159,9 @@ function watchSource(state) {
  }
  return source;
 }
-function clear(state) {
+function clear(state,keepProps=false) {
  state.mesh.visible=true;
- dropProps(state);
+ if(!keepProps)dropProps(state);
  for (const b of state.batches) {
   b.palette.dispose();
   for (const o of b.draws) {
@@ -175,6 +175,10 @@ function clear(state) {
   }
  }
  state.group.clear();
+ // The wheel/telescope view only borrows the current merged source.
+ // Preserve it on warm eviction/rebuild to avoid disposing its shared
+ // attributes (and forcing a merged-buffer reupload) on repeated zoom.
+ if(keepProps&&state.props)state.group.add(state.props);
  state.batches=[];
  state.ready=false;
  state.headMode='';
@@ -187,7 +191,7 @@ async function populate(state,gear=null,colors=null){const ticket=++state.ticket
  const entries=await Promise.all([...sets.values()].map(async s=>({...s,T:await template(s.female,state.low,s.g,colors)})));if(state.disposed||ticket!==state.ticket)return;
  // The player may have switched ships, turned away, or hidden the tab.
  if(((!state.wanted||!attached(state))&&!(state.hiddenWarm&&attached(state,true)))||document.hidden){state.dirty=true;return;}
- clear(state);
+ clear(state,state.viewSource===state.mesh.geometry);
  for(const entry of entries){const T=entry.T,actors=entry.seats.map(seat=>{const root=cloneRig(T.p.root),parts=T.meshes.map(part=>part.path.reduce((o,i)=>o.children[i],root)),body=parts.find(o=>o.isSkinnedMesh),mixer=new THREE.AnimationMixer(root);const head=body.skeleton.bones.find(b=>b.name.toLowerCase()==='head');
  return {seat,root,parts,mixer,skeleton:body.skeleton,motion:{},clip:'',action:null,
   head,baseHead:head?.quaternion.clone(),look:{yaw:0,pitch:0,roll:0},lookY:0,lookX:0,lookR:0,
@@ -196,7 +200,7 @@ async function populate(state,gear=null,colors=null){const ticket=++state.ticket
   const draws=T.meshes.map(part=>{const mesh=new THREE.InstancedMesh(part.g,nativeMaterial(part.source.material,palette,width,height,part.bind,part.inverse,part.source.isSkinnedMesh,state.mesh.material.uniforms),height);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.sharedGeo=true;mesh.userData.nativeV7Crew={source:T.source,triangles:(part.g.index?.count||part.g.attributes.position.count)/3,instances:height};const usesDeckLight=[].concat(part.source.material).some(deckWardrobe);
    mesh.onBeforeRender=(r,s,c)=>{state.scene=s;register(s);if(usesDeckLight)state.mesh.onBeforeRender(r,s,c);};state.group.add(mesh);return mesh;});
   state.batches.push({T,actors,palette,data,draws,stride:width*4});}
- state.appliedGear=gear;state.appliedColors=colors;state.appliedTicket=ticket;state.ready=true;
+ state.appliedGear=gear;state.appliedColors=colors;state.appliedTicket=ticket;state.ready=true;state.evicted=false;
 }
 export function moveCrewSeat(actor,u,t){const c=actor.seat,[role,sx,ph,span]=c.info;let x=c.o[0],y=c.o[1],z=c.o[2],yaw=0,clip='idle',at=t+ph*3;
  if(role>2.5)clip='steer';else if(role<.5){yaw=sx*Math.PI/2;const age=t-(sx>0?u.uFireP.value:u.uFireS.value)-span*u.uGap.value;clip='cannon';at=age>=0&&age<2.6?age:0;}
@@ -344,6 +348,7 @@ function register(scene){
  scenes.add(scene);
  const previous=scene.onBeforeRender;
  let last=0;
+ const warmLow=[],warmHigh=[],warmLists=[[warmLow,1],[warmHigh,2]];
  scene.onBeforeRender=function(renderer,sc,camera,...args){
   previous?.call(this,renderer,sc,camera,...args);
   camera.getWorldPosition(cameraP);
@@ -352,14 +357,14 @@ function register(scene){
   let bakedLong=false;
   for(const s of states){
    if(s.disposed||s.scene!==scene)continue;
-   s.wanted=false;
+   s.wasNear=s.wanted;s.wanted=false;
    let root=s.lod,seen=true,owned=false;
    for(;root.parent;root=root.parent){
     if(!root.visible)seen=false;
     if(root.userData.pfpLocalShip)owned=true;
    }
+   s.owned=root===scene&&owned;
    if(root!==scene||!seen)continue;
-   s.owned=owned;
    s.lod.update(camera);
    worldP.setFromMatrixPosition(s.group.matrixWorld);
    s.distance=worldP.distanceToSquared(cameraP);
@@ -375,11 +380,38 @@ function register(scene){
   }
   candidates.sort((a,b)=>a.distance-b.distance);
   const now=performance.now()/1000,dt=Math.min(.05,Math.max(0,now-last));last=now;
+  const limit=Math.min(candidates.length,candidates[0]?.low?1:2);
+  warmLow.length=warmHigh.length=0;
+  for(let i=0;i<limit;i++){
+   const s=candidates[i];s.wanted=true;s.lastNear=now;
+   if(!s.wasNear)s.nearSince=now;
+  }
+  // Render selection was bounded, but every previously visited deck kept
+  // its complete skeletal actors, palette texture and material instances.
+  // Keep the player ship and currently selected decks; retain just the
+  // latest one/two other remote rigs for quick zoom reversals. No change
+  // to merged or long-distance crew geometry, gear or station identity.
+  for(const s of states){
+   if(s.disposed||s.scene!==scene||s.wanted||s.owned||!s.batches.length)continue;
+   (s.low?warmLow:warmHigh).push(s);
+  }
+  for(const [warm,keep] of warmLists){
+   if(warm.length<=keep)continue;
+   warm.sort((a,b)=>(b.lastNear||0)-(a.lastNear||0));
+   for(let i=keep;i<warm.length;i++){
+    const s=warm[i],visible=s.mesh.visible;
+    clear(s,true);s.mesh.visible=visible;s.group.visible=false;
+    s.dirty=true;s.evicted=true;
+   }
+  }
   let requested=false;
-  for(let i=0;i<Math.min(candidates.length,candidates[0]?.low?1:2);i++){
+  for(let i=0;i<limit;i++){
    const s=candidates[i];
-   s.wanted=true;
-   if(s.dirty&&!s.pending&&!requested&&now>=(s.retryAfter||0)){requestDetail(s);requested=true;}
+   // Never churn evicted native rigs during a rapid camera sweep. The
+   // original animated merged crew remains until selection settles.
+   if(s.dirty&&!s.pending&&!requested&&now>=(s.retryAfter||0)&&(!s.evicted||now-s.nearSince>=.35)){
+    requestDetail(s);requested=true;
+   }
    if(!s.ready)continue;
    // Retain the merged deck crew until the new owner's batches are ready.
    if(s.owned&&scene.userData?.allowHarborArt?.(s.group,s.batches)===false)continue;

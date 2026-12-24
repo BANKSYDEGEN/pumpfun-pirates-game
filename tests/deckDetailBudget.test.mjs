@@ -92,7 +92,7 @@ test('a completed crew replaces the merged draw only when visible, and retains l
     geo.setAttribute('skinWeight',new T.Float32BufferAttribute(Array.from({length:count*4},(_,i)=>+(i%4===0)),4));
     const body=new T.SkinnedMesh(geo,new T.MeshBasicMaterial());
     root.add(body);body.add(head);body.bind(new T.Skeleton([head]));
-    return {v7:true,root,clips:{idle:new T.AnimationClip('idle',1,[])},_faceTick(){}};
+    return {v7:true,root,copyStandingBounds(out){return out.setFromObject(root);},clips:{idle:new T.AnimationClip('idle',1,[])},_faceTick(){}};
   };
   const h=setup(t,true,load), s=h.add(-4,25);
   s.lod.userData.pfpLocalShip=true;
