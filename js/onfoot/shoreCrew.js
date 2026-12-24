@@ -114,7 +114,7 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
   for(const c of list()){if(eligible(c)&&sight(e,c)){const ds=d(e,c);if(ds<Math.min(score+.25,SHORE_CREW.acquire)){best=c;score=ds;}}}
   enemyFocus.set(e,{target:best===p?null:best,until:now+240});return best;
  }
- function hurt(c,n){const ok=followers()?.hurtShore?.(c,n)||false;const s=state.get(c);if(ok&&s){s.aim=s.wind=0;c.shoreAim=c.shoreRecoil=c.shoreWind=0;c.shoreFlinch=.2;s.cool=Math.max(s.cool,.24);}return ok;}
+ function hurt(c,n){const ok=followers()?.hurtShore?.(c,n)||false;const s=state.get(c);if(ok&&s){s.aim=s.wind=0;c.shoreAim=c.shoreRecoil=c.shoreWind=c.shoreStrike=0;if(c.p?.object)c.p.object.userData.shoreCrewStrike=0;c.shoreFlinch=.2;s.cool=Math.max(s.cool,.24);}return ok;}
  // A friend crossing the barrel cancels the shot. Step to a clear angle
  // during recovery, never turn a shot into a hit on another actor.
  function clearBarrel(c,q,span){
@@ -165,7 +165,7 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
   now+=dt;const held=weapon(),gun=held===2;
   if(!enabled()||!open(p)||order==='regroup'||(!gun&&held!==1)){bodyNear=[];for(const c of all)clear(c);return;}
   // Three crew, <= installed nearby hostile budgets. No new render actors.
-  const pool=targets().filter(t=>(!gun||typeof t.shoot==='function')&&open(t.actor)&&d(p,t.actor)<=orderReach());
+  const pool=targets().filter(t=>(!gun||typeof t.shoot==='function')&&t.actor!==p&&!all.includes(t.actor)&&!t.actor?.dead&&t.actor?.alive!==false&&!t.actor?.shoreDead&&open(t.actor)&&d(p,t.actor)<=orderReach());
   const assigned=new Map();
   bodyNear=[{body:p,r:CAPTAIN_CLEAR},...all.filter(available).map(body=>({body,r:CREW_CLEAR}))];
   for(const c of all){
@@ -175,7 +175,15 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
    s.reload=Math.max(0,(s.readyAt||0)-now);c.shoreFlinch=Math.max(0,(c.shoreFlinch||0)-dt);
    s.cool=Math.max(0,s.cool-dt);s.scan-=dt;
    let t=pool.find(t=>t.actor===s.target);
-   if((!t&&s.target)||(s.scan<=0&&(!gun||!s.aim))){s.scan=.32+(c.shoreSlot||0)*.055;let score=Infinity;t=null;let occluded=null,occludedScore=Infinity;
+   // Sword windup is committed to its original actor just like an aimed
+   // musket. A better scan score must not re-start the arm animation.
+   // If the original target becomes illegal, spend this same committed
+   // swing's remaining windup + recovery instead of instantly attacking
+   // another target. Resolve the actual hit with the original gates below.
+   if(!gun&&s.wind>0&&(!t||d(c,t.actor)>SHORE_CREW.reach||!sight(c,t.actor)||(t.canStrike===false&&!t.intercept))){
+    s.cool=Math.max(s.cool,s.wind+SHORE_CREW.swing);s.wind=c.shoreWind=0;s.scan=0;
+   }
+   if((!t&&s.target)||(s.scan<=0&&!(gun?s.aim:s.wind))){s.scan=.32+(c.shoreSlot||0)*.055;let score=Infinity;t=null;let occluded=null,occludedScore=Infinity;
     for(const q of pool){const ds=d(c,q.actor);if(ds>(gun?SHORE_MUSKET.reach:(order==="attack"?SHORE_CREW.acquire:9)))continue;
      const visible=sight(c,q.actor);
      // One bounded flank probe only for the current/nearest occluded foe.

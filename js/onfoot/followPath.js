@@ -18,10 +18,33 @@ export function makeTrail(step = 0.8, n = 64) {
     },
     clear() { trail.length = lengths.length = 0; },
     // point on the trail `d` metres behind (ox, oz) = you
-    at(d, ox, oz) { let px = ox, pz = oz, acc = 0;
+    at(d, ox, oz, tangent = null) { let px = ox, pz = oz, acc = 0;
+      // Optional local-crew lane heading from the same actual breadcrumb
+      // segment. No additional trail traversal and no change to callers
+      // that only need a point (pets, remote, ordinary NPC followers).
+      if (tangent) tangent[0] = tangent[1] = 0;
       for (let i = 0; i < trail.length; i++) {
         const q = trail[i], s = i === 0 ? Math.hypot(q[0] - px, q[1] - pz) : lengths[i - 1];
-        if (acc + s >= d) { const f = (d - acc) / Math.max(1e-3, s); _pt[0] = px + (q[0] - px) * f; _pt[1] = pz + (q[1] - pz) * f; return _pt; } acc += s; px = q[0]; pz = q[1]; }
+        const priorX=tangent?.[0]||0,priorZ=tangent?.[1]||0;
+        if (tangent && s > 1e-3) { tangent[0] = (px-q[0])/s; tangent[1] = (pz-q[1])/s; }
+        if (acc + s >= d) { const f = (d - acc) / Math.max(1e-3, s);
+          if(tangent&&s>1e-3){
+            // Blend the two actual adjoining breadcrumb headings near a
+            // corner, not the captain's camera. This removes an abrupt lane
+            // snap while preserving the crumb's centre point.
+            const from=d-acc,to=s-from;
+            let adjX=0,adjZ=0,w=0;
+            if(from<to&&from<.45){adjX=priorX;adjZ=priorZ;w=.5*(1-from/.45);}
+            else if(to<=from&&to<.45&&trail[i+1]){
+              const next=trail[i+1],len=lengths[i]||0;
+              if(len>1e-3){adjX=(q[0]-next[0])/len;adjZ=(q[1]-next[1])/len;w=.5*(1-to/.45);}
+            }
+            if(w&&tangent[0]*adjX+tangent[1]*adjZ>-.8){
+              const x=tangent[0]*(1-w)+adjX*w,z=tangent[1]*(1-w)+adjZ*w,len=Math.hypot(x,z);
+              if(len>.5){tangent[0]=x/len;tangent[1]=z/len;}
+            }
+          }
+          _pt[0] = px + (q[0] - px) * f; _pt[1] = pz + (q[1] - pz) * f; return _pt; } acc += s; px = q[0]; pz = q[1]; }
       _pt[0] = px; _pt[1] = pz; return _pt; },
     // the crumb just ahead of the one nearest (x, z): walk round a prop corner the way you did
     ahead(x, z) { let m = 0, md = 1e9; for (let q = 0; q < trail.length; q++) { const e = (trail[q][0] - x) ** 2 + (trail[q][1] - z) ** 2; if (e < md) { md = e; m = q; } } return trail[Math.max(0, m - 1)]; },
@@ -46,8 +69,17 @@ export const CREW_SPEED = { far: 5, run: 9.6, near: 0.9, walk: 4.2, base: 1.2, k
 export function followStep(c, o, dt, env) {
   const { trail, move, ko = () => null, back, side = 0, i = 0, lost = 40, sp = CREW_SPEED, cap = (c, w) => w, place = () => {}, free = () => true, deflect = true } = env;
   const fixed = env.fixedStart && trail.trail.length <= 1 ? env.fixedStart : null;
-  const pt = fixed || trail.at(back, o.x, o.z); let tx = pt[0], tz = pt[1];
-  { const bx = -Math.sin(o.yaw), bz = -Math.cos(o.yaw), sx = -bz * side, sz = bx * side; if (!fixed && side && free(tx + sx, tz + sz, tx, tz)) { tx += sx; tz += sz; } }
+  const localLane=!!env.stableSide, tangent=localLane?(c.followTangent??=[0,0]):null;
+  c.followTravelSpeed=localLane?0:null;
+  const pt = fixed || trail.at(back, o.x, o.z,tangent); let tx = pt[0], tz = pt[1];
+  let heading=o.yaw;
+  if(localLane&&!fixed){
+    // Camera turns are not travel. Keep the side slot on the actual path,
+    // including at rest; genuine bends still rotate the local lane.
+    if(Math.hypot(...tangent)>.5)c.followLaneYaw=Math.atan2(tangent[0],tangent[1]);
+    heading=c.followLaneYaw??=o.yaw;
+  }
+  { const bx = -Math.sin(heading), bz = -Math.cos(heading), sx = -bz * side, sz = bx * side; if (!fixed && side && free(tx + sx, tz + sz, tx, tz)) { tx += sx; tz += sz; } }
   if (deflect && c.stuck > 0.3 && trail.trail.length > 1) { const q = trail.ahead(c.x, c.z); tx = q[0]; tz = q[1]; }
   const wait = ko(tx, tz, i) || (ko(o.x, o.z, i) ? ko(o.x, o.z, i) : null); if (wait) { tx = wait[0]; tz = wait[1]; }
   { const inside = ko(c.x, c.z, i); if (inside) { c.x = inside[0]; c.z = inside[1]; c.speed = 0; place(c); } }
@@ -56,7 +88,11 @@ export function followStep(c, o, dt, env) {
   const want = cap(c, d > sp.far ? sp.run : d > sp.near ? Math.min(sp.walk, sp.base + d * sp.k) : 0);
   c.speed += (want - c.speed) * Math.min(1, dt * 6);
   if (c.speed > 0.15 && d > 0.05) {
+    const px=c.x,pz=c.z;
     const got = move(c, dx / d * c.speed * dt, dz / d * c.speed * dt);
+    // Only feed the native visual gait what actually travelled. Preserve
+    // the existing mover, acceleration, stuck and physical-body inputs.
+    if(localLane)c.followTravelSpeed=Math.min(c.speed,Math.hypot(c.x-px,c.z-pz)/Math.max(.001,dt));
     c.stuck = got < 0.3 ? c.stuck + dt : 0;
     if (c.stuck > 1.5) { const q = wait || trail.at(back, o.x, o.z), w2 = ko(q[0], q[1], i) || q; c.x = w2[0]; c.z = w2[1]; c.stuck = 0; }
     let dy = Math.atan2(dx, dz) - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * Math.min(1, dt * 10); c.idleT = 0;

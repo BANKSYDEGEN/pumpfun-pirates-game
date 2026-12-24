@@ -290,6 +290,9 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         return;
       }
       env.back = escort?FLAG_ESCORT_BACK[i]:BACK[i]; env.side = escort?FLAG_ESCORT_SIDE[i]:SIDE[i]; env.i = i;
+      // Own dry shore followers only. Pets, remote crews, swimming and
+      // climbing retain their existing path and animation semantics.
+      env.stableSide=!!shoreRoster&&!c.body.swim&&!c.body.air&&!c.body.climb&&!c.body.hop&&!(c.body.wade>.15)&&!W.swim&&!W.air&&!W.ride&&!W.body?.swim&&!W.body?.air&&!W.body?.climb&&!W.body?.hop&&!(W.body?.wade>.15);
       if(trail.length>1||c.fight||c.zip||c.body.swim||c.body.air)c.holdStart=null;
       env.fixedStart=c.holdStart;
       let armed=false;
@@ -325,7 +328,8 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         // Followers share the one authored stair correction, not the
         // captain's general visual ground probe on every surface.
         if(treadCrew)c.p.groundFrame?.(world,c,true);
-        c.p.update(dt,c.speed,c.pose);
+        const dryGait=env.stableSide&&!c.body.swim&&!c.body.air&&!c.body.climb&&!c.body.hop&&!(c.body.wade>.15);
+        c.p.update(dt,dryGait?(c.followTravelSpeed??0):c.speed,c.pose);
       }
     });
     if(shoreRoster)for(const c of base)tickCrewHp(c,dt,walker.w,!!seats);
