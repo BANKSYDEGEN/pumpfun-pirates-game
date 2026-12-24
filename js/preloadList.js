@@ -61,6 +61,7 @@ export const HARBOR_MODULES = [
   "js/dock/storyCourse.js",
   "js/dock/storyJournal.js",
   "js/dock/storyMissions.js",
+  "js/dock/thornPractice.js",
   "js/dock/treasure.js",
   "js/dock/treasureMap.js",
   "js/dock/voyageEvents.js",

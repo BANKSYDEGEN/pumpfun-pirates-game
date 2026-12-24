@@ -1,4 +1,5 @@
 import {gunPoseAge} from './crewGunPose.js';
+import { crewPropGeometry } from './crewProps.js';
 import { PIRATE_STANDING_HEIGHT, deckStature, deckInverseAxes, compensateDeckBasis } from './crewScale.js';
 // AI-ship near deck crew: Pilly as a pirate SKIN at V7 height.
 // Same stations / seat move() logic as crewNativeV7 (gunners, walkers, captain, lookout).
@@ -305,15 +306,7 @@ function showProps(state) {
   if (state.propsSource !== source || !state.props) {
     state.props?.geometry.dispose();
     state.props?.removeFromParent();
-    const g = new THREE.BufferGeometry();
-    for (const [n, a] of Object.entries(source.attributes)) g.setAttribute(n, a);
-    const parts = source.attributes.aPart, indices = source.index.array, out = [];
-    for (let i = 0; i < indices.length; i += 3) {
-      if (parts.getX(indices[i]) >= 4.5 && parts.getX(indices[i + 1]) >= 4.5 && parts.getX(indices[i + 2]) >= 4.5) {
-        out.push(indices[i], indices[i + 1], indices[i + 2]);
-      }
-    }
-    g.setIndex(new THREE.BufferAttribute(new indices.constructor(out), 1));
+    const g = crewPropGeometry(source);
     state.props = new THREE.Mesh(g, state.mesh.material);
     state.props.name = 'crew-wheel-and-telescope';
     state.props.onBeforeRender = (...args) => state.mesh.onBeforeRender.apply(state.mesh, args);
@@ -575,10 +568,10 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     // Keep the feet on their travel rhythm while the upper body tracks
     // the victim. Weapon and arms stay attached to the measured hand.
     bank+=((st.side||0)-bank)*(1-Math.exp(-dt*12));
-    const direction=st.hitSide||1, pace=st.pace??1;
+    const direction=st.hitSide??1, forward=st.hitForward??-1, pace=st.pace??1;
     const yaw = -.43*coil + .38*drive + .24*follow + .23*flinch*direction - .16*bank;
     const recoil=st.high?1.92:st.hitFrom==='musket'?1.55:1;
-    const pitch = -.105*coil + .13*drive - .19*flinch*recoil;
+    const pitch = -.105*coil + .13*drive + .19*flinch*recoil*forward;
     const roll=.14*flinch*recoil*direction-.04*drive-.105*bank;
     if (mixer) {
       for (const j of joints) j.bone.quaternion.copy(j.base);

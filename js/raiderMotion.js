@@ -30,6 +30,15 @@ export function inRaiderArc(e, actor, extra = 0) {
     (d < .18 || x * Math.sin(e.yaw) + z * Math.cos(e.yaw) >= d * Math.cos(1.2));
 }
 
+// Cosmetic impulse away from the actual attacker, measured in the victim's
+// facing frame at contact. These values never participate in hit/HP tests.
+export function pillyImpactDirection(e,fromX,fromZ){
+  const dx=e.x-fromX,dz=e.z-fromZ,n=Math.hypot(dx,dz);
+  if(!(n>1e-4)||!Number.isFinite(n+e.yaw))return {};
+  const sn=Math.sin(e.yaw),cs=Math.cos(e.yaw);
+  return {recoilSide:-(dx*cs-dz*sn)/n,recoilForward:(dx*sn+dz*cs)/n};
+}
+
 export function raiderFall(o, remaining, ground, scale, pilly) {
   const t = RAIDER_KO - remaining;
   const tilt = ease(0, .46, t);

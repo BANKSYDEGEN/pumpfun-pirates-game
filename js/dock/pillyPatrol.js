@@ -1,5 +1,5 @@
 // Forty mainland Pilly and twelve logical Bell & Bone defenders, streamed within device budgets.
-import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyHighHit, pillyBodyShot } from '../raiderMotion.js';
+import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyHighHit, pillyBodyShot, pillyImpactDirection } from '../raiderMotion.js';
 import { pillyApproach } from '../npc/encounter.js';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { pointInPoly } from '../island/safeZones.js';
@@ -338,15 +338,15 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         if(a<.3||a>=max||Math.abs(dx*f.z-dz*f.x)>.62|| (vOk&&!vOk(a,y-.1,y+2.05)))continue;
       }
       if (!clearSight(x,sourceY,z,e.x,y+1.25,e.z)) continue;
-      max=a; hit={e,a,high:pillyHighHit(e,world.ground,a,vOk?.ray),side:Math.sign(dx*f.z-dz*f.x),report:vOk?.onPilly};
+      max=a; hit={e,a,high:pillyHighHit(e,world.ground,a,vOk?.ray),side:Math.sign(dx*f.z-dz*f.x),...pillyImpactDirection(e,x,z),report:vOk?.onPilly};
     }
     return hit;
   }
   function defeated(e){spawnIn=now+48;respawnBySlot.set(e.slot,now+48);}
-  function hit({e,high=false,side=1,report},dmg,from='musket') {
+  function hit({e,high=false,side=1,recoilSide,recoilForward,report},dmg,from='musket') {
     if(!pve.list.includes(e)||e.dead)return false;
     alert(e);
-    const impact={high,side,report};
+    const impact={high,side,recoilSide,recoilForward,report};
     if(!reward||e.practice){if(pve.damage(e,dmg,from,impact)&&e.dead)defeated(e);return true;}
     const p=actor();
     if(!p?.alive||e.rewardBusy||!outside(p.x,p.z)||!outside(e.x,e.z)){if(e.rewardBusy)report?.({pending:true});return false;}
@@ -384,7 +384,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         (span<.01||span>(S.reach||2.2)+.5||(dx*f.x+dz*f.z)/span<Math.cos(S.arc||1.2)))continue;
       if(!see(e,p))continue;
       if (S.clearPath && !S.clearPath(e.x, e.z)) continue;
-      if(hit({e,side:Math.sign(dx*f.z-dz*f.x),report:S.onPilly},S.dmg||25,'sword'))any=true;
+      if(hit({e,side:Math.sign(dx*f.z-dz*f.x),...pillyImpactDirection(e,p.x,p.z),report:S.onPilly},S.dmg||25,'sword'))any=true;
     }
     return any;
   }
@@ -409,7 +409,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     for(const other of pve.list)if(e!==other&&!other.dead&&
       pillyBodyShot(other,world.ground,c.x,c.z,f,first,{ray})!=null)return false;
     if(reward&&!e.practice)return challenge(e,c);
-    return crewDamage(e,SHORE_MUSKET.damage);
+    return crewDamage(e,SHORE_MUSKET.damage,c);
   }
   function crewTargets(){
     if(!openActor(actor()))return [];
@@ -421,11 +421,11 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         // Production patrol HP is receipt-backed. Companion strikes cannot
         // impersonate captain hits, claim kills, emit XP or mint Booty.
         if(reward&&!e.practice)return false;
-        return crewDamage(e,n);
+        return crewDamage(e,n,c);
       }}));
   }
-  function crewDamage(e,n){
-    if(!pve.damage(e,n,'crew'))return false;
+  function crewDamage(e,n,c){
+    if(!pve.damage(e,n,'crew',pillyImpactDirection(e,c.x,c.z)))return false;
     if(e.dead)defeated(e);
     return true;
   }

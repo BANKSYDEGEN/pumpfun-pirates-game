@@ -4,6 +4,7 @@ import { gfxFlags } from './phoneMode.js';
 import { PIRATE_STANDING_HEIGHT, deckInverseAxes, trackDeckFigure } from './crewScale.js';
 import { attachNativeCrew, prewarmHiddenNativeCrew, moveCrewSeat } from './crewNativeV7.js';
 import { attachAiPillyCrew } from './crewAiPilly.js';
+import { recordCrewPropSpans, appendCrewPropSpan } from './crewProps.js';
 import { AI_PILLY_CREW } from './features.js';
 // [Raul] PUMPFUN PIRATES deck crew: small NFT-style pirates (big black / brown tricorn with the white skull, beards,
 // eyewear traits, red coat / tank / tee / shirtless, the odd hook arm) manning the guns and walking the deck.
@@ -584,8 +585,13 @@ function crewGeo(seats, chunks, tag, prepared = null) {
     const index = vertices < 65535 ? new Uint16Array(corners) : new Uint32Array(corners);
     const origins = new Float32Array(vertices * 3), roles = new Float32Array(vertices * 4);
     let start = 0, offset = 0;
+    const propSpans=[];
     for (let i = 0; i < parts.length; i++) {
       const src = parts[i].sourceIndex, end = start + parts[i].attributes.position.count;
+      // Only the captain wheel and lookout telescope author parts >= 4.5.
+      // Seat triangles are contiguous in this concatenated index, so save
+      // their spans here with no second index/vertex pass.
+      if (seats[i].cap || seats[i].scope) propSpans.push([offset, offset+src.length]);
       for (let j = 0; j < src.length; j++) index[offset++] = start + src[j];
       repeatSeatRecord(origins.subarray(start * 3, end * 3), seats[i].o);
       repeatSeatRecord(roles.subarray(start * 4, end * 4), seats[i].info);
@@ -594,6 +600,7 @@ function crewGeo(seats, chunks, tag, prepared = null) {
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.setAttribute('aOrigin', new THREE.BufferAttribute(origins, 3));
     geo.setAttribute('aInfo', new THREE.BufferAttribute(roles, 4));
+    recordCrewPropSpans(geo, propSpans);
     return geo;
   } finally {
     // Only the just-merged lookout temporary is ours to dispose.
@@ -755,12 +762,14 @@ export function addLookout(ship, body, { at, r = 0.8, size = 0.9, v = 5, aiPilly
   const reach = Math.hypot(at.y, at.z) + 3, seatRec = { v, pose: 'idle', scope: true, o: origin, info };
   if (lod) { lod.userData.seats?.push(seatRec); lod.userData.nativeV7?.setGear(lod.userData.nativeV7.gear,lod.userData.nativeV7.colors).catch(e=>console.warn('[crew] native lookout',e));
     const mesh = lod.children[0], old = mesh.geometry, geo = mergeGeometries([old, seatGeom], false); if(!shared)g.dispose();
+    appendCrewPropSpan(old, geo, seatGeom.index.count);
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(old.boundingSphere?.radius || 30, reach));
     mesh.geometry = geo; old.dispose(); return lod;
   }
   const mat = crewMaterial(), mesh = new THREE.Mesh(g, mat); mat.uniforms.uS.value = 1.35; info[3] = size / 1.35;
   g.attributes.aInfo.array.forEach((_, i, a) => { if (i % 4 === 3) a[i] = info[3]; });
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(30, reach)); mesh.userData.crewMesh = true;
+  recordCrewPropSpans(g, [[0, g.index.count]]);
   mesh.onBeforeRender = (rr, sc, cam) => {
     deckInverseAxes(mesh.matrixWorld,mat.uniforms.uHuman.value);
     updateCrewLight(mat.uniforms, sc, cam);

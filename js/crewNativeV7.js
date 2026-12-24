@@ -1,4 +1,5 @@
 import {gunPoseAge} from './crewGunPose.js';
+import { crewPropGeometry } from './crewProps.js';
 import { PIRATE_STANDING_HEIGHT, deckStature, deckInverseAxes, compensateDeckBasis } from './crewScale.js';
 // Near deck crew use the EXACT player V7 GLBs, native materials/face rig and full skeletal clips.
 // Skeleton palettes are instanced per wardrobe/sex: shared full geometry, <= one draw per native mesh.
@@ -267,7 +268,7 @@ export function updateNativeCrew(state,t,dt,frame){
  }
 }
 const worldMatrix=new THREE.Matrix4();
-function showProps(state){const source=watchSource(state);if(state.propsSource!==source||!state.props){state.props?.geometry.dispose();state.props?.removeFromParent();const g=new THREE.BufferGeometry();for(const [n,a]of Object.entries(source.attributes))g.setAttribute(n,a);const parts=source.attributes.aPart,indices=source.index.array,out=[];for(let i=0;i<indices.length;i+=3)if(parts.getX(indices[i])>=4.5&&parts.getX(indices[i+1])>=4.5&&parts.getX(indices[i+2])>=4.5)out.push(indices[i],indices[i+1],indices[i+2]);g.setIndex(new THREE.BufferAttribute(new indices.constructor(out),1));state.props=new THREE.Mesh(g,state.mesh.material);state.props.name='crew-wheel-and-telescope';state.props.onBeforeRender=(...args)=>state.mesh.onBeforeRender.apply(state.mesh,args);state.props.frustumCulled=false;state.propsSource=source;state.group.add(state.props);}state.mesh.visible=false;}
+function showProps(state){const source=watchSource(state);if(state.propsSource!==source||!state.props){state.props?.geometry.dispose();state.props?.removeFromParent();const g=crewPropGeometry(source);state.props=new THREE.Mesh(g,state.mesh.material);state.props.name='crew-wheel-and-telescope';state.props.onBeforeRender=(...args)=>state.mesh.onBeforeRender.apply(state.mesh,args);state.props.frustumCulled=false;state.propsSource=source;state.group.add(state.props);}state.mesh.visible=false;}
 // Farther than the original deck limit, cluster the already dressed, baked
 // crew: keep each station, body part, texture slot and broad colour band
 // separate. No new rigs, textures or shaders. Retain a source vertex for

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mat, label } from './props.js';
 import { healthStrip, updateHp, tickPillyHud, releaseHud } from './pillyHud.js';
-import { RAIDER_WINDUP, RAIDER_RECOVERY, RAIDER_FLINCH, PATROL_FLINCH, RAIDER_KO, LAND_PILLY_HIT_R, raiderPose, raiderFall, inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyHighHit, pillyBodyShot } from '../../raiderMotion.js';
+import { RAIDER_WINDUP, RAIDER_RECOVERY, RAIDER_FLINCH, PATROL_FLINCH, RAIDER_KO, LAND_PILLY_HIT_R, raiderPose, raiderFall, inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyHighHit, pillyBodyShot, pillyImpactDirection } from '../../raiderMotion.js';
 // [pilly-raiders] BANKSY Dec 7 2026 2:26 AM "Make all skeleton raiders pilly": every SKELETON RAIDER (the cove camp + the story's battery fight)
 // wears the Pilly body (js/crewAiPilly.js makePillyRaider: skinned + sword socket on HIGH, the ~3k-tri static Pilly on LOW / phones). Lazy
 // import on the first raider (never preloaded: the Nov 8 island crash came from static Pilly imports). The shared raider motion clock drives both skins.
@@ -173,7 +173,8 @@ export function createEnemies(ctx) {
   }
   function react(e,from,impact={}){
     if(!e||e.dead)return false;
-    e.hitSide=impact.side||1; e.highHit=!!impact.high;
+    e.hitSide=Number.isFinite(impact.recoilSide)?impact.recoilSide:impact.side||1;
+    e.hitForward=Number.isFinite(impact.recoilForward)?impact.recoilForward:-1;e.highHit=!!impact.high;
     e.hitDuration=e.tag==='local_patrol'&&e.pilly?.root?PATROL_FLINCH:RAIDER_FLINCH;
     e.hitT=e.hitDuration;e.lastHitFrom=from;
     if(e.pilly?.root){
@@ -225,7 +226,7 @@ export function createEnemies(ctx) {
         if (ang > (S.arc || 1.2) + 0.15) continue;
       }
       if (S.clearPath && !S.clearPath(e.x, e.z)) continue;
-      damage(e, S.dmg || 25, 'sword',{side:Math.sign(dx*f.z-dz*f.x),report:S.onPilly}); any = true;
+      damage(e, S.dmg || 25, 'sword',{side:Math.sign(dx*f.z-dz*f.x),...pillyImpactDirection(e,W.x,W.z),report:S.onPilly}); any = true;
     }
     return any;
   }
@@ -240,7 +241,7 @@ export function createEnemies(ctx) {
       }
       if (a < 0.3 || a > ha) continue;
       if (Math.abs(dx * f.z - dz * f.x) <= 0.55 * (e.K.scale || 1)) { ha = a; hit = e; } }
-    if (!hit) return null; damage(hit, dmg || 34, 'musket',{high:pillyHighHit(hit,ctx.ground,ha,vOk?.ray),side:Math.sign((hit.x-x)*f.z-(hit.z-z)*f.x),report:vOk?.onPilly}); return { a: ha, x: pillyRadius(hit) ? x + ha*f.x : hit.x, z: pillyRadius(hit) ? z + ha*f.z : hit.z, y: ctx.ground(hit.x, hit.z) + 1.2 };
+    if (!hit) return null; damage(hit, dmg || 34, 'musket',{high:pillyHighHit(hit,ctx.ground,ha,vOk?.ray),side:Math.sign((hit.x-x)*f.z-(hit.z-z)*f.x),...pillyImpactDirection(hit,x,z),report:vOk?.onPilly}); return { a: ha, x: pillyRadius(hit) ? x + ha*f.x : hit.x, z: pillyRadius(hit) ? z + ha*f.z : hit.z, y: ctx.ground(hit.x, hit.z) + 1.2 };
   }
   let clock = 0;
   function tick(dt, t) {
@@ -369,7 +370,7 @@ export function createEnemies(ctx) {
       e.walk += moving ? step * (gaitChase ? 2.9 : 3.6) : 0;
       o.position.set(e.x, ctx.ground(e.x, e.z), e.z); o.rotation.y = e.yaw;
       tickPillyHud(e,dt,me);
-      if (e.pilly?.update) e.pilly.update({ moving, chase:gaitChase, side,hitSide:e.hitSide,high:e.highHit,pace:moving?Math.min(1.25,step/Math.max(.001,dt*K.speed*(gaitChase?1:.45))):1, swing: e.swing, windup: e.windup,
+      if (e.pilly?.update) e.pilly.update({ moving, chase:gaitChase, side,hitSide:e.hitSide,hitForward:e.hitForward,high:e.highHit,pace:moving?Math.min(1.25,step/Math.max(.001,dt*K.speed*(gaitChase?1:.45))):1, swing: e.swing, windup: e.windup,
         hitT: e.hitT, hitDuration:e.hitDuration, hitFrom:e.lastHitFrom, dt, t, still: !moving && !(e.swing > 0) });
       else poseSkeleton(e, moving, gaitChase, dt, t);
     }
