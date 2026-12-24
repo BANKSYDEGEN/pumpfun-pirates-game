@@ -2,7 +2,7 @@
 <html lang="en" data-arrival="boot">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v1179">
+<meta name="pfp-build" content="v1180">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -412,15 +412,18 @@
     <div id="spec-btns">
       <button id="spec-leader" type="button" title="Follow the kill leader (L)">KILL LEADER</button>
       <button id="spec-overview" type="button" title="Battlefield overview (O)">OVERVIEW</button>
+      <button id="spec-free" type="button" hidden title="Detach camera and pan freely (G)">FREE CAMERA</button>
+      <div id="spec-zoom" hidden role="group" aria-label="Spectator zoom"><button id="spec-zoom-out" type="button" aria-label="Zoom out">−</button><button id="spec-zoom-in" type="button" aria-label="Zoom in">+</button></div>
       <button id="spec-hide" type="button" title="Hide the HUD (H)">HIDE HUD</button>
       <button id="spec-join" type="button" class="pvp-btn">JOIN BATTLE</button>
+      <button id="spec-play-harbor" type="button" hidden>PLAY HARBOR</button>
       <button id="spec-exit" type="button" class="ghost">EXIT</button>
     </div>
-    <div id="spec-tip" class="muted"><span class="w-lg">WASD / arrows pan · drag to orbit · wheel zoom · Q/E captains · F follow · L leader · O overview · H hide HUD</span><span class="w-sm">drag to spin · two fingers pan / pinch zoom · ◀ ▶ follow a captain</span></div>
+    <div id="spec-tip" class="muted"><span class="spec-harbor-tip" hidden><span class="w-lg">WASD pan · drag orbit · wheel zoom · Q/E captains · G free camera · O overview · B list</span><span class="w-sm">Drag to orbit · two fingers pan / pinch · ◀ ▶ follow</span></span><span class="spec-arena-tip"><span class="w-lg">WASD / arrows pan · drag to orbit · wheel zoom · Q/E captains · F follow · L leader · O overview · H hide HUD</span><span class="w-sm">drag to spin · two fingers pan / pinch zoom · ◀ ▶ follow a captain</span></span></div>
   </div>
   <div id="spec-board" class="spec-only">
-    <div class="sb-panel"><div class="sb-title">IN THIS ROOM</div><table id="spec-table"></table></div>
-    <button id="spec-board-tab" type="button" aria-label="Show or hide the room leaderboard (Tab)" title="Room leaderboard (Tab)">🏆</button>
+    <div class="sb-panel" id="spec-list-panel"><div class="sb-title">IN THIS ROOM</div><table id="spec-table"></table></div>
+    <button id="spec-board-tab" type="button" aria-label="Show or hide the room leaderboard (Tab)" title="Room leaderboard (Tab)" aria-controls="spec-list-panel">🏆</button>
   </div>
   <div id="hint" data-ctl="short">A/D steer · W/S sails · Q/E broadsides · SPACE anchor · drag to look</div>
 </div>
