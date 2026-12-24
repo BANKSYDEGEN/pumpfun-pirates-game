@@ -1,4 +1,5 @@
 import { exactGunRow,beginGunPose,stampGunPose,linkLowerGunClocks,expireGunPose } from './crewGunPose.js';
+import {DECK_PATROL_GLSL} from './crewPatrolMotion.js';
 import { rosterLookChanges, deckhandSeed } from './shipCrewRoster.js';
 import { gfxFlags } from './phoneMode.js';
 import { PIRATE_STANDING_HEIGHT, deckInverseAxes, trackDeckFigure } from './crewScale.js';
@@ -94,6 +95,7 @@ varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying flo
 #include <fog_pars_vertex>
 vec3 rotX(vec3 p, vec3 pv, float a){ p -= pv; float c = cos(a), s = sin(a); return pv + vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c); }
 vec3 rotZ(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(p.x * c - p.y * s, p.x * s + p.y * c, p.z); }
+${DECK_PATROL_GLSL}
 void main(){
   vK = uv.x < -0.5 ? -1.0 : floor(uv.x * 0.5); vUv = vec2(uv.x - max(vK, 0.0) * 2.0, uv.y);
   vec3 p = position, n = normal; float role = aInfo.x, sx = aInfo.y, ph = aInfo.z, span = aInfo.w;
@@ -130,16 +132,16 @@ void main(){
     float walking = smoothstep(0.0, 0.35, u) * (1.0 - smoothstep(3.6, 4.0, u)), w = sin(uT * 6.0 + ph * 6.28);
     leg = w * 0.5 * walking; arm = -w * 0.4 * walking; bob = abs(w) * 0.03 * walking;
   } else { // walker pacing fore and aft
-    float s = fract(uT * 0.9 / max(1.0, span * 2.0) + ph), tri = abs(s * 2.0 - 1.0);
-    o.z += span * (0.5 - tri); yaw = s < 0.5 ? 0.0 : 3.14159; // [v103] face the way you walk (the pirates face +Z; first half walks +Z)
+    vec3 patrol=deckPatrol(uT,ph,span);
+    o.z += patrol.x; yaw = patrol.y;
     if (uDk2.z > 0.5 && span >= 0.0) { float t = o.z < uDk.y ? 0.25 + (o.z - uDk.x) / uDk.z : 0.72 + (o.z - uDk.y) / uDk.w, q = (t - 0.47) * 2.0; o.y = uDk2.x * (0.5 + 0.5 * q * q) - uDk2.y; } // [Raul] feet on the deck sheer (ships.js hullShape top - deckDrop)
-    float gaitK=1.;
+    float gaitK=span>.05?1.:0.;
     if(uWalkFollowMeta.x>.5 && sx>.5){
       vec4 follow=sx<1.5?uWalkFollow[0]:sx<2.5?uWalkFollow[1]:uWalkFollow[2];
-      o=follow.xyz; yaw=follow.w;
+      o=follow.xyz; yaw=follow.w; patrol.z=0.;
       gaitK=sx<1.5?uWalkFollowMeta.y:sx<2.5?uWalkFollowMeta.z:uWalkFollowMeta.w;
     }
-    float w = sin(uT * 7.5 + ph * 6.28)*gaitK;
+    float w = sin((uT+patrol.z) * 7.5 + ph * 6.28)*gaitK;
     leg = w * 0.55; arm = -w * 0.5; bob = abs(w) * 0.035;
   }
   // [v87] REACTIONS. Hit: every pirate staggers (crouch, wobble, arms over the head; the lookout grabs the rail), staggered per

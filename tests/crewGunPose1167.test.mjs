@@ -83,11 +83,16 @@ test('rewind and legacy switch discard stale exact CPU state, not renderer unifo
  beginGunPose(u,'port',true,2);stampGunPose(u,'port',muzzle(2),2.1);beginGunPose(u,'port',false,2.2);
  near(gunPoseAge(u,2.2,1,2),2.2-12-2*.07);assert.equal(Object.keys(u).join(),keys);
 });
-test('legacy shader uses byte-identical audited vertex and fragment sources; no GPU clock uniforms',async()=>{
+test('audited patrol vertex and unchanged gun fragment sources; no GPU clock uniforms',async()=>{
  const {createHash}=await import('node:crypto');
+ const {DECK_PATROL_GLSL}=await import('../js/crewPatrolMotion.js');
  const src=readFileSync(new URL('../js/crew.js',import.meta.url),'utf8');
- const sh=name=>{const a=src.indexOf('const '+name+' = '+String.fromCharCode(96)),b=src.indexOf(String.fromCharCode(96)+';\n',a);assert.ok(a>=0&&b>a);return createHash('sha256').update(src.slice(a+('const '+name+' = '+String.fromCharCode(96)).length,b)).digest('hex');};
- assert.equal(sh('VERT'),'17101ebed08211ba4dfe0ee066420c6dfdc7e323d085789d95d5bd501e99b604');
- assert.equal(sh('FRAG'),'59462a3cb46e397e7e9346113c0224282e6ddf3997635c521d7872a8a52184d6');
+ const sh=name=>{const a=src.indexOf('const '+name+' = '+String.fromCharCode(96)),b=src.indexOf(String.fromCharCode(96)+';\n',a);assert.ok(a>=0&&b>a);return src.slice(a+('const '+name+' = '+String.fromCharCode(96)).length,b);};
+ const sha=s=>createHash('sha256').update(s).digest('hex');
+ // v1195 intentionally changes only the patrol branch; pin its expanded
+ // shader after the real Low/High V9 link and transform-feedback audit.
+ const vert=sh('VERT');assert.ok(vert.includes('${DECK_PATROL_GLSL}'));
+ assert.equal(sha(vert.replace('${DECK_PATROL_GLSL}',DECK_PATROL_GLSL)),'dcb919b263bcf557740996d8eb9dc2563e5a651c34960afcfe447915b03c627e');
+ assert.equal(sha(sh('FRAG')),'59462a3cb46e397e7e9346113c0224282e6ddf3997635c521d7872a8a52184d6');
  assert.doesNotMatch(src,/gunPoseUniforms|uGunAt|uGunExact/);
 });

@@ -1,4 +1,5 @@
 import {gunPoseAge} from './crewGunPose.js';
+import {deckPatrolMotion} from './crewPatrolMotion.js';
 import { crewPropGeometry } from './crewProps.js';
 import { PIRATE_STANDING_HEIGHT, deckStature, deckInverseAxes, compensateDeckBasis } from './crewScale.js';
 // Near deck crew use the EXACT player V7 GLBs, native materials/face rig and full skeletal clips.
@@ -70,7 +71,7 @@ function writeCrewHead(a,quant){
 }
 const candidates=[],frustum=new THREE.Frustum(),viewMatrix=new THREE.Matrix4(),sphere=new THREE.Sphere(new THREE.Vector3(),35);
 const hash = i => ((Math.sin(i*127.1+311.7)*43758.5453)%1+1)%1;
-const fract=x=>x-Math.floor(x), smooth=(a,b,v)=>{const t=THREE.MathUtils.clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
+const smooth=(a,b,v)=>{const t=THREE.MathUtils.clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
 // Stable free colour choices only. Hair/tattoo/eye SHAPES remain the stock V7 geometry/paint.
 export {crewAppearance};
 const tint=new THREE.Color();
@@ -204,11 +205,11 @@ async function populate(state,gear=null,colors=null){const ticket=++state.ticket
   state.batches.push({T,actors,palette,data,draws,stride:width*4});}
  state.appliedGear=gear;state.appliedColors=colors;state.appliedTicket=ticket;state.ready=true;state.evicted=false;
 }
-export function moveCrewSeat(actor,u,t,patrolContact=false,exactGun=true){const c=actor.seat,[role,sx,ph,span]=c.info;let x=c.o[0],y=c.o[1],z=c.o[2],yaw=0,clip='idle',at=t+ph*3;
+export function moveCrewSeat(actor,u,t,patrolContact=false,exactGun=true){actor.motion.patrolClock=0;const c=actor.seat,[role,sx,ph,span]=c.info;let x=c.o[0],y=c.o[1],z=c.o[2],yaw=0,clip='idle',at=t+ph*3;
  if(role>2.5)clip='steer';else if(role<.5){yaw=sx*Math.PI/2;const age=gunPoseAge(u,t,sx,span,exactGun);clip='cannon';at=age>=0&&age<2.6?age:0;}
  else if(role>1.5){const tt=t+ph*10,v=tt%10,cyc=Math.floor(tt/10),th=ph*Math.PI*2+(cyc+smooth(0,4,v))*1.75,face=smooth(3.9,4.6,v)*(1-smooth(9.2,9.9,v));x+=Math.cos(th)*sx;z+=Math.sin(th)*sx;yaw=THREE.MathUtils.lerp(-th,Math.PI/2-th,face);clip=v<4?'walk':'idle';}
- else {const s=fract(t*.9/Math.max(1,span*2)+ph);if(span>.05){z+=span*(.5-Math.abs(s*2-1));yaw=s<.5?0:Math.PI;clip='walk';}else yaw=ph<.5?0:Math.PI;const A=u.uDk.value,B=u.uDk2.value;if(B.z>.5&&span>=0){const f=z<A.y?.25+(z-A.x)/A.z:.72+(z-A.y)/A.w,q=(f-.47)*2;y=B.x*(.5+.5*q*q)-B.y;}}
- if(role===1&&c.followPose){const f=c.followPose;x=f.x;y=f.y;z=f.z;yaw=f.yaw;clip=f.speed>.12?'walk':'idle';}
+ else {const patrol=deckPatrolMotion(actor.motion,t,ph,span,z);z=patrol.z;yaw=patrol.yaw;if(span>.05){clip='walk';at+=patrol.patrolClock;}const A=u.uDk.value,B=u.uDk2.value;if(B.z>.5&&span>=0){const f=z<A.y?.25+(z-A.x)/A.z:.72+(z-A.y)/A.w,q=(f-.47)*2;y=B.x*(.5+.5*q*q)-B.y;}}
+ if(role===1&&c.followPose){const f=c.followPose;x=f.x;y=f.y;z=f.z;yaw=f.yaw;clip=f.speed>.12?'walk':'idle';at=t+ph*3;actor.motion.patrolClock=0;}
  const p=actor.motion;p.x=x;p.y=y;p.z=z;p.yaw=yaw;p.clip=clip;p.at=at;p.hidden=(c.cap&&u.uCapOff.value>.5)||(role===1&&u.uShoreAway?.value>.5&&!(patrolContact&&u.uShoreAway.value===2))|| (role===1&&span<0);p.size=deckStature(role,ph);return p;
 }
 // Absolute-time deck clips spend most of their time on the exact first

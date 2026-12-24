@@ -1,4 +1,5 @@
 import {gunPoseAge} from './crewGunPose.js';
+import {deckPatrolMotion} from './crewPatrolMotion.js';
 import { crewPropGeometry } from './crewProps.js';
 import { PIRATE_STANDING_HEIGHT, deckStature, deckInverseAxes, compensateDeckBasis } from './crewScale.js';
 // AI-ship near deck crew: Pilly as a pirate SKIN at V7 height.
@@ -27,7 +28,6 @@ const states = new Set(), scenes = new WeakSet();
 const cameraP = new THREE.Vector3(), worldP = new THREE.Vector3();
 const candidates = [], lite = [], frustum = new THREE.Frustum();
 const viewMatrix = new THREE.Matrix4(), sphere = new THREE.Sphere(new THREE.Vector3(), 35);
-const fract = (x) => x - Math.floor(x);
 const smooth = (a, b, v) => { const t = THREE.MathUtils.clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 let _loader = null, _template = null;
@@ -128,7 +128,7 @@ function updateLite(state, t) {
   for (let i = 0; i < state.seats.length; i++) {
     const p = move({ seat: state.seats[i], motion: state.liteMotion[i] || (state.liteMotion[i] = {}) }, u, t, state.fleetMotion);
     const k = p.hidden ? 1e-7 : T.k * p.size;
-    const bob = p.clip === 'walk' ? Math.abs(Math.sin(t * 7 + i)) * 0.08 : Math.sin(t * 2 + i) * 0.015;
+    const bob = p.clip === 'walk' ? Math.abs(Math.sin((t+(p.patrolClock||0)) * 7 + i)) * 0.08 : Math.sin(t * 2 + i) * 0.015;
     _p.set(p.x, p.y + (bob - T.y0 * k)*deckInverse.y, p.z); _q.setFromAxisAngle(_up, p.yaw); _s.setScalar(k);
     if(p.lean||p.roll)_q.setFromEuler(liteLean.set(p.lean,p.yaw,p.roll,'YXZ'));
     far.setMatrixAt(i, compensateDeckBasis(_m.compose(_p, _q, _s),deckInverse));
@@ -206,6 +206,7 @@ async function populate(state) {
 // Mirror crewNativeV7.move — same stations, yaw, clip roles; only the body look differs.
 function move(actor, u, t, fleetMotion=false) {
   const c = actor.seat, [role, sx, ph, span] = c.info;
+  actor.motion.patrolClock=0;
   let x = c.o[0], y = c.o[1], z = c.o[2], yaw = 0, clip = 'idle', at = t + ph * 3;
   if (role > 2.5) clip = 'steer';
   else if (role < 0.5) {
@@ -221,12 +222,9 @@ function move(actor, u, t, fleetMotion=false) {
     yaw = THREE.MathUtils.lerp(-th, Math.PI / 2 - th, face);
     clip = v < 4 ? 'walk' : 'idle';
   } else {
-    const s = fract(t * 0.9 / Math.max(1, span * 2) + ph);
-    if (span > .05) {
-      z += span * (0.5 - Math.abs(s * 2 - 1));
-      yaw = s < 0.5 ? 0 : Math.PI;
-      clip = 'walk';
-    } else yaw=ph<.5?0:Math.PI;
+    const patrol=deckPatrolMotion(actor.motion,t,ph,span,z);
+    z=patrol.z;yaw=patrol.yaw;
+    if(span>.05){clip='walk';at+=patrol.patrolClock;}
     const A = u.uDk.value, B = u.uDk2.value;
     if (B.z > 0.5 && span >= 0) {
       const f = z < A.y ? 0.25 + (z - A.x) / A.z : 0.72 + (z - A.y) / A.w;
