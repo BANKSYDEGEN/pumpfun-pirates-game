@@ -23,6 +23,8 @@ function pattern(female, names, id, low, detail=false, v9=false) {
   const tee = id === 'cloth_tshirt', linen = id === 'shirt';
   const captain = id === 'suit', coat = captain || id === 'cloth_coat';
   const sleeveless = tank || singlet, striped = tee || (coat && !captain);
+  // Separate plain shirts from long coats and the intentionally one-piece singlet.
+  const fitted = linen || tee || tank;
   const colors = new Map();
   const pos = [], col = [], joints = [], weights = [], tint = [], hem = [], faces = [];
   const bones = Object.fromEntries(names.map((n,i) => [n.replace(/\W/g,''), i]));
@@ -77,7 +79,11 @@ function pattern(female, names, id, low, detail=false, v9=false) {
     const t = smoothstep(y,waist-.01,waist+.045)*(1-smoothstep(y,neck-.12,neck));
     const folds = t*(.0034*sin(9*a + y*12)+.0025*sin(16*a-y*19)+.0018*sin(y*92+2*cos(a*3)));
     // Rounded rectangular section gives the shirt ease at the sides of the chest.
-    const d=pad+folds;
+    // Carry the hem over the real base shorts/waistband, without the old
+    // inward pinch that exposed an irregular strip of skin. Local ease only.
+    const hemEase=fitted ? .020*(1-smoothstep(y,waist-.018,waist+.043)) : 0;
+    const shoulderEase=fitted&&!sleeveless ? .011*smoothstep(y,neck-.14,neck-.07)*(1-smoothstep(y,neck-.035,neck)) * smoothstep(abs(s),.43,.82) : 0;
+    const d=pad+folds+hemEase+shoulderEase;
     return [(rx+d)*s,y,(front+back)*.5+((front-back)*.5+d)*c*(1+.24*s*s)];
   }
   function collar(a) {
@@ -85,7 +91,7 @@ function pattern(female, names, id, low, detail=false, v9=false) {
     return neck-.014-(c>0 ? (linen ? .069 : tee ? .039 : .033) : .003)*
       (1-smoothstep(side,0,.65));
   }
-  const start = waist-.031;
+  const start = waist-(fitted ? .052 : .031);
   // Each pair of shoulder straps meets over the shoulder, front and
   // back at the same two points. The intervening edge is the armhole.
   // Each row gives half-width, height, and front/back depths.
@@ -106,7 +112,7 @@ function pattern(female, names, id, low, detail=false, v9=false) {
     const over=smoothstep(k,1.6,3)*(1-smoothstep(k,4,5.4));
     const v=THREE.MathUtils.clamp((t-.62)/.38,0,1);
     const y=lerp(start,yTop,t+.38*over*(sin(v*PI*.5)-v));
-    const p=chest(a,y,lift-.011*(1-smoothstep(y,waist-.025,waist+.006))), w=smoothstep(t,.44,.89);
+    const p=chest(a,y,lift-(fitted?.003:.011)*(1-smoothstep(y,waist-.025,waist+.006))), w=smoothstep(t,.44,.89);
     p[0]=lerp(p[0],Math.sign(sin(a))*(at(0)+lift*abs(sin(a))),w);
     const z=at(front ? 2 : 3);
     const arch=(front ? 1 : -1)*(female ? .106 : .115)*cos(v*PI*.5);
@@ -119,7 +125,7 @@ function pattern(female, names, id, low, detail=false, v9=false) {
     const a = tau*u;
     if(sleeveless) return armhole(a,t,lift);
     const top=collar(a), y=lerp(start,top,t);
-    const p = chest(a,y,lift-.011*(1-smoothstep(y,waist-.025,waist+.006)));
+    const p = chest(a,y,lift-(fitted?.003:.011)*(1-smoothstep(y,waist-.025,waist+.006)));
     const shade=.71+.22*sin(t*PI)+.065*sin(9*a+y*13)+.045*cos(16*a-y*19);
     return {p,skin:torsoSkin(y),edge:Math.min(y-start,top-y),shade};
   }
@@ -269,7 +275,10 @@ function pattern(female, names, id, low, detail=false, v9=false) {
       const cap=smoothstep(x,x0,x0+.063);
       const ease=linen ? .012*sin(PI*t)**2 : 0;
       const radius=(female ? .068 : .079)-.017*t+ease+.002*sin(t*22+cos(a)*2);
-      const r=(radius+.003*(1-cap)+d)*(tee ? 1.05 : 1);
+      // Shallow gusset follows the shoulder blend, not the cuff. Keep
+      // the inner sleeve overlapping the torso when the arm is raised.
+      const gusset=fitted?.013*(1-smoothstep(t,.28,.70))*(.65+.35*abs(sin(a))):0;
+      const r=(radius+.003*(1-cap)+d+gusset)*(tee ? 1.05 : 1);
       const y=female ? .795-.010*t : .736-.018*t;
       if(v9){
         const q=sleeveV9(female,x,a,r,y);
@@ -329,7 +338,7 @@ export function tailoredTop(female,names,id,low,palette={}) {
   const available = new Set(names.map(n=>n.replace(/\W/g,'')));
   if (['root','spine','thighL','thighR','shinL','shinR','upperarmL','upperarmR','forearmL','forearmR']
     .some(b=>!available.has(b))) return null;
-  const detail=!!palette.atelier&&!low,v9=!!palette.v9&&!low;
+  const detail=!!palette.atelier&&!low,v9=!!palette.v9&&(!low||id==='shirt'||id==='cloth_tshirt');
   const key=[female,id,low,detail,v9,...names].join('/');
   if (!patterns.has(key)) patterns.set(key,pattern(female,names,id,low,detail,v9));
   const source=patterns.get(key);

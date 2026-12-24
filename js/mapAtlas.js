@@ -123,6 +123,36 @@ function stroke(g,col,w,dash=[]){g.lineWidth=w;g.strokeStyle=col;g.setLineDash(d
 function fill(g,col){g.fillStyle=col;g.fill();}
 function dot(g,x,z,r,col){g.beginPath();g.arc(x,z,r,0,tau);fill(g,col);}
 function line(g,a,b,c,d,col,w){g.beginPath();g.moveTo(a,b);g.lineTo(c,d);stroke(g,col,w);}
+// Keep the existing engraved water stroke exactly the same on the atlas
+// and the repeatable open-ocean backing.
+function oceanDash(g,x,z,f,id,p,w){
+  const span=3+f*8,lit=id==='night',gold=id==='gold';
+  g.globalAlpha=(.055+.19*f)*(lit?.66:1);
+  const color=lit?p.sun:id==='colored'?p.shoal:gold?p.ivory:p.edge;
+  for(let i=0;i<(f>.72?2:1);i++){
+    g.beginPath();g.moveTo(x-span+i*3,z+i*3.6);
+    g.quadraticCurveTo(x-span*.47+i*3,z+2+i*3.6,x+i*3,z+i*3.6);
+    g.quadraticCurveTo(x+span*.47+i*3,z+2+i*3.6,x+span+i*3,z+i*3.6);
+    stroke(g,color,.92*w);
+  }
+}
+// Draw a small transparent tile in atlas world metres, with the same mark
+// density and line treatment as the original ocean. Wrap the few strokes
+// that cross a tile edge so repeating it has no visible grid/seam.
+export function drawOceanTile(g,k,width,height){
+  const p=ATLAS_INK.colored,w=1/k,n=Math.round(2400*width*height/(1640*1600));
+  g.save();g.lineCap='round';
+  for(let j=0;j<n;j++){
+    const x=hash(j,712)*width,z=hash(829,j)*height,f=hash(j,977);
+    const xs=[0],zs=[0],span=3+f*8,pad=w;
+    if(x-span-pad<0)xs.push(width);
+    if(x+span+3+pad>width)xs.push(-width);
+    if(z-pad<0)zs.push(height);
+    if(z+5.6+pad>height)zs.push(-height);
+    for(const dx of xs)for(const dz of zs)oceanDash(g,x+dx,z+dz,f,'colored',p,w);
+  }
+  g.restore();
+}
 function woodcut(g,trees,id,p,k){
   const plan=id==='blueprint',ink=id==='treasure'||id==='paper';
   const cells=new Set();
@@ -164,15 +194,7 @@ export function drawPlan(g,map,id,k,{detail=false,survey=null}={}){
         if(!survey)break;
         const q=Math.round((x-survey.B.x0)/survey.step)+Math.round((z-survey.B.z0)/survey.step)*survey.w;
         if(survey.heights[q]>-9||Math.min(x+940,700-x,z+820,780-z)<18)continue;
-        const f=hash(j,977),span=3+f*8;
-        g.globalAlpha=(.055+.19*f)*(lit?.66:1);
-        const color=lit?p.sun:id==='colored'?p.shoal:gold?p.ivory:p.edge;
-        for(let i=0;i<(f>.72?2:1);i++){
-          g.beginPath();g.moveTo(x-span+i*3,z+i*3.6);
-          g.quadraticCurveTo(x-span*.47+i*3,z+2+i*3.6,x+i*3,z+i*3.6);
-          g.quadraticCurveTo(x+span*.47+i*3,z+2+i*3.6,x+span+i*3,z+i*3.6);
-          stroke(g,color,.92*w);
-        }
+        oceanDash(g,x,z,hash(j,977),id,p,w);
       }g.restore();
     }
     if(plan){

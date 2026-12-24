@@ -1,21 +1,21 @@
 // Read-only mission HUD presentation. Story progression, clues, rewards and
 // save ownership remain in storyMissions.js; this widget stores no preference.
 const CSS = `
-#story-obj{position:fixed;z-index:9;left:calc(var(--safe-l,0px) + 8px);top:100px;width:min(212px,63vw);max-width:calc(100vw - var(--safe-l,0px) - var(--safe-r,0px) - 16px);box-sizing:border-box;
+#story-obj{position:fixed;z-index:9;left:calc(var(--safe-l,0px) + 8px);top:100px;width:max-content;max-width:calc(100vw - var(--safe-l,0px) - var(--safe-r,0px) - 16px);box-sizing:border-box;
  display:none;pointer-events:auto;color:var(--vh-ink,#fff1cb);font:600 13px/1.35 var(--vh-type,system-ui,sans-serif);background:var(--vh-surface,#091d29f5);
  border:1px solid var(--vh-edge,#b69a63aa);border-radius:12px;box-shadow:var(--vh-shadow,0 4px 14px #0006);text-shadow:none;-webkit-tap-highlight-color:transparent}
 #story-obj.on{display:block}
+#story-obj.expanded{width:min(212px,63vw)}
 #story-obj [hidden]{display:none!important}
-#story-obj .so-toggle{box-sizing:border-box;width:100%;min-height:44px;display:grid;grid-template-columns:18px minmax(0,1fr) auto 10px;align-items:center;gap:5px;
- border:0;border-radius:inherit;margin:0;padding:4px 7px;background:transparent;color:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
+#story-obj .so-toggle{box-sizing:border-box;width:100%;min-height:34px;display:grid;grid-template-columns:minmax(0,1fr) 10px;align-items:center;gap:9px;
+ border:0;border-radius:inherit;margin:0;padding:5px 10px;background:transparent;color:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
 #story-obj .so-toggle:hover{background:#f7dc9a13}
-#story-obj .so-icon{grid-column:1;width:19px;height:22px;color:var(--vh-brass,#f3cf88);flex:none}
-#story-obj .so-identity{grid-column:2;display:block;min-width:0}
-#story-obj .so-k{display:block;color:var(--vh-brass,#f3cf88);font:750 9px/1.2 var(--vh-type,system-ui,sans-serif);letter-spacing:.105em;text-transform:uppercase}
-#story-obj .so-h{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:750 13px/1.19 var(--vh-type,system-ui,sans-serif);letter-spacing:.015em}
-#story-obj .so-step{grid-column:3;max-width:65px;overflow:hidden;text-overflow:ellipsis;font:750 9px/1.15 var(--vh-type,system-ui,sans-serif);white-space:nowrap;letter-spacing:.045em;font-variant-numeric:tabular-nums;
+#story-obj .so-k{display:block;color:var(--vh-brass,#f3cf88);font:750 11px/1.2 var(--vh-type,system-ui,sans-serif);letter-spacing:.065em;text-transform:uppercase;overflow-wrap:anywhere}
+#story-obj .so-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px;margin-bottom:7px}
+#story-obj .so-h{display:block;min-width:0;overflow-wrap:anywhere;font:750 13px/1.19 var(--vh-type,system-ui,sans-serif);letter-spacing:.015em}
+#story-obj .so-step{max-width:76px;overflow-wrap:anywhere;font:750 9px/1.15 var(--vh-type,system-ui,sans-serif);letter-spacing:.045em;font-variant-numeric:tabular-nums;
  color:#f3d59c;background:#050f18;border:1px solid #b894593f;padding:3px 5px;border-radius:5px}
-#story-obj .so-chev{grid-column:4;width:7px;height:7px;justify-self:center;border:solid var(--vh-brass,#f3cf88);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+#story-obj .so-chev{grid-column:2;width:7px;height:7px;justify-self:center;border:solid var(--vh-brass,#f3cf88);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
 #story-obj .so-toggle[aria-expanded="true"] .so-chev{transform:rotate(225deg) translate(-1px,-1px)}
 #story-obj .so-body{border-top:1px solid #c9ab6945;padding:9px;max-height:min(50vh,245px);overflow:auto;overscroll-behavior:contain}
 #story-obj .so-o{letter-spacing:.005em;overflow-wrap:anywhere}
@@ -33,21 +33,21 @@ const CSS = `
 @keyframes soPulse{50%{box-shadow:0 0 15px #ffcb6688;border-color:#ffe1a1}}
 html.hud-hide #story-obj,html.pfp-inhull #story-obj{display:none!important}
 @media (max-width:600px),(max-height:520px){
- #story-obj{width:min(180px,59vw)}
- #story-obj .so-toggle{padding:4px 7px;gap:5px;grid-template-columns:16px minmax(0,1fr) auto 10px}
- #story-obj .so-icon{width:15px;height:18px}
+ #story-obj.expanded{width:min(180px,59vw)}
+ #story-obj .so-toggle{min-height:44px}
  #story-obj .so-h{font-size:12px}
  #story-obj .so-step{font-size:8px;padding:3px 4px}
  #story-obj .so-body{padding:7px;max-height:38vh}
  #story-obj .so-actions button{min-height:40px}
 }
+@media (pointer:coarse){#story-obj .so-toggle{min-height:44px}}
 @media (prefers-reduced-motion:reduce){#story-obj.pulse{animation:none}}
 `;
 
 const markup=`<button type="button" class="so-toggle" aria-expanded="false" aria-controls="story-obj-details">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="so-icon" aria-hidden="true"><path d="M6 8H5a2 2 0 0 1-2-2V4h14a3 3 0 0 1 3 3v11m-14-8V5m0 3v12a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1H10m-2-6h8m-8 3h6"/></svg>
-<span class="so-identity"><span class="so-k">Mission</span><span class="so-h"></span></span><span class="so-step" hidden></span><span class="so-chev" aria-hidden="true"></span></button>
-<section class="so-body" id="story-obj-details" aria-label="Mission details" hidden><div class="so-o"></div><div class="so-meta" hidden></div>
+<span class="so-k">MISSIONS</span><span class="so-chev" aria-hidden="true"></span></button>
+<section class="so-body" id="story-obj-details" aria-label="Mission details" hidden>
+<div class="so-head"><span class="so-h"></span><span class="so-step" hidden></span></div><div class="so-o"></div><div class="so-meta" hidden></div>
 <div class="so-actions"><button class="so-log" type="button">Mission log</button><button class="so-hint" type="button" hidden></button></div></section>`;
 
 export function createMissionTracker({openLog,onHint}) {
@@ -56,7 +56,7 @@ export function createMissionTracker({openLog,onHint}) {
   const toggle=obj.querySelector('.so-toggle'),body=obj.querySelector('.so-body'),title=obj.querySelector('.so-h'),step=obj.querySelector('.so-step');
   const objective=obj.querySelector('.so-o'),meta=obj.querySelector('.so-meta'),log=obj.querySelector('.so-log'),hint=obj.querySelector('.so-hint');
   let expanded=false;
-  function setExpanded(next){expanded=!!next;toggle.setAttribute('aria-expanded',String(expanded));body.hidden=!expanded;}
+  function setExpanded(next){expanded=!!next;obj.classList.toggle('expanded',expanded);toggle.setAttribute('aria-expanded',String(expanded));body.hidden=!expanded;}
   function showLog(){openLog?.();}
   toggle.addEventListener('click',()=>setExpanded(!expanded));
   log.addEventListener('click',showLog);
@@ -69,7 +69,6 @@ export function createMissionTracker({openLog,onHint}) {
   const put=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
   function draw({name,stage='',html='',note='',hintLabel='',logLabel='Mission log'}){
     put(title,name);
-    toggle.title=name+(stage?' · '+stage:'');
     put(step,stage);step.hidden=!stage;
     if(objective.innerHTML!==html)objective.innerHTML=html; // trusted authored objective markup from storyMissions
     put(meta,note);meta.hidden=!note;

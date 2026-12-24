@@ -1,6 +1,6 @@
 import { drawPublicCartography } from './mapCartography.js';
 import { atlasPlan } from './mapSurvey.js';
-import { chartStyle, CHART_BOUNDS as B, newSurvey, sampleSurvey, paintRows, drawPlan, drawAtlasPlaces, ATLAS_INK } from './mapAtlas.js';
+import { chartStyle, CHART_BOUNDS as B, newSurvey, sampleSurvey, paintRows, drawPlan, drawAtlasPlaces, ATLAS_INK, drawOceanTile } from './mapAtlas.js';
 import { createCaptainChart, chartRouteLabel, drawChartRoute } from './captainChart.js';
 import { onPadMode, padActive, padGlyph } from './gamepad.js';
 import { createBuildingWaypoint, buildingPinButton, waypointOutsideView, drawBuildingPin } from './mapWaypoint.js';
@@ -765,6 +765,24 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     });
 
   }
+  // Full colored chart: one small, lazily painted backing tile. Scale
+  // and anchor it to the same world-to-screen transform as the opaque
+  // atlas, so water dashes pan and zoom with the chart. All land and
+  // markers are drawn after it; alternate chart styles remain untouched.
+  let oceanPattern=null;
+  function drawChartOcean(c,W,H,ox,oz,k){
+    if(!oceanPattern){
+      const tile=document.createElement('canvas');
+      tile.width=Math.ceil(N/2);tile.height=Math.ceil(NZ/2);
+      const g=tile.getContext('2d');g.scale(1/mpp,1/mpp);
+      drawOceanTile(g,1/mpp,tile.width*mpp,tile.height*mpp);
+      oceanPattern=c.createPattern(tile,'repeat');
+    }
+    if(!oceanPattern)return;
+    const scale=k*mpp;
+    c.save();c.translate(ox,oz);c.scale(scale,scale);c.fillStyle=oceanPattern;
+    c.fillRect(-ox/scale,-oz/scale,W/scale,H/scale);c.restore();
+  }
   function frame() {
     if (!open) return; raf = requestAnimationFrame(frame); if (!done) bakeRows(40);
     const dpr = Math.min(2, devicePixelRatio || 1), Wc = Math.max(1, Math.floor(fc.clientWidth * dpr)), Hc = Math.max(1, Math.floor(fc.clientHeight * dpr));
@@ -792,7 +810,9 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const T = (xh, zh) => { const [fx, fz] = toF(xh, zh); return [ox + (fx - B.x0) * k, oz + (fz - B.z0) * k]; };
     const th = theme(), SH = th.sheet && paperSheet ? paperSheet('island') : null; // [map-streets] bare parchment — NEVER stack treasureMap text under islandMap labels
     const baseAt = (ox2, oz2, kk) => SH ? c.drawImage(SH.cv, ox2 + (SH.x0 - B.x0) * kk, oz2 + (SH.z0 - B.z0) * kk, SH.w / SH.k * kk, SH.h / SH.k * kk) : c.drawImage(base(th), ox2, oz2, N * mpp * kk, NZ * mpp * kk);
-    c.fillStyle = SH ? SEA_P : th.sea; c.fillRect(0, 0, Wc, Hc); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; baseAt(ox, oz, k);
+    c.fillStyle = SH ? SEA_P : th.sea; c.fillRect(0, 0, Wc, Hc); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    if (!SH && th === THEMES.colored) drawChartOcean(c,Wc,Hc,ox,oz,k);
+    baseAt(ox, oz, k);
     publicLayer(c,T,th,k,dpr); buildingLayer(c, T, th, dpr); buildingBadges(c, T, th, dpr);
     // [map-streets] shop/dock icons only; geographic names = clean typography (no ▲ pins). Collision boxes prevent overlap.
     const sz = 9 * dpr; c.textBaseline = 'middle';
