@@ -74,7 +74,7 @@ test('a pending automatic resolution change cannot resize either protected draw,
   const {api}=bench();
   const samples=[];
   const ctx={dock:{get helmTransition(){return api.pending>0;}}, ADAPT:{t0:12},
-    playerView:{presenting:false},adaptResolution:()=>samples.push(ctx.ADAPT.t0)};
+    playerView:{presenting:false},localPerf:null,adaptResolution:()=>samples.push(ctx.ADAPT.t0)};
   const run=vm.runInNewContext('()=>{'+part(main,'if(dock?.helmTransition||dock?.pierTransition) ADAPT.t0=0;', '  const running = game.state')+'}',ctx);
   assert.ok(api.startDeckWalk(false,true));
   run();api.afterHarborDraw();

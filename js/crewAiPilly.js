@@ -1,3 +1,4 @@
+import {gunPoseAge} from './crewGunPose.js';
 import { PIRATE_STANDING_HEIGHT, deckStature, deckInverseAxes, compensateDeckBasis } from './crewScale.js';
 // AI-ship near deck crew: Pilly as a pirate SKIN at V7 height.
 // Same stations / seat move() logic as crewNativeV7 (gunners, walkers, captain, lookout).
@@ -208,7 +209,7 @@ function move(actor, u, t, fleetMotion=false) {
   if (role > 2.5) clip = 'steer';
   else if (role < 0.5) {
     yaw = sx * Math.PI / 2;
-    const age = t - (sx > 0 ? u.uFireP.value : u.uFireS.value) - span * u.uGap.value;
+    const age = gunPoseAge(u,t,sx,span);
     clip = 'cannon';
     at = age >= 0 && age < 2.6 ? age : 0;
   } else if (role > 1.5) {
@@ -220,9 +221,11 @@ function move(actor, u, t, fleetMotion=false) {
     clip = v < 4 ? 'walk' : 'idle';
   } else {
     const s = fract(t * 0.9 / Math.max(1, span * 2) + ph);
-    z += span * (0.5 - Math.abs(s * 2 - 1));
-    yaw = s < 0.5 ? 0 : Math.PI;
-    if (span > 0) clip = 'walk';
+    if (span > .05) {
+      z += span * (0.5 - Math.abs(s * 2 - 1));
+      yaw = s < 0.5 ? 0 : Math.PI;
+      clip = 'walk';
+    } else yaw=ph<.5?0:Math.PI;
     const A = u.uDk.value, B = u.uDk2.value;
     if (B.z > 0.5 && span >= 0) {
       const f = z < A.y ? 0.25 + (z - A.x) / A.z : 0.72 + (z - A.y) / A.w;
@@ -232,7 +235,7 @@ function move(actor, u, t, fleetMotion=false) {
   }
   const p = actor.motion;
   p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.clip = clip; p.at = at;
-  p.hidden = c.cap && u.uCapOff.value > 0.5;
+  p.hidden = (c.cap && u.uCapOff.value > 0.5)||(role===1&&(span<0||u.uShoreAway?.value>.5));
   p.lean=0;p.roll=0;
   if(fleetMotion){
   // The capsule rig has no naval clips. Apply the shared ship's actual
@@ -254,6 +257,8 @@ function move(actor, u, t, fleetMotion=false) {
   p.size = deckStature(role,ph);
   return p;
 }
+
+export {move as movePillyCrewSeat};
 
 function pickClip(T, name) {
   const want = CLIP_MAP[name] || 'Idle';

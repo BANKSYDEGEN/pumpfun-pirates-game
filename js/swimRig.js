@@ -150,7 +150,10 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
     transparent:fresh,depthWrite:true,shininess:vertical?37:26,
     specular:vertical?0x465862:0x33434c,
   });
-  const program=marine?(vertical?(kind==='blueWhale'?'whale':kind):'shark'):kind==='eel'||kind==='leviathan'?'serpent':'fish';
+  // Low dolphin and both whales use the exact same axial shader, fog,
+  // material flags and no surface detail. Keep their own geometry/rig
+  // textures and uniforms; only remove the redundant program variant.
+  const program=marine?(vertical?(low&&kind!=='orca'?'whale':kind==='blueWhale'?'whale':kind):'shark'):kind==='eel'||kind==='leviathan'?'serpent':'fish';
   mat.customProgramCacheKey=()=>['marine9',program,low,fresh,landed].join('_');
   mat.onBeforeCompile=s=>{
     s.uniforms.swimBones={value:rig.texture};

@@ -8,7 +8,7 @@ const snippet=main.slice(main.indexOf('let helmFrameErrors=0;'),main.indexOf('//
 function fixture(errors,overrides={}){
  let calls=0,recoveries=0,arrivals=0,cb,notice=0;
  const c={renderer:{setAnimationLoop(fn){cb=fn}},frame(){calls++;if(errors.shift())throw Error('controlled frame exception')},
-  game:{state:'playing'},dock:{recoveringHelmCut:true,recoverHelmCut(){recoveries++;this.recoveringHelmCut=false;return true}},
+  game:{state:'playing'},localPerf:null,perfCaptureWas:false,document:{hidden:false},dock:{recoveringHelmCut:true,recoverHelmCut(){recoveries++;this.recoveringHelmCut=false;return true}},
   glLost:false,arrivalHardFailed:false,entryPending:()=>false,failArrival(){arrivals++},banner(){notice++},console:{warn(){}},...overrides};
  vm.runInNewContext(snippet,c);
  return {draw:()=>cb(),stats:()=>({calls,recoveries,arrivals,notice}),c};

@@ -225,3 +225,17 @@ test('balanced swimming meshes retain form detail between Low and full rigs',()=
     for(const o of [low,full,mid]){o.geometry.dispose();o.material.dispose();o.dispose();}
   }
 });
+
+test('only byte-identical generated marine programs share a per-tier/mode shader key',()=>{
+ for(const low of [false,true]) for(const fresh of [false,true]) for(const landed of [false,true]){
+  const owners=new Map();
+  for(const kind of ['dolphin','whale','blueWhale','orca','shark','hammerhead','blacktip','tiger','fish','eel','leviathan']){
+   const clock={value:0},mesh=swimMesh(kind,low,2,clock,{eyeDepth:fresh?{value:0}:null,landed}),mat=mesh.material,sh=shader(mesh),key=mat.customProgramCacheKey();
+   const data={source:[sh.vertexShader,sh.fragmentShader],flags:[mat.side,mat.vertexColors,mat.forceSinglePass,mat.transparent,mat.depthWrite,mat.shininess,mat.specular.getHex()],attrs:Object.keys(mesh.geometry.attributes).sort()};
+   if(owners.has(key)){const other=owners.get(key);assert.deepEqual(data,other.data,[low,fresh,landed,kind,other.kind].join('/'));assert.notEqual(sh.uniforms.swimBones.value,other.bones);}
+   else owners.set(key,{data,kind,bones:sh.uniforms.swimBones.value});
+   mesh.geometry.dispose();mat.dispose();mesh.dispose();
+  }
+  assert.equal(owners.size,low?5:6);
+ }
+});

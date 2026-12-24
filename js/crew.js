@@ -1,3 +1,4 @@
+import { exactGunRow,beginGunPose,stampGunPose,linkLowerGunClocks,expireGunPose } from './crewGunPose.js';
 import { rosterLookChanges, deckhandSeed } from './shipCrewRoster.js';
 import { gfxFlags } from './phoneMode.js';
 import { PIRATE_STANDING_HEIGHT, deckInverseAxes, trackDeckFigure } from './crewScale.js';
@@ -499,7 +500,7 @@ export function deckCrewContacts(body,cabin=()=>null){
   function append(seats,u,native){
     for(const seat of seats||[]){
       actor.seat=seat;
-      const p=moveCrewSeat(actor,u,u.uT.value,true);
+      const p=moveCrewSeat(actor,u,u.uT.value,true,native);
       if(p.hidden)continue;
       const role=seat.info[0];
       // For the merged guns, the same GLSL recoil translation moves the
@@ -827,9 +828,16 @@ export function crewHit(mesh, k = 0.5) { const U = crewU(mesh); if (!U?.uHit) re
   U.uHit.value = t; U.uHitK.value = Math.min(1, Math.max(0.35, k, run)); }
 // [v95] helm input (-1..1, ship.turn) -> the wheel + captain, smoothed (every ship: yours, AI, remote pirates)
 export { crewU };
-export function crewSteer(mesh, turn, dt) { const U = crewU(mesh); if (!U?.uSteer) return; const t = Math.max(-1, Math.min(1, -(turn || 0)));
+export function crewSteer(mesh, turn, dt) { const U = crewU(mesh); if (!U?.uSteer) return; expireGunPose(U,wind.uTime.value); const t = Math.max(-1, Math.min(1, -(turn || 0)));
   U.uSteer.value += (t - U.uSteer.value) * Math.min(1, dt * 6); }
-export function crewFire(mesh, side) { const U = crewU(mesh); if (U) U[side === 'port' ? 'uFireP' : 'uFireS'].value = wind.uTime.value; }
+export function crewFire(mesh, side, row=null) {
+  const exact=exactGunRow(row),U=crewU(mesh);
+  if(U){U[side==='port'?'uFireP':'uFireS'].value=wind.uTime.value;beginGunPose(U,side,exact);}
+  return exact;
+}
+export function crewGunLaunch(mesh,side,muzzle) {
+  const U=crewU(mesh);if(U)stampGunPose(U,side,muzzle,wind.uTime.value);
+}
 
 // One lower fallback station per call while the owner walks the weather deck.
 export function prepareLowerGunners(body) {
@@ -854,6 +862,7 @@ export function prepareLowerGunners(body) {
   geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,1,0),30);
   const mat=crewMaterial(),upperMat=lod.children[0].material;
   for(const key of ['uT','uFireP','uFireS','uHit','uHitK','uGap','uS'])mat.uniforms[key]=upperMat.uniforms[key];
+  linkLowerGunClocks(mat.uniforms,upperMat.uniforms);
   const mesh=new THREE.Mesh(geo,mat);
   mesh.name='owned-lower-gunners-fallback';
   mesh.onBeforeRender=(r,sc,cam)=>{deckInverseAxes(mesh.matrixWorld,mat.uniforms.uHuman.value);updateCrewLight(mat.uniforms,sc,cam);};

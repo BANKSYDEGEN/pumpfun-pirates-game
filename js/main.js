@@ -42,7 +42,7 @@ import { buildShip, animateShip, makeSkullTexture, makePillTexture, wind, dispos
 import { makeChest, chestTime, createIslands } from './props.js';
 import { toon } from './toon.js'; // [enemy variety] ram spike
 import { FX, shipRoundShotSkin } from './fx.js';
-import { bindCrewDeckLights, setCrewQuality, crewFire, crewHit, crewSteer, rebakeCrewV4 } from './crew.js';
+import { bindCrewDeckLights, setCrewQuality, crewFire, crewGunLaunch, crewHit, crewSteer, rebakeCrewV4 } from './crew.js';
 import { initEmotes, emoteTick, clearEmotes } from './emotes.js'; // [v96] quick-chat wheel // [Raul] deck crew · [v87] crew react to hits
 import { ARMORED_ENEMIES as ARMORED } from './soundProfile.js'; // [Raul] damage sounds
 import { initAudio, sfx, setMuted, muted, setLevel, setMusic, updateAmbient, onAudioState, setLoadout, setAudioQuality } from './audio.js'; // [Raul] sound upgrades
@@ -974,7 +974,7 @@ function fire(shooter, side, target = null, accuracy = 1) {
   if (dock && !dock.canFire(shooter)) return; // [Emerly] SAFE HARBOR: nobody fires inside it (or for a few s after leaving)
   const plan=game.mode==='pvp'&&shooter.net?.kind==='bot'&&!shooter.remote?pillyBroadsidePlan(shooter,side):null;
   const muzzles = plan?.row || gunList(shooter, side); // physical modern fleet, otherwise existing combat count
-  crewFire(shooter.mesh, side); // [Raul] that side's gun crews recoil + reload
+  const crewExact=crewFire(shooter.mesh, side, muzzles); // actual socketed launches drive individual gunners
   const shot = game.mode === 'pvp' ? [] : null; // [pvp] volley broadcast
   const dir = sideDir(shooter, side);
   // [cannon-snake] forward-ONLY ship way (sin/cos * speed). Do NOT add yaw-rate × muzzle-radius sideways —
@@ -1012,7 +1012,7 @@ function fire(shooter, side, target = null, accuracy = 1) {
     // [v95] the ball is LAUNCHED from its muzzle when its turn in the ripple comes (updateBalls, after this frame's ship moves):
     // spawning it here left delayed balls hanging where the gun WAS (up to ~8 m behind a ship at full speed) and a frame stale
     const mesh = getBall(shooter); mesh.position.copy(p); mesh.visible = false;
-    balls.push({ mesh, v, owner: shooter, life: 6, delay: i * gap, muzzle: m, gi: i, side, p0: p.clone(), ...(plan?{fleetVolley,fleetShoreLethal:plan.shore.has(i)}:{}) });
+    balls.push({ mesh, v, owner: shooter, life: 6, delay: i * gap, muzzle: m, crewExact, gi: i, side, p0: p.clone(), ...(plan?{fleetVolley,fleetShoreLethal:plan.shore.has(i)}:{}) });
     if (shot && !plan) shot.push({ p: p.clone(), v: v.clone(), delay: i * gap, side, i }); // [pvp]
   });
   if(shot&&plan)plan.legacy.forEach((m,i)=>shot.push({p:ps[plan.row.indexOf(m)].clone(),v:new THREE.Vector3(vol.x,vol.y,vol.z),delay:i*BA.rippleGap(plan.legacy.length),side,i}));
@@ -1286,7 +1286,7 @@ function launchBall(b) {
   b.tp = null; b.ex = null; b.ft = 0;
   window.PFP_BALL_TAP?.(b);
   if (ship) fx.muzzle(b.spawnAt, sideDir(b.owner, side));
-  if(atBarrel)m.userData.kick?.();
+  if(atBarrel){m.userData.kick?.();if(b.crewExact)crewGunLaunch(ship,side,m);}
 }
 function updateBalls(dt) {
   for (let i = balls.length - 1; i >= 0; i--) {
@@ -2187,14 +2187,17 @@ function drawGameFrame() {
     skippedHulls.length = 0;
   }
 }
+let localPerf=null;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
+  localPerf?.mark('input');
   try { if(!dock?.voyageFilm)pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
   // The DOM reel is the entire title scene. Keep gamepad polling above,
   // but avoid all hidden 3D title simulation, shader uploads, and drawing.
   if (game.state === 'title' && !renderer.xr.isPresenting) return;
   playerView.begin(dt,renderer.xr.getFrame());
   gameplayHint.update(game.state);
+  localPerf?.mark('adaptive');
   // Reallocating the drawing buffer can wait for every queued GPU command.
   // Start a fresh sample after a helm change. Do not charge transition stalls
   // to sustained frame rate or resize on the first deck/helm draw.
@@ -2202,6 +2205,7 @@ function frame() {
   scene.userData.helmTransition=!!(dock?.helmTransition||dock?.pierTransition);
   if(dock?.helmTransition||dock?.pierTransition) ADAPT.t0=0;
   else if(!playerView.presenting) adaptResolution();
+  localPerf?.mark('simulation');
   const running = game.state === 'playing' || game.state === 'over' || game.state === 'title' || (game.mode === 'pvp' && (game.state === 'shop' || game.state === 'paused')); // [pvp] the shared sea never pauses
   if (running) game.t += dt;
   const t = game.t;
@@ -2240,12 +2244,15 @@ function frame() {
     } else if (game.state === 'playing' || game.state === 'over' || game.mode === 'pvp') {
       player.speed *= 0.98;
     }
+    localPerf?.mark('pvp');
     if (game.mode === 'pvp') pvp.update(dt); // [pvp] netcode, host duties, respawn
+    localPerf?.mark('dock');
     dock?.ship(dt); // [Emerly] docking ease / moored pose, SAFE HARBOR, on-foot pirate + prompts
     dockCoverTick(); // [v157] hide the sea spawn until the dock is on (it moors you on that frame)
     floatShip(player, dt);
     setLocalSkin(player.mesh?.userData?.skinId,activeShipPalette(player.mesh)); // [Timothy] your shop clothes follow your ship skin (no-op unless it changed)
     if (game.mode !== 'pvp' && !player.mesh.userData.harborModel) shipTick(player.mesh, { speed: player.speed || 0, alive: player.alive, dt, t: game.t }); // [t1716u] Harbor skins (Flaming/Diamond/Ghost/Golden/Kraken/tierLooks)
+    localPerf?.mark('pilly');
     if(game.mode==='pvp')pillyDetail.tick(enemies,camera.position,quality==='low'||PHONE_MQ.matches,dock?.walker?.w?.spyglass?{fov:camera.fov,direction:camera.getWorldDirection(pillyScopeDirection)}:null);
     for (const e of enemies) updateEnemy(e, dt);
     escorts.update(dt); // [escorts]
@@ -2440,6 +2447,7 @@ function frame() {
   }else scene.userData.deckAttention=null;
   updateCannonSight();
   sky.mesh.position.copy(camera.position);
+  localPerf?.mark('world');
   harborIslandTick(t);
   islands.update(t, camera.position, game.storm || 0);
   if (ULTRA) {
@@ -2462,6 +2470,7 @@ function frame() {
   wildlifeView.hullCount=ocean.uniforms.uHullCount.value;
   wildlifeView.hullCaps=ocean.uniforms.uHullY.value;
   wildlifeView.canoe=ocean.uniforms.uCanoeHull.value;
+  localPerf?.mark('wildlife');
   updateWildlife(t, oc, game.state === "playing", wildlifeView);
   spray.tick(t, game.state === "playing");
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot
@@ -2488,6 +2497,7 @@ function frame() {
     if(rain.mesh.visible)writeRoofs(rain.uniforms,cover);
     if(snow?.mesh.visible)writeRoofs(snow.uniforms,cover);
   }
+  localPerf?.mark('hud');
   if (game.state !== 'title') { updateBars(); updateEscortBars(); try { if (!dock?.helmTransition&&!dock?.pierTransition) drawRadar(); } catch (e) { if (!drawRadar.warned) { drawRadar.warned = true; console.warn('[radar] minimap draw failed (rendering continues)', e); } } updateFireButtons(); emoteTick(); }   // [village-opt] a minimap error must never stop the frame (it froze the game with the v3 village)
   updateAmbient({ speed: player.speed, sail: player.anchor ? 0 : player.sail, playing: game.state === 'playing' && player.alive, hpFrac: player.hp / player.maxHp, roll: player.roll || 0, location: dock?.ambience, dt }); // sea / wind / creaks / low-hp + local Harbor mix
   { const cm = player.mesh.userData.captainMesh; if (cm) cm.visible = !dock?.onFoot && !dock?.deckWalking && !dock?.canoeing && !dock?.inHull; } // [Emerly sail-around]/[v333] hide captain while paddling / in hull
@@ -2498,6 +2508,7 @@ function frame() {
   if (!glLost && dockCover?.style.display !== 'flex') {
     dock?.presentAura?.(camera,playerView.firstPerson||playerView.presenting);
     playerView.beforeDraw();
+    localPerf?.mark('draw');
     underwaterLook.draw(underView, camera, dt, drawGameFrame);
     if(!playerView.presenting) underwaterLook.warm(dock?.getUnderwaterWarmup?.(), camera);
     graphicsLastFrame = performance.now(); graphicsFrameSeen = true;
@@ -2510,6 +2521,7 @@ function frame() {
   // No background merge scans or playable signals during the opaque cover.
   if (!glLost && !document.hidden && game.state === 'playing' && dockCover?.style.display !== 'flex') {
     if (!window.__pfpPlayable) announcePlayable();
+    localPerf?.mark('afterDraw');
     dock?.afterHarborDraw?.();
     if (enteredAt != null && dock?.on && pvp?.where === 'harbor' && !pvp.spectating) recordDockArrival();
   }
@@ -2659,10 +2671,49 @@ if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) se
 // An uncaught transient deck exception therefore used to stop simulation and
 // heartbeat permanently even though normal DOM events continued to work.
 // Keep this retry bounded, only for a just-entered own wheel/deck.
+{
+  // Local diagnostic only when explicitly selected in the URL. Read mode
+  // retrieves a previous capture after a reload, without instrumenting.
+  const mode=new URLSearchParams(location.search).get('perfdiag')||'';
+  if(mode==='1'||mode==='read')try{
+    const {createPerfDiagnostic,installPerfDiagnostic}=await import('./perfDiagnostic.js');
+    let storage;try{storage=localStorage;}catch{}
+    const view=new THREE.Vector3();
+    localPerf=createPerfDiagnostic({mode,storage,snapshot:()=>{
+      camera.getWorldDirection(view);
+      return {quality,mode:dock?.docking?.mode,gameT:game.t,kn:player?.speed*1.2,sail:player?.sail,
+        snow:game.snow,parallel:renderer.extensions.has('KHR_parallel_shader_compile'),pr:renderer.getPixelRatio(),
+        width:canvas.width,height:canvas.height,yaw:Math.atan2(view.x,view.z)*180/Math.PI,
+        pitch:Math.asin(THREE.MathUtils.clamp(view.y,-1,1))*180/Math.PI,
+        programs:renderer.info.programs?.length,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
+        textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries};
+    }});
+    installPerfDiagnostic(renderer,localPerf);
+    canvas.addEventListener('webglcontextlost',()=>localPerf.lost());
+    addEventListener('pagehide',()=>localPerf.suspend());
+    document.addEventListener('visibilitychange',()=>localPerf.suspend());
+    const exportPerf=()=>{
+      const blob=new Blob([JSON.stringify(localPerf.report(),null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download='pirates-performance-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+    const button=()=>{const b=document.createElement('button');b.className='ghost';b.type='button';
+      b.textContent='Export local performance report';b.title='Saves only bounded graphics and timing diagnostics; no upload';
+      b.addEventListener('click',exportPerf);return b;};
+    $('gfx-pause')?.after(button());
+    $('btn-pvp')?.after(button());
+  }catch(e){console.warn('[diagnostics] local capture unavailable',e);}
+}
+let perfCaptureWas=false;
 let helmFrameErrors=0;
 renderer.setAnimationLoop(() => {
   if(arrivalHardFailed)return;
+  const capture=localPerf?.capturing&&game.state==='playing'&&!document.hidden;
+  if(!capture&&perfCaptureWas)localPerf?.suspend();
+  perfCaptureWas=!!capture;
+  if(capture)localPerf.begin();
   try{frame();helmFrameErrors=0;}catch(error){
+    if(capture)localPerf.failed(error?.name);
     if(entryPending()){failArrival('Drawing the first Harbor frame',error);return;}
     if(!glLost&&game.state==='playing'&&dock?.recoveringHelmCut&&helmFrameErrors<3){
       helmFrameErrors++;
@@ -2676,7 +2727,7 @@ renderer.setAnimationLoop(() => {
       return; // next animation callback, never replay this frame
     }
     throw error;
-  }
+  }finally{if(capture)localPerf.end();}
 });
 
 // PWA: offline cache
