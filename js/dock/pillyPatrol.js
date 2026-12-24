@@ -39,6 +39,36 @@ export function patrolFormation(e,p,walk,mates){
  return Number.isFinite(e.x)&&Number.isFinite(e.z)?{x:e.x,z:e.z}:p;
 }
 
+// Recheck the short remaining leg against live foot path and mates before
+// committing each step; the existing Pilly movement solver checks the actual
+// step as well. A new blocker cancels the lane, never seeks an endless detour.
+function reloadLegOpen(e,goal,walk,mates){
+  const parts=Math.max(1,Math.ceil(distance(e,goal.x,goal.z)/.4));
+  let prev=e;
+  for(let i=1;i<=parts;i++){
+    const q={x:e.x+(goal.x-e.x)*i/parts,z:e.z+(goal.z-e.z)*i/parts};
+    if(!walk(q.x,q.z,prev)||mates.some(m=>m!==e&&!m.dead&&distance(m,q.x,q.z)<1.9))return false;
+    prev=q;
+  }
+  return true;
+}
+// A marksman can leave the firing line once its visible reload is complete.
+// Choose one short lateral leg per shot (not a fresh orbit every frame).
+// Keep victim-facing, and never extend the normal attack range or cooldown.
+export function marksmanReloadLeg(e,p,walk,mates,clear=()=>true){
+  const dx=e.x-p.x,dz=e.z-p.z,d=Math.hypot(dx,dz);
+  if(d<6.4||d>12)return null;
+  // Stable alternate sides across shots; don't ping-pong when blocked.
+  const sign=((e.slot||0)+(e.reloadSerial||0))%2?1:-1;
+  for(const side of [sign,-sign]){
+    const x=e.x+dz/d*side*1.45,z=e.z-dx/d*side*1.45;
+    const targetDistance=distance(p,x,z);
+    if(targetDistance<6.4||targetDistance>12)continue;
+    if(reloadLegOpen(e,{x,z},walk,mates)&&clear({x,z}))return{x,z};
+  }
+  return null;
+}
+
 function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded, crewDefender=null, crewHurt=null }) {
   if (!PILLY_PATROL_ON) return null;
   const [hx, hz] = layout.footToHarbor(...site.home);
@@ -82,6 +112,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   }
   // One aimed shot at a time; lock the line at the warning, not on release.
   function aimMusket(e,p,d) {
+    e.reloadMove=null;
     e.yaw=Math.atan2(p.x-e.x,p.z-e.z);
     const dx=(p.x-e.x)/d,dz=(p.z-e.z)/d, y=world.ground(e.x,e.z)+1.27;
     const dy=((p.y??world.ground(p.x,p.z))+1.15-y)/d;
@@ -111,6 +142,8 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     const hit=a>.2 && a<=travel && Math.abs(px*dz-pz*dx)<=PATROL_SHOT.halfWidth && facingY>=feet+.28 && facingY<=feet+1.92;
     const end=hit?a:travel;
     e.flashUntil=now+.17;
+    e.reloadSerial=(e.reloadSerial||0)+1;
+    e.reloadMove={from:now+1.0,until:Math.min(now+2.25,e.fireAfter-.2),target:p.p||null,px:p.x,pz:p.z,attempted:false,goal:null};
     shot?.(x,y,z,x+dx*end,y+dy*end,z+dz*end);
     if (hit&&!e.practice) {if(p.p)crewHurt?.(p,PATROL_SHOT.dmg);else hurt?.(PATROL_SHOT.dmg);}
   }
@@ -126,12 +159,13 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
       e.nextVictim=p;
       const valid = openActor(p) && (p.y == null || Math.abs(world.ground(p.x,p.z)-p.y)<1.5);
       const dd = valid ? distance(p,e.x,e.z) : Infinity;
-      if (!valid) { e.alertUntil=0; e.wind=e.swing=0; e.aim=null; e.flashUntil=0; }
+      if(e.reloadMove&&(dd<6.4||dd>12||e.hitT>0||now>=e.reloadMove.until))e.reloadMove=null;
+      if (!valid) { e.alertUntil=0; e.wind=e.swing=0; e.aim=null; e.flashUntil=0; e.reloadMove=null; }
       if (e.aim) {
         if (e.hitT>0 || dd<PATROL_SHOT.min*.78 || Math.hypot(e.x-e.aim.x,e.z-e.aim.z)>.3) e.aim=null; // hit or close pressure interrupts aim
         else if (now>=e.aim.at) { const aim=e.aim; e.aim=null; fireMusket(e,p,aim); }
       }
-      if(e.pilly?.root&&e.hitT>0){e.aim=null;e.wind=e.swing=0;e.flashUntil=0;if(e.musket)e.musket.visible=false;return {x:e.x,z:e.z,chase:false,hold:true};}
+      if(e.pilly?.root&&e.hitT>0){e.aim=null;e.wind=e.swing=0;e.flashUntil=0;e.reloadMove=null;if(e.musket)e.musket.visible=false;return {x:e.x,z:e.z,chase:false,hold:true};}
       const readying=!!e.aim || e.flashUntil>now;
       if (e.musket) e.musket.visible=readying && !e.pilly?.setWeaponPose;
       if (e.pilly?.sword) e.pilly.sword.visible=!readying;
@@ -158,13 +192,29 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         // sprinting into the sword group. Close pressure still permits the
         // existing sword defense. No changes to fire rate or damage.
         if(e.marksman&&dd>=PATROL_SHOT.min*.78&&dd<=PATROL_SHOT.max&&repositionSight(e,p)){
-          if(dd>=6.4&&dd<=12){e.yaw=Math.atan2(p.x-e.x,p.z-e.z);return{x:e.x,z:e.z,chase:false,hold:true};}
+          if(dd>=6.4&&dd<=12){
+            const move=e.reloadMove;
+            if(move&&now>=move.from&&now<move.until&&now<e.fireAfter&&!e.hitT){
+              if(move.target!==(p.p||null)||Math.hypot(p.x-move.px,p.z-move.pz)>1.2)e.reloadMove=null;
+              else{
+                if(!move.attempted){move.attempted=true;move.goal=marksmanReloadLeg(e,p,walk,pve.list,q=>see(q,p));}
+                if(move.goal){
+                  if(distance(e,move.goal.x,move.goal.z)>.15&&distance(e,move.goal.x,move.goal.z)<=1.6&&reloadLegOpen(e,move.goal,walk,pve.list))
+                    return{x:move.goal.x,z:move.goal.z,chase:true,attackTarget:p};
+                  move.goal=null;
+                }
+              }
+            }
+            e.yaw=Math.atan2(p.x-e.x,p.z-e.z);return{x:e.x,z:e.z,chase:false,hold:true};
+          }
           const lane=patrolFormation(e,p,walk,pve.list);
           return{x:lane.x,z:lane.z,chase:true,attackTarget:p};
         }
+        e.reloadMove=null;
         const aim=expanded?patrolFormation(e,p,walk,pve.list):pillyApproach(e,p,dd,walk);
         return { x:aim.x, z:aim.z, chase:true,attackTarget:p };
       }
+      e.reloadMove=null;
       // Each Pilly wanders independently around its own anchor. Choose
       // only reachable local legs; skip obstructed terrain, never a mate's lane.
       const route=expanded?lanes[e.slot]:stops;
