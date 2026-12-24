@@ -87,6 +87,7 @@ function pirate(v, seatId = null) {
 }
 
 const VERT = `attribute vec3 color; attribute float aPart; attribute vec3 aOrigin; attribute vec4 aInfo;
+uniform vec4 uWalkFollow[3]; uniform vec4 uWalkFollowMeta;
 uniform vec3 uHuman; uniform float uBodyS; uniform float uNativeCrew; uniform float uShoreAway; uniform float uT; uniform float uFireP; uniform float uFireS; uniform float uS; uniform float uHit; uniform float uHitK; uniform float uSteer; uniform float uGap; uniform float uCapOff; uniform vec4 uDk; uniform vec4 uDk2;
 varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vK;
 #include <fog_pars_vertex>
@@ -131,7 +132,13 @@ void main(){
     float s = fract(uT * 0.9 / max(1.0, span * 2.0) + ph), tri = abs(s * 2.0 - 1.0);
     o.z += span * (0.5 - tri); yaw = s < 0.5 ? 0.0 : 3.14159; // [v103] face the way you walk (the pirates face +Z; first half walks +Z)
     if (uDk2.z > 0.5 && span >= 0.0) { float t = o.z < uDk.y ? 0.25 + (o.z - uDk.x) / uDk.z : 0.72 + (o.z - uDk.y) / uDk.w, q = (t - 0.47) * 2.0; o.y = uDk2.x * (0.5 + 0.5 * q * q) - uDk2.y; } // [Raul] feet on the deck sheer (ships.js hullShape top - deckDrop)
-    float w = sin(uT * 7.5 + ph * 6.28);
+    float gaitK=1.;
+    if(uWalkFollowMeta.x>.5 && sx>.5){
+      vec4 follow=sx<1.5?uWalkFollow[0]:sx<2.5?uWalkFollow[1]:uWalkFollow[2];
+      o=follow.xyz; yaw=follow.w;
+      gaitK=sx<1.5?uWalkFollowMeta.y:sx<2.5?uWalkFollowMeta.z:uWalkFollowMeta.w;
+    }
+    float w = sin(uT * 7.5 + ph * 6.28)*gaitK;
     leg = w * 0.55; arm = -w * 0.5; bob = abs(w) * 0.035;
   }
   // [v87] REACTIONS. Hit: every pirate staggers (crouch, wobble, arms over the head; the lookout grabs the rail), staggered per
@@ -301,7 +308,7 @@ function stripeTex() { if (_stripe) return _stripe;
   _stripe.magFilter = _stripe.minFilter = THREE.NearestFilter; _stripe.wrapT = THREE.RepeatWrapping; _stripe.colorSpace = THREE.SRGBColorSpace; _stripe.needsUpdate = true; return _stripe; }
 function crewMaterial() {
   const m = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHuman: { value: new THREE.Vector3(1,1,1) }, uBodyS: { value: PIRATE_STANDING_HEIGHT/(V4?CREW_H:1.14) }, uNativeCrew: { value: 0 }, uShoreAway: { value: 0 }, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 },
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHuman: { value: new THREE.Vector3(1,1,1) }, uBodyS: { value: PIRATE_STANDING_HEIGHT/(V4?CREW_H:1.14) }, uNativeCrew: { value: 0 }, uShoreAway: { value: 0 }, uWalkFollow:{value:Array.from({length:3},()=>new THREE.Vector4())},uWalkFollowMeta:{value:new THREE.Vector4()}, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 },
       uDeckKeyDir: { value: new THREE.Vector3() }, uDeckUp: { value: new THREE.Vector3() },
       uDeckKey: { value: new THREE.Color() }, uDeckSky: { value: new THREE.Color() }, uDeckGround: { value: new THREE.Color() },
       uHelmDeckMap: { value: null }, uHelmTrimMap: { value: null }, uHelmTimber: { value: new THREE.Color() },
@@ -430,8 +437,8 @@ export function addCrew(ship, { lower = [], guns = [], walk = null, boss = false
   if (walk && (!lite || transferDeckhands)) { const n = transferDeckhands ? 3 : med ? 2 : 3; for (let i = 0; i < n; i++) {
     const L = walk.lanes ? walk.lanes[i] : null; if (walk.lanes && !L) continue; // [Raul] a clear lane per walker (ships.js walkLanes): no walking through walls, masts, guns or gunners
     const v=transferDeckhands?deckhandSeed(i):k; k++;
-    crew.push(L ? { v, o: [L.x, walk.y, (L.a + L.b) / 2], info: [1, 0, hash(i * 5.1 + 2), L.b - L.a] }
-      : { v, o: [(i % 2 ? -0.75 : 0.75), walk.y, walk.z0 + (walk.z1 - walk.z0) * 0.5], info: [1, 0, hash(i * 5.1 + 2), Math.max(1, walk.z1 - walk.z0) * (0.85 - i * 0.12)] }); } }
+    crew.push(L ? { v, o: [L.x, walk.y, (L.a + L.b) / 2], info: [1, transferDeckhands?i+1:0, hash(i * 5.1 + 2), L.b - L.a] }
+      : { v, o: [(i % 2 ? -0.75 : 0.75), walk.y, walk.z0 + (walk.z1 - walk.z0) * 0.5], info: [1, transferDeckhands?i+1:0, hash(i * 5.1 + 2), Math.max(1, walk.z1 - walk.z0) * (0.85 - i * 0.12)] }); } }
   if (helm) crew.push({ v: 17, cap: true, o: [helm.x, helm.y, helm.z - 0.40 * (boss ? 1.6 : 1.35)], info: [3, 0, hash(helm.z * 3.7), 0] }); // [v95] captain at the wheel
   // Share the deck crew's native V8 rig, outfits, broadside clip, light,
   // and fallback batch. Append stations after the existing roster so
@@ -496,7 +503,7 @@ export function crewLodOf(body) {
 // geometry traversal, or bounds allocation in the walking substeps.
 export function deckCrewContacts(body,cabin=()=>null){
   const actor={seat:null,motion:{}}, result=[];
-  let stamp,lodLast,lowLast,roomLast,upperNativeLast,lowerNativeLast,upperSeatsLast,lowerSeatsLast,capLast,awayLast;
+  let stamp,lodLast,lowLast,roomLast,upperNativeLast,lowerNativeLast,upperSeatsLast,lowerSeatsLast,capLast,awayLast,revisionLast;
   function append(seats,u,native){
     for(const seat of seats||[]){
       actor.seat=seat;
@@ -515,8 +522,8 @@ export function deckCrewContacts(body,cabin=()=>null){
     const lowVisible=!!lower?.visible,upperNative=!!lod?.userData.nativeV7?.group?.visible,lowerNative=!!lower?.userData.nativeV7?.group?.visible;
     const roomVisible=room?.visible&&!!room.userData.v4?room:null,cap=u?.uCapOff?.value,away=u?.uShoreAway?.value;
     const t=u?.uT?.value,us=lod?.userData.seats,ls=lod?.userData.lowerSeats;
-    if(t===stamp&&lod===lodLast&&lowVisible===lowLast&&roomVisible===roomLast&&upperNative===upperNativeLast&&lowerNative===lowerNativeLast&&us===upperSeatsLast&&ls===lowerSeatsLast&&cap===capLast&&away===awayLast)return result;
-    stamp=t;lodLast=lod;lowLast=lowVisible;roomLast=roomVisible;upperNativeLast=upperNative;lowerNativeLast=lowerNative;upperSeatsLast=us;lowerSeatsLast=ls;capLast=cap;awayLast=away;
+    if(t===stamp&&lod===lodLast&&lowVisible===lowLast&&roomVisible===roomLast&&upperNative===upperNativeLast&&lowerNative===lowerNativeLast&&us===upperSeatsLast&&ls===lowerSeatsLast&&cap===capLast&&away===awayLast&&revisionLast===lod?.userData.walkRevision)return result;
+    stamp=t;lodLast=lod;lowLast=lowVisible;roomLast=roomVisible;upperNativeLast=upperNative;lowerNativeLast=lowerNative;upperSeatsLast=us;lowerSeatsLast=ls;capLast=cap;awayLast=away;revisionLast=lod?.userData.walkRevision;
     result.length=0;
     if(lod?.visible&&u)append(us,u,upperNative);
     if(lowVisible){const lu=lower.children[0]?.material?.uniforms;if(lu)append(ls,lu,lowerNative);}
@@ -629,6 +636,22 @@ export function setDeckCrewAway(body,away){
   flag.value=away==='patrol'?2:away?1:0;
   return true;
 }
+// One motion record per transfer deckhand. The fallback merged shader,
+ // native palette and contact probes consume the same position and gait.
+export function setDeckhandMotion(body,poses){
+  const lod=crewLodOf(body),u=lod?.children[0]?.material?.uniforms;
+  if(!lod?.userData.transferDeckhands||!u?.uWalkFollowMeta)return false;
+  const seats=lod.userData.seats.filter(c=>c.info[0]===1&&c.info[3]>=0);
+  if(seats.length!==3)return false;
+  const old=u.uWalkFollowMeta.value;
+  if(!poses){if(!old.x)return true;old.set(0,0,0,0);for(const c of seats)delete c.followPose;}
+  else{
+    for(let i=0;i<3;i++){const p=poses[i];const f=seats[i].followPose??={};f.x=p.x;f.y=p.y;f.z=p.z;f.yaw=p.yaw;f.speed=p.speed;u.uWalkFollow.value[i].set(p.x,p.y,p.z,p.yaw);}
+    old.set(1, ...poses.map(p=>Math.min(1,p.speed/1.5)));
+  }
+  lod.userData.walkRevision=(lod.userData.walkRevision||0)+1;
+  return true;
+}
 // The local, reusable shore rigs take over these same three patrol stations.
  // Read canonical transforms even when the batched presentation is hidden.
 export function deckhandPatrols(body,out){
@@ -643,7 +666,7 @@ export function deckhandPatrols(body,out){
     if(p.hidden)return false;
     actor.position.set(p.x,p.y,p.z);lod.localToWorld(actor.position);
     actor.seed=actor.seat.lookV??actor.seat.v;
-    actor.speed=p.clip==='walk'?1.8:0;actor.size=p.size;
+    actor.speed=actor.seat.followPose?.speed??(p.clip==='walk'?1.8:0);actor.size=p.size;
     actor.yaw=p.yaw+Math.atan2(lod.matrixWorld.elements[8],lod.matrixWorld.elements[10]);
   }
   return true;

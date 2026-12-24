@@ -207,6 +207,7 @@ export function moveCrewSeat(actor,u,t,patrolContact=false,exactGun=true){const 
  if(role>2.5)clip='steer';else if(role<.5){yaw=sx*Math.PI/2;const age=gunPoseAge(u,t,sx,span,exactGun);clip='cannon';at=age>=0&&age<2.6?age:0;}
  else if(role>1.5){const tt=t+ph*10,v=tt%10,cyc=Math.floor(tt/10),th=ph*Math.PI*2+(cyc+smooth(0,4,v))*1.75,face=smooth(3.9,4.6,v)*(1-smooth(9.2,9.9,v));x+=Math.cos(th)*sx;z+=Math.sin(th)*sx;yaw=THREE.MathUtils.lerp(-th,Math.PI/2-th,face);clip=v<4?'walk':'idle';}
  else {const s=fract(t*.9/Math.max(1,span*2)+ph);if(span>.05){z+=span*(.5-Math.abs(s*2-1));yaw=s<.5?0:Math.PI;clip='walk';}else yaw=ph<.5?0:Math.PI;const A=u.uDk.value,B=u.uDk2.value;if(B.z>.5&&span>=0){const f=z<A.y?.25+(z-A.x)/A.z:.72+(z-A.y)/A.w,q=(f-.47)*2;y=B.x*(.5+.5*q*q)-B.y;}}
+ if(role===1&&c.followPose){const f=c.followPose;x=f.x;y=f.y;z=f.z;yaw=f.yaw;clip=f.speed>.12?'walk':'idle';}
  const p=actor.motion;p.x=x;p.y=y;p.z=z;p.yaw=yaw;p.clip=clip;p.at=at;p.hidden=(c.cap&&u.uCapOff.value>.5)||(role===1&&u.uShoreAway?.value>.5&&!(patrolContact&&u.uShoreAway.value===2))|| (role===1&&span<0);p.size=deckStature(role,ph);return p;
 }
 // Absolute-time deck clips spend most of their time on the exact first

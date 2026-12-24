@@ -187,7 +187,7 @@ export function crewBodyBlocks(contacts,x,y,z,px,pz,sx=1,sy=1,sz=1){
   for(const c of contacts){
     const h=(y-c.y)*sy;
     if(h<-.50||h>1.30*c.size)continue;
-    const radius=.18+.21*c.size,r2=radius*radius;
+    const radius=c.role===1?.18+.36*c.size:.18+.21*c.size,r2=radius*radius;
     const a=(px-c.x)*sx-c.hopX,b=(pz-c.z)*sz-c.hopZ;
     const d=(x-c.x)*sx-c.hopX,e=(z-c.z)*sz-c.hopZ;
     const prev=a*a+b*b,next=d*d+e*e;
@@ -199,6 +199,145 @@ export function crewBodyBlocks(contacts,x,y,z,px,pz,sx=1,sy=1,sz=1){
   }
   return initial>0&&ending>=initial-1e-7;
 }
+// Three local slots use the ship's existing walk layers, not another
+// physics world or copied rig. Positions remain in the fixed deck frame;
+// the draw follows the live hull. The captain and crew yield both ways.
+export function createDeckEscort(D,initial,contacts){
+  const S=D.surface,F=D.frame,sx=F.scale,sy=F.scaleY??sx,sz=F.scaleZ??sx;
+  const allowed=new Set(['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank']);
+  const actors=initial.map(p=>({x:p.x,y:p.y,z:p.z,yaw:p.yaw,speed:0,seat:p.seat,size:p.size??1}));
+  const trail=[],back=[1.45,2.55,3.65];
+  let lead=null,fixed=[];
+  const valid=(x,z,y)=>{const q=S.deck.at(x,z,y);return q&&allowed.has(q.stage)&&Math.abs(q.y-y)*sy<.53?q:null;};
+  function point(W){const [x,z]=S.local(W.x,W.z),y=(W.y-F.y)/sy;return {x,y,z,yaw:W.yaw-F.yaw};}
+  function gap(a,b){return Math.hypot((a.x-b.x)*sx,(a.z-b.z)*sz);}
+  function goal(i,L){
+    let p=L,remain=back[i];
+    for(const q of trail){const d=gap(p,q);if(d>=remain&&d>1e-6){const t=remain/d;return {x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t,z:p.z+(q.z-p.z)*t};}
+      remain-=d;p=q;}
+    // Before the first footsteps, stay behind the body, not the camera.
+    if(trail.length<2)return {x:L.x-Math.sin(L.yaw)*back[i]/sx,y:L.y,z:L.z-Math.cos(L.yaw)*back[i]/sz};
+    return p;
+  }
+  function blocked(a,x,z,y,L,others){
+    const q=valid(x,z,y);if(!q)return null;
+    // Test the sweep against all occupied stations; roamers use the actual
+    // dynamic poses, never the old shader lane or a duplicate capsule.
+    if(crewBodyBlocks(fixed,x,q.y,z,a.x,a.z,sx,sy,sz))return null;
+    for(const b of others){if(b===a||b.departed||Math.abs((q.y-b.y)*sy)>1.12)continue;
+      const r=b===L ? .58 : .51;
+      const dx=(a.x-b.x)*sx,dz=(a.z-b.z)*sz,vx=(x-a.x)*sx,vz=(z-a.z)*sz;
+      const old=dx*dx+dz*dz,next=(dx+vx)**2+(dz+vz)**2,r2=r*r;
+      if(old<r2){if(next<=old+1e-7)return null;continue;}
+      const den=vx*vx+vz*vz,t=den?clamp(-(dx*vx+dz*vz)/den,0,1):0;
+      if((dx+vx*t)**2+(dz+vz*t)**2<r2-1e-7)return null;
+    }
+    return q;
+  }
+  function stairAim(a,g){
+    if(Math.abs((a.y-g.y)*sy)<.52)return g;
+    const r=S.deck.route,lower=r.lower,upper=r.upper;
+    const f=upper&&Math.max(a.y,g.y)>lower.top+.22?upper:lower;
+    if(!f)return g;
+    const up=g.y>a.y,sign=f===lower?(a.x<0?-1:1):1,x=f.x*sign;
+    const q=S.deck.at(a.x,a.z,a.y);
+    const on=q?.stage==='stairs'||q?.stage==='upperStairs';
+    return {x,y:g.y,z:up?(on?f.toZ-.13:f.fromZ+.14):(on?f.fromZ+.15:f.toZ-.12)};
+  }
+  // A deck lane can be separated from the captain by a full row of guns.
+  // Search only after local steering fails, at a strictly bounded number
+  // of expansions per update. No scene traversal, raycasts or eager navmesh.
+  function beginSearch(a,target){
+    const start={x:a.x,y:a.y,z:a.z,ix:0,iz:0,g:0,parent:null},heap=[],best=new Map();
+    start.f=gap(start,target);heap.push(start);
+    const key=n=>n.ix+','+n.iz+','+Math.round(n.y*10);
+    best.set(key(start),0);
+    return {target:{...target},start,heap,best,key,expanded:0,path:null,failed:false};
+  }
+  function heapPush(h,n){let i=h.length;h.push(n);while(i){const p=(i-1)>>1;if(h[p].f<=n.f)break;h[i]=h[p];i=p;}h[i]=n;}
+  function heapPop(h){const o=h[0],n=h.pop();if(h.length){let i=0;while(2*i+1<h.length){let p=2*i+1;if(p+1<h.length&&h[p+1].f<h[p].f)p++;if(h[p].f>=n.f)break;h[i]=h[p];i=p;}h[i]=n;}return o;}
+  function searchStep(n,max=42){
+    const d=.25;
+    while(n.heap.length&&max--&&n.expanded++<5200){
+      const a=heapPop(n.heap);if(a.g>n.best.get(n.key(a))+1e-8)continue;
+      if(gap(a,n.target)<.42&&Math.abs((a.y-n.target.y)*sy)<.46){
+        const path=[];for(let p=a;p.parent;p=p.parent)path.push(p);
+        n.path=path.reverse();return;
+      }
+      for(const [ix,iz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]){
+        const x=a.x+ix*d/sx,z=a.z+iz*d/sz,q=valid(x,z,a.y);
+        if(!q||crewBodyBlocks(fixed,x,q.y,z,a.x,a.z,sx,sy,sz))continue;
+        // The half-cell must be walkable too, including diagonal cannon corners.
+        if(!valid((x+a.x)*.5,(z+a.z)*.5,a.y))continue;
+        const b={x,y:q.y,z,ix:a.ix+ix,iz:a.iz+iz,g:a.g+Math.hypot(ix,iz)*d,parent:a};
+        const key=n.key(b);if((n.best.get(key)??Infinity)<=b.g)continue;
+        n.best.set(key,b.g);b.f=b.g+gap(b,n.target)+Math.abs((b.y-n.target.y)*sy)*.8;
+        heapPush(n.heap,b);
+      }
+    }
+    if(!n.heap.length||n.expanded>=5200)n.failed=true;
+  }
+  function stepOne(a,target,L,dt){
+    const others=L?[...actors,L]:actors;
+    let g=stairAim(a,target);
+    const dist=gap(a,target)+Math.abs((a.y-target.y)*sy);
+    const changed=!a.navTarget||gap(a.navTarget,target)>1.1||Math.abs((a.navTarget.y-target.y)*sy)>.45;
+    if(changed){a.nav=null;a.navTarget={...target};a.bestDist=dist;a.stall=0;a.retry=0;}
+    if(dist<a.bestDist-.12){a.bestDist=dist;a.stall=0;}else a.stall=(a.stall||0)+dt;
+    a.retry=Math.max(0,(a.retry||0)-dt);
+    // Don't run path search for a nearby idle body or while yielding.
+    const yieldNow=L&&Math.abs((a.y-L.y)*sy)<1.12&&gap(a,L)<.72;
+    if(!yieldNow&&dist>.55&&a.stall>.55&&!a.nav&&!a.retry)a.nav=beginSearch(a,target);
+    if(a.nav&&!yieldNow){
+      if(a.nav.failed){a.nav=null;a.retry=.8;a.stall=0;}
+      else if(!a.nav.path){searchStep(a.nav);a.speed=0;return;}
+      else{
+        while(a.nav.path.length&&gap(a,a.nav.path[0])<.095&&Math.abs((a.y-a.nav.path[0].y)*sy)<.5)a.nav.path.shift();
+        if(a.nav.path.length)g=a.nav.path[0];
+        else{a.nav=null;a.stall=0;}
+      }
+    }
+    // Yield laterally/backwards if the captain approaches. If there is no
+    // safe retreat, hold; the captain may always move away from an overlap.
+    if(L&&Math.abs((a.y-L.y)*sy)<1.12&&gap(a,L)<.72){
+      let dx=(a.x-L.x)*sx,dz=(a.z-L.z)*sz,n=Math.hypot(dx,dz);
+      if(n<.001){dx=Math.cos(L.yaw);dz=-Math.sin(L.yaw);n=1;}
+      g={x:a.x+dx/n*.9/sx,z:a.z+dz/n*.9/sz,y:a.y};
+    }
+    const dx=(g.x-a.x)*sx,dz=(g.z-a.z)*sz,d=Math.hypot(dx,dz);
+    const max=Math.min(d,dt*(d>3?3.8:2.25));let got=0;
+    if(d>(a.nav?.path?.length ? .075 : .20)&&max>.00001){
+      // Small continuous substeps prevent diagonally walking through a body
+      // or a cannon. Try limited detours rather than teleporting past walls.
+      const n=Math.ceil(max/.14),h=max/n,angle=Math.atan2(dx,dz);
+      for(let k=0;k<n;k++){
+        let moved=false;
+        for(const off of [0,.45,-.45,.9,-.9,1.35,-1.35,1.8,-1.8]){
+          const yaw=angle+off,x=a.x+Math.sin(yaw)*h/sx,z=a.z+Math.cos(yaw)*h/sz;
+          const q=blocked(a,x,z,a.y,L,others);
+          if(!q)continue;a.x=x;a.z=z;a.y=q.y;a.yaw=yaw;got+=h;moved=true;break;
+        }
+        if(!moved)break;
+      }
+    }
+    a.speed=got/Math.max(.001,dt);
+    if(!got&&a.nav?.path?.length){a.pathIdle=(a.pathIdle||0)+dt;if(a.pathIdle>.7){a.nav=null;a.stall=.6;a.pathIdle=0;}}
+    else a.pathIdle=0;
+    if(!got&&L){const aim=Math.atan2((L.x-a.x)*sx,(L.z-a.z)*sz),v=aim-a.yaw;a.yaw+=Math.atan2(Math.sin(v),Math.cos(v))*Math.min(1,dt*5);}
+  }
+  function step(W,dt){
+    if(!W||W.ride||W.rest||W.swim||W.air||W.body?.air)return actors;
+    const L=point(W),q=valid(L.x,L.z,L.y);if(!q)return actors;
+    L.y=q.y;
+    if(!lead||gap(L,trail[0]||L)>.35){trail.unshift({...L});if(trail.length>80)trail.pop();}
+    lead=L;fixed=contacts().filter(c=>c.role!==1);
+    for(let i=0;i<actors.length;i++)stepOne(actors[i],goal(i,L),L,Math.min(.08,dt));
+    return actors;
+  }
+  function stepTo(i,target,dt){fixed=contacts().filter(c=>c.role!==1);const a=actors[i];stepOne(a,target,null,Math.min(.08,dt));return a;}
+  return {actors,step,stepTo,point,gap,get lead(){return lead;}};
+}
+
 export function mountDeckSurface(meta,frame,w,seats,contacts){
   const deck=deckSurfaces(meta);if(!deck)return null;
   const s=frame.scale??1, sy=frame.scaleY??s, sz=frame.scaleZ??s;

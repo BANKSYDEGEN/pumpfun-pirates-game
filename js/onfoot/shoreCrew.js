@@ -91,7 +91,7 @@ export function createShoreCrewCombat({world,followers,player,targets,safe,enabl
  let order="protect",now=0;
  const orderReach=()=>order==="attack"?SHORE_CREW.leash:10;
  function clear(c){if(c.shoreFight){c.shoreAim=c.shoreRecoil=c.shoreReload=c.shorePitch=0;c.shoreFight=false;c.fight=null;c.speed=0;c.shoreStrike=0;c.shoreWind=0;if(c.p?.object)c.p.object.userData.shoreCrewStrike=0;}const s=state.get(c);if(s){s.target=null;s.wind=s.aim=0;s.route=null;s.routeUntil=0;}}
- function available(c){return c&&!c.shoreDead&&!c.spectating&&!c.zip&&!c.body?.swim&&!c.body?.air&&!c.body?.climb&&!c.p?.object?.userData?.canoeSeat&&open(c);}
+ function available(c){return c&&!c.deckTransfer&&(!c.warmTransfer||c.p?.object?.visible)&&!c.shoreDead&&!c.spectating&&!c.zip&&!c.body?.swim&&!c.body?.air&&!c.body?.climb&&!c.p?.object?.userData?.canoeSeat&&open(c);}
  function sight(a,b){
   const span=d(a,b);if(span<.02)return true;
   const ax=a.x,az=a.z,ay=ground(ax,az)+1.1,bx=b.x,bz=b.z,by=ground(bx,bz)+1.1;

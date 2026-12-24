@@ -161,5 +161,40 @@ test('same fully dressed deck patrol rigs and gear tickets survive actual shore 
     assert.equal(crew[i].p.viewLook.v4,saved[i].rig);
     assert.equal(crew[i].p.viewLook.v4.gearTicket,saved[i].ticket);
   }
+  // The physical deck departure starts at the SAME last visible deck
+  // transform, then hands its motion to the existing shore rig.
+  const from=poses.map(p=>({x:p.position.x,y:p.position.y,z:p.position.z,yaw:p.yaw,speed:p.speed}));
+  const count=[0,0,0];
+  const dep={sample:i=>from[i],step:i=>{const n=++count[i];return {x:from[i].x*.5,y:3,z:.9+i*.1,yaw:0,speed:2,air:n===1,airT:.1,vy:1,done:n>=2};}};
+  team.enter(true,dep);assert.equal(team.active,true);
+  for(let i=0;i<3;i++){assert.equal(crew[i].deckTransfer,dep);assert.ok(crew[i].p.object.position.equals(poses[i].position));}
+  team.update(1/60);assert.ok(crew.every(c=>c.body.air&&c.deckTransfer));
+  team.update(1/60);assert.ok(crew.every(c=>!c.deckTransfer));
+  team.exit();assert.ok(team.patrol(poses,1/60));
+  for(let i=0;i<3;i++){
+    assert.equal(crew[i].p.object,saved[i].root);
+    assert.equal(crew[i].p.viewLook.v4,saved[i].rig);
+    assert.equal(crew[i].p.viewLook.v4.gearTicket,saved[i].ticket);
+  }
+  assert.equal(team.list.length,3);
   team.endPatrol();assert.ok(crew.every(c=>!c.p.object.visible));
+});
+
+
+test('cold deck transfer never starts all visible rigs at once; existing fallback slots warm individually',t=>{
+  let requests=0;t.mock.method(PirateGLB,'create',()=>{requests++;return new Promise(()=>{});});
+  const {team}=scene(t,false);const crew=team.list,saved=crew.map(c=>c.p.object);
+  assert.equal(requests,3);
+  const sample=i=>({x:i+.25,y:3,z:5,yaw:0,speed:0});
+  const dep={sample,step:i=>({...sample(i),done:false})};
+  team.enter(true,dep);
+  assert.equal(requests,3,'no construction on departure');
+  assert.ok(crew.every(c=>!c.p.object.visible));
+  team.update(1/60);assert.equal(crew.filter(c=>c.p.object.visible).length,0,'no unready native paints');
+  for(let i=0;i<3;i++){
+    team.prepareNext(()=>true);team.update(1/60);
+    assert.equal(crew.filter(c=>c.p.object.visible).length,i+1,'one newly warmed fallback each tick');
+  }
+  team.exit();assert.ok(crew.every(c=>!c.p.object.visible&&!c.deckTransfer&&!c.warmTransfer));
+  assert.deepEqual(team.list.map(c=>c.p.object),saved);assert.equal(requests,3);
 });
