@@ -37,3 +37,12 @@ export function maxKeyOf(key) {
   if (p[1] === 'sword' && ['common','rare'].includes(p[3]) && WEAPON_BASES.sword.includes(p[2])) return `wpn:sword:${p[2]}:epic`;
   return null;
 }
+
+// The next legal own-weapon rank. Map-exclusive relics are never upgraded here.
+export function nextKeyOf(key){
+  const max=maxKeyOf(key);if(!max)return null;
+  const p=String(key).split(':');
+  if(p[1]==='musket')return muskKeyAt(p[2],muskLevelOf(key)+1);
+  if(p[1]==='sword')return `wpn:sword:${p[2]}:${p[3]==='common'?'rare':'epic'}`;
+  return null;
+}

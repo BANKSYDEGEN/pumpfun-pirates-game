@@ -13,9 +13,9 @@ import { itemIconHtml } from './inventory/itemIcon.js';
 import { IS_PROD_HOST, DEV } from './env.js';
 import { escHtml, isNetId } from './safe.js';
 import { ADM, MOVEMENT_SPEEDS } from './adminState.js';
-import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache, localOwnerAura } from './pvpSave.js';
+import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache, localOwnerAura, captureInventoryOwner } from './pvpSave.js';
 import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, RARITY_COLOR } from './inventory/catalog.js';
-import { giveCatalog, spawnCatalog, maxKeyOf, mapExclusive, relicSelfSpawnAllowed, spawnQuantity, filterSpawnCatalog } from './adminSpawn.js'; // [admin-spawn t2149u]
+import { giveCatalog, spawnCatalog, maxKeyOf, nextKeyOf, mapExclusive, relicSelfSpawnAllowed, spawnQuantity, filterSpawnCatalog } from './adminSpawn.js'; // [admin-spawn t2149u]
 import { placeBody } from './onfoot/physics.js';
 import { createWorldAdmin, WORLD_CSS } from './adminWorld.js'; // [v346] ☀️ TIME & WEATHER + 🧱 COLLISIONS (t1819u / t1820u)
 import { ADMIN_BEAT_MS, tabHidden } from './pollScale.js'; // [scale] Fix 2: presence 30 s, hidden tab quiet
@@ -271,10 +271,24 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
 #pfp-admin .spd-label{min-width:90px}
 #pfp-admin .self-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #pfp-admin .self-tools button{min-height:52px;padding:8px 5px;font-weight:700;white-space:normal}
-#pfp-admin .adm-item-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+#pfp-admin .adm-item-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 #pfp-admin .adm-item-tabs button{min-width:0;white-space:normal}
 #pfp-admin #adm-items .spawn-parrots:not([hidden]){display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:10px;justify-content:flex-start}
 #pfp-admin #adm-items .spawn-parrots .act{min-height:44px;width:100%}
+#pfp-admin #adm-items :is(.spawn-parrots,.spawn-booty):not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column;align-items:stretch;gap:8px;overflow:auto;margin:0}
+#pfp-admin .bird-list{display:grid;gap:6px;overflow:auto;min-height:0;flex:1}
+#pfp-admin .bird-card{padding:9px;border:1px solid #a78f5b66;border-radius:9px;background:#1b2a31}
+#pfp-admin .bird-card b{color:#f3d79e}
+#pfp-admin .bird-card small{display:block;color:#a8bfc3;margin:4px 0}
+#pfp-admin .bird-actions,#pfp-admin .weapon-actions{display:flex;gap:5px;flex:none}
+#pfp-admin .bird-actions button{flex:1;min-height:36px!important;width:auto!important}
+#pfp-admin .weapon-actions button{min-height:32px;padding:5px 8px}
+#pfp-admin .booty-credit{display:grid;gap:8px;color:#e6ce9a}
+#pfp-admin .booty-credit input{box-sizing:border-box;width:100%;min-height:44px;border-radius:8px;background:#0b1419;border:1px solid #9c865b;color:#fff0ce;padding:8px;font:600 16px system-ui}
+#pfp-admin .adm-msg{color:#bce7c9;font:12px/1.35 system-ui;overflow-wrap:anywhere;min-height:16px}
+#pfp-admin .adm-msg.error{color:#ffb5a6}
+#pfp-admin .adm-moderation-locked button:disabled{white-space:normal;opacity:.68}
+
 @media(max-width:600px),(pointer:coarse){#pfp-admin .adm-server-head{grid-template-columns:1fr}#pfp-admin .adm-portal-link{width:100%}#pfp-admin .adm-row{gap:6px}#pfp-admin .adm-tabs button{min-width:0;font-size:11px}#pfp-admin .self-tools button{font-size:11px}#pfp-admin .spd-label{min-width:78px}}
 
 /* Item spawner: paginate cards; the desktop/portrait panels do not scroll. */
@@ -511,15 +525,18 @@ export function initAdminMenu(ctx) {
   const meNow = () => { const d = dock(); if (d?.onFoot) return d.walker.w; const s = player(); return s ? { x: s.x, z: s.z } : { x: 0, z: 0 }; };
 
   let relicEpoch=0, relicChecked=mockOn, relicReady=mockOn, ownerProofPending=0;
+  let upgradeEpoch=0, ownTools={weapons:false,weaponNative:false,parrots:false,booty:false};
   addEventListener('pfp-xp-identity', () => {
     relicEpoch++; relicChecked=mockOn; relicReady=mockOn;
+    upgradeEpoch++;ownTools={weapons:false,weaponNative:false,parrots:false,booty:false};st.mine=null;st.mePid=null;st.pocket=null;st.pocketFor=null;st.birds=null;st.birdMessage='';st.bootyMessage='';
     paintSpawn();
     if(st.owner&&st.open&&st.tab==='items') refreshRelicCapability();
     else if(!st.owner&&ownerProofPending) queueMicrotask(()=>checkOwner(true).catch(()=>{}));
   });
   function updateRelicCapability(status) {
     relicChecked=!!status && (status.ok === true || status.status === 403);
-    relicReady=relicSelfSpawnAllowed(status); paintSpawn();
+    relicReady=relicSelfSpawnAllowed(status);
+    const verified=status?.ok===true&&status.owner===true;ownTools={weapons:verified,weaponNative:verified&&status.weaponUpgradeV1===true,parrots:verified&&status.parrotUpgradeV1===true,booty:verified&&status.selfBootyV1===true};paintSpawn();
   }
   async function refreshRelicCapability() {
     if(relicChecked||!st.owner||mockOn)return;
@@ -570,7 +587,7 @@ export function initAdminMenu(ctx) {
         <button type="button" id="adm-tab-powers" data-a="tab" data-tab="powers" role="tab" aria-controls="adm-powers"><span>⚡</span>My Captain</button>
         <button type="button" id="adm-tab-items" data-a="tab" data-tab="items" role="tab" aria-controls="adm-items"><span>◆</span>Items &amp; Upgrades</button>
       </div>
-      <div class="spawn-mode adm-item-tabs" hidden role="group" aria-label="Item tools"><button class="act" data-a="smode" data-mode="browse" aria-pressed="true">Catalog &amp; spawn</button><button class="act" data-a="smode" data-mode="upgrades" aria-pressed="false">Weapons</button><button class="act" data-a="smode" data-mode="parrots" aria-pressed="false">Parrots</button></div>
+      <div class="spawn-mode adm-item-tabs" hidden role="group" aria-label="Item tools"><button class="act" data-a="smode" data-mode="browse" aria-pressed="true">Catalog &amp; spawn</button><button class="act" data-a="smode" data-mode="upgrades" aria-pressed="false">Weapons</button><button class="act" data-a="smode" data-mode="parrots" aria-pressed="false">Parrots</button><button class="act" data-a="smode" data-mode="booty" aria-pressed="false">Booty</button></div>
       <div class="bd">
         <section id="adm-world" data-page="world" role="tabpanel" aria-labelledby="adm-tab-world">
           <div class="adm-server-head"><div class="adm-intro"><b>Server Actions</b><p>World-wide controls · all Harbor servers</p></div><button class="act adm-portal-link" type="button" data-a="portal">⚓ Admin Portal<small>Live map &amp; stats</small></button></div>
@@ -579,7 +596,7 @@ export function initAdminMenu(ctx) {
             <div class="adm-row"><div><strong>Thornwatch Pilly siege</strong><small>Live event not yet available on this server.</small></div><button type="button" class="adm-state adm-unavailable" disabled>START EVENT</button></div>
           </div>
           <div class="wa"></div>
-          <details class="adm-details" id="adm-players"><summary>Live players &amp; moderation</summary><div class="adm-details-body"><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros" role="region" aria-label="Live player roster" tabindex="0"></div><div class="pk" hidden></div></div></details>
+          <details class="adm-details" id="adm-players"><summary>Live players &amp; moderation</summary><div class="adm-details-body"><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros" role="region" aria-label="Live player roster" tabindex="0"></div><div class="pk" hidden></div><div class="adm-card adm-moderation-locked"><h4>ADDITIONAL MODERATION</h4><p>Health, god mode, global voice restriction and account/device/IP bans require verified server enforcement.</p><div class="self-tools"><button type="button" class="act" disabled>Ban player</button><button type="button" class="act" disabled>Revoke voice</button><button type="button" class="act" disabled>Give health</button><button type="button" class="act" disabled>Grant god mode</button></div></div></div></details><details class="adm-details"><summary>Banned players &amp; unban</summary><div class="adm-details-body"><p class="adm-note">Ban records and unban become available when authenticated account, device and IP admission checks are enforced. No active global ban system yet.</p></div></details>
           <p class="adm-note"><b>Collision tools:</b> Settings → Build Mode → Collisions.</p>
         </section>
         <section id="adm-powers" data-page="powers" role="tabpanel" aria-labelledby="adm-tab-powers" hidden>
@@ -713,13 +730,13 @@ export function initAdminMenu(ctx) {
   function paintPocket() {
     const box = panel?.querySelector('.pk'); if (!box) return; const P = st.pocket, who = st.roster.find(r => r.pid === st.pocketFor) || { name: st.pocketName || 'PIRATE' };
     box.hidden = !st.pocketFor; if (!st.pocketFor) return;
-    const cat = giveCatalog().filter(c=>!c.locked), f = st.filter.toLowerCase(), opts = cat.filter(c => !f || (c.name + ' ' + c.key + ' ' + c.group).toLowerCase().includes(f));
+    const cat = spawnCatalog().filter(c=>!c.locked&&!mapExclusive(c.key)), f = st.filter.toLowerCase(), opts = cat.filter(c => !f || (c.name + ' ' + c.key + ' ' + c.group).toLowerCase().includes(f));
     const groups = [...new Set(opts.map(o => o.group))];
     const rows = P ? (P.items || []).map(it => { const i = itemInfo(it.item) || { name: it.item, icon: '❔', rarity: 'common' }, rc = RARITY_COLOR[i.rarity] || '#ccc';
       return `<div class="it" data-item="${escHtml(it.item)}"><span class="q">${it.qty | 0}×</span><span class="nm">${itemIconHtml(i, '', it.item)} ${escHtml(i.name)}</span><span class="rb" style="color:${escHtml(rc)}">${escHtml(i.rarity || '')}</span><button data-a="t1">TAKE 1</button><button data-a="ta">TAKE ALL</button></div>`; }).join('') || '<div class="empty">empty pockets</div>' : '<div class="empty">opening pockets…</div>';
     box.innerHTML = `<div class="ph"><span>🎒 ${escHtml(who.name)}'s Pockets · 💰 ${formatGoldAmount((P?.gold | 0))} Booty${P?.pending ? ` <small>(${(P.pending | 0) > 0 ? '+' : ''}${formatGoldAmount(P.pending | 0)} waiting)</small>` : ''}</span><span><button data-a="pref">↻ Refresh</button> <button data-a="pclose">✕</button></span></div>
       <div class="items">${rows}</div>
-      <h4>+ SLIP INTO POCKETS</h4>
+      <h4>SPAWN / GIVE ITEMS &amp; BOOTY</h4>
       <div class="give"><input class="full" data-i="filter" placeholder="search items (ruby, koi, legendary…)" value="${escHtml(st.filter)}">
         <select data-i="sel">${groups.map(g => `<optgroup label="${escHtml(g)}">${opts.filter(o => o.group === g).map(o => `<option value="${escHtml(o.key)}"${o.key === st.sel ? ' selected' : ''}>${escHtml(o.icon + ' ' + o.name + ' · ' + o.rarity)}</option>`).join('')}</optgroup>`).join('')}</select>
         <input data-i="qty" type="number" min="1" max="99" value="1">
@@ -749,17 +766,20 @@ export function initAdminMenu(ctx) {
         <div class="spawn-presets">${[1,5,10,25,99].map(q=>`<button data-a="sqpreset" data-qty="${q}">${q}</button>`).join('')}</div></div>
         <button class="act spawn-go" data-a="spawn" disabled>Choose an item</button><div class="spawn-message" role="status" aria-live="polite"></div>
       </div>
-      <div class="spawn-upgrade"><h4><span>MAX UPGRADES</span><button data-a="mref">↻ LOAD MINE</button></h4><p>Creates a new max copy; keeps your original. Use Catalog &amp; spawn for named relics.</p><div class="items" role="region" tabindex="0" aria-label="Eligible weapons"></div><nav class="spawn-pages" aria-label="Upgrade pages"><button type="button" class="act" data-a="upage" data-delta="-1">‹ Previous</button><output aria-live="polite"></output><button type="button" class="act" data-a="upage" data-delta="1">Next ›</button></nav><button class="act" data-a="maxall" disabled>MAX ALL ELIGIBLE</button></div><section class="adm-card spawn-parrots" hidden><h4>PARROT UPGRADES</h4><p>Open your real parrot cage to choose a bird, rename, recolor, equip and buy treats to increase its level. Existing inventory, XP, and prices apply.</p><button type="button" class="act" data-a="self-tool" data-tool="parrots">Open Parrot Cage</button></section>`;
+      <div class="spawn-upgrade"><h4><span>WEAPON UPGRADES</span><button data-a="mref">↻ LOAD MINE</button></h4><p>+1 or Max creates an upgraded copy and keeps your original. Map-only weapons remain excluded.</p><div class="items" role="region" tabindex="0" aria-label="Eligible weapons"></div><nav class="spawn-pages" aria-label="Upgrade pages"><button type="button" class="act" data-a="upage" data-delta="-1">‹ Previous</button><output aria-live="polite"></output><button type="button" class="act" data-a="upage" data-delta="1">Next ›</button></nav><button class="act" data-a="maxall" disabled>MAX ALL ELIGIBLE</button></div><section class="adm-card spawn-parrots" hidden><h4>PARROT UPGRADES <button type="button" data-a="bird-ref">↻ REFRESH</button></h4><p>Level up your own existing parrots. Max is level 10; name, color and equipment stay unchanged.</p><div class="bird-list" aria-label="Your parrots"></div><div class="adm-msg" data-status="birds" role="status"></div><button type="button" class="act" data-a="self-tool" data-tool="parrots">Open Parrot Cage</button></section>
+      <section class="adm-card spawn-booty" hidden><h4>GIVE MYSELF BOOTY</h4><p>Credit your own verified owner save, not another player. A single grant is capped at 1,000,000 Booty.</p><label class="booty-credit">Amount<input type="number" min="1" max="1000000" step="1" value="1000" data-i="self-booty-amount"></label><button type="button" class="act spawn-go" data-a="self-booty" disabled>Give myself Booty</button><div class="adm-msg" data-status="booty" role="status"></div></section>`;
       const observer=typeof ResizeObserver==='function' ? new ResizeObserver(()=>{if(st.open&&st.tab==='items')paintSpawn();}) : null;
       for(const list of box.querySelectorAll('.spawn-results,.spawn-upgrade .items')) observer?.observe(list);
     }
-    const upgrades=st.sm==='upgrades',parrots=st.sm==='parrots';
-    box.querySelector('.spawn-browser').hidden=upgrades||parrots;
-    box.querySelector('.spawn-detail').hidden=upgrades||parrots;
+    const upgrades=st.sm==='upgrades',parrots=st.sm==='parrots',booty=st.sm==='booty';
+    box.querySelector('.spawn-browser').hidden=upgrades||parrots||booty;
+    box.querySelector('.spawn-detail').hidden=upgrades||parrots||booty;
     box.querySelector('.spawn-upgrade').hidden=!upgrades;
     box.querySelector('.spawn-parrots').hidden=!parrots;
+    box.querySelector('.spawn-booty').hidden=!booty;
     panel.querySelectorAll('[data-a="smode"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===(st.sm||'browse'))));
-    if(parrots)return;
+    if(parrots){paintBirds(box);return;}
+    if(booty){paintBooty(box);return;}
     const opts=filterSpawnCatalog(spawnItems,{group:st.sg,rarity:st.sr,query:st.sf});
     if(!opts.some(c=>c.key===st.ssel))st.ssel='';
     const filterKey=[st.sg,st.sr,st.sf].join('|');
@@ -791,16 +811,16 @@ export function initAdminMenu(ctx) {
     go.textContent=st.spawnBusy?'Working…':!o?'Choose an item':locked?'Map reward only':`+ Spawn ${q}× to me`;
     const mine=(st.mine?.items||[]).filter(it=>maxKeyOf(it.item));
     const upgradeList=box.querySelector('.spawn-upgrade .items');
-    const upSize=Math.max(1,Math.floor(upgradeList.clientHeight/42));
+    const upSize=Math.max(1,Math.floor(upgradeList.clientHeight/46));
     const upPage=paginateSpawn(box.querySelector('.spawn-upgrade .spawn-pages'),mine.length,upSize,'upgradePage');
     const upVisible=mine.slice(upPage*upSize,(upPage+1)*upSize);
     const mk=JSON.stringify(upVisible.map(it=>[it.item,it.qty]))+String(!!st.mine);
     if(mk!==upgradeKey){
       upgradeKey=mk;
-      upgradeList.innerHTML=st.mine?(upVisible.map(it=>`<div class="it" data-item="${escHtml(it.item)}"><span class="nm">${itemIconHtml(itemInfo(it.item)||{},'❔',it.item)} ${escHtml(itemLabel(it.item))}</span><button data-a="max" aria-label="Max copy of ${escHtml(itemLabel(it.item))}">MAX</button></div>`).join('')||'<div class="empty">No eligible weapons to upgrade.</div>'):'<div class="empty">Load your inventory to see eligible weapons.</div>';
+      upgradeList.innerHTML=st.mine?(upVisible.map(it=>`<div class="it" data-item="${escHtml(it.item)}"><span class="nm">${itemIconHtml(itemInfo(it.item)||{},'❔',it.item)} ${escHtml(itemLabel(it.item))}</span><span class="weapon-actions"><button data-a="next" aria-label="Upgrade one level of ${escHtml(itemLabel(it.item))}">+1</button><button data-a="max" aria-label="Max copy of ${escHtml(itemLabel(it.item))}">MAX</button></span></div>`).join('')||'<div class="empty">No eligible weapons to upgrade.</div>'):'<div class="empty">Load your inventory to see eligible weapons.</div>';
     }
-    box.querySelector('[data-a="maxall"]').disabled=!mine.length||!!st.spawnBusy;
-    box.querySelectorAll('[data-a="max"],[data-a="mref"]').forEach(b=>b.disabled=!!st.spawnBusy);
+    box.querySelector('[data-a="maxall"]').disabled=!ownTools.weapons||!mine.length||!!st.spawnBusy;
+    box.querySelectorAll('[data-a="max"],[data-a="next"]').forEach(b=>b.disabled=!ownTools.weapons||!!st.spawnBusy);box.querySelectorAll('[data-a="mref"]').forEach(b=>b.disabled=!!st.spawnBusy);
   }
   function paginateSpawn(nav,count,size,field,summary){
     const pages=Math.max(1,Math.ceil(count/size));
@@ -839,7 +859,106 @@ export function initAdminMenu(ctx) {
     st.spawnBusy=true;paintSpawn();
     try{return await fn();}finally{st.spawnBusy=false;paintSpawn();}
   }
-  async function maxUp(items) { let n = 0; for (const it of items) { const k = maxKeyOf(it); if (k && await spawnMe(k, 1)) n++; } const msg=n ? `${n} max weapon cop${n===1?'y':'ies'} added.` : 'No weapons upgraded.';toast(msg);spawnMessage(msg,!n); }
+  async function upgradeWeapons(items,mode) {
+    if(!ownTools.weapons)return toast('Owner verification required.');
+    const epoch=upgradeEpoch,same=captureInventoryOwner();
+    // When the new dedicated endpoint is not deployed, preserve the current
+    // owner-only grant capability via the existing API, using a fresh server
+    // resolved self PID and actual inventory. Never reuse a cached peer PID.
+    const status=await call('admin_status');
+    if(epoch!==upgradeEpoch||!same()||!status?.ok||status.owner!==true)return;
+    updateRelicCapability(status);
+    let ownerPid=null;
+    if(!ownTools.weaponNative){
+      const roster=await call('admin_players');
+      if(epoch!==upgradeEpoch||!same()||!roster?.ok||typeof roster.me!=='string')return toast('Could not verify your own account.');
+      ownerPid=roster.me;
+      const pocket=await call('admin_pocket_get',{target_pid:ownerPid});
+      if(epoch!==upgradeEpoch||!same()||!pocket?.ok)return toast('Your inventory is unavailable.');
+      st.mine={...pocket,pid:ownerPid};
+    }
+    let n=0;
+    for(const source of items){
+      if(epoch!==upgradeEpoch||!same())break;
+      const k=mode==='next'?nextKeyOf(source):maxKeyOf(source);
+      if(!k||(!ownTools.weaponNative&&!st.mine?.items?.some(p=>p.item===source&&p.qty>0)))continue;
+      const r=ownTools.weaponNative?await call('admin_weapon_upgrade',{source,mode}):await call('admin_pocket_give',{target_pid:ownerPid,item:k,qty:1});
+      if(epoch!==upgradeEpoch||!same())return;
+      if(r?.ok&&r.gave?.item===k){n++;if(r.target)st.mine={...r.target,pid:ownTools.weaponNative?r.pid:ownerPid};}
+      else{toast(r?.error||'Upgrade unavailable. Refresh inventory before retrying.');break;}
+    }
+    if(n)refreshMyPockets();
+    toast(n?`${n} upgraded weapon cop${n===1?'y':'ies'} added.`:'No weapons upgraded.');
+    paintSpawn();
+  }
+  function paintBirds(box){
+    const list=box.querySelector('.bird-list'); if(!list)return;
+    const key=JSON.stringify([ownTools.parrots,!!st.birdBusy,st.birds]);
+    if(list._key!==key){list._key=key;
+      list.innerHTML=st.birds?(st.birds.map(p=>{
+        const lv=Math.min(10,Math.floor(Math.sqrt((p.xp||0)/100))),disabled=lv>=10||!ownTools.parrots||st.birdBusy;
+        return `<div class="bird-card" data-bird-id="${escHtml(p.id)}"><b>${escHtml(p.name||'Macaw')}</b><small>Level ${lv}/10 · ${escHtml(p.color||'')}</small><div class="bird-actions"><button class="act" data-a="bird-next" ${disabled?'disabled':''}>+1 level</button><button class="act" data-a="bird-max" ${disabled?'disabled':''}>Max</button></div></div>`;
+      }).join('')||'<div class="empty">No parrots in your inventory.</div>'):'<div class="empty">Refresh to load your parrots.</div>';
+    }
+    box.querySelector('[data-a="bird-ref"]').disabled=!!st.birdBusy;
+    box.querySelector('[data-status="birds"]').textContent=st.birdMessage||(!ownTools.parrots?'Admin parrot upgrades await server support. The normal cage remains available.':'');
+  }
+  async function loadAdminBirds(){
+    if(st.birdBusy||!st.owner)return;
+    const ep=upgradeEpoch,same=captureInventoryOwner();st.birdBusy=true;st.birdMessage='Loading parrots…';paintSpawn();
+    try{
+      const [status,r]=await Promise.all([call('admin_status'),call('parrot_list')]);
+      if(ep!==upgradeEpoch||!same())return;
+      updateRelicCapability(status);
+      if(r?.ok&&Array.isArray(r.parrots)){
+        st.birds=r.parrots.filter(p=>typeof p?.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.id)&&Number.isInteger(p.xp)&&p.xp>=0&&p.xp<=10000);
+        dispatchEvent(new CustomEvent('pfp-parrot-state',{detail:{parrots:st.birds,equipped:r.equipped||null}}));st.birdMessage='';
+      }else st.birdMessage='Could not load parrots. Try Refresh.';
+    }finally{st.birdBusy=false;paintSpawn();}
+  }
+  async function upgradeBird(id,mode){
+    const p=st.birds?.find(b=>b.id===id);
+    if(!p||st.birdBusy||!ownTools.parrots||!['next','max'].includes(mode)||p.xp>=10000)return;
+    const ep=upgradeEpoch,same=captureInventoryOwner();st.birdBusy=true;st.birdMessage='Saving upgrade…';paintSpawn();
+    let r;
+    try{r=await call('admin_parrot_upgrade',{id,mode,expectedXp:p.xp});if(ep!==upgradeEpoch||!same())return;
+      if(r?.ok&&r.id===id&&Number.isInteger(r.xp)){p.xp=r.xp;st.birdMessage=`Parrot level ${r.lv}/10 saved.`;}
+      else st.birdMessage=r?.status===409?'Parrot changed. Refresh before trying again.':r?.error||'Upgrade unavailable. Refresh before retrying.';
+    }finally{st.birdBusy=false;paintSpawn();}
+    if(r?.ok||r?.status===409){const message=st.birdMessage;await loadAdminBirds();if(ep===upgradeEpoch&&same()){st.birdMessage=message;paintSpawn();}}
+  }
+  const pendingBootyKey='pfp_admin_self_booty_pending_v1';
+  function readPendingBooty(){try{const p=JSON.parse(localStorage.getItem(pendingBootyKey));return p&&typeof p.req==='string'&&Number.isInteger(p.delta)&&p.delta>0&&p.delta<=1000000?p:null;}catch{return null;}}
+  function setPendingBooty(p){try{if(p){localStorage.setItem(pendingBootyKey,JSON.stringify(p));return readPendingBooty()?.req===p.req;}localStorage.removeItem(pendingBootyKey);return true;}catch{return false;}}
+  function paintBooty(box){
+    const input=box.querySelector('[data-i="self-booty-amount"]'),btn=box.querySelector('[data-a="self-booty"]');
+    if(!input||!btn)return;
+    const pending=st.bootyPending||readPendingBooty();if(pending&&document.activeElement!==input)input.value=pending.delta;
+    input.disabled=!!st.bootyBusy||!!pending||!ownTools.booty;
+    btn.disabled=!!st.bootyBusy||!ownTools.booty;
+    btn.textContent=st.bootyBusy?'Saving…':pending?'Retry same credit':'Give myself Booty';
+    box.querySelector('[data-status="booty"]').textContent=st.bootyMessage||(!ownTools.booty?'Owner Booty credit awaits server support.':pending?'A credit is pending. Retry uses the same receipt ID.':'');
+  }
+  async function giveSelfBooty(){
+    if(!ownTools.booty||!st.owner||st.bootyBusy)return;
+    const existing=st.bootyPending||readPendingBooty(),amount=Number(panel.querySelector('[data-i="self-booty-amount"]')?.value);
+    if(!existing&&(!Number.isInteger(amount)||amount<1||amount>1000000)){st.bootyMessage='Enter 1 to 1,000,000 Booty.';paintSpawn();return;}
+    const pending=existing||{delta:amount,req:crypto.randomUUID()};if(!setPendingBooty(pending)){st.bootyMessage='Unable to save the retry receipt on this device. No credit sent.';paintSpawn();return;}st.bootyPending=pending;
+    const ep=upgradeEpoch,same=captureInventoryOwner();st.bootyBusy=true;st.bootyMessage='Saving server credit…';paintSpawn();
+    try{
+      await pvp()?.flushNow?.();if(ep!==upgradeEpoch||!same())return;
+      const r=await call('admin_self_booty',pending);
+      if(ep!==upgradeEpoch||!same())return;
+      if(r?.ok&&r.req===pending.req&&r.delta===pending.delta){
+        st.bootyPending=null;setPendingBooty(null);
+        st.bootyMessage=`${formatGoldAmount(r.delta)} Booty credited to your owner save.`;
+        // Let existing group sync adopt server drift; never add delta locally.
+        await pvp()?.flushNow?.();
+      }else if([400,403,409].includes(r?.status)){
+        st.bootyPending=null;setPendingBooty(null);st.bootyMessage=r?.error||'Credit refused.';
+      }else st.bootyMessage='Credit not confirmed. Retry the same request; no second credit is created.';
+    }finally{st.bootyBusy=false;paintSpawn();}
+  }
   function onInput(e) {
     const si = e.target.dataset.i;
     if(si==='sf'){st.sf=e.target.value.slice(0,80);paintSpawn();return;}
@@ -921,7 +1040,7 @@ export function initAdminMenu(ctx) {
     if (a === 'pk' && p) return openPocket(p);
     if (a === 'pref') return openPocket(st.roster.find(r => r.pid === st.pocketFor) || { pid: st.pocketFor, name: st.pocketName });
     if (a === 'pclose') { st.pocketFor = null; st.pocket = null; return paintPocket(); }
-    if(a==='smode'){st.sm=['browse','upgrades','parrots'].includes(b.dataset.mode)?b.dataset.mode:'browse';paintSpawn();panel.querySelector('.bd').scrollTop=0;return;}
+    if(a==='smode'){st.sm=['browse','upgrades','parrots','booty'].includes(b.dataset.mode)?b.dataset.mode:'browse';paintSpawn();panel.querySelector('.bd').scrollTop=0;if(st.sm==='parrots'&&!st.birds)loadAdminBirds();return;}
     if(a==='spage'||a==='upage'){
       const f=a==='spage'?'spawnPage':'upgradePage';
       st[f]=(st[f]||0)+Number(b.dataset.delta);
@@ -934,8 +1053,11 @@ export function initAdminMenu(ctx) {
     if(a==='sqstep'||a==='sqpreset'){st.sq=spawnQuantity(st.ssel,a==='sqstep'?(st.sq||1)+(+b.dataset.delta):+b.dataset.qty);return paintSpawn();}
     if (a === 'spawn') return spawnTask(()=>spawnMe(st.ssel, st.sq||1));
     if (a === 'mref') return spawnTask(loadMine);
-    if (a === 'max') { const k = b.closest('.it')?.dataset.item; if (k) return spawnTask(()=>maxUp([k])); }
-    if (a === 'maxall') return spawnTask(async()=>{if(!st.mine)await loadMine();return maxUp((st.mine?.items||[]).map(i=>i.item));});
+    if(a==='bird-ref')return loadAdminBirds();
+    if(a==='bird-next'||a==='bird-max')return upgradeBird(b.closest('[data-bird-id]')?.dataset.birdId,a==='bird-next'?'next':'max');
+    if(a==='self-booty')return giveSelfBooty();
+    if (a === 'max'||a==='next') { const k = b.closest('.it')?.dataset.item; if (k) return spawnTask(()=>upgradeWeapons([k],a)); }
+    if (a === 'maxall') return spawnTask(async()=>{if(!st.mine)await loadMine();return upgradeWeapons((st.mine?.items||[]).map(i=>i.item),'max');});
     const it = b.closest('.it')?.dataset.item;
     if ((a === 't1' || a === 'ta') && it) return take(it, a === 'ta');
     if (a === 'give') { const sel = panel.querySelector('[data-i="sel"]')?.value, q = Math.max(1, Math.min(99, panel.querySelector('[data-i="qty"]')?.value | 0)); if (sel) return give(sel, q); }
