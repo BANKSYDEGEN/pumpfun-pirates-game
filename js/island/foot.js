@@ -489,11 +489,29 @@ const WATERFALL_WALK = AREA_TERRAIN.paths.filter(p=>p.id==='cottage_waterfall_co
   const end=p.paveTo?path.findIndex(q=>q[0]===p.paveTo[0]&&q[1]===p.paveTo[1]):-1;
   return end<0?path:path.slice(0,end+1);
 });
+// The callers use this distance only for <=5.5m and <15m tests. Index
+// the original segments in 16m tiles with a full 16m envelope so every
+// qualifying distance and all boundary ties use the identical segD math.
+// No path samples, terrain, LOD corridor, plant positions or paint move.
+const WF_DIST_TILE=16, WF_DIST_REACH=16;
+const WF_DIST_BUCKETS=new Map();let wfDistDegenerate=false;
+for(const path of WATERFALL_WALK)for(let i=1;i<path.length;i++){
+  const [ax,az]=path[i-1],[bx,bz]=path[i],seg=[ax,az,bx,bz];
+  if(ax===bx&&az===bz)wfDistDegenerate=true;
+  for(let x=Math.floor((Math.min(ax,bx)-WF_DIST_REACH)/WF_DIST_TILE);x<=Math.floor((Math.max(ax,bx)+WF_DIST_REACH)/WF_DIST_TILE);x++)
+    for(let z=Math.floor((Math.min(az,bz)-WF_DIST_REACH)/WF_DIST_TILE);z<=Math.floor((Math.max(az,bz)+WF_DIST_REACH)/WF_DIST_TILE);z++){
+      const key=x*1024+z;if(!WF_DIST_BUCKETS.has(key))WF_DIST_BUCKETS.set(key,[]);
+      WF_DIST_BUCKETS.get(key).push(seg);
+    }
+}
 function waterfallWalkDistance(x,z) {
   if(x<-387||x>-219||z<-222||z>-51)return Infinity;
+  if(wfDistDegenerate)return NaN;
+  if(!Number.isFinite(x)||!Number.isFinite(z))return WF_DIST_BUCKETS.size?NaN:Infinity;
+  const near=WF_DIST_BUCKETS.get(Math.floor(x/WF_DIST_TILE)*1024+Math.floor(z/WF_DIST_TILE));
+  if(!near)return Infinity;
   let d=Infinity;
-  for(const path of WATERFALL_WALK)for(let i=1;i<path.length;i++)
-    d=Math.min(d,segD(x,z,...path[i-1],...path[i])[0]);
+  for(const seg of near)d=Math.min(d,segD(x,z,...seg)[0]);
   return d;
 }
 const COTTAGE_FORK_PAINT = COTTAGES_ON && RB_ON && RBB_ON ? COTTAGE_FORK_PAVING.map(p => catmull(p,false,1)) : [];
