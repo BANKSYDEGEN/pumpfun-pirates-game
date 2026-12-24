@@ -5,22 +5,24 @@ import vm from 'node:vm';
 const src=readFileSync(new URL('../js/passage.js',import.meta.url),'utf8');
 
 function scene({width=1545,dpr=1,phone=false,portrait=phone&&width<600,caps=null,net='4g',downlink,saveData=false,reduce=false,posterOnly=false,mp4=true,webm=true,denied=false}={}){
- let film,observe, timers=new Map(), id=0;const media=[], events={};
- const art={appendChild(v){film=v;}}, shell={dataset:{},querySelector(){return art;}};
+ let film,observe, timers=new Map(), id=0, clock=0;const media=[], events={},connectionEvents={};
+ const connection={effectiveType:net,downlink,saveData,addEventListener(type,fn){connectionEvents[type]=fn;}};
+ const art={appendChild(v){film=v;v.isConnected=true;}}, shell={dataset:{},querySelector(){return art;}};
  const root={dataset:{arrival:'boot'}};
  const matchMedia=q=>({matches:q.includes('reduced-motion')?reduce:q==='(orientation: portrait)'?portrait:phone,addEventListener(){}});
  const doc={documentElement:root,getElementById:()=>shell,hidden:false,
- createElement(){const classes=new Set();return {src:'',paused:true,readyState:4,
+ createElement(){const classes=new Set();return {src:'',paused:true,readyState:4,isConnected:false,
   classList:{add:s=>classes.add(s),remove:s=>classes.delete(s),contains:s=>classes.has(s)},
   canPlayType:t=>t.includes('mp4')?(mp4?'maybe':''):(webm?'probably':''),
-  setAttribute(){},removeAttribute(){this.src=''},load(){},remove(){film=null},
+  setAttribute(){},removeAttribute(){this.src=''},load(){},remove(){film=null;this.isConnected=false},
   play(){this.paused=false;media.push(this.src);return denied?Promise.reject(Object.assign(Error('not allowed'),{name:typeof denied==='string'?denied:'Error'})):Promise.resolve()},pause(){this.paused=true;this.onpause?.();}};},
  addEventListener(type,fn){events[type]=fn}};
- const ctx={document:doc,navigator:{connection:{effectiveType:net,downlink,saveData},mediaCapabilities:caps&&{decodingInfo:caps}},matchMedia,innerWidth:width,devicePixelRatio:dpr,
-  __pfpPosterOnly:posterOnly,setTimeout(fn){timers.set(++id,fn);return id;},clearTimeout:n=>timers.delete(n),
+ const ctx={document:doc,navigator:{connection,mediaCapabilities:caps&&{decodingInfo:caps}},matchMedia,innerWidth:width,devicePixelRatio:dpr,
+  __pfpPosterOnly:posterOnly,setTimeout(fn,delay=0){timers.set(++id,{fn,at:clock+delay});return id;},clearTimeout:n=>timers.delete(n),
   MutationObserver:class{constructor(fn){observe=fn}observe(){}},window:{matchMedia,MutationObserver:true,addEventListener(){}}};
  vm.runInNewContext(src,ctx);
- return {shell,media,film:()=>film,stage(s){root.dataset.arrival=s;observe();},tick(){const todo=[...timers.values()];timers.clear();todo.forEach(f=>f());},hide(){doc.hidden=true;events.visibilitychange();}};
+ function advance(ms){const until=clock+ms;for(;;){const next=[...timers].filter(([,v])=>v.at<=until).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;timers.delete(next[0]);clock=next[1].at;next[1].fn();}clock=until;}
+ return {shell,media,film:()=>film,stage(s){root.dataset.arrival=s;observe();},tick(){if(timers.size)advance(Math.min(...[...timers.values()].map(v=>v.at))-clock);},advance,network(type,mbps){connection.effectiveType=type;connection.downlink=mbps;connectionEvents.change?.();},hide(){doc.hidden=true;events.visibilitychange();}};
 }
 
 test('poster on boot, a deferred wide or compact montage only after title ready',()=>{
@@ -86,4 +88,37 @@ test('hard failure releases video immediately and loading presentation hides the
  const main=readFileSync(new URL('../js/main.js',import.meta.url),'utf8');
  assert.match(main,/if\(elapsed>=30\)mountArrivalRecovery/);
  assert.match(main,/arrivalState\('failed'\);mountArrivalRecovery\(true,step\)/);
+});
+
+
+test('sharp playback buffering before entry then 3G downgrade releases once after 1500ms; no fallback download',()=>{
+ const t=scene();t.stage('title');t.tick();const v=t.film();v.onplaying();v.readyState=2;v.onwaiting();
+ t.network('3g',1.2);t.advance(4000);assert.equal(t.film(),v,'title remains video even on slow link');
+ t.stage('joining');t.advance(1499);assert.equal(t.film(),v,'transient wait preserves last painted frame');
+ t.stage('harbor');t.advance(1);assert.equal(t.film(),null);assert.equal(v.src,'');assert.equal(v.paused,true);assert.equal(v.onerror,null);
+ assert.deepEqual(t.media,['assets/passage/montage-sharp-wide.mp4']);t.network('4g',8);t.stage('off');t.stage('title');t.advance(6000);assert.equal(t.media.length,1,'abandoned montage never downloads second rendition on this page');
+});
+test('degrade after Join begins or initial 3G waits, bounded on real buffering and not before clock deadline',()=>{
+ for(const s of [scene(),scene({net:'3g',downlink:1.2})]){
+  s.stage('title');s.tick();const v=s.film();v.onplaying();s.stage('joining');s.network('4g',1.2);v.readyState=2;v.onwaiting();
+  s.advance(1499);assert.equal(s.film(),v);s.advance(1);assert.equal(s.film(),null);assert.equal(s.media.length,1);
+ }
+});
+test('degraded link playing and fetch-stalled with buffered frames keeps commercial uninterrupted until warp',()=>{
+ const t=scene();t.stage('title');t.tick();const v=t.film();v.onplaying();t.stage('joining');t.network('3g',1.2);v.onstalled();
+ t.advance(8000);assert.equal(t.film(),v);assert.equal(v.paused,false);assert.equal(t.media.length,1);
+ t.stage('harbor');t.stage('warp');assert.equal(t.film(),v);assert.equal(v.paused,true);t.stage('off');assert.equal(t.film(),null);
+});
+test('recovered playback, restored network, warp and visibility cancel pending abandonment',()=>{
+ for(const recover of ['playing','network','warp','hidden']){
+  const t=scene();t.stage('title');t.tick();const v=t.film();v.onplaying();t.stage('joining');t.network('3g',1.2);v.readyState=2;v.onwaiting();t.advance(1200);
+  if(recover==='playing'){v.readyState=4;v.onplaying();}if(recover==='network')t.network('4g',10);
+  if(recover==='warp')t.stage('warp');if(recover==='hidden')t.hide();
+  t.advance(600);assert.equal(t.film(),recover==='hidden'?null:v);assert.equal(t.media.length,1);
+  if(recover==='playing'){v.readyState=2;v.onwaiting();t.advance(1499);assert.equal(t.film(),v);t.advance(1);assert.equal(t.film(),null,'separate wait gets a fresh bounded window');}
+ }
+});
+test('a pre-decode low-readyState source or hard codec error at entry yields without a second download',()=>{
+ const early=scene();early.stage('title');early.tick();const v=early.film();v.readyState=1;early.network('3g',1.2);early.stage('joining');early.advance(1500);assert.equal(early.film(),null);assert.equal(early.media.length,1);
+ const error=scene();error.stage('title');error.tick();error.stage('joining');error.film().onerror();assert.equal(error.film(),null);assert.equal(error.media.length,1);
 });

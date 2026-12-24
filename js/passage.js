@@ -10,6 +10,8 @@
   const portrait = matchMedia('(orientation: portrait)');
   const connection = navigator.connection;
   let film = null, blocked = false, pending = 0, stage = '';
+  let stallTimer = 0, waiting = false;
+  const JOIN_STALL_MS = 1500;
   const slowLink=()=>connection?.effectiveType==='3g'||(connection?.downlink>0&&connection.downlink<2.5);
   function compact() {
     return handheld.matches || innerWidth * Math.min(devicePixelRatio || 1, 2) <= 1100 ||
@@ -19,11 +21,30 @@
     if (pending) clearTimeout(pending);
     pending = 0;
   }
+  function cancelStall() {
+    if (stallTimer) clearTimeout(stallTimer);
+    stallTimer = 0;
+  }
+  function checkJoinStall() {
+    const v = film;
+    // A connection change alone never interrupts a playing commercial. On a
+    // degraded connection only, a sustained actual buffer wait during entry
+    // yields to the existing poster (no competing rendition/download).
+    const shouldYield = () => film === v && v?.isConnected &&
+      (stage === 'joining' || stage === 'harbor') && slowLink() &&
+      (waiting || v.readyState < 3);
+    if (!shouldYield()) { cancelStall(); return; }
+    if (stallTimer) return;
+    stallTimer = setTimeout(() => {
+      stallTimer = 0;
+      if (shouldYield()) { blocked = true; stop(); }
+    }, JOIN_STALL_MS);
+  }
   function stop() {
-    cancelPending();
+    cancelPending(); cancelStall(); waiting = false;
     const v = film; film = null;
     if (!v) return;
-    v.onplaying = v.onwaiting = v.onpause = v.onerror = v.onloadeddata = null;
+    v.onplaying = v.onwaiting = v.onstalled = v.onpause = v.onerror = v.onloadeddata = null;
     v.pause();
     v.removeAttribute('src');
     v.load();
@@ -74,13 +95,14 @@
     const active = () => film === v && playingStage();
     const fallback = (seq, err) => {
       if (!active() || seq !== loadSeq) return;
-      if (err?.name === 'NotAllowedError') { blocked = true; return stop(); }
+      if (err?.name === 'NotAllowedError' || stage !== 'title') { blocked = true; return stop(); }
       v.classList.remove('playing');
       if (++candidate < options.length) return load();
       blocked = true; stop();
     };
     function load() {
       if (!active()) return;
+      waiting = false; cancelStall();
       const seq = ++loadSeq;
       v.onerror = () => fallback(seq);
       v.src = options[candidate];
@@ -95,10 +117,14 @@
       v.setAttribute('fetchpriority', 'low');
       v.disablePictureInPicture = true;
       v.preload = 'metadata';
-      v.onplaying = () => { if (active()) v.classList.add('playing'); };
+      v.onplaying = () => { if (active()) { waiting = false; cancelStall(); v.classList.add('playing'); } };
       // Once a real frame has painted, keep that frame during buffering instead
       // of flashing back to the still; playback resumes with the same source.
-      v.onwaiting = v.onpause = () => {};
+      v.onwaiting = () => { if (active()) { waiting = true; checkJoinStall(); } };
+      // A stalled network fetch is not necessarily a stalled playback: the
+      // video may still be rendering already-buffered frames.
+      v.onstalled = () => { if (active()) checkJoinStall(); };
+      v.onpause = () => {};
       art.appendChild(v);
       load();
     } catch (err) { fallback(loadSeq, err); }
@@ -109,9 +135,9 @@
     // A single commercial continues from title through admission and Harbor
     // preparation. Never make the game wait for decoding or buffering.
     // Keep the last frame through the short dissolve; release at actual entry.
-    if (stage === 'warp') { cancelPending(); film?.pause(); return; }
+    if (stage === 'warp') { cancelPending(); cancelStall(); film?.pause(); return; }
     if (!playingStage()) return stop();
-    if (film) { if (film.isConnected && film.paused) film.play()?.catch(() => {}); return; }
+    if (film) { checkJoinStall(); if (film.isConnected && film.paused) film.play()?.catch(() => {}); return; }
     // A fast Enter click should not spin up a new decoder over Harbor's first frame.
     // Keep an already playing commercial; otherwise retain the existing poster.
     if(stage!=='title'){cancelPending();return;}
