@@ -21,7 +21,8 @@ test('Harbor starts downloading once on click but never enters before admission'
   let resolveGate, completeImport;
   const button={childNodes:[],replaceChildren(){},setAttribute(){events.push('busy');},removeAttribute(){events.push('idle');}};
   const context={
-    pvp:null, game:{state:'title'}, arrivalState(){}, $:()=>button, performance, window:{__pfpLoad:{}}, PLAY_TARGET_MS:3000,
+    pvp:null,game:{state:'title'},arrivalHardFailed:false,updateLaunchBlocked:()=>false,
+    failArrival:(_step,error)=>{throw error;},arrivalState(){}, $:()=>button, performance, window:{__pfpLoad:{}}, PLAY_TARGET_MS:3000,
     warmDockEntry:()=>{}, prepareHarborArt:()=>{},
     warm:()=>{events.push('download');return new Promise(r=>completeImport=r);},
     requestJoin:()=>{events.push('gate');return new Promise(r=>resolveGate=r);},

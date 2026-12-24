@@ -2676,7 +2676,66 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !/(^|\.)(it
     if (!document.hidden) navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {});
   });
   if (!LP || navigator.serviceWorker.controller) swReg(); // returning visitors: the update check is cheap and keeps phones current
-  else { const later = () => setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(swReg, { timeout: 8000 }), 6000); if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true }); }
+  else {
+    // A first install downloads and verifies the whole app shell. A fixed
+    // page-load timer could start that work while a new captain was still
+    // waiting on admission, terrain, texture uploads and the first real draw.
+    // Keep returning/update behavior above unchanged. A fresh page can install
+    // on a long idle title or six seconds after its first completed play draw.
+    let freshTimer=0,freshIdle=null,freshStarted=false,freshPlayableAt=null,freshEpoch=0,freshPaused=false;
+    const nativeIdle=typeof window.requestIdleCallback==='function';
+    function cancelFresh(){
+      ++freshEpoch;
+      clearTimeout(freshTimer);freshTimer=0;
+      if(freshIdle!=null){
+        if(nativeIdle)window.cancelIdleCallback?.(freshIdle);else clearTimeout(freshIdle);
+        freshIdle=null;
+      }
+    }
+    const scheduleFresh=(delay)=>{
+      if(freshStarted||freshPaused)return;
+      cancelFresh();
+      const epoch=freshEpoch;
+      freshTimer=setTimeout(()=>{
+        if(epoch!==freshEpoch||freshStarted||freshPaused)return;
+        freshTimer=0;
+        const run=()=>{if(epoch===freshEpoch){freshIdle=null;tryFresh();}};
+        freshIdle=nativeIdle?window.requestIdleCallback(run,{timeout:8000}):setTimeout(run,1);
+      },Math.max(0,delay));
+    };
+    function tryFresh(){
+      if(freshStarted||freshPaused||document.hidden)return;
+      if(pvpJoinPending||dockLoading||entryPending()||arrivalHardFailed||
+         document.documentElement.dataset.arrival==='failed'||
+         (game.state!=='title'&&!window.__pfpPlayable)){scheduleFresh(2000);return;}
+      const remaining=freshPlayableAt==null?0:6000-(performance.now()-freshPlayableAt);
+      if(remaining>0){scheduleFresh(remaining);return;}
+      freshStarted=true;cancelFresh();detachFresh();swReg();
+    }
+    function onFreshPlayable(){freshPlayableAt=performance.now();scheduleFresh(6000);}
+    function onFreshVisibility(){
+      if(document.hidden)cancelFresh();
+      else if(!freshStarted)scheduleFresh(freshPlayableAt==null?20000:6000);
+    }
+    function onFreshHide(){freshPaused=true;cancelFresh();}
+    function onFreshShow(e){
+      if(!freshPaused&&!e.persisted)return;
+      freshPaused=false;if(!freshStarted)scheduleFresh(freshPlayableAt==null?20000:6000);
+    }
+    function later(){if(freshPlayableAt==null)scheduleFresh(20000);}
+    function detachFresh(){
+      removeEventListener('pfp-playable',onFreshPlayable);
+      document.removeEventListener('visibilitychange',onFreshVisibility);
+      removeEventListener('pagehide',onFreshHide);
+      removeEventListener('pageshow',onFreshShow);
+      removeEventListener('load',later);
+    }
+    addEventListener('pfp-playable',onFreshPlayable,{once:true});
+    document.addEventListener('visibilitychange',onFreshVisibility);
+    addEventListener('pagehide',onFreshHide);
+    addEventListener('pageshow',onFreshShow);
+    if(document.readyState==='complete')later();else addEventListener('load',later,{once:true});
+  }
 }
 
 // [Raul] ship upgrades: SHOP button (top HUD row) + shipwright overlay
