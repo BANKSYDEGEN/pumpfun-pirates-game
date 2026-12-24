@@ -219,6 +219,7 @@ export function createPvp(K) {
   const fleetQa=FLEET_PRODUCTION_ON||QS.get('fleetqa')==='1';
   const HB_PREFIX = 'pfp-harbor' + (QS.get('pvproom') ? '-' + ROOM_PREFIX.slice(8) : '');
   const hbNet = fleetQa?createFleetAwareHarborNet({prefix:HB_PREFIX,myId,ticket:rtTicket,callFleet:fleetQaApi}):createHarborNet({ prefix: HB_PREFIX, myId, ticket: rtTicket }), HB_CAP = +QS.get('hbcap') || null;
+  const hbSpectatorNet=hbNet?.spectator||hbNet; // independent receive-only legacy route; player selection stays intact
   // [backpack-pvp] BANKSY t1698u "Try B": open-water ship PvP in the shared harbor OUTSIDE Safe Harbor (+ its 4 s exit grace); anchored
   // UNMANNED ships (moored, or anchored while you are ashore / in the canoe) are shielded; sunk by a pirate = your unequipped haul floats
   // in a sea loot crate. &hbpvp=0 = the old PvE-only harbor (balls pass through pirates).
@@ -2509,43 +2510,53 @@ export function createPvp(K) {
     room = r; wire(r); where = 'spec'; sqReset(); r.send('hello', { i: myId }, { now: true }); // the host answers with the gold piles; we never send a state
   }
   async function specJoinHarbor() { // [v99] watch the busiest shared harbor copy (pirates + the host's AI ships); re-picked when it empties
+    if(spec.playPending)return;
     room?.close(); room = null; clearPeers(); clearLocalAi(true); isHost = false; hostId = null; hb.specEmptyT = 0;
-    hb.specCopy=0;spec.connection='connecting';const seat=hbSeatId,prefix=hbNet?.prefix;
-    if (!hbNet) { spec.connection='offline';K.banner('HARBOR OFFLINE', 'shared harbors are off right now'); spec.emptyT = -30; return; }
-    await hbNet.call('leave', { seat,prefix });
+    hb.specCopy=0;spec.connection='connecting';const seat=hbSeatId,prefix=hbSpectatorNet?.prefix;
+    if (!hbSpectatorNet) { spec.connection='offline';K.banner('HARBOR OFFLINE', 'shared harbors are off right now'); spec.emptyT = -30; return; }
+    await hbSpectatorNet.call('leave', { seat,prefix });
     if(!active||!spec.on||!spec.harbor||seat!==hbSeatId)return;
-    if(fleetQa)hbNet.setProtocol(0); // legacy spectate remains available; modern spectate not enabled
-    const r = await hbNet.call('spec', { seat,prefix,name,cap:HB_CAP });
-    if (!active || !spec.on || !spec.harbor || seat!==hbSeatId) { if(r?.state==='spec'&&seat!==hbSeatId)hbNet.call('leave',{seat,prefix,keepalive:true});return; }
+    const r = await hbSpectatorNet.call('spec', { seat,prefix,name,cap:HB_CAP });
+    if (!active || !spec.on || !spec.harbor || seat!==hbSeatId) { if(r?.state==='spec'&&seat!==hbSeatId)hbSpectatorNet.call('leave',{seat,prefix,keepalive:true});return; }
     hb.pirates = r?.pirates | 0;
     if (r?.state === 'full') { spec.connection='full';K.banner('SPECTATOR SEATS FULL', 'the free servers are at capacity, try again soon'); spec.emptyT = -30; return; }
     if (r?.state !== 'spec') { hb.specCopy = 0;spec.connection=r?.state==='error'?'offline':'empty'; spec.emptyT = 15; return; } // nobody in a shared harbor right now: look again in 15 s
-    let link; try { link = await hbNet.openRoom(r.copy); } catch (e) { console.warn('[harbor spectate] join failed', e?.message);spec.connection='offline';spec.emptyT = 15; return; }
+    let link; try { link = await hbSpectatorNet.openRoom(r.copy); } catch (e) { console.warn('[harbor spectate] join failed', e?.message);spec.connection='offline';spec.emptyT = 15; return; }
     if (!active || !spec.on || !spec.harbor || seat!==hbSeatId) { link.close(); return; }
     room = link; link.hbCopy = r.copy; roomIdx = r.copy; hb.specCopy = r.copy; hb.n = r.n | 0; hb.specBeatAt = performance.now(); wire(link); where = 'spec';spec.connection='connected'; link.send('hello', { i: myId }, { now: true });
   }
   function hbSpecTick(dt, now) { // keep the spectator seat; an empty copy for 20 s -> watch the busiest one again
-    if (!spec.harbor) return;
+    if (!spec.harbor || spec.playPending) return;
     bossBar();
     if (room && now - hb.specBeatAt > HARBOR_NET.beat * 1000) {
-      hb.specBeatAt = now;const seat=hbSeatId,prefix=hbNet?.prefix,link=room;
-      hbNet?.call('spec', { seat,prefix,name,cap:HB_CAP }).then(r => {
-        if(!active||!spec.on||!spec.harbor||seat!==hbSeatId){if(r?.state==='spec'&&seat!==hbSeatId)hbNet.call('leave',{seat,prefix,keepalive:true});return;}
+      hb.specBeatAt = now;const seat=hbSeatId,prefix=hbSpectatorNet?.prefix,link=room;
+      hbSpectatorNet?.call('spec', { seat,prefix,name,cap:HB_CAP }).then(r => {
+        if(!active||!spec.on||!spec.harbor||seat!==hbSeatId){if(r?.state==='spec'&&seat!==hbSeatId)hbSpectatorNet.call('leave',{seat,prefix,keepalive:true});return;}
         if(room===link&&r?.state==='spec'){hb.pirates=r.pirates|0;hb.n=r.n|0;}
       });
     }
     if (room && !livePeers().length) { hb.specEmptyT += dt; if (hb.specEmptyT > 20) { hb.specEmptyT = 0; specJoinHarbor(); } } else hb.specEmptyT = 0;
   }
-  function specToHarbor() { // EXIT / JOIN BATTLE from spectate: back to our harbor (the queue place, if any, is kept)
-    if (!spec.on) return; room?.close(); room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid);
+  async function specToHarbor() { // EXIT / JOIN BATTLE from spectate: back to our harbor (the queue place, if any, is kept)
+    if (!spec.on || spec.playPending) return;
+    if(spec.harbor&&fleetQa&&hbNet){
+      const seat=hbSeatId,pending={};spec.playPending=pending;
+      // Same one-time server drain check as ordinary Play. Keep watching
+      // until it resolves; don't admit a captain on stale spectator state.
+      const status=await hbNet.status().catch(()=>null);
+      if(!active||!spec.on||!spec.harbor||hbSeatId!==seat||spec.playPending!==pending)return;
+      spec.playPending=null;
+      if(status?.ok===true&&status.enabled===false)hbNet.setProtocol(0);
+    }
+    room?.close(); room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid);
     const left = net.lobby('leave', lobbyOpts()).then(() => { if (lob.state === 'queue') return lobbyCall('play'); }).catch(() => {}); // (spec seat freed; a queued seat id re-queues at its place only if still alive)
-    if (spec.harbor) { const seat=hbSeatId;hbSeatId=newHarborSeat();hbNet?.call('leave',{seat});clearLocalAi(true); } // [v99] free the harbor spectator seat
+    if (spec.harbor) { const seat=hbSeatId;hbSeatId=newHarborSeat();hbSpectatorNet?.call('leave',{seat});clearLocalAi(true); } // [v99] free the harbor spectator seat
     specOff(); where = 'harbor'; setBoostZone('harbor'); document.documentElement.classList.add('pvp-harbor'); respawnHarbor(); hb.beatAt = 0; harborUi();
     return left;
   }
   function specOff() {
     if (!spec.on) return;
-    spec.on = false; spec.want = false; spec.target = null; spec.harbor = false;spec.fromTitle=false;spec.connection=null; setHudOff(false);
+    spec.on = false; spec.want = false; spec.target = null; spec.harbor = false;spec.playPending=null;spec.fromTitle=false;spec.connection=null; setHudOff(false);
     document.documentElement.classList.remove('pvp-spec','pvp-spec-harbor');
     if (spec.touchOne != null) { K.controls.touches.ONE = spec.touchOne; spec.touchOne = null; } panHeld.clear();
     const pl = P(); pl.mesh.visible = true; if (spec.maxDist) K.controls.maxDistance = spec.maxDist; me.dead = false;
@@ -2652,7 +2663,7 @@ export function createPvp(K) {
     tap('spec-leader', specLeader);tap('spec-overview', () => spec.harbor?specFollow(null,'overview'):specFollow(spec.target,spec.mode==='overview'?'leader':'overview'));
     tap('spec-free',specDetach);tap('spec-zoom-in',()=>specZoom(.8));tap('spec-zoom-out',()=>specZoom(1.25));
     tap('spec-hide', () => setHudOff(true)); tap('spec-showhud', () => setHudOff(false));
-    for (const ev of ['pointerdown', 'touchstart', 'mousedown']) $('spec-showhud')?.addEventListener(ev, e => e.stopPropagation()); tap('spec-exit', () => spec.harbor&&spec.fromTitle?K.toTitle():specToHarbor());tap('spec-play-harbor',()=>specToHarbor()); tap('spec-join', async () => { await specToHarbor(); joinBattle(); });
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown']) $('spec-showhud')?.addEventListener(ev, e => e.stopPropagation()); tap('spec-exit', () => spec.harbor&&spec.fromTitle?K.toTitle():specToHarbor());tap('spec-play-harbor',()=>specToHarbor()); tap('spec-join', async () => { await specToHarbor(); if(active&&!spec.on&&where==='harbor')joinBattle(); });
     tap('spec-board-tab', () => setBoard(!$('spec-board').classList.contains('open')));
     $('spec-table').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) { e.stopPropagation(); specFollow(tr.dataset.id, 'manual'); } });
     for (const ev of ['pointerdown', 'touchstart', 'mousedown']) for (const id of ['spec-hud', 'spec-board']) $(id).addEventListener(ev, e => e.stopPropagation());
@@ -2734,7 +2745,7 @@ export function createPvp(K) {
     if (!active) return;
     try{globalThis.PFP_VOICE?.resetMic?.();}catch{}
     if (!unloading) partyLeave(); sqReset(); sqVis();
-    if (spec.on) { net.lobby('leave', lobbyOpts({ keepalive: true })); if (spec.harbor) {const seat=hbSeatId;hbSeatId=newHarborSeat();hbNet?.call('leave',{seat,keepalive:true});} specOff(); if (unloading) return; active = false; harborUi(); document.documentElement.classList.remove('pvp'); room?.close(); room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid); isHost = false; hostId = null; return; }
+    if (spec.on) { net.lobby('leave', lobbyOpts({ keepalive: true })); if (spec.harbor) {const seat=hbSeatId;hbSeatId=newHarborSeat();hbSpectatorNet?.call('leave',{seat,keepalive:true});} specOff(); if (unloading) return; active = false; harborUi(); document.documentElement.classList.remove('pvp'); room?.close(); room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid); isHost = false; hostId = null; return; }
     const pl = P();
     if (where === 'arena' && !me.dead && pl.alive && inCombat()) combatLog(unloading); // closing / reloading within 10 s of combat = a death
     if (where === 'harbor') hbLeave(true); // [v99] free the harbor copy seat; the socket says bye

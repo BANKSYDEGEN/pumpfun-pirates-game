@@ -320,6 +320,9 @@ export function createFleetAwareHarborNet({prefix,myId,ticket,callFleet}){
   setProtocol(v){if(v!==0&&v!==1)throw Error('invalid protocol');selected=v;},
   async status(){return callFleet('fleet_status_v4',{},{timeout:1200});},
   async lookup(p,copy){const r=await callFleet('fleet_lookup_v4',{prefix:p,copy});return r?.ok===true?r:null;},
+  // Legacy receive-only spectator operations never mutate the selected
+  // player route. In-flight cleanup stays legacy even after Play Harbor.
+  spectator:Object.freeze({get prefix(){return pfx;},call(op,o){return ['spec','leave'].includes(op)?legacy.call(op,o):Promise.resolve({state:'error'});},openRoom(copy){return legacy.openRoom(copy);}}),
   call(op,o){return current().call(op,o);},openRoom(copy){return current().openRoom(copy);}
  };
 }
