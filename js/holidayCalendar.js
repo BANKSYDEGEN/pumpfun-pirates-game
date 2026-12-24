@@ -46,7 +46,7 @@ export function resolveHoliday(id,now=Date.now()){
 }
 const hints={
   off:'No island decorations', christmas:'Dec 1–25 · Snow through Dec 26 on Auto',
-  newyear:'Dec 26–Jan 3 · Nightly fireworks · Ball drops at midnight ET in Harbor Plaza',
+  newyear:'Dec 26–Jan 3 · Nightly fireworks · Ball drops at your local midnight in Harbor Plaza',
   valentine:'All February', july:'All July · Fireworks every 90 seconds at night', halloween:'All October',
 };
 const shortDate=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'});
@@ -55,16 +55,24 @@ export function holidayHint(id,now) {
   const y=easternDay(now).year,e=easterSunday(y);
   return shortDate.format(e-6*DAY)+' – '+shortDate.format(e)+' · '+y;
 }
-// Midnight January 1 is always EST. Keep the ball down until the season ends.
-// The visible countdown is computed from an absolute time, including for late joins.
-export function newYearTarget(now) {
-  const {year,month}=easternDay(now);
-  return Date.UTC(month===1?year:year+1,0,1,5);
+// Device civil midnight, not the shared Eastern decoration calendar.
+// Keep the ball down through the Jan 3 holiday (allow Jan 4 for the
+// time zones ahead of the shared seasonal boundary). A later manual
+// New Year theme counts toward the next January 1.
+export function newYearTarget(now=Date.now()) {
+  const local=new Date(now);
+  const year=local.getFullYear();
+  const justCelebrated=local.getMonth()===0 && local.getDate()<=4;
+  return new Date(justCelebrated?year:year+1,0,1).getTime();
+}
+export function formatNewYearRemaining(remaining) {
+  const n=Math.max(0,Math.ceil(remaining));
+  return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':');
 }
 export function ballState(now, target=newYearTarget(now)) {
   const seconds=(target-now)/1000;
   return {
-    year:new Date(target).getUTCFullYear(),
+    year:new Date(target).getFullYear(),
     seconds,
     remaining:Math.max(0,Math.ceil(seconds)),
     drop:Math.min(1,Math.max(0,1-seconds/60)),

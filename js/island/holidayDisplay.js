@@ -21,10 +21,10 @@ export function createHolidayDisplay(options){
   const reach=fireworks?(low?215:345):(low?126:208);
   const local={x:0,z:0}, cs=Math.cos(plaza.yaw), sn=Math.sin(plaza.yaw);
   let display=null,disposed=false;
-  function update(camera,t,now,rehearsal){
+  function update(camera,t,now,rehearsal,localNow=now){
     if(disposed)return;
     mist?.update(camera,t);
-    show?.update(now,skyPhase(now),rehearsal,camera);
+    show?.update(now,skyPhase(now),rehearsal,camera,localNow);
     const dx=camera.x-plaza.x,dz=camera.z-plaza.z,d=Math.hypot(dx,dz);
     if(d>reach+40 && display){display.dispose();display=null;}
     if(d<reach && !display){
@@ -39,7 +39,7 @@ export function createHolidayDisplay(options){
     if(display) display.group.visible=d<reach;
     if(display?.group.visible){
       local.x=dx*cs-dz*sn;local.z=dx*sn+dz*cs;
-      display.update(t,now,rehearsal,local);
+      display.update(t,now,rehearsal,local,localNow);
     }
   }
   return {update,get haze(){return !!mist?.visible;},setBlocked(v){mist?.setBlocked(v);},dispose(){

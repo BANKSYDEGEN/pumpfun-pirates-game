@@ -1,11 +1,10 @@
 import * as T from 'three';
-import {newYearTarget,ballState} from '../holidayCalendar.js';
+import {newYearTarget,ballState,formatNewYearRemaining} from '../holidayCalendar.js';
 import {createTrimmings} from './winterCraft.js';
 import {charm} from './holidayCraft.js';
 
 const tau=Math.PI*2, brass=0xc99342, gold=0xffce67, midnight=0x141737;
 const point=(i,n,y,r)=>[r*Math.sin(tau*i/n),y,r*Math.cos(tau*i/n)];
-const pad=x=>String(x).padStart(2,'0');
 function tower(b,low){
   b.rod([0,.8,0],[0,4.42,0],1.61,midnight,1.07,24);
   for(let i=0;i<12;i++){
@@ -70,8 +69,8 @@ function board(){
   let previous='';
   function update(state){
     const n=state.remaining;
-    const title=n>60?'MIDNIGHT   •   EASTERN':n>0?'COUNTDOWN   /   '+state.year:'HAPPY NEW YEAR';
-    const value=n>86400?Math.ceil(n/86400)+' DAYS':n>60?[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(pad).join(':'):n>0?String(n):String(state.year);
+    const title=n>0?'LOCAL MIDNIGHT   •   '+state.year:'HAPPY NEW YEAR';
+    const value=n>0?formatNewYearRemaining(n):String(state.year);
     if(previous===title+value)return;
     previous=title+value;
     ctx.fillStyle='#081429';ctx.fillRect(0,0,768,320);
@@ -81,7 +80,8 @@ function board(){
     ctx.fillText(title,384,81);
     ctx.fillStyle='#e7fcff';ctx.shadowColor='#42cde8';ctx.shadowBlur=19;
     ctx.font='900 '+(value.length>6?134:164)+'px Arial';
-    ctx.fillText(value,384,245,690);ctx.shadowBlur=0;
+    ctx.fillText(value,384,n>0?224:245,690);ctx.shadowBlur=0;
+    if(n>0){ctx.fillStyle='#ffda81';ctx.font='bold 24px Arial';ctx.fillText('HOURS   :   MINUTES   :   SECONDS',384,282,690);}
     tex.needsUpdate=true;
   }
   return {sprite,update,dispose(){mat.dispose();tex.dispose();}};
@@ -92,9 +92,9 @@ export function createBallDrop(b,materials,low){
   const group=new T.Group(), ball=crystal(materials,low), sign=board();
   group.add(ball);if(sign)group.add(sign.sprite);
 
-  return {group,update(now,rehearsal,camera){
-    const target=newYearTarget(now);
-    const state=ballState(rehearsal?target+(now-rehearsal):now,target);
+  return {group,update(now,rehearsal,camera,localNow=now){
+    const target=newYearTarget(localNow);
+    const state=ballState(rehearsal?target+(now-rehearsal):localNow,target);
     ball.position.y=16.46-9.60*state.drop;
     ball.rotation.y=(now%60000)*tau/30000;
     if(sign){

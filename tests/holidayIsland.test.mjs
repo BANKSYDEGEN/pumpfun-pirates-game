@@ -101,9 +101,9 @@ test('old server permits local holiday preview but never writes a holiday overri
   await wa.click({dataset:{w:'discard'}});assert.notEqual(game.holiday,'halloween');
   wa.click({dataset:{w:'storm',id:'clear'}});await wa.flush();assert.equal(writes.length,1);assert.equal(writes[0].set['!env'].storm,0);assert.equal(writes[0].set['!env'].holiday,undefined);
 });
-test('ball reaches the bottom at the same Eastern midnight for late joins and across calendar years',()=>{
+test('ball reaches the bottom at local midnight for late joins and across calendar years',()=>{
   for(const year of [2027,2028,2040]){
-    const t=Date.UTC(year,0,1,5);
+    const t=new Date(year,0,1).getTime();
     for(const [dt,progress] of [[-65000,0],[-60000,0],[-30000,.5],[0,1],[62000,1],[86400000,1]]){
       assert.equal(newYearTarget(t+dt),t);
       const s=ballState(t+dt);assert.equal(s.drop,progress);assert.equal(s.year,year);assert.equal(s.celebrating,dt===0);
@@ -137,8 +137,8 @@ test('fireworks are synchronized at three Rooks, tavern, harbor and both ends of
       fx.update(start,.5,null,sites[0]);assert.equal(root.children.length,0);fx.dispose();
     }
   }
-  assert.equal(showSeconds('newyear',Date.UTC(2027,0,1,5,0,3),.5),3);
-  assert.equal(showSeconds('newyear',Date.UTC(2027,0,1,4,59,15),.9),-1);
+  assert.equal(showSeconds('newyear',new Date(2027,0,1,0,0,3).getTime(),.5),3);
+  assert.equal(showSeconds('newyear',new Date(2026,11,31,23,59,15).getTime(),.9),-1);
 });
 for(const low of [true,false])for(const theme of Object.keys(PALETTES)){
   test(theme+' / '+(low?'mobile':'desktop')+' streets, GPU budgets, plaza animation and cleanup',()=>{
@@ -159,7 +159,7 @@ for(const low of [true,false])for(const theme of Object.keys(PALETTES)){
     materials.trim.dispose();materials.glass.dispose();
     console.log({theme,low,tris,bulbs});
     assert.ok(tris<(low?65000:115000));assert.ok(bulbs>2000);
-    const disp=createHolidayDisplay(opt), root=opt.parent, t=Date.UTC(2027,0,1,5);
+    const disp=createHolidayDisplay(opt), root=opt.parent, t=new Date(2027,0,1).getTime();
     for(let i=0;i<140;i++)disp.update({x,z},1,t-60000);
     assert.ok(root.getObjectByName(theme+'_plaza'));assert.ok(root.getObjectByName(theme+'_harbor-jetties'));
     if(theme==='newyear'){

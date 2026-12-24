@@ -181,10 +181,10 @@ export function createPlaza(theme,low){
   const motion=createMotion(theme,low);
   if(motion)group.add(motion.mesh);
   if(show)group.add(show.group);
-  return {group,update(t,now,rehearsal,camera){
+  return {group,update(t,now,rehearsal,camera,localNow=now){
     clock.value=t;
     motion?.update(t,camera);
-    show?.update(now,rehearsal,camera);
+    show?.update(now,rehearsal,camera,localNow);
   },dispose(){
     group.removeFromParent();
     group.traverse(o=>{if(o.isMesh || o.isPoints)o.geometry.dispose();});

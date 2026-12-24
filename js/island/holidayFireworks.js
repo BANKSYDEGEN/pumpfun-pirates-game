@@ -2,7 +2,7 @@ import * as T from 'three';
 import {newYearTarget} from '../holidayCalendar.js';
 
 const tau=2*Math.PI;
-export function showSeconds(theme,now,phase,rehearsal=0){
+export function showSeconds(theme,now,phase,rehearsal=0,localNow=now){
   if(theme!=='newyear' && theme!=='july')return -1;
   if(rehearsal){
     const dt=(now-rehearsal)/1000;
@@ -10,7 +10,7 @@ export function showSeconds(theme,now,phase,rehearsal=0){
   }
   if(theme==='newyear'){
     // Real midnight takes priority even if the in-game sky is frozen at noon.
-    const dt=(now-newYearTarget(now))/1000;
+    const dt=(localNow-newYearTarget(localNow))/1000;
     if(dt>=-90 && dt<90)return dt>=0&&dt<25?dt:-1;
   }
   const t=(now%90000)/1000;
@@ -52,8 +52,8 @@ export function createFireworkShow(parent,theme,low,sites){
     sparks=new T.Points(geo,mat);sparks.frustumCulled=false;
     sparks.name=theme+'_fireworks';sparks.renderOrder=5;parent.add(sparks);
   }
-  function update(now,phase,rehearsal,camera){
-    const seconds=showSeconds(theme,now,phase,rehearsal);
+  function update(now,phase,rehearsal,camera,localNow=now){
+    const seconds=showSeconds(theme,now,phase,rehearsal,localNow);
     if(sparks)sparks.visible=false;
     if(seconds<0){if(sparks)dispose();return;}
     near.length=0;

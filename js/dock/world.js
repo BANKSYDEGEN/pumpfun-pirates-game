@@ -740,7 +740,10 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
         plaza:{x,z,yaw:layout.CO.t2wYaw(0),groundY:()=>ground(hx,hz)}});
       activeHoliday=theme;
     }
-    display.update(cam,t,holidayTime(),rehearsal?.());
+    // Shared clock still drives decor, nightly fireworks and admin rehearsal.
+    // Actual New Year countdown/finale follows each player's device time.
+    const now=holidayTime();
+    display.update(cam,t,now,rehearsal?.(),theme==='newyear'?Date.now():now);
   }
   let harborLife=null, harborLifeLoad=false;
   const harborLifeOn=typeof location==='undefined'||!/[?&]harborlife=0(?:&|$)/.test(location.search);
