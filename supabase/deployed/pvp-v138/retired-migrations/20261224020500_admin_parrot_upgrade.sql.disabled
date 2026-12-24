@@ -1,0 +1,40 @@
+begin;
+-- Existing bird only. No economy change, inventory grant, equip/color change or legacy conversion.
+create function public.pvp_admin_parrot_upgrade(p_owner text,p_id uuid,p_mode text,p_expected_xp integer)
+returns jsonb language plpgsql security invoker set search_path = pg_catalog, public as $$
+declare
+  r public.pvp_parrots%rowtype;
+  lv integer;
+  target_xp integer;
+begin
+  if p_owner is null or p_owner is distinct from public.pvp_main(p_owner)
+     or not coalesce(public.pvp_is_owner(p_owner),false) then
+    return jsonb_build_object('ok',false,'why','owner only');
+  end if;
+  if p_id is null or p_mode is null or p_mode not in ('next','max')
+     or p_expected_xp is null or p_expected_xp not between 0 and 10000 then
+    return jsonb_build_object('ok',false,'why','bad request');
+  end if;
+  -- Match pvp_parrot_op: possession before bird metadata, so listing/gift cannot win concurrently.
+  perform 1 from public.pvp_inv where player_id=p_owner and item='par:'||p_id and qty=1 for update;
+  if not found then return jsonb_build_object('ok',false,'why','not your parrot'); end if;
+  select * into r from public.pvp_parrots where id=p_id for update;
+  if not found then return jsonb_build_object('ok',false,'why','not your parrot'); end if;
+  if p_owner is distinct from public.pvp_main(p_owner) or not coalesce(public.pvp_is_owner(p_owner),false) then
+    return jsonb_build_object('ok',false,'why','owner only');
+  end if;
+  lv:=public.pvp_pet_lv(r.xp);
+  if r.xp <> p_expected_xp then
+    return jsonb_build_object('ok',false,'why','stale xp','id',p_id,'xp',r.xp,'lv',lv,'colors',public.pvp_parrot_unlock(r.xp));
+  end if;
+  target_xp:=case when p_mode='max' then 10000 else least(10000,100*(lv+1)*(lv+1)) end;
+  if target_xp > r.xp then
+    update public.pvp_parrots set xp=target_xp where id=p_id;
+  end if;
+  return jsonb_build_object('ok',true,'changed',target_xp>r.xp,'id',p_id,'xp',target_xp,
+    'lv',public.pvp_pet_lv(target_xp),'colors',public.pvp_parrot_unlock(target_xp));
+end $$;
+revoke all on function public.pvp_admin_parrot_upgrade(text,uuid,text,integer) from public,anon,authenticated;
+grant execute on function public.pvp_admin_parrot_upgrade(text,uuid,text,integer) to service_role;
+notify pgrst,'reload schema';
+commit;

@@ -1,0 +1,188 @@
+{
+  "repo": "BANKSYDEGEN/pumpfun-pirates-game",
+  "commit": "90124ad0bd45c5e29070a00a4ccc09c17b81117a",
+  "method": "Read-only GitHub fetch_file start_line=1,end_line=1 returned immutable full git blob SHA, compared to SHA1 of git blob header plus exact deployed bytes; 32 unchanged, 3 intended overrides.",
+  "files": {
+    "invCatalog.ts": {
+      "live_blob_sha": "fdaa3c5a58c1c3a731788c65361b50198a763aa3",
+      "git_blob_sha": "fdaa3c5a58c1c3a731788c65361b50198a763aa3",
+      "exact": true
+    },
+    "publicHarbor.ts": {
+      "live_blob_sha": "cc2c15c695bafe6f3518df3d7a66e173e4a26d42",
+      "git_blob_sha": "cc2c15c695bafe6f3518df3d7a66e173e4a26d42",
+      "exact": true
+    },
+    "pets.ts": {
+      "live_blob_sha": "63c9631012110328b1b0543f1c311d2318f7b786",
+      "git_blob_sha": "63c9631012110328b1b0543f1c311d2318f7b786",
+      "exact": true
+    },
+    "rework.ts": {
+      "live_blob_sha": "32061cbf442fe2704ea2aa1c2292f53ebc727cf4",
+      "git_blob_sha": "32061cbf442fe2704ea2aa1c2292f53ebc727cf4",
+      "exact": true
+    },
+    "digSpots.ts": {
+      "live_blob_sha": "a62a6b18a0164f6e1f119427e44b10a6de67eebf",
+      "git_blob_sha": "a62a6b18a0164f6e1f119427e44b10a6de67eebf",
+      "exact": true
+    },
+    "security.ts": {
+      "live_blob_sha": "3cc9219810a09237be3bffe4eeac81000c8f8d5b",
+      "git_blob_sha": "3cc9219810a09237be3bffe4eeac81000c8f8d5b",
+      "exact": true
+    },
+    "houses.ts": {
+      "live_blob_sha": "a2eb744cdf0ba6df93a43ea28b005f8feb9bd40f",
+      "git_blob_sha": "a2eb744cdf0ba6df93a43ea28b005f8feb9bd40f",
+      "exact": true
+    },
+    "deepTreasure.ts": {
+      "live_blob_sha": "1263cb2d55824415b7d727a7c500bb457bb725f1",
+      "git_blob_sha": "1263cb2d55824415b7d727a7c500bb457bb725f1",
+      "exact": true
+    },
+    "doubloonApi.js": {
+      "live_blob_sha": "ec7bee3cb448fb0254c3fde61dfcf55896eb23fb",
+      "git_blob_sha": "ec7bee3cb448fb0254c3fde61dfcf55896eb23fb",
+      "exact": true
+    },
+    "chest.ts": {
+      "live_blob_sha": "8f21fca3e78bb0a838770e392648d6625b9c7660",
+      "git_blob_sha": "8f21fca3e78bb0a838770e392648d6625b9c7660",
+      "exact": true
+    },
+    "roomGen.ts": {
+      "live_blob_sha": "0d29c2022f979e6eb88a64fa023f0ae4c4de2d3e",
+      "git_blob_sha": "0d29c2022f979e6eb88a64fa023f0ae4c4de2d3e",
+      "exact": true
+    },
+    "nftAura.ts": {
+      "live_blob_sha": "8d8a242b233ee8fbfd9f04a4f184790f2dfef96e",
+      "git_blob_sha": "8d8a242b233ee8fbfd9f04a4f184790f2dfef96e",
+      "exact": true
+    },
+    "xp.ts": {
+      "live_blob_sha": "4868d75fd9923fc15e9a342c8236a055f7e8cd45",
+      "git_blob_sha": "4868d75fd9923fc15e9a342c8236a055f7e8cd45",
+      "exact": true
+    },
+    "loot.ts": {
+      "live_blob_sha": "28dd64e036647018283cd4f290899287e934ffd7",
+      "git_blob_sha": "28dd64e036647018283cd4f290899287e934ffd7",
+      "exact": true
+    },
+    "pulse.ts": {
+      "live_blob_sha": "b370694070b6edc002d78d3af0a19984137fd0f9",
+      "git_blob_sha": "b370694070b6edc002d78d3af0a19984137fd0f9",
+      "exact": true
+    },
+    "lib.ts": {
+      "live_blob_sha": "de74cf3a9aafe67c6b4bee5ddda9aef440f111e1",
+      "git_blob_sha": "de74cf3a9aafe67c6b4bee5ddda9aef440f111e1",
+      "exact": true
+    },
+    "fleetQa.ts": {
+      "live_blob_sha": "5eb7eab68a4813a740b6bf213273d6200b67281d",
+      "git_blob_sha": "5eb7eab68a4813a740b6bf213273d6200b67281d",
+      "exact": true
+    },
+    "squad.ts": {
+      "live_blob_sha": "fc67f331da30751184064661f977807508180252",
+      "git_blob_sha": "fc67f331da30751184064661f977807508180252",
+      "exact": true
+    },
+    "casino.ts": {
+      "live_blob_sha": "885ab5a12aef2703ad14ee379528d93480b66671",
+      "git_blob_sha": "885ab5a12aef2703ad14ee379528d93480b66671",
+      "exact": true
+    },
+    "accounts.ts": {
+      "live_blob_sha": "29a9a6ab30df7104184a33bc9b2f165ddc9e3fe1",
+      "git_blob_sha": "29a9a6ab30df7104184a33bc9b2f165ddc9e3fe1",
+      "exact": true
+    },
+    "doubloon.js": {
+      "live_blob_sha": "8dfb5f36188a4946fb39f7be120faa45be821859",
+      "git_blob_sha": "8dfb5f36188a4946fb39f7be120faa45be821859",
+      "exact": true
+    },
+    "adminWorld.ts": {
+      "live_blob_sha": "f65b4de511adb9eb9065c96fe0ef26c05c7fb143",
+      "git_blob_sha": "a4242485beeadc2859533de11d9fbdaf3010dec4",
+      "exact": false
+    },
+    "online.ts": {
+      "live_blob_sha": "ff93d1036c682d25e5409ff39aed936d16bb5ffe",
+      "git_blob_sha": "ff93d1036c682d25e5409ff39aed936d16bb5ffe",
+      "exact": true
+    },
+    "island.ts": {
+      "live_blob_sha": "a7fe7973c982718304439c9302d9e72ec3c48d19",
+      "git_blob_sha": "a7fe7973c982718304439c9302d9e72ec3c48d19",
+      "exact": true
+    },
+    "goals.ts": {
+      "live_blob_sha": "2c92f8fd76e4d82395b911759861ebd8189320b8",
+      "git_blob_sha": "2c92f8fd76e4d82395b911759861ebd8189320b8",
+      "exact": true
+    },
+    "admin.ts": {
+      "live_blob_sha": "cfd6cecb89a3ac49a730a093baab4c646f2552dc",
+      "git_blob_sha": "d7ce14bb7b170f2696ccd1bf0e9dc97698c31bdb",
+      "exact": false
+    },
+    "feed.ts": {
+      "live_blob_sha": "771d68bf2339805b845ed2fe35fd70701d885994",
+      "git_blob_sha": "771d68bf2339805b845ed2fe35fd70701d885994",
+      "exact": true
+    },
+    "index.ts": {
+      "live_blob_sha": "f80d18124699632d09e3005d39bd700498536ac0",
+      "git_blob_sha": "bd66649d2277884493842f0ea3a448cf2fb77889",
+      "exact": false
+    },
+    "scuba.ts": {
+      "live_blob_sha": "2c9af20d4a139427c1f3c1fecbdd3ce6d136fb28",
+      "git_blob_sha": "2c9af20d4a139427c1f3c1fecbdd3ce6d136fb28",
+      "exact": true
+    },
+    "fishing.ts": {
+      "live_blob_sha": "d004b9ebf162e74fd761eb3ce6e420afc7ebf8a8",
+      "git_blob_sha": "d004b9ebf162e74fd761eb3ce6e420afc7ebf8a8",
+      "exact": true
+    },
+    "inventory.ts": {
+      "live_blob_sha": "5c492042330b48ebae2a95d8e5bbd5b7e7b1b506",
+      "git_blob_sha": "5c492042330b48ebae2a95d8e5bbd5b7e7b1b506",
+      "exact": true
+    },
+    "roulette.ts": {
+      "live_blob_sha": "25cd320e25963d95a202bac7768827bbca393507",
+      "git_blob_sha": "25cd320e25963d95a202bac7768827bbca393507",
+      "exact": true
+    },
+    "memo.ts": {
+      "live_blob_sha": "16ba4c8179d8fa2795e5e390f6c92c6982a62e63",
+      "git_blob_sha": "16ba4c8179d8fa2795e5e390f6c92c6982a62e63",
+      "exact": true
+    },
+    "joinGate.ts": {
+      "live_blob_sha": "f0d868ba986f6a520ea5ac5b4b2498244cfe0393",
+      "git_blob_sha": "f0d868ba986f6a520ea5ac5b4b2498244cfe0393",
+      "exact": true
+    },
+    "friends.ts": {
+      "live_blob_sha": "458cbb6542a9ab34a88170d691668736cdb1fcbc",
+      "git_blob_sha": "458cbb6542a9ab34a88170d691668736cdb1fcbc",
+      "exact": true
+    }
+  },
+  "missing_migration_paths": [
+    "20261224020500_admin_parrot_upgrade.sql",
+    "20261224024500_admin_self_booty.sql",
+    "20261224054917_admin_owner_self_booty_receipts.sql",
+    "20261224054924_admin_owner_inventory_upgrades.sql"
+  ]
+}

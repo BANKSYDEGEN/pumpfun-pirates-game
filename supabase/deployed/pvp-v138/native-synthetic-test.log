@@ -1,0 +1,18 @@
+PASS 1 13 current live pinned function bodies match native schema, owner literal deliberately redacted
+PASS 2 4 deployed v138 exact public routine definition hashes, security/ACL and obsolete overload absent
+PASS 3 public/anon calls and service direct receipt access denied
+PASS 4 owner session canonical device/linked wallet/password exact auth, wrong or missing token rejected
+PASS 5 self-credit only permanent seeded group; temp/aux/wallet/foreign/oversize denied
+PASS 6 same UUID concurrent owner self grant exactly once, wrong raw conflict
+PASS 7 live group delta and legacy peer self refusal preserve auxiliary and pending pot
+PASS 8 exact cap rejects partial credit, accepts remaining single unit
+PASS 9 parrot ownership and exact XP guard concurrent next, signed wallet max, no name/color mutation
+PASS 10 concurrent possession transfer wins row lock, stale owner cannot upgrade bird
+PASS 11 atomic owned source, no relic, concurrent next exactly one, replay after transfer cannot re-grant
+PASS 12 actual legal level-20 max, same target receipt no duplicate, another player untouched
+PASS 13 already owned target returns truthful no-op, not extra copy
+PASS 14 real receipt insert failure rolls back inventory addition; clean retry grants once
+PASS 15 actual Edge route + genuine SQL auth/mutation: account proof, target injection, replay no copy, owner denial/cap; global combat not exposed
+PASS 16 actual density Edge/PG bounded values, auth, disabled switch, preserved terrain and no client reward creation
+PASS 17 concurrent actual terrain CAS and density update preserve both writes
+TOTAL 17

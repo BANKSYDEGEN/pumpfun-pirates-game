@@ -1,0 +1,61 @@
+{
+  "version": 138,
+  "status": "ACTIVE",
+  "verify_jwt": false,
+  "import_map": false,
+  "bundle_sha256": "55dbc75aab3f33b5f7bf33c0404bd7b2c9e09fea685f6302430d56eba37fcf13",
+  "migrations": [
+    {
+      "version": "20261224054917",
+      "name": "admin_owner_self_booty_receipts",
+      "statement_count": 1,
+      "md5": "18168cdad1d1caeaedd19dfc1be209cf",
+      "sha256": "4bef696c834c300648b9eeebf8dbb4ec90eaa59c00ac9c2e743422e54cdc24da"
+    },
+    {
+      "version": "20261224054924",
+      "name": "admin_owner_inventory_upgrades",
+      "statement_count": 1,
+      "md5": "6c03db7d9071e337d6d5e6c37662f709",
+      "sha256": "730b77508333cc1657c6b77bbdf20b32ca8cc4fef4572af356e3cb6c5859599d"
+    }
+  ],
+  "uninstalled_versions": [
+    "20261224020500",
+    "20261224024500"
+  ],
+  "public_routines": [
+    {
+      "signature": "pvp_admin_owner_auth_v1(text,text,text)",
+      "definition_md5": "a47c85610cfee1b475c4c7ca006c0390",
+      "security_definer": true,
+      "anon_execute": false,
+      "authenticated_execute": false,
+      "service_role_execute": true
+    },
+    {
+      "signature": "pvp_admin_parrot_upgrade(text,text,text,uuid,text,integer)",
+      "definition_md5": "d45f4321ed46d556404656ee56528f50",
+      "security_definer": true,
+      "anon_execute": false,
+      "authenticated_execute": false,
+      "service_role_execute": true
+    },
+    {
+      "signature": "pvp_admin_self_booty(text,text,uuid,integer)",
+      "definition_md5": "322176d0d466ba57b30089dc41130a57",
+      "security_definer": true,
+      "anon_execute": false,
+      "authenticated_execute": false,
+      "service_role_execute": true
+    },
+    {
+      "signature": "pvp_admin_weapon_upgrade(text,text,text,text,text)",
+      "definition_md5": "ae6229ea6a1bb6a52f4a57662723c2a3",
+      "security_definer": true,
+      "anon_execute": false,
+      "authenticated_execute": false,
+      "service_role_execute": true
+    }
+  ]
+}
