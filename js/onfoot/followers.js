@@ -268,7 +268,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       let armed=false;
       if(i<shown||c.fight||c.zip||c.shoreFight){
         const suppress=c.zip||c.body.swim||c.p.object.userData.canoeSeat||crewSafe?.(c.x,c.z);
-        armed=mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0,c.shoreFight?c:null);
+        armed=mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0,c.shoreFight?c:c.skirmishPose||null);
       }else c.p.object.visible=false;
       if(c.shoreBladePose&&(!c.shoreFight||armed||c.fight==='gun')){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}
       if (c.zip) { if(treadCrew)c.p.groundFrame?.(null,null,true); // [Emerly zipline-v2] riding the cable: zipline.js owns x/y/z + grip; no trail / no 40 m teleport

@@ -111,7 +111,8 @@ import { createRookCTF } from './rookCTF.js';
 import { buildSafeZoneMarks, buildDockBoundaryBuoys } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
 import { createShoreRoster,createShoreCrewCombat } from '../onfoot/shoreCrew.js';
-import { createCrewFight } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
+import { healthStrip,updateHp,tickCrewHp,releaseCrewHp } from '../island/moneyMakers/pillyHud.js';
+import { createCrewFight,createCrewSkirmishHud } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
 import { ownerAllSkins, shopCache, accountInfo, invApi, captureInventoryOwner, walletSession, holderStatus } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
 
 const CSS = `
@@ -997,11 +998,35 @@ export async function createDock(ctx) {
   const isleSafeHud = { _isleSafe: false, _isleSafeOut: 0, _isleSafeZone: null };
   let ctf = null;
   const isSquadMateDock = (id) => { try { const relation=ctf?.relation(id); return relation==null ? !!ctx.pvp?.()?.isSquadMate?.(id) : relation; } catch { return false; } };
+  // Separate cosmetic skirmish strips: never overwrite the actual PVE shore
+  // roster's health or persist a visual knockout. Allocate only on a hit.
+  const crewHud=createCrewSkirmishHud({healthStrip,updateHp,tickCrewHp,releaseCrewHp});
+  const crewSameTeam=(a,b)=>{
+    const state=ctf?.state;if(state?.phase!=='live'||!state?.players)return false;
+    const side=id=>id==='me'?state.side:state.players.find(q=>q.net===id&&q.ready!==false)?.side;
+    const x=side(a),y=side(b);return !!x&&x===y;
+  };
+  const crewGroundBlocked=(x,z,px,pz)=>world.water?.(x,z)!=null||world.deckAt?.(x,z)!=null||
+    !Number.isFinite(world.ground(x,z))||Math.abs(world.ground(x,z)-world.ground(px,pz))>.55||world.blocked(x,z,px,pz);
+  // Use the same terrain collision and dry-ground constraints as shore AI,
+  // and cannot cut through walls, slopes or protected boundaries to attack.
+  const crewStrikeClear=(a,b,mode)=>{
+    const span=Math.hypot(b.x-a.x,b.z-a.z);if(span<.01)return true;
+    const ay=a.y??world.ground(a.x,a.z),by=b.y??world.ground(b.x,b.z);let px=a.x,pz=a.z;
+    for(let d=.4;d<span;d+=.4){const t=d/span,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;
+      if(insideSafeZoneH(x,z)||crewGroundBlocked(x,z,px,pz)||mode==='gun'&&world.ground(x,z)>ay+(by-ay)*t+1)return false;px=x;pz=z;}
+    return !crewGroundBlocked(b.x,b.z,px,pz);
+  };
+  const crewCaptain=id=>{
+    if(id==='me')return onFoot&&!deckWalk&&!shipHull?.inHull&&!houses?.inHouse&&!walker.w.swim&&!walker.w.ride&&!walker.w.air&&!battle?.me?.down?walker.w:null;
+    const q=fnet.peers.get(id);return q?.pirate?.object?.visible&&performance.now()-(q.heard??-Infinity)<4500&&!q.cn&&q.ladder==null&&!q.body?.swim&&!q.body?.air?q:null;
+  };
   const crewFight = createCrewFight({ THREE, scene, sfx: ctx.sfx, ground: (x, z) => world.ground(x, z), rayTrees: world.rayTrees, inSafe: (x, z) => insideSafeZoneH(x, z),
+    nativeStance:true,healthHud:crewHud,weaponReady:(c,mode)=>battle?.followerWeaponReady(c.p.object,mode)===true,muzzleOf:c=>battle?.followerMuzzle(c.p.object),sameTeam:crewSameTeam,walkBlocked:crewGroundBlocked,strikeClear:crewStrikeClear,
     isSquadMate: (id) => isSquadMateDock(id), flagEscort:(id)=>ctf?.escort(id==='me'?myId():id),
     ships: { test: (...a) => ctx.pvp?.()?.gunShipTest?.(...a) || null, hit: (...a) => ctx.pvp?.()?.gunShipHit?.(...a) || 0, aim: () => ctx.pvp?.()?.gunAimCyls?.() || [] }, // [v347] t1821u shoot ships from the island
     crewOf: (id) => (id === 'me' ? (onFoot && crewF?.active ? crewF.list.filter((c) => !c.spectating && !c.shoreFight && (c.p.object.visible || c.fight)) : []) : (fnet.peers.get(id)?.crew?.list || []).filter(c=>!c.spectating)),
-    captainOf: (id) => (id === 'me' ? (onFoot ? walker.w : null) : (fnet.peers.get(id) || null)) });
+    captainOf: crewCaptain });
   function respawnOnShip() {
     const s=P(); if(!on||!inHarbor()||!s?.alive||s.sinking)return false;
     try { imap.close(); squadHall?.close?.(); houses?.closeStorage?.(); casinoUi?.close?.(); } catch {}
@@ -2767,7 +2792,7 @@ export async function createDock(ctx) {
         }
       }
       if(rival)crewFight.protect('me',battle.zone===2?'gun':'sword',rival);
-      else crewFight.stopProtection('me');
+      else {crewFight.stopProtection('me');crewFight.setMode('me',battle.zone===2?'gun':battle.zone===1?'sword':null);}
       crewFight.tick(dt);
     } else {shoreCombat.clear();if (crewFight.active || crewFight.recovering) crewFight.clear();} // [backpack-pvp] after every crew moved
     if (!onFoot) lootBags?.tick?.(dt, { ship: P(), sailing: !canoe || canoe.mode !== 'canoe', canoe: canoe?.mode === 'canoe' ? { x: canoe.state.cx, z: canoe.state.cz } : null }); // sea crates bob + scoop while sailing

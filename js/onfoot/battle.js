@@ -42,7 +42,7 @@ import { swordGeo, musketGeo, swordGlow, SWORD_IDS, SWORD_DEFAULT, MUSKET_IDS, M
 import { toon } from '../toon.js';
 import { carryArmed } from '../carryWeapons.js';
 import { pitSwordOn, pitWeaponId } from '../carryRules.js'; // [Emerly pitsword]
-import { carriedWeapons } from '../pirateGear.js';
+import { carriedWeapons, getLocalGear } from '../pirateGear.js';
 import { isKey, binds, keyName, anyModalOpen } from '../keybinds.js'; // [v339] weapon key (Q) replaces Tab for stance cycle // [Emerly pitsword] inventory USE AS PRIMARY
 import { swordHand, mirrorTwist, handAxis } from './swordHand.js';
 import { SHORE_MUSKET } from './shoreCrew.js';
@@ -532,12 +532,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // Appearance-only rig for followers. Never register with player battle,
   // aim assist, damage, authority or networking.
   const followerRigs=new WeakMap();
-  function followerStance(obj,requested,dt,look=null,external=false,shore=null){
+  function followerStance(obj,requested,dt,look=null,external=false,shore=null,remoteWeapons=null,remoteCaptainGear=null){
     const gear=obj?.userData?.gear;
     if(!obj)return false;
     let r=followerRigs.get(obj);
-    const zone=shore?requested:(requested===Z_PIT&&SWORD_IDS.includes(gear?.carrySword))?Z_PIT:
-      (requested===Z_RANGE&&MUSKET_IDS.includes(gear?.carryMusket))?Z_RANGE:0;
+    const sw=Number.isInteger(remoteWeapons?.sword)&&SWORD_IDS[remoteWeapons.sword]||gear?.carrySword,mu=Number.isInteger(remoteWeapons?.musket)&&MUSKET_IDS[remoteWeapons.musket]||gear?.carryMusket;
+    const localShore=shore&&!shore.remote;
+    const zone=localShore?requested:(requested===Z_PIT&&SWORD_IDS.includes(sw))?Z_PIT:
+      (requested===Z_RANGE&&MUSKET_IDS.includes(mu))?Z_RANGE:0;
     if(!r&&(!zone||external)){
       carryArmed(obj,external&&requested===Z_PIT,external&&requested===Z_RANGE);
       return false;
@@ -545,14 +547,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if(!r){r={...rig(obj),obj};followerRigs.set(obj,r);}
     if(!hookBody(r))return false;
     r.look=look||localWeaponLook();
-    r.followerHand=gear?.carryHand==='L'?'L':'R';
+    r.followerHand=localShore?swordHand(getLocalGear()):remoteCaptainGear?swordHand(remoteCaptainGear):gear?.carryHand==='L'?'L':'R';
     r.st.zone=external?0:zone;
     r.st.w=r.st.zone ? r.st.w+(1-r.st.w)*Math.min(1,dt*10) : 0;
     // Reuse the captain's equipped models, socket grips, cosmetics and
     // timing curves. Only the companion AI can resolve these attacks.
     r.st.flinch=(shore?.shoreFlinch||0)/.2;
     r.st.recoil=shore?.shoreRecoil||0;
-    r.st.reloadLength=SHORE_MUSKET.reload;r.st.reloadTime=shore?.shoreReload||0;
+    r.st.reloadLength=shore?.shoreReloadLength||SHORE_MUSKET.reload;r.st.reloadTime=shore?.shoreReload||0;
     r.shorePitch=shore?.shorePitch||0;
     r.st.act=null;
     if(shore&&zone===Z_PIT&&(shore.shoreWind||shore.shoreStrike)){
@@ -561,11 +563,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
         hitAt+(dur-hitAt)*(1-shore.shoreStrike/.31);
       r.st.act={kind:1,t,hit:true};
     }
-    dress(r,r.st.zone,shore?swordId:gear?.carrySword,shore?musketId:gear?.carryMusket);
+    dress(r,r.st.zone,localShore?swordId:sw,localShore?musketId:mu);
     if(external)carryArmed(obj,requested===Z_PIT,requested===Z_RANGE);
     return !!r.st.zone;
   }
   function muzzleWorld(R, out) { if (!R.musket) return out.set(0, 0, 0); R.musket.updateWorldMatrix(true, false); return out.copy(musketMuzzle(R.musketId)).applyMatrix4(R.musket.matrixWorld); }
+  // Presentation-only follower socket queries for cosmetic crew skirmishes.
+  function followerWeaponReady(obj,mode){const r=followerRigs.get(obj),z=mode==='gun'?Z_RANGE:Z_PIT,w=mode==='gun'?r?.musket:r?.sword;return r?.st?.zone===z&&!!w?.visible&&!!w.parent;}
+  function followerMuzzle(obj){const r=followerRigs.get(obj);return followerWeaponReady(obj,'gun')?muzzleWorld(r,new THREE.Vector3()):null;}
   function bladeTip(R, out) { if (!R.sword) return null; R.sword.updateWorldMatrix(true, false); const tip = R.sword.userData.forge?.tip; if (tip) return out.fromArray(tip).applyMatrix4(R.sword.matrixWorld); const e = weaponEmpty('sword', R.swordId, 'tip'); return (e ? out.copy(e) : out.set(0, 0.8, 0)).applyMatrix4(R.sword.matrixWorld); } // [Emerly] the model's tip empty (rapier ~1.0 m)
   function knock(R, k) {
     if (!R.fig) return;
@@ -1184,5 +1189,5 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     swordTiming: ARENA.sword,
     voyageLine:()=>{const {lanes,line,y}=BA.RANGE;const [x,z]=H(...BA.rangeTown(lanes[Math.floor(lanes.length/2)],line+.65));return {x,z,y};},
     voyageLoadout:slot=>slot==='blade'?SWORD_IDS.includes(swordId):slot==='gun'&&MUSKET_IDS.includes(musketId),
-    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, followerStance, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, get swimSword() { return !!swimBlade(); }, swingAtShark, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
+    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, followerStance, followerWeaponReady, followerMuzzle, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, get swimSword() { return !!swimBlade(); }, swingAtShark, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
 }
