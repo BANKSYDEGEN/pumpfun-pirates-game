@@ -402,8 +402,40 @@ function v7Material(src, p, low, tint) {
       if (p._performance) applyFaceRig(s,p._performance,p.female);
       applyV8Finish(s, p.female, !!p._plaitFlow, !!p._maleMotion, !!p._braidMotion);
     }
+    // A small albedo-relative floor for actual world characters only.
+    // It fades to zero on already lit surfaces, preserves tinted skin,
+    // hair and eyes, and leaves the environment/preview lighting alone.
+    if(p.worldLitWardrobe&&!p.forCrew)s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+      const vec3 pirateLuma = vec3(.2126,.7152,.0722);
+      float pirateReflectance = max(.04,dot(diffuseColor.rgb,pirateLuma));
+      float pirateLight = dot(outgoingLight,pirateLuma)/pirateReflectance;
+      outgoingLight += diffuseColor.rgb * (.88*max(0.,.14-pirateLight));
+      #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (p._maleMotion ? 'male-ultra2-' : p._braidMotion ? 'female-ultra2-' : '') + (solid ? 'solid-hair-' : '') + (v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : '')); return m;
+  m.customProgramCacheKey = () => (p.worldLitWardrobe&&!p.forCrew?'world-read2-':'')+(p._maleMotion ? 'male-ultra2-' : p._braidMotion ? 'female-ultra2-' : '') + (solid ? 'solid-hair-' : '') + (v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : '')); return m;
+}
+// Real-world wardrobe only: preserve directional highlights and baked color,
+ // but keep the shadow side readable under the very dark night sky.
+export function worldWardrobeReadFloor(mat) {
+  if(!mat?.isMeshLambertMaterial&&!mat?.isMeshToonMaterial)return mat;
+  if(mat.userData.worldWardrobeReadFloor)return mat;
+  const previous=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+  mat.onBeforeCompile=function(s,r){
+    previous.call(this,s,r);
+    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+      const vec3 clothLuma=vec3(.2126,.7152,.0722);
+      float clothReflectance=max(.04,dot(diffuseColor.rgb,clothLuma));
+      float clothLight=dot(outgoingLight,clothLuma)/clothReflectance;
+      // Very dark fabric keeps a little coloured detail instead of
+      // becoming an indistinguishable black silhouette. Fade in only
+      // for low albedo AND low incoming light; white cloth stays .12.
+      float darkClothLift=.30*(1.-smoothstep(.04,.18,clothReflectance))*(1.-smoothstep(.08,.25,clothLight));
+      outgoingLight+=diffuseColor.rgb*(.88*max(0.,.12+darkClothLift-clothLight));
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey=()=>key+'|wardrobe-read2';
+  mat.userData.worldWardrobeReadFloor=true;
+  return mat;
 }
 let _grad = null;
 // The supplied label is "<slot> <asset id>". Matching whole categories keeps

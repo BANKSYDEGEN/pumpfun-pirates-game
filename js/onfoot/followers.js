@@ -109,7 +109,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     // NPC followers receive scene light on Low; the player's own gear
     // and existing High materials keep the original render path.
     const seed=identity(i),look=seed==null?LOOKS[i%LOOKS.length]:{skin:crewAppearance(seed).skinColor-1,hair:crewAppearance(seed).hairColor-1,female:crewAppearance(seed).female};
-    const p = loadPirate({ look, low, outline: false, worldLitWardrobe: low, bodyFromGear:seed!=null }); p.setScubaOutfit(scubaOutfit); dressFollower(p,slotGear(gear,i),cur.c); p.object.visible = false; scene.add(p.object);
+    const p = loadPirate({ look, low, outline: false, worldLitWardrobe: true, bodyFromGear:seed!=null }); p.setScubaOutfit(scubaOutfit); dressFollower(p,slotGear(gear,i),cur.c); p.object.visible = false; scene.add(p.object);
     const c = { shoreSlot:i, lookSeed:seed, shoreDead:!!shoreRoster&&!shoreRoster.health(i), p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
     crew.push(c); if (i<n) base.push(c);
   }

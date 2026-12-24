@@ -28,7 +28,7 @@ import * as THREE from 'three';
 import { PET_RIG } from './petRig.js';   // [Raul items redo 2] the ground pets' rig + motion
 import { petPose, newPetState, PET_SIT, PET_KIND_ID } from './petMotion.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { finishGear, v5Fwd, v5Inv, v5Hat, loadPirateGLB, gradient, TINTS } from './pirateGLB.js';
+import { worldWardrobeReadFloor, finishGear, v5Fwd, v5Inv, v5Hat, loadPirateGLB, gradient, TINTS } from './pirateGLB.js';
 import { recolorPixels } from './gearRecolor.js';
 import { BOOT_CUT, BOOT5, bootKeep, bootHides, fitV7MaleSole } from './bootPeg.js';   // [Raul items redo] boots x peg legs   // [Raul gear colours] helmet + mask hat colours
 
@@ -857,6 +857,10 @@ function repairFemaleStripeBake(m, low) {
   };
   m.customProgramCacheKey=()=>key()+'|female-tee-atlas-v1';
 }
+// One policy for fitted, procedural and privateer wardrobe paths. Keep
+// intentional Ghost inlay full-bright on Low and pet rigs/baked crew in
+// their original material path; ordinary world clothing reacts to light.
+export const worldWardrobeLit = (p, def) => !!p.worldLitWardrobe&&!p.forCrew&&!def.meshy&&!def.glow&&!def.id.includes('_ghost_');
 function itemMaterial0(src, low, lit) {
   if (low) return new (lit ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ name: 'item_lo', map: src.map || null, vertexColors: true });
   return new THREE.MeshToonMaterial({ name: 'item_hi', map: src.map || null, normalMap: src.normalMap || null, vertexColors: true, gradientMap: gradient() });
@@ -937,7 +941,7 @@ function remapped(url, src, names) {  // item skinIndex -> pirate skeleton bone 
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(a, 4)); g.setIndex(src.geometry.index); g.computeBoundingSphere(); _remap.set(url, g); return g;
 }
 async function build(p, def, opts) {
-  const wardrobeMaterial = (src, low, two) => itemMaterial(src, low, two, p.worldLitWardrobe && !def.meshy && !def.id.includes('_ghost_'));
+  const wardrobeMaterial = (src, low, two) => itemMaterial(src, low, two, worldWardrobeLit(p,def));
   if(def.privateer){
     const r=def.privateer, body=p.atlasMeshes[0], names=body.skeleton.bones.map(b=>b.name),low=p.lod==='lo'||!!p.forCrew;
     if(!p.v7)throw Error('Privateers require native rig');
@@ -1116,7 +1120,7 @@ async function build(p, def, opts) {
   body.parent.add(m); m.bind(skel, body.bindMatrix);
   const under = p.warp && underOn(p, def.id) ? underShell(p, body, UNDER[def.id], opts.colors?.[UNDER[def.id].tint] || def.tint?.[UNDER[def.id].tint], low) : null;   // [v136]
   if (under) { const u = new THREE.SkinnedMesh(under, wardrobeMaterial({}, low)); u.name = 'item_' + def.id + '_under'; u.frustumCulled = false; m.add(u); u.bind(skel, body.bindMatrix); }
-  return { obj: m, decal: def.skull ? skullDecal(geo, skel, body, low) : null };
+  return { obj: m, decal: def.skull ? skullDecal(geo, skel, body, low,{worldLit:worldWardrobeLit(p,def)}) : null };
 }
 // [v136] BANKSY "That male jacket is still bad": the v5 body (broader male chest / shoulders) poked through the v4 coat warped onto
 // it (skin shards on the lapels, collar and shoulders, specks on the back). The coat stays as authored; the BODY under it is pulled in:
@@ -2319,7 +2323,7 @@ function v8MarinerPeg(p,id) {
   return `assets/pirates/items/v8_mariner_peg_r1/${id}_${p.female ? 'female' : 'male'}_${p.lod}.glb`;
 }
 async function buildV5(p, def, opts, low, body, skel, names) {
-  const wardrobeMaterial = (src, low, two) => itemMaterial(src, low, two, p.worldLitWardrobe && !def.meshy && !def.id.includes('_ghost_'));
+  const wardrobeMaterial = (src, low, two) => itemMaterial(src, low, two, worldWardrobeLit(p,def));
   if (def.meshy) { const o = await meshyScene(def.meshy, def.id); o.name = 'item_' + def.id; o.position.fromArray(PET_RIG[def.id].anchor); body.parent.add(o); if (o.userData.layer) p.addPost?.('items', itemsPost, 2); return { obj: o }; }   // [v360] beside your foot (bind space)
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
   const url = p.forCrew && p.v7 ? CREW_ITEM_LODS[sourceURL] || sourceURL : sourceURL;
@@ -2377,7 +2381,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (/^hook_[lr]$/.test(def.id) && p.v7 && p.forCrew && !p.female) { const sx = def.id === 'hook_l' ? 1 : -1, P = geo.attributes.position = geo.attributes.position.clone(); for (let i = 0; i < P.count; i++) P.setX(i, P.getX(i) - sx * V7M_HOOK_SHIFT); P.needsUpdate = true; geo.computeBoundingSphere(); }
   const hookFit = p.forCrew && nativeHookHide(p,def.id);
   if (hookFit) nativeHookSurface(geo,def.id,low,p);
-  const decal = def.skull ? skullDecal(geo, skel, body, low, def.skullOpt || {}) : null;
+  const decal = def.skull ? skullDecal(geo, skel, body, low, {...(def.skullOpt||{}),worldLit:worldWardrobeLit(p,def)}) : null;
   const v5hide = hookFit || (def.crownFit ? fitCrown(geo, p) : null);
   const flatten = def.crownFit ? (v5hide && crownTuck(v5hide, p)) : def.slot === 'head' && !def.noFlatten ? hatFlatten(geo) : null;
   const cl = def.v5cloth ? { cloth: true, hex, col0: def.base ? colors3(geo.attributes.color) : null } : null;
@@ -2473,7 +2477,7 @@ export function skullDecal(geo, skel, body, low, opt = {}) {
   for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) { const i0 = a * (G + 1) + b, i1 = i0 + G + 1; idx.push(i0, i1, i0 + 1, i0 + 1, i1, i1 + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.setIndex(idx); g.computeVertexNormals();
-  const mat = low ? new THREE.MeshBasicMaterial({ name: 'skull_decal', map: skullTexture(), alphaTest: 0.5, side: THREE.DoubleSide })
+  const mat = low ? new (opt.worldLit?THREE.MeshLambertMaterial:THREE.MeshBasicMaterial)({ name: 'skull_decal', map: skullTexture(), alphaTest: 0.5, side: THREE.DoubleSide })
     : new THREE.MeshToonMaterial({ name: 'skull_decal', map: skullTexture(), alphaTest: 0.5, side: THREE.DoubleSide, gradientMap: gradient() });
   const m = new THREE.SkinnedMesh(g, mat); m.name = 'skull_decal'; m.frustumCulled = false; m.userData.skullDecal = true;
   body.parent.add(m); m.bind(skel, body.bindMatrix); return m;
@@ -2752,6 +2756,10 @@ export async function equip(p, id, opts = {}) {
   if (def.slot==='beard' && p._maleMotion) fitMovingBeard(it.obj,id,p._maleMotion);
   if(p.v9&&it.obj)it.obj.userData.characterVersion=9;
   finishUltraWardrobe(p,def,it.obj?.material,skullTexture);
+  if(worldWardrobeLit(p,def)){
+    it.obj?.traverse(o=>{if(o.isMesh)worldWardrobeReadFloor(o.material);});
+    if(it.decal?.material)worldWardrobeReadFloor(it.decal.material);
+  }
   if (p.items[def.slot]) drop(p.items[def.slot]);
   p.items[def.slot] = { id, hide: def.hide, paint: def.paint, ...it, v5hide: def.v5 ? (it.v5hide || def.v5hide) : null };
   updateCoverage(p, def.slot);

@@ -25,7 +25,7 @@ import { birdFlight, birdTick, newBirdState } from './petMotion.js';   // [Raul 
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { FEMALE_HAIR_DEFAULT } from './femaleHair.js';
-import { finishGear, TINTS, v5Fwd, v5Inv, v5Hat, loadPirateGLB } from './pirateGLB.js';
+import { worldWardrobeReadFloor, finishGear, TINTS, v5Fwd, v5Inv, v5Hat, loadPirateGLB } from './pirateGLB.js';
 // [v360 BANKSY t1917u] V7 bodies: the Meshy parrots (crowned = gold / diamond, plain = blue), feet on the shoulder at V7_SEAT
 const MESHY_PARROT = { parrot_gold: 'crown', parrot_diamond: 'crown', parrot_blue: 'plain' }, V7_SEAT = [0.25, 0.76, 0.06], V7_PARROT_S = 0.7, _mp = new Map();
 function meshyParrot(kind) { if (!_mp.has(kind)) _mp.set(kind, loadPirateGLB(`assets/pirates/items/v7/parrot_${kind}_v7.glb`).then((g) => { let m = null; g.scene.traverse((o) => { if (o.isMesh && !m) m = o; }); const ge = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry; return { pos: ge.attributes.position.array, nrm: ge.attributes.normal.array, col: ge.attributes.color }; })); return _mp.get(kind); }
@@ -449,9 +449,14 @@ function gradient() {
 }
 const _mats = {};
 function gearMat(low, stripe = '#222c4e', lit = false) {   // High: toon like Raul's body; Low: unlit (light baked into the vertex colours like Raul's Low atlas). One per stripe colour (<= 1 per skin)
-  return (_mats[(low ? (lit ? 'world-lo' : 'lo') : 'hi') + stripe] ||= low
-    ? new (lit ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ name: 'pirate_gear_lo', vertexColors: true, map: stripeTex(stripe) })
-    : finishGear(new THREE.MeshToonMaterial({ name: 'pirate_gear', vertexColors: true, map: stripeTex(stripe), gradientMap: gradient() })));
+  const key=(lit?'world-':'')+(low?'lo':'hi')+stripe;
+  if(!_mats[key]){
+    const mat=low
+      ? new (lit ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({name:'pirate_gear_lo',vertexColors:true,map:stripeTex(stripe)})
+      : finishGear(new THREE.MeshToonMaterial({name:'pirate_gear',vertexColors:true,map:stripeTex(stripe),gradientMap:gradient()}));
+    _mats[key]=lit?worldWardrobeReadFloor(mat):mat;
+  }
+  return _mats[key];
 }
 const LDIR = new THREE.Vector3(0.35, 0.8, 0.5).normalize();
 const shade = (nx, ny, nz) => 0.58 + 0.42 * Math.max(0, nx * LDIR.x + ny * LDIR.y + nz * LDIR.z) + 0.08 * Math.max(0, ny);
@@ -845,7 +850,7 @@ function dressClothes(p, gear, colors) {
     if (p.gearMesh) { p.gearMesh.removeFromParent(); p.gearMesh.geometry.dispose(); if (p.gearMesh.userData.bird) p.gearMesh.material.dispose(); p.gearMesh = null; }
     const rj = syncRaul(p, gear, colors, ticket);
     const geo = buildGearGeometry(p, body, gear, lib, colors); if (!geo) return rj.then(() => null);
-    const m = new THREE.SkinnedMesh(geo, gearMat(p.lod === 'lo', geo.userData.stripe, p.worldLitWardrobe)); m.name = 'pirate-gear'; m.userData.isGear = true;
+    const m = new THREE.SkinnedMesh(geo, gearMat(p.lod === 'lo', geo.userData.stripe, p.worldLitWardrobe&&!geo.userData.bird)); m.name = 'pirate-gear'; m.userData.isGear = true;
     if (geo.userData.bird) { birdLayer(m, geo.userData.bird.c); p.addPost?.('bird', birdPost, 3); }   // [Raul items redo 2] the parrot flies a loop + lands back
     m.frustumCulled = false; m.castShadow = p.lod !== 'lo';
     body.parent.add(m); m.bind(body.skeleton, body.bindMatrix); p.gearMesh = m; return rj.then(() => m);

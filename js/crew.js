@@ -470,7 +470,7 @@ export function addCrew(ship, { lower = [], guns = [], walk = null, boss = false
 export function createCrewRoomDisplay(spots) {
   const group = new THREE.Group(); group.name = 'hull_crew_room';
   const p = spots[0];
-  const figure = pirateFigure({ height: PIRATE_STANDING_HEIGHT, low: !((gfxFlags.ultra||gfxFlags.nativeTex)&&!gfxFlags.phoneMode&&!gfxFlags.compact), bodyFromGear: true,
+  const figure = pirateFigure({ height: PIRATE_STANDING_HEIGHT, low: !((gfxFlags.ultra||gfxFlags.nativeTex)&&!gfxFlags.phoneMode&&!gfxFlags.compact), bodyFromGear: true, worldLitWardrobe: true,
     gear: { ...CREW_LOOK, ...crewGear() }, clip: 'idle' });
   figure.position.set(p.x, p.y || 0, p.z); figure.rotation.y = p.yaw ?? 0; group.add(figure);trackDeckFigure(figure);
   group.userData.dressCrew = (gear, colors) => {

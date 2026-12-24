@@ -55,8 +55,10 @@ export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_
         p.syncHelmSkin();
       }
       if (old) { LIVE.delete(old); disposeFlyingParrot(old); old.root.removeFromParent(); try { old.dispose?.(); } catch {} }   // the old body goes once the new one is in (no blank frame)
-      // Island actors share display geometry with player Low, not its full-bright wardrobe.
-      p.worldLitWardrobe = worldLitWardrobe && !local;
+      // Actual world actors (including the owner's compact wardrobe) share
+      // the lit body route. Thumbnail/preview and baked crew callers opt
+      // out by leaving this false.
+      p.worldLitWardrobe = worldLitWardrobe;
       p.localWardrobe = !!local;
       const dressed = gearOnReady(root, p);
       onReady?.(p, dressed);
@@ -106,5 +108,5 @@ export function tickPirates(dt, camera) { if (camera) setOptCamera(camera); for 
 // captainSlot builder: captain JSON -> a ~2.1-unit figure (captainSlot scales it to the deck crew height) on the 'steer' clip
 // gear: captain.gear ({ hat, outfit, eyes, parrot, hook, hatColor }), captain.skin = their ship skin (clothes colours); captain.local = YOUR captain (re-dressed by setLocalGear, reads the local save)
 // captain.remote = another player's captain (Low LOD everywhere: 2 draw calls + 1 for the gear)
-export const buildCaptainV4 = (low) => (captain) => pirateFigure({ look: captain?.look || captain || {}, low: low || !!captain?.remote, height: 2.1, clip: 'steer',
+export const buildCaptainV4 = (low) => (captain) => pirateFigure({ look: captain?.look || captain || {}, low: low || !!captain?.remote, height: 2.1, clip: 'steer', worldLitWardrobe:true,
   gear: captain?.local ? getLocalGear() : (captain?.gear || null), gearColors: captain?.skin ? { skin: captain.skin } : null, local: !!captain?.local, voiceKey: captain?.local ? LOCAL_VOICE_FACE : captain?.voiceId, bodyFromGear: !!(captain?.local || captain?.gear),remoteDetail:!low&&!!captain?.remote });
