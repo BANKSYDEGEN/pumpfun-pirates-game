@@ -18,6 +18,25 @@ export function renderPixelRatio(width, height, wanted = 1, ultra = false, budge
   return Math.min(ratio, budget?.ratio ?? 2, Math.sqrt((budget?.pixels ?? pixels) / (w * h)));
 }
 
+// VisualViewport is the right height for browser bars and the keyboard
+// at normal page scale. During native page magnification (or WebKit's
+// stale post-zoom report), however, its width can be a fraction of the
+// layout viewport. Resizing the game to that fraction leaves a postage-
+// stamp canvas beneath controls still positioned in layout coordinates.
+export function gameViewportSize(width,height,visual,mobile=false) {
+  const w=Math.max(1,Math.round(width)||1),h=Math.max(1,Math.round(height)||1);
+  const vw=Math.round(visual?.width)||w,vh=Math.round(visual?.height)||h;
+  if(mobile) {
+    const scale=Number(visual?.scale);
+    // Ignore fractional reporting noise, but not a different layout
+    // width. At 1x the visual width still tracks layout when only the
+    // address bar/keyboard changes the visible height.
+    if((Number.isFinite(scale)&&scale>0&&Math.abs(scale-1)>.02)||
+      Math.abs(vw-w)>Math.max(4,w*.025))return [w,h];
+  }
+  return [Math.max(1,vw),Math.max(1,vh)];
+}
+
 // On 4K High the starting ratio is already 2/3, below the old fixed 0.75
 // floor. Use proportional steps there and rebuild the list on screen changes.
 export function resolutionSteps(cap, presets, allowSubNative = true) {

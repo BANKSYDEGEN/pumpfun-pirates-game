@@ -13,7 +13,7 @@ import {watchReleaseUpdate,updateLaunchBlocked} from './updateNotice.js';
 import { seaLife } from "./seaLife.js";
 import { breachSpray, waterSampler } from './breachSpray.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
-import { renderPixelRatio, sceneSamples, adaptiveDownThreshold, phoneBufferBudget, resolutionSteps } from './graphicsBudget.js';
+import { renderPixelRatio, sceneSamples, adaptiveDownThreshold, phoneBufferBudget, resolutionSteps, gameViewportSize } from './graphicsBudget.js';
 import { createGameplayHint, createVoyageHud } from './hudDeclutter.js';
 // PUMPFUN PIRATES · Storm Hunt — main game
 import { mergeIslandKits, installShadowProxies, trimSmallCasters } from './staticMerge.js';
@@ -2180,6 +2180,7 @@ function skipOffscreenMoorings() {
   }
 }
 function drawGameFrame() {
+  reconcileViewport();
   wakes.projectOn(wakeSurface, wakeStencil && ocean.mesh.visible && ocean.mesh.material === wakeSurface);
   if (playerView.presenting) {
     if(playerView.immersive)renderer.render(scene,playerView.xrCamera);
@@ -2561,10 +2562,7 @@ function recordDockArrival() {
 
 // ---------- viewport (Safari / in-app browsers: size to the *visible* area) ----------
 function viewSize() {
-  const vv = window.visualViewport;
-  const w = Math.round(vv ? vv.width : innerWidth) || innerWidth;
-  const h = Math.round(vv ? vv.height : innerHeight) || innerHeight;
-  return [w, h];
+  return gameViewportSize(innerWidth, innerHeight, window.visualViewport, isMobile);
 }
 function fitCamera(w, h) {
   const aspect = w / h;
@@ -2602,7 +2600,12 @@ function onResize(requestedRatio) {
     ADAPT.slow = ADAPT.fast = ADAPT.t0 = 0;
   }
   renderer.getSize(viewportSize);
-  if (viewportSize.x !== w || viewportSize.y !== h || current !== pr) resizeSurface(w, h, pr);
+  if (viewportSize.x !== w || viewportSize.y !== h || current !== pr ||
+      canvas.width !== Math.floor(w*pr) || canvas.height !== Math.floor(h*pr)) resizeSurface(w, h, pr);
+  else if (canvas.style.width !== w+'px' || canvas.style.height !== h+'px') {
+    // Repair a stale CSS surface without reallocating a healthy buffer.
+    canvas.style.width=w+'px';canvas.style.height=h+'px';
+  }
   if (composer && (postWidth !== canvas.width || postHeight !== canvas.height)) {
     postWidth = canvas.width; postHeight = canvas.height;
     composer.setSize(postWidth, postHeight);
@@ -2613,7 +2616,18 @@ function onResize(requestedRatio) {
   // iOS sometimes scrolls the layout viewport (toolbars / keyboard); pin it back unless typing
   if (document.activeElement?.tagName !== 'INPUT') window.scrollTo(0, 0);
 }
-let resizeQueued = false;
+let resizeQueued = false, nextViewportCheck=0;
+// Some mobile viewport recoveries omit the final resize event. Check
+// only numeric sizes periodically during play, with no computed-layout
+// read and no resize or graphics-quality change when already coherent.
+function reconcileViewport(){
+  if(!isMobile||resizeQueued||document.hidden||renderer.xr.isPresenting)return;
+  const now=performance.now();if(now<nextViewportCheck)return;nextViewportCheck=now+250;
+  const [w,h]=viewSize(),pr=renderer.getPixelRatio();renderer.getSize(viewportSize);
+  if(viewportSize.x!==w||viewportSize.y!==h||
+    canvas.style.width!==w+'px'||canvas.style.height!==h+'px'||
+    canvas.width!==Math.floor(w*pr)||canvas.height!==Math.floor(h*pr))queueResize();
+}
 function queueResize() { if (resizeQueued) return; resizeQueued = true; requestAnimationFrame(() => { resizeQueued = false; onResize(); }); }
 addEventListener('resize', queueResize);
 addEventListener('orientationchange', () => { queueResize(); setTimeout(onResize, 250); setTimeout(onResize, 700); });
