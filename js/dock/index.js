@@ -1844,6 +1844,7 @@ export async function createDock(ctx) {
     deckWalk.fromHelm=fromHelm;
     markCanoeSites(D);
     helmFrames=2;
+    if(scene.userData)scene.userData.helmTransition=true;
     // Retire the helm controls now. A quick second input before the next
     // draw must not start sailing or activate an obsolete helm prompt.
     actA=actB=actC=actD=null;
@@ -1873,7 +1874,7 @@ export async function createDock(ctx) {
     if(!deckWalk)return false;
     const leaving=ashore&&!deckWalk.visit&&deckWalk.dockJump?.crossed;
     if(leaving)protectLanding(!!walker.w.body.air);
-    if(!ashore){helmFrames=2;canoe?.stowDeckLaunch(P());}
+    if(!ashore){helmFrames=2;if(scene.userData)scene.userData.helmTransition=true;canoe?.stowDeckLaunch(P());}
     for(const m of deckWalk.canoeMarks||[]){m.removeFromParent();m.geometry.dispose();m.material.dispose();}
     deckWalk.canoeMarks=null;
     deckWaterOcclusion.restore();

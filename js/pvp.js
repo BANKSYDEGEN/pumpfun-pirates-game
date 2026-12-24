@@ -866,7 +866,7 @@ export function createPvp(K) {
         }
         hb.grace = false;
         if (r?.state !== 'play') { hb.fleetAdmission=null; hb.copy = 0; hb.n = 0; if (room) hbDisconnect(); // [cache-queue] SEAS ARE CROWDED card + backoff (6 s -> 60 s, jittered); a 'full' seat keeps the private harbor
-          if (r?.state === 'full' || r?.state === 'error' || !r) netGate.fail('harbor', { full: r?.state === 'full', status: r?.status || 0, retryAfter: r?.retryAfter || 0, startup }); return; }
+          if (r?.state === 'full' || r?.state === 'error' || !r) netGate.fail('harbor', { full: r?.state === 'full', status: r?.status || 0, retryAfter: r?.retryAfter || 0, startup, duringPlay: K.game.state==='playing' && !!K.dock?.on }); return; }
         netGate.ok('harbor');
         applyHarborSeat(r,now);
         // A reconnect/server switch whose old physical berth is occupied

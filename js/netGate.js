@@ -42,12 +42,12 @@ export function createGate({ clock = () => Date.now(), rnd = Math.random, ui = n
   const sync = () => { const v = vis(); if (v) { ui?.show(view(v)); shown = v; } else if (shown) { ui?.hide(); shown = null; folded = null; } };
   return {
     // a failed / full answer: returns the wait (ms) before this source may ask again
-    fail(k, { status = 0, full = false, retryAfter = 0, quiet = false, startup = false, pos = 0, cap = 0, in_world = 0, ahead = 0, queue = 0, solo } = {}) {
+    fail(k, { status = 0, full = false, retryAfter = 0, quiet = false, startup = false, duringPlay = false, pos = 0, cap = 0, in_world = 0, ahead = 0, queue = 0, solo } = {}) {
       const s = src.get(k) || { n: 0, until: 0 }; s.n++; const ms = backoffMs(s.n, { retryAfter, rnd, cfg });
       s.until = clock() + ms; s.reason = full ? 'full' : status ? 'busy' : 'offline'; s.show = !quiet && (k !== 'api' || s.n >= cfg.apiStreak);
       // The world was already admitted: a single transient first heartbeat should not take input away.
       // Retry timing and all explicit server responses stay the same.
-      s.compact = k === 'harbor' && startup && s.n === 1 && s.reason === 'offline';
+      s.compact = k === 'harbor' && s.reason === 'offline' && (duringPlay || (startup && s.n === 1));
       s.pos = pos | 0; s.cap = cap | 0; s.in_world = in_world | 0; s.ahead = ahead | 0; s.queue = queue | 0; s.solo = solo !== false;
       src.set(k, s); sync(); return ms;
     },

@@ -190,7 +190,7 @@ async function populate(state,gear=null,colors=null){const ticket=++state.ticket
  for(const seat of state.seats){const female=crewFemale(seat.lookV ?? seat.v),g=gear||GENERIC_CREW_STYLES[0],key=JSON.stringify([female,g]);if(!sets.has(key))sets.set(key,{female,g,seats:[]});sets.get(key).seats.push(seat);}
  const entries=await Promise.all([...sets.values()].map(async s=>({...s,T:await template(s.female,state.low,s.g,colors)})));if(state.disposed||ticket!==state.ticket)return;
  // The player may have switched ships, turned away, or hidden the tab.
- if(((!state.wanted||!attached(state))&&!(state.hiddenWarm&&attached(state,true)))||document.hidden){state.dirty=true;return;}
+ if(state.scene?.userData?.helmTransition||((!state.wanted||!attached(state))&&!(state.hiddenWarm&&attached(state,true)))||document.hidden){state.dirty=true;return;}
  clear(state,state.viewSource===state.mesh.geometry);
  for(const entry of entries){const T=entry.T,actors=entry.seats.map(seat=>{const root=cloneRig(T.p.root),parts=T.meshes.map(part=>part.path.reduce((o,i)=>o.children[i],root)),body=parts.find(o=>o.isSkinnedMesh),mixer=new THREE.AnimationMixer(root);const head=body.skeleton.bones.find(b=>b.name.toLowerCase()==='head');
  return {seat,root,parts,mixer,skeleton:body.skeleton,motion:{},clip:'',action:null,
@@ -328,7 +328,7 @@ function attached(s,allowHiddenLod=false) {
 function requestDetail(s) {
  s.pending=true;
  const start=()=>{
-  if(s.disposed||!s.wanted||!attached(s)||document.hidden){s.pending=false;return;}
+  if(s.disposed||s.scene?.userData?.helmTransition||!s.wanted||!attached(s)||document.hidden){s.pending=false;return;}
   s.dirty=false;
   populate(s,s.gear,s.colors).catch(e=>{
    if(!s.disposed&&!s.dirty){
@@ -354,6 +354,7 @@ function register(scene){
   camera.getWorldPosition(cameraP);
   frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   candidates.length=0;
+  const cut=scene.userData?.helmTransition===true;
   let bakedLong=false;
   for(const s of states){
    if(s.disposed||s.scene!==scene)continue;
@@ -375,7 +376,7 @@ function register(scene){
    s.mesh.material.uniforms.uNativeCrew.value=0;
    if(s.mesh.visible&&s.distance>=(s.originalRange*camera.zoom)**2&&frustum.intersectsSphere(sphere)){
     const needsBake=s.long?.source!==s.mesh.geometry;
-    if(!needsBake||!bakedLong){showLongCrew(s);bakedLong ||= needsBake;}else s.mesh.visible=false;
+    if(!needsBake||(!cut&&!bakedLong)){showLongCrew(s);bakedLong ||= needsBake;}else s.mesh.visible=false;
    }
   }
   candidates.sort((a,b)=>a.distance-b.distance);
@@ -396,7 +397,8 @@ function register(scene){
    (s.low?warmLow:warmHigh).push(s);
   }
   for(const [warm,keep] of warmLists){
-   if(warm.length<=keep)continue;
+   // No new rig allocation/eviction on the protected helm camera cut.
+   if(cut||warm.length<=keep)continue;
    warm.sort((a,b)=>(b.lastNear||0)-(a.lastNear||0));
    for(let i=keep;i<warm.length;i++){
     const s=warm[i],visible=s.mesh.visible;
@@ -409,7 +411,7 @@ function register(scene){
    const s=candidates[i];
    // Never churn evicted native rigs during a rapid camera sweep. The
    // original animated merged crew remains until selection settles.
-   if(s.dirty&&!s.pending&&!requested&&now>=(s.retryAfter||0)&&(!s.evicted||now-s.nearSince>=.35)){
+   if(!cut&&s.dirty&&!s.pending&&!requested&&now>=(s.retryAfter||0)&&(!s.evicted||now-s.nearSince>=.35)){
     requestDetail(s);requested=true;
    }
    if(!s.ready)continue;
@@ -455,7 +457,7 @@ export function prewarmHiddenNativeCrew(state,scene){
  if(!state||!scene||state.disposed||state.ready||state.pending||!state.dirty||performance.now()/1000<(state.retryAfter||0)||!attached({...state,scene},true)||document.hidden)return false;
  state.scene=scene;register(scene);state.pending=true;state.hiddenWarm=true;
  const run=()=>{
-  if(state.disposed||document.hidden||!attached(state,true)){state.pending=false;state.hiddenWarm=false;return;}
+  if(state.disposed||scene.userData?.helmTransition||document.hidden||!attached(state,true)){state.pending=false;state.hiddenWarm=false;return;}
   state.dirty=false;
   populate(state,state.gear,state.colors).catch(e=>{state.error=String(e.stack||e);state.dirty=true;state.retryAfter=performance.now()/1000+15;}).finally(()=>{state.pending=false;state.hiddenWarm=false;});
  };

@@ -26,7 +26,7 @@ function fixture(t,low){
  function frame(z,advance=16){now+=advance;camera.position.set(0,0,z);camera.lookAt(0,0,z-10);camera.updateMatrixWorld();scene.updateMatrixWorld();renderer.info.render.frame++;scene.onBeforeRender(renderer,scene,camera);for(const s of states)for(const b of s.batches){if(!seen.has(b.palette)){seen.add(b.palette);allocated++;b.palette.addEventListener('dispose',()=>disposed++);for(const draw of b.draws){draw.addEventListener('dispose',()=>drawsFreed++);for(const mat of [].concat(draw.material))mat.addEventListener('dispose',()=>matsFreed++);}for(const a of b.actors){const dispose=a.skeleton.dispose.bind(a.skeleton);a.skeleton.dispose=()=>{skeletonsFreed++;dispose();};}}}}
  async function drain(z){for(const fn of idle.splice(0))fn();await next();frame(z);}
  t.after(()=>{for(const s of states)if(!s.disposed)s.group.userData.dispose();globalThis.document=oldDoc;globalThis.requestIdleCallback=oldIdle;Object.defineProperty(globalThis,'performance',{configurable:true,value:oldPerf});assert.equal(nativeCrewDiagnostics().states.length,0);});
- return {add,frame,drain,idle,states,count:()=>({allocated,disposed,drawsFreed,matsFreed,skeletonsFreed,resident:states.filter(s=>s.batches.length).length,templates})};
+ return {scene,add,frame,drain,idle,states,count:()=>({allocated,disposed,drawsFreed,matsFreed,skeletonsFreed,resident:states.filter(s=>s.batches.length).length,templates})};
 }
 for(const low of [true,false])test('successive camera detail selections bound '+(low?'Low':'High')+' native rig/palette residency without evicting owner or nearest detail',async t=>{
  const h=fixture(t,low);const decks=Array.from({length:14},(_,i)=>h.add(-80*i,25+i,i===0));
@@ -74,4 +74,17 @@ test('actual vendor OrbitControls wheel can traverse multiple deck LOD choices; 
  for(let i=0;i<80;i++){scroll(i%2?-100:100);await visit();}
  for(let i=0;i<36;i++){scroll(-100);await visit();}
  assert.ok(h.count().allocated>=4,'real wheel changes visible deck detail winners');assert.ok(orbit.getDistance()<17);assert.ok(decks[0].ready);console.log('orbit wheel sample',JSON.stringify(h.count()));
+});
+
+test('helm cut keeps existing merged/native crew and postpones queued native construction until completed draws',async t=>{
+ const h=fixture(t,true),a=h.add(0,25,true),b=h.add(-80,26);
+ h.frame(4);assert.equal(h.idle.length,1);
+ h.scene.userData.helmTransition=true;
+ await h.drain(4);assert.equal(a.ready,false);assert.equal(a.mesh.visible,true);assert.equal(h.idle.length,0);
+ h.frame(-76);assert.equal(b.mesh.visible,true);assert.equal(h.count().allocated,0);assert.equal(h.idle.length,0);
+ h.scene.userData.helmTransition=false;
+ h.frame(4);await h.drain(4);assert.equal(a.ready,true);assert.equal(a.group.visible,true);
+ h.scene.userData.helmTransition=true;h.frame(4);
+ assert.equal(a.ready,true);assert.equal(a.group.visible,true);assert.equal(h.count().allocated,1);assert.equal(h.idle.length,0);
+ h.scene.userData.helmTransition=false;h.frame(-76);await h.drain(-76);assert.equal(b.ready,true);assert.equal(h.count().allocated,2);
 });

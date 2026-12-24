@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGate} from '../js/netGate.js';
+import {createFleetHarborNet} from '../js/transport.js';
+import {canKeepSeat} from '../js/dock/remoteWork.js';
+import {fleetAdmissionFresh} from '../js/pillyFleetGate.js';
+import {readFileSync} from 'node:fs';
+const epoch='10000000-2000-3000-4000-500000000000',seat='fleetnet0123456789abcdef';
+const reply={state:'play',copy:2,n:1,s:0,berth_v2:true,lease_ok:true,berth:'B1',fleet_admission:{protocol:1,copy:2,epoch,requires_all_clients:true,admission_locked_until_empty:true,legacy_spectators_excluded:true,prefix:'pfp-harbor'}};
+test('modern heartbeat distinguishes actual timeout from invalid admission; no stale ticket, no legacy fallback or lease extension',async()=>{
+ let r=reply;
+ const hb=createFleetHarborNet({myId:'fleetnet',callFleet:async()=>r});
+ assert.deepEqual(await hb.call('beat',{seat,revision:1}),reply);
+ r={state:'error',status:0};
+ const offline=await hb.call('beat',{seat,revision:1});
+ assert.equal(offline.status,0);assert(canKeepSeat(offline,10000));assert(!canKeepSeat(offline,17500));
+ assert(!fleetAdmissionFresh({copy:2,receivedAt:0},{copy:2,now:10000,heartbeatMs:6000,grace:true}));
+ await assert.rejects(()=>hb.openRoom(2),/fleet admission required/);
+ r={state:'error',status:403};const denied=await hb.call('beat',{seat,revision:1});assert.equal(denied.status,403);assert(!canKeepSeat(denied,1000));
+ r={state:'error',status:503,retryAfter:20};assert.deepEqual(await hb.call('beat',{seat,revision:1}),r);
+ r={state:'play',copy:2};const invalid=await hb.call('beat',{seat,revision:1});assert.equal(invalid.status,409);assert(!canKeepSeat(invalid,1000));
+ r={state:'full'};assert.deepEqual(await hb.call('beat',{seat,revision:1}),r);
+ r=reply;assert.deepEqual(await hb.call('beat',{seat,revision:1}),reply);
+});
+test('offline during active Harbor play stays a retry chip, including repeated failures; backoff and explicit modal preserved',()=>{
+ let now=0,view;
+ const g=createGate({clock:()=>now,rnd:()=>.5,ui:{show:v=>view=v,hide:()=>view=null}});
+ assert.equal(g.fail('harbor',{duringPlay:true,status:0}),6000);assert.equal(view.folded,true);
+ now+=6000;assert.equal(g.wait('harbor'),0);
+ assert.equal(g.fail('harbor',{duringPlay:true,status:0}),12000);assert.equal(view.folded,true);
+ g.fold(false);assert.equal(view.folded,false);g.fold(true);assert.equal(view.folded,true);
+ g.ok('harbor');assert.equal(view,null);
+ g.fail('harbor',{duringPlay:true,full:true});assert.equal(view.folded,false);
+ g.ok('harbor');g.fail('join',{status:0});assert.equal(view.folded,false);
+});
+test('actual heartbeat carries status and retry timing; only visible ongoing play defaults compact',()=>{
+ const p=readFileSync(new URL('../js/pvp.js',import.meta.url),'utf8'),s=readFileSync(new URL('../js/pvpSave.js',import.meta.url),'utf8');
+ assert.match(p,/duringPlay: K\.game\.state==='playing' && !!K\.dock\?\.on/);
+ assert.match(s,/action==='fleet_admit_v4'\?\{state:'error',status:Number\.isInteger\(e\?\.status\)\?e.status:0,retryAfter:e\?\.retryAfter\|\|0\}:null/);
+});

@@ -13,7 +13,7 @@ import { UPGRADES } from './upgrades.js';
 import { V6_LEGACY, v6Legacy as v6Legacy0, addLegacyOwned } from './v6Legacy.js';   // [V6 store] legacy pants + boots grant
 import { CREW_BASE, crewWearAllowed, normalizeGearOwned } from './crewLoadout.js';
 import { findProvider, sigBytes } from './pirateAccount.js';
-import { netGate, gateCall } from './netGate.js'; // [cache-queue] join gate / backoff
+import { netGate, gateCall, retryAfterOf } from './netGate.js'; // [cache-queue] join gate / backoff
 
 const DEVICE_KEY = 'pfp_pvp_save_v1', SESSION_KEY = 'pfp_pvp_session_v1';
 const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
@@ -120,7 +120,7 @@ async function api(action, body = {}, opts = {}) {
   if (opts.receiptCurrent&&!opts.receiptCurrent())throw new Error('identity_changed');
   // Account Prestige is a separate cycle. It must never trigger a legacy ship-upgrade reset.
   if (r.ok && j && Number.isFinite(j.prestige) && !['prestige', 'campaign_prestige', 'player_progress', 'player_prestige'].includes(action)) notePrestige(j.prestige);
-  if (!r.ok) { const e = new Error(j?.error || `pvp ${action} ${r.status}`); e.status = r.status; e.body = j; throw e; }
+  if (!r.ok) { const e = new Error(j?.error || `pvp ${action} ${r.status}`); e.status = r.status; e.retryAfter=retryAfterOf(r); e.body = j; throw e; }
   return j;
 }
 // [join-queue] title-screen world cap (extends the v577 SEAS ARE CROWDED card). op: poll | beat | leave.
@@ -665,7 +665,11 @@ export async function pvpTicket({ topic, net, seat, name, relay = false }) {
 export async function fleetQaApi(action,body,opts={}){
  if(!PVP_FN_URL||!['fleet_admit_v4','fleet_ticket_v4','fleet_lookup_v4','fleet_status_v4'].includes(action))return null;
  const s=session(),signal=AbortSignal.timeout(opts.timeout||5000);
- try{return await api(action,{...body,...(s?{token:s.token}:{dk:deviceKey()})},{signal,keepalive:!!opts.keepalive});}catch{return null;}
+ try{return await api(action,{...body,...(s?{token:s.token}:{dk:deviceKey()})},{signal,keepalive:!!opts.keepalive});}catch(e){
+  // The heartbeat needs to distinguish a real network/HTTP failure from
+  // a rejected or malformed admission. Other calls keep their null contract.
+  return action==='fleet_admit_v4'?{state:'error',status:Number.isInteger(e?.status)?e.status:0,retryAfter:e?.retryAfter||0}:null;
+ }
 }
 // HUD: my all-time PvP kills rank (same order as the ALL TIME board) + confirmed kills / deaths, same identity as claimKill.
 export function fetchMe() {

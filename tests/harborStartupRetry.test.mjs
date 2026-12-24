@@ -57,10 +57,10 @@ test('server full, rate limit, and title queue retain immediate modal and real q
   assert.equal(view().pos, 2); assert.equal(view().solo, false);
 });
 
-test('only the actual post-admission initial beat opts into compact mode', () => {
+test('only the actual post-admission initial beat opts into startup compact mode', () => {
   const code = readFileSync(new URL('../js/pvp.js', import.meta.url), 'utf8');
   assert.equal((code.match(/hb.firstStartupBeat = true/g) || []).length, 1);
   assert.match(code, /if \(spec\.want\).*return specBegin\(\); \}[^]*hb\.firstStartupBeat = true;/);
   assert.match(code, /const startup = hb\.firstStartupBeat && globalThis\.navigator\?\.onLine !== false;\s+hb\.firstStartupBeat = false;/);
-  assert.match(code, /function hbLeave\(keepalive = false\) \{ hb\.grace = false; hb\.firstStartupBeat = false;/);
+  assert.match(code, /function hbLeave\(keepalive\s*=\s*false\)\s*\{[^\n]*hb\.grace\s*=\s*false;\s*hb\.firstStartupBeat\s*=\s*false;/);
 });

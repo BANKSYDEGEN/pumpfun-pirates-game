@@ -256,7 +256,14 @@ export function createFleetHarborNet({myId,callFleet,openFleet=openBatched,prefi
     admission=r?.state==='play'&&a?.protocol===1&&a.copy===r.copy&&a.admission_locked_until_empty===true&&a.requires_all_clients===true&&a.legacy_spectators_excluded===true&&a.prefix===(o.prefix||pfx)&&fleetTopic(a.copy,a.epoch)?{copy:a.copy,epoch:a.epoch,prefix:a.prefix,at:performance.now()}:null;
     lastSeat=admission?o.seat:null;
     if(!admission)ledgerRoom=null;
-    if(!admission)return r?.requires_protocol!==undefined?r:{state:'error',why:'versioned admission required'};
+    if(!admission){
+     // Never turn explicit denial into a network outage, or retain a stale
+     // internal admission. The caller may use its existing bounded grace for
+     // actual network/5xx results only. Explicit full/compatibility is kept.
+     if(r?.requires_protocol!==undefined||r?.state==='full')return r;
+     if(r?.state==='error'&&Number.isInteger(r.status))return {state:'error',status:r.status,retryAfter:r.retryAfter||0};
+     return {state:'error',status:409,why:'versioned admission required'};
+    }
    }
    return r||{state:'error'};
   }catch{if(op==='beat'&&seq===requestSeq){admission=null;lastSeat=null;pendingSeat=null;ledgerRoom=null;}return {state:'error'};}
