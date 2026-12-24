@@ -254,6 +254,32 @@ export function walkLanes({ z0, z1, half, obs, n = 3, r = 0.34, minLen = 1.6 }) 
 // on the gun's line, else beside the breech fore / aft), clear of every gun footprint (carriage + barrel), mast, deck part (extra =
 // js/upgradeVisuals.js upgrade parts: magazine, mortar, 4th mast, racks, lockers) and the other gunners; then fresh walker lanes and
 // idle deck spots round all of it. Patches the crew mesh in place (same geometry, same draw call) + the crew anchors.
+// The merged crew's station ID is numeric and bounded on canonical
+// ships. Use two tiny side tables so moving hundreds of thousands of
+// origins does not allocate a temporary string for each gunner vertex.
+// Foreign station keys retain the previous exact string-key lookup.
+export function patchCrewGunnerOrigins(O,I,slots){
+  const port=new Array(64).fill(null),star=new Array(64).fill(null);
+  let dense=true;
+  for(const g of slots){
+    if(!Number.isInteger(g.i)||g.i<0||g.i>=64){dense=false;break;}
+    (g.sx>0?port:star)[g.i]=g;
+  }
+  if(dense){
+    for(let v=0;v<I.count;v++)if(I.getX(v)===0){
+      const station=Math.round(I.getW(v));
+      if(!(station>=0&&station<64))continue;
+      const g=(I.getY(v)>0?port:star)[station];
+      if(g&&Math.abs(O.getY(v)-g.y)<.01){O.setX(v,g.gx);O.setZ(v,g.gz);}
+    }
+  }else{
+    const key=(sx,i)=>`${sx>0?1:-1}:${i}`,M=new Map(slots.map(g=>[key(g.sx,g.i),g]));
+    for(let v=0;v<I.count;v++)if(I.getX(v)===0){
+      const g=M.get(key(I.getY(v),Math.round(I.getW(v))));
+      if(g&&Math.abs(O.getY(v)-g.y)<.01){O.setX(v,g.gx);O.setZ(v,g.gz);}
+    }
+  }
+}
 export function placeCrew(ship, extra = []) {
   const u = ship.userData, W = u.walkInfo, S = u.gunSlots || []; if (!W) return null;
   const CR = 0.3, hit = (x, z, B, r = CR) => B.some(o => x > o[0] - r && x < o[1] + r && z > o[2] - r && z < o[3] + r);
@@ -280,7 +306,7 @@ export function placeCrew(ship, extra = []) {
   if (lod?.userData.seats) { const seats = lod.userData.seats, geo = lod.children[0].geometry, O = geo.attributes.aOrigin, I = geo.attributes.aInfo;
     const key = (sx, i) => `${sx > 0 ? 1 : -1}:${i}`, M = new Map(S.map(g => [key(g.sx, g.i), g]));
     for (const c of seats) if (c.info[0] === 0&&!c.lower) { const g = M.get(key(c.info[1], c.info[3])); if (g) c.o = [g.gx, c.o[1], g.gz]; }
-    for (let v = 0; v < I.count; v++) if (I.getX(v) === 0) { const g = M.get(key(I.getY(v), Math.round(I.getW(v)))); if (g&&Math.abs(O.getY(v)-g.y)<.01) { O.setX(v, g.gx); O.setZ(v, g.gz); } }
+    patchCrewGunnerOrigins(O,I,S);
     O.needsUpdate = true; }
   const obs = [...stat, ...G, ...S.map(g => [g.gx - 0.32, g.gx + 0.32, g.gz - 0.32, g.gz + 0.32])];
   const lanes = W.n===0 ? [] : walkLanes({ ...W, obs }); setWalkLanes(u.body, lanes);
