@@ -84,7 +84,7 @@ export function saltDeck(deck) {
 
 // Directional grain grows around a knot. Stagger the plank ends and wrap
 // the same board over U=0, including its nail heads and tarred joints.
-export function shipWood({base, rows, seed, w=512, h=256, bands=[], vertical=false, nails=true, solid=false}) {
+export function shipWood({base, rows, seed, w=512, h=256, bands=[], vertical=false, nails=true, solid=false, cpuVertical=false}) {
   const c=canvas(w,h), g=paintContext(c), rand=rng(seed);
   const col=new THREE.Color();
   const stain=(rgb,light)=>'#'+col.set(rgb).multiplyScalar(light).getHexString();
@@ -144,7 +144,7 @@ export function shipWood({base, rows, seed, w=512, h=256, bands=[], vertical=fal
   }
   pores(c,seed+78);
   if (!vertical) return repeat(c,'ship.timber');
-  const out=canvas(h,w), ctx=out.getContext('2d');
+  const out=canvas(h,w), ctx=cpuVertical?paintContext(out):out.getContext('2d');
   ctx.translate(h,0); ctx.rotate(Math.PI/2); ctx.drawImage(c,0,0);
   return repeat(out,'ship.timber');
 }

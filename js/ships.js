@@ -67,11 +67,13 @@ SCHEMES.rammer = { seed: 61, wood: 0x3b2a22, band: 0x121212, stripe: 0xfa0d0d, b
 SCHEMES.runner = { seed: 71, wood: 0x8a6038, band: 0xffcd77, stripe: 0x161616, band2: 0xb8862f, tar: 0x2a1c10, trim: 0xffcd77, sail: 0xf3dc9e, patch: [0xffcd77, 0xe8cf95], hem: 0xb8862f, lantern: 0xffe08a, window: 0xffe08a, stripes: 0xffcd77 };
 
 const _kits = new Map();
-let fixedMastTile;
+const fixedMastTiles = new Map();
 function mastTexture() {
-  // Fixed grain across kits. Reuse its untouched canvas but keep a distinct
-  // texture source/sampler for each kit, including its finish role name.
-  const base = fixedMastTile ||= woodTexture({ base: 0x714128, rows: 1, seed: 61, w: 512, h: 128, nails: false, vertical: true, solid: true });
+  // Fixed grain across kits. The Low merge reads the rotated canvas back as
+  // a 1x1 color; keep its vertical output CPU-backed too, or a GPU copy can
+  // still queue a synchronous readback. High keeps its original art path.
+  let base=fixedMastTiles.get(LITE);
+  if(!base){base=woodTexture({ base: 0x714128, rows: 1, seed: 61, w: 512, h: 128, nails: false, vertical: true, solid: true, cpuVertical:LITE });fixedMastTiles.set(LITE,base);}
   const tile = new THREE.CanvasTexture(base.image);
   tile.name = base.name;
   tile.colorSpace = base.colorSpace;
@@ -496,7 +498,7 @@ class Parts {
       const c = mat.color.clone();
       if (mat.map?.image) try {
         const im = mat.map.image; let d = MEAN_RGB.get(im); // [perf2] mean colour cached per image: was a full-size draw + GPU readback per material per ship (~3-4 s on phones)
-        if (!d) { const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cpuMean = mat.map.name === 'ship.brass' || mat.map.name === 'ship.iron' || mat.map.userData.lowCabin || mat.map.userData.lowDeck; const x = cv.getContext('2d', cpuMean ? { willReadFrequently: true } : undefined); x.drawImage(im, 0, 0, 1, 1); d = x.getImageData(0, 0, 1, 1).data; MEAN_RGB.set(im, d); }
+        if (!d) { const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cpuMean = mat.map.name === 'ship.brass' || mat.map.name === 'ship.iron' || mat.map.name === 'ship.timber' || mat.map.userData.lowCabin || mat.map.userData.lowDeck; const x = cv.getContext('2d', cpuMean ? { willReadFrequently: true } : undefined); x.drawImage(im, 0, 0, 1, 1); d = x.getImageData(0, 0, 1, 1).data; MEAN_RGB.set(im, d); }
         c.multiply(new THREE.Color().setRGB(d[0] / 255, d[1] / 255, d[2] / 255, THREE.SRGBColorSpace));
       } catch (e) { continue; }
       for (const g of list) {
