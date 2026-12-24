@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1165'; // Demand-driven arena counts, guild shader reuse and Pilly tactics.
+const VERSION = 'pfp-v1166'; // Confirmed idle wallet save coalescing and identity fences.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -812,19 +812,19 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1165",
+  "version": "v1166",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "7e32cab7412e611f37f8b8552cbf181e247a2926c0ec1e610706410082173ac7",
-    "./index.html": "6a5cee6a28321261ba5b304afaea93d3b64f763e175e62e95c74c2c93cc398a1",
+    "./index.html": "56be25595fac9f9616b01d8ac8d2d3dda25ebc5c8be7a7156aa4dfd775071c51",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "f4b383a25921f6b25071fb5967c530cf4d2756d927158df1bd76e483b155d095",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "c07028cffee05a9b7fba1b2ddfcb33e90bb28f539e18f2d02a301ee04fcfc5b8",
     "./js/adminWorld.js": "40572ab0437541043c5515901462368fffc278479e02bc6e3d34394b259b314d",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "c9330494cff04687de1ddbf525b00065608cf8acdc7acfee2a0fcbe1c9d578f8",
+    "./js/buildVersion.js": "c084a7c6d9c6b12f6df331ad57ef478c5354375bf28fb35f98190e005929b6d7",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "bf0829ab94d1fd643f808b24dee7ff2ac247d14d183bce2235ad60f8cc0097c4",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -980,9 +980,9 @@ const RELEASE_INTEGRITY = {
     "./js/preloadList.js": "a468c7a5bde8d2bfc3147120e4eb956a3bb1da1d6b0e33593f2e413a5400f84a",
     "./js/privateerPreviewRig.js": "e2e769e234b0e1cec0f9e3e626a870d65962f11198dd6260999b96003153de90",
     "./js/props.js": "0617529d8f12554d0015c02d8e6d7a421a2abd4fc7b86f2bbc83ae607abb6a2a",
-    "./js/pvp.js": "60d4339d36b5a0d30251f1883855bd64edf5a412181583a2d8bede103d64e726",
+    "./js/pvp.js": "4580436ca696807210123f9ff078d05deaffe36d487bb0e6da64de7fc79221e8",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
-    "./js/pvpSave.js": "7f09eb81e0532e0cd1048ad2ba4584f7d36df0df67fbc1750c9b6e387e9e1c37",
+    "./js/pvpSave.js": "4cc4abc2cf99557f45a9a8876df4569f43e1d522573ceadfdc6743490954a9df",
     "./js/quartersFinish.js": "9d18e5ec589df8c203b390a1d6f97957b2513731617fd7e5dc0c5b0b3f890df4",
     "./js/raiderMotion.js": "0e6c09019947ca57a9b1460f1e4ac3ec92208b8ad840bf34925be518034a6f21",
     "./js/seaLife.js": "2d4bf40fbea3826f54421faeca9aad1a51da181db48863a6f705f7e54272ed82",

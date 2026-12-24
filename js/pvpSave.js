@@ -208,7 +208,7 @@ export const isBlank = (p) => !p.gold && !p.stats.kills && !p.stats.deaths && !p
 // ---------- [v102] THE ISLAND SHOP: server copy of this device's save + purchases ----------
 // dev_sync sends the device save (~every 15 s while saving, right away before a purchase); the server keeps its own copy (same pace
 // caps as wallet saves) and answers with what this pirate OWNS + the shop revision. Gold the shop spends is the SERVER's copy.
-const DEV_SYNC_MS = 15000; let devPending = null, devTimer = 0, devChain = Promise.resolve(null);
+const DEV_SYNC_MS = 15000; let devPending = null, devPendingIdleScope=null, devTimer = 0, devChain = Promise.resolve(null);
 let serverCatalog=null, serverGear=null, serverOwner=false, serverCollectionScope=null;
 function clearCollectionAccount(){serverCollectionScope=serverCatalog=serverGear=null;serverOwner=false;adoptCollection(null);}
 function takeShop(j,ownerGear=null) { if (!j) return;
@@ -229,21 +229,82 @@ function takeShop(j,ownerGear=null) { if (!j) return;
   if (j.stats) shopStats = j.stats; if (Number.isFinite(j.gold)) shopGold = j.gold | 0; shopOwner = !!j.owner;
   try { dispatchEvent(new CustomEvent('pfp-shop-sync', { detail: { owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner(), crewOutfitTone:serverCatalog?.crewOutfitTone===true,goals: j.goals || null, modes: j.modes || null, boosts: j.boosts || null } })); } catch {} } // [Emerly] + the server's boosts (supabase lib.ts boostsFor) // [v105] + Timothy's goals.ts progress
 let shopStats = null, shopGold = null, shopOwner = false;
-async function syncDeviceBody(body, keepalive, beforeApply) {
+// Free-tier idle savings: only autosave ticks may skip. The server must have
+// explicitly acknowledged every persisted field of this exact snapshot, and
+// the full local copy and authentication scope must still be identical.
+// Keep the original retry cadence for deferred/clamped/failed/unknown
+// replies, owners, groups and password accounts. No ack survives reload.
+const IDLE_SAVE_REFRESH_MS = 30000;
+let idleSaveAck = null, idleSaveAttempt = 0;
+function idleSaveCanonical(v) {
+  if (Array.isArray(v)) return v.map(idleSaveCanonical);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map(k=>[k,idleSaveCanonical(v[k])]));
+  return v;
+}
+const idleSaveKey = p => JSON.stringify(idleSaveCanonical(p));
+function idleSaveScope() {
+  if (!PVP_FN_URL || ownerAll || group || acctFrozen || acct() || ls.get(ACCT_KEY)) return null;
+  const s=session(), dk=ls.get(DK_KEY);
+  if (!s && ls.get(SESSION_KEY)) return null; // expired/changed wallet session: ordinary auth path
+  if (s) return { lane:'wallet',key:JSON.stringify(['wallet',s.token,s.wallet,s.expires_at,dk]) };
+  return typeof dk==='string' && /^[A-Za-z0-9_-]{24,64}$/.test(dk) ? {lane:'device',key:JSON.stringify(['device',dk])} : null;
+}
+function storedIdleProfileKey() {
   try {
-    const j = await api('dev_sync', { dk: deviceKey(), profile: body, rev: body.rev ?? 0 }, { keepalive, beforeApply });
+    const p=JSON.parse(ls.get(DEVICE_KEY)||'null')?.profiles?.device;
+    if (!p || typeof p!=='object') return null;
+    const {updated,...rest}=p; return idleSaveKey(rest);
+  } catch { return null; }
+}
+function beginIdleSave(body, lane, expectedScope) {
+  const scope=idleSaveScope(); idleSaveAck=null;
+  return {attempt:++idleSaveAttempt,scope:scope?.lane===lane&&scope.key===expectedScope?scope:null,key:idleSaveKey(body)};
+}
+function acknowledgeIdleSave(ticket, body, reply) {
+  const s=idleSaveScope();
+  // Deployed v137 wallet save already echoes the full persisted profile.
+  // There is no equivalent device echo: never derive a device ack from
+  // shop stats/behind or infer unknown levels.
+  const w=reply?.profile;
+  const legacyWallet=ticket.scope?.lane==='wallet' && reply && !('syncAck' in reply) && reply.owner!==true &&
+    !reply.seeded && reply.merged===undefined && w && typeof w==='object';
+  const a=legacyWallet ? {version:1,owner:false,gold:w.gold,levels:w.levels,stats:w.stats,skin:w.skins?.equipped,gear:w.gear,rev:reply.rev,prestige:reply.prestige} : reply?.syncAck;
+  if (!ticket.scope || !s || s.key!==ticket.scope.key || ticket.attempt!==idleSaveAttempt ||
+      !a || a.version!==1 || a.owner!==false || reply?.owner===true || reply?.seeded || reply?.nosave ||
+      (ticket.scope.lane==='device' && (reply?.ok!==true || reply?.behind!==0)) ||
+      !Number.isSafeInteger(a.gold) || !Number.isSafeInteger(a.rev) || !Number.isSafeInteger(a.prestige)) return;
+  const persisted={gold:body.gold,levels:body.levels,stats:body.stats,skin:body.skins.equipped,gear:body.gear,rev:body.rev,prestige:body.prestige};
+  const confirmed={gold:a.gold,levels:a.levels,stats:a.stats,skin:a.skin,gear:a.gear,rev:a.rev,prestige:a.prestige};
+  if (idleSaveKey(persisted)!==idleSaveKey(confirmed) || storedIdleProfileKey()!==ticket.key) return;
+  idleSaveAck={scope:s.key,key:ticket.key,at:Date.now()};
+}
+function canSkipIdleSave(p,now,keepalive,background) {
+  if (!background || now || keepalive || !idleSaveAck || devPending || devTimer || pending || timer) return false;
+  const scope=idleSaveScope(), key=idleSaveKey(p), elapsed=Date.now()-idleSaveAck.at;
+  // Queue at the original 15s/3s transport delay. An unchanged periodic
+  // refresh becomes due at 30s, never at an unbounded interval.
+  const delay=scope?.lane==='device'?DEV_SYNC_MS:3000;
+  return !!scope && scope.key===idleSaveAck.scope && key===idleSaveAck.key &&
+    storedIdleProfileKey()===key && elapsed>=0 && elapsed<IDLE_SAVE_REFRESH_MS-delay;
+}
+
+async function syncDeviceBody(body, keepalive, beforeApply, expectedScope=null) {
+  const ticket=beginIdleSave(body,'device',expectedScope);
+  try {
+    const j = await api('dev_sync', { dk: deviceKey(), profile: body, rev: body.rev ?? 0, ...(ticket.scope?{syncAck:1}:{}) }, { keepalive, beforeApply });
     takeShop(j);
     adoptServerCredit(j, body);
+    acknowledgeIdleSave(ticket,body,j);
     return { ok: true, device: true, shop: j };
   } catch (e) { return { ok: true, device: true, error: e.message }; }
 }
 function devFlush(keepalive = false) {
   clearTimeout(devTimer); devTimer = 0;
   return (devChain = devChain.then(() => {
-    const body = devPending;
-    devPending = null;
+    const body = devPending, expectedScope=devPendingIdleScope;
+    devPending = null; devPendingIdleScope=null;
     if (!body || !PVP_FN_URL || session() || group || acct()) return { ok: true, device: true };
-    return syncDeviceBody(body, keepalive);
+    return syncDeviceBody(body, keepalive, undefined, expectedScope);
   }));
 }
 async function deviceShopResult(pending, ms) {
@@ -254,7 +315,7 @@ async function deviceShopResult(pending, ms) {
   } finally { if (timer) clearTimeout(timer); }
 }
 function devSyncNow(p, ms = 0) {
-  devPending = p || readDevice();
+  devPending = p || readDevice(); devPendingIdleScope=idleSaveScope()?.key??null;
   return deviceShopResult(devFlush(), ms);
 }
 export const shopCache = () => ({ crewOutfitTone:serverCatalog?.crewOutfitTone===true,owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner || ownerAll, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner() });
@@ -622,21 +683,64 @@ function groupFlush(keepalive = false) {
   }));
 }
 // Save: device immediately; wallet (if linked) throttled ~3 s, or right away with now / keepalive (page closing).
-let pending = null, timer = 0, inflight = null;
-export function saveProfile(profile, { now = false, keepalive = false } = {}) {
+let pending = null, pendingIdleScope=null, pendingWalletIdentity=null, pendingWalletToken=null, pendingWalletEpoch=0, timer = 0, inflight = null;
+let observedWalletIdentity=null,walletSaveEpoch=0;
+function walletSaveIdentity() {
+  const s=session();
+  return s&&!acctFrozen ? JSON.stringify([s.token,s.wallet,ls.get(DK_KEY),acct()?.token??null]) : null;
+}
+// Identity transitions (including another tab's storage event) cancel only
+// that wallet's unsent timer. The body was already saved locally; do not
+// route it under a replacement token, and never clear/adopt into a newer
+// session from an old in-flight response.
+function observeWalletSaveIdentity() {
+  const key=walletSaveIdentity();
+  if(key!==observedWalletIdentity){
+    observedWalletIdentity=key;walletSaveEpoch++;
+    idleSaveAck=null;idleSaveAttempt++;
+    if(pending && pendingWalletIdentity!==key){
+      clearTimeout(timer);timer=0;pending=null;pendingIdleScope=null;pendingWalletIdentity=null;pendingWalletToken=null;
+    }
+    inflight=null; // a stale request cannot hold the next identity's shop queue
+  }
+  return key;
+}
+function flushWalletSave(keepalive=false) {
+  clearTimeout(timer); timer=0;
+  const current=observeWalletSaveIdentity(),body=pending,expectedScope=pendingIdleScope,
+    identity=pendingWalletIdentity,token=pendingWalletToken,epoch=pendingWalletEpoch;
+  pending=null;pendingIdleScope=null;pendingWalletIdentity=null;pendingWalletToken=null;
+  if(!body)return inflight||Promise.resolve({ok:true});
+  if(!current||identity!==current||epoch!==walletSaveEpoch||session()?.token!==token)return Promise.resolve({ok:false,status:409,error:'identity_changed'});
+  const same=()=>observeWalletSaveIdentity()===identity&&walletSaveEpoch===epoch&&session()?.token===token;
+  const stale={ok:false,status:409,error:'identity_changed'};
+  const ticket=beginIdleSave(body,'wallet',expectedScope);
+  inflight=api('save',{token,profile:body,rev:body.rev,...(ticket.scope?{syncAck:1}:{})},{keepalive,receiptCurrent:same})
+    .then(j=>{if(!same())return stale;takeShop(j);acknowledgeIdleSave(ticket,body,j);return {ok:true,profile:cleanProfile(j.profile)};})
+    .catch(e=>{
+      if(!same())return stale;
+      if(e.status===401){ls.set(SESSION_KEY,null);signalProgressIdentityChange();}
+      return {ok:false,error:e.message,status:e.status};
+    });
+  return inflight;
+}
+export function saveProfile(profile, { now = false, keepalive = false, background = false } = {}) {
+  const walletIdentity=observeWalletSaveIdentity();
   if (acctFrozen) return Promise.resolve({ ok: true, frozen: true }); // [v106] this device just switched pirates: nothing more is saved until the reload
-  const p = cleanProfile(profile); writeDevice(p);
+  const p = cleanProfile(profile);
+  if (canSkipIdleSave(p,now,keepalive,background)) return Promise.resolve({ok:true,idle:true});
+  // Any non-skipped write cancels old acknowledgement, even if same body.
+  // Later confirmations must come from a new actual network request.
+  idleSaveAck=null; idleSaveAttempt++;
+  writeDevice(p);
   const s = session();
   if (!s && group) { gPending = p; if (now || keepalive) { clearTimeout(gTimer); return groupFlush(keepalive); } if (!gTimer) gTimer = setTimeout(groupFlush, 3000); return Promise.resolve({ ok: true, queued: true }); }
   if (!s && acct()) { acctPending = p; if (acctBought) { acctBought = false; acctUnhold(); } if (now || keepalive) return acctFlush(keepalive); if (!acctTimer) acctTimer = setTimeout(acctFlush, ACCT_SYNC_MS); return Promise.resolve({ ok: true, account: true }); } // [v106]
-  if (!s) { devPending = p; if (now || keepalive) return devFlush(keepalive); if (!devTimer) devTimer = setTimeout(devFlush, DEV_SYNC_MS); return Promise.resolve({ ok: true, device: true }); }
-  pending = p;
-  const flush = () => { timer = 0; const body = pending; pending = null; if (!body) return inflight || Promise.resolve({ ok: true });
-    inflight = api('save', { token: s.token, profile: body, rev: body.rev }, { keepalive }).then(j => { takeShop(j); return { ok: true, profile: cleanProfile(j.profile) }; }).catch(e => { if (e.status === 401) { ls.set(SESSION_KEY, null); signalProgressIdentityChange(); } return { ok: false, error: e.message, status: e.status }; });
-    return inflight; };
-  if (now || keepalive) { clearTimeout(timer); return flush(); }
-  if (!timer) timer = setTimeout(flush, 3000);
-  return Promise.resolve({ ok: true, queued: true });
+  if (!s) { devPending = p; devPendingIdleScope=idleSaveScope()?.key??null; if (now || keepalive) return devFlush(keepalive); if (!devTimer) devTimer = setTimeout(devFlush, DEV_SYNC_MS); return Promise.resolve({ ok: true, device: true }); }
+  pending=p;pendingIdleScope=idleSaveScope()?.key??null;pendingWalletIdentity=walletIdentity;pendingWalletToken=s.token;pendingWalletEpoch=walletSaveEpoch;
+  if(now||keepalive)return flushWalletSave(keepalive);
+  if(!timer)timer=setTimeout(flushWalletSave,3000);
+  return Promise.resolve({ok:true,queued:true});
 }
 
 // ---------- PvP KILLS leaderboard ----------
@@ -787,7 +891,7 @@ let acctPending = null, acctTimer = 0, acctHeld = 0, acctBought = false;
 // [v106] set when this device switches pirates (log in / log out / logged out elsewhere): the old pirate's in-memory save
 // (e.g. the page-close save) must never land on the new one, so every save / device write stops until the page reloads
 let acctFrozen = false;
-function acctFreeze() { acctFrozen = true; clearTimeout(acctTimer); clearTimeout(devTimer); clearTimeout(gTimer); acctPending = null; devPending = null; gPending = null; group = null; }
+function acctFreeze() { acctFrozen = true; observeWalletSaveIdentity(); clearTimeout(acctTimer); clearTimeout(devTimer); clearTimeout(gTimer); acctPending = null; devPending = null; gPending = null; group = null; }
 function acctHold() { acctHeld = Date.now(); acctBought = false; }
 function acctUnhold() { acctHeld = 0; acctBought = false; }
 // a buy went through: a save snapshot taken meanwhile gets the price off too; the hold ends with the caller's next save
@@ -892,6 +996,7 @@ function invalidateProgress() {
   progressReads.clear();
 }
 function signalProgressIdentityChange() {
+  observeWalletSaveIdentity();
   if(serverCollectionScope!==null&&serverCollectionScope!==equipIdentity())clearCollectionAccount();
   invalidateProgress();
   clearAuraProof();

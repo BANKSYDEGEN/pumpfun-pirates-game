@@ -2167,7 +2167,7 @@ export function createPvp(K) {
     // (our state is sent by the transport at PVP_NET hz via stateMsg; one batched message per tick)
     hitT -= dt; if (hitT <= 0) { hitT = 0.15; flushHits(); flushBotHits(); }
     hudT -= dt; if (hudT <= 0) { hudT = 0.5; hud(); renderFeed(); if (!$('pvp-menu').classList.contains('hidden')) renderBoard(); }
-    saveT -= dt; if (saveT <= 0) { saveT = 10; save(); }
+    saveT -= dt; if (saveT <= 0) { saveT = 10; save({ background: true }); }
   }
   let sentGear = false, sentCrew = false, sentCC = false, sentCO=false, sentFleetAdmission=false;   // [Raul gear colours] cc = the crew's hat colour
   function stateMsg() { // the transport asks for this once per tick
