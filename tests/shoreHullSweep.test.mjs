@@ -37,3 +37,18 @@ test('rising real plank catches previously descending foot only with a proven pr
  assert.equal(shoreJumpContact(d,W,3.5,0,{...J,lastSupport:{x:3.5,z:0,y:2.32,stage:'plank'}})?.y,2.5);
  assert.equal(shoreJumpContact(d,W,3.5,0,{...J,lastSupport:{x:4.5,z:0,y:2.32,stage:'plank'}}),null);
 });
+
+test('late and buffered inputs keep collision without a midair boost or a fabricated deck',async()=>{
+ const {updateShoreJump}=await import('../js/shipAccess.js');
+ const D=fixture(),W={...actor(2.6,4.4,0),jumpQ:true,jumps:6};
+ W.body.ledge=true;
+ const world={deckAt:()=>null};
+ const j=updateShoreJump(null,D,W,world,[-1,0]);
+ assert.equal(j.seq,6);assert.equal(j.plan.entered,false);assert.equal(j.plan.height,undefined);
+ W.jumps++;W.jumpQ=false;W.body.ledge=false;W.body.vy=5;
+ assert.equal(updateShoreJump(j,D,W,world,null),j);
+ W.body.jumpBuffer=.08;W.body.vy=-4;
+ assert.equal(updateShoreJump(null,D,W,world,null).seq,7);
+ assert.equal(updateShoreJump(null,{...D,visit:{}},W,world,null),null);
+ W.body.swim=true;assert.equal(updateShoreJump(j,D,W,world,null),null);
+});

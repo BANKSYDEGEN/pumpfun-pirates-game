@@ -211,6 +211,8 @@ export function waterFX(scene, low) {
   for (let i = 0; i < P; i++) pos[i * 3 + 1] = DEAD;
   let ri = 0, si = 0, last = performance.now();
   const fx = {
+    // Every ring shares the same program. Preparing one covers the pool.
+    entryViews:[rings[0].m,pts],
     ripple(x, y, z, big = 1, yaw = 0, water = null, moving = false) {
       const r=rings[ri++ % N];
       r.t=0;r.life=.52+.26*big;r.s0=.68*big;r.s1=1+.62*big;

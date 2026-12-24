@@ -126,7 +126,7 @@ export function installActivity(p,fig,a,props){
   else if(carry){handPoint('L',left);props.box.position.copy(hand.copy(right).add(left).multiplyScalar(.5));props.box.position.z+=.08;}
  },7);
 }
-export function createHarborLife({parent,layout,quality,ground,water,blocked,makeFigure=pirateFigure,clock=skyPhase}){
+export function createHarborLife({parent,layout,quality,ground,water,blocked,allowArt=null,makeFigure=pirateFigure,clock=skyPhase}){
  const group=new T.Group();group.name='harbor_daily_life';group.userData.live=true;parent.add(group);
  const limit=harborBudget(quality),radius=quality==='low'?42:quality==='ultra'?84:68;const init=clock()*24;
  const residents=HARBOR_RESIDENTS.map((d,i)=>makeResident(d,routeFrom(d.path,(x,z)=>layout.footToHarbor(...layout.CO.t2w(x,z))),i,init));
@@ -134,7 +134,8 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
  const chosen=[];
  function release(a){if(a.fig){a.fig.userData.dispose?.();a.fig.removeFromParent();a.props?.dispose();a.fig=a.props=null;}a.visible=false;}
  function build(a){props??=createProps();const [outfit,hat,skin,hair]=a.def.look;const prop=props();a.props=prop;
-  a.fig=makeFigure({worldLitWardrobe:true,low:true,v8Display:quality!=='low',female:!!a.def.female,height:1.7+(a.def.id.length%3)*.045,clip:'idle',gear:{outfit,hat,pants:'classic_pants',boots:'boots_classic',outfitColor:1+(a.def.id.charCodeAt(0)%12)},onReady:(p,dressed)=>{if(!a.fig||a.props!==prop)return;setBodyLook(p,{skinColor:skin,hairColor:hair,eyeColor:2});installActivity(p,a.fig,a,prop);const trim=()=>p.root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=false;});trim();Promise.resolve(dressed).then(trim).catch(()=>{});}});
+  const intro=a.intro=allowArt&&!essentialHarborResident(a.def)?{ready:false,started:last}:null;
+  a.fig=makeFigure({worldLitWardrobe:true,low:true,v8Display:quality!=='low',female:!!a.def.female,height:1.7+(a.def.id.length%3)*.045,clip:'idle',gear:{outfit,hat,pants:'classic_pants',boots:'boots_classic',outfitColor:1+(a.def.id.charCodeAt(0)%12)},onReady:(p,dressed)=>{if(!a.fig||a.props!==prop)return;setBodyLook(p,{skinColor:skin,hairColor:hair,eyeColor:2});installActivity(p,a.fig,a,prop);const trim=()=>p.root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=false;});trim();Promise.resolve(dressed).then(trim).catch(()=>{}).then(()=>{if(intro)intro.ready=true;});}});
   a.fig.name='harbor_resident_'+a.def.id;a.fig.userData.harborResident=true;a.fig.add(prop.root);group.add(a.fig);a.fig.visible=false;
  }
  function update(cam,t){if(!cam||!Number.isFinite(t))return;const dt=last<0?0:Math.max(0,Math.min(.1,t-last));last=t;
@@ -166,7 +167,17 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
      // X/Z, not the last probe's. Flat plaza/dock routes retain their cadence.
      if(check||(a.def.zone==='hill'&&a.visible&&(f.position.x!==x||f.position.z!==z)))a.y=ground(x,z);
      if(check){a.checkedAt=t;const w=water(x,z);a.visible=Number.isFinite(a.y)&&(w==null||w<a.y-.15)&&!blocked(x,z);}
-     if(!a.visible||!a.active||!Number.isFinite(a.y)){f.visible=false;continue;}f.visible=true;f.position.set(x,a.y+.012,z);const angle=Math.atan2(Math.sin(a.yaw-f.rotation.y),Math.cos(a.yaw-f.rotation.y));f.rotation.y+=angle*Math.min(1,dt*9);f.userData.harborAction=a.action;const p=f.userData.v4;if(p)p.play(a.moving?'walk':'idle',{timeScale:a.def.role==='work'?.8:1,fade:.18});
+     if(!a.visible||!a.active||!Number.isFinite(a.y)){f.visible=false;continue;}
+     // Prepare distant civilians with their actual outfits before first draw.
+     // Nearby, talking and mission residents never wait for background work.
+     if(a.intro){
+       if(!a.talking&&(x-cam.x)**2+(z-cam.z)**2>64){
+         if(!a.intro.ready&&t-a.intro.started<2)continue;
+         if(!allowArt(f))continue;
+       }
+       a.intro=null;
+     }
+     f.visible=true;f.position.set(x,a.y+.012,z);const angle=Math.atan2(Math.sin(a.yaw-f.rotation.y),Math.cos(a.yaw-f.rotation.y));f.rotation.y+=angle*Math.min(1,dt*9);f.userData.harborAction=a.action;const p=f.userData.v4;if(p)p.play(a.moving?'walk':'idle',{timeScale:a.def.role==='work'?.8:1,fade:.18});
    }
  }
  return {update,residents,group,limit,dispose(){for(const a of residents)release(a);group.removeFromParent();}};

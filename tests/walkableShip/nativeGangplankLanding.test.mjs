@@ -38,7 +38,7 @@ const ctx={pvp:()=>null},ADM={},houses=null,shipHull=null;
 const layout=await coastLayout(),F=layout.FM, deckAt=createHarborDeckLookup(layout.decks);
 const world={deckAt,ground:(x,z)=>Math.max(deckAt(x,z)??-Infinity,F.H(...layout.harborToFoot(x,z))),
   water:(x,z)=>deckAt(x,z)===null?F.waterAt(...layout.harborToFoot(x,z)):null,
-  blocked:(x,z)=>F.hitCollider?.(...layout.harborToFoot(x,z))||false,camClamp:()=>{},layer:()=>{}};
+  stairContact:()=>false,stairContinuity:()=>false,blocked:(x,z)=>F.hitCollider?.(...layout.harborToFoot(x,z))||false,camClamp:()=>{},layer:()=>{}};
 world.groundAtHeight=world.ground; world.waterAtHeight=world.water;
 const flagMap=new T.Texture();
 const group=new T.Group();
@@ -49,7 +49,10 @@ for(const quality of ['low','high'])for(const skin of ['classic','golden']){
   group.add(mesh);
   try{
    const ud=mesh.userData, P=ud.walkInfo.boardingBay.plank;
-   const old=deckSurfaces({...ud,walkInfo:{...ud.walkInfo,plankGunObstacles:null}});
+   // The shifted cannon station no longer overlaps this plank on all
+   // hulls. Use a deliberate obstruction to exercise the negative case.
+   const obstruction=deckSurfaces({...ud,walkInfo:{...ud.walkInfo,plankGunObstacles:
+     [-1,1].map(sign=>{const x=sign*(P.rim+.62);return [x-.08,x+.08,P.z+.18,P.z+.34];})}});
    for(const [bid,side] of [['B1',1],['B2',-1]]){
     const b=layout.berths.find(b=>b.id===bid),s={...parkedPose({mesh},b),mesh,alive:true};
     mesh.position.set(s.x,.14,s.z);mesh.rotation.y=s.yaw;mesh.updateMatrixWorld(true);
@@ -61,7 +64,7 @@ for(const quality of ['low','high'])for(const skin of ['classic','golden']){
     pilot=createWalker({camera:new T.PerspectiveCamera(),canvas:{addEventListener(){}},world:h.world,
       pirate:{object:new T.Group(),update(){}},low:quality==='low'});
     const z=P.z+.26, x=side*(P.rim+.62);
-    assert.equal(old.layers(x,z).some(q=>q.stage==='plank'),false,'the old broad station cuts solid timber');
+    assert.equal(obstruction.layers(x,z).some(q=>q.stage==='plank'),false,'a cannon blocking the landing still excludes that footprint');
     assert.equal(S.deck.layers(x,z).find(q=>q.stage==='plank')?.y,P.y);
     const feet=new T.Vector3(...S.global(x,P.y,z));
     const ray=new T.Raycaster(feet.clone().add(new T.Vector3(0,1.7,0)),new T.Vector3(0,-1,0),0,1.8);
@@ -318,7 +321,11 @@ test('Golden B7 at a high crest gets only a proven dry-to-live-timber takeoff',(
     pilot.enter(...start,yaw);const W=pilot.w;W.eyeView=true;W.look=Infinity;
     assert.ok(boardReach(W,b,s));
     const pose=shoreBoardPose(D),plan=planShoreJump(D,W,world,dir,pose);
-    assert.ok(plan?.pace&&plan.height>2.12&&plan.height<=2.32);
+    const rise=D.deckFrame.localToWorld(new T.Vector3(P.end,P.y,P.z)).y-W.y;
+    assert.ok(rise>2.32,'this live timber exceeds the old fixed jump ceiling');
+    assert.ok(plan?.pace&&plan.height>rise&&plan.height<=rise+.28&&plan.height<=2.99);
+    const tooHigh=pose.slice();tooHigh[13]-=1;
+    assert.equal(planShoreJump(D,W,world,dir,tooHigh),null,'a plank beyond the crest allowance gets no boost');
     assert.equal(planShoreJump({...D,atSea:true},W,world,dir,pose),null);
     assert.equal(planShoreJump({...D,visit:true},W,world,dir,pose),null);
     assert.equal(planShoreJump(D,{...W,swim:true},world,dir,pose),null);

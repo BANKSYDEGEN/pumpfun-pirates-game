@@ -624,12 +624,14 @@ export function planShoreJump(D,W,world,dir,pose=null){
     // the static dock. Keep over-height catches confined to its real timber,
     // with the same range, clear path and bounded ballistic takeoff.
     const highTimber=rise>1.85&&hit.stage==='plank'&&pose;
-    if(rise>(highTimber?2.05:1.85)||rise< -1.2)return null;
+    // A tall hull can crest 2.65 m above the lower piers. Target the
+    // apex over the moving plank. Never boost a wall or a closed rail.
+    if(rise>(highTimber?2.75:1.85)||rise< -1.2)return null;
     const speed=Math.min(10.4,Math.max(7.6,(d+.26)/.41)+Math.max(0,rise-.72)*1.85);
     const time=(d+.25)/speed+.106;
     const vy=(rise+.16)/time+16*time;
-    const height=Math.max(1.3,rise+.24,vy*vy/64);
-    if(height>(highTimber?2.32:2.12))return null;
+    const height=highTimber?Math.max(2.12,rise+.24):Math.max(1.3,rise+.24,vy*vy/64);
+    if(!highTimber&&height>2.12)return null;
     return {side,height,pace:{speed,dx,dz},entered:false};
   }
   return null;
@@ -683,6 +685,24 @@ export function shoreBoardReach(D,W){
   return gap<=reach;
 }
 const shoreBodyPad=D=>.18/(D.frame?.scale||1);
+// The walker accepts jump input just after a ledge and immediately before
+// landing. Track both independently of the optional launch assist. Only an
+// actual jump increments W.jumps and enables ship support.
+export function updateShoreJump(prev,D,W,world,dir){
+  const b=W?.body;
+  if(!D?.surface||D.atSea||D.visit||!b||W.swim||b.swim||b.hop||W.ride||W.rest||W.down||b.climb)return null;
+  if(prev?.D===D&&b.air){
+    prev.pose=shoreBoardPose(D);
+    return prev;
+  }
+  if(!(W.jumpQ||b.jumpBuffer>0)||!shoreBoardReach(D,W))return null;
+  const dry=Number.isFinite(world.deckAt(W.x,W.z));
+  if(!dry&&!(b.air&&(b.ledge||b.jumpBuffer>0||b.vy<0)))return null;
+  const pose=shoreBoardPose(D);
+  const assist=dry&&!b.air&&planShoreJump(D,W,world,dir,pose);
+  const plan=assist||{side:Math.sign(D.surface.local(W.x,W.z)[0]),entered:false};
+  return {D,plan,pose,seq:W.jumps};
+}
 // A horizontal step is sampled through the curved, authored bulwark. The
 // open bay still admits the real plank; off-bay entry needs feet above the
 // actual rail, never solely the deck's lower elevation. A narrow airborne
@@ -1061,6 +1081,113 @@ export function plankExitDraw(out,J,W,liveFloor=null){
 // The preceding client build may still have its dock module cached.
 export const dryPlankDraw=plankExitDraw;
 
+// At sea the boarding rig need not be mounted. Use the same authored mouth
+// as makeBoarding, including the aft offset on the largest hull.
+export function isRopeDeparture(D,W){
+  const U=D?.mesh?.userData?.walkInfo,b=U?.boardingBay;
+  if(!b||!W||D.visit||!D.surface||!D.frame||!U.half)return false;
+  const [x,z]=D.surface.local(W.x,W.z),F=D.frame;
+  if(Math.abs(z-(b.ropeZ??b.z))>Math.min(.52,b.half-.09)||
+    (U.half(z)-Math.abs(x))*F.scale>1.36)return false;
+  const sy=F.scaleY??F.scale,y=(W.y-F.y)/sy;
+  const hit=D.surface.deck.at(x,z,y);
+  return hit?.stage==='deck'&&Math.abs(hit.y-y)*sy<=.26;
+}
+
+// The input ray can leave a plank through either side as well as the nose.
+// Use its intersection with the real timber and the adjoining hull opening.
+function boardingExit(D,W,world,x,z,deck,du,dv,aimX,aimZ,preview,outsideClear){
+  const S=D.surface,F=D.frame,U=D.mesh.userData.walkInfo,b=U.boardingBay,p=b.plank;
+  const sign=Math.sign(x)||1,start=sign*x,fromBoard=deck.stage==='plank';
+  const sx=F.scale,sy=F.scaleY??sx,launch=W.y;
+  const inOpening=v=>Math.abs(v-b.z)<=b.half-.09;
+  const inBoard=(a,v)=>p&&a>=p.start-.12&&a<=p.end+1e-7&&Math.abs(v-p.z)<=p.hw-.003+1e-7;
+  if(!fromBoard&&(!inOpening(z)||(b.rim-start)*sx>2.72))return null;
+  if(preview)return true;
+  const u=du*sign;
+  const rim=b.rim;
+  if(start<=rim&&u*sx<.12)return null;
+  const hullT=Math.max(0,(rim-start)/Math.max(u,1e-7));
+  const mouthZ=z+dv*hullT;
+  const acrossBoard=inBoard(start+u*hullT,mouthZ);
+  const overRail=hullT>0&&!inOpening(mouthZ)&&!acrossBoard;
+  if(hullT>2.72||overRail&&(U.overboard.apertureOnly||(rim-start)*sx>1.16))return null;
+  let until=hullT;
+  if(acrossBoard){
+    const tip=u>1e-7?(p.end-start)/u:Infinity;
+    const flank=Math.abs(dv)>1e-7?(p.z+Math.sign(dv)*(p.hw-.003)-z)/dv:Infinity;
+    until=Math.max(0,Math.min(tip,flank));
+    // Inward jumps along the plank return to normal deck movement.
+    if(!Number.isFinite(until)||start+u*until<rim-.015)return null;
+  }
+  if(until>3.6)return null;
+  const crest=overRail?F.y+U.overboard.sample(mouthZ).y*sy:launch;
+  if(crest-launch>1.75)return null;
+  const lip={};
+  const dry=!D.atSea&&!overRail?dryRopeReach(W,world,aimX,aimZ,until,launch,acrossBoard?1.30:1.90,lip):null;
+  const support=(a,v)=>{
+    const hit=S.deck.at(a,v,deck.y);
+    return hit&&(hit.stage==='deck'||hit.stage==='plank')?hit:null;
+  };
+  const outside=(a,c)=>{
+    const [q,v]=S.local(a,c),r=sign*q;
+    if(inBoard(r,v))return false;
+    if(inOpening(v))return r>rim+1e-7;
+    return r>U.overboard.sample(Math.max(U.overboard.stern,Math.min(U.overboard.bow,v))).x+.16/sx;
+  };
+  const clear=(a,c,y)=>{
+    if(outsideClear)return outsideClear(a,y,c);
+    if(world.blocked(a,c))return false;
+    const dock=world.deckAt?.(a,c),floor=Number.isFinite(dock)?dock:(world.water?.(a,c)==null?world.ground(a,c):null);
+    return !Number.isFinite(floor)||y+.08>=floor;
+  };
+  const inner=v=>sign*(inOpening(v)?rim-.012:U.half(v)-.24);
+  const edgeFloor=v=>support(inner(v),v);
+  return {
+    crossed:false,outX:W.x+aimX*(until+.70),outZ:W.z+aimZ*(until+.70),
+    jumpHeight:Math.max(1.10,crest-launch+.40,dry?.height??0),jumpPace:dry,
+    drawDryY:dry?.landingY??lip.y,drawWet:!D.atSea&&!dry,
+    outside,
+    onDeck(a,c){
+      const hit=support(...S.local(a,c));
+      return !!hit&&(!W.body?.air||W.body.y+.08>=F.y+hit.y*sy);
+    },
+    floor(a,c){
+      const [q,v]=S.local(a,c),hit=support(q,v)??edgeFloor(v);
+      return hit?F.y+hit.y*sy:launch;
+    },
+    permits(a,c,pa,pc){
+      const feet=W.body?.y??W.y;
+      if(this.crossed||outside(pa,pc))return outside(a,c)&&clear(a,c,feet);
+      const [q,v]=S.local(a,c),[from,prior]=S.local(pa,pc);
+      const off=outside(a,c),last=support(from,prior);
+      // On a fitted plank or flush threshold, a failed surface check means
+      // a real obstruction. Never substitute a nearby floor through it.
+      if(!off&&(inBoard(q*sign,v)||inOpening(v)))return false;
+      // A genuine outboard plank edge needs no deck underneath the free end.
+      if(off&&last?.stage==='plank'&&from*sign>=rim-.03)
+        return feet>=F.y+last.y*sy+.025&&clear(a,c,feet);
+      // Bridge only the collision capsule inset. Cannons, masts and the
+      // solid portion of the rail still block low or misdirected leaps.
+      if(q*sign<inner(v)*sign||Math.abs(v-b.z)>b.half+.5)return false;
+      const pad=edgeFloor(v);
+      if(!pad)return false;
+      const open=inOpening(v);
+      const top=F.y+(open?pad.y:U.overboard.sample(v).y)*sy;
+      if((!open||off)&&feet<top+.025)return false;
+      return !off||clear(a,c,feet);
+    },
+    settle(){
+      const [q,v]=S.local(W.x,W.z);
+      if(this.crossed||W.body.air||support(q,v)||Math.abs(q-inner(v))*sx>.80)return;
+      const hit=edgeFloor(v);
+      if(!hit)return;
+      [W.x,W.y,W.z]=S.global(inner(v),hit.y,v);
+      W.body.y=W.body.last=W.y;
+    }
+  };
+}
+
 // Intentional jumps may clear the real outside rail, but never ordinary
 // walking, doors, cabins, stairs, masts, or someone else's moving hull.
 export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
@@ -1075,61 +1202,17 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
   const side=stick?joy.x:+!!(keys.KeyD||keys.ArrowRight)-+!!(keys.KeyA||keys.ArrowLeft);
   const n=Math.hypot(f,side);
   if(!preview&&n<.18)return null;
-  const [dx,dz]=n>.18?S.local(W.x+(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,W.z+(Math.cos(yaw)*f+Math.sin(yaw)*side)/n):[x,z];
+  const aimX=n>=.18?(Math.sin(yaw)*f-Math.cos(yaw)*side)/n:0;
+  const aimZ=n>=.18?(Math.cos(yaw)*f+Math.sin(yaw)*side)/n:0;
+  const [dx,dz]=n>=.18?S.local(W.x+aimX,W.z+aimZ):[x,z];
   const dirs=[['side',Math.sign(x)||1],['cap',1],['cap',-1]];
   const sample=(u,v)=>P.sample(Math.max(P.stern,Math.min(P.bow,v)));
   const plank=U.walkInfo.boardingBay?.plank;
   const onPlank=(u,v)=>!!plank&&Math.abs(v-plank.z)<plank.hw-.10&&Math.abs(u)>=plank.start-.14;
   const open=(u,v)=>{const b=U.walkInfo.boardingBay;return !!b&&Math.abs(v-b.z)<b.half-.13;};
-  // The visible outboard plank is wider than the old launch inset.
-  // At its corners that inset used to classify the player as outside the
-  // ship's rail and refuse the exit. Use the actual solid plank here, not
-  // the narrow rope-bay aperture or an invisible expanded floor.
-  if(plank&&deck.stage==='plank'&&Math.abs(x)>Math.max(plank.rim+.18,plank.end-.85)
-      &&Math.abs(z-plank.z)>=plank.hw-.125){
-    const sign=Math.sign(x)||1, edge=Math.sign(z-plank.z)||1;
-    const du=(dx-x)*sign,dv=(dz-z)*edge;
-    const tip=(plank.end-Math.abs(x))/Math.max(du,1e-8);
-    const sideDist=(plank.hw-.003-Math.abs(z-plank.z))/Math.max(dv,1e-8);
-    const until=Math.min(du>.18?tip:Infinity,dv>.18?sideDist:Infinity);
-    if(preview)return true;
-    if(Number.isFinite(until)&&until>=-.015&&until<1.3){
-      const support=(u,v)=>{
-        const q=S.deck.at(u,v,base);
-        return q?.stage==='plank'?q:null;
-      };
-      const outside=(a,b)=>{
-        const [u,v]=S.local(a,b);
-        return sign*u>plank.end+1e-6||sign*u>plank.rim+.18&&Math.abs(v-plank.z)>plank.hw-.003+1e-6;
-      };
-      const clear=(a,b)=>{
-        const feet=W.body?.y??W.y;
-        if(outsideClear)return outsideClear(a,feet,b);
-        if(world.blocked(a,b))return false;
-        const deckY=world.deckAt?.(a,b),floor=Number.isFinite(deckY)?deckY:(world.water?.(a,b)==null?world.ground(a,b):null);
-        return !Number.isFinite(floor)||feet+.08>=floor;
-      };
-      const aimX=(Math.sin(yaw)*f-Math.cos(yaw)*side)/n;
-      const aimZ=(Math.cos(yaw)*f+Math.sin(yaw)*side)/n;
-      const lip={};
-      const dry=!D.atSea?dryRopeReach(W,world,aimX,aimZ,Math.max(0,until),W.y,1.30,lip):null;
-      let crossed=false;const launchY=W.y;
-      return {crossed:false,outX:W.x+aimX*(until+.70),outZ:W.z+aimZ*(until+.70),
-        jumpHeight:Math.max(1.10,dry?.height??0),jumpPace:dry,drawDryY:dry?.landingY??lip.y,drawWet:!D.atSea&&!dry,
-        outside,
-        floor(a,b){const [u,v]=S.local(a,b),q=support(u,v);return q?F.y+q.y*sy:launchY;},
-        onDeck(a,b){return !!support(...S.local(a,b));},
-        permits(a,b,pa,pb){
-          if(outside(pa,pb))crossed=true;
-          if(crossed)return outside(a,b)&&clear(a,b);
-          const prior=support(...S.local(pa,pb));
-          if(!prior)return false;
-          if(!outside(a,b))return !!support(...S.local(a,b));
-          const feet=W.body?.y??W.y;
-          return feet>=F.y+prior.y*sy+.025&&clear(a,b);
-        }
-      };
-    }
+  if(U.walkInfo.boardingBay&&U.walkInfo.half&&(deck.stage==='plank'||deck.stage==='deck')){
+    const jump=boardingExit(D,W,world,x,z,deck,dx-x,dz-z,aimX,aimZ,preview,outsideClear);
+    if(jump||deck.stage==='plank')return jump;
   }
   for(const [axis,sign] of dirs){
     const isSide=axis==='side', end=sign===1?P.bow:P.stern, s=isSide?F.scale:sz, across=isSide?sz:F.scale, margin=.16/s;
@@ -1148,7 +1231,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     const gap=-raw(x,z)*s;
     const lip=!preview&&ropeLine&&!D.atSea&&gap>=-.04&&gap<=2.72?{}:null;
     const dry=lip
-      ?dryRopeReach(W,world,(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,(Math.cos(yaw)*f+Math.sin(yaw)*side)/n,Math.max(0,gap/(outward*s)),W.y,plankLine?1.30:1.9,lip)
+      ?dryRopeReach(W,world,aimX,aimZ,Math.max(0,gap/(outward*s)),W.y,plankLine?1.30:1.9,lip)
       :null;
     // Deliberately jumping through the actual open bay can begin from
     // the same short supported runway at walking pace. No rail/prop bypass.

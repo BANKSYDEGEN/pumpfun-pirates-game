@@ -88,7 +88,11 @@ export function deckSurfaces(meta) {
     }
     const companion=holdStairLayer(r.plan,x,z);if(companion)out.push(companion);
     if(r.plan&&inHold(r.plan,x,z))out.push({stage:'hold',y:cargoFloor(r.plan,x,z)??r.plan.low});
-    const deck=z>=door.z+(door.closed && byDoor ? .48 : .12)&&z<=(castle?castle.start-.16:w.z1-.06)&&Math.abs(x)<=w.half(z)-FOOT;
+    // The cutout has a flush board out to the ladder rim on both sides.
+    // The standard rail inset used to leave a hole between it and the deck.
+    const bay=w.boardingBay;
+    const lip=bay&&Math.abs(z-bay.z)<=bay.half-.09&&Math.abs(x)<=bay.rim;
+    const deck=z>=door.z+(door.closed && byDoor ? .48 : .12)&&z<=(castle?castle.start-.16:w.z1-.06)&&(lip||Math.abs(x)<=w.half(z)-FOOT);
     if(castle&&z>=castle.start+.04&&z<=castle.finish-.18&&Math.abs(x)<=castle.width(z)-FOOT)
       out.push({stage:'forecastle',y:castle.deckY(z)});
     const foot=w.fourthMastFoot;

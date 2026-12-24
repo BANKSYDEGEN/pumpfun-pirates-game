@@ -42,7 +42,7 @@ export function createShipSwimHull(){
     // Skip missing/hidden/sinking models, just like peer player ships.
     if(bots?.values)for(const bot of bots.values())capture(bot,x,z);
   }
-  function localDepth(c,x,y,z,body){
+  function localDepth(c,x,y,z,body,guardDeck=false){
     sample.set(x,y,z).applyMatrix4(c.inv);
     const pad=(body?BODY_PAD:CAMERA_PAD)/c.scale,p=c.p;
     if(sample.z<p.z0-pad||sample.z>p.z1+pad)return 0;
@@ -58,7 +58,7 @@ export function createShipSwimHull(){
     // The small horizontal radius stops the visible torso passing planks.
     const lo=Math.min(sample.y,head.y),hi=Math.max(sample.y,head.y);
     const maxY=Math.min(rim,hi+pad);
-    if(lo>rim+pad||maxY<keel)return 0;
+    if((!guardDeck&&lo>rim+pad)||maxY<keel)return 0;
     // Inverse of ships.js's rendered U-section (y exponent 1.1, x exponent .42).
     // Use the adjusted rim for the rope cut and skip per-stroke allocations.
     const u=Math.pow(Math.max(0,rim-maxY)/Math.max(.01,rim-keel),1/1.1);
@@ -71,10 +71,10 @@ export function createShipSwimHull(){
     for(const c of near)if(localDepth(c,x,y,z,body)>1e-6)return true;
     return false;
   }
-  function blocksMove(x,y,z,px,pz){
+  function blocksMove(x,y,z,px,pz,guardDeck=false){
     for(const c of near){
-      const next=localDepth(c,x,y,z,true);
-      if(next>1e-6&&(!Number.isFinite(px+pz)||next>=localDepth(c,px,y,pz,true)-1e-5))return true;
+      const next=localDepth(c,x,y,z,true,guardDeck);
+      if(next>1e-6&&(!Number.isFinite(px+pz)||next>=localDepth(c,px,y,pz,true,guardDeck)-1e-5))return true;
     }
     return false;
   }

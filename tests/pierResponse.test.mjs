@@ -93,11 +93,11 @@ test('a moored jump protects the landing and following draw, without reentering 
   assert.ok(api.pierBusy());api.afterHarborDraw();assert.ok(api.pierBusy());
   api.afterHarborDraw();assert.equal(api.pierBusy(),false);
 });
-test('water and sea exits, unrestricted combat and existing Low Apple pacing keep their policy',()=>{
-  for(const [opts,pace] of [[{wet:true},false],[{atSea:true},false],[{safe:false},false],[{wet:true,apple:true},true]]){
+test('water and sea exits reserve draws but only safe crews or Low Apple use paced visibility',()=>{
+  for(const [opts,pace] of [[{wet:true},true],[{atSea:true},true],[{safe:false},false],[{atSea:true,safe:false},false],[{wet:true,apple:true},true]]){
     const {api,calls}=dockCase(opts);api.endDeckWalk(true);
     assert.equal(calls[0],pace);
-    assert.equal(api.pierBusy(),!opts.atSea&&!opts.wet);
+    assert.ok(api.pierBusy());api.afterHarborDraw();assert.ok(api.pierBusy());api.afterHarborDraw();assert.ok(!api.pierBusy());
   }
   assert.equal(dockCase({visit:true}).api.pierBusy(),false);
 });
@@ -155,4 +155,67 @@ test('idle harbor draws can prepare unseen pier views without hiding them or tou
   api.afterDraw();assert.deepEqual(jobs,[tree,b]);assert.equal(views.length,2);assert.ok(b.visible);
   api.afterDraw();api.afterDraw();api.afterDraw();
   assert.deepEqual(jobs,[tree,b]);assert.equal(views.length,0);
+});
+
+test('leaving ship space at sea protects the whole flight and two actual contact draws',()=>{
+  for(const swim of [true,false]){
+    const {api,W}=dockCase({atSea:true});
+    W.body.air=true;
+    assert.ok(api.pierBusy());
+    api.endDeckWalk(true);
+    for(let i=0;i<24;i++){api.afterHarborDraw();assert.ok(api.pierBusy());}
+    W.body.air=false;W.swim=swim;
+    api.afterHarborDraw();assert.ok(api.pierBusy());
+    api.afterHarborDraw();assert.ok(!api.pierBusy());
+  }
+});
+
+test('parallel shader reflection waits for a free frame and a ready foam or splash program',()=>{
+  const scene={},a={material:{},parent:scene},b={material:{},parent:scene};
+  let ready=false,held=false,compiled=0,queries=0,uniforms=0,attrs=0;
+  const map=new Map(),renderer={properties:{get:m=>map.get(m)},extensions:{has:()=>true},
+    compile(o){compiled++;map.set(o.material,{currentProgram:{
+      isReady(){queries++;return ready;},getUniforms(){uniforms++;},getAttributes(){attrs++;}
+    }});}};
+  const api=createHarborReveal(renderer,scene,{},()=>held,[[a,b]]);
+  api.afterDraw();assert.equal(compiled,2);
+  api.afterDraw();assert.equal(queries,1);assert.equal(uniforms,0);
+  held=ready=true;
+  api.afterDraw();assert.equal(queries,1);
+  held=false;
+  api.afterDraw();assert.equal(uniforms,1);assert.equal(attrs,1);
+  api.afterDraw();api.afterDraw();assert.equal(uniforms,2);assert.equal(attrs,2);
+});
+
+test('a live jump accepts a reachable island beach and water but refuses cliffs, blockers and low dock approaches',()=>{
+  const probe=block(dock,'const seaClear=W.jumpQ','          const J=W.jumpQ&&canExit');
+  let dry=1,blocked=false,water=null,dockY=null;
+  const D={atSea:true},ctx={W:{jumpQ:true},canExit:true,overboardFrame:D,
+    liveShipPoint(frame,x,y,z){assert.equal(frame,D);return {x:x+5,y:y+.4,z:z-3};},
+    world:{deckAt:()=>dockY,blocked:()=>blocked,water:()=>water,
+      groundAtHeight(x,z,y){assert.equal(x,9);assert.equal(z,5);assert.equal(y,2.4);return dry;}}};
+  const clear=vm.runInNewContext(probe+'seaClear',ctx);
+  assert.ok(clear(4,2,8));dry=3;assert.ok(!clear(4,2,8));
+  water=0;assert.ok(clear(4,2,8));blocked=true;assert.ok(!clear(4,2,8));
+  blocked=false;dockY=3;assert.ok(!clear(4,2,8));dockY=2;assert.ok(clear(4,2,8));
+});
+
+test('without parallel status the driver must signal before looking up foam uniforms',()=>{
+  const scene={},a={parent:scene,material:{}},b={parent:scene,material:{}};
+  let held=false,signaled=false,deleted=0,reflected=0,waits=0;
+  const gl={SYNC_GPU_COMMANDS_COMPLETE:1,TIMEOUT_EXPIRED:2,WAIT_FAILED:3,
+    fenceSync:()=>({}),deleteSync(){deleted++;},clientWaitSync(sync,flags,timeout){
+      assert.equal(flags,0);assert.equal(timeout,0);waits++;return signaled?4:2;}};
+  const map=new Map(),renderer={getContext:()=>gl,properties:{get:m=>map.get(m)},
+    compile(o){map.set(o.material,{currentProgram:{isReady(){throw Error('no KHR');},
+      getUniforms(){reflected++;}}});}};
+  const api=createHarborReveal(renderer,scene,{},()=>held,[[a,b]]);
+  api.afterDraw();api.afterDraw();
+  assert.equal(waits,1);assert.equal(deleted,0);assert.equal(reflected,0);
+  held=signaled=true;
+  api.afterDraw();assert.equal(waits,1);assert.equal(reflected,0);
+  held=false;
+  map.delete(b.material); // a disposed material drops its marker too
+  api.afterDraw();api.afterDraw();
+  assert.equal(reflected,1);assert.equal(deleted,2);assert.equal(waits,2);
 });

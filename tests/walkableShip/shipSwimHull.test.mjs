@@ -35,6 +35,13 @@ test(quality+' '+TRAITS.hull[tier].name+' blocks bow, stern and sides; below kee
     }
     for(const z of [raw.z0-1,raw.z1+1])assert.equal(solid.blocked(...at(0,0,z)),false,'no invisible overly long hull');
     const width=hullSection(ud,0).shape.halfW(.5);
+    const [ax,ay,az]=at(0,hullSection(ud,0).rim+2,0);
+    for(const side of [1,-1]){
+      const [px,,pz]=at(side*(width+1.7),hullSection(ud,0).rim+2,0);
+      assert.ok(!solid.blocksMove(ax,ay,az,px,pz),'ordinary above-deck movement remains free');
+      assert.ok(solid.blocksMove(ax,ay,az,px,pz,true),'peer hull has no unsanctioned drop through the top');
+      assert.ok(!solid.blocksMove(px,ay,pz,ax,az,true),'exiting an overlap remains possible');
+    }
     assert.equal(solid.blocked(...at(width+1,0,0)),false,'room to touch outside the boarding rope');
     const bay=ud.walkInfo.boardingBay;
     if(bay)assert.equal(solid.blocked(...at(ud.walkInfo.half(bay.z)+1,0,bay.z)),false,'rope-side water remains reachable');

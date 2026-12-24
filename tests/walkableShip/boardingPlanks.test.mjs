@@ -13,7 +13,7 @@ const {KIT}=await import('../../js/shipKit.js');
 KIT.ready=true; // Exercise the authored player structure; optional hero art renders procedural defaults.
 const {compilePreview,TRAITS}=await import('../../js/upgradeVisuals.js');
 const {pvpSkin}=await import('../../js/pvpSkins.js');
-const {makeBoarding,ropeExitX,ropeMouthReach,shipRailJump,dryRopeReach,planShoreJump,shoreJumpFloor}=await import('../../js/shipAccess.js');
+const {boardingPlankY,makeBoarding,ropeExitX,ropeMouthReach,shipRailJump,dryRopeReach,planShoreJump,shoreJumpFloor}=await import('../../js/shipAccess.js');
 const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
 const {disposeShip}=await import('../../js/ships.js');
 const {gunList}=await import('../../js/upgrades.js');
@@ -43,7 +43,7 @@ for(const quality of ['low','high'])for(let tier=0;tier<7;tier++)for(const max o
    for(let u=p.start-.18;u<=p.end-.09;u+=.045)assert.ok(surface.deck.at(u*side,p.z,p.y),'continuous deck-to-plank support');
    assert.equal(surface.deck.at((p.end-.10)*side,p.z,p.y)?.stage,'plank');
    assert.equal(surface.deck.at((p.end+.20)*side,p.z,p.y),null,'no ghost support beyond plank');
-   [W.x,W.y,W.z]=surface.global(side*(p.end-.19),p.y,p.z);Object.assign(W,{camYaw:frame.yaw+side*Math.PI/2,keys:{KeyW:true,Space:true},jumpQ:true,speed:6});
+   [W.x,W.y,W.z]=surface.global(side*(p.end-.19),boardingPlankY(p,p.end-.19),p.z);Object.assign(W,{camYaw:frame.yaw+side*Math.PI/2,keys:{KeyW:true,Space:true},jumpQ:true,speed:6});
    assert.equal(ropeMouthReach(D,W,L),false);
    const J=shipRailJump(D,W,wet);
    assert.ok(J&&J.onDeck(W.x,W.z)&&!J.outside(W.x,W.z));
@@ -103,7 +103,7 @@ test(quality+' modeled hulls 0–6 min/max: walk-speed ledge jump uses the real 
     const p=bay.plank,z=p?.z??bay.z,rim=p?.end??info.half(z)-.23,dryU=rim+2.17/frame.scale;
     [W.x,W.y,W.z]=surface.global(side*dryU,0,z);
     const dir=[-side*Math.cos(frame.yaw),side*Math.sin(frame.yaw)];
-    const y=frame.y+(p?.y??info.deckY(z))*frame.scale-rise;
+    const y=frame.y+(p?boardingPlankY(p,p.end):info.deckY(z))*frame.scale-rise;
     const dock={deckAt:(x,z)=>side*surface.local(x,z)[0]>=dryU-.02?y:null,blocked:()=>false};
     W.y=y;W.body=newBody();W.body.y=y;
     const plan=planShoreJump(D,W,dock,dir);
@@ -120,7 +120,11 @@ test(quality+' modeled hulls 0–6 min/max: walk-speed ledge jump uses the real 
       if(shoreJumpFloor(D,W,x,z0,plan)!==null)plan.entered=true;
       stepBody(W.body,world,x,z0,dt,vel);
     }
-    assert.ok(plan.entered&&!W.body.air&&!W.body.swim&&W.body.y>y,
+    // On a small ship the ramp descends from the pier. Feet may finish
+    // below takeoff height but must still be on real wood at that position.
+    const [tx,,tz]=surface.global(side*(dryU-dist/frame.scale),0,z);
+    const target=shoreJumpFloor(D,W,tx,tz,plan);
+    assert.ok(plan.entered&&!W.body.air&&!W.body.swim&&Number.isFinite(target)&&Math.abs(W.body.y-target)<.005,
       JSON.stringify({tier,max,side,quality,rise,dist,y,b:W.body.y}));
    }
   }finally{disposeShip(ship);}

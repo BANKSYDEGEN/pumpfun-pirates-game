@@ -77,3 +77,20 @@ test('switching regular pirates off keeps quest and shop shifts and removes only
    assert.ok(names().some(a=>!essentialHarborResident(a.def)));
  }finally{applyPopulationWorld({});life.dispose();}
 });
+
+test('first presentation can wait through a jump, nearby and already visible residents never disappear',()=>{
+  const parent=new T.Group(),calls=[];
+  const body=createHarborLife({parent,layout:L,quality:'high',clock:()=>12/24,
+    makeFigure:()=>new T.Group(),allowArt:f=>{calls.push(f);return false;},
+    ground:()=>3,water:()=>null,blocked:()=>false});
+  const mateo=body.residents.find(a=>a.def.id==='mateo');
+  const cam={x:mateo.position.x+10,y:5,z:mateo.position.z};
+  for(let i=0;i<90;i++)body.update(cam,i*.05);
+  assert.ok(mateo.fig&&calls.includes(mateo.fig));
+  assert.ok(!mateo.fig.visible);
+  cam.x=mateo.position.x;cam.z=mateo.position.z;body.update(cam,4.6);
+  assert.ok(mateo.fig.visible);
+  cam.x+=12;body.update(cam,4.65);
+  assert.ok(mateo.fig.visible);
+  body.dispose();
+});

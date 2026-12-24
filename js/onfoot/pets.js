@@ -37,6 +37,20 @@ export function createPetFollower({ scene, world, low = false, keepOut = null, l
     petMesh(id, female, low).then((m) => { if (t !== ticket || !m) { releasePet(m); return; } mesh = m; m.visible = active; scene.add(m); place(); }).catch((e) => console.warn('[pets]', e));
   }
   function bound(show) { const s = fig?.items?.shoulder?.obj; if (s && GROUND_PETS[id]) s.visible = show; }
+  // Canoe placement uses the bow bench instead of the land path. Keep the
+  // bound pet until the matching follower is ready, including after a rig swap.
+  function seatCanoe(boat,rig,petId){
+    const changed=rig&&rig!==fig;
+    if(rig)fig=rig;
+    setPet(petId,!!fig?.female);
+    if(!GROUND_PETS[id])return;
+    if(!active||changed){
+      active=true;TR.clear();c.body.swim=false;
+      c.x=boat.cx;c.y=boat.y+.4;c.z=boat.cz;c.yaw=boat.cyaw;
+      if(mesh){mesh.visible=true;mesh.scale.setScalar(figScale(fig));}
+    }
+    bound(!mesh);
+  }
   function enter(o) {
     const bx = -Math.sin(o.yaw), bz = -Math.cos(o.yaw); TR.clear(); c.x = o.x + bx * 0.9 + bz * 0.5; c.z = o.z + bz * 0.9 - bx * 0.5;   // just behind you, on your left
     if (world.blocked(c.x, c.z, o.x, o.z)) { c.x = o.x; c.z = o.z; }
@@ -64,5 +78,5 @@ export function createPetFollower({ scene, world, low = false, keepOut = null, l
     if (!far) petLayerTick(mesh.userData.layer, dt, c.speed);
   }
   function dispose() { ticket++; releasePet(mesh); mesh = null; bound(true); active = false; }
-  return { enter, exit, update, dispose, get state() { return c; }, get mesh() { return mesh; }, get id() { return id; }, get active() { return active; } };
+  return { enter, seatCanoe, exit, update, dispose, get state() { return c; }, get mesh() { return mesh; }, get id() { return id; }, get active() { return active; } };
 }

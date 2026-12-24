@@ -29,11 +29,14 @@ test('physical boarding samples only a reachable actual plank or open main deck 
  assert.equal(shoreJumpFloor(D,{body:{y:3.1}},3.5,0),null);
  assert.equal(shoreJumpFloor(D,{body:{y:3.7,swim:true}},3.5,0),null);
 });
-test('dock prompts never offer teleport boarding; jump must originate on a dry authored dock',()=>{
+test('dock prompts never offer teleport boarding; only dry authored dock jumps may receive assistance',()=>{
  const js=readFileSync(new URL('../js/dock/index.js',import.meta.url),'utf8');
  assert.doesNotMatch(js,/label:\s*'BOARD SHIP'/);
  assert.doesNotMatch(js,/function boardFromDock/);
- assert.match(js,/W.jumpQ[^;]*Number.isFinite\(world.deckAt\(W.x,W.z\)\)/);
+ assert.match(js,/updateShoreJump\(shoreJump,moored,W,world/);
+ const access=readFileSync(new URL('../js/shipAccess.js',import.meta.url),'utf8');
+ assert.match(access,/const dry=Number.isFinite\(world.deckAt\(W.x,W.z\)\)/);
+ assert.match(access,/dry&&!b.air&&planShoreJump/);
  assert.match(js,/W.jumps>shoreJump.seq&&!W.body.air&&!W.swim/);
  assert.match(js,/Math.abs\(W.y-y\)<.08&&D===moored/);
  assert.match(js,/goAboard: boardLocal/);
@@ -41,7 +44,7 @@ test('dock prompts never offer teleport boarding; jump must originate on a dry a
 
 
 test('authored extended planks land on either side beyond the gunwale cut, then keep the open deck',()=>{
- const D={frame:{scale:1},mesh:{userData:{walkInfo:{boardingBay:{z:0,half:.65,rim:3}}}},
+ const D={frame:{scale:1},mesh:{userData:{walkInfo:{boardingBay:{z:0,half:.65,rim:3,plank:{start:2.7,end:4,z:.925,hw:.225,y:3}}}}},
   surface:{local:(x,z)=>[x,z],global:(x,y,z)=>[x,y,z],deck:{layers:(x,z)=>{
     if(Math.abs(x)>2.7&&Math.abs(x)<4&&z>=.70&&z<1.15)return [{stage:'plank',y:3}];
     if(Math.abs(x)>=.4&&Math.abs(x)<=2.78)return [{stage:'hold',y:1},{stage:'deck',y:3}];

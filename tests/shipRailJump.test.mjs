@@ -58,10 +58,12 @@ test('D-pad Right handles cast/reel; Square/X, Cross/A and R3 keep their actions
    const ctx={fishing:true,fishingActive:true,overboard:true,prompt:[true,true],canCrouch:true};
    assert.equal(resolve(padAction('foot',BTN.A,{},ctx),ctx),'jump');
    assert.equal(resolve(padAction('foot',BTN.RIGHT,{},ctx),ctx),'fish');
-   assert.equal(resolve(padAction('foot',BTN.X,{},ctx),ctx),'promptA');
+   assert.equal(resolve(padAction('foot',BTN.X,{},ctx),ctx),'weapon');
+   assert.equal(resolve(padAction('foot',BTN.Y,{},ctx),ctx),'promptA');
    assert.equal(resolve(padAction('foot',BTN.R3,{},ctx),ctx),'crouch');
    const ashore={...ctx,overboard:false,fishing:false,fishingActive:false};
-   assert.equal(resolve(padAction('foot',BTN.X,{},ashore),ashore),'promptA');
+   assert.equal(resolve(padAction('foot',BTN.X,{},ashore),ashore),'weapon');
+   assert.equal(resolve(padAction('foot',BTN.Y,{},ashore),ashore),'promptA');
  }
 });
 
@@ -94,7 +96,7 @@ test('deck interaction never steals controller Cross; Triangle keeps the helm or
  assert.equal(resolve(padAction('foot',BTN.Y,{},climbing),climbing),'zipTurn');
 });
 
-test('only a running, aligned approach gets the extended takeoff window through the open rope bay',()=>{
+test('a deliberate aligned jump can start at walking or running pace through an open rope bay',()=>{
  const {D,W,world}=fixture();
  D.mesh.userData.walkInfo.boardingBay={rim:3.04,z:0,half:.54};
  W.x=1.00;W.speed=8.9;W.jumpQ=true;
@@ -102,7 +104,8 @@ test('only a running, aligned approach gets the extended takeoff window through 
  assert.equal(J.jumpHeight,1.1,'keeps normal opening jump height instead of boosting over a phantom rail');
  assert.equal(shipRailJump(D,{...W,z:.49},world),null,'adjacent closed rail has old takeoff window');
  assert.equal(shipRailJump(D,{...W,camYaw:Math.PI*.35},world),null,'diagonal path misses physical opening');
- assert.equal(shipRailJump(D,{...W,speed:4},world),null,'no early launch when moving too slowly');
+ assert.ok(shipRailJump(D,{...W,speed:4},world),'walking approach can jump out of the opening');
+ assert.equal(shipRailJump(D,{...W,speed:4,keys:{}},world),null,'stationary input cannot open a path');
  W.body.y=3.2;assert.equal(J.permits(3.25,0,3.12,0),true,'feet above the open lip can cross without hitting an invisible rail');
  const solid=shipRailJump(D,W,{...world,blocked:(x)=>x>3.20});
  assert.equal(solid.permits(3.25,0,3.12,0),false,'real obstacle still blocks an early opening launch');

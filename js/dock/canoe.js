@@ -372,15 +372,18 @@ export function buildCanoeStations(layout){
   return stations;
 }
 
-export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer, toast = () => {}, sfx = null, waveY = null, low = false, canvas = null, world = null, touch = false, gillyBusy = () => false, swimHullAt = null }) {
+export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer, toast = () => {}, sfx = null, waveY = null, low = false, canvas = null, world = null, touch = false, gillyBusy = () => false, swimHullAt = null, onBoard = null, transferBusy = null }) {
   if (!SAIL_ALL) return null;
   const FM = layout.FM, toFoot = layout.harborToFoot;
   const stackAt = typeof world?.harborStackSurface === 'function' ? world.harborStackSurface : () => null;
   const H = (x, z) => { const y = stackAt(x,z); return Number.isFinite(y) ? y : FM.H(...toFoot(x, z)); };
   const mesh = canoeRoot(); mesh.visible = false; mesh.rotation.order = 'YXZ'; scene.add(mesh);
-  let parts = canoeParts(mesh);
+  let parts = canoeParts(mesh), pL=null, pR=null;
   function prepareCanoe() {
-    if (parts && parts.next().done) parts = null;
+    if (parts && parts.next().done) {
+      parts=null;
+      pL=mesh.getObjectByName('padL');pR=mesh.getObjectByName('padR');
+    }
   }
   function ensureCanoe() {
     // Instant launch, teleport or tutorial. No partially visible boats.
@@ -426,6 +429,9 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   function updatePierSupplies(dt,camera){
     for(const p of stations){
       const {x,z,yaw}=p, close=camera?.position&&Math.hypot(camera.position.x-x,camera.position.z-z)<(p.id==='gilly'?125:92);
+      // Don't build a waiting canoe across the harbor during a jump.
+      // Keep an existing boat or a nearby boarding point fully interactive.
+      if(close&&!p.spare&&transferBusy?.()&&Math.hypot(camera.position.x-x,camera.position.z-z)>10)continue;
       if(!close){p.poll=0;if(p.spare)p.spare.visible=false;continue;}
       if(stationOccupied(p)) p.clear=0;
       else p.clear=Math.min(RESTOCK_S,p.clear+dt);
@@ -443,7 +449,10 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
         if(low&&p.id!=='gilly')p.spare.traverse(o=>{if(o.isMesh)o.castShadow=false;});
         scene.add(p.spare);
       }
-      p.spare.visible=true;
+      // Distant station clones share one material set. A player in reach
+      // can always see and board immediately, even on a slow GPU.
+      const near=Math.hypot(camera.position.x-x,camera.position.z-z)<=10;
+      p.spare.visible=near||p.spare.visible||(scene.userData?.allowHarborArt?.(p.spare,mesh)??true);
       p.spare.position.set(x,surface+CANOE_DIM.ride+Math.sin(bobT*2.2)*.02,z);
       p.spare.rotation.set(Math.sin(bobT*1.7)*.012,yaw,Math.sin(bobT*1.3)*.015);
     }
@@ -473,11 +482,22 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
       Math.hypot(W.x-ax,W.z-az)<3.5&&!world.blocked?.(W.x,W.z);
   }
   const reachSupply=(W,s,tag)=>stations.find(p=>(!tag||p.tag===tag)&&canLaunchPier(p,W,s));
+  let initialPet='none';
+  function boardRiders(){
+    onBoard?.();
+    if(crewF?.enterCanoe)crewF.enterCanoe();
+    else crewF?.enter?.();
+    if(petF?.seatCanoe){
+      const data=pirate?.figure?.userData;
+      initialPet=data?.gear?.parrot??getLocalGear()?.parrot??'none';
+      petF.seatCanoe(st,data?.v4,initialPet);
+    }else petF?.enter?.({x:st.cx,z:st.cz,yaw:st.cyaw});
+  }
   function enterPierCanoe(s, controls, walkerExit) {
     walkerExit(); st.mode='canoe';st.cspd=0;st.pierLanding=null;clearKeys();resetCam();st.snap=true;
     if(controls)controls.enabled=false;
     document.documentElement.classList.add('pfp-canoe');mesh.visible=true;placeFloat(0,true);st.snap=false;
-    try{crewF?.enter?.();petF?.enter?.({x:st.cx,z:st.cz,yaw:st.cyaw});}catch{}
+    boardRiders();
     lockShip(s);sfx?.coin?.();
   }
   function boardSupply(tag,W,s,docking,controls,walkerExit){
@@ -495,8 +515,9 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     let best=null,sep=6.3;
     function tryDeck(x,z,y,label){
       const dx=x-st.cx,dz=z-st.cz,d=Math.hypot(dx,dz);
+      if(d>sep)return;
       const floor=world.deckAt?.(x,z)??world.ground?.(x,z);
-      if(d>sep||!Number.isFinite(floor)||Math.abs(floor-y)>.4||floor-surface<.45||floor-surface>3.65)return;
+      if(!Number.isFinite(floor)||Math.abs(floor-y)>.4||floor-surface<.45||floor-surface>3.65)return;
       best={x,z,y:floor,yaw:Math.atan2(dx,dz),label};sep=d;
     }
     for(const p of stations)tryDeck(...p.approach,p.deckY,p.label);
@@ -637,7 +658,8 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     const blocked=swimHullAt?.(x,z);
     for(const a of [-2.8,0,2.8])for(const b of [-.85,0,.85]){
       const px=x+Math.sin(yaw)*a+rx*b,pz=z+Math.cos(yaw)*a+rz*b;
-      if(!clearSwimCell(px,pz,s)||blocked?.(px,world.water(px,pz)-.5,pz))return null;
+      const water=swimSurface(px,pz,s);
+      if(water==null||blocked?.(px,water-.5,pz))return null;
     }
     return {x,z,yaw};
   }
@@ -733,16 +755,21 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     st.cspd = 0; clearKeys(); resetCam(); placeFloat(0, true);
     document.documentElement.classList.add('pfp-canoe');
     mesh.visible = true;
-    try { crewF?.enter?.(); petF?.enter?.({ x: st.cx, z: st.cz, yaw: st.cyaw }); } catch {}
+    boardRiders();
     toast('CANOE READY · paddle back to your ship'); return true;
   }
   // A floating canoe can be left anywhere there is clear swimming water.
   // Launch at a side of the hull, not through its floor or the nearby ship.
-  const clearSwimCell = (x,z,s) => {
-    const surface=world?.water?.(x,z), bed=world?.ground?.(x,z);
-    return inSailSea(x,z) && Number.isFinite(surface) && Number.isFinite(bed) &&
+  // Share one live water sample across depth, hull and boarding checks.
+  // Prompts and actual input still validate separately against moving ships.
+  const swimSurface = (x,z,s) => {
+    if(!inSailSea(x,z))return null;
+    const surface=world?.water?.(x,z);
+    if(!Number.isFinite(surface))return null;
+    const bed=world?.ground?.(x,z);
+    return Number.isFinite(bed) &&
       surface-bed>(FM.FOOT_SWIM?.depth??1.25)+.15 && !world.blocked?.(x,z) &&
-      (!s?.mesh || hullDist(s,x,z)>.45);
+      (!s?.mesh || hullDist(s,x,z)>.45) ? surface : null;
   };
   function swimExitSpot(s) {
     if(st.mode!=='canoe' || st.script || !s?.alive || s.sinking>0 || Math.abs(st.cspd)>2.2 || !world)return null;
@@ -750,14 +777,16 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     // Test the same feet-to-shoulder shell used by ordinary swimmers.
     // Prepare nearby ships lazily, once per search, after the terrain checks.
     let shipBlocked;
-    const clearHull=(x,z)=>!shipBlocked||!shipBlocked(x,world.water(x,z)-(FM.FOOT_SWIM?.float??1.12),z);
+    const clearHull=(x,z,y)=>!shipBlocked||!shipBlocked(x,y-(FM.FOOT_SWIM?.float??1.12),z);
     for(const side of [1,-1])for(const forward of [0.55,-.55,1.55,-1.55]){
       const x=st.cx+frontX*forward+rightX*side*1.75,z=st.cz+frontZ*forward+rightZ*side*1.75;
       const edgeX=st.cx+frontX*forward+rightX*side*.87,edgeZ=st.cz+frontZ*forward+rightZ*side*.87;
       const mx=(edgeX+x)*.5,mz=(edgeZ+z)*.5;
-      if(!clearSwimCell(x,z,s)||!clearSwimCell(edgeX,edgeZ,s)||!clearSwimCell(mx,mz,s))continue;
+      const y=swimSurface(x,z,s);if(y==null)continue;
+      const edgeY=swimSurface(edgeX,edgeZ,s);if(edgeY==null)continue;
+      const my=swimSurface(mx,mz,s);if(my==null)continue;
       if(shipBlocked===undefined)shipBlocked=swimHullAt?.(st.cx,st.cz) || null;
-      if(clearHull(x,z)&&clearHull(edgeX,edgeZ)&&clearHull(mx,mz))return {x,z,yaw:st.cyaw+side*Math.PI*.5};
+      if(clearHull(x,z,y)&&clearHull(edgeX,edgeZ,edgeY)&&clearHull(mx,mz,my))return {x,z,yaw:st.cyaw+side*Math.PI*.5};
     }
     return null;
   }
@@ -766,9 +795,10 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     const dx=W.x-st.cx,dz=W.z-st.cz,along=dx*Math.sin(st.cyaw)+dz*Math.cos(st.cyaw),across=dx*Math.cos(st.cyaw)-dz*Math.sin(st.cyaw);
     // Only at the side or end of this actual hull; no teleport from far away or below.
     const hullGap=Math.hypot(Math.max(0,Math.abs(along)-CANOE_DIM.len*.5),Math.max(0,Math.abs(across)-CANOE_DIM.halfBeam));
-    const water=world.water(W.x,W.z);
-    if(hullGap>2.15||!Number.isFinite(water)||Math.abs(W.y-(water-(FM.FOOT_SWIM?.float??1.12)))>.5||!clearSwimCell(W.x,W.z,s))return false;
-    for(const t of [.25,.5,.75])if(!clearSwimCell(W.x-dx*t,W.z-dz*t,s))return false;
+    if(hullGap>2.15)return false;
+    const water=swimSurface(W.x,W.z,s);
+    if(water==null||Math.abs(W.y-(water-(FM.FOOT_SWIM?.float??1.12)))>.5)return false;
+    for(const t of [.25,.5,.75])if(swimSurface(W.x-dx*t,W.z-dz*t,s)==null)return false;
     return true;
   }
   function leaveCanoeToSwim(s,goSwimAt) {
@@ -784,7 +814,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     if(!canBoardAfloat(W,s)||typeof walkerExit!=='function')return false;
     walkerExit();st.deckLaunch=false;st.mode='canoe';s._canoeAway=true;st.cspd=0;clearKeys();resetCam();st.snap=true;
     document.documentElement.classList.add('pfp-canoe');mesh.visible=true;placeFloat(0,true);st.snap=false;
-    try{crewF?.enter?.();petF?.enter?.({x:st.cx,z:st.cz,yaw:st.cyaw});}catch{}
+    boardRiders();
     lockShip(s);toast('BACK IN THE CANOE');return true;
   }
   function recallShip(s, docking, controls, station=null) {
@@ -874,7 +904,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   function tick(dt, { s, joy, camera, controls, pirateObj } = {}) {
     if (st.mode !== 'canoe') { st.v8Phase=null; if(pirate?.object?.userData?.rowPower)pirate.object.userData.rowPower=0; }
     bobT += dt;
-    if (parts && st.mode === 'sea') {
+    if (parts && st.mode === 'sea' && !transferBusy?.()) {
       const cam = camera?.position;
       // Begin outside Gilly's 125 m display range, or during an offshore
       // anchoring maneuver. No build on the way into an ordinary berth.
@@ -895,7 +925,6 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
       mesh.visible = true;
       placeFloat(dt, st.snap); st.snap = false;
       // paddle stroke: fore-aft swing + outward dip while moving; rest cleanly when idle
-      const pL = mesh.getObjectByName('padL'), pR = mesh.getObjectByName('padR');
       const moving = Math.abs(st.cspd) > 0.35;
       const cadence = 2.2 + Math.abs(st.cspd) * 0.45;
       const motion=pirate?.viewLook?.v4?.motionV8;
@@ -910,26 +939,29 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
       if (pR) { pR.rotation.x = -swing; pR.rotation.z = 0.55 + dip; }
       // seat pirate + crew + pet INSIDE the hollow canoe with its full transform (yaw + pitch + roll + position)
       // benches at local z = -1.65, -0.55, +0.55, +1.55; floor y ≈ 0.16
-      mesh.updateMatrixWorld(true);
-      const v = new THREE.Vector3();
-      const placeAt = (obj, zLocal, yLocal = 0.18) => {
-        if (!obj) return;
-        obj.visible = true; obj.rotation.order = 'YXZ'; // [v320] decompose the canoe pose in YXZ (an XYZ copy at |yaw| > 90° read as x ≈ ±π, z ≈ ±π + roll)
-        v.set(0, yLocal, zLocal).applyMatrix4(mesh.matrixWorld);
-        obj.position.copy(v); obj.quaternion.copy(mesh.quaternion);
-      };
-      if (pirateObj) seatCanoeRider(pirate, mesh, 0.55, dt); // captain on forward-mid bench
+      // One current hull transform serves every rider. The renderer updates
+      // the oars and hull parts normally, without another full tree walk.
+      mesh.updateWorldMatrix(true,false);
+      if (pirateObj) seatCanoeRider(pirate, mesh, 0.55, dt,true);
       const crew = crewF?.list || [];
       const crewZ = CANOE_CREW_BENCHES;
       for (let i = 0; i < crew.length; i++) {
         const c = crew[i];
         if (i >= Math.min(st.crewN, crewZ.length)) { c.p.object.visible = false; continue; }
-        seatCanoeRider(c.p, mesh, crewZ[i], dt);
+        seatCanoeRider(c.p, mesh, crewZ[i], dt,true);
       }
-      if (!petF?.mesh) {
+      if (petF?.seatCanoe){
+        const data=pirate?.figure?.userData;
+        petF.seatCanoe(st,data?.v4,data?.gear?.parrot??initialPet);
+      }else if (!petF?.mesh) {
         try { petF?.update?.(0, { x: st.cx, z: st.cz, yaw: st.cyaw }, { pirateObj: pirate?.object, petId: getLocalGear()?.parrot || 'none' }); } catch {}
       }
-      { const po = petF?.mesh || petF?.object; if (po) placeAt(po, 1.60, 0.40); } // pet perched on the bow bench
+      const pet=petF?.mesh||petF?.object;
+      if(pet){
+        pet.visible=true;pet.rotation.order='YXZ';
+        pet.position.set(0,.40,1.60).applyMatrix4(mesh.matrixWorld);
+        pet.quaternion.copy(mesh.quaternion);
+      }
       // camera: drag / wheel / pinch look, drifting back behind the canoe while paddling
       if (moving && !cam.drags.size && performance.now() - cam.look > 1200) cam.yaw += wrapA(st.cyaw - cam.yaw) * Math.min(1, dt * 1.4);
       if (camera && controls && !st.script) {

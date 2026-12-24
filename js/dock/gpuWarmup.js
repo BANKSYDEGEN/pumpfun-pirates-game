@@ -30,6 +30,7 @@ export async function warmBuildingGPU({renderer,scene,camera,roots=[],textures=[
 // A batch must ask again each frame, so disposed or hidden art cannot pile up.
 export function createHarborReveal(renderer,scene,camera,protectedFrame,pierViews=[]){
   const submitted=new WeakMap(),shown=new WeakSet();
+  const primed=[];
   let candidate=null,fence=null;
   // Without parallel shader status, wait for the submitted command buffer
   // before polling or starting another batch. Zero timeout never waits on GPU.
@@ -69,23 +70,64 @@ export function createHarborReveal(renderer,scene,camera,protectedFrame,pierView
     shown.add(key);
     return true;
   }
+  function prime(view){
+    let p=view;
+    while(p&&p!==scene)p=p.parent;
+    if(!p)return;
+    try{
+      if(renderer.properties?.get(view.material)?.currentProgram)return;
+      renderer.compile(view,camera,scene);
+      const program=renderer.properties?.get(view.material)?.currentProgram;
+      if(!program?.isReady)return;
+      if(renderer.extensions?.has?.('KHR_parallel_shader_compile')){
+        primed.push({view,program,tries:0});
+      }else{
+        // On WebGL2 without parallel status, use a completion marker.
+        // Never wait synchronously for the driver on the input path.
+        const gl=renderer.getContext?.();
+        const sync=gl?.clientWaitSync&&gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+        if(sync){primed.push({view,program,tries:0,gl,sync});gl.flush?.();}
+      }
+    }catch{}
+  }
+  // Three still queries the GPU for uniforms on the very first real draw.
+  // Only do that early when the driver can confirm readiness without waiting.
+  function reflectOne(){
+    const item=primed.shift(),{view,program,gl,sync}=item;
+    let pending=false;
+    try{
+      if(renderer.properties?.get(view.material)?.currentProgram!==program)return;
+      const status=sync?gl.clientWaitSync(sync,0,0):null;
+      if(sync&&status===gl.WAIT_FAILED)return;
+      if(sync?status===gl.TIMEOUT_EXPIRED:!program.isReady()){
+        if(++item.tries<60){pending=true;primed.push(item);}
+        return;
+      }
+      program.getUniforms?.();
+      program.getAttributes?.();
+    }catch{}finally{
+      if(sync&&!pending)gl.deleteSync(sync);
+    }
+  }
   function afterDraw(){
     const next=candidate;
     candidate=null;
-    if(draining()||(!next&&!pierViews.length)||protectedFrame()||!renderer?.compile||
+    if(draining()||(!next&&!pierViews.length&&!primed.length)||protectedFrame()||!renderer?.compile||
         renderer.xr?.isPresenting||renderer.getContext?.()?.isContextLost?.())return;
-    const root=next?.root??pierViews.pop();
+    if(primed.length)reflectOne();
+    // Only idle draws warm first-use shaders. Foam and droplets form one
+    // small pair and are needed together on the first splash.
+    if(!next){
+      if(!pierViews.length)return;
+      const view=pierViews.pop();
+      if(Array.isArray(view))view.forEach(prime);
+      else prime(view);
+      return;
+    }
+    const root=next.root;
     let p=root;
     while(p&&p!==scene)p=p.parent;
     if(!p)return;
-    // An otherwise idle draw can submit one cold material. Do not hide a
-    // building, change culling or force a synchronous shader status query.
-    if(!next){
-      try{
-        if(!renderer.properties?.get(root.material)?.currentProgram)renderer.compile(root,camera,scene);
-      }catch{}
-      return;
-    }
     const {key}=next;
     try{
       const job={materials:renderer.compile(root,camera,scene)||[],checks:0};
