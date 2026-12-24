@@ -73,7 +73,7 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // [Emerly] keepOut(x, z, i) -> null | [x, z]: places the crew must not walk into (the SWORD PIT / MUSKET RANGE, js/onfoot/battle.js);
 // a target inside one becomes that place's waiting spot for follower i (outside the gate), and they never step across its edge.
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
-export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null, flagEscort = null, lookSeedOf = deckhandSeed, onActive = null }) {
+export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null, flagEscort = null, lookSeedOf = deckhandSeed, onActive = null, holdArt = null }) {
   // Three actual combat slots on every local quality; remote/cosmetic legacy budgets remain intact.
   const n = count ?? (shoreRoster ? 3 : low ? 2 : 3), base = [], crew = [];
   const treadCrew=!gearOf&&!!world.batteryFooting;
@@ -122,15 +122,39 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   // before the pirate GLB arrived and lost) was never retried, because the wanted gear key hadn't changed. Now every check also looks
   // at what each follower ACTUALLY wears and re-dresses the ones that are off (failed = gearKey null, or holding other gear).
   const gk = (g) => JSON.stringify(g && [g.hat, g.outfit, g.hatColor | 0, g.outfitColor | 0, g.carrySword || 'none', g.carryMusket || 'none', g.carryHand || '',g.skinColor|0,g.hairColor|0,g.eyeColor|0,g.body|0]);   // [crew-weapons]
-  function redress(force = false) { const w = want(), changed = w.k !== cur.k; cur = w; gear = w.g;
+  function redress(force = false) { if(holdArt?.())return;const w = want(), changed = w.k !== cur.k; cur = w; gear = w.g;
     for (const c of crew) { const r = c.p.object, fig = c.p.viewLook.v4,g=slotGear(w.g,c.shoreSlot),seed=identity(c.shoreSlot);
       const expected=gk(normalizeGear(g)),off = gk(r.userData?.gear) !== expected || (fig && !fig.gearKey && w.g !== NAKED);
-      if (changed || force || off || c.lookSeed!==seed) { c.lookSeed=seed;if (fig && off) fig.gearKey = null; dressFollower(c.p,g,w.c); } } }
+      if (changed || force || off || c.lookSeed!==seed) { c.warmed=false;c.warmKey={}; c.lookSeed=seed;if (fig && off) fig.gearKey = null; dressFollower(c.p,g,w.c); } } }
   if (!gearOf) { addEventListener('pfp-gear-local', () => setTimeout(redress, 0)); /* [crew-weapons] a weapon swap */ addEventListener('pfp-gear', () => setTimeout(redress, 0)); addEventListener('pfp-crew', () => setTimeout(redress, 0)); addEventListener('pfp-wardrobe-livery',()=>redress()); } // [Timothy] a Crew Shop equip // after pirateGear has merged it (its own 'pfp-gear' listener)
   let active = false, inCanoe = false, lastJumps = 0, shorePaintTick = null;
+  let deckPatrolling=false;
+  function endPatrol(){
+    if(!deckPatrolling)return;
+    deckPatrolling=false;
+    for(const c of base){c.p.object.visible=false;c.p.object.scale.setScalar(1);}
+  }
+  // Only the local owner's fully assembled, GPU-warmed actors replace the
+  // batched deck presentation. No clone, gear application or initialization
+  // is performed here or when they transfer from deck to shore.
+  function patrol(poses,dt){
+    if(active||!poses||poses.length!==n||base.length!==n||
+       base.some((c,i)=>!c.warmed||c.warmedRig!==c.p.readyRig||c.warmedTicket!==c.p.viewLook.v4?.gearTicket||!c.p.viewLook.v4?.gearKey||c.lookSeed!==poses[i].seed||c.shoreDead)){
+      endPatrol();return false;
+    }
+    deckPatrolling=true;
+    for(let i=0;i<n;i++){
+      const c=base[i],p=poses[i],o=c.p.object;
+      o.position.copy(p.position);o.rotation.set(0,p.yaw,0);
+      o.scale.setScalar(p.size);o.visible=true;
+      c.p.update(dt,p.speed,p.speed?'walk':'idle');
+    }
+    return true;
+  }
   const hops=createCrewHops();
   function enterCanoe(){
     // The boat owns every seat transform. No shore formation search or ground probes.
+    endPatrol();
     inCanoe=active=true;shorePaintTick=null;seats=null;hops.clear();TR.clear();
     for(const c of base){
       c.p.object.visible=false;
@@ -140,11 +164,12 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     onActive?.(true);
   }
   function enter(paceFirstPaint = false) {
+    const fromPatrol=deckPatrolling;endPatrol();
     inCanoe=false;
     // The captain and the new on-foot view get a frame before the first crew GPU upload.
     // Use update ticks, not delayed callbacks that might run after reboarding.
-    shorePaintTick = paceFirstPaint === true && !gearOf ? 0 : null;
-    redress(); // Keep unchanged gear: forced re-equips cloned GPU meshes on every shore visit. Failed / changed gear still retries.
+    shorePaintTick = !fromPatrol && paceFirstPaint === true && !gearOf ? 0 : null;
+    if(!fromPatrol)redress(); // Keep unchanged gear: forced re-equips cloned GPU meshes on every shore visit. Failed / changed gear still retries.
     if (staging) chkT = .5; // Already checked this tick. Gear events still apply immediately.
     const W = walker.w; TR.clear(); hops.clear(); lastJumps = W.jumps;
     base.forEach(startFollower);
@@ -183,14 +208,16 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   let restFrame = false;
   function prepareNext(allowArt) {
     if (!staging) return;
-    // The first two local slots cover both body variants. Try their actual
+    // Warm all three persistent local rigs. Try their actual
     // loaded materials one batch at a time while they are still off screen.
     // A fast landing never waits for this hint or for a missing asset.
     if (allowArt && (!active || shorePaintTick !== null)) {
-      for (let i=0; i<Math.min(2, base.length); i++) {
+      for (let i=0; i<base.length; i++) {
         const c=base[i], fig=c.p.figure;
-        if (!c.warmed && !c.p.object.visible && fig?.userData.v4) {
-          c.warmed=allowArt(fig);
+        const rig=c.p.readyRig;
+        if(c.warmedRig!==rig||c.warmedTicket!==rig?.gearTicket){c.warmed=false;c.warmedRig=rig;c.warmedTicket=rig?.gearTicket;c.warmKey={};}
+        if (!c.warmed && !c.p.object.visible && rig?.gearKey) {
+          c.warmed=allowArt(fig,c.warmKey);
           break;
         }
       }
@@ -203,7 +230,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     restFrame = true;
   }
   function setScubaOutfit(on){on=!!on;if(scubaOutfit===on)return;scubaOutfit=on;for(const c of crew)c.p.setScubaOutfit(on);}
-  function exit() { hops.clear(); setScubaOutfit(false); if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true); active = inCanoe = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } onActive?.(false); }
+  function exit() { endPatrol();hops.clear(); setScubaOutfit(false); if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true); active = inCanoe = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } onActive?.(false); }
   function setSeats(next) {
     if (!active || seats===next) return;
     const was=seats; seats=next;hops.clear();
@@ -303,7 +330,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     });
     if(shoreRoster)for(const c of base)tickCrewHp(c,dt,walker.w,!!seats);
   }
-  function dispose() { hops.clear(); staging = false; active = inCanoe = false; for (const c of crew) { releaseCrewHp(c); c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; onActive?.(false); } // [remote-crew] a remote pirate left / went aboard
+  function dispose() { endPatrol();hops.clear(); staging = false; active = inCanoe = false; for (const c of crew) { releaseCrewHp(c); c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; onActive?.(false); } // [remote-crew] a remote pirate left / went aboard
   function hurtShore(c,n){if(!shoreRoster||!base.includes(c)||c.shoreDead)return false;const before=shoreRoster.health(c.shoreSlot);if(!shoreRoster.hurt(c.shoreSlot,n))return false;
     syncCrewHp(c,shoreRoster.health(c.shoreSlot),100,before);
     if(!shoreRoster.health(c.shoreSlot)){c.shoreDead=true;c.shoreFall=1.15;if(c.shoreBladePose){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}c.shoreFight=false;c.fight=null;c.speed=0;c.zip=null;c.p.object.userData.shoreCrewStrike=0;}
@@ -311,5 +338,5 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   }
   function syncShoreIdentity(){if(!shoreRoster)return;hops.clear();for(const c of base){const dead=!shoreRoster.health(c.shoreSlot);syncCrewHp(c,shoreRoster.health(c.shoreSlot),100);c.shoreDead=dead;c.shoreFall=0;c.shoreFight=false;c.fight=null;if(dead)c.p.object.visible=false;else c.p.object.rotation.x=0;}}
   function recoverShore(){if(!shoreRoster)return false;const recovered=shoreRoster.recover();for(const c of base){syncCrewHp(c,100,100);c.shoreDead=false;c.shoreFall=0;c.p.object.rotation.x=0;}return recovered;}
-  return { enter, enterCanoe, exit, update, dispose, prepareNext, setSeats, setScubaOutfit, hurtShore,recoverShore,syncShoreIdentity,get list() { return shoreRoster?(seats ? crew : base).filter(c=>!c.shoreDead):(seats ? crew : base); }, get active() { return active; } };
+  return { enter, enterCanoe, exit, patrol,endPatrol,get deckPatrolling(){return deckPatrolling;}, update, dispose, prepareNext, setSeats, setScubaOutfit, hurtShore,recoverShore,syncShoreIdentity,get list() { return shoreRoster?(seats ? crew : base).filter(c=>!c.shoreDead):(seats ? crew : base); }, get active() { return active; } };
 }

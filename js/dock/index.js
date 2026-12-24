@@ -12,7 +12,7 @@ import { cabinDecorStyle, cabinDecorSaved, setCabinDecorStyle } from '../quarter
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
 import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreHullSweep,shoreAirDeflection,updateShoreJump,rebaseShoreContact,isRopeDeparture,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
-import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay, deckCrewContacts, setDeckCrewAway } from '../crew.js';
+import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay, deckCrewContacts, deckhandPatrols, setDeckCrewAway } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats, deckhandSeed } from '../shipCrewRoster.js';
 import { openCrewRosterPanel } from './crewRosterPanel.js';
@@ -263,6 +263,7 @@ export async function createDock(ctx) {
   function protectLanding(inAir=false){
     landingPending=inAir;
     pierFrames=2;
+    if(scene.userData)scene.userData.helmTransition=true;
   }
   const reveal=createHarborReveal(renderer,scene,camera,()=>helmFrames>0||pierBusy(),world.pierViews);
   function afterHarborDraw(){
@@ -284,7 +285,7 @@ export async function createDock(ctx) {
   function maintainCrewRoster(s){
     const body=s?.mesh?.userData?.body||s?.mesh;
     if(!body)return;
-    setDeckCrewAway(body,!!crewF?.active);
+    setDeckCrewAway(body,crewF?.active?true:crewF?.deckPatrolling?'patrol':false);
     if(body!==rosterBody&&applyShipCrewRoster(body,roster))rosterBody=body;
   }
   function openRoster(D){
@@ -852,7 +853,7 @@ export async function createDock(ctx) {
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)
   let crewStorage;try{crewStorage=globalThis.localStorage;}catch{}
   const shoreRoster=createShoreRoster({scope:()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';},store:crewStorage,notice:toast});
-  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', shoreRoster, lookSeedOf:i=>deckhandSeed(i,roster),onActive:away=>setDeckCrewAway(P()?.mesh?.userData?.body,away), flagEscort:()=>ctf?.escort(), keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0,shore=null)=>battle?.followerStance(obj,shore&&suppress?0:fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight&&!shore,shore) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
+  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', shoreRoster, lookSeedOf:i=>deckhandSeed(i,roster),onActive:away=>setDeckCrewAway(P()?.mesh?.userData?.body,away),holdArt:()=>!!(helmFrames||pierBusy()), flagEscort:()=>ctf?.escort(), keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0,shore=null)=>battle?.followerStance(obj,shore&&suppress?0:fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight&&!shore,shore) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
   addEventListener('pfp-xp-identity',()=>crewF?.syncShoreIdentity?.());
   const zip = createZipline({ scene, world, layout, walker, pirate, crew: crewF, toast: (m, ms) => toast(m, ms), low: LOW }); // [Emerly zipline-v2] pirate grip + crew train
   const petF = new URLSearchParams(location.search).get('pets') === '0' ? null : createPetFollower({ scene, world, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Raul items redo 2] ?pets=0 = the pet stays by your boots
@@ -1873,7 +1874,7 @@ export async function createDock(ctx) {
   function endDeckWalk(ashore) {
     if(!deckWalk)return false;
     const leaving=ashore&&!deckWalk.visit&&deckWalk.dockJump?.crossed;
-    if(leaving)protectLanding(!!walker.w.body.air);
+    if(ashore&&!deckWalk.visit)protectLanding(!!walker.w.body.air);
     if(!ashore){helmFrames=2;helmCutAt=performance.now();if(scene.userData)scene.userData.helmTransition=true;canoe?.stowDeckLaunch(P());}
     for(const m of deckWalk.canoeMarks||[]){m.removeFromParent();m.geometry.dispose();m.material.dispose();}
     deckWalk.canoeMarks=null;
@@ -2808,6 +2809,27 @@ export async function createDock(ctx) {
   }
   // [v476] the PumpFun hall / pet store can never take the frame loop down: 3 errors and it switches itself off.
   let pfOk = true, pfN = 0; const pfErr = (e) => { console.warn('[pumpfun] update', e); if (++pfN >= 3) { pfOk = false; try { pumpfun.update(false); } catch {} } };
+  const crewPatrolPoses=Array.from({length:3},()=>({motion:{},position:new THREE.Vector3()}));
+  let patrolBody=null;const failedPatrols=new WeakSet();
+  function presentOwnDeckhands(dt){
+    const s=P(),body=s?.mesh?.userData?.body;
+    const own=on&&game.state==='playing'&&!shipHull?.inHull&&!houses?.inHouse&&s?.alive&&!s.sinking&&deckWalk&&!deckWalk.visit&&deckWalk.mesh===s.mesh&&!onFoot;
+    if(patrolBody&&(!own||patrolBody!==body)){
+      crewF?.endPatrol();
+      setDeckCrewAway(patrolBody,!!crewF?.active&&patrolBody===body);
+      patrolBody=null;
+    }
+    if(!own||!crewF||!body||failedPatrols.has(body))return;
+    // Do not bring a new model into the first camera-cut or rail-jump frame.
+    // An already-visible patrol keeps walking during the jump.
+    if((helmFrames||pierBusy())&&!crewF.deckPatrolling)return;
+    let shown=false;
+    try{shown=deckhandPatrols(body,crewPatrolPoses)&&crewF.patrol(crewPatrolPoses,dt);}
+    catch(e){failedPatrols.add(body);console.warn('[crew] deck patrol fallback',e);}
+    if(!shown)crewF.endPatrol();
+    setDeckCrewAway(body,shown?'patrol':false);
+    patrolBody=shown?body:null;
+  }
   function cameraHook(dt) {
     undoWetRopeDraw(); // The camera can also draw while movement is suspended.
     let tut = false;
@@ -2817,7 +2839,7 @@ export async function createDock(ctx) {
     const shown = on && !shipHull?.inHull && !houses?.inHouse;
     if (pfOk) try { pumpfun.update(shown, pos, game.t); } catch (e) { pfErr(e); }
     try { plaza.update(shown, {position:pos, nearHQ:pfOk&&(pumpfun.approach??pumpfun.near), hqOpen:pfOk&&pumpfun.openNow, worldOn:on}); } catch (e) { console.warn('[plaza] update', e); }
-    if (!on){wetRopeRelease=null;deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return !!tut;}
+    if (!on){presentOwnDeckhands(dt);wetRopeRelease=null;deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return !!tut;}
     if(landScope)renderLandScope();
     const captain=P();
     aboardParrot.step({ship:captain?.mesh,walker:pirate.object,slot:getLocalGear()?.parrot,
@@ -2826,8 +2848,9 @@ export async function createDock(ctx) {
     // Keep the previous island presentation briefly during the camera cut.
     // The ship, walker, water mask, simulation and controls still update.
     if (!helmFrames && !shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera, reveal.allow); } catch (e) { console.warn('[world] update', e); }
-    if(tut&&!(P()?._wakeInQuarters||deckWalk?.deathWake)){deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return true;}
+    if(tut&&!(P()?._wakeInQuarters||deckWalk?.deathWake)){crewF?.endPatrol();if(patrolBody){setDeckCrewAway(patrolBody,!!crewF?.active);patrolBody=null;}deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return true;}
     showQuartersWake(P()); // The ship's final mooring/buoyancy transform is ready now.
+    presentOwnDeckhands(dt);
     if(moored?.bridge&&(deckWalk===moored||(onFoot&&Math.hypot(walker.w.x-moored.frame.x,walker.w.z-moored.frame.z)<32)))
       moored.bridge.waterline?.();
     deckWaterOcclusion.update(deckWalk,walker.w,!tut);

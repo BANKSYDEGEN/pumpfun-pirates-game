@@ -129,3 +129,37 @@ for(const low of [true,false])test('staged '+(low?'low':'high')+' dock paint kee
   team.exit();team.update(1/60);
   assert.ok(crew.every(c=>!c.p.object.visible));
 });
+
+test('same fully dressed deck patrol rigs and gear tickets survive actual shore transitions',async t=>{
+  const flags={...gfxFlags}, original=getCrewLoadout();
+  t.after(()=>{Object.assign(gfxFlags,flags);setCrewLoadout(original);});
+  globalThis.self=globalThis;
+  globalThis.Image=class{set src(s){queueMicrotask(()=>this.onload?.())}};
+  t.mock.method(GLTFLoader.prototype,'loadAsync',geometryOnly);
+  t.mock.method(T.TextureLoader.prototype,'load',()=>new T.Texture());
+  Object.assign(gfxFlags,{ultra:false,compact:true,phoneMode:true,nativeTex:false});
+  setCrewLoadout({crewhat:'tricorn',crewoutfit:'shirt',crewpants:'classic_pants',crewboots:'boots_classic'});
+  const {team,walker}=scene(t,true);
+  const crew=team.list;
+  const ready=()=>crew.every(c=>c.p.readyRig&&c.p.readyRig.items?.outfit?.obj);
+  for(let i=0;i<100&&!ready();i++)await new Promise(r=>setImmediate(r));
+  assert.ok(ready(),'all three actual dressed rigs ready');
+  const poses=crew.map((c,i)=>({seed:c.lookSeed,position:new T.Vector3(i+1,3,5),yaw:i,speed:1.8,size:1}));
+  assert.equal(team.patrol(poses,1/60),false,'never expose cold rigs on deck');
+  for(let i=0;i<4;i++)team.prepareNext(()=>true);
+  const saved=crew.map(c=>({root:c.p.object,rig:c.p.viewLook.v4,ticket:c.p.viewLook.v4.gearTicket}));
+  assert.ok(team.patrol(poses,1/60));
+  assert.equal(team.deckPatrolling,true);assert.equal(team.active,false);
+  assert.ok(crew.every((c,i)=>c.p.object.visible&&c.p.object.position.equals(poses[i].position)));
+  walker.w.z=.16;team.enter(true);
+  assert.equal(team.deckPatrolling,false);assert.equal(team.active,true);
+  assert.ok(crew.every(c=>c.p.object.visible));
+  team.update(1/60);team.exit();
+  assert.ok(team.patrol(poses,1/60));
+  for(let i=0;i<3;i++){
+    assert.equal(crew[i].p.object,saved[i].root);
+    assert.equal(crew[i].p.viewLook.v4,saved[i].rig);
+    assert.equal(crew[i].p.viewLook.v4.gearTicket,saved[i].ticket);
+  }
+  team.endPatrol();assert.ok(crew.every(c=>!c.p.object.visible));
+});

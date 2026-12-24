@@ -129,12 +129,13 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   armL.rotation.z = 0.12; armR.rotation.z = -0.12;
   // [v100] Raul's v4 GLB body: swaps in when loaded (hides the placeholder), clips idle / walk / run by speed
   let scuba=null,scubaPending=false,scubaFailed=false,salvageScuba=false,scubaOutfit=false;
-  let v4 = null, costume = null, sharkPunchPose=null, groundContact = null, groundedRig = null, fig = null, disposed = false;
+  let readyRig=null, v4 = null, costume = null, sharkPunchPose=null, groundContact = null, groundedRig = null, fig = null, disposed = false;
   const viewLook={gear:null,gearColors:null,scubaVisual:false,pirateSkin:null};
   function prepare() {
     if (fig || disposed) return;
     fig = pirateFigure({ look, low, height: PIRATE_STANDING_HEIGHT, gear: deferredGear ? deferredGear() : gear,
-      local, bodyFromGear, worldLitWardrobe, voiceKey: local ? LOCAL_VOICE_FACE : voiceKey, onReady: (p) => {
+      local, bodyFromGear, worldLitWardrobe, voiceKey: local ? LOCAL_VOICE_FACE : voiceKey, onReady: (p,dressed) => {
+        readyRig=null;Promise.resolve(dressed).then(()=>{if(!disposed&&v4===p&&p.gearKey)readyRig=p;}).catch(()=>{});
         scuba?.dispose();scuba=null;scubaFailed=false;costume?.dispose();releaseCabinSeatShirt(v4);
         v4 = p;
         // Once the real rig is active, Three would still visit the hidden
@@ -222,6 +223,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   return { object: root, update, prepare, prepareAfterDraw, groundFrame,
     // The figure owns pending wardrobe data even while its GLB is loading.
     get figure(){ return fig; },
+    get readyRig(){return readyRig===v4?readyRig:null;},
     get viewLook(){
       viewLook.v4=fig?.userData.v4||null;
       viewLook.gear=fig?.userData.gear||root.userData.gear||deferredGear?.()||gear;

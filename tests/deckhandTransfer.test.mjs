@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { fakeDom } from './helpers/fakeDom.mjs';
 import { PirateGLB } from '../js/pirateGLB.js';
-import { addCrew, setCrewQuality, deckCrewContacts, applyShipCrewRoster, setDeckCrewAway } from '../js/crew.js';
+import { addCrew, setCrewQuality, deckCrewContacts, deckhandPatrols, applyShipCrewRoster, setDeckCrewAway } from '../js/crew.js';
 import { crewAppearance } from '../js/crewV4.js';
 import { deckhandSeed, DECKHAND_SEEDS } from '../js/shipCrewRoster.js';
 import { createFollowers } from '../js/onfoot/followers.js';
@@ -79,4 +79,22 @@ test('remote presentation uses existing validated foot state and no new network 
  setDeckCrewAway(a.body,true);
  assert.equal(a.contacts().filter(c=>c.role===1).length,0);assert.equal(b.contacts().filter(c=>c.role===1).length,3);
  setDeckCrewAway(a.body,false);assert.equal(a.contacts().filter(c=>c.role===1).length,3);
+});
+
+test('persistent deck presentation hides original art but not physical crew contacts',()=>{
+  const {body,lod,contacts}=makeShip('high'),poses=Array.from({length:3},()=>({motion:{},position:new T.Vector3()}));
+  const before=contacts().filter(c=>c.role===1).map(c=>[c.x,c.y,c.z]);
+  assert.ok(deckhandPatrols(body,poses));
+  assert.deepEqual(poses.map(c=>c.position.toArray()),before);
+  setDeckCrewAway(body,'patrol');
+  assert.equal(lod.children[0].material.uniforms.uShoreAway.value,2);
+  assert.deepEqual(contacts().filter(c=>c.role===1).map(c=>[c.x,c.y,c.z]),before);
+  assert.ok(deckhandPatrols(body,poses));
+  setDeckCrewAway(body,true);
+  assert.equal(contacts().filter(c=>c.role===1).length,0);
+  assert.equal(deckhandPatrols(body,poses),false);
+  setDeckCrewAway(body,false);
+  assert.equal(contacts().filter(c=>c.role===1).length,3);
+  const small=makeShip('low',true);
+  assert.equal(deckhandPatrols(small.body,poses),false);
 });

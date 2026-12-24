@@ -499,7 +499,7 @@ export function deckCrewContacts(body,cabin=()=>null){
   function append(seats,u,native){
     for(const seat of seats||[]){
       actor.seat=seat;
-      const p=moveCrewSeat(actor,u,u.uT.value);
+      const p=moveCrewSeat(actor,u,u.uT.value,true);
       if(p.hidden)continue;
       const role=seat.info[0];
       // For the merged guns, the same GLSL recoil translation moves the
@@ -625,7 +625,26 @@ export function setDeckCrewAway(body,away){
   if(!lod?.userData.transferDeckhands)return false;
   const flag=lod.children[0]?.material?.uniforms?.uShoreAway;
   if(!flag)return false;
-  flag.value=away?1:0;
+  flag.value=away==='patrol'?2:away?1:0;
+  return true;
+}
+// The local, reusable shore rigs take over these same three patrol stations.
+ // Read canonical transforms even when the batched presentation is hidden.
+export function deckhandPatrols(body,out){
+  const lod=crewLodOf(body),u=lod?.children[0]?.material?.uniforms;
+  if(!lod?.userData.transferDeckhands||!u)return false;
+  const seats=lod.userData.seats;
+  const walkers=seats.filter(c=>c.info[0]===1&&c.info[3]>=0);
+  if(walkers.length!==3)return false;
+  for(let i=0;i<3;i++){
+    const actor=out[i];actor.seat=walkers[i];
+    const p=moveCrewSeat(actor,u,u.uT.value,true);
+    if(p.hidden)return false;
+    actor.position.set(p.x,p.y,p.z);lod.localToWorld(actor.position);
+    actor.seed=actor.seat.lookV??actor.seat.v;
+    actor.speed=p.clip==='walk'?1.8:0;actor.size=p.size;
+    actor.yaw=p.yaw+Math.atan2(lod.matrixWorld.elements[8],lod.matrixWorld.elements[10]);
+  }
   return true;
 }
 // [Raul] move this ship's deck walkers onto new lanes ({ x, a, b } from ships.js walkLanes) in place: same geometry, same draw call.

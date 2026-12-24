@@ -2198,7 +2198,8 @@ function frame() {
   // Reallocating the drawing buffer can wait for every queued GPU command.
   // Start a fresh sample after a helm change. Do not charge transition stalls
   // to sustained frame rate or resize on the first deck/helm draw.
-  scene.userData.helmTransition=!!dock?.helmTransition;
+  // Native ship crew allocation shares the protected helm / pier window.
+  scene.userData.helmTransition=!!(dock?.helmTransition||dock?.pierTransition);
   if(dock?.helmTransition||dock?.pierTransition) ADAPT.t0=0;
   else if(!playerView.presenting) adaptResolution();
   const running = game.state === 'playing' || game.state === 'over' || game.state === 'title' || (game.mode === 'pvp' && (game.state === 'shop' || game.state === 'paused')); // [pvp] the shared sea never pauses
