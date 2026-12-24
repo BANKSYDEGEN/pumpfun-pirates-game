@@ -34,6 +34,28 @@ async function rowsFor(id,n){
   if(id==='arena')return combatRows(await fetchKillsTop('all'),n);
   return captainBoard(await readPlayerProgress({board:true}),n);
 }
+// Conservative camera demand for the physical standings only. Unknown
+// cameras, VR/scope passes and explicit panels keep the original cadence.
+const boardFrustum=new THREE.Frustum(),boardVP=new THREE.Matrix4(),boardSphere=new THREE.Sphere(),boardEye=new THREE.Vector3();
+export function plazaBoardDemand(mesh,camera,{scope=false,panelOpen=false,hidden=false}={}){
+  if(hidden)return false;
+  if(scope||panelOpen||!mesh?.geometry||!camera?.isCamera)return true;
+  try{
+    mesh.updateWorldMatrix(true,false);camera.updateWorldMatrix(true,false);
+    if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
+    boardSphere.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);
+    boardEye.setFromMatrixPosition(camera.matrixWorld);
+    if(![boardSphere.center.x,boardSphere.center.y,boardSphere.center.z,boardSphere.radius,boardEye.x,boardEye.y,boardEye.z].every(Number.isFinite))return true;
+    // Warm the board within 80 world metres even when the camera faces away.
+    if(boardEye.distanceTo(boardSphere.center)<=80+boardSphere.radius)return true;
+    // No backface or distance cutoff: distant lookouts still qualify.
+    boardSphere.radius+=12;
+    boardVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if(!boardVP.elements.every(Number.isFinite))return true;
+    boardFrustum.setFromProjectionMatrix(boardVP);
+    return boardFrustum.intersectsSphere(boardSphere);
+  }catch{return true;}
+}
 export function createPlaza({world,ctx={},boardRead=rowsFor}){
   const cv=document.createElement('canvas');cv.width=CW;cv.height=CH;
   const g=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);
@@ -47,7 +69,7 @@ export function createPlaza({world,ctx={},boardRead=rowsFor}){
     mesh.rotation.y=yaw;mesh.matrixAutoUpdate=false;mesh.updateMatrix();(world.footGroup||world.root).add(mesh);
   }
   const previews=new Map();
-  let lastBoards=-Infinity,busyB=false;
+  let lastBoards=-Infinity,lastBoardUpdate=-Infinity,busyB=false,boardDeferred=false;
   function draw(){drawPlazaBoard(g,previews);tex.needsUpdate=true;}
   async function refreshBoards(){
     if(busyB)return;
@@ -83,23 +105,28 @@ export function createPlaza({world,ctx={},boardRead=rowsFor}){
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && !panel.classList.contains('hidden')) { e.stopPropagation(); close(); } }, true);
   panel.addEventListener('pointerdown', (e) => e.stopPropagation());
   const head = (title, col) => `<div class="pz-head" style="--pz:${col}"><b>${title}</b><button type="button" class="pz-x" aria-label="Close">✕</button></div>`;
-  let boardTicket = 0;
+  let boardTicket = 0, openingTicket = 0;
   const subtitle=id=>id==='waves'?'Best Storm Hunt score per pirate · all time':
     id==='arena'?'Ranked by confirmed PvP kills · Arena + Harbor · all time':CAPTAIN_BOARD_SORT+' · confirmed PvP kills shown';
   async function openBoard(){
-    const ticket=++boardTicket;
+    const ticket=++boardTicket, started=performance.now();openingTicket=ticket;
     panel.dataset.leaderboards='1';panel.dataset.sym='';panel.dataset.board='all';
     panel.innerHTML=`${head(KING_OF_THE_HILL_TITLE,'#29444c')}<div class="pz-board-grid">${BOARDS.map(b=>`<section data-standings="${b.id}" aria-label="${b.tab}"><h3>${b.tab}</h3><small class="pz-foot">${subtitle(b.id)}</small><ol class="pz-list" aria-label="${b.tab} standings"><li class="empty">Loading standings…</li></ol></section>`).join('')}</div>
       <div class="pz-row pz-board-actions">${ctx.startWaves?'<button type="button" class="pz-go" data-join="waves">Join Storm Hunt</button>':''}${ctx.openArena?'<button type="button" class="pz-go" data-join="arena">Join Arena / Spectate</button>':''}</div>`;
     panel.querySelector('.pz-x').onclick=close;
     panel.querySelectorAll('[data-join]').forEach(el=>el.onclick=()=>{close();(el.dataset.join==='arena'?ctx.openArena:ctx.startWaves)?.();});
     panel.classList.remove('hidden');
-    await Promise.all(BOARDS.map(b=>loadStandings(b.id,ticket)));
+    try{
+      const ready=await Promise.all(BOARDS.map(b=>loadStandings(b.id,ticket)));
+      if(ready.every(Boolean)&&ticket===boardTicket&&panel.dataset.board==='all'){
+        lastBoards=Math.max(lastBoards,started);boardDeferred=false;
+      }
+    }finally{if(openingTicket===ticket)openingTicket=0;}
   }
   async function loadStandings(id,ticket){
     let rows=[],err=false;
     try{rows=await boardRead(id,50);err=rows===null;}catch{err=true;}
-    if(panel.dataset.board!=='all'||ticket!==boardTicket)return;
+    if(panel.dataset.board!=='all'||ticket!==boardTicket)return false;
     previews.set(id,{rows,err});draw();
     const list=panel.querySelector(`[data-standings="${id}"] .pz-list`);
     const F=id==='xp'?window.PFP_FRIENDS:null,meN=String(F?.me||'').toLowerCase();
@@ -113,6 +140,7 @@ export function createPlaza({world,ctx={},boardRead=rowsFor}){
       `<li class="pz-captain"><i>${k+1}.</i><span>${esc(r.name)}${r.sub?`<small>${esc(r.sub)}</small>`:''}</span><b>${esc(r.v)}</b></li>`).join(''):
       `<li class="empty">${id==='xp'?err?CAPTAIN_BOARD_OFFLINE:CAPTAIN_BOARD_EMPTY:err?'Board offline, try again soon.':id==='arena'?'No confirmed PvP results yet.':'No scores yet. Take the top spot!'}</li>`;
     list.querySelectorAll('.pz-fr').forEach(el=>{el.onclick=async e=>{e.stopPropagation();el.disabled=true;el.textContent='…';await F?.request?.(el.dataset.fr);};});
+    return !err;
   }
   function showToken(sym) {
     delete panel.dataset.leaderboards;
@@ -134,9 +162,22 @@ export function createPlaza({world,ctx={},boardRead=rowsFor}){
     panel.classList.remove('hidden');
   }
   // ---- tick: refresh while the harbor world is shown (boards every 60 s, prices every 120 s) ----
-  function update(on, { position = null, nearHQ = false, hqOpen = false, worldOn = on } = {}) {
-    if (!on) { if (!panel.classList.contains('hidden')) close(); marketFeed.tick(false,false,worldOn)?.catch?.(()=>{}); return; }
-    const now = performance.now(); if (now - lastBoards > 60000) refreshBoards();
+  function update(on, { position = null, nearHQ = false, hqOpen = false, worldOn = on, camera = null, scope = false } = {}) {
+    const now=performance.now();
+    // Hidden tabs can stop rendering entirely; the first resumed frame
+    // still must not show an out-of-date board as current.
+    if(now-lastBoardUpdate>2000&&now-lastBoards>60000)boardDeferred=true;
+    lastBoardUpdate=now;
+    if (!on) { if(now-lastBoards>60000)boardDeferred=true;if (!panel.classList.contains('hidden')) close(); marketFeed.tick(false,false,worldOn)?.catch?.(()=>{}); return; }
+    if (now - lastBoards > 60000 && !(openingTicket&&panel.dataset.board==='all')) {
+      if(plazaBoardDemand(mesh,camera,{scope,panelOpen:panel.dataset.leaderboards==='1',hidden:document.hidden})){
+        // An offscreen board may be older than the existing 60 s cadence.
+        // Show the normal loading state rather than presenting it as current.
+        if(boardDeferred&&!busyB&&previews.size){previews.clear();draw();}
+        boardDeferred=false;
+        refreshBoards();
+      }else boardDeferred=true;
+    }
     let nearTokens = false;
     if (position) { const [fx,fz] = world.layout?.harborToFoot?.(position.x,position.z) || ctx.harborToFoot?.(position.x,position.z) || [1e6,1e6];
       nearTokens = Object.values(TOKEN_BOARD_SPOTS).some(q => { const [x,z]=CO.t2w(q.lx,q.lz); return Math.hypot(fx-x,fz-z)<28; }); }

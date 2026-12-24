@@ -820,7 +820,13 @@ const HATS = {
   sunking:   { a: [0xfff2c0, 0xe8dcc0, 0xffc23a], b: [0xffc23a, 0xd89a20, 0xfff2c0], skull: 0x8a4a08 },
   poseidon:  { a: [0x2a6aa8, 0x1a5a9a, 0xffc23a], b: [0x0f3a6a, 0x0a2a4a, 0x30c8ff], skull: 0xffffff },
 };
-const _key = (r, g, b) => `${Math.round(r * 4095)},${Math.round(g * 4095)},${Math.round(b * 4095)}`;
+// Match the original 12-bit rounded colour triplets exactly. The packed
+// 36-bit integer is collision-free in the usual colour range; unusual
+// HDR/out-of-range values keep their original string key.
+const _key = (r, g, b) => {
+  r=Math.round(r*4095);g=Math.round(g*4095);b=Math.round(b*4095);
+  return r>=0&&r<=4095&&g>=0&&g<=4095&&b>=0&&b<=4095 ? (r*4096+g)*4096+b : `${r},${g},${b}`;
+};
 const _maps = new Map();
 function outfitMap(id) {
   if (_maps.has(id)) return _maps.get(id);
@@ -837,7 +843,8 @@ export function dressCrew(body, skinId) {
   const lod = crewLodOf(body); if (!lod) return false;
   const geo = lod.children[0].geometry, col = geo.attributes.color; if (!col) return false;
   const a = col.array, base = geo.userData.baseColor || (geo.userData.baseColor = a.slice()), m = outfitMap(skinId);
-  for (let i = 0; i < a.length; i += 3) { const t = m && m.get(_key(base[i], base[i + 1], base[i + 2]));
+  if (!m) a.set(base);
+  else for (let i = 0; i < a.length; i += 3) { const t = m.get(_key(base[i], base[i + 1], base[i + 2]));
     if (t) { a[i] = t.r; a[i + 1] = t.g; a[i + 2] = t.b; } else { a[i] = base[i]; a[i + 1] = base[i + 1]; a[i + 2] = base[i + 2]; } }
   col.needsUpdate = true; lod.userData.outfit = skinId; return true;
 }

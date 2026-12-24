@@ -2924,7 +2924,7 @@ export async function createDock(ctx) {
     const pos = (tut && cam) ? { x: cam.x, z: cam.z } : (onFoot ? walker.w : ctx.getPlayer?.());
     const shown = on && !shipHull?.inHull && !houses?.inHouse;
     if (pfOk) try { pumpfun.update(shown, pos, game.t); } catch (e) { pfErr(e); }
-    try { plaza.update(shown, {position:pos, nearHQ:pfOk&&(pumpfun.approach??pumpfun.near), hqOpen:pfOk&&pumpfun.openNow, worldOn:on}); } catch (e) { console.warn('[plaza] update', e); }
+    try { plaza.update(shown, {position:pos, nearHQ:pfOk&&(pumpfun.approach??pumpfun.near), hqOpen:pfOk&&pumpfun.openNow, worldOn:on,camera,scope:!!(landScope||deckWalk?.scope||tut||renderer?.xr?.isPresenting)}); } catch (e) { console.warn('[plaza] update', e); }
     if (!on){presentOwnDeckhands(dt);wetRopeRelease=null;deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return !!tut;}
     if(landScope)renderLandScope();
     const captain=P();
