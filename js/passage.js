@@ -10,9 +10,10 @@
   const portrait = matchMedia('(orientation: portrait)');
   const connection = navigator.connection;
   let film = null, blocked = false, pending = 0, stage = '';
+  const slowLink=()=>connection?.effectiveType==='3g'||(connection?.downlink>0&&connection.downlink<2.5);
   function compact() {
     return handheld.matches || innerWidth * Math.min(devicePixelRatio || 1, 2) <= 1100 ||
-      connection?.effectiveType === '3g';
+      slowLink();
   }
   function cancelPending() {
     if (pending) clearTimeout(pending);
@@ -36,26 +37,39 @@
     const v = film = document.createElement('video');
     const options = [];
     const small = compact(), mp4 = v.canPlayType('video/mp4'), vp9 = v.canPlayType('video/webm; codecs="vp9"');
-    // Ask the decoder only on wide title screens, and never hold title or entry
-    // for a slow capability result. Efficient VP9 is a sharper same-budget
-    // choice on supported GPUs; H.264 remains the compatibility path.
-    if (!small && vp9 && navigator.mediaCapabilities?.decodingInfo) {
-      let timer;
-      try {
-        const caps = await Promise.race([
-          navigator.mediaCapabilities.decodingInfo({
-            type:'file',
-            video:{contentType:'video/webm; codecs="vp09.00.31.08"',width:1280,height:640,bitrate:875000,framerate:24}
-          }),
-          new Promise(resolve => { timer = setTimeout(() => resolve(null), 120); })
-        ]);
-        if (caps?.supported && caps.smooth && caps.powerEfficient) options.push('assets/passage/montage-wide.webm');
-      } catch {} finally { clearTimeout(timer); }
-      if (film !== v || !playingStage() || !allowed()) { if (film === v) stop(); return; }
+    const variant=small?(portrait.matches?'portrait':'compact'):'wide';
+    // Native H.264 is the normal hardware-decoded path. The remaster uses
+    // the same 24fps timeline, with more source detail rather than 4K decode.
+    // A slower link keeps the original byte-light rendition, and older/low
+    // memory phones were already rejected by the boot guard.
+    const slow=slowLink();
+    let sharp=!!mp4&&!slow;
+    if(sharp&&handheld.matches){
+      // A phone's network speed alone says nothing about decoder throughput.
+      // Only select the sharper phone profile when the browser confirms this
+      // exact H.264 resolution is supported, smooth and power efficient.
+      sharp=false;
+      const cap=navigator.mediaCapabilities;
+      if(cap?.decodingInfo){
+        let timer;
+        try {
+          const [width,height,bitrate]=variant==='portrait'?[480,854,736379]:[960,480,860012];
+          const info=await Promise.race([
+            cap.decodingInfo({type:'file',video:{contentType:'video/mp4; codecs="avc1.64001f"',width,height,bitrate,framerate:24}}),
+            new Promise(resolve=>{timer=setTimeout(()=>resolve(null),100);})
+          ]);
+          sharp=!!(info?.supported&&info.smooth&&info.powerEfficient);
+        } catch {} finally {clearTimeout(timer);}
+      }
+      // A quick Enter while probing must not launch a new decoder.
+      if(film!==v||stage!=='title'||!allowed()){if(film===v)stop();return;}
     }
-    if (mp4) options.push('assets/passage/montage-' + (small ? (portrait.matches ? 'portrait' : 'compact') : 'wide') + '.mp4');
-    if (small && portrait.matches && mp4) options.push('assets/passage/montage-compact.mp4');
-    if (vp9) options.push('assets/passage/montage-compact.webm');
+    if(sharp) options.push('assets/passage/montage-sharp-'+variant+'.mp4');
+    if(mp4) options.push('assets/passage/montage-'+variant+'.mp4');
+    if(small&&portrait.matches&&mp4) options.push('assets/passage/montage-compact.mp4');
+    // Efficient VP9 remains the no-H264 fallback, never a speculative parallel
+    // decoder. The phone-only bounded probe above runs on the title only.
+    if(vp9) options.push('assets/passage/montage-compact.webm');
     let candidate = 0, loadSeq = 0;
     const active = () => film === v && playingStage();
     const fallback = (seq, err) => {
@@ -95,13 +109,16 @@
     // A single commercial continues from title through admission and Harbor
     // preparation. Never make the game wait for decoding or buffering.
     // Keep the last frame through the short dissolve; release at actual entry.
-    if (stage === 'warp') { cancelPending(); return; }
+    if (stage === 'warp') { cancelPending(); film?.pause(); return; }
     if (!playingStage()) return stop();
     if (film) { if (film.isConnected && film.paused) film.play()?.catch(() => {}); return; }
+    // A fast Enter click should not spin up a new decoder over Harbor's first frame.
+    // Keep an already playing commercial; otherwise retain the existing poster.
+    if(stage!=='title'){cancelPending();return;}
     if (pending || blocked) return;
     shell.dataset.passageQuality = compact() ? 'compact' : 'wide';
     // Give immediate Enter clicks and the main document first priority.
-    pending = setTimeout(() => { pending = 0; start(); }, 450);
+    pending = setTimeout(() => { pending = 0; if(stage==='title')start(); }, 450);
   }
   new MutationObserver(sync).observe(root, {attributes:true, attributeFilter:['data-arrival']});
   document.addEventListener('visibilitychange', sync);

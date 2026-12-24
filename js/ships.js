@@ -1184,7 +1184,7 @@ export function* buildShipSteps(opts, work) {
   if (art && !compactDeck) deckPts.push([1.0, art.Fc(0.852), zAt(0.852)], [-1.0, art.Fc(0.852), zAt(0.852)]); // forecastle spots aft of the bow chasers
   deckPts.forEach((p, i) => anchors.push({ role: 'deck', index: i, pos: new THREE.Vector3(...p), facing: 0 }));
   const deck = { zA: zAt(STRETCH_T0), zB: zAt(STRETCH_T1), lf: len * stretch, l: len, depth, drop: deckDrop }; // walkers follow the deck sheer (crew.js)
-  { const cr = addCrew(ship, { mergedCrew: !!opts.mergedCrew, anchors, lower:route?.plan?.hold?.guns,
+  { const cr = addCrew(ship, { mergedCrew: !!opts.mergedCrew, anchors, lower:route?.plan?.hold?.guns, transferDeckhands:!!opts.captainDeck&&!!opts.ropeBoarding&&!opts.aiPilly&&!boss,
     helmKit: { deck: K.deck.map, gold: K.gold.map, wood: K.S.wood, trim: K.S.artTrim ?? K.S.trim }, walk: { z0: zAt(0.3), z1: zAt(0.74), y: deckAt(0.52), lanes, deck }, boss, aiPilly: !!opts.aiPilly }); if (cr) body.add(cr); } // [v95] + captain; AI-only Pilly (opts.aiPilly) — never skin_* player schemes
 
   yield;

@@ -15,8 +15,9 @@ import { dryDockContext,dryDockSupport,dryDockFollowerStart } from './dockFollow
 import { WALK } from './walker.js';
 import { PHYS, newBody, placeBody, jumpBody, stepBody, wadeFactor, poseBody, waterFX, bodyFX, climbing, SWIM_SURGE } from './physics.js'; // [Raul] they fall, wade + swim like you
 import { applyGear, getLocalGear, getLocalColors, normalizeGear } from '../pirateGear.js';
-import { shoreCrewGear, crewWeaponsOf } from '../crewV4.js';
+import { shoreCrewGear, crewWeaponsOf, crewAppearance } from '../crewV4.js';
 import { crewGear } from '../crewLoadout.js';
+import { deckhandSeed } from '../shipCrewRoster.js';
 import { makeTrail, makeMover, followStep, CREW_SPEED, crewStartSpot, createCrewHops } from './followPath.js'; // [Raul items redo 2] the pathing below, shared with the ground pets (js/onfoot/pets.js)
 import { seatCrew, CREW_PER_BENCH } from './coliseumSpectators.js';
 import { trimAccessoryShadows } from '../opt.js'; // [Emerly perf-v304]
@@ -72,7 +73,7 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // [Emerly] keepOut(x, z, i) -> null | [x, z]: places the crew must not walk into (the SWORD PIT / MUSKET RANGE, js/onfoot/battle.js);
 // a target inside one becomes that place's waiting spot for follower i (outside the gate), and they never step across its edge.
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
-export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null, flagEscort = null }) {
+export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null, flagEscort = null, lookSeedOf = deckhandSeed, onActive = null }) {
   // Three actual combat slots on every local quality; remote/cosmetic legacy budgets remain intact.
   const n = count ?? (shoreRoster ? 3 : low ? 2 : 3), base = [], crew = [];
   const treadCrew=!gearOf&&!!world.batteryFooting;
@@ -98,13 +99,18 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     }
     trimAccessoryShadows(root);
   }
+  // The same stable roster seed paints both the deck shader/native model
+  // and this land rig, including a captain-selected deckhand replacement.
+  const identity=(i)=>i<3?lookSeedOf(i):null;
+  function slotGear(g,i){const seed=identity(i);if(seed==null)return g;const a=crewAppearance(seed);return {...g,skinColor:a.skinColor,hairColor:a.hairColor,eyeColor:a.eyeColor,body:a.female?1:0};}
   function addCrew(i) {
     // [v128] BANKSY "THE GIRLS too": the Low body (flat unlit skin chunks, jagged hair) right next to you on desktop; Low only on Low quality
     // [v130] BANKSY "no crew walking with me": v128 put that note at the end of this line and commented out applyGear / scene.add
     // NPC followers receive scene light on Low; the player's own gear
     // and existing High materials keep the original render path.
-    const p = loadPirate({ look: LOOKS[i], low, outline: false, worldLitWardrobe: low }); p.setScubaOutfit(scubaOutfit); dressFollower(p,gear,cur.c); p.object.visible = false; scene.add(p.object);
-    const c = { shoreSlot:i, shoreDead:!!shoreRoster&&!shoreRoster.health(i), p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
+    const seed=identity(i),look=seed==null?LOOKS[i%LOOKS.length]:{skin:crewAppearance(seed).skinColor-1,hair:crewAppearance(seed).hairColor-1,female:crewAppearance(seed).female};
+    const p = loadPirate({ look, low, outline: false, worldLitWardrobe: low, bodyFromGear:seed!=null }); p.setScubaOutfit(scubaOutfit); dressFollower(p,slotGear(gear,i),cur.c); p.object.visible = false; scene.add(p.object);
+    const c = { shoreSlot:i, lookSeed:seed, shoreDead:!!shoreRoster&&!shoreRoster.health(i), p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
     crew.push(c); if (i<n) base.push(c);
   }
   // The dock already has an equipped captain and a complete ship crew. Do
@@ -115,12 +121,11 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   // [v112] BANKSY "why are my crew members shirtless": a dress that failed once (gear library / item load error, or a dress started
   // before the pirate GLB arrived and lost) was never retried, because the wanted gear key hadn't changed. Now every check also looks
   // at what each follower ACTUALLY wears and re-dresses the ones that are off (failed = gearKey null, or holding other gear).
-  const gk = (g) => JSON.stringify(g && [g.hat, g.outfit, g.hatColor | 0, g.outfitColor | 0, g.carrySword || 'none', g.carryMusket || 'none', g.carryHand || '']);   // [crew-weapons]
+  const gk = (g) => JSON.stringify(g && [g.hat, g.outfit, g.hatColor | 0, g.outfitColor | 0, g.carrySword || 'none', g.carryMusket || 'none', g.carryHand || '',g.skinColor|0,g.hairColor|0,g.eyeColor|0,g.body|0]);   // [crew-weapons]
   function redress(force = false) { const w = want(), changed = w.k !== cur.k; cur = w; gear = w.g;
-    const expected = gk(normalizeGear(w.g));
-    for (const c of crew) { const r = c.p.object, fig = c.p.viewLook.v4;
-      const off = gk(r.userData?.gear) !== expected || (fig && !fig.gearKey && w.g !== NAKED);
-      if (changed || force || off) { if (fig && off) fig.gearKey = null; dressFollower(c.p,w.g,w.c); } } }
+    for (const c of crew) { const r = c.p.object, fig = c.p.viewLook.v4,g=slotGear(w.g,c.shoreSlot),seed=identity(c.shoreSlot);
+      const expected=gk(normalizeGear(g)),off = gk(r.userData?.gear) !== expected || (fig && !fig.gearKey && w.g !== NAKED);
+      if (changed || force || off || c.lookSeed!==seed) { c.lookSeed=seed;if (fig && off) fig.gearKey = null; dressFollower(c.p,g,w.c); } } }
   if (!gearOf) { addEventListener('pfp-gear-local', () => setTimeout(redress, 0)); /* [crew-weapons] a weapon swap */ addEventListener('pfp-gear', () => setTimeout(redress, 0)); addEventListener('pfp-crew', () => setTimeout(redress, 0)); addEventListener('pfp-wardrobe-livery',()=>redress()); } // [Timothy] a Crew Shop equip // after pirateGear has merged it (its own 'pfp-gear' listener)
   let active = false, lastJumps = 0, shorePaintTick = null;
   const hops=createCrewHops();
@@ -132,7 +137,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     if (staging) chkT = .5; // Already checked this tick. Gear events still apply immediately.
     const W = walker.w; TR.clear(); hops.clear(); lastJumps = W.jumps;
     base.forEach(startFollower);
-    active = true;
+    active = true;onActive?.(true);
   }
   function startFollower(c, i) {
     const W = walker.w, distance = 1.2 + i * 0.9;
@@ -187,7 +192,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     restFrame = true;
   }
   function setScubaOutfit(on){on=!!on;if(scubaOutfit===on)return;scubaOutfit=on;for(const c of crew)c.p.setScubaOutfit(on);}
-  function exit() { hops.clear(); setScubaOutfit(false); if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true); active = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } }
+  function exit() { hops.clear(); setScubaOutfit(false); if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true); active = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } onActive?.(false); }
   function setSeats(next) {
     if (!active || seats===next) return;
     const was=seats; seats=next;hops.clear();
@@ -287,7 +292,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     });
     if(shoreRoster)for(const c of base)tickCrewHp(c,dt,walker.w,!!seats);
   }
-  function dispose() { hops.clear(); staging = false; active = false; for (const c of crew) { releaseCrewHp(c); c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
+  function dispose() { hops.clear(); staging = false; active = false; for (const c of crew) { releaseCrewHp(c); c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; onActive?.(false); } // [remote-crew] a remote pirate left / went aboard
   function hurtShore(c,n){if(!shoreRoster||!base.includes(c)||c.shoreDead)return false;const before=shoreRoster.health(c.shoreSlot);if(!shoreRoster.hurt(c.shoreSlot,n))return false;
     syncCrewHp(c,shoreRoster.health(c.shoreSlot),100,before);
     if(!shoreRoster.health(c.shoreSlot)){c.shoreDead=true;c.shoreFall=1.15;if(c.shoreBladePose){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}c.shoreFight=false;c.fight=null;c.speed=0;c.zip=null;c.p.object.userData.shoreCrewStrike=0;}

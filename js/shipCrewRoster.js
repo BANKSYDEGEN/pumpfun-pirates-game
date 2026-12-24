@@ -33,3 +33,10 @@ export function rosterLookChanges(seats, roster) {
     return seed===seat.lookV?[]:[{seat,seed}];
   });
 }
+
+// These three deckhands retain the same appearance seeds regardless of gun
+// count, hull refit, quality or whether their captain is ashore.
+export const DECKHAND_SEEDS=Object.freeze([18,19,20]);
+export function deckhandSeed(slot,roster={}){
+  return byId.get(roster['deck:'+(slot+1)])?.seed??DECKHAND_SEEDS[slot];
+}

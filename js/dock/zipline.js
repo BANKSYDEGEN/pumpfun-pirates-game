@@ -599,7 +599,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
         W.x = T.x; W.z = T.z; W.y = T.y; W.ride = null; zipGrip(pirate, false, 1);
         finishCrew(line, R.dir); const done = R; R = null;
         line.handle.position.copy(P(done.dir > 0 ? 0 : 1));
-        toast(done.dir > 0 ? line.labelA : line.labelB, 1400); return 'done';
+        return 'done'; // arrival is already visible in the world and location HUD
       }
     }
     // [zipline-shoot] free-look + aim: keep cable yaw only when not aiming / not looking around

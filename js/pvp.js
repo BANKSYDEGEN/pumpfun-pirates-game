@@ -27,7 +27,7 @@ import { isKey } from './keybinds.js';
 // v1 is NOT cheat-proof: a modified client can lie about its own ship. See README "PvP".
 import { setAvatar, nftSrc } from './avatar.js';
 import * as THREE from 'three';
-import { crewFire, crewHit, crewLodOf } from './crew.js'; // [Raul] remote broadsides animate their gun crews
+import { crewFire, crewHit, crewLodOf, setDeckCrewAway } from './crew.js'; // [Raul] remote broadsides animate their gun crews
 import { arrivals, nearRank, mooredStep, canKeepSeat } from './dock/remoteWork.js';
 import { readPublicHarborDirectory } from './harborDirectory.js';
 import { createNet, createHarborNet, createFleetAwareHarborNet } from './transport.js';
@@ -1092,6 +1092,7 @@ export function createPvp(K) {
     e.netState = st; e.peerName = p.name; e.cannons = p.guns;
     e.anchor = e._safe = p.inHarbor && !!p.dk;
     e._unmanned = p.inHarbor && (p.um || !!p.dk);
+    setDeckCrewAway(e.mesh?.userData?.body,!!(p.inHarbor&&p.voiceOnFoot));
     hbPaint(p, p.inHarbor);
   }
   function dressPeer(p, mesh) {

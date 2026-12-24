@@ -1,4 +1,4 @@
-import { rosterLookChanges } from './shipCrewRoster.js';
+import { rosterLookChanges, deckhandSeed } from './shipCrewRoster.js';
 import { gfxFlags } from './phoneMode.js';
 import { PIRATE_STANDING_HEIGHT, deckInverseAxes, trackDeckFigure } from './crewScale.js';
 import { attachNativeCrew, prewarmHiddenNativeCrew, moveCrewSeat } from './crewNativeV7.js';
@@ -10,8 +10,8 @@ import { AI_PILLY_CREW } from './features.js';
 // The fallback remains low-poly, vertex colours, with animation in the vertex
 // shader on the shared wind clock (no per-frame JS, no skinning). Gunners recoil + ram/load when THEIR side fires
 // (crewFire), walkers pace the waist with a leg/arm swing. A THREE.LOD hides the crew beyond a distance.
-// Budget by quality: high = all gun crews + 3 walkers, culled past 95 m; phones / Medium = one gunner per gun pair + 2
-// walkers past 55 m; [v82] low / phones = a gunner at every cannon (low: no walkers), culled past 80 m. Body contacts are sampled only by the ship-local walker; no crew in sea hull dimensions.
+// Budget by quality: walkable player hulls reuse the three shore companion slots as roaming deck crew on every quality.
+// Existing compact hulls and other ship tiers retain original lane/crew caps. Low uses the same merged draw budget.
 import * as THREE from 'three';
 import { pirateFigure } from './pirates.js';
 import { crewGear, CREW_LOOK } from './crewLoadout.js';
@@ -86,7 +86,7 @@ function pirate(v, seatId = null) {
 }
 
 const VERT = `attribute vec3 color; attribute float aPart; attribute vec3 aOrigin; attribute vec4 aInfo;
-uniform vec3 uHuman; uniform float uBodyS; uniform float uNativeCrew; uniform float uT; uniform float uFireP; uniform float uFireS; uniform float uS; uniform float uHit; uniform float uHitK; uniform float uSteer; uniform float uGap; uniform float uCapOff; uniform vec4 uDk; uniform vec4 uDk2;
+uniform vec3 uHuman; uniform float uBodyS; uniform float uNativeCrew; uniform float uShoreAway; uniform float uT; uniform float uFireP; uniform float uFireS; uniform float uS; uniform float uHit; uniform float uHitK; uniform float uSteer; uniform float uGap; uniform float uCapOff; uniform vec4 uDk; uniform vec4 uDk2;
 varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vK;
 #include <fog_pars_vertex>
 vec3 rotX(vec3 p, vec3 pv, float a){ p -= pv; float c = cos(a), s = sin(a); return pv + vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c); }
@@ -104,6 +104,7 @@ void main(){
     #include <fog_vertex>
     return;
   }
+  if (role > .5 && role < 1.5 && (uShoreAway > .5 || span < 0.0)) { gl_Position = vec4(2.,2.,2.,1.); return; }
   if (uNativeCrew > .5 && aPart < 4.5) { gl_Position = vec4(2.,2.,2.,1.); return; }
   if (role > 2.5) { // [v95] CAPTAIN at the wheel, facing the bow: hands on the rim, one up / one down with the helm, body leans into the turn
     yaw = 0.0; arm = -1.28 + 0.38 * uSteer; armB = -1.28 - 0.38 * uSteer; lean = 0.06 + 0.02 * sin(uT * 1.3 + ph);
@@ -299,7 +300,7 @@ function stripeTex() { if (_stripe) return _stripe;
   _stripe.magFilter = _stripe.minFilter = THREE.NearestFilter; _stripe.wrapT = THREE.RepeatWrapping; _stripe.colorSpace = THREE.SRGBColorSpace; _stripe.needsUpdate = true; return _stripe; }
 function crewMaterial() {
   const m = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHuman: { value: new THREE.Vector3(1,1,1) }, uBodyS: { value: PIRATE_STANDING_HEIGHT/(V4?CREW_H:1.14) }, uNativeCrew: { value: 0 }, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 },
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHuman: { value: new THREE.Vector3(1,1,1) }, uBodyS: { value: PIRATE_STANDING_HEIGHT/(V4?CREW_H:1.14) }, uNativeCrew: { value: 0 }, uShoreAway: { value: 0 }, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 },
       uDeckKeyDir: { value: new THREE.Vector3() }, uDeckUp: { value: new THREE.Vector3() },
       uDeckKey: { value: new THREE.Color() }, uDeckSky: { value: new THREE.Color() }, uDeckGround: { value: new THREE.Color() },
       uHelmDeckMap: { value: null }, uHelmTrimMap: { value: null }, uHelmTimber: { value: new THREE.Color() },
@@ -413,7 +414,7 @@ function captainGeo(lite = false) {
   return merged;
 }
 // ship: buildShip group. gunSlots: [{x, y, z, sx}] gun positions on the deck (body space). deck: {z0, z1, y, x}
-export function addCrew(ship, { lower = [], guns = [], walk = null, boss = false, helm = null, anchors = null, aiPilly = false, helmKit = null } = {}) {
+export function addCrew(ship, { lower = [], guns = [], walk = null, boss = false, helm = null, anchors = null, aiPilly = false, helmKit = null, transferDeckhands = false } = {}) {
   if (anchors) { // [Timothy v2] placed from the ship's crew anchors (same spots as before: gunner 0.95 inboard + 0.42 aft of its gun, captain behind the wheel)
     const s0 = boss ? 1.6 : 1.35, cap = anchors.find(a => a.role === 'captain');
     guns = anchors.filter(a => a.role === 'gunner').map(a => { const sx = a.side === 'port' ? 1 : -1; return { x: a.pos.x + sx * 0.95, y: a.pos.y, z: a.pos.z - 0.42, sx, i: a.index }; });
@@ -425,10 +426,11 @@ export function addCrew(ship, { lower = [], guns = [], walk = null, boss = false
   const crew = []; let k = 0;
   // [v97] one gunner at EVERY gun on every quality: each CANNONS upgrade adds a gun + its gunner on both sides (still one draw call)
   for (const g of guns) crew.push({ v: k++, o: [g.x - g.sx * 0.95, g.y, g.z + 0.42], info: [0, g.sx, hash(k * 3.3), g.i | 0] });
-  if (walk && !lite) { const n = med ? 2 : 3; for (let i = 0; i < n; i++) {
+  if (walk && (!lite || transferDeckhands)) { const n = transferDeckhands ? 3 : med ? 2 : 3; for (let i = 0; i < n; i++) {
     const L = walk.lanes ? walk.lanes[i] : null; if (walk.lanes && !L) continue; // [Raul] a clear lane per walker (ships.js walkLanes): no walking through walls, masts, guns or gunners
-    crew.push(L ? { v: k++, o: [L.x, walk.y, (L.a + L.b) / 2], info: [1, 0, hash(i * 5.1 + 2), L.b - L.a] }
-      : { v: k++, o: [(i % 2 ? -0.75 : 0.75), walk.y, walk.z0 + (walk.z1 - walk.z0) * 0.5], info: [1, 0, hash(i * 5.1 + 2), Math.max(1, walk.z1 - walk.z0) * (0.85 - i * 0.12)] }); } }
+    const v=transferDeckhands?deckhandSeed(i):k; k++;
+    crew.push(L ? { v, o: [L.x, walk.y, (L.a + L.b) / 2], info: [1, 0, hash(i * 5.1 + 2), L.b - L.a] }
+      : { v, o: [(i % 2 ? -0.75 : 0.75), walk.y, walk.z0 + (walk.z1 - walk.z0) * 0.5], info: [1, 0, hash(i * 5.1 + 2), Math.max(1, walk.z1 - walk.z0) * (0.85 - i * 0.12)] }); } }
   if (helm) crew.push({ v: 17, cap: true, o: [helm.x, helm.y, helm.z - 0.40 * (boss ? 1.6 : 1.35)], info: [3, 0, hash(helm.z * 3.7), 0] }); // [v95] captain at the wheel
   // Share the deck crew's native V8 rig, outfits, broadside clip, light,
   // and fallback batch. Append stations after the existing roster so
@@ -449,7 +451,7 @@ export function addCrew(ship, { lower = [], guns = [], walk = null, boss = false
     deckInverseAxes(mesh.matrixWorld,mat.uniforms.uHuman.value);
     updateCrewLight(mat.uniforms, sc, cam);
   };
-  const lod = new THREE.LOD(); lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), lite || PHONE ? 80 : med ? 55 : 95); lod.userData.seats = crew; lod.userData.v4 = !!V4?.ready; // phones zoom out to ~120: keep your own gunners in view lod.userData.crew = true;
+  const lod = new THREE.LOD(); lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), lite || PHONE ? 80 : med ? 55 : 95); lod.userData.seats = crew; lod.userData.transferDeckhands=transferDeckhands; lod.userData.v4 = !!V4?.ready; // phones zoom out to ~120: keep your own gunners in view lod.userData.crew = true;
   // AI ships: Pilly pirate SKIN at V7 height (same seats). Player ships keep canonical V7.
   lod.userData.nativeV7 = (aiPilly && AI_PILLY_CREW) ? attachAiPillyCrew(lod,mesh,crew,crewLow()) : attachNativeCrew(lod,mesh,crew,crewLow());
   if(helmKit){helmKits.set(lod,helmKit);applyHelmFinish(lod);}
@@ -493,7 +495,7 @@ export function crewLodOf(body) {
 // geometry traversal, or bounds allocation in the walking substeps.
 export function deckCrewContacts(body,cabin=()=>null){
   const actor={seat:null,motion:{}}, result=[];
-  let stamp,lodLast,lowLast,roomLast,upperNativeLast,lowerNativeLast,upperSeatsLast,lowerSeatsLast,capLast;
+  let stamp,lodLast,lowLast,roomLast,upperNativeLast,lowerNativeLast,upperSeatsLast,lowerSeatsLast,capLast,awayLast;
   function append(seats,u,native){
     for(const seat of seats||[]){
       actor.seat=seat;
@@ -510,10 +512,10 @@ export function deckCrewContacts(body,cabin=()=>null){
     const lod=crewLodOf(body),mesh=lod?.children[0],u=mesh?.material?.uniforms;
     const lower=lod?.userData.lowerPrep?.lower,room=cabin()?.children[0];
     const lowVisible=!!lower?.visible,upperNative=!!lod?.userData.nativeV7?.group?.visible,lowerNative=!!lower?.userData.nativeV7?.group?.visible;
-    const roomVisible=room?.visible&&!!room.userData.v4?room:null,cap=u?.uCapOff?.value;
+    const roomVisible=room?.visible&&!!room.userData.v4?room:null,cap=u?.uCapOff?.value,away=u?.uShoreAway?.value;
     const t=u?.uT?.value,us=lod?.userData.seats,ls=lod?.userData.lowerSeats;
-    if(t===stamp&&lod===lodLast&&lowVisible===lowLast&&roomVisible===roomLast&&upperNative===upperNativeLast&&lowerNative===lowerNativeLast&&us===upperSeatsLast&&ls===lowerSeatsLast&&cap===capLast)return result;
-    stamp=t;lodLast=lod;lowLast=lowVisible;roomLast=roomVisible;upperNativeLast=upperNative;lowerNativeLast=lowerNative;upperSeatsLast=us;lowerSeatsLast=ls;capLast=cap;
+    if(t===stamp&&lod===lodLast&&lowVisible===lowLast&&roomVisible===roomLast&&upperNative===upperNativeLast&&lowerNative===lowerNativeLast&&us===upperSeatsLast&&ls===lowerSeatsLast&&cap===capLast&&away===awayLast)return result;
+    stamp=t;lodLast=lod;lowLast=lowVisible;roomLast=roomVisible;upperNativeLast=upperNative;lowerNativeLast=lowerNative;upperSeatsLast=us;lowerSeatsLast=ls;capLast=cap;awayLast=away;
     result.length=0;
     if(lod?.visible&&u)append(us,u,upperNative);
     if(lowVisible){const lu=lower.children[0]?.material?.uniforms;if(lu)append(ls,lu,lowerNative);}
@@ -615,6 +617,15 @@ export function applyShipCrewRoster(body, roster) {
   if(lod.userData.outfit)dressCrew(body,lod.userData.outfit);
   const native=lod.userData.nativeV7;
   native?.setGear(native.gear,native.colors).catch(e=>console.warn('[crew] roster rebuild',e));
+  return true;
+}
+// Presentation only: the same crew slot is either ashore or on its deck.
+export function setDeckCrewAway(body,away){
+  const lod=crewLodOf(body);
+  if(!lod?.userData.transferDeckhands)return false;
+  const flag=lod.children[0]?.material?.uniforms?.uShoreAway;
+  if(!flag)return false;
+  flag.value=away?1:0;
   return true;
 }
 // [Raul] move this ship's deck walkers onto new lanes ({ x, a, b } from ships.js walkLanes) in place: same geometry, same draw call.

@@ -1,3 +1,4 @@
+import {routineActionNotice,mountGameNotice} from './actionNotices.js';
 import {commodoreCloth} from './commodoreCloth.js';
 import {fleetDetail,distantPilly,fleetOptions} from './pillyFleet.js';
 import { applyCabinTheme, applyCabinDecor, cabinDecorStyle, clearCabinDecorSession } from './quartersFinish.js';
@@ -1482,8 +1483,11 @@ function updateHud() {
 function addScore(n) { game.score += n; }
 let bannerTimer = 0;
 function banner(text, sub = '') {
-  const b = $('banner'); b.innerHTML = `${escHtml(tr(text))}${sub ? `<div style="font-size:0.38em;color:#fff;text-align:center">${escHtml(sub)}</div>` : ''}`; // [security H5] banners can carry pirate names: always plain text
-  b.classList.remove('hidden'); b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
+  const routine=routineActionNotice(text);
+  if(routine&&!sub)return;
+  const b = mountGameNotice($('banner'));
+  b.innerHTML = routine ? escHtml(sub) : `${escHtml(tr(text))}${sub ? `<div class="game-notice-sub">${escHtml(sub)}</div>` : ''}`; // [security H5] banners can carry pirate names: always plain text
+  b.classList.remove('hidden');
   clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.add('hidden'), 2600);
 }
 const _v = new THREE.Vector3();

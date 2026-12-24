@@ -1,3 +1,4 @@
+import {mountGameNotice} from '../actionNotices.js';
 import { npcLine, endNpcLine } from '../npcSpeech.js';
 import {gfxFlags} from '../phoneMode.js';
 import {npcUltraEnabled} from '../npc/ultraNpcDetail.js';
@@ -99,12 +100,6 @@ const CSS = `
 #story-card .sc-rw{font-size:21px;color:#3a1c08}#story-card .sc-rw b{color:#8a5a00;font-weight:400;font-size:26px}#story-card .sc-rw small{display:block;font-size:16px;color:#6b4a24}
 @media (max-width:600px){#story-card .sc-in{gap:10px;padding:10px}#story-card .sc-pf{width:84px}#story-card .sc-pf img{width:84px;height:84px}#story-card .sc-n{font-size:28px}#story-card .sc-t{font-size:25px}#story-card .sc-q{font-size:19px}#story-card .sc-ob{font-size:17px}#story-card .sc-bt button{min-width:96px;font-size:22px}#story-card .sc-pf .sc-nft{font-size:14px}}
 @media (max-height:520px) and (min-width:601px){#story-card{align-items:flex-end;justify-content:flex-end}#story-card .sc-in{width:min(600px,64vw);margin:0 calc(var(--safe-r,0px) + 10px) calc(var(--safe-b,0px) + 8px) 0;max-height:62vh;overflow:auto;padding:8px 12px;gap:10px}#story-card .sc-pf{width:64px}#story-card .sc-pf img{width:64px;height:64px}#story-card .sc-nft{font-size:12px}#story-card .sc-n{font-size:26px}#story-card .sc-t{font-size:23px}#story-card .sc-q{font-size:17px;margin:2px 0;line-height:1.05}#story-card .sc-ob{font-size:16px}#story-card .sc-bt{margin-top:2px}#story-card .sc-bt button{min-height:36px;font-size:20px}#story-card .sc-rw{font-size:18px}#story-card .sc-rw b{font-size:21px}#story-card .sc-rw small{font-size:13px}#story-card .sc-k{font-size:15px}}
-#story-ban{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);z-index:71;pointer-events:none;text-align:center;font-family:'Just Another Hand',cursive;opacity:0;transition:opacity .35s;white-space:nowrap}
-#story-ban.on{opacity:1}
-#story-ban .sb-t{font-size:clamp(46px,9vw,92px);line-height:.9;color:#ffcd3c;text-shadow:0 3px 0 #5a3219,0 0 24px rgba(0,0,0,.7);letter-spacing:.03em}
-#story-ban.fail .sb-t{color:#ff4a3a;text-shadow:0 3px 0 #3a0808,0 0 24px rgba(0,0,0,.7)}
-#story-ban .sb-s{font-size:clamp(20px,3.6vw,30px);color:#fff;text-shadow:0 2px 4px #000;margin-top:2px}
-#story-ban .sb-r{display:inline-block;height:3px;width:min(440px,70vw);background:linear-gradient(90deg,transparent,#ffcd77,transparent);margin:6px 0 4px}
 #story-card .sc-note{position:relative;margin:6px 0;padding:10px 14px 12px;background:#e9d6a8;background-image:radial-gradient(ellipse at 30% 20%,rgba(255,255,255,.35),transparent 55%),radial-gradient(ellipse at 80% 90%,rgba(90,50,25,.25),transparent 60%);
   border:2px dashed #8a6a3a;border-radius:4px 10px 6px 12px;box-shadow:inset 0 0 18px rgba(90,50,25,.35);transform:rotate(-.6deg);font-size:23px;line-height:1.12;color:#2a1406}
 #story-card .sc-note.map{border-style:solid;clip-path:polygon(0 4%,7% 0,22% 3%,40% 0,61% 4%,80% 1%,100% 5%,98% 30%,100% 62%,97% 100%,70% 96%,45% 100%,20% 97%,0 100%,2% 70%,0 40%)}
@@ -126,7 +121,6 @@ const CSS = `
 #story-card .sc-stage{display:flex;align-items:center;gap:6px;color:#62381c;font:700 12px/1.4 system-ui,sans-serif;letter-spacing:.06em;margin-block:5px}
 #story-card .sc-stage span{height:5px;flex:1;border-radius:4px;background:#5a32192c}
 #story-card .sc-stage span.past{background:#226555}#story-card .sc-stage span.now{background:#9e3418}
-#story-ban{width:min(92vw,800px);white-space:normal}#story-ban .sb-s{line-height:1}
 @media(max-width:480px){#story-card .sc-in{display:block}#story-card .sc-pf{float:left;width:52px;margin-right:10px}#story-card .sc-pf img{width:48px;height:48px}#story-card .sc-nft{display:none}#story-card .sc-n small{display:block}#story-card .sc-t{clear:both;padding-top:6px}#story-card .sc-bt{gap:4px}#story-card .sc-bt button{padding-inline:8px;min-height:44px}#story-card .sc-bt button:not(.sc-cancel){flex:1 1 auto}}
 `;
 
@@ -348,10 +342,10 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       qBtn.addEventListener('click', () => { const pause = document.getElementById('pause'); if (pause && !pause.classList.contains('hidden')) { res?.click(); pause.classList.add('hidden'); } setTimeout(() => missionMenu(), 50); }); } }
   const card = document.createElement('div'); card.id = 'story-card'; document.body.appendChild(card);
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) card.addEventListener(ev, (x) => x.stopPropagation(), { passive: true });
-  const ban = document.createElement('div'); ban.id = 'story-ban'; document.body.appendChild(ban);
+  const ban = document.createElement('div'); ban.id = 'story-ban'; mountGameNotice(ban);
   let cardOpen = null, banT = 0, hudSig = '', camHold = null;
   function pulse() { obj.classList.remove('pulse'); void obj.offsetWidth; obj.classList.add('pulse'); }
-  function banner(t, sub = '', ms = 2600, failed = false) { ban.className = failed ? 'fail' : ''; ban.innerHTML = `<div class="sb-t">${esc(t)}</div><div class="sb-r"></div><div class="sb-s">${sub}</div>`; void ban.offsetWidth; ban.classList.add('on');
+  function banner(t, sub = '', ms = 2600, failed = false) { ban.className = failed ? 'fail' : ''; ban.innerHTML = `<div class="sb-t">${esc(t)}</div><div class="sb-s">${sub}</div>`; ban.classList.add('on');
     clearTimeout(banT); banT = setTimeout(() => ban.classList.remove('on'), ms); try { failed ? sfx?.playerHit?.(0.4) : sfx?.coin?.(); } catch {} }
   const keyHint = (k) => (padActive() ? padGlyph(k === 'ok' ? 'A' : 'B') : ('ontouchstart' in window ? '' : (k === 'ok' ? 'E' : 'ESC')));
   // card: { who (contact id), kicker, title, quote, objective, ok, no, onOk, onNo, stats, reward }

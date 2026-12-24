@@ -1,3 +1,4 @@
+import {routineActionNotice,mountGameNotice} from '../actionNotices.js';
 import {reportVoyage} from '../dock/voyageEvents.js';
 import { GUILD_ON, GUILD_RANGE } from '../island/guildSwitch.js';
 import { newRangeTarget } from '../island/guildFinish.js';
@@ -90,8 +91,6 @@ html.bt-on #dk-safe{display:none!important}
 #bt-atk[disabled]{filter:grayscale(.7) brightness(.8)}
 html.dk-touch.bt-on #bt-atk{display:block}
 #bt-flash{position:fixed;inset:0;pointer-events:none;z-index:7;background:radial-gradient(transparent 55%,rgba(216,50,47,.55));opacity:0;transition:opacity .35s}
-#bt-msg{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);z-index:9;pointer-events:none;font:40px 'Just Another Hand',cursive;color:#fff;text-shadow:0 3px 6px #000;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
-#bt-msg small{display:block;font-size:22px;color:#ffcd77}
 #bt-impact{position:fixed;left:50%;top:calc(50% + 42px);transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:6px;max-width:90vw;padding:5px 9px;border:1px solid #93efd096;border-radius:7px;background:#122721ed;color:#c9ffe8;font:800 10px/1.25 system-ui,sans-serif;letter-spacing:.08em;pointer-events:none;white-space:nowrap}
 #bt-impact[hidden]{display:none}
 #bt-impact:is([data-cue="damage"],[data-cue="high"],[data-cue="defeat"]){border:0;border-radius:3px;border-left:3px solid currentColor;padding:6px 11px;font:900 13px/1.1 system-ui;letter-spacing:.055em;background:#071520ed;box-shadow:0 2px 6px #0004;font-variant-numeric:tabular-nums;color:#fff}
@@ -618,7 +617,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // ---------- UI ----------
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const el = (tag, id, html = '') => { const e = document.createElement(tag); e.id = id; e.innerHTML = html; document.body.appendChild(e); return e; };
-  const hud = el('div', 'bt-hud', '<b></b><button type="button" class="tm"></button><span class="sc"></span><small></small>'), atk = el('button', 'bt-atk', 'SWING'), flash = el('div', 'bt-flash'), msg = el('div', 'bt-msg');
+  const hud = el('div', 'bt-hud', '<b></b><button type="button" class="tm"></button><span class="sc"></span><small></small>'), atk = el('button', 'bt-atk', 'SWING'), flash = el('div', 'bt-flash'), msg = mountGameNotice(el('div', 'bt-msg'));
   const feedback = createCombatFeedback(document);
   const pillyHits=pillyFeedback(feedback,(weapon,event)=>{
     if(weapon==='musket')tps?.confirmPilly(event);
@@ -707,7 +706,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const k = stanceForKey(e.code); if (k !== null) { setStance(k); e.preventDefault(); return; }
     if (e.code === 'KeyX') { setStance(holsterToggle(me.stance, me.drawn)); e.preventDefault(); }
   });
-  let msgT = 0; function say(html, ms = 1500) { msg.innerHTML = html; msg.style.opacity = 1; clearTimeout(msgT); msgT = setTimeout(() => { msg.style.opacity = 0; }, ms); }
+  let msgT = 0; function say(html, ms = 1500) { if(routineActionNotice(html))return;msg.innerHTML = html; msg.classList.add('on'); clearTimeout(msgT); msgT = setTimeout(() => { msg.classList.remove('on'); }, ms); }
   atk.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); attack(); });
   // [Emerly] 2v2: the team chip (tap / click; desktop G) cycles FFA -> RED -> BLUE. Your team rides in ba[8]; teammates can't hurt each other.
   const TEAM = ['FFA', 'RED', 'BLUE'];
