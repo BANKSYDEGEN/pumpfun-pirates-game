@@ -125,7 +125,7 @@ const P_MUSKET = { uR: v3(-0.12, -0.5, 0.86), fR: v3(0.25, 0.12, 0.96), uL: v3(0
 const lerpDir = (a, b, t, out) => out.copy(a).lerp(b, t).normalize();
 const ease = (t) => t * t * (3 - 2 * t);
 
-export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, captureFlag = null, ships = null, patrol = null, residents = null, prizeFightActive = () => false, swimSwordAllowed = () => false, sharkInReach = () => false, slashShark = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
+export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, captureFlag = null, ships = null, patrol = null, practiceRaid = null, residents = null, prizeFightActive = () => false, swimSwordAllowed = () => false, sharkInReach = () => false, slashShark = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   const H = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz));            // town-local -> harbor (scene) x, z
   const toTown = (x, z) => CO.w2t(...layout.harborToFoot(x, z));
   const yawW = (ly) => CO.t2wYaw(ly);
@@ -285,7 +285,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       for (const p of rangeMen()) { const g = peerFeetY(p); cy.push([p.x, p.z, 0.5, g - 0.2, g + 1.95, 'pirate']); }
       // The camera crosshair must resolve the same Pilly body that the
       // musket tests, instead of pointing at terrain behind the NPC.
-      cy.push(...(globalThis.PFP_PVE?.aimables?.()||[]), ...(patrol?.()?.aimables?.()||[]), ...(residents?.()?.aimables?.()||[]));
+      cy.push(...(practiceRaid?.()?.aimables?.()||[]), ...(globalThis.PFP_PVE?.aimables?.()||[]), ...(patrol?.()?.aimables?.()||[]), ...(residents?.()?.aimables?.()||[]));
       for (const c of cover) { const g = world.ground(c.x, c.z); cy.push([c.x, c.z, c.r, g - 0.5, g + 1.4, 'cover']); } return { spheres: sp, cyls: cy }; },
     farAimables: ships?.aim ? () => ({ cyls: ships.aim() || [] }) : null, // [v347] ships / captains out over the water
     pointers: () => [...targets.filter(t => t.flip <= 0.2).map(t => [t.cx, t.cy, t.cz]), ...rangeMen().map(p => [p.x, peerFeetY(p) + 1.2 - peerDrop(p), p.z])] }) : null;
@@ -601,7 +601,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     sfx?.equip?.();
     return true;
   }
+  let practiceFire=null;
   function cancelAttack() {
+    practiceFire=null;
     swordBuffer.clear();
     if (mineR) mineR.st.act = null;
     me.fireAt = -1;
@@ -769,6 +771,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (me.zone === Z_RANGE && swordOnlyArena(W, zoneAt(W.x, W.z))) { setStance(Z_PIT, true); return false; }
     // [backpack-pvp] Island Safe Zones + 3s exit grace block PvP (Coliseum battle pads stay fightable when outside sanctuaries)
     me.pvpOk = !SAFEZONES_ON || canFightOnFoot(isleSafe, ...layout.harborToFoot(W.x, W.z), performance.now() / 1000, { inHouse: !!inHouse?.() }); // walker = harbor frame, zones = foot frame
+    const practice=practiceRaid?.()?.combatToken?.(W);
+    if(practice!=null){
+      me.pvpOk=false;
+      if(me.zone===Z_PIT){me.cool=myW('sword').cool;mineR.st.act={kind:1,t:0,hit:false,story:null,practice};sfx?.equip?.();}
+      else{W.yaw=W.camYaw;me.cool=myW('musket').reload;practiceFire=practice;me.fireAt=ARENA.musket.delay;}
+      return true;
+    }
     if (story) me.pvpOk = false;
     if (!me.pvpOk && !story) { say('🛡️ SAFE ZONE — no PvP here<small>' + (STANCES_ON ? 'practice swings / shots only · 0 PvP damage' : 'leave to fight') + '</small>', 1400); if (!STANCES_ON) return false; }
     if (me.zone === Z_PIT) { me.cool = myW('sword').cool; mineR.st.act = { kind: 1, t: 0, hit: false, story, seq: (me.seq + 1) % 1000 }; me.kind = 1; sfx?.equip?.(); }
@@ -778,9 +787,15 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const victimOpen = (p) => !SAFEZONES_ON || canFightOnFoot({}, ...layout.harborToFoot(p.x, p.z), 0); // nobody snipes INTO (or out of) a Safe Zone
   const canHitPeer = (r, p, need, id) => !!r && !r.ba[6] && r.guard <= 0 && !isMate(id, r) && fallsLayerAllowsHit(world,walker.w,p) && (STANCES_ON ? (me.pvpOk && victimOpen(p)) : r.ba[0] === need);
   function addDmg(id, life, n) { const d = dealt.get(id); if (!d || d.life !== life) dealt.set(id, { life, n }); else d.n += n; }
-  function swordHit(attackStory) { // my blade at its hit frame
+  function swordHit(attackStory,practice=null) { // my blade at its hit frame
     const W = walker.w, f = fwd(W.yaw, _v);
     const S = { ...myW('sword'), onPilly:pillyHits.begin('sword'), clearPath: (x, z, y) => clearSwordPath(world, W, x, z, y) };
+    if(practice==null&&practiceRaid?.()?.combatToken?.(W)!=null)return;
+    if(practice!=null){
+      const localHit=practiceRaid?.()?.sword(practice,W,f,{...S,onPilly:undefined});
+      if(localHit)sfx?.hit?.(.8);
+      feedback.show(meleeFeedback({localHit:!!localHit,peerContact:false}));return;
+    }
     let localHit = false, peerContact = false;
     const story = storyAt(W.x, W.z);
     // Story swings are local NPC-only. A swing does not change targets
@@ -812,7 +827,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   }
   function spark(x, y, z) { const p = new THREE.Vector3(x, y, z); for (let i = 0; i < 6; i++) puff(p, 0xfff1b0, 0.25, 0.25, new THREE.Vector3((Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 5), true); puff(p, 0xffffff, 0.8, 0.12, new THREE.Vector3(), true); }
   // a musket ball (yours or a peer's replay): first thing along the line = a pirate (yours only), a target board, cover, or 60 m
-  function shoot(R, x, z, yaw, mine) {
+  function shoot(R, x, z, yaw, mine, practice=null) {
     if (mine && walker.w.carryK) return;
     let aim = null; if (mine && tps?.on) { const s = tps.shotYaw(x, z); yaw = s.yaw; aim = s.aim; walker.w.yaw = yaw; } // [Timothy tps] the line through the crosshair's aim point
     const S = mine ? myW('musket') : ARENA.musket, f = fwd(yaw, new THREE.Vector3()), mz = muzzleWorld(R, new THREE.Vector3()); if (!mz.lengthSq()) mz.set(x, world.ground(x, z) + 1.3, z);
@@ -832,6 +847,19 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     }
     const treeHit = world.rayTrees?.(treeOrigin, treeDir, 0.08, best);
     if (treeHit != null) { best = treeHit; hit = { kind: 'cover' }; }
+    if(mine&&practice==null&&practiceRaid?.()?.combatToken?.(walker.w)!=null)return;
+    if(mine&&practice!=null){
+      // Only the private raid pipeline receives this shot. No peer, real
+      // patrol, story target, ship, reward or XP code executes.
+      for(let a=.35;a<best;a+=.35){
+        const px=x+f.x*a,pz=z+f.z*a,py=mz.y+(slope??0)*a;
+        if(py<world.ground(px,pz)-.08){best=a;break;}
+      }
+      const contact=practiceRaid?.()?.shot(practice,walker.w,x,z,f,best,S.dmg,{ray:{o:treeOrigin,d:treeDir}});
+      const a=contact?.a??best;patrolShotFx(x,mz.y,z,x+f.x*a,mz.y+(slope??0)*a,z+f.z*a);
+      R.st.recoil=S.recoil??1;R.st.reloadLength=R.st.reloadTime=Math.max(.2,S.reload-ARENA.musket.delay);
+      feedback.show(rifleFeedback(contact?{kind:'pve'}:null,{damage:0,localShip:false,practiceOnly:false}));return;
+    }
     const along = (px, pz, r) => { const dx = px - x, dz = pz - z, a = dx * f.x + dz * f.z; if (a < 0.3 || a >= best) return -1; const side = Math.abs(dx * f.z - dz * f.x); return side <= r ? a : -1; };
     for (const c of cover) { const a = along(c.x, c.z, c.r); if (a > 0 && vOk(a, -1e9, world.ground(c.x, c.z) + 1.4)) { best = a; hit = { kind: 'cover' }; } }
     for (const t of targets) { if (t.flip > 0.2) continue; const a = along(t.x, t.z, 0.72); if (a > 0 && vOk(a, t.cy - 0.85, t.cy + 0.85)) { best = a; hit = { kind: 'target', t, off: Math.abs((t.x - x) * f.z - (t.z - z) * f.x) }; } }
@@ -1122,11 +1150,11 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       if(!a.hit&&a.t>=ARENA.sword.hitAt){
         a.hit=true;
         if(a.swimId){if(swimId===a.swimId)slashShark();}
-        else swordHit(a.story);
+        else swordHit(a.story,a.practice);
       }
       if(a.t>=ARENA.sword.dur)st.act=null;
     }
-    if (me.fireAt >= 0) { me.fireAt -= dt; if (me.fireAt < 0) shoot(mineR, W.x, W.z, W.yaw, true); }
+    if (me.fireAt >= 0) { me.fireAt -= dt; if (me.fireAt < 0) {const token=practiceFire;practiceFire=null;shoot(mineR, W.x, W.z, W.yaw, true,token);} }
     // Start at t=0 *after* advancing this frame. Presses cannot advance
     // the new swing by dt, stack hits, or bypass the normal attack checks.
     if (swordBuffer.pending) {
@@ -1189,5 +1217,5 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     swordTiming: ARENA.sword,
     voyageLine:()=>{const {lanes,line,y}=BA.RANGE;const [x,z]=H(...BA.rangeTown(lanes[Math.floor(lanes.length/2)],line+.65));return {x,z,y};},
     voyageLoadout:slot=>slot==='blade'?SWORD_IDS.includes(swordId):slot==='gun'&&MUSKET_IDS.includes(musketId),
-    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, followerStance, followerWeaponReady, followerMuzzle, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, get swimSword() { return !!swimBlade(); }, swingAtShark, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
+    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, cancelPracticeAttack:cancelAttack, tick, onPeer, netState, clear, followerStance, followerWeaponReady, followerMuzzle, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, get swimSword() { return !!swimBlade(); }, swingAtShark, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
 }

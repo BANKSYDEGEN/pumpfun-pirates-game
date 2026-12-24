@@ -595,6 +595,7 @@ export function initAdminMenu(ctx) {
             <div class="adm-row"><div><strong>Safe zones</strong><small>Server-wide switching awaits combat authority. Existing protection unchanged.</small></div><button type="button" class="adm-state" disabled aria-pressed="true" title="Global disabling is not available">ON (DEFAULT) · LOCKED</button></div>
             <div class="adm-row"><div><strong>Thornwatch Pilly siege</strong><small>Live event not yet available on this server.</small></div><button type="button" class="adm-state adm-unavailable" disabled>START EVENT</button></div>
           </div>
+          <div class="adm-card" aria-label="Local siege practice"><h4>LOCAL PRACTICE · THIS DEVICE ONLY</h4><div class="adm-row"><div><strong>Thornwatch Pilly raid</strong><small>Play three attacking waves. Private powder-door HP. No XP, Booty, loot or shared damage.</small></div><button type="button" class="act" data-a="thorn-practice-start">START PRACTICE RAID</button></div><div class="adm-row"><small data-thorn-status role="status">Travel to Thornwatch after starting.</small><button type="button" class="act" data-a="thorn-practice-stop">STOP</button></div></div>
           <div class="wa"></div>
           <details class="adm-details" id="adm-players"><summary>Live players &amp; moderation</summary><div class="adm-details-body"><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros" role="region" aria-label="Live player roster" tabindex="0"></div><div class="pk" hidden></div><div class="adm-card adm-moderation-locked"><h4>ADDITIONAL MODERATION</h4><p>Health, god mode, global voice restriction and account/device/IP bans require verified server enforcement.</p><div class="self-tools"><button type="button" class="act" disabled>Ban player</button><button type="button" class="act" disabled>Revoke voice</button><button type="button" class="act" disabled>Give health</button><button type="button" class="act" disabled>Grant god mode</button></div></div></div></details><details class="adm-details"><summary>Banned players &amp; unban</summary><div class="adm-details-body"><p class="adm-note">Ban records and unban become available when authenticated account, device and IP admission checks are enforced. No active global ban system yet.</p></div></details>
           <p class="adm-note"><b>Collision tools:</b> Settings → Build Mode → Collisions.</p>
@@ -696,6 +697,8 @@ export function initAdminMenu(ctx) {
   }
   function pills() { const a = []; if (ADM.noclip) a.push('🕊️ NOCLIP'); if (ADM.god) a.push('⚡ GOD'); if (ADM.invisible) a.push('👻 CLOAKED'); if (st.esp) a.push('👁️ ESP'); if (ADM.runMul > 1) a.push(`RUN ${ADM.runMul}×`); if (ADM.swimMul > 1) a.push(`SWIM ${ADM.swimMul}×`); if(ADM.jumpMul>1)a.push(`JUMP ${ADM.jumpMul}×`); if(ADM.noclipMul>1)a.push(`FLY ${ADM.noclipMul}×`);return a; }
   function paint() {
+    const raid=panel?.querySelector('[data-thorn-status]'),rs=dock()?.thornPracticeStatus?.();
+    if(raid&&rs)raid.textContent=rs.state==='idle'?'Travel to Thornwatch after starting.':rs.state==='waiting'?'Waiting near Thornwatch · '+rs.distance+' m':rs.state==='fighting'?'Wave '+rs.wave+'/3 · Door '+rs.hp+'/300 HP':rs.state.toUpperCase()+' · no rewards';
     if (!panel) return;
     panel.querySelectorAll('.pw button').forEach(b => { const k = b.dataset.p, on = k === 'esp' ? st.esp : !!ADM[k]; b.classList.toggle('on', on);
       b.setAttribute('aria-pressed',String(on));
@@ -1024,6 +1027,16 @@ export function initAdminMenu(ctx) {
     if (b.dataset.ms) return setMovementPower(b.dataset.ms, +b.dataset.mv);
     if (b.dataset.s) return setMovementPower('fly',+b.dataset.s);
     const a = b.dataset.a, row = b.closest('.pl'), net = row?.dataset.net, p = net ? st.roster.find(r => r.net === net) : null;
+    if(a==='thorn-practice-start'||a==='thorn-practice-stop'){
+      if(!st.owner||mockOn||st.how!=='server')return toast('Verified owner account required.');
+      if(a==='thorn-practice-stop'){dock()?.stopThornPractice?.();return toast('Local practice stopped.');}
+      if(b.disabled)return;b.disabled=true;
+      try{const result=await dock()?.startThornPractice?.();
+        toast(result?.ok?'Local practice scheduled. Travel to Thornwatch.':result?.why||'Enter Harbor first.');
+        if(result?.ok)setOpen(false);
+      }finally{b.disabled=false;}
+      return;
+    }
     if (a === 'self-aura') return toggleLocalAura();
     if (a === 'shop') return openAdminShop(b.dataset.shop);
     if (a === 'self-tool') return openAdminSelfTool(b.dataset.tool);

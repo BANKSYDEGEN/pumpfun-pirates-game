@@ -111,6 +111,7 @@ import { createRookCTF } from './rookCTF.js';
 import { buildSafeZoneMarks, buildDockBoundaryBuoys } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
 import { createShoreRoster,createShoreCrewCombat } from '../onfoot/shoreCrew.js';
+import {createThornPractice} from './thornPractice.js';
 import { healthStrip,updateHp,tickCrewHp,releaseCrewHp } from '../island/moneyMakers/pillyHud.js';
 import { createCrewFight,createCrewSkirmishHud } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
 import { ownerAllSkins, shopCache, accountInfo, invApi, captureInventoryOwner, walletSession, holderStatus } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
@@ -1038,6 +1039,16 @@ export async function createDock(ctx) {
     ctx.updateHud?.();return true;
   }
   let patrol = null, islandPirates = null, npcLoading = false;
+  let raidHud=null;
+  const practiceRaid=createThornPractice({world,layout,low:LOW||touch,notice:toast,
+    actor:()=>{const w=walker.w;return {...w,alive:!!P()?.alive&&!battle?.me?.down&&onFoot&&!deckWalk&&w.active&&!w.swim&&!w.ride&&!w.air};},
+    eligible:()=>harborOn()&&!ctf?.mine?.()&&!ADM.frozen&&!ADM.god&&!ADM.noclip,
+    paint:status=>{
+      if(status.state==='idle'){raidHud?.remove();raidHud=null;return;}
+      if(!raidHud){raidHud=document.createElement('aside');raidHud.setAttribute('role','status');raidHud.style.cssText='position:fixed;top:15%;left:50%;transform:translateX(-50%);z-index:40;pointer-events:none;color:#ffe2a0;background:#101c27ed;border:1px solid #c99a48;border-radius:9px;padding:9px 16px;font:600 13px system-ui;text-align:center;max-width:90vw';document.body.append(raidHud);}
+      raidHud.textContent=status.state==='waiting'?'LOCAL THORNWATCH PRACTICE · Travel to Thornwatch ('+status.distance+' m) · no rewards':status.state==='fighting'?'LOCAL PRACTICE · WAVE '+status.wave+'/3 · POWDER DOOR '+status.hp+'/300 HP · '+status.remaining+' PILLY LEFT':status.state==='won'?'PRACTICE WON · THORNWATCH HELD · NO REWARDS':status.state==='lost'?'PRACTICE LOST · POWDER DOOR BREACHED · NO REWARDS':status.state==='timeout'?'PRACTICE ENDED · TIME EXPIRED · NO REWARDS':'PRACTICE CANCELLED · APPROACH OR MODEL UNAVAILABLE';
+    }});
+  addEventListener('pfp-xp-identity',()=>practiceRaid.stop());
   const npcEnabled = !/[?&]npcai=0(?:&|$)/.test(location.search);
   let mm = null;
   const shoreCombat=createShoreCrewCombat({world,followers:()=>crewF,player:()=>walker.w,
@@ -1048,7 +1059,7 @@ export async function createDock(ctx) {
       graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)<=0,
     targets:()=>[...(populationEnabled('land')?(patrol?.crewTargets?.()||[]):[]),...(populationEnabled('residents')?(islandPirates?.fights?.crewTargets?.()||[]):[])]});
 
-  const battle = createBattle({ scene, world, layout, walker, fnet, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => populationEnabled('land') ? patrol : null, residents: () => populationEnabled('residents') ? islandPirates?.fights : null, prizeFightActive: () => mm?.prizeFightActive?.(),
+  const battle = createBattle({ scene, world, layout, walker, fnet, practiceRaid:()=>practiceRaid, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => populationEnabled('land') ? patrol : null, residents: () => populationEnabled('residents') ? islandPirates?.fights : null, prizeFightActive: () => mm?.prizeFightActive?.(),
     lootBags: { dropHaul: (...a) => lootBags?.dropHaul?.(...a) },
     inHouse: () => !!houses?.inHouse,
     posed: () => restPosed(), // [bed-desk] lying in a bunk / seated at a desk: holstered, no attacks
@@ -2778,6 +2789,7 @@ export async function createDock(ctx) {
     ctf?.tick(on&&inHarbor());
     tavern?.after(dt);
     stands.drawOverflow(scene, camera, myId(), fnet.peers);
+    practiceRaid.tick(dt);
     if (onFoot) {
       shoreCombat.tick(dt);
       const escort=harborOn()&&!deckWalk&&!battle.me.down&&!battle.me.guard&&!walker.w.swim&&!walker.w.ride&&!walker.w.air&&!restPosed()&&ctf?.escort();
@@ -3061,6 +3073,16 @@ export async function createDock(ctx) {
   }
   const sharkWarn=(message)=>{if(getSharkTarget())toast(message?.includes('ATTACK')?'SHARK ATTACK · SWIM AWAY':'SHARK APPROACHING · GET TO SAFETY',1700);};
   const api = {
+    async startThornPractice(){
+      const same=captureInventoryOwner(),pv=ctx.pvp();
+      const valid=()=>same()&&harborOn()&&!ctf?.mine?.()&&!ADM.frozen&&!ADM.god&&!ADM.noclip;
+      if(!pv?.inv?.call||!valid())return {ok:false,why:'Enter Harbor outside a match; turn off admin powers first.'};
+      const status=await pv.inv.call('admin_status').catch(()=>null);
+      if(!valid()||status?.ok!==true||status.owner!==true)return {ok:false,why:'Owner verification required.'};
+      battle.cancelPracticeAttack?.();return practiceRaid.start(valid);
+    },
+    stopThornPractice(){practiceRaid.stop();battle.cancelPracticeAttack?.();return {ok:true};},
+    thornPracticeStatus:()=>practiceRaid.status(),
     async spawnPracticePilly(){
       // Actual authenticated owner status, not a URL/debug flag. This only
       // creates a bounded local practice actor, never a reward issuer.
