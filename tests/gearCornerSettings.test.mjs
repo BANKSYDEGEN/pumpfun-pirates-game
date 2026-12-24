@@ -79,7 +79,7 @@ test('portrait 400 and landscape 860 models put the gear in the corner with no o
   }
 });
 
-test('on phones the SEAS CROWDED chip is centred below the HUD row and above the rotate hint', () => {
+test('on phones the SEAS CROWDED chip is centred below the HUD row without a rotate hint', () => {
   assert.match(css, /#seas-crowded-chip \{[^}]*top: calc\(64px \+ var\(--safe-t\)/s); // desktop unchanged
   const chipBlock = css.slice(css.indexOf('/* [gear-corner] BANKSY t2755u: on phones the SEAS CROWDED'));
   assert.ok(chipBlock.length > 200, 'phone SEAS CROWDED CSS block missing');
@@ -90,8 +90,8 @@ test('on phones the SEAS CROWDED chip is centred below the HUD row and above the
   assert.match(chipBlock, /#seas-crowded-chip \{[^}]*transform: translateX\(-50%\)/s);
   const lastChipTop = [...css.matchAll(/#seas-crowded-chip \{[^}]*top: ([^;]+);/gs)].at(-1);
   assert.ok(lastChipTop); assert.match(lastChipTop[1], /174px \+ var\(--safe-t/);
-  const lastRotate = [...css.matchAll(/#rotate\.show \{[^}]*top: ([^;]+);/gs)].at(-1);
-  assert.ok(lastRotate); assert.match(lastRotate[1], /252px/);
+  assert.doesNotMatch(css, /#rotate\.show/);
+
 });
 
 test('portrait 400 and landscape 860 models keep the chip clear of inventory, card, NO FIRING, PLAY, rotate and the boss bar', () => {

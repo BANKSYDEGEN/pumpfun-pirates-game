@@ -1347,10 +1347,15 @@ export async function createDock(ctx) {
       alternateFoot:!!(canoe?.mode==='canoe'||walker.w.body?.swim||walker.w.swim||walker.w.freeSwimming||zip?.riding||walker.w.ride),
       riding:!!(zip?.riding||(deckWalk?.cancelLadder&&walker.w.ride)),deckMotion:!!deckMobility(),overboard:!!deckWalk?.dockJumpReady||canJumpOffRopeTop(deckWalk,walker.w),
       fishing:!!poleContext||actions.some(s=>s?.tag==='dockFish'),collectSlot:actions.findIndex(s=>s?.tag==='collect'),surfaceSlot:actions.findIndex(s=>s?.tag==='surface')}):[];
-    const sig = JSON.stringify([language(),footPad,footRoute, actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
+    const mooredPair=firstDockHelm()&&b?.label==='SET SAIL'&&d?.label==='EXIT HELM';
+    const sig = JSON.stringify([language(),footPad,footRoute,mooredPair, actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
     if (sig === uiSig) { refreshActionLayout?.(false); return; } uiSig = sig;
     acts.style.display = visible.some(Boolean) ? 'flex' : 'none';
     acts.classList.toggle('berth-four', visible[3]);
+    // Keep the logical B/D action slots (including pad/headset bindings),
+    // but present Exit Helm before Set Sail in both visual and tab order.
+    if(mooredPair && buttons[3].nextElementSibling!==buttons[1])acts.insertBefore(buttons[3],buttons[1]);
+    else if(!mooredPair && acts.lastElementChild!==buttons[3])acts.append(buttons[3]);
     for (const [i,btn] of buttons.entries()) {
       const s = visible[i] ? actions[i] : null;
       const icon=!!s?.quietCast;
@@ -2766,8 +2771,8 @@ export async function createDock(ctx) {
     else if (firstDockHelm()) {
       const sailKey = binds('sailUp').find(code => code && !['KeyQ','KeyE'].includes(code));
       setActs(null,
-        { label:'SET SAIL', key:sailKey ? keyName(sailKey).replace(/[<>&"']/g, '') : '', pad:'A', primary:true, fn:setSail },
-        null, { label:'EXIT HELM', key:'E', pad:'Y', disabled:!canDeckWalk(s), fn:exitDockHelm });
+        { label:'SET SAIL', key:sailKey ? keyName(sailKey).replace(/[<>&"']/g, '') : '', pad:'A', fn:setSail },
+        null, { label:'EXIT HELM', key:'E', pad:'Y', primary:true, disabled:!canDeckWalk(s), fn:exitDockHelm });
     }
     else if (docking.mode === 'sea' && s.alive && game.state === 'playing') {
       // Docking and manual anchoring remain normal helm actions. Canoes are launched from the ship deck station.

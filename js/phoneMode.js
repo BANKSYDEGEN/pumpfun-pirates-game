@@ -20,8 +20,24 @@ export function wantPhoneMode({
 
 // Shared links and restored preferences may come from another device.
 // Ignore unsupported values instead of accidentally skipping phone AUTO.
-export function supportedGraphicsChoice(value, mobile = false) {
-  return value === 'auto' || value === 'low' || value === 'high' || (value === 'ultra' && !mobile) ? value : null;
+export function graphicsChoices({ mobile = false, deviceMemory, ua = '', consoleKind = '' } = {}) {
+  const mem = Number(deviceMemory);
+  const knownMemory = Number.isFinite(mem) && mem > 0;
+  // Use only reported constraints, not speculative GPU detection. Old iOS
+  // and known low-memory phones stay on the compact tiers. Unknown newer
+  // phones retain the existing bounded High preset, never Ultra.
+  const legacyApple = mobile && /(?:iPhone|iPod|iPad).*?OS (?:[1-9]|1[0-5])[_.]/i.test(ua);
+  const limitedPhone = mobile && (legacyApple || (knownMemory && mem <= 4));
+  const limitedDesktop = !mobile && knownMemory && mem <= 2;
+  const limitedConsole = !!consoleKind && !/Xbox Series|PlayStation 5/i.test(ua);
+  const choices = ['auto', 'low'];
+  if (!limitedPhone && !limitedDesktop && !limitedConsole) choices.push('high');
+  if (!mobile && !consoleKind && (!knownMemory || mem > 4)) choices.push('ultra');
+  return choices;
+}
+
+export function supportedGraphicsChoice(value, mobile = false, caps = {}) {
+  return graphicsChoices({ ...caps, mobile }).includes(value) ? value : null;
 }
 
 // High-DPI cap: keep Retina sharpness (up to 2×). Never the old 1× framebuffer.

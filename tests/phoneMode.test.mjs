@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { supportedGraphicsChoice, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from '../js/phoneMode.js';
+import { graphicsChoices, supportedGraphicsChoice, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from '../js/phoneMode.js';
 
 const src = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -33,22 +33,42 @@ test('adaptPlan is universal: steps down from the device cap, floor 1.25, recove
   assert.ok('phoneMode' in gfxFlags && 'nativeTex' in gfxFlags && 'lodBias' in gfxFlags);
 });
 
-test('AUTO on a phone-mode device stays sharp; HIGH / LOW / ?quality= still override', () => {
+test('AUTO stays sharp, only supported choices can override, with short labels', () => {
   const main = src('js/main.js');
   assert.match(main, /wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags/);
-  assert.match(main, /const PHONE_MODE = phoneModeAuto && !gfxPick;/);
-  assert.match(main, /const preference = qp \?\? supportedGraphicsChoice\(gfxSaved, isMobile\)/);
+  assert.match(main, /const PHONE_MODE = \(phoneModeAuto \|\| appleAuto\) && !gfxPick;/);
+  assert.match(main, /const preference = qp \?\? supportedGraphicsChoice\(gfxSaved, isMobile, graphicsCaps\)/);
   assert.match(main, /preference === 'auto' \? null : preference/);
-  assert.match(main, /PHONE_MODE \? phonePixelCap\(DPR\)/);
+  assert.match(main, /PHONE_MODE \? Math.min\(1.5, phonePixelCap\(DPR\)\)/);
   assert.match(main, /gfxFlags\.nativeTex/);
   assert.match(main, /adaptPlan\(PR0/);
-  assert.match(main, /ADAPT\.min = 50|min: 50|minFps: 50/);
-  assert.match(main, /phoneModeAuto \? 'AUTO · PHONE' : 'AUTO'/);
-  assert.match(main, /sharp \(up to 2/);
-  assert.match(src('css/style.css'), /html\.pfp-phone-mode #title \.gfx-note/);
-  assert.match(main, /\['low', 'LOW'\], \['high', 'HIGH'\]/);
-  // no longer pins 1× or treats AUTO phone as an explicit LOW pick
+  assert.match(main, /minFps: 50/);
+  assert.match(main, /availableGraphics.map\(id => \[id,id.toUpperCase\(\)\]\)/);
+  assert.doesNotMatch(main, /AUTO · PHONE|AUTO uses compact graphics|AUTO uses a phone graphics budget/);
+  assert.doesNotMatch(src('css/style.css'), /html\.pfp-phone-mode #title \.gfx-note/);
   assert.doesNotMatch(main, /LOW_PICK = gfxPick === 'low' \|\| PHONE_MODE/);
+});
+
+test('quality list and saved/query validation share conservative device caps', () => {
+  const cases = [
+    [{mobile:true,ua:'iPhone OS 18_0'},['auto','low','high']],
+    [{mobile:true,ua:'iPhone OS 15_8'},['auto','low']],
+    [{mobile:true,ua:'iPad CPU OS 15_7'},['auto','low']],
+    [{mobile:true,ua:'Android',deviceMemory:4},['auto','low']],
+    [{mobile:true,ua:'Android',deviceMemory:8},['auto','low','high']],
+    [{mobile:false,deviceMemory:2},['auto','low']],
+    [{mobile:false,deviceMemory:4},['auto','low','high']],
+    [{mobile:false,deviceMemory:8},['auto','low','high','ultra']],
+    [{mobile:false,consoleKind:'xbox',ua:'Xbox One'},['auto','low']],
+    [{mobile:false,consoleKind:'xbox',ua:'Xbox Series X'},['auto','low','high']],
+    [{mobile:false,consoleKind:'ps',ua:'PlayStation 5'},['auto','low','high']],
+    [{mobile:false},['auto','low','high','ultra']]
+  ];
+  for(const [caps,choices] of cases) {
+    assert.deepEqual(graphicsChoices(caps),choices,JSON.stringify(caps));
+    for(const choice of ['auto','low','high','ultra','bad'])
+      assert.equal(supportedGraphicsChoice(choice,caps.mobile,caps),choices.includes(choice)?choice:null);
+  }
 });
 
 test('unsupported link choices cannot disable compact budget or select an unavailable radio', () => {

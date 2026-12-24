@@ -8,7 +8,7 @@ const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const css = src('css/style.css'), social = src('js/social.js'), imap = src('js/islandMap.js');
 const block = css.slice(css.indexOf('/* [mobile-hud] BANKSY t2749u'));
 
-test('t2749u block centres the gear and drops the rotate hint below the HUD row', () => {
+test('t2749u block centres the gear and leaves the removed rotate hint absent', () => {
   assert.ok(block.length > 400, 't2749u CSS missing');
   assert.match(block, /#hud-icons > #btn-pause \{/);
   assert.match(block, /padding: 0 !important/);
@@ -18,11 +18,9 @@ test('t2749u block centres the gear and drops the rotate hint below the HUD row'
   assert.match(block, /display: flex !important/);
   assert.match(block, /align-items: center/);
   assert.match(block, /justify-content: center/);
-  assert.match(block, /#rotate\.show \{[^}]*top: calc\(var\(--safe-t, 0px\) \+ 200px\)/s);
-  assert.match(block, /html\.isle-map-open #rotate \{ display: none !important/);
-  // t2749u dropped the hint to 200px; t2755u is the last word at 252px (below NO FIRING + chip)
-  const lastTop = [...css.matchAll(/#rotate\.show \{[^}]*top: ([^;]+);/gs)].at(-1);
-  assert.ok(lastTop); assert.match(lastTop[1], /252px/);
+  assert.doesNotMatch(css, /#rotate(?:\.show| button)?\s*\{/);
+  assert.doesNotMatch(src('index.html'), /id="rotate"/);
+
 });
 
 test('on phones the ON THIS SERVER panel is a full-width top drop-down, not a 42vw column', () => {

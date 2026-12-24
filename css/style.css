@@ -333,9 +333,6 @@ button.daily-btn:disabled { color: rgba(255,205,119,0.6); border-color: rgba(255
   #hud-tl { max-width: calc(var(--app-w) - 180px); }
 }
 /* dismissible rotate hint (portrait stays fully playable) */
-#rotate { display: none; }
-#rotate.show { display: flex; align-items: center; gap: 8px; position: fixed; top: calc(104px + var(--safe-t)); left: 50%; transform: translateX(-50%); background: var(--glass); border: 1px solid var(--line); padding: 4px 6px 4px 14px; border-radius: 999px; font-size: 18px; color: var(--gold); white-space: nowrap; pointer-events: auto; z-index: 5; }
-#rotate button { background: none; border: none; color: #fff; font-size: 20px; padding: 2px 8px; font-family: system-ui, sans-serif; }
 .txt { font-family: system-ui, -apple-system, sans-serif; font-variant-emoji: text; }
 
 /* short landscape screens (phones): title in two columns so SET SAIL is always visible */
@@ -823,7 +820,6 @@ html.pvp-spec #pvp-return, html.pvp-harbor #pvp-return { display: none !importan
 .ctl-touch { font-size: 22px; line-height: 1.3; } .ctl-touch b { color: var(--gold); font-weight: normal; }
 #btn-ctl-pause { margin: 4px auto; }
 #title .gfx-note { display: none !important; } /* [title] no descriptive text on the home screen */
-html.pfp-phone-mode #title .gfx-note { display: block !important; margin: 6px 0 0; font-size: 13px; max-width: 28em; color: #ffe7b0; } /* [phone-mode] AUTO cue is visible so a phone can override in Settings */
 /* [hud] small landscape phones (≤ 720 px wide): the score bar goes 2×2 so it fits between the logo and the icon row */
 @media (orientation: landscape) and (max-width: 720px) {
   #hud-top { display: grid; grid-template-columns: auto auto; column-gap: 12px; row-gap: 0; border-radius: 14px; padding: 2px 12px; font-size: 19px; line-height: 1.05; }
@@ -1679,15 +1675,6 @@ html.isle-map-open, html.isle-map-open body, #isle-map { touch-action:auto; }
   #hud-icons > #btn-pause { width: 30px; height: 30px; font-size: 17px; }
   #hud-tr { right: calc(6px + 30px + 6px + var(--safe-r, 0px)) !important; }
 }
-#rotate.show {
-  top: calc(var(--safe-t, 0px) + 200px);
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-  z-index: 8;
-  max-width: calc(100vw - 24px - var(--safe-l, 0px) - var(--safe-r, 0px));
-}
-html.isle-map-open #rotate { display: none !important; }
 
 #isle-map .im-legend-toggle { display: none; list-style: none; }
 #isle-map .im-legend-toggle::-webkit-details-marker { display: none; }
@@ -1825,7 +1812,6 @@ html.isle-map-open #rotate { display: none !important; }
   }
   #seas-crowded-chip { top: calc(174px + var(--safe-t, 0px)); }
   #pvp-boss-bar { top: calc(var(--safe-t, env(safe-area-inset-top, 0px)) + 220px); }
-  #rotate.show { top: calc(var(--safe-t, 0px) + 252px); }
 }
 
 /* [gear-inv] BANKSY t2757u: the ⚙ sits on the INVENTORY row, just to the right
@@ -2390,7 +2376,6 @@ html.hud-hide #pv-sea,#pv-sea [hidden]{display:none!important}
   touch-action: manipulation;
 }
 #dk-cover button:focus-visible, #loading.passage #boot-reload:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-html.pfp-spawn-pending #rotate { display: none; }
 @keyframes passage-bearing {
   0%, 100% { transform: rotate(28deg); }
   30% { transform: rotate(-34deg); }

@@ -53,7 +53,7 @@ import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet, getSaved
 import { WALLET_VERIFY_ENABLED, WALLET_SAVE_ENABLED, ON_PORTAL, PVP_ENABLED } from './config.js'; // [wallet verify] off = walletVerify.js is never loaded
 import { requestJoin, cancelJoin, joinEpoch } from './joinQueue.js'; // [join-queue] title-screen world cap (same SEAS ARE CROWDED card)
 import { QUALITY, WORLD_AFK_S } from './config.js';
-import { compactIOS, supportedGraphicsChoice, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
+import { compactIOS, graphicsChoices, supportedGraphicsChoice, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
 import { ownerAllSkins, shopCache, readDevice, loadEntryProfile, walletSession } from './pvpSave.js';
 import './tokenChip.js'; // title screen $SUNK CA chip + socials
@@ -108,7 +108,9 @@ const ENEMY_NAMES = ['RUG PULLER', 'JEETER', 'PAPER HANDS', 'DUMPER', 'BAG DUMPE
 // ---------- quality ----------
 const appleTouchStartup = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1);
 const isMobile = !CONSOLE && (matchMedia('(pointer: coarse)').matches || appleTouchStartup || /Android/i.test(navigator.userAgent)); // [Emerly gamepad] a console (its browser may report a coarse pointer) is never a phone: no touch sticks, the TV layout
-const qp = supportedGraphicsChoice(new URLSearchParams(location.search).get('quality'), isMobile);
+const graphicsCaps = { mobile:isMobile, deviceMemory:navigator.deviceMemory, ua:navigator.userAgent, consoleKind:CONSOLE };
+const availableGraphics = graphicsChoices(graphicsCaps);
+const qp = supportedGraphicsChoice(new URLSearchParams(location.search).get('quality'), isMobile, graphicsCaps);
 const phoneModeAuto = wantPhoneMode({ ua: navigator.userAgent, deviceMemory: navigator.deviceMemory, isMobile, isConsole: !!CONSOLE, maxTouchPoints: navigator.maxTouchPoints || 0 });
 document.documentElement.classList.toggle('pfp-desktop', !isMobile);
 // Apple touch devices also defer speculative title graphics (see below).
@@ -121,9 +123,9 @@ const gfxSaved = (() => { try { return localStorage.getItem(GFX_KEY); } catch { 
 // player's saved choice. Only the reload right after a loss (same tab, within 5 min) renders LOW once; the saved setting is untouched.
 try { localStorage.removeItem('pfp_ctx_last_loss'); } catch {}
 const ctxSafe = (() => { try { const r = JSON.parse(sessionStorage.getItem('pfp_ctx_recovery') || 'null'); return !!(r && r.n >= 1 && Date.now() - r.ts < 300000); } catch { return false; } })();
-const preference = qp ?? supportedGraphicsChoice(gfxSaved, isMobile);
+const preference = qp ?? supportedGraphicsChoice(gfxSaved, isMobile, graphicsCaps);
 const gfxPick = ctxSafe ? 'low' : preference === 'auto' ? null : preference;
-const autoQ = QUALITY !== 'auto' ? QUALITY : (phoneModeAuto || isMobile || (navigator.hardwareConcurrency || 8) <= 4 || (CONSOLE && !/Xbox Series/i.test(navigator.userAgent)) ? 'low' : 'high'); // [Emerly gamepad] Xbox One / PlayStation browsers: LOW (Series X|S: HIGH) // [phone-mode] iPhone / low-mem AUTO = low
+const autoQ = !availableGraphics.includes('high') ? 'low' : QUALITY !== 'auto' ? QUALITY : (phoneModeAuto || isMobile || (navigator.hardwareConcurrency || 8) <= 4 || (CONSOLE && !/Xbox Series/i.test(navigator.userAgent)) ? 'low' : 'high'); // [Emerly gamepad] Xbox One / PlayStation browsers: LOW (Series X|S: HIGH) // [phone-mode] iPhone / low-mem AUTO = low
 const ULTRA = gfxPick === 'ultra' && !isMobile;
 // Apple Auto uses the shared compact graphics budget; older compact test links still behave the same in Auto.
 const appleAuto = appleTouchStartup && isMobile && !gfxPick;
@@ -1872,7 +1874,6 @@ function startGame(mode = null) {
   if (game.mode === 'pvp') playerView?.startAtHelm();
   resetCamera();
   updateHud();
-  rotateTimer = 0; updateRotateHint();
   if (game.mode === 'pvp') { return pvp.begin(); } // [pvp] no waves, no tutorial: drop straight in
   // [v330] t1752u: from the Harbor / Island straight into Storm Hunt: switch the dock world off NOW (its own per-frame check only runs while
   // the game is 'playing', so the island / harbor stayed drawn behind the how-to-play card) -> open sea for wave 1.
@@ -2000,7 +2001,6 @@ async function gameOver() {
   if (game.mode !== 'pvp') { const pay = $('go-pay'); if (pay) { pay.hidden = false; pay.textContent = `Banking ${formatGoldAmount(Math.floor(Math.max(0, game.score) * 0.10))} Booty (10% of your ${formatGoldAmount(game.score)} score)…`; } // [v103] // [stormhunt 10%] BANKSY t3064u (was 100 per wave)
     wavesBank(); }
   wavesExitLabel(); // [v330] t1753u: Storm Hunt from the Harbor -> ⚓ RETURN TO HARBOR (your real upgrades + the 100 / wave payout)
-  updateRotateHint(); // hide the 'turn sideways' pill so it can't sit on top of the stats
   renderBoard($('board-over'));
   prepareShare(shareStats()); // pre-render the card so SHARE opens the share sheet inside the tap
 }
@@ -2560,7 +2560,6 @@ function recordDockArrival() {
 }
 
 // ---------- viewport (Safari / in-app browsers: size to the *visible* area) ----------
-let rotateDismissed = localStorage.getItem('pfp_rotate_dismissed') === '1', rotateTimer = 0;
 function viewSize() {
   const vv = window.visualViewport;
   const w = Math.round(vv ? vv.width : innerWidth) || innerWidth;
@@ -2576,14 +2575,6 @@ function fitCamera(w, h) {
   controls.maxDistance = (aspect < 1 ? 120 : 95) * Math.max(1, player?.mesh?.userData?.shipScale || 1); // [Raul] upgrade visuals
   camera.updateProjectionMatrix();
 }
-function isPortrait() { const [w, h] = viewSize(); return h > w; }
-function updateRotateHint() {
-  const [vw, vh] = viewSize(); // [v153] near-square phone screens (iPhone Duo inner + outer ~1.42) play fine upright: no rotate prompt (iPads keep it: short side >= 700)
-  const show = isPortrait() && !(vh / vw < 1.5 && vw < 700) && game.state === 'playing' && !rotateDismissed && isMobile;
-  $('rotate').classList.toggle('show', show);
-  if (show && !rotateTimer) rotateTimer = setTimeout(() => { $('rotate').classList.remove('show'); rotateDismissed = true; }, 9000);
-}
-$('rotate-x').addEventListener('pointerdown', (e) => { e.stopPropagation(); rotateDismissed = true; localStorage.setItem('pfp_rotate_dismissed', '1'); $('rotate').classList.remove('show'); });
 // [v79] phones on the title: frame the ship lower via a view offset. setViewOffset(fullW, fullH, ...) also sets
 // camera.aspect = fullW / fullH, so it MUST use the real viewport size (the old (1, 1, ...) forced aspect 1 = everything
 // stretched tall and narrow in portrait, on every quality). Re-applied on every resize; aspect always = CSS aspect.
@@ -2621,7 +2612,6 @@ function onResize(requestedRatio) {
   fx.setScale(h * renderer.getPixelRatio() * 0.286 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), h, pr);
   // iOS sometimes scrolls the layout viewport (toolbars / keyboard); pin it back unless typing
   if (document.activeElement?.tagName !== 'INPUT') window.scrollTo(0, 0);
-  updateRotateHint();
 }
 let resizeQueued = false;
 function queueResize() { if (resizeQueued) return; resizeQueued = true; requestAnimationFrame(() => { resizeQueued = false; onResize(); }); }
@@ -2836,7 +2826,7 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
   const cur = gfxPick ? gfxPick : 'auto';
   const rawBuild = BUILD_VERSION || document.querySelector('meta[name="pfp-build"]')?.content || '';
   const buildLabel = /^v\d+$/.test(rawBuild) ? rawBuild + ' · ' : '';
-  const opts = [['auto', (nativePhone || phoneModeAuto) ? 'AUTO · PHONE' : 'AUTO'], ['low', 'LOW'], ['high', 'HIGH'], ...(isMobile ? [] : [['ultra', 'ULTRA']])];
+  const opts = availableGraphics.map(id => [id,id.toUpperCase()]);
   for (const box of [$('gfx-title'), $('gfx-pause')]) {
     if (!box) continue;
     box.innerHTML = `<span class="label">GRAPHICS <small>${buildLabel}${FXQ.toUpperCase()}</small></span><span class="gfx-seg" role="radiogroup" aria-label="Graphics quality"></span><small class="gfx-note muted"></small>`;
@@ -2853,10 +2843,10 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
       };
       seg.appendChild(b);
     }
-    if (ctxSafe && (nativePhone || phoneModeAuto)) note.textContent = 'Using a lighter budget temporarily after a graphics reset. Your saved setting is unchanged.';
-    else if (qp) note.textContent = `?quality=${qp} in the link overrides this`;
-    else if (appleAuto) note.textContent = 'AUTO uses compact graphics on iPhone and iPad. HIGH is optional and uses more memory.';
-    else if ((nativePhone || phoneModeAuto) && !gfxPick) note.textContent = 'AUTO uses a phone graphics budget. Choose LOW to reduce load or HIGH for more detail.';
+    // Ordinary title and settings views show only the quality pills. Keep
+    // a short explanation for actual recovery or an explicit URL override.
+    if (box.id === 'gfx-pause' && ctxSafe) note.textContent = 'Temporary Low after graphics reset.';
+    else if (box.id === 'gfx-pause' && qp) note.textContent = `Link overrides: ${qp.toUpperCase()}`;
   }
   {const box=$('meadow-pause');if(box){
     box.innerHTML='<span class="label">DYNAMIC GRASS</span><span class="gfx-seg" role="radiogroup" aria-label="Dynamic grass"></span><small class="gfx-note muted"></small>';

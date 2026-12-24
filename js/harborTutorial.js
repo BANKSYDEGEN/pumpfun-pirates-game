@@ -636,14 +636,10 @@ export function maybeShowHarborTutorial() {
   try { if (ctx.game && ctx.game.state !== 'playing') return; } catch {}
   try { if (ctx.pvp?.()?.where && ctx.pvp().where !== 'harbor') return; } catch {}
   try { if (ctx.pvp?.()?.spectating) return; } catch {}
-  // A player can already move at this point. Don't hide GO ASHORE or
-  // interrupt the sea-to-shore transition with a long camera tour.
-  if (ctx.onFoot?.()) { markSeen(); return; } // the existing shore contact cue takes over
-  if (ctx.docking?.mode !== 'docked' || ctx.shipHull?.inHull || !ctx.toast) return;
-  const mode = activeDevice();
-  const verb = mode === 'touch' ? 'Tap' : mode === 'pad' ? 'Press ' + padGlyph('Y') + ' to' : 'Press E to';
-  const guide = ctx.firstContact?.() ? '<br><small>Then find Cap’n Redcoat in Harbor Plaza.</small>' : '';
-  ctx.toast(verb + ' <b>GO ASHORE</b>' + guide, 6200);
+  // Bottom action buttons already describe the available helm and
+  // shore actions. Never add a floating tutorial toast over that HUD.
+  if (ctx.onFoot?.()) { markSeen(); return; }
+  if (ctx.docking?.mode !== 'docked' || ctx.shipHull?.inHull) return;
   markSeen();
 }
 
