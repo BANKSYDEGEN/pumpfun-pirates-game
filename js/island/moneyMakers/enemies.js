@@ -17,9 +17,15 @@ export const PILLY_RAIDERS = !(typeof location !== 'undefined' && /[?&]pillyraid
 let pillyMod = null;
 const pillyLoad = () => (pillyMod ||= import('../../crewAiPilly.js'));
 const isLow = (ctx) => ctx.low ?? globalThis.PFP_PVE_LOW ?? (typeof location !== 'undefined' && /[?&]quality=low\b/.test(location.search || ''));
+// Local cosmetic clock seed per life, stable across animation updates.
+// Do not consume the encounter RNG or alter its cooldown/attack state.
+export function pillyVisualPhase(id,hx,hz){
+  const hash=(Math.imul(id|0,2654435761)^Math.imul(Math.round(hx*16)|0,1597334677)^Math.imul(Math.round(hz*16)|0,3812015801))>>>0;
+  return hash/4294967296;
+}
 function dressPilly(e, ctx) {
   e.pilly = { pending: true };
-  pillyLoad().then(m => m.makePillyRaider({ low: !!isLow(ctx), horde: e.tag === 'horde', armed: e.tag === 'local_patrol' && e.marksman === true })).then(P => {
+  pillyLoad().then(m => m.makePillyRaider({ low: !!isLow(ctx), horde: e.tag === 'horde', armed: e.tag === 'local_patrol' && e.marksman === true, phase:pillyVisualPhase(e.id,e.hx,e.hz) })).then(P => {
     if (!e.o.parent || e.dead) { P.dispose?.(); return; }   // already gone
     if (e.musket) e.musket.visible = false;
     // Retire the whole fallback branch once the real rig takes over.

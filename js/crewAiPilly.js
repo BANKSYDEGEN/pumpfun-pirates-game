@@ -496,7 +496,10 @@ const _hand = new THREE.Vector3();
 const PATROL_HAND_R = new THREE.Vector3(-.458,.444,.043);
 const PATROL_HAND_LIFT = new THREE.Vector3(0,0,1), PATROL_HAND_FORWARD = new THREE.Vector3(0,1,0);
 export const PILLY_PATROL_PROP_SCALE = .66;
-export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET, armed = false, horde = false } = {}) {
+export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET, armed = false, horde = false, phase = 0 } = {}) {
+  // Locomotion phase only. Actual melee swing, flinch, aim and hit clocks
+  // are supplied by the encounter and must never be offset by this seed.
+  const cyclePhase=Number.isFinite(phase)?((phase%1)+1)%1:0, phaseAngle=cyclePhase*Math.PI*2;
   const T = await template(), F = raiderFit(T), g = new THREE.Group(); g.name = 'pilly-raider';
   // The measured hand is the grip centre and the pivot for the cutlass.
   const socket = new THREE.Group(); socket.name = 'pilly-raider-sword-socket';
@@ -546,10 +549,11 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     if (!mixer || cur === n || !actions[n]) return;
     const a = actions[n], b = actions[cur];
     a.reset().play();
-    if (b) {
-      if (cur !== 'Idle' && n !== 'Idle') a.time = b.time / b.getClip().duration * a.getClip().duration;
-      a.crossFadeFrom(b,.14,false);
-    }
+    // Each actor starts its own idle/first stride, preserving the original
+    // normalized gait phase when crossfading between moving clips.
+    if(b&&cur!=='Idle'&&n!=='Idle')a.time=b.time/b.getClip().duration*a.getClip().duration;
+    else if(cyclePhase)a.time=cyclePhase*a.getClip().duration;
+    if(b)a.crossFadeFrom(b,.14,false);
     cur = n;
   };
   // Always undo our previous frame before sampling. A Three mixer may skip
@@ -564,7 +568,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   const rotate = (part,x,y,z) => {
     if (part) part.bone.quaternion.premultiply(delta.setFromEuler(angles.set(x,y,z,'YXZ')));
   };
-  let gait = 0, stride = 0, bank = 0;
+  let gait = 0, stride = phaseAngle, bank = 0;
   function update(st) {
     const dt = st.dt || 0, t = st.t || 0;
     const { coil,drive,follow,flinch } = raiderPose(motion,st.swing,st.windup,st.hitT,st.hitDuration);
@@ -596,11 +600,11 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
       body.rotation.set(pitch+.055*gait,yaw+.05*step,.058*step+roll,'YXZ');
       // Rotate about the soles in either bake, whose local origins differ.
       body.position.set(0,body.userData.y0,0).applyQuaternion(body.quaternion);
-      body.position.y += .058*Math.abs(step) + .008*(1-gait)*Math.sin(t*2.2);
+      body.position.y += .058*Math.abs(step) + .008*(1-gait)*Math.sin(t*2.2+phaseAngle);
       body.localToWorld(_hand.copy(swordBind));
     }
     if (swordBind) socket.position.copy(g.worldToLocal(_hand));
-    const breath = st.still ? .04*Math.sin(t*2.3) : 0;
+    const breath = st.still ? .04*Math.sin(t*2.3+phaseAngle) : 0;
     // +Y blade, +Z facing. Local yaw converges toward centre as the pitch
     // crosses horizontal, then the edge carries low across the body.
     chop.rotation.set(.36 + breath - 1.06*coil + 1.02*drive + .62*follow - .32*flinch,
