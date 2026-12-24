@@ -636,7 +636,7 @@ export function createMoneyMakers(ctx) {
   function tick(dt, onFoot) {
     // Only nearby planted plots get a world-space timer; the depth buffer handles real obstructions.
     const w = W();
-    beach.tick(dt,w,onFoot);
+    beach.tick(dt,w,onFoot,scene.userData?.allowHarborArt);
     for (const id in plotM) {
       const M = plotM[id], dx = w.x-M.x, dy = w.y-M.o.position.y, dz = w.z-M.z;
       M.lb.visible = onFoot && M.running && dx*dx+dy*dy+dz*dz <= 24*24;

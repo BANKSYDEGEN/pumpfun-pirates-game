@@ -5,11 +5,11 @@
 //   god         no damage on foot (battle.js takeHit) or at sea (pvp.js localDamage + main.js damage)
 //   invisible   stateMsg sends nothing (one 'bye' went out), AI ignores you; your own pirate / ship look ghostly on your screen only
 //   frozen      the SERVER froze you (pvp_admin_controls): no walking, jumping, attacking, interacting, sailing, steering or firing
-export const ADM = { noclip: false, noclipMul: 1, runMul: 1, swimMul: 1, god: false, invisible: false, frozen: false, frozenUntil: 0, onPoke: null, frozenPeers: new Set() };
+export const ADM = { noclip: false, noclipMul: 1, runMul: 1, jumpMul: 1, swimMul: 1, god: false, invisible: false, frozen: false, frozenUntil: 0, onPoke: null, frozenPeers: new Set() };
 
 // Admin movement is local to the owner and never changes shared movement constants.
 export const MOVEMENT_SPEEDS = Object.freeze([1, 2, 3, 5]);
 export function adminMovementMul(kind) {
-  const v = kind === "run" ? ADM.runMul : kind === "swim" ? ADM.swimMul : 1;
+  const v = kind === "run" ? ADM.runMul : kind === "jump" ? ADM.jumpMul : kind === "swim" ? ADM.swimMul : 1;
   return ADM.frozen || ADM.noclip || !MOVEMENT_SPEEDS.includes(v) ? 1 : v;
 }

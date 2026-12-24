@@ -25,10 +25,12 @@ const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
 const {makeBoarding,planShoreJump,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreBoardPose,rebaseShoreContact,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw}=await import('../../js/shipAccess.js');
 const {createShipSwimHull}=await import('../../js/dock/shipSwimHull.js');
 const dock=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
-const mount=new Function('THREE','mountDeckSurface','walker','crewLodOf','docking',
-  dock.slice(dock.indexOf('  function accessFrame('),dock.indexOf('  function maintainPlank('))+';return accessFrame;');
+const {deckCrewContacts}=await import('../../js/crew.js');
+const mount=new Function('deckCrewContacts','THREE','mountDeckSurface','walker','crewLodOf','docking',
+  dock.slice(dock.indexOf('  function accessFrame('),dock.indexOf('  function maintainPlank('))+';return accessFrame;').bind(null,deckCrewContacts);
 const hooks=new Function('world','get','P','moored','shoreJumpContact','shoreHullSweep','shoreAirDeflection','createShipSwimHull',`let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
 const walker={get w(){return get().w;},snapCam(){get().snapCam()}};
+const game={t:0},lastHitT=-Infinity,HULL_COMBAT_LOCK_S=10,coastContacts={blocked:()=>false};
 const ctx={pvp:()=>null},ADM={},houses=null,shipHull=null;
 `+dock.slice(dock.indexOf('  function shoreContact('),dock.indexOf('  walkWorld.climb=('))+
 ';return {world:walkWorld,updateHullContact,contact:shoreContactHit,armed:()=>shoreJump,arm:j=>shoreJump=j,setDeck:D=>{deckWalk=D;onFoot=!D;}};');

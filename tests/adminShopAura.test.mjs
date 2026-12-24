@@ -22,13 +22,14 @@ test('admin shortcuts use the existing screens, reject non-owner/wrong Harbor/id
  shop=true;click('accessories');await wait();checks.push(a.open);
  a.setOpen(true);click('crew');await wait();checks.push(a.open);
  a.setOpen(true);click('ships');await wait();checks.push(a.open);
+ a.setOpen(true);click('wardrobe');await wait();checks.push(a.open);
  allow=false;click('crew');await wait();
  allow=true;pvp.where='arena';click('crew');await wait();pvp.where='harbor';pvp.spectating=true;click('crew');await wait();pvp.spectating=false;click('__proto__');await wait();
  hold=true;click('crew');await wait();for(const f of D.win.ls['pfp-xp-identity'])f({});delayed({ok:true,owner:true});await wait();
- console.log(JSON.stringify({calls,checks,markup:/Clothing.*Accessories.*Crew.*Ship Skins/.test(p.innerHTML)}));process.exit(0);
+ console.log(JSON.stringify({calls,checks,markup:/Player Closet[\\s\\S]*Crew Closet[\\s\\S]*Ship Workshop/.test(p.innerHTML)}));process.exit(0);
  `;
  const out=JSON.parse(execFileSync(process.execPath,['--import','./tests/helpers/adminRegister.mjs','--input-type=module','-e',code],{cwd,encoding:'utf8'}).trim().split('\n').at(-1));
- assert.deepEqual(out,{calls:[{vendor:'clothes',tab:'gear',from:'island'},{vendor:'accessories',tab:'gear',from:'island'},{vendor:'crew',tab:'wardrobe',from:'island'},{vendor:'ships',tab:'skins',from:'island'}],checks:[true,false,false,false],markup:true});
+ assert.deepEqual(out,{calls:[{vendor:'clothes',tab:'gear',from:'island'},{vendor:'accessories',tab:'gear',from:'island'},{vendor:'crew',tab:'wardrobe',from:'island'},{vendor:'ships',tab:'skins',from:'island'},{vendor:'wardrobe',tab:'wardrobe',from:'island'}],checks:[true,false,false,false,false],markup:true});
 });
 test('retired global aura is not sent to clients or writable, and stored terrain is untouched',()=>{
  const a=NFT_AURA_ID,env={storm:.2},old={'!env':env,[a]:{nftAura:false},prop:{real:true}};

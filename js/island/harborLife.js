@@ -1,4 +1,4 @@
-import { populationEnabled } from '../worldPopulation.js';
+import { populationEnabled, populationDensity, populationBudget } from '../worldPopulation.js';
 // Harbor residents follow the sky clock. Conversation can pause a route,
 // but these civilians never acquire a combat target.
 import * as T from 'three';
@@ -146,7 +146,16 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
        const d2=(a.position.x-cam.x)**2+(a.position.z-cam.z)**2;// Retain a resident across the distance threshold so adjacent actors do not
        // repeatedly evict and rebuild one another while the camera walks past.
        const r=radius+(a.fig?8:0);if(a.active&&cam.y<(a.def.zone==='hill'?40:28)&&d2<r*r)chosen.push({a,d2:a.talking?-1:Math.max(0,Math.sqrt(d2)-(a.fig?6:0))});}
-     chosen.sort((a,b)=>a.d2-b.d2);chosen.length=Math.min(limit,chosen.length);const selected=new Set(chosen.map(q=>q.a));
+     chosen.sort((a,b)=>a.d2-b.d2);
+     const target=ambient?populationBudget(limit,quality==='low'?limit:quality==='ultra'?10:7,populationDensity('residents')):limit;
+     if(target<limit){
+       // Never hide a shop/story contact that would have been selected at
+       // the normal density. Only reduce optional residents.
+       const original=chosen.slice(0,limit),essential=original.filter(q=>essentialHarborResident(q.a.def));
+       const optional=original.filter(q=>!essentialHarborResident(q.a.def)).slice(0,Math.max(0,target-essential.length));
+       chosen.splice(0,chosen.length,...essential,...optional);chosen.sort((a,b)=>a.d2-b.d2);
+     }else chosen.length=Math.min(target,chosen.length);
+     const selected=new Set(chosen.map(q=>q.a));
      for(const a of residents)if(a.fig&&!selected.has(a))release(a);
      if(t-lastBuild>.24){const next=chosen.find(q=>!q.a.fig);if(next){build(next.a);lastBuild=t;}}
    }

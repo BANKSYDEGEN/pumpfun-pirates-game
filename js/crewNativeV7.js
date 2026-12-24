@@ -381,6 +381,8 @@ function register(scene){
    s.wanted=true;
    if(s.dirty&&!s.pending&&!requested&&now>=(s.retryAfter||0)){requestDetail(s);requested=true;}
    if(!s.ready)continue;
+   // Retain the merged deck crew until the new owner's batches are ready.
+   if(s.owned&&scene.userData?.allowHarborArt?.(s.group,s.batches)===false)continue;
    s.group.visible=true;
    s.mesh.material.uniforms.uNativeCrew.value=1;
    showProps(s);

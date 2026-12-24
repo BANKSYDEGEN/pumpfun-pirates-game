@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {createHarborReveal} from '../js/dock/gpuWarmup.js';
 import {readFileSync} from 'node:fs';
 const read = file => readFileSync(new URL('../js/'+file,import.meta.url),'utf8');
 const dock=read('dock/index.js'), body=read('onfoot/pirate.js'), main=read('main.js');
@@ -13,7 +14,7 @@ function part(src,start,end) {
 function bench(){
   const actions=[], idle=[], frames=[], tasks=[], ship={mesh:{},yaw:1.5};
   const ctx={acts:{style:{display:'flex'},classList:new Set(['berth-four'])},actA:null,actB:'SET SAIL',actC:null,actD:'EXIT HELM',uiSig:'helm',
-    ctx:{},mobileDev:true,navigator:{},document:{hidden:false,documentElement:{classList:{add(){}}}},
+    ctx:{},on:true,markCanoeSites(){},world:{},scene:{},renderer:null,camera:{},createHarborReveal,mobileDev:true,navigator:{},document:{hidden:false,documentElement:{classList:{add(){}}}},
     window:{requestIdleCallback:fn=>idle.push(fn)},requestAnimationFrame:fn=>frames.push(fn),
     setTimeout:fn=>tasks.push(fn),controls:{enabled:true},closeBoard(){},toast(){},
     firstDockHelm:()=>true,canDeckWalk:()=>true,seaDeck:()=>true,P:()=>ship,anyModalOpen:()=>false,
@@ -74,7 +75,7 @@ test('a pending automatic resolution change cannot resize either protected draw,
   const samples=[];
   const ctx={dock:{get helmTransition(){return api.pending>0;}}, ADAPT:{t0:12},
     playerView:{presenting:false},adaptResolution:()=>samples.push(ctx.ADAPT.t0)};
-  const run=vm.runInNewContext('()=>{'+part(main,'if(dock?.helmTransition) ADAPT.t0=0;', '  const running = game.state')+'}',ctx);
+  const run=vm.runInNewContext('()=>{'+part(main,'if(dock?.helmTransition||dock?.pierTransition) ADAPT.t0=0;', '  const running = game.state')+'}',ctx);
   assert.ok(api.startDeckWalk(false,true));
   run();api.afterHarborDraw();
   run();api.afterHarborDraw();

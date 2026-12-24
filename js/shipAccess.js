@@ -984,18 +984,27 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
 
 // A dry target is an authored deck with enough clear surface for both feet,
 // not the texture/mesh bounds or an extension of the ship's floor.
-export function dryRopeReach(W,world,dx,dz,toMouth,feetY,assistBeyond=1.9){
+export function dryRopeReach(W,world,dx,dz,toMouth,feetY,assistBeyond=1.9,visual=null){
   if(!world.deckAt||toMouth<0||toMouth>2.72)return null;
-  const probe=(t,side=0)=>[W.x+dx*t-dz*side,W.z+dz*t+dx*side];
+  const blockedFoot=(x,z,y)=>Math.abs((world.deckAt(x,z)??-1e6)-y)>.18||world.blocked(x,z);
+  let sweep=toMouth+.20;
   for(let t=toMouth+.20;t<=toMouth+4.4;t+=.12){
-    const a=probe(t), y=world.deckAt(...a);
-    // First obstacle really is a blocker. Do not place a target through it.
-    if(world.blocked(...a))return null;
+    const y=world.deckAt(W.x+dx*t,W.z+dz*t);
     if(!Number.isFinite(y))continue;
     const reach=t+.36;
-    if(t-toMouth<assistBeyond&&y-feetY<.25)return null; // flat short hop remains natural
-    const feet=[probe(reach),probe(reach,-.25),probe(reach,.25)];
-    if(feet.some(p=>Math.abs((world.deckAt(...p)??-1e6)-y)>.18||world.blocked(...p)))continue;
+    if(t-toMouth<assistBeyond&&y-feetY<.25){
+      // Ordinary short hops need no boost, but the camera still has to
+      // leave the bobbing hull before touchdown. Reuse this real pier lip.
+      if(visual)visual.y=y;
+      return null;
+    }
+    // Short hops and open water need no assist, so skip a full obstacle
+    // survey until there is an actual dry target. Still sweep every original
+    // sample through its lip, once, even if an earlier target was too narrow.
+    for(;sweep<=t;sweep+=.12)
+      if(world.blocked(W.x+dx*sweep,W.z+dz*sweep))return null;
+    const x=W.x+dx*reach,z=W.z+dz*reach;
+    if(blockedFoot(x,z,y)||blockedFoot(x+dz*.25,z-dx*.25,y)||blockedFoot(x-dz*.25,z+dx*.25,y))continue;
     const rise=y-feetY;
     if(rise>1.78||rise< -1.85)return null;
     const speed=Math.min(9.6,Math.max(6.4,reach/.52));
@@ -1102,10 +1111,11 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
       };
       const aimX=(Math.sin(yaw)*f-Math.cos(yaw)*side)/n;
       const aimZ=(Math.cos(yaw)*f+Math.sin(yaw)*side)/n;
-      const dry=!D.atSea?dryRopeReach(W,world,aimX,aimZ,Math.max(0,until),W.y,1.30):null;
+      const lip={};
+      const dry=!D.atSea?dryRopeReach(W,world,aimX,aimZ,Math.max(0,until),W.y,1.30,lip):null;
       let crossed=false;const launchY=W.y;
       return {crossed:false,outX:W.x+aimX*(until+.70),outZ:W.z+aimZ*(until+.70),
-        jumpHeight:Math.max(1.10,dry?.height??0),jumpPace:dry,drawDryY:dry?.landingY,drawWet:!D.atSea&&!dry,
+        jumpHeight:Math.max(1.10,dry?.height??0),jumpPace:dry,drawDryY:dry?.landingY??lip.y,drawWet:!D.atSea&&!dry,
         outside,
         floor(a,b){const [u,v]=S.local(a,b),q=support(u,v);return q?F.y+q.y*sy:launchY;},
         onDeck(a,b){return !!support(...S.local(a,b));},
@@ -1136,8 +1146,9 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
       Math.abs(z+(dz-z)*(plank.end-sign*x)/outward-plank.z)<plank.hw-.10;
     const ropeLine=isSide&&(plankLine||(deck.stage==='deck'&&open(x,z)&&open(x,projectedZ)&&outward>.60));
     const gap=-raw(x,z)*s;
-    const dry=!preview&&ropeLine&&!D.atSea&&gap>=-.04&&gap<=2.72
-      ?dryRopeReach(W,world,(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,(Math.cos(yaw)*f+Math.sin(yaw)*side)/n,Math.max(0,gap/(outward*s)),W.y,plankLine?1.30:1.9)
+    const lip=!preview&&ropeLine&&!D.atSea&&gap>=-.04&&gap<=2.72?{}:null;
+    const dry=lip
+      ?dryRopeReach(W,world,(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,(Math.cos(yaw)*f+Math.sin(yaw)*side)/n,Math.max(0,gap/(outward*s)),W.y,plankLine?1.30:1.9,lip)
       :null;
     // Deliberately jumping through the actual open bay can begin from
     // the same short supported runway at walking pace. No rail/prop bypass.
@@ -1183,7 +1194,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     return {crossed:false,outX,outZ,
       jumpHeight:Math.max(1.10,h0-launchY+.40,dry?.height??0),
       jumpPace:dry,
-      drawDryY:ropeLine?dry?.landingY:null,
+      drawDryY:ropeLine?(dry?.landingY??lip?.y):null,
       drawWet:ropeLine&&!D.atSea&&!dry,
       outside,
       floor(a,b){const [u,v]=S.local(a,b),hit=validDeck(u,v);return hit?F.y+hit.y*sy:launchY;},

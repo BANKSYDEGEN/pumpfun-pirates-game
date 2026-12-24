@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { HOLIDAYS, holidayChoice, resolveHoliday, holidayHint } from './holidayCalendar.js';
 import { phaseClock, phaseName } from './skyCycle.js';
 import { escHtml } from './safe.js';
-import { POPULATION, applyPopulationWorld, populationEnabled } from './worldPopulation.js';
+import { POPULATION, POP_DENSITY, DENSITY_STEPS, applyPopulationWorld, populationEnabled, populationDensity, localMarineDensity, setLocalMarineDensity } from './worldPopulation.js';
 
 // ---------------- pure helpers (tests/v346AdminSkyAndCollisions.test.mjs) ----------------
 export const TIME_PRESETS = [['auto', '🔄 AUTO', null], ['sunrise', '🌅 SUNRISE', 0.2604], ['noon', '☀️ NOON', 0.5], ['sunset', '🌇 SUNSET', 0.7396], ['night', '🌌 NIGHT', 0.9167], ['midnight', '🌑 MIDNIGHT', 0]];
@@ -150,12 +150,12 @@ export function createWorldAdmin(o) {
   const sky = () => globalThis.__pfpSky ? { setPhase: globalThis.__pfpSky.setPhase, clearPhase: globalThis.__pfpSky.clearPhase, runFrom: globalThis.__pfpSky.cycle?.runFrom } : null;
   const skyApi = () => { const s = sky(); return s && s.runFrom ? s : null; };
   // ---- the SERVER's world -> this client (everyone) ----
-  let populationReady=false, holidayReady=false, populationBusy=false, populationMessage='';
+  let populationReady=false, densityReady=false, holidayReady=false, populationBusy=false, practiceBusy=false, populationMessage='';
   function applyWorld(world, fromServer = true) {
     // A newer authoritative snapshot invalidates any uncommitted local drag.
     drag = null; rec2 = null;
     st.world = { ...(world || {}) };
-    if(fromServer)applyPopulationWorld(st.world);
+    if(fromServer)applyPopulationWorld(st.world,densityReady);
     const env = st.world['!env'];
     if (!(isOwner() && !st.sync && fromServer)) { // the owner in LOCAL keeps his own sky
       const e = env ? { ...DEFAULT_ENV, ...env } : { ...DEFAULT_ENV };
@@ -172,7 +172,7 @@ export function createWorldAdmin(o) {
       const end=Date.now();
       if(Number.isFinite(r.serverNow) && end-began>=0 && end-began<4000)
         game.holidayOffset=Math.round(r.serverNow-(began+end)/2);
-      populationReady=r.populationV1===true;holidayReady=r.holidayV1===true;st.at=r.at;applyWorld(r.world,true);
+      populationReady=r.populationV1===true;densityReady=r.populationDensityV1===true;holidayReady=r.holidayV1===true;st.at=r.at;applyWorld(r.world,true);
     } return r; }
   function poke(m) { if (!m || typeof m !== 'object' || !['env','col','population'].includes(m.k)) return false;
     const wait = Math.max(0, 600 - (performance.now() - st.lastFetch)); clearTimeout(st.fetchT); st.fetchT = setTimeout(() => fetchWorld(), wait + Math.random() * 250); return true; }
@@ -183,10 +183,29 @@ export function createWorldAdmin(o) {
     const r=await call('admin_world_put',{set:{[key]:{enabled}}}).catch(()=>null);
     populationBusy=false;
     if(r?.ok&&r.world?.[key]?.enabled===enabled){
-      if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);applyPopulationWorld(r.world);}
+      if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);applyPopulationWorld(r.world,densityReady);}
       populationMessage='Shared setting saved.';send('adm',{k:'population'});
     }else populationMessage='Could not save. Setting unchanged.';
     paintPopulation();
+  }
+  async function setDensity(id,percent){
+    if(!isOwner()||!densityReady||populationBusy||!Object.hasOwn(POP_DENSITY,id)||!DENSITY_STEPS.includes(percent))return;
+    const key=POP_DENSITY[id].key;
+    populationBusy=true;populationMessage='Saving shared density…';paintPopulation();
+    const r=await call('admin_world_put',{set:{[key]:{percent}}}).catch(()=>null);
+    populationBusy=false;
+    if(r?.ok&&r.world?.[key]?.percent===percent){
+      if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);applyPopulationWorld(r.world,densityReady);}
+      populationMessage='Shared density saved (device budgets apply).';send('adm',{k:'population'});
+    }else populationMessage='Could not save density. Setting unchanged.';
+    paintPopulation();
+  }
+  async function spawnPracticePilly(){
+    if(!isOwner()||practiceBusy||typeof dock()?.spawnPracticePilly!=='function')return;
+    practiceBusy=true;paintPopulation();
+    const r=await dock().spawnPracticePilly().catch(()=>({ok:false,why:'Practice spawn unavailable.'}));
+    practiceBusy=false;populationMessage=r.ok?'Practice Pilly spawned locally · no loot or XP.':r.why||'Could not spawn a practice Pilly.';
+    toast(populationMessage);paintPopulation();
   }
   // ---- owner writes ----
   let envT=0, pending=null, writing=null;
@@ -356,7 +375,17 @@ export function createWorldAdmin(o) {
   let box = null;
   function html() { return `<h4>Harbor population</h4><div class="tw pop-world" aria-label="Global Harbor population">
     ${Object.entries(POPULATION).map(([id,o])=>`<button type="button" data-w="population" data-id="${id}" disabled>${o.label}</button>`).join('')}
-    <p>All Harbor servers. Shops, story NPCs, pets and the Commodore are unchanged.</p><span role="status" data-wb="population"></span></div>
+    <p>All Harbor servers. Shops, story NPCs, pets and the Commodore are unchanged.</p>
+    <label class="holiday-row">Nearby Pilly patrol density <span class="badge" data-density-value="land">100%</span></label>
+    <div class="sl"><input type="range" min="50" max="150" step="25" value="100" data-wi="density" data-id="land" aria-label="Nearby Pilly patrol density" disabled></div>
+    <label class="holiday-row">Harbor and roaming NPC density <span class="badge" data-density-value="residents">100%</span></label>
+    <div class="sl"><input type="range" min="50" max="150" step="25" value="100" data-wi="density" data-id="residents" aria-label="Harbor and roaming NPC density" disabled></div>
+    <p data-wb="density-note">Shared sliders require server support. Nearby authored slots and device budgets apply; no extra rewards.</p>
+    <label class="holiday-row">Fish schools · LOCAL <span class="badge" data-density-value="marine">100%</span></label>
+    <div class="sl"><input type="range" min="50" max="150" step="25" value="100" data-wi="marine-density" aria-label="Local decorative fish schools"></div>
+    <p>Visual only, not sharks, collision, fishing, loot or other players. Low graphics retains its normal ceiling.</p>
+    <button type="button" class="wide" data-w="practice-pilly" disabled>SPAWN PRACTICE PILLY · LOCAL</button>
+    <p>Walk near an existing unsafe Pilly patrol. Uses a clear available slot; no loot, XP or global spawn.</p><span role="status" data-wb="population"></span></div>
     <h4>☀️ TIME & WEATHER <button data-w="sync" class="sync">🌐 SYNC ALL: ON</button></h4>
     <div class="tw"><p class="weather-scope" data-wb="scope"></p>
       <label class="holiday-row">HOLIDAY<select data-wi="holiday" aria-label="Island holiday">
@@ -434,6 +463,18 @@ export function createWorldAdmin(o) {
       b.setAttribute('aria-pressed',String(on));b.disabled=!isOwner()||!populationReady||populationBusy;
       b.classList.toggle('on',on);
     }
+    for(const input of box.querySelectorAll('[data-wi="density"],[data-wi="marine-density"]')){
+      const marine=input.dataset.wi==='marine-density',id=marine?'marine':input.dataset.id;
+      const percent=marine?localMarineDensity():populationDensity(id);
+      input.disabled=!isOwner()||(!marine&&(!densityReady||populationBusy));
+      if(document.activeElement!==input||input.disabled)input.value=String(percent);
+      const label=q('[data-density-value="'+id+'"]');
+      if(label)label.textContent=(document.activeElement===input&&!input.disabled?input.value:percent)+'%';
+    }
+    const densityNote=q('[data-wb="density-note"]');
+    if(densityNote)densityNote.textContent=densityReady?'Shared density · existing authored slots and device budgets apply.':'Shared density controls unavailable until server support is enabled.';
+    const practice=q('[data-w="practice-pilly"]');
+    if(practice)practice.disabled=!isOwner()||practiceBusy||!dock()?.on;
     const note=q('[data-wb="population"]');
     if(note)note.textContent=populationMessage||(!populationReady?'Waiting for the server settings.':'');
   }
@@ -449,6 +490,7 @@ export function createWorldAdmin(o) {
     paintSel(); paintRest(); paintDrag(); }
   function click(b) { const w = b.dataset.w, id = b.dataset.id;
     if (w === 'population') return togglePopulation(id);
+    if(w==='practice-pilly')return spawnPracticePilly();
     if(w==='rehearse' && !st.sync && ['newyear','july'].includes(game.holiday)){
       const drop=game.holiday==='newyear';
       st.rehearsalTheme=game.holiday;
@@ -486,6 +528,16 @@ export function createWorldAdmin(o) {
       if (n.y0 !== undefined) { const h = n.y1 - n.y0; n.y0 = +(me.y - 0.3).toFixed(2); n.y1 = +(n.y0 + h).toFixed(2); } return setSel(n); }
     if (w === 'nudge') { const rec = selRec(); if (!rec) return; const n = { ...rec }, s = id[0] === '+' ? 0.5 : -0.5, a = id[1]; if (a === 'y') { if (n.y0 === undefined) return; n.y0 += s; n.y1 += s; } else n[a] = +(n[a] + s).toFixed(2); return setSel(n); } }
   function input(el, final) { const k = el.dataset.wi, f = el.dataset.wf;
+    if(k==='density'||k==='marine-density'){
+      if(!isOwner())return;
+      const id=k==='marine-density'?'marine':el.dataset.id,v=Number(el.value);
+      if(!DENSITY_STEPS.includes(v))return;
+      if(k==='marine-density'){setLocalMarineDensity(v,true);paintPopulation();return;}
+      if(!densityReady||populationBusy)return;
+      const badge=q('[data-density-value="'+id+'"]');if(badge)badge.textContent=v+'%';
+      if(final)return setDensity(id,v);
+      return;
+    }
     if (k === 'holiday'){
       if(el.value!==holidayChoice(st.env.holiday)){
         if(st.sync&&!holidayReady){st.sync=false;toast('Holiday override preview · server not ready');}
@@ -510,6 +562,6 @@ export function createWorldAdmin(o) {
     const FM = FMod(); if (!FM) return;
     if (now - lastObCheck > 2000) { lastObCheck = now; const n = FM.MAP_CIRCS().length + FM.MAP_BOXES().length; if (n !== st.obN && Object.keys(st.world).length) applyCols(); }   // area kits add colliders late
     if (isOwner()) { if (st.show || G.root?.visible) { const me = meFoot(); if (me && (st.vizDirty || !G.at || Math.hypot(me.x - G.at.x, me.z - G.at.z) > 10 || now - lastViz > 1500)) { lastViz = now; rebuildViz(me); } }
-      if (box && now - (frame._p || 0) > 500) { frame._p = now; paintEnv(); } } }
+      if (box && now - (frame._p || 0) > 500) { frame._p = now; paintEnv();paintPopulation(); } } }
   return { st, cancelDrag, cancelRemoval, leaveCollisionEdit, fetchWorld, applyWorld, poke, mount, mountCols, paint, click, input, frame, add, remove, restore, setEnv, envStep: (a) => setEnv(envStep(st.env, a)), bolt, selRec, select: (s) => { st.sel = s; st.vizDirty = true; paint(); }, flush: () => Promise.all([flushEnv(), flushCols()]), viz: G, pickAt };
 }

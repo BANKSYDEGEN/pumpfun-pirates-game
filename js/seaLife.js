@@ -1,3 +1,4 @@
+import {localMarineDensity,populationBudget} from './worldPopulation.js';
 import {contactField,coastView} from './wildlifeContact.js';
 // Local wildlife only. Real swimmers use the same positions for surface
 // transmission, bubbles and spray. Body lengths in metres, nose faces +Z.
@@ -75,6 +76,7 @@ function fishHash(x,z,salt) {
 export function openOceanSchools(islands,tier) {
   const slots=tier==='low'?5:tier==='ultra'?10:8;
   const members=tier==='low'?8:tier==='ultra'?10:9;
+  const maxSlots=tier==='low'?slots:tier==='ultra'?12:10;
   const cells=new Map(),near=[],chosen=[];
   let lastZone,lastX=NaN,lastZ=NaN;
   function select(x,z) {
@@ -112,18 +114,19 @@ export function openOceanSchools(islands,tier) {
     // water has room; fill the remaining slots by distance. The positions
     // are still seeded world anchors, independent of the camera's depth.
     chosen.length=0;
-    for(let band=0;band<3;band++){
+    const limit=populationBudget(slots,maxSlots,localMarineDensity());
+    for(let band=0;band<3&&chosen.length<limit;band++){
       const c=near.find(c=>c.band===band);
       if(c)chosen.push(c);
     }
     for(const c of near){
-      if(chosen.length>=slots)break;
+      if(chosen.length>=limit)break;
       if(!chosen.includes(c))chosen.push(c);
     }
     chosen.sort((a,b)=>a.dist-b.dist||a.iz-b.iz||a.ix-b.ix);
     return chosen;
   }
-  return {members,capacity:slots*members,select};
+  return {members,capacity:slots*members,maxCapacity:maxSlots*members,select};
 }
 
 // A school is allowed to cruise deep only when the native Harbor floor
@@ -307,7 +310,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
   }
   function makePod(pod) {
     const {kind,count,sharkIndex}=pod;
-    const mesh=swimMesh(kind,low,count+(kind==='fish'?schools.capacity:0),clock,{immersed,balanced:balanced||kind==='fish'});
+    const mesh=swimMesh(kind,low,count+(kind==='fish'?schools.maxCapacity:0),clock,{immersed,balanced:balanced||kind==='fish'});
     mesh.name='sea_'+(sharkIndex>0?'shark_':'')+kind;
     mesh.visible=false;mesh.count=0;scene.add(mesh);
     return pod.mesh=mesh;

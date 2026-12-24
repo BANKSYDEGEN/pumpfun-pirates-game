@@ -256,6 +256,20 @@ export function createHarborStackWalk(sample, swim, slope, seaAt) {
   return { height, water, blocked };
 }
 
+// A dry pier is a lower bound on the source floor: ground() takes the highest
+// of the active deck, terrain and wreck, and water() is null on that deck.
+// Only a taller step needs the exact floor. Stacks and lighthouse stairs
+// replace that rule, and activeDeck excludes swimmers beneath the planks.
+export function createDockStepCheck({activeDeck, stacks, lighthouse, stand}) {
+  return function dockStepBlocked(top, px, pz, layer) {
+    if (px === undefined) return false;
+    const from = activeDeck(px, pz);
+    if (from !== null && top - from <= 2.4 && stacks.height(px, pz) === null &&
+        !lighthouse?.surface(px, pz, layer)) return false;
+    return top - stand(px, pz) > 2.4;
+  };
+}
+
 export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface = null, skullImg = null, isWinter = null, holiday = null, holidayTime = Date.now, rehearsal = null }) {
   const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, FM = layout.FM;
@@ -334,7 +348,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if(!skin){skin=surfaceWeatherMaterial(m,weather,{low:LOW,copy:true});wxMaterials.set(m,skin);wxMaterials.set(skin,skin);}
     o.material=skin;
   }
-  foot.root.traverse(o=>coatBuilding(o));
+  // Reuse the existing walk. These two meshes can first enter the frustum at
+  // the top of a jump even when the dock was already visible from the helm.
+  const pierViews=[];
+  foot.root.traverse(o=>{
+    coatBuilding(o);
+    if(o.name==='hill_street_merged_solid'||o.name==='battery_pfp_flag_back')pierViews.push(o);
+  });
   const wxMarket=foot.root.getObjectByName('fish_market_streamed_exterior');
   let wxMarketKids=0;
   function coatStreamedMarket(){
@@ -503,6 +523,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     return fz>SUMMIT.lipZ&&fz<SUMMIT.lipZ+.30&&Math.abs(fx-SUMMIT.lipX)<2.65;
   }
   function stand(x, z) { const g = ground(x, z), s = water(x, z); return s !== null && s - g > FM.FOOT_SWIM.depth ? s - FM.FOOT_SWIM.float : g; }
+  const dockStepBlocked = createDockStepCheck({activeDeck, stacks, lighthouse, stand});
   function blocked(x, z, px, pz) {
     if (FM.ADMIN_COL?.nocs.length && FM.nocAt(...toF(x, z))) return false; // [v346] owner PASS ZONE: the harbor decks' step rule too
     if (tavernRoot && tavernHit(z-178,274-x)) return true;
@@ -521,7 +542,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if (d !== null && DECK_COLL && deckAt.railHit(x,z))return true;
     if (d !== null && DECK_COLL) for(const p of paintStands.values())if(paintStandBlocked(p,x,z,lhLayer))return true;
     if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
-    if (d !== null) { if (px === undefined) return false; const from = stand(px, pz); return d - from > 2.4; } // up a step / stairs ([Raul] from the water: where you float)
+    if (d !== null) return dockStepBlocked(d, px, pz, lhLayer);
     const [fx, fz] = toF(x, z);
     if(openSeaOutsideTerrain(FM,x,z,fx,fz))return false;
     if (px === undefined) return foot.blocked(fx, fz);
@@ -673,12 +694,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   }
   // Fetch Christmas decorations independently of precipitation. A late module response
   // never creates art on its own (the event may already be over).
-  function tickWinterLights(cam,t){
+  function tickWinterLights(cam,t,allowArt){
     if(!isWinter?.() || !layout.CO?.COAST_ON || !FM.PV?.PLAZA_V2){
       if(wonderland)clearWinterLights();
       return;
     }
-    if(wonderland){wonderland.update(cam,t);return;}
+    if(wonderland){wonderland.update(cam,t,allowArt);return;}
     if(winterImport||t<retryWinterAt)return;
     if(!winterFactory){
       winterImport=import('../island/winterWonderland.js')
@@ -688,7 +709,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       return;
     }
     wonderland=winterFactory({now:typeof holidayTime==='function'?holidayTime:Date.now,parent:foot.root,CO:layout.CO,FM,foot,layout,ground:foot.H||FM.H,low:LOW});
-    wonderland.update(cam,t);
+    wonderland.update(cam,t,allowArt);
   }
   // Keep the non-Christmas geometry out of the normal island load. Changing
   // the dropdown while importing never shows an earlier selection.
@@ -727,7 +748,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if(!harborLifeNear(lx,lz,cam.y))return;
     harborLifeLoad=true;import('../island/harborLife.js').then(({createHarborLife})=>{harborLife=createHarborLife({parent:root,layout,quality:LOW?'low':quality,ground,water,blocked});}).catch(e=>console.warn('[harbor life]',e));
   }
-  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); eastUpdate?.(fx,fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); tickWinterLights(_cf,t); tickHoliday(_cf,t); tickHarborLife(cam,t,fx,fz); }
+  function update(cam, t, storm = 0, viewCamera = null, allowArt = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); eastUpdate?.(fx,fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t,allowArt); tickWinterLights(_cf,t,allowArt); tickHoliday(_cf,t); tickHarborLife(cam,t,fx,fz); }
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.kind==='spyglass' ? 'spyglass' : q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
 
@@ -740,7 +761,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     finally { layer(saved); }
   }
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor,
+  return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor, pierViews,
     get harborLife(){return harborLife;},
     waterAtHeight(x,z,y){return heightProbe(this,'water',x,z,y);},
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},

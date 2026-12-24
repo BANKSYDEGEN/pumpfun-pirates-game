@@ -85,12 +85,25 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   // [Timothy] the crew's OWN loadout (Crew Shop, js/crewLoadout.js), not your hat + clothes
   const want = () => { const g = (gearOf ? gearOf() : shoreCrewGear({ ...crewGear(), ...crewWeaponsOf(getLocalGear()) })) || NAKED, c = colorsOf ? colorsOf() : getLocalColors(); return { g, c, k: JSON.stringify([g, c]) }; }; // [v280] shoreCrewGear = crew + classic pants cover
   let cur = want(), gear = cur.g, chkT = 0;
+  function dressFollower(p,g,colors) {
+    // A staged crew member has a fixed body. Its GLB reads the figure's
+    // wardrobe on arrival, while combat reads the outer walker's gear.
+    // Seed both now so the first landing doesn't equip three rigs at once.
+    const root=p.object, figure=staging && p.figure;
+    const target=figure && (g!==NAKED || figure.userData.gear) ? figure : root;
+    applyGear(target,g,colors);
+    if(target!==root){
+      root.userData.gear=target.userData.gear;
+      root.userData.gearColors=colors;
+    }
+    trimAccessoryShadows(root);
+  }
   function addCrew(i) {
     // [v128] BANKSY "THE GIRLS too": the Low body (flat unlit skin chunks, jagged hair) right next to you on desktop; Low only on Low quality
     // [v130] BANKSY "no crew walking with me": v128 put that note at the end of this line and commented out applyGear / scene.add
     // NPC followers receive scene light on Low; the player's own gear
     // and existing High materials keep the original render path.
-    const p = loadPirate({ look: LOOKS[i], low, outline: false, worldLitWardrobe: low }); p.setScubaOutfit(scubaOutfit); applyGear(p.object, gear, cur.c); trimAccessoryShadows(p.object); p.object.visible = false; scene.add(p.object);
+    const p = loadPirate({ look: LOOKS[i], low, outline: false, worldLitWardrobe: low }); p.setScubaOutfit(scubaOutfit); dressFollower(p,gear,cur.c); p.object.visible = false; scene.add(p.object);
     const c = { shoreSlot:i, shoreDead:!!shoreRoster&&!shoreRoster.health(i), p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
     crew.push(c); if (i<n) base.push(c);
   }
@@ -104,17 +117,19 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   // at what each follower ACTUALLY wears and re-dresses the ones that are off (failed = gearKey null, or holding other gear).
   const gk = (g) => JSON.stringify(g && [g.hat, g.outfit, g.hatColor | 0, g.outfitColor | 0, g.carrySword || 'none', g.carryMusket || 'none', g.carryHand || '']);   // [crew-weapons]
   function redress(force = false) { const w = want(), changed = w.k !== cur.k; cur = w; gear = w.g;
-    for (const c of crew) { const r = c.p.object, v = r.userData?.v4 || null; let fig = v; if (!fig) r.traverse((o) => { if (!fig && o.userData?.v4) fig = o.userData.v4; });
-      const off = gk(r.userData?.gear) !== gk(normalizeGear(w.g)) || (fig && !fig.gearKey && w.g !== NAKED);
-      if (changed || force || off) { if (fig && off) fig.gearKey = null; applyGear(r, w.g, w.c); trimAccessoryShadows(r); } } }
+    const expected = gk(normalizeGear(w.g));
+    for (const c of crew) { const r = c.p.object, fig = c.p.viewLook.v4;
+      const off = gk(r.userData?.gear) !== expected || (fig && !fig.gearKey && w.g !== NAKED);
+      if (changed || force || off) { if (fig && off) fig.gearKey = null; dressFollower(c.p,w.g,w.c); } } }
   if (!gearOf) { addEventListener('pfp-gear-local', () => setTimeout(redress, 0)); /* [crew-weapons] a weapon swap */ addEventListener('pfp-gear', () => setTimeout(redress, 0)); addEventListener('pfp-crew', () => setTimeout(redress, 0)); addEventListener('pfp-wardrobe-livery',()=>redress()); } // [Timothy] a Crew Shop equip // after pirateGear has merged it (its own 'pfp-gear' listener)
   let active = false, lastJumps = 0, shorePaintTick = null;
   const hops=createCrewHops();
   function enter(paceFirstPaint = false) {
     // The captain and the new on-foot view get a frame before the first crew GPU upload.
     // Use update ticks, not delayed callbacks that might run after reboarding.
-    shorePaintTick = paceFirstPaint === true && low && !gearOf ? 0 : null;
+    shorePaintTick = paceFirstPaint === true && !gearOf ? 0 : null;
     redress(); // Keep unchanged gear: forced re-equips cloned GPU meshes on every shore visit. Failed / changed gear still retries.
+    if (staging) chkT = .5; // Already checked this tick. Gear events still apply immediately.
     const W = walker.w; TR.clear(); hops.clear(); lastJumps = W.jumps;
     base.forEach(startFollower);
     active = true;
@@ -150,8 +165,21 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   // Called by an active harbor tick, never a persistent RAF or timer.
   // An immediate landing must still add the remaining crew at the latest pose.
   let restFrame = false;
-  function prepareNext() {
-    if (!staging || base.length >= n) return;
+  function prepareNext(allowArt) {
+    if (!staging) return;
+    // The first two local slots cover both body variants. Try their actual
+    // loaded materials one batch at a time while they are still off screen.
+    // A fast landing never waits for this hint or for a missing asset.
+    if (allowArt && (!active || shorePaintTick !== null)) {
+      for (let i=0; i<Math.min(2, base.length); i++) {
+        const c=base[i], fig=c.p.figure;
+        if (!c.warmed && !c.p.object.visible && fig?.userData.v4) {
+          c.warmed=allowArt(fig);
+          break;
+        }
+      }
+    }
+    if (base.length >= n) return;
     if (restFrame) { restFrame = false; return; }
     const i = base.length;
     addCrew(i);
@@ -208,17 +236,24 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     TR.push(W.x, W.z);
     if (W.jumps !== lastJumps) { lastJumps = W.jumps; hops.schedule(base); }
     hops.update(dt,c=>!c.shoreDead&&!c.fight&&!c.zip&&!c.spectating&&!c.p.object.userData.canoeSeat,c=>jumpBody(c.body,FOLLOWER_HOP));
+    // Keep positions, body physics and combat current. Only pace the
+    // expensive first visible pose, every other tick on Low, every tick on High.
+    const shown = shorePaintTick === null ? n : Math.floor(++shorePaintTick / (low ? 2 : 1));
+    if (shown >= n) shorePaintTick = null;
     base.forEach((c, i) => {
       if(c.shoreDead){
-        c.shoreFall=Math.max(0,(c.shoreFall||0)-dt);c.p.object.visible=c.shoreFall>0;
+        c.shoreFall=Math.max(0,(c.shoreFall||0)-dt);c.p.object.visible=c.shoreFall>0&&i<shown;
         if(c.shoreFall>0)c.p.object.rotation.x=-1.45*Math.min(1,(1.15-c.shoreFall)*5);
         return;
       }
       env.back = escort?FLAG_ESCORT_BACK[i]:BACK[i]; env.side = escort?FLAG_ESCORT_SIDE[i]:SIDE[i]; env.i = i;
       if(trail.length>1||c.fight||c.zip||c.body.swim||c.body.air)c.holdStart=null;
       env.fixedStart=c.holdStart;
-      const suppress=c.zip||c.body.swim||c.p.object.userData.canoeSeat||crewSafe?.(c.x,c.z);
-      const armed=mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0,c.shoreFight?c:null);
+      let armed=false;
+      if(i<shown||c.fight||c.zip||c.shoreFight){
+        const suppress=c.zip||c.body.swim||c.p.object.userData.canoeSeat||crewSafe?.(c.x,c.z);
+        armed=mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0,c.shoreFight?c:null);
+      }else c.p.object.visible=false;
       if(c.shoreBladePose&&(!c.shoreFight||armed||c.fight==='gun')){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}
       if (c.zip) { if(treadCrew)c.p.groundFrame?.(null,null,true); // [Emerly zipline-v2] riding the cable: zipline.js owns x/y/z + grip; no trail / no 40 m teleport
         const far = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far;
@@ -241,9 +276,9 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         if(treadCrew)c.p.groundFrame?.(null,null,true); stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; const far0 = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far0; place(c); if (!far0) c.p.update(dt, c.speed, c.pose); return; } // [backpack-pvp] crewFight.js owns x / z / yaw while they fight
       if (followStep(c, W, dt, env) === 'tp') { if(treadCrew)c.p.groundFrame?.(null,null,true); return place(c); } // lost (> 40 m behind): regroup on your trail
       stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; bodyFX(fx, c.body, c.x, c.z, c.speed, dt, world.water); fx?.update();
-      const far = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far;
+      const far = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far && i<shown;
       place(c);
-      if (!far) {
+      if (c.p.object.visible) {
         // Followers share the one authored stair correction, not the
         // captain's general visual ground probe on every surface.
         if(treadCrew)c.p.groundFrame?.(world,c,true);
@@ -251,11 +286,6 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       }
     });
     if(shoreRoster)for(const c of base)tickCrewHp(c,dt,walker.w,!!seats);
-    if (shorePaintTick !== null) {
-      const shown = Math.floor(++shorePaintTick / 2);
-      for (let i = shown; i < base.length; i++) if (!base[i].fight && !base[i].zip) base[i].p.object.visible = false;
-      if (shown >= base.length) shorePaintTick = null;
-    }
   }
   function dispose() { hops.clear(); staging = false; active = false; for (const c of crew) { releaseCrewHp(c); c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
   function hurtShore(c,n){if(!shoreRoster||!base.includes(c)||c.shoreDead)return false;const before=shoreRoster.health(c.shoreSlot);if(!shoreRoster.hurt(c.shoreSlot,n))return false;

@@ -18,7 +18,7 @@ export function wildCrabs(root,world,{low=false}={}){
     }
     return y;
   }
-  function tick(dt,w,onFoot){
+  function tick(dt,w,onFoot,allowArt){
     clock.value+=Math.max(0,Math.min(.15,dt||0));active.length=0;
     for(const m of batches.values())m.count=0;
     if(onFoot&&w)for(const a of roster){
@@ -50,7 +50,7 @@ export function wildCrabs(root,world,{low=false}={}){
       pose.rotation.set(0,angle+.12*Math.sin(1.15*clock.value+phase),tilt,'YXZ');
       pose.scale.setScalar(spans[id]);pose.updateMatrix();m.setMatrixAt(m.count++,pose.matrix);
     }
-    for(const m of batches.values()){m.visible=m.count>0;if(m.visible)m.instanceMatrix.needsUpdate=true;}
+    for(const m of batches.values()){m.visible=m.count>0&&(allowArt?.(m,clock)??true);if(m.visible)m.instanceMatrix.needsUpdate=true;}
   }
   return {tick,get visibleCount(){return [...batches.values()].reduce((n,m)=>n+m.count,0)}};
 }

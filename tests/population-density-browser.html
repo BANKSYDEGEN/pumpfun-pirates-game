@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Population panel local fixture</title>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.165.0/build/three.module.min.js","three/addons/":"../vendor/three-0.165.0/examples/jsm/"}}</script>
+<main id="pfp-admin"><section id="panel"></section></main>
+<script type="module">
+ import {createWorldAdmin} from '../js/adminWorld.js';
+ import {localMarineDensity,populationDensity} from '../js/worldPopulation.js';
+ let owner=true,enabled=false,world={},writes=[],pokes=[],spawns=0;
+ const status=()=>({owner,enabled,world,writes,pokes,spawns,marine:localMarineDensity(),land:populationDensity('land')});
+ const WA=createWorldAdmin({dock:()=>({on:true,spawnPracticePilly:async()=>{spawns++;return{ok:true}}}),game:{mode:'pvp',state:'playing'},camera:null,canvas:null,
+  isOwner:()=>owner,invRead:async()=>({ok:true,world,populationV1:true,populationDensityV1:enabled,at:new Date().toISOString()}),
+  call:async(action,b)=>{writes.push([action,b]);Object.assign(world,b.set);return{ok:true,world,at:new Date().toISOString()}},
+  send:(...a)=>pokes.push(a),toast:()=>{}});
+ const panel=document.getElementById('panel');WA.mount(panel);
+ panel.addEventListener('input',e=>WA.input(e.target,false));panel.addEventListener('change',e=>WA.input(e.target,true));panel.addEventListener('click',e=>{if(e.target.dataset.w)WA.click(e.target)});
+ await WA.fetchWorld();
+ window.qa={status,enable:async()=>{enabled=true;await WA.fetchWorld()},owner(v){owner=v;WA.paint();}};
+</script>

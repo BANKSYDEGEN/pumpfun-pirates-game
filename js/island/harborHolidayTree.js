@@ -258,7 +258,7 @@ export function attachHarborHolidayTree({ parent, x, z, yaw, groundY, low, isWin
   // removed scene. In a browser, break construction at branch whorls and
   // batch boundaries. Offline exporters may complete synchronously.
   const sliced=typeof requestAnimationFrame==='function';
-  return (cam, time) => {
+  return (cam, time, allowArt) => {
     if(!isWinter()){
       building=null;
       if(tree){
@@ -295,7 +295,7 @@ export function attachHarborHolidayTree({ parent, x, z, yaw, groundY, low, isWin
       }
       tree.far=far;
     }
-    tree.group.visible=true;
+    tree.group.visible=allowArt?.(tree.group)??true;
     tree.phase.value=time;
   };
 }

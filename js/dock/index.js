@@ -30,7 +30,7 @@ import {privateRoomWeather} from '../weatherRoofs.js';
 import { setCasinoFootProbe } from '../island/casinoLazy.js';
 import { createAmbientLocation } from './ambientLocation.js';
 import { JUNGLE_CHEST_ID, JUNGLE_LOCK_NOTE, jungleRun } from '../island/areas/jungleRun.js';
-import { warmBuildingGPU } from './gpuWarmup.js';
+import { warmBuildingGPU, createHarborReveal } from './gpuWarmup.js';
 import { LIB_U } from '../island/libTex.js';
 import { berthLabel } from './berthLabels.js';
 import { formatGoldAmount, setGoldText, heldGold } from '../goldFormat.js';
@@ -254,9 +254,16 @@ export async function createDock(ctx) {
   const landScopeKeys=new Set();
   let deckWalk=null, deckReturn=false, walkableParrotPanel=null;
   // Count completed world draws so a long frame cannot consume the grace period.
-  let helmFrames=0;
+  let helmFrames=0, pierFrames=0;
+  // Reserve the input tick for any owner jump at berth. Only a rail crossing keeps it.
+  const jumpingToPier=()=>!!(deckWalk&&!deckWalk.atSea&&!deckWalk.visit&&
+    (deckWalk.dockJump||walker.w.jumpQ));
+  const pierBusy=()=>on&&(pierFrames>0||jumpingToPier());
+  const reveal=createHarborReveal(renderer,scene,camera,()=>helmFrames>0||pierBusy(),world.pierViews);
   function afterHarborDraw(){
+    if(on)reveal.afterDraw();
     if(helmFrames) --helmFrames;
+    if(pierFrames) --pierFrames;
   }
   const deckWaterOcclusion=createDeckWaterOcclusion();
   const aboardParrot=createAboardParrot();
@@ -790,6 +797,7 @@ export async function createDock(ctx) {
   }
   walkWorld.jumpHeight=()=>deckWalk?.dockJump?.jumpHeight??shoreJump?.plan.height??deckWalk?.surface.quarterJumpHeight?.();
   walkWorld.jumpPace=()=>deckWalk?.dockJump?.jumpPace??shoreJump?.plan.pace;
+  walkWorld.adminJumpAllowed=()=>!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse&&!zip?.riding&&!ladders?.climbing&&!ADM.frozen;
   walkWorld.climb=(...args)=>!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse?world.climb?.(...args):null;
   walkWorld.mantle=(...args)=>!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse&&
     !ladders?.climbing&&!zip?.riding&&!anyModalOpen()&&!ADM.noclip&&!ADM.frozen?world.mantle?.(...args):null;
@@ -1646,6 +1654,7 @@ export async function createDock(ctx) {
   // ---------- state ----------
   let viewing = false; // [v105] harbor spectate view
   let on = false, onFoot = false, lastShot = 0, leftAt = -99, sprintHinted = false;
+  scene.userData.allowHarborArt=(root,key)=>!on||reveal.allow(root,key);
   // [v145] combat watch for the treasure-map reveal queue: a hit taken, a broadside fired or an AI ship close = fighting
   let combatT = -99, lastHitT = -99, lastHp = null, lastCd = 0, bossOn = false;
   function calm() {
@@ -1672,7 +1681,7 @@ export async function createDock(ctx) {
     if(!v)story?.suspend();
     if (v === on) return; on = v; world.root.visible = v;
     setZone(v || viewing);
-    if (!v) { aboardParrot.clear();if(P())P()._wakeInQuarters=false;allowVisitors=false;invitations.clear();clearPlank(); viewBoard=null; localOwnerAura.clear(); nftAura.clear(); ctf?.exit(); tavern?.reset(); if(deckWalk) stopDeckWalk(); deckReturn=false; digVisual.clear(); imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); fnet.clear(); docking.clearPeers(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
+    if (!v) { pierFrames=0; aboardParrot.clear();if(P())P()._wakeInQuarters=false;allowVisitors=false;invitations.clear();clearPlank(); viewBoard=null; localOwnerAura.clear(); nftAura.clear(); ctf?.exit(); tavern?.reset(); if(deckWalk) stopDeckWalk(); deckReturn=false; digVisual.clear(); imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); fnet.clear(); docking.clearPeers(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
     syncDockHud();
     harborExtras(v || viewing); // [v330] t1754u
   }
@@ -1812,6 +1821,9 @@ export async function createDock(ctx) {
   function stopDeckWalk() { return endDeckWalk(false); }
   function endDeckWalk(ashore) {
     if(!deckWalk)return false;
+    const dryPier=ashore&&!deckWalk.atSea&&deckWalk.dockJump?.crossed&&
+      !walker.w.swim&&!walker.w.body.air&&Number.isFinite(world.deckAt(walker.w.x,walker.w.z));
+    if(dryPier)pierFrames=2;
     if(!ashore){helmFrames=2;canoe?.stowDeckLaunch(P());}
     for(const m of deckWalk.canoeMarks||[]){m.removeFromParent();m.geometry.dispose();m.material.dispose();}
     deckWalk.canoeMarks=null;
@@ -1828,7 +1840,9 @@ export async function createDock(ctx) {
       // Walker just resolved a real dock/water contact: keep its position,
       // momentum, impact animation, facing and camera instead of re-entering.
       onFoot=true;controls.enabled=false;
-      crewF?.enter(paceShoreCrew);petF?.enter(walker.w);
+      // Stagger first uploads only where hiding a crew member cannot change combat.
+      crewF?.enter(paceShoreCrew||!!(dryPier&&insideSafeZoneH(walker.w.x,walker.w.z)));
+      petF?.enter(walker.w);
     } else {
       walker.exit();document.documentElement.classList.remove('pfp-onfoot');
       controls.enabled=true;ctx.camReset();
@@ -2022,14 +2036,15 @@ export async function createDock(ctx) {
     return paintStandReach(p,W,docking.berth,docking.mode)?p:null;
   }
   let paintStandOpening=false;
-  async function usePaintStand(berthId){
+  async function usePaintStand(berthId,adminProof=null){
     const b=docking.berth;
-    if(paintStandOpening||game.state!=='playing'||anyModalOpen()||b?.id!==berthId||!nearbyPaintStand(b))return;
+    const workReach=()=>adminProof?adminProof()&&on&&docking.mode==='docked'&&!docking.berth?.remote&&!!P()?.alive&&!P()?.sinking:!!nearbyPaintStand(docking.berth);
+    if(paintStandOpening||game.state!=='playing'||anyModalOpen()||b?.id!==berthId||!workReach())return false;
     paintStandOpening=true;
     const trigger=buttons[0], currentOwner=captureInventoryOwner(), wallet=walletSession()?.wallet;
     try {
       const {openShipPaint}=await import('../shipPaintDialog.js');
-      const canWork=()=>currentOwner()&&game.state==='playing'&&docking.berth?.id===berthId&&!!nearbyPaintStand(docking.berth);
+      const canWork=()=>currentOwner()&&game.state==='playing'&&docking.berth?.id===berthId&&workReach();
       if(canWork()&&!anyModalOpen())openShipPaint(trigger,{berth:true,ship:P()?.mesh,work:{
         allowed:canWork,
         skins:skinList,
@@ -2057,8 +2072,27 @@ export async function createDock(ctx) {
         decorSaved:id=>cabinDecorSaved(wallet)===id,
         setDecor:id=>canWork()&&setCabinDecorStyle(P()?.mesh,id,wallet)
       }});
-    }catch(e){console.warn('[ship paint stand]',e);toast('The paint stand could not open.');}
+      return !!document.querySelector('.ship-paint[open]');
+    }catch(e){console.warn('[ship paint stand]',e);toast('The paint stand could not open.');return false;}
     finally{paintStandOpening=false;}
+  }
+
+  // Owner shortcuts open existing dialogs only; no grants or alternate
+  // purchase path. The workshop keeps own-berth, live hull and account fences.
+  async function adminPersonalTool(key){
+    if(!['workshop','parrots'].includes(key))return {ok:false,error:'Unknown tool.'};
+    const same=captureInventoryOwner(), player=pvp=>pvp?.where==='harbor'&&!pvp.spectating;
+    const inHarbor=()=>same()&&on&&game.state==='playing'&&player(ctx.pvp?.())&&!!P()?.alive&&!P()?.sinking&&!ADM.frozen;
+    if(!inHarbor()||anyModalOpen())return {ok:false,error:'Enter Harbor first and close other dialogs.'};
+    const status=await invApi('admin_status').catch(()=>null);
+    if(!status?.ok||status.owner!==true||!inHarbor()||anyModalOpen())return {ok:false,error:'Owner verification required.'};
+    if(key==='workshop'){
+      if(docking.mode!=='docked'||!docking.berth||docking.berth.remote)return {ok:false,error:'Moor your own ship at its berth first.'};
+      return await usePaintStand(docking.berth.id,inHarbor)?{ok:true}:{ok:false,error:'Ship workshop unavailable.'};
+    }
+    if(!walkableParrotPanel)return {ok:false,error:'Parrot cage is loading. Try again.'};
+    walkableParrotPanel.open();
+    return {ok:walkableParrotPanel.isOpen===true,error:'Parrot cage unavailable.'};
   }
 
   function crewOrderAvailable(){return !!(on&&onFoot&&harborOn()&&!deckWalk&&!ctf?.mine?.()&&crewF?.active&&!battle.me.down&&
@@ -2395,8 +2429,8 @@ export async function createDock(ctx) {
     wasAlive=!!s.alive;
     // Leave the first visible mooring frame to the ship. A hidden tab,
     // spectator, other room or destroyed ship cannot keep spawning followers.
-    if (!helmFrames && was && s.alive && !s.sinking && !document.hidden && game.state === 'playing' &&
-        (crewF?.active || docking.mode === 'docked')) crewF?.prepareNext();
+    if (!helmFrames && !pierBusy() && was && s.alive && !s.sinking && !document.hidden && game.state === 'playing' &&
+        (crewF?.active || docking.mode === 'docked')) crewF?.prepareNext(reveal.allow);
     if (hidden() && docking.fresh()) docking.st.spawnAt = performance.now(); // [v157] the clash grace starts when the name card closes
     { const cd = Math.max(s.cd?.port || 0, s.cd?.star || 0); if (lastHp !== null && s.hp < lastHp - 0.01) { combatT = now; lastHitT = now; } else if (cd > lastCd + 0.05) combatT = now; lastHp = s.hp; lastCd = cd;
       const b = (mapSt.ai || []).some(e => e.boss); if (bossOn && !b) treasure.soon(6000); bossOn = b; } // a boss just sank: its map drop shows soon
@@ -2408,7 +2442,7 @@ export async function createDock(ctx) {
     // The owner's first visible moored frames can warm a small amount of lower
     // art before Q/first descent. Never prepare other players' rooms or title.
     const U=s.mesh?.userData,ownedRoute=U?.captainRoute;
-    if(!helmFrames&&was&&s.alive&&!s.sinking&&!document.hidden&&game.state==='playing'&&
+    if(!helmFrames&&!pierBusy()&&was&&s.alive&&!s.sinking&&!document.hidden&&game.state==='playing'&&
        ownedRoute?.warmGunDeckDressing&&((!onFoot&&docking.mode==='docked')||(deckWalk&&!deckWalk.visit))){
       const budget=performance.now(),ready=ownedRoute.warmGunDeckDressing();
       if(ready||performance.now()-budget<2)prepareLowerGunners(U.body);
@@ -2468,7 +2502,7 @@ export async function createDock(ctx) {
           const deckMotion=deckMobility();
           document.documentElement.classList.toggle('dk-deck-mobility',deckCanJump());
           const [launchX,launchZ]=deckWalk.surface.local(W.x,W.z);
-          const plankStage=deckWalk.surface.deck.at(launchX,launchZ,(W.y-deckWalk.frame.y)/(deckWalk.frame.scaleY??deckWalk.frame.scale))?.stage==='plank';
+          const plankStage=deckWalk.atSea&&deckWalk.surface.deck.at(launchX,launchZ,(W.y-deckWalk.frame.y)/(deckWalk.frame.scaleY??deckWalk.frame.scale))?.stage==='plank';
           const canoeDeparture=canoe?.state.deckLaunch&&nearDeckCanoeSite(deckWalk,W);
           const canExit=!deckWalk.scope&&!deckWalk.visit&&(deckWalk===moored||deckWalk.atSea&&(plankStage||canoeDeparture));
           deckWalk.dockJumpReady=canExit&&shipRailJump(deckWalk,W,world,{preview:true});
@@ -2739,7 +2773,7 @@ export async function createDock(ctx) {
       t:game.t,camera});
     // Keep the previous island presentation briefly during the camera cut.
     // The ship, walker, water mask, simulation and controls still update.
-    if (!helmFrames && !shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera); } catch (e) { console.warn('[world] update', e); }
+    if (!helmFrames && !shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera, reveal.allow); } catch (e) { console.warn('[world] update', e); }
     if(tut&&!(P()?._wakeInQuarters||deckWalk?.deathWake)){deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return true;}
     showQuartersWake(P()); // The ship's final mooring/buoyancy transform is ready now.
     if(moored?.bridge&&(deckWalk===moored||(onFoot&&Math.hypot(walker.w.x-moored.frame.x,walker.w.z-moored.frame.z)<32)))
@@ -2952,6 +2986,16 @@ export async function createDock(ctx) {
   }
   const sharkWarn=(message)=>{if(getSharkTarget())toast(message?.includes('ATTACK')?'SHARK ATTACK · SWIM AWAY':'SHARK APPROACHING · GET TO SAFETY',1700);};
   const api = {
+    async spawnPracticePilly(){
+      // Actual authenticated owner status, not a URL/debug flag. This only
+      // creates a bounded local practice actor, never a reward issuer.
+      const same=captureInventoryOwner(),pv=ctx.pvp();
+      if(!pv?.inv?.call||!harborOn()||!onFoot||deckWalk||!populationEnabled('land')||ctf?.mine?.())return {ok:false,why:'Walk near an unsafe Pilly patrol first.'};
+      const status=await pv.inv.call('admin_status').catch(()=>null);
+      if(!same()||!status?.ok||status.owner!==true)return {ok:false,why:'Owner verification required.'};
+      if(!harborOn()||!onFoot||deckWalk||!populationEnabled('land')||ctf?.mine?.())return {ok:false,why:'Walk near an unsafe Pilly patrol first.'};
+      return patrol?.spawnPractice?.()||{ok:false,why:'No nearby practice patrol.'};
+    },
     getSharkTarget,isSharkSafe,sharkHit,sharkWarn,
     marineSwimmer(){const w=walker.w;return on&&w.active&&nearHullWater()?{x:w.x,y:w.y+.7,z:w.z}:null;},
     get viewBoard(){return viewBoard;},
@@ -2966,7 +3010,7 @@ export async function createDock(ctx) {
     get ownCabinRestEye(){return !!(deckWalk&&!deckWalk.visit&&shipRest.state?.spot.cabinRest);},
     get deckWake(){return !!deckWalk?.deathWake;},
     viewRestEye(out){const q=shipRest.state?.spot.cabinRest;if(!deckWalk||!q)return false;deckWalk.deckFrame.localToWorld(out.fromArray(q.eye));return true;},
-    afterHarborDraw, get helmTransition(){return helmFrames>0;},
+    afterHarborDraw, get helmTransition(){return helmFrames>0;}, get pierTransition(){return pierBusy();},
     get deckAtSea(){return !!deckWalk?.atSea;},
     get deckSeaManual(){return !!(deckWalk?.atSea&&deckWalk?.controllerSea);},
     get deckYaw(){return deckWalk?.atSea?P().yaw-deckWalk.frame.yaw:0;},
@@ -3038,7 +3082,7 @@ export async function createDock(ctx) {
     canFire(s) { if (!on) return true; if(s===P() && docking.berth?.remote && docking.mode!=='sea')return false; const ok = zone.canFire(s, game.t);
       if (!ok && s === P() && !onFoot && performance.now() - lastShot > 1200) { lastShot = performance.now(); toast(zone.inside(s.x, s.z) ? 'SAFE HARBOR · NO FIRING' : 'NO FIRING · JUST LEFT SAFE HARBOR', 1200); }
       return ok; },
-    ownerAway, ownerAtHelm,
+    ownerAway, ownerAtHelm, adminPersonalTool,
     invuln: (s) => on && !!s && (atEastMooring(s) || zone.inside(s.x, s.z) || (s===P()&&ownerAway())),
     isSafe: (s) => on && !!s && (atEastMooring(s) || zone.inside(s.x, s.z)),
     aiSteer: (e, desired) => on ? zone.steer(e, desired) : desired,
@@ -3055,7 +3099,7 @@ export async function createDock(ctx) {
     } catch (e) { console.warn('[resume] apply', e); return false; } },
     ctf, ladders, lighthouse, /* [dock-ladders] */ dockAt: (id) => { const b = layout.berths.find(q => q.id === id); if (b) dockNow(b); }, goAshore, goAboard, setSail, enterHull, leaveHull, weighAnchor, interact, zipline: zip, /* [Emerly zipline] */  openBoard, closeBoard, treasure, houses, get inventory() { return inventory; },
     // [v103] main.js drawRadar: on foot, draw the island map instead (true = drawn)
-    drawMinimap: (ctx, W, st = {}) => { mapSt = st; if (on && !onFoot && !imap.ready) imap.bakeRows(4); const ok = on && onFoot && imap.drawLocal(ctx, W, { ...minimapState(st), pillyBlips: game.state === 'playing' && populationEnabled('land') ? patrol?.visibleMarkers() : null }, walker.w.camYaw); radarEl?.classList.toggle('isle-tap', !!(ok || (on && !onFoot && game.state === 'playing'))); updateMapLocHud(); return ok; }, // [v108] on foot only (local, heading-up); on the ship = the original harbor radar // [sea-map] BANKSY t2739u: tap / click the ship radar for the full map at sea too
+    drawMinimap: (ctx, W, st = {}) => { mapSt = st; if (on && !onFoot && !imap.ready) imap.bakeRadar(4); const ok = on && onFoot && imap.drawLocal(ctx, W, { ...minimapState(st), pillyBlips: game.state === 'playing' && populationEnabled('land') ? patrol?.visibleMarkers() : null }, walker.w.camYaw); radarEl?.classList.toggle('isle-tap', !!(ok || (on && !onFoot && game.state === 'playing'))); updateMapLocHud(); return ok; }, // [v108] on foot only (local, heading-up); on the ship = the original harbor radar // [sea-map] BANKSY t2739u: tap / click the ship radar for the full map at sea too
     islandMap: imap, openIsleMap,
     // [t1726u] ZERO Safe Zone / Safe Harbor visuals on the at-sea ship radar
     radarZones: () => false,

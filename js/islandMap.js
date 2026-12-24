@@ -260,6 +260,15 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const id=chartStyle(th);
     return themed.get(id)||texture(id);
   }
+  // Do not turn an unfinished chart into a large synchronous terrain survey
+  // on the first frame ashore. The full chart keeps its explicit row budget.
+  function bakeRadar(n){
+    const until=performance.now()+2;
+    do {
+      bakeRows(1);
+    } while((!done||again)&&--n>0&&performance.now()<until);
+    return done;
+  }
   function bakeRows(n){
     if(done&&!again)return true;
     if(!pending){
@@ -411,9 +420,9 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
   let zr = 95;
   const SEA_P = '#cfc79d'; // the parchment's sea (ead6a4 + the chart's sea wash)
   function drawLocal(ctx, W, st, heading, range = 95) {
-    if (!done) { bakeRows(low ? 14 : 18); return false; }
+    if (!done) { bakeRadar(low ? 14 : 18); return false; }
     if (!st.me) return false;
-    checkRev(); if (again) bakeRows(low ? 6 : 10);
+    checkRev(); if (again) bakeRadar(low ? 6 : 10);
     const th = theme(), SH = th.sheet && paperSheet ? paperSheet(true) : null, [mx, mz] = toF(st.me.x, st.me.z);
     { let dn = 1e9; for (const p of zoomPOIs) dn = Math.min(dn, Math.hypot(p.x - mx, p.z - mz)); const want = dn < 45 ? 52 : dn > 90 ? range : 52 + (range - 52) * (dn - 45) / 45; zr += (want - zr) * 0.08; if (Math.abs(want - zr) < 0.05) zr = want; }
     const R = W / 2, k = (R - 2) / zr, rot = heading - Math.PI, c = Math.cos(rot), s = Math.sin(rot);
@@ -926,5 +935,5 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     c.textAlign='left'; c.fillStyle='#ffe0a0'; c.fillText('N ↑ · island & sea · harbor coordinates',14*dpr,22*dpr);
     return true;
   }
-  return { selectBuildingPin, clearPin, chartChoose, chartPinChoice, get pin(){return waypoint.current;}, drawAdminChart, draw, drawLocal, drawSafeOverlay, safeCanvas, zoomAt: (f, x, y) => zoomAt(f, x, y), bakeRows, open: openMap, close, toggle: (fn) => open ? close() : openMap(fn), padTick, resetView, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(1 / 1.25), locate: locatePoint, get isOpen() { return open; }, get ready() { return done; }, get pois() { return P || []; }, get zoom() { return z; } };
+  return { selectBuildingPin, clearPin, chartChoose, chartPinChoice, get pin(){return waypoint.current;}, drawAdminChart, draw, drawLocal, drawSafeOverlay, safeCanvas, zoomAt: (f, x, y) => zoomAt(f, x, y), bakeRows, bakeRadar, open: openMap, close, toggle: (fn) => open ? close() : openMap(fn), padTick, resetView, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(1 / 1.25), locate: locatePoint, get isOpen() { return open; }, get ready() { return done; }, get pois() { return P || []; }, get zoom() { return z; } };
 }

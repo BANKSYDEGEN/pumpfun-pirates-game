@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { musketGeo } from '../onfoot/swords.js';
 import { SHORE_MUSKET } from '../onfoot/shoreCrew.js';
 
+import {populationDensity,populationBudget} from '../worldPopulation.js';
 import { PATROL_SITES, ALL_PATROL_SITES } from './pillySites.js';
 export { PATROL_SITES };
 export const PATROL_SITE = PATROL_SITES[0];
@@ -102,7 +103,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     const end=hit?a:travel;
     e.flashUntil=now+.17;
     shot?.(x,y,z,x+dx*end,y+dy*end,z+dz*end);
-    if (hit) {if(p.p)crewHurt?.(p,PATROL_SHOT.dmg);else hurt?.(PATROL_SHOT.dmg);}
+    if (hit&&!e.practice) {if(p.p)crewHurt?.(p,PATROL_SHOT.dmg);else hurt?.(PATROL_SHOT.dmg);}
   }
   const pve = enemies({
     root:world.root, ground:world.ground, low, emitKills:false, me:actor,
@@ -130,14 +131,14 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         e.wind -= dt;
         if (e.wind < 1e-9) e.wind = 0;
         if (e.wind <= 0 && valid && inRaiderArc(e,p,.08) && !e.hitT && see(e,p) &&
-            !world.blocked((e.x+p.x)*.5,(e.z+p.z)*.5,e.x,e.z)) {if(p.p)crewHurt?.(p,e.K.dmg);else hurt?.(e.K.dmg);}
+            !world.blocked((e.x+p.x)*.5,(e.z+p.z)*.5,e.x,e.z)) {if(!e.practice){if(p.p)crewHurt?.(p,e.K.dmg);else hurt?.(e.K.dmg);}}
         return { x:e.x, z:e.z, chase:false, hold:true };
       }
       if (e.swing > 0) return { x:e.x, z:e.z, chase:false, hold:true };
       if (dd <= (site.stronghold?21:STIR) && now >= (e.nextSee || 0)) { e.nextSee=now+.24; if (see(e,p)) {
         // Pilly initiate fights. Only other Pilly in this camp answer the alarm.
         alert(e);
-        for(const mate of pve.list)if(!mate.dead&&mate!==e&&distance(mate,e.x,e.z)<13)alert(mate);
+        for(const mate of pve.list)if(!mate.dead&&mate!==e&&!!mate.practice===!!e.practice&&distance(mate,e.x,e.z)<13)alert(mate);
       } }
       if (valid && e.alertUntil > now) {
         if (e.marksman && dd>=PATROL_SHOT.min && dd<=PATROL_SHOT.max && now>=e.fireAfter && !e.hitT && see(e,p)) {
@@ -201,21 +202,37 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     }
   }
   const clear = () => { if (pve.list.length) pve.clear();for(const d of drops)d.mesh.removeFromParent();drops.length=0; };
+  function spawnSlot(p,capacity,practice=false){
+    if(!p?.alive||pve.list.length>=capacity)return false;
+    const ids=expanded?stops.map((_,i)=>i).sort((a,b)=>distance(p,...stops[b])-distance(p,...stops[a])):pve.list.length?[2,3,0,1]:[0,1,2,3];
+    for (const i of ids) {
+      const q=stops[i];
+      if (distance(p,...q)<(expanded?8:site.minSpawn) || (respawnBySlot.get(i)||0)>now || !walk(...q) || pve.list.some(e=>e.slot===i||distance(e,...q)<4)) continue;
+      const e=pve.spawn('raider',...q,{home:[hx,hz],leash:radius,tag:'local_patrol'});
+      if(!e)return false;
+      Object.assign(e, { slot:i, spawnId:practice?null:site.firstId+i, practice, route:expanded?1:(i+1)%stops.length, turnAt:now+7+i*1.1, alertUntil:0, wind:0, aim:null, fireAfter:now+1.25, marksman:!pve.list.some(n=>n!==e && n.marksman && !n.dead) });
+      if(practice){e.o.name='pilly_practice_local';e.o.userData.practice=true;}
+      return true;
+    }
+    return false;
+  }
+  function spawnPractice(capacity){
+    const p=actor();
+    return !!(openActor(p)&&Math.abs((p.y??world.ground(p.x,p.z))-world.ground(p.x,p.z))<1.5&&spawnSlot(p,capacity,true));
+  }
   function tick(dt, active, capacity=expanded?4:low?1:2) {
     now+=dt;
     const p=active?actor():null;
     if (!p || !p.alive || distance(p,hx,hz)>sleep) { clear(); return; }
     const d=distance(p,hx,hz);
+    // Trim only untouched, idle actors when density drops. Never erase a
+    // paid encounter mid-fight or a pending server receipt.
+    if(pve.list.length>capacity)for(const e of [...pve.list].filter(e=>!e.dead&&!e.rewardBusy&&e.hp===e.max&&e.alertUntil<=now).sort((a,b)=>distance(p,b.x,b.z)-distance(p,a.x,a.z))){
+      if(pve.list.length<=capacity)break;pve.remove(e);
+    }
     if (d<wake && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<capacity) {
       nextSpawn=now+1;
-      const ids=expanded?stops.map((_,i)=>i).sort((a,b)=>distance(p,...stops[b])-distance(p,...stops[a])):pve.list.length?[2,3,0,1]:[0,1,2,3];
-      for (const i of ids) {
-        const q=stops[i];
-        if (distance(p,...q)<(expanded?8:site.minSpawn) || (respawnBySlot.get(i)||0)>now || !walk(...q) || pve.list.some(e=>e.slot===i||distance(e,...q)<4)) continue;
-        const e=pve.spawn('raider',...q,{home:[hx,hz],leash:radius,tag:'local_patrol'});
-        if (e) Object.assign(e, { slot:i, spawnId:site.firstId+i, route:expanded?1:(i+1)%stops.length, turnAt:now+7+i*1.1, alertUntil:0, wind:0, aim:null, fireAfter:now+1.25, marksman:!pve.list.some(n=>n!==e && n.marksman && !n.dead) });
-        break;
-      }
+      spawnSlot(p,capacity);
     }
     if (pve.list.length) pve.tick(Math.min(.05,dt),now);
     if(drops.length)tickDrops(dt);
@@ -263,7 +280,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     if(!pve.list.includes(e)||e.dead)return false;
     alert(e);
     const impact={high,side,report};
-    if(!reward){if(pve.damage(e,dmg,from,impact)&&e.dead)defeated(e);return true;}
+    if(!reward||e.practice){if(pve.damage(e,dmg,from,impact)&&e.dead)defeated(e);return true;}
     const p=actor();
     if(!p?.alive||e.rewardBusy||!outside(p.x,p.z)||!outside(e.x,e.z)){if(e.rewardBusy)report?.({pending:true});return false;}
     e.rewardBusy=true;
@@ -324,19 +341,19 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     if(first==null||clearDistance(c.x,y,c.z,f.x,slope,f.z,first)<first)return false;
     for(const other of pve.list)if(e!==other&&!other.dead&&
       pillyBodyShot(other,world.ground,c.x,c.z,f,first,{ray})!=null)return false;
-    if(reward)return challenge(e,c);
+    if(reward&&!e.practice)return challenge(e,c);
     return crewDamage(e,SHORE_MUSKET.damage);
   }
   function crewTargets(){
     if(!openActor(actor()))return [];
     return pve.list.filter(e=>!e.dead&&e.alertUntil>now&&ring(e.x,e.z)&&outside(e.x,e.z))
-      .map(e=>({actor:e,shoot:c=>crewShot(e,c),canStrike:!reward,
-      intercept:reward?c=>distance(c,e.x,e.z)<=1.81&&
+      .map(e=>({actor:e,shoot:c=>crewShot(e,c),canStrike:!reward||e.practice,
+      intercept:reward&&!e.practice?c=>distance(c,e.x,e.z)<=1.81&&
         !world.blocked((c.x+e.x)*.5,(c.z+e.z)*.5,c.x,c.z)&&challenge(e,c):null,hit:(c,n)=>{
         if(!pve.list.includes(e)||e.dead||!openActor(c)||distance(c,e.x,e.z)>2.05||!see(e,c)||!(n>0))return false;
         // Production patrol HP is receipt-backed. Companion strikes cannot
         // impersonate captain hits, claim kills, emit XP or mint Booty.
-        if(reward)return false;
+        if(reward&&!e.practice)return false;
         return crewDamage(e,n);
       }}));
   }
@@ -357,7 +374,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     return pve.list.filter(e=>!e.dead && e.hp>0 && e.pilly?.root && distance(p,e.x,e.z)<=29 && see(e,p))
       .map(e=>({x:e.x,z:e.z}));
   }
-  return { tick, clear, hearShot, trace, hit, sword, crewTargets, aimables, visibleMarkers, count:()=>pve.list.length, owns:e=>pve.list.includes(e) };
+  return { tick, clear, spawnPractice, hearShot, trace, hit, sword, crewTargets, aimables, visibleMarkers, count:()=>pve.list.length, owns:e=>pve.list.includes(e) };
 }
 
 // Mainland keeps four actors on Low/phones and six on desktop. The primary
@@ -370,8 +387,19 @@ export function createPillyPatrol(opts) {
   const centers=sites.map(site=>opts.layout.footToHarbor(...site.home)), camps=new Map();
   const wake=opts.low?PATROL_STREAM.lowWake:PATROL_STREAM.wake;
   const sleep=opts.low?PATROL_STREAM.lowSleep:PATROL_STREAM.sleep;
-  const max=opts.low?PATROL_STREAM.lowMax:PATROL_STREAM.highMax;
-  let active=[],current=-1;
+  const getMax=fort=>populationBudget(fort?(opts.low?4:8):(opts.low?PATROL_STREAM.lowMax:PATROL_STREAM.highMax),opts.low?4:8,populationDensity('land'));
+  let active=[],current=-1,lastPractice=-Infinity;
+  const capacity=(id,fort)=>Math.min(fort||id===current||populationDensity('land')>100?4:2,Math.max(0,getMax(fort)-active.reduce((n,i)=>n+(i===id?0:camps.get(i)?.count()||0),0)));
+  function spawnPractice(){
+    const now=performance.now();
+    if(now-lastPractice<5000)return {ok:false,why:'Wait a few seconds between practice spawns.'};
+    if(current<0||!active.length)return {ok:false,why:'Move closer to an unsafe Pilly patrol.'};
+    const fort=sites[current].stronghold;
+    for(const id of active)if(camps.get(id)?.spawnPractice(capacity(id,fort))){
+      lastPractice=now;return {ok:true};
+    }
+    return {ok:false,why:'No clear free patrol slot within your device budget.'};
+  }
   function clear(){for(const c of camps.values())c.clear();active=[];current=-1;}
   function tick(dt,on){
     const p=on?opts.actor():null;
@@ -397,12 +425,12 @@ export function createPillyPatrol(opts) {
     for(const id of active)if(!camps.has(id))camps.set(id,createCamp({...opts,site:sites[id],expanded:true}));
     for(const [id,c] of camps)if(!active.includes(id))c.tick(dt,false);
     for(const id of active){
-      const c=camps.get(id),other=active.reduce((n,i)=>n+(i===id?0:camps.get(i).count()),0);
-      c.tick(dt,true,fort?Math.min(4,Math.max(0,(opts.low?4:8)-other)):Math.min(id===current?4:2,Math.max(0,max-other)));
+      const c=camps.get(id);
+      c.tick(dt,true,capacity(id,fort));
     }
   }
   const invoke=(name,...args)=>active.map(id=>camps.get(id)?.[name]?.(...args));
-  return {tick,clear,hearShot:(...a)=>invoke('hearShot',...a),trace:(...a)=>invoke('trace',...a).filter(Boolean).sort((a,b)=>a.a-b.a)[0]||null,
+  return {tick,clear,spawnPractice,hearShot:(...a)=>invoke('hearShot',...a),trace:(...a)=>invoke('trace',...a).filter(Boolean).sort((a,b)=>a.a-b.a)[0]||null,
     hit:(h,...a)=>active.map(id=>camps.get(id)).find(c=>c.owns(h.e))?.hit(h,...a),
     sword:(...a)=>invoke('sword',...a).some(Boolean),crewTargets:()=>invoke('crewTargets').flat(),aimables:()=>invoke('aimables').flat(),visibleMarkers:()=>invoke('visibleMarkers').flat()};
 }

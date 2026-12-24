@@ -23,3 +23,82 @@ export async function warmBuildingGPU({renderer,scene,camera,roots=[],textures=[
  }
  report.ms=Math.round(performance.now()-started);return report;
 }
+
+// Optional harbor art arrives in independent batches. Submit at most one new
+// batch after a draw and keep its existing fallback until the driver is ready.
+// Never call compile() from a render hook: Three uses a shared render state.
+// A batch must ask again each frame, so disposed or hidden art cannot pile up.
+export function createHarborReveal(renderer,scene,camera,protectedFrame,pierViews=[]){
+  const submitted=new WeakMap(),shown=new WeakSet();
+  let candidate=null,fence=null;
+  // Without parallel shader status, wait for the submitted command buffer
+  // before polling or starting another batch. Zero timeout never waits on GPU.
+  function draining(){
+    if(!fence)return false;
+    const {gl,sync}=fence;
+    try {
+      // Some WebGL drivers report timeouts for many frames even after work
+      // completes. Never let one such fence hold up the entire waterfront.
+      if(fence.draws++<4&&gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED)return true;
+      gl.deleteSync(sync);
+    }catch{}
+    fence=null;
+    return false;
+  }
+  function allow(root,key=root){
+    if(shown.has(key))return true;
+    if(protectedFrame())return false;
+    if(!renderer?.compile||renderer.xr?.isPresenting)return true;
+    const job=submitted.get(key);
+    if(!job){
+      candidate??={root,key};
+      return false;
+    }
+    // r165's compileAsync timer assumes each material survives until its
+    // program finishes. Seasonal groups and ship gear can disappear mid-job.
+    // Poll only while still requested. Fall back to normal draws on failure.
+    if(fence?.job===job)return false;
+    if(job.checks++<60){
+      try{
+        for(const material of job.materials){
+          if(renderer.properties?.get(material)?.currentProgram?.isReady?.()===false)return false;
+        }
+      }catch{}
+    }
+    submitted.delete(key);
+    shown.add(key);
+    return true;
+  }
+  function afterDraw(){
+    const next=candidate;
+    candidate=null;
+    if(draining()||(!next&&!pierViews.length)||protectedFrame()||!renderer?.compile||
+        renderer.xr?.isPresenting||renderer.getContext?.()?.isContextLost?.())return;
+    const root=next?.root??pierViews.pop();
+    let p=root;
+    while(p&&p!==scene)p=p.parent;
+    if(!p)return;
+    // An otherwise idle draw can submit one cold material. Do not hide a
+    // building, change culling or force a synchronous shader status query.
+    if(!next){
+      try{
+        if(!renderer.properties?.get(root.material)?.currentProgram)renderer.compile(root,camera,scene);
+      }catch{}
+      return;
+    }
+    const {key}=next;
+    try{
+      const job={materials:renderer.compile(root,camera,scene)||[],checks:0};
+      submitted.set(key,job);
+      const gl=renderer.getContext?.();
+      if(gl?.fenceSync&&gl.clientWaitSync&&!renderer.extensions?.has?.('KHR_parallel_shader_compile')){
+        const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+        if(sync){
+          fence={gl,sync,job,draws:0};
+          gl.flush?.();
+        }
+      }
+    }catch{shown.add(key);}
+  }
+  return {allow,afterDraw};
+}

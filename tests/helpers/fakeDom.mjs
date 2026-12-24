@@ -10,6 +10,10 @@ export class El {
   addEventListener(t, f) { (this.ls[t] ||= []).push(f); } removeEventListener() {}
   dispatch(t, e = {}) { for (const f of this.ls[t] || []) f({ target: this, preventDefault() {}, stopPropagation() {}, ...e }); }
   click() { this.dispatch('click'); }
+  setAttribute(k,v){(this.attributes||={})[k]=String(v);}
+  getAttribute(k){return this.attributes?.[k]??null;}
+  replaceChildren(...items){this.children=items;}
+  getClientRects(){return [this.getBoundingClientRect()];}
   querySelector(sel) { if (!this.subs.has(sel)) this.subs.set(sel, new El('div', this.doc)); return this.subs.get(sel); }
   querySelectorAll() { return []; } getBoundingClientRect() { return { left: 0, top: 0, width: 360, height: 400 }; } setPointerCapture() {} contains() { return false; } closest() { return null; } focus() {} setSelectionRange() {}
   all() { return [this, ...this.children.flatMap(c => c.all())]; }

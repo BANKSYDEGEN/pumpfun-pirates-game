@@ -3,6 +3,7 @@ import { pirateFigure } from '../pirates.js';
 import { setBodyLook } from '../pirateGear.js';
 import {attachBlade} from '../onfoot/shoreCrewBlade.js';
 import { pointInPoly } from '../island/safeZones.js';
+import {populationDensity,populationBudget} from '../worldPopulation.js';
 import { FREEBOOTERS, journal } from './people.js';
 import { createEncounter, DUEL } from './encounter.js';
 
@@ -77,7 +78,12 @@ export function createIslandPirates({world,layout,low,actor,hurt,say,scope,weath
   function scan(p,ms){
     const r=low?39:59;
     for(const s of active)if(distance(s.centre,p)>r+28&&!s.a.anger)release(s);
-    if(active.size>=(low?2:4))return;
+    const cap=populationBudget(low?2:4,low?2:6,populationDensity('residents'));
+    // Lowering density never deletes an ongoing hostile encounter.
+    if(active.size>cap)for(const s of [...active].filter(s=>!s.a.anger&&!s.a.down).sort((a,b)=>distance(b.centre,p)-distance(a.centre,p))){
+      if(active.size<=cap)break;release(s);
+    }
+    if(active.size>=cap)return;
     let best=null,d=r+10;
     for(const s of sites){
       if(s.a||s.respawnAt>ms)continue;

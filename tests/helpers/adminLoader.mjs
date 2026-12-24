@@ -3,6 +3,7 @@
 const THREE_URL = new URL('../../vendor/three-0.165.0/build/three.module.min.js', import.meta.url).href;
 const STUB = `export const ownerReady = Promise.resolve(!!globalThis.__ownerHint);
 export const ownerAllSkins = () => !!globalThis.__ownerHint;
+export const localOwnerAura = {visible:()=>false,pending:()=>false,available:()=>false,toggle:async()=>false};
 export const accountInfo = () => null; export const walletSession = () => null; export const shopCache = () => ({ owner: false });
 export async function invApi(a, b = {}) { (globalThis.__calls ||= []).push([a, b]); return globalThis.__invApi ? globalThis.__invApi(a, b) : { ok: false, error: 'offline' }; }`;
 export async function resolve(spec, ctx, next) {

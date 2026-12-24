@@ -33,9 +33,10 @@ export function createWinterWonderland(options) {
   const flight=createSantaFlight(options.parent,options.low);
   let disposed=false;
   return {
-    update(camera,t){
+    update(camera,t,allowArt){
       if(disposed)return;
-      streets.update(camera,t);
+      // The shared holiday display API also accepts a numeric event clock here.
+      streets.update(camera,t,typeof allowArt==='function'?allowArt:null);
       if(options.now)flight.update(camera,options.now());
     },
     dispose(){disposed=true;streets.dispose();flight.dispose();}
@@ -61,7 +62,7 @@ export function streamDistricts({parent,low},sites,makeBatch) {
     }
     return tavernMaterials;
   }
-  function update(camera,time){
+  function update(camera,time,allowArt){
     if(disposed)return;
     clock.value=time;
     let next=null, priority=Infinity;
@@ -75,7 +76,7 @@ export function streamDistricts({parent,low},sites,makeBatch) {
         continue;
       }
       if(site.group){
-        site.group.visible=edge<range+(site.detailOnly&&site.group.visible?8:0);
+        site.group.visible=edge<range+(site.detailOnly&&site.group.visible?8:0)&&(allowArt?.(site.group,materialsFor(site))??true);
         const trim=site.group.children[0];
         if(trim?.material===materials.trim)trim.visible=edge<trimReach+(trim.visible?8:0);
         continue;
@@ -99,6 +100,7 @@ export function streamDistricts({parent,low},sites,makeBatch) {
     if(group.children[0]?.material===materials.trim)
       group.children[0].visible=Math.hypot(camera.x-next.x,camera.z-next.z)-next.r<trimReach;
     parent.add(group);
+    group.visible=allowArt?.(group,materialsFor(next))??true;
   }
   function dispose(){
     if(disposed)return;

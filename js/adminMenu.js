@@ -127,7 +127,7 @@ const CSS = `
 #pfp-admin .hd b{font:700 17px Georgia,serif}
 #pfp-admin .hd button{width:36px;height:34px}
 #pfp-admin .bd{min-height:0;padding:10px 12px 14px;overscroll-behavior:contain;touch-action:pan-y}
-#pfp-admin .adm-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:none;background:#12110f;padding:6px 9px;border-bottom:1px solid #d9a93c40}
+#pfp-admin .adm-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;flex:none;background:#12110f;padding:6px 9px;border-bottom:1px solid #d9a93c40}
 #pfp-admin.min .adm-tabs,#pfp-admin [hidden]{display:none!important}
 #pfp-admin .adm-tabs button{border:1px solid transparent;border-radius:8px;padding:7px 1px;background:none;color:#deceaa;font:600 12px system-ui;cursor:pointer;min-height:36px}
 #pfp-admin .adm-tabs button[aria-selected="true"]{background:#31270f;border-color:#d9a93c88;color:#ffe498}
@@ -249,6 +249,34 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
  #pfp-admin .spawn-presets button{min-height:44px}
  #pfp-admin .spawn-card{min-height:66px}
 }
+/* Owner console sections: consistent brass/navy controls, not a new modal. */
+#pfp-admin .adm-tabs button{white-space:normal;overflow-wrap:normal;text-align:center;line-height:1.15}
+#pfp-admin .adm-server-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin-bottom:10px}
+#pfp-admin .adm-server-head .adm-intro{margin:0}
+#pfp-admin .adm-portal-link{display:grid;gap:2px;min-height:48px;padding:9px 12px;text-align:left;border-color:#c7a566;background:linear-gradient(120deg,#40331c,#1c292c);color:#f5d49a}
+#pfp-admin .adm-portal-link small{font:10px system-ui;color:#d8c7a4}
+#pfp-admin .adm-card{margin-top:9px;padding:10px 12px;border:1px solid #b7985d40;border-radius:12px;background:#11191d}
+#pfp-admin .adm-card h4{margin:0 0 7px}
+#pfp-admin .adm-card p{font:12px/1.4 system-ui;color:#b9c2c0;margin:5px 0}
+#pfp-admin .adm-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #ffffff12}
+#pfp-admin .adm-row:last-child{border:0}
+#pfp-admin .adm-row strong{display:block;font:700 13px system-ui;color:#f3dfb2}
+#pfp-admin .adm-row small{display:block;font:11px/1.35 system-ui;color:#b4c2c3;margin-top:3px}
+#pfp-admin .adm-state{font:700 11px system-ui;background:#20352c;color:#bce9c8;border:1px solid #6e9b7b;border-radius:8px;padding:9px 10px}
+#pfp-admin .adm-unavailable{border-color:#8b7857;background:#332b21;color:#e0c79b;opacity:.85}
+#pfp-admin .adm-details{margin:10px 0 0;background:#11191d;border-radius:10px;border:1px solid #b7985d40}
+#pfp-admin .adm-details summary{padding:12px;cursor:pointer;font-weight:700;color:#e7ca92}
+#pfp-admin .adm-details .adm-details-body{padding:0 10px 10px}
+#pfp-admin .pw button{min-height:66px;padding:9px 10px}
+#pfp-admin .spd-label{min-width:90px}
+#pfp-admin .self-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#pfp-admin .self-tools button{min-height:52px;padding:8px 5px;font-weight:700;white-space:normal}
+#pfp-admin .adm-item-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+#pfp-admin .adm-item-tabs button{min-width:0;white-space:normal}
+#pfp-admin #adm-items .spawn-parrots:not([hidden]){display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:10px;justify-content:flex-start}
+#pfp-admin #adm-items .spawn-parrots .act{min-height:44px;width:100%}
+@media(max-width:600px),(pointer:coarse){#pfp-admin .adm-server-head{grid-template-columns:1fr}#pfp-admin .adm-portal-link{width:100%}#pfp-admin .adm-row{gap:6px}#pfp-admin .adm-tabs button{min-width:0;font-size:11px}#pfp-admin .self-tools button{font-size:11px}#pfp-admin .spd-label{min-width:78px}}
+
 /* Item spawner: paginate cards; the desktop/portrait panels do not scroll. */
 #pfp-admin.items-page:not(.min){height:calc(100dvh - var(--safe-t,0px) - 90px)}
 #pfp-admin.items-page .hd,#pfp-admin.items-page .adm-tabs{flex:none}
@@ -322,6 +350,7 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
 `;
 
 const ADMIN_SHOPS = Object.freeze({
+  wardrobe: Object.freeze({ vendor: 'wardrobe', tab: 'wardrobe' }),
   clothes: Object.freeze({ vendor: 'clothes', tab: 'gear' }),
   accessories: Object.freeze({ vendor: 'accessories', tab: 'gear' }),
   crew: Object.freeze({ vendor: 'crew', tab: 'wardrobe' }),
@@ -537,34 +566,41 @@ export function initAdminMenu(ctx) {
     if (panel) return;
     panel = mk('div', 'pfp-admin', `<div class="hd"><div class="adm-title"><small>CAPTAIN’S CONSOLE · OWNER ONLY</small><b>♛ BANKSY ADMIN</b></div><button data-a="min" aria-label="Collapse menu" aria-expanded="true">–</button><button data-a="x" aria-label="Close admin menu" title="F8">✕</button></div>
       <div class="adm-tabs" role="tablist" aria-label="Admin tools">
-        <button type="button" id="adm-tab-world" data-a="tab" data-tab="world" role="tab" aria-controls="adm-world"><span>☀</span>World</button>
-        <button type="button" id="adm-tab-powers" data-a="tab" data-tab="powers" role="tab" aria-controls="adm-powers"><span>⚡</span>Powers</button>
-        <button type="button" id="adm-tab-players" data-a="tab" data-tab="players" role="tab" aria-controls="adm-players"><span>⚓</span>Players</button>
-        <button type="button" id="adm-tab-items" data-a="tab" data-tab="items" role="tab" aria-controls="adm-items"><span>◆</span>Items</button>
+        <button type="button" id="adm-tab-world" data-a="tab" data-tab="world" role="tab" aria-controls="adm-world"><span>☀</span>Server Actions</button>
+        <button type="button" id="adm-tab-powers" data-a="tab" data-tab="powers" role="tab" aria-controls="adm-powers"><span>⚡</span>My Captain</button>
+        <button type="button" id="adm-tab-items" data-a="tab" data-tab="items" role="tab" aria-controls="adm-items"><span>◆</span>Items &amp; Upgrades</button>
       </div>
-      <div class="spawn-mode adm-item-tabs" hidden role="group" aria-label="Item tools"><button class="act" data-a="smode" data-mode="browse" aria-pressed="true">Catalog & spawn</button><button class="act" data-a="smode" data-mode="upgrades" aria-pressed="false">Max upgrades</button></div>
+      <div class="spawn-mode adm-item-tabs" hidden role="group" aria-label="Item tools"><button class="act" data-a="smode" data-mode="browse" aria-pressed="true">Catalog &amp; spawn</button><button class="act" data-a="smode" data-mode="upgrades" aria-pressed="false">Weapons</button><button class="act" data-a="smode" data-mode="parrots" aria-pressed="false">Parrots</button></div>
       <div class="bd">
         <section id="adm-world" data-page="world" role="tabpanel" aria-labelledby="adm-tab-world">
-          <div class="adm-intro"><b>World controls</b><p>Set the time, weather and season. Switch sync off for a local preview.</p></div><div role="group" aria-label="Shop shortcuts" class="adm-shoplinks"><button class="act" type="button" data-a="shop" data-shop="clothes">Clothing</button><button class="act" type="button" data-a="shop" data-shop="accessories">Accessories</button><button class="act" type="button" data-a="shop" data-shop="crew">Crew</button><button class="act" type="button" data-a="shop" data-shop="ships">Ship Skins</button></div><div class="wa"></div>
-          <p class="adm-note"><b>Collision tools:</b> go ashore, then open Settings → Build Mode → Collisions.</p>
+          <div class="adm-server-head"><div class="adm-intro"><b>Server Actions</b><p>World-wide controls · all Harbor servers</p></div><button class="act adm-portal-link" type="button" data-a="portal">⚓ Admin Portal<small>Live map &amp; stats</small></button></div>
+          <div class="adm-card" aria-label="Server protection and events"><h4>PROTECTION &amp; LIVE EVENTS</h4>
+            <div class="adm-row"><div><strong>Safe zones</strong><small>Server-wide switching awaits combat authority. Existing protection unchanged.</small></div><button type="button" class="adm-state" disabled aria-pressed="true" title="Global disabling is not available">ON (DEFAULT) · LOCKED</button></div>
+            <div class="adm-row"><div><strong>Thornwatch Pilly siege</strong><small>Live event not yet available on this server.</small></div><button type="button" class="adm-state adm-unavailable" disabled>START EVENT</button></div>
+          </div>
+          <div class="wa"></div>
+          <details class="adm-details" id="adm-players"><summary>Live players &amp; moderation</summary><div class="adm-details-body"><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros" role="region" aria-label="Live player roster" tabindex="0"></div><div class="pk" hidden></div></div></details>
+          <p class="adm-note"><b>Collision tools:</b> Settings → Build Mode → Collisions.</p>
         </section>
         <section id="adm-powers" data-page="powers" role="tabpanel" aria-labelledby="adm-tab-powers" hidden>
-          <div class="adm-intro"><b>Captain’s powers</b><p>Movement and visibility controls for your own session.</p></div><div class="pw">
+          <div class="adm-intro"><b>My Captain</b><p>Personal controls only · resets movement boosts when identity changes.</p></div>
+          <h4>POWERS</h4><div class="pw">
             <button data-p="noclip">🕊️ NOCLIP</button><button data-p="god">⚡ GOD MODE</button>
-        <button data-p="invisible">👻 INVISIBLE</button><button data-p="esp">👁️ 3D ESP</button></div>
-        <div class="spd"><span class="spd-label">FLY SPEED</span> ${SPEEDS.map(v => `<button data-s="${v}">${v}×</button>`).join('')}</div>
-        ${['run','swim'].map(kind => `<div class="spd" data-movement="${kind}" role="group" aria-label="${kind} speed"><span class="spd-label">${kind.toUpperCase()} SPEED</span>${MOVEMENT_SPEEDS.map(v => `<button type="button" data-ms="${kind}" data-mv="${v}" aria-label="${kind} speed ${v} times" aria-pressed="false">${v}×</button>`).join('')}</div>`).join('')}
-        <button type="button" class="act" data-a="self-aura" aria-pressed="false">MY LOCAL AURA: OFF</button>
-        <p class="adm-note">Local aura is a private preview on this owner device, not NFT ownership.</p>
-        <p class="adm-note">Run boost applies to sprinting. Swim boost applies on the surface and underwater. 1× restores normal speed; collisions and air remain unchanged.</p>
-        <div class="pills" aria-live="polite"></div>
-        </section>
-        <section id="adm-players" data-page="players" role="tabpanel" aria-labelledby="adm-tab-players" hidden>
-          <div class="adm-intro"><b>Live players</b><p>Teleport, freeze and inspect pockets. See live world data in the Admin Portal.</p></div><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros" role="region" aria-label="Live player roster" tabindex="0"></div><div class="pk" hidden></div>
-          <button class="act" data-a="portal" style="width:100%;margin-top:8px">⚓ ADMIN PORTAL · LIVE MAP & STATS</button>
+            <button data-p="invisible">👻 INVISIBLE</button><button data-p="esp">👁️ 3D ESP</button></div>
+          <button type="button" class="act" style="width:100%;margin-top:7px" data-a="self-aura" aria-pressed="false">MY LOCAL AURA: OFF</button>
+          <h4>MOVEMENT</h4>
+          ${['run','jump','swim','fly'].map(kind => `<div class="spd" data-movement="${kind}" role="group" aria-label="${kind} ${kind==='jump'?'height':'speed'}"><span class="spd-label">${kind.toUpperCase()} ${kind==='jump'?'HEIGHT':'SPEED'}</span>${(kind==='fly'?SPEEDS:MOVEMENT_SPEEDS).map(v => `<button type="button" data-ms="${kind}" data-mv="${v}" aria-label="${kind} ${kind==='jump'?'height':'speed'} ${v} times" aria-pressed="false">${v}×</button>`).join('')}</div>`).join('')}
+          <p class="adm-note">Run is sprint speed. Jump boosts regular land jumps, not swimming or ship boarding. Fly uses Noclip. Aura is your local owner preview.</p>
+          <h4>MY CLOSETS &amp; WORKSHOP</h4>
+          <div class="self-tools" role="group" aria-label="Personal customization">
+            <button type="button" class="act" data-a="shop" data-shop="wardrobe">Player Closet</button>
+            <button type="button" class="act" data-a="shop" data-shop="crew">Crew Closet</button>
+            <button type="button" class="act" data-a="self-tool" data-tool="workshop">Ship Workshop</button>
+          </div>
+          <div class="pills" aria-live="polite"></div>
         </section>
         <section id="adm-items" data-page="items" role="tabpanel" aria-labelledby="adm-tab-items" hidden>
-          <div class="adm-intro"><b>Item spawner</b><p>Choose a catalog item, set its quantity and add it to your own inventory.</p></div><div class="sp"></div>
+          <div class="adm-intro"><b>Items &amp; Upgrades</b><p>Spawn catalog items and upgrade your own weapons and parrots.</p></div><div class="sp"></div>
         </section>
       </div>`);
     panel.setAttribute('role','region'); panel.setAttribute('aria-label','In-game admin menu');
@@ -613,19 +649,20 @@ export function initAdminMenu(ctx) {
   }
   // New movement powers are session-only. Recheck the existing owner endpoint
   // on activation; a lost identity or newer click invalidates pending replies.
-  const speedReq = { run: 0, swim: 0 };
-  function resetMovementPowers() { speedReq.run++; speedReq.swim++; ADM.runMul = ADM.swimMul = 1; paint(); }
+  const speedReq = { run: 0, jump: 0, swim: 0, fly:0 };
+  const speedKey = kind => kind==='fly'?'noclipMul':kind+'Mul';
+  function resetMovementPowers() { for(const kind of Object.keys(speedReq)) speedReq[kind]++; ADM.runMul = ADM.jumpMul = ADM.swimMul = ADM.noclipMul = 1; paint(); }
   addEventListener('pfp-xp-identity', resetMovementPowers);
   async function setMovementPower(kind, value) {
-    if (!st.owner || !['run','swim'].includes(kind) || !MOVEMENT_SPEEDS.includes(value)) return false;
-    const req = ++speedReq[kind], key = kind + 'Mul';
+    if (!st.owner || !Object.hasOwn(speedReq,kind) || !(kind==='fly'?SPEEDS:MOVEMENT_SPEEDS).includes(value)) return false;
+    const req = ++speedReq[kind], key = speedKey(kind);
     if (value > 1 && !(mockOn && DEV)) {
       const r = await invApi('admin_status').catch(() => null);
       if (req !== speedReq[kind]) return false;
       if (!r?.ok || r.owner !== true || !st.owner) { resetMovementPowers(); toast('Movement boost unavailable: owner verification required.'); return false; }
     }
     if (req !== speedReq[kind]) return false;
-    ADM[key] = value; paint(); toast(`${kind.toUpperCase()} SPEED · ${value}×`); return true;
+    ADM[key] = value; paint(); toast(`${kind.toUpperCase()} ${kind==='jump'?'HEIGHT':'SPEED'} · ${value}×`); return true;
   }
   function paintLocalAura() {
     const b=panel?.querySelector('[data-a="self-aura"]');if(!b)return;
@@ -640,7 +677,7 @@ export function initAdminMenu(ctx) {
     if(!st.owner||mockOn||st.how!=='server'||!localOwnerAura.available()||localOwnerAura.pending())return;
     if(!await localOwnerAura.toggle())toast('Local aura requires a verified owner device.');
   }
-  function pills() { const a = []; if (ADM.noclip) a.push('🕊️ NOCLIP'); if (ADM.god) a.push('⚡ GOD'); if (ADM.invisible) a.push('👻 CLOAKED'); if (st.esp) a.push('👁️ ESP'); if (ADM.runMul > 1) a.push(`RUN ${ADM.runMul}×`); if (ADM.swimMul > 1) a.push(`SWIM ${ADM.swimMul}×`); return a; }
+  function pills() { const a = []; if (ADM.noclip) a.push('🕊️ NOCLIP'); if (ADM.god) a.push('⚡ GOD'); if (ADM.invisible) a.push('👻 CLOAKED'); if (st.esp) a.push('👁️ ESP'); if (ADM.runMul > 1) a.push(`RUN ${ADM.runMul}×`); if (ADM.swimMul > 1) a.push(`SWIM ${ADM.swimMul}×`); if(ADM.jumpMul>1)a.push(`JUMP ${ADM.jumpMul}×`); if(ADM.noclipMul>1)a.push(`FLY ${ADM.noclipMul}×`);return a; }
   function paint() {
     if (!panel) return;
     panel.querySelectorAll('.pw button').forEach(b => { const k = b.dataset.p, on = k === 'esp' ? st.esp : !!ADM[k]; b.classList.toggle('on', on);
@@ -648,7 +685,7 @@ export function initAdminMenu(ctx) {
       const [title,desc] = { noclip: ['🕊️ NOCLIP','Fly through terrain'],god:['⚡ GOD MODE','Protect your health'],invisible:['👻 INVISIBLE','Hide from other pirates'],esp:['👁️ 3D ESP','Track nearby pirates'] }[k];
       b.innerHTML = `<strong>${title}</strong><small>${desc}</small><span>${on?'ACTIVE':'OFF'}</span>`; });
     panel.querySelectorAll('.spd button[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === ADM.noclipMul));
-    panel.querySelectorAll('[data-ms]').forEach(b => { const on = +b.dataset.mv === ADM[b.dataset.ms + 'Mul']; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    panel.querySelectorAll('[data-ms]').forEach(b => { const on = +b.dataset.mv === ADM[speedKey(b.dataset.ms)]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     panel.querySelector('.pills').innerHTML = pills().map(p => `<span class="pill">${escHtml(p)}</span>`).join(' · ');
     paintRoster(); paintPocket(); paintSpawn(); paintLocalAura();
   }
@@ -712,15 +749,17 @@ export function initAdminMenu(ctx) {
         <div class="spawn-presets">${[1,5,10,25,99].map(q=>`<button data-a="sqpreset" data-qty="${q}">${q}</button>`).join('')}</div></div>
         <button class="act spawn-go" data-a="spawn" disabled>Choose an item</button><div class="spawn-message" role="status" aria-live="polite"></div>
       </div>
-      <div class="spawn-upgrade"><h4><span>MAX UPGRADES</span><button data-a="mref">↻ LOAD MINE</button></h4><p>Creates a new max copy; keeps your original. Use Catalog &amp; spawn for named relics.</p><div class="items" role="region" tabindex="0" aria-label="Eligible weapons"></div><nav class="spawn-pages" aria-label="Upgrade pages"><button type="button" class="act" data-a="upage" data-delta="-1">‹ Previous</button><output aria-live="polite"></output><button type="button" class="act" data-a="upage" data-delta="1">Next ›</button></nav><button class="act" data-a="maxall" disabled>MAX ALL ELIGIBLE</button></div>`;
+      <div class="spawn-upgrade"><h4><span>MAX UPGRADES</span><button data-a="mref">↻ LOAD MINE</button></h4><p>Creates a new max copy; keeps your original. Use Catalog &amp; spawn for named relics.</p><div class="items" role="region" tabindex="0" aria-label="Eligible weapons"></div><nav class="spawn-pages" aria-label="Upgrade pages"><button type="button" class="act" data-a="upage" data-delta="-1">‹ Previous</button><output aria-live="polite"></output><button type="button" class="act" data-a="upage" data-delta="1">Next ›</button></nav><button class="act" data-a="maxall" disabled>MAX ALL ELIGIBLE</button></div><section class="adm-card spawn-parrots" hidden><h4>PARROT UPGRADES</h4><p>Open your real parrot cage to choose a bird, rename, recolor, equip and buy treats to increase its level. Existing inventory, XP, and prices apply.</p><button type="button" class="act" data-a="self-tool" data-tool="parrots">Open Parrot Cage</button></section>`;
       const observer=typeof ResizeObserver==='function' ? new ResizeObserver(()=>{if(st.open&&st.tab==='items')paintSpawn();}) : null;
       for(const list of box.querySelectorAll('.spawn-results,.spawn-upgrade .items')) observer?.observe(list);
     }
-    const upgrades=st.sm==='upgrades';
-    box.querySelector('.spawn-browser').hidden=upgrades;
-    box.querySelector('.spawn-detail').hidden=upgrades;
+    const upgrades=st.sm==='upgrades',parrots=st.sm==='parrots';
+    box.querySelector('.spawn-browser').hidden=upgrades||parrots;
+    box.querySelector('.spawn-detail').hidden=upgrades||parrots;
     box.querySelector('.spawn-upgrade').hidden=!upgrades;
-    panel.querySelectorAll('[data-a="smode"]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.mode==='upgrades')===upgrades)));
+    box.querySelector('.spawn-parrots').hidden=!parrots;
+    panel.querySelectorAll('[data-a="smode"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===(st.sm||'browse'))));
+    if(parrots)return;
     const opts=filterSpawnCatalog(spawnItems,{group:st.sg,rarity:st.sr,query:st.sf});
     if(!opts.some(c=>c.key===st.ssel))st.ssel='';
     const filterKey=[st.sg,st.sr,st.sf].join('|');
@@ -829,6 +868,19 @@ export function initAdminMenu(ctx) {
     } catch { toast('The shop is offline. Try again.'); return false; }
     finally { shopOpening = false; }
   }
+  async function openAdminSelfTool(key) {
+    if(!st.owner||!['workshop','parrots'].includes(key)||shopOpening)return false;
+    const d=dock(), identity=shopIdentity;
+    if(pvp()?.where!=='harbor'||pvp()?.spectating||!d?.on)return toast('Personal shortcuts are available in Harbor.');
+    shopOpening=true;
+    try{
+      const result=await d.adminPersonalTool?.(key);
+      if(identity!==shopIdentity||!st.owner)return false;
+      if(!result?.ok){toast(result?.error||'This tool is unavailable. Try again.');return false;}
+      setOpen(false);return true;
+    }catch{toast('This tool could not open. Try again.');return false;}
+    finally{shopOpening=false;}
+  }
   async function onClick(e) {
     if (e.target.closest('[data-a="portal"]') && st.owner) {
       setOpen(false);
@@ -851,10 +903,11 @@ export function initAdminMenu(ctx) {
     if (b.dataset.w) return WA.click(b);
     if (b.dataset.p) return setPower(b.dataset.p, b.dataset.p === 'esp' ? !st.esp : !ADM[b.dataset.p]);
     if (b.dataset.ms) return setMovementPower(b.dataset.ms, +b.dataset.mv);
-    if (b.dataset.s) { ADM.noclipMul = +b.dataset.s; return paint(); }
+    if (b.dataset.s) return setMovementPower('fly',+b.dataset.s);
     const a = b.dataset.a, row = b.closest('.pl'), net = row?.dataset.net, p = net ? st.roster.find(r => r.net === net) : null;
     if (a === 'self-aura') return toggleLocalAura();
     if (a === 'shop') return openAdminShop(b.dataset.shop);
+    if (a === 'self-tool') return openAdminSelfTool(b.dataset.tool);
     if (a === 'x') return setOpen(false);
     if (a === 'tab') return switchTab(b.dataset.tab);
     if (a === 'min') {
@@ -868,7 +921,7 @@ export function initAdminMenu(ctx) {
     if (a === 'pk' && p) return openPocket(p);
     if (a === 'pref') return openPocket(st.roster.find(r => r.pid === st.pocketFor) || { pid: st.pocketFor, name: st.pocketName });
     if (a === 'pclose') { st.pocketFor = null; st.pocket = null; return paintPocket(); }
-    if(a==='smode'){st.sm=b.dataset.mode==='upgrades'?'upgrades':'browse';paintSpawn();panel.querySelector('.bd').scrollTop=0;return;}
+    if(a==='smode'){st.sm=['browse','upgrades','parrots'].includes(b.dataset.mode)?b.dataset.mode:'browse';paintSpawn();panel.querySelector('.bd').scrollTop=0;return;}
     if(a==='spage'||a==='upage'){
       const f=a==='spage'?'spawnPage':'upgradePage';
       st[f]=(st[f]||0)+Number(b.dataset.delta);
@@ -970,7 +1023,7 @@ export function initAdminMenu(ctx) {
         if (ADM.god) { const s = player(); if (s && s.alive) s.hp = s.maxHp; }
         if (ADM.invisible && now - look > 500) { look = now; ghostAll(true); }
         if (st.pendingTp) { const t = liveRoster().find(r => r.net === st.pendingTp.net); if (t) { const p = st.pendingTp; st.pendingTp = null; jumpTo({ ...t, here: true }); } else if (now > st.pendingTp.until) st.pendingTp = null; }
-        drawEsp(); if (st.open && st.tab==='players' && now - paintT > 1000) { paintT = now; const ae = document.activeElement; if (!panel.contains(ae) || ae.tagName === 'BUTTON') paintRoster(); }
+        drawEsp(); if (st.open && st.tab==='world' && panel?.querySelector('#adm-players')?.open && now - paintT > 1000) { paintT = now; const ae = document.activeElement; if (!panel.contains(ae) || ae.tagName === 'BUTTON') paintRoster(); }
       }
       if (now - (frame._ice || 0) > 400) { frame._ice = now; tintFrozenPeers(); }
       WA.frame(now);

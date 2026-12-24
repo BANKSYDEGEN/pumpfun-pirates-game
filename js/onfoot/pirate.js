@@ -220,6 +220,8 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     groundContact.sample(stairsOnly&&!tread?null:world,w,tread,stairsOnly);
   }
   return { object: root, update, prepare, prepareAfterDraw, groundFrame,
+    // The figure owns pending wardrobe data even while its GLB is loading.
+    get figure(){ return fig; },
     get viewLook(){
       viewLook.v4=fig?.userData.v4||null;
       viewLook.gear=fig?.userData.gear||root.userData.gear||deferredGear?.()||gear;

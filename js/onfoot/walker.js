@@ -121,7 +121,10 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   function jump() {
     const b=w.body,groundJump=!b.air&&!b.swim&&!b.hop&&!b.climb&&b.wade<.12;
     if(b.swim&&SWIM_SURGE.on)w.surge=SWIM_SURGE.t;
-    if(!jumpBody(b,world.jumpHeight?.()??JUMP.h))return false;
+    const authoredHeight=world.jumpHeight?.();
+    const preferred=adminMovementMul('jump');
+    const boost=preferred>1&&authoredHeight==null&&groundJump&&!w.crouch&&!w.slide&&!w.carryK&&world.adminJumpAllowed?.(w)!==false?preferred:1;
+    if(!jumpBody(b,authoredHeight??JUMP.h*boost))return false;
     mantleLaunch=groundJump?w.y:null;
     w.jumps++;w.landT=-9;return true;
   }
