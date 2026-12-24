@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1158'; // Crew weapon mirroring and Pilly presentation refinements.
+const VERSION = 'pfp-v1159'; // Crew weapon mirroring and Pilly presentation refinements.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -812,19 +812,19 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1158",
+  "version": "v1159",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "7e32cab7412e611f37f8b8552cbf181e247a2926c0ec1e610706410082173ac7",
-    "./index.html": "72aac5e41f1378b9ee5fd42c8b6b7c8d7027db633a8660136b8dbdf413741ec4",
+    "./index.html": "f2b8c160b1dd935b2f085a5383f3f5a4f41db224ffc4efe0849b06c99e29bd96",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "f4b383a25921f6b25071fb5967c530cf4d2756d927158df1bd76e483b155d095",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "c07028cffee05a9b7fba1b2ddfcb33e90bb28f539e18f2d02a301ee04fcfc5b8",
     "./js/adminWorld.js": "40572ab0437541043c5515901462368fffc278479e02bc6e3d34394b259b314d",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "1757f40ae1f446cd626e64f88a65ab005f172739016c1e5875ca20599d49d043",
+    "./js/buildVersion.js": "2070b84ffb669e9d48a3c489df17e41e7d2ed51ac9613749638a23ef054e7d6b",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "bf0829ab94d1fd643f808b24dee7ff2ac247d14d183bce2235ad60f8cc0097c4",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -847,7 +847,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
     "./js/dock/index.js": "42c687d4274f7e1696ff33618f8474c947b86f051ac621234856b5eafa8c0405",
     "./js/dock/nftAura.js": "adf998fbe41719ff9d98d01db04cb29285bc85d77005d5857851831b75b7e769",
-    "./js/dock/pillyPatrol.js": "aaeb00bdedb5895c474a3c7b6945e0b4f4cae307c0e429fc672e6d4fa8115a88",
+    "./js/dock/pillyPatrol.js": "7ad727d7c176fb85951452b45fe3e3504e49c0d23be44e4f7a2cb5ad04c3904f",
     "./js/dock/pillyRewards.js": "2eaf5a840e3b438360b65041986dfe79cf25991214a8dfa23cd3bd068e0c6161",
     "./js/dock/pillySites.js": "9b28aff2f6f99161d8c860b7763ef5ae28d15080fa96bafc2fbf3ada178f77dd",
     "./js/dock/plaza.js": "0325577eb30339a2b9ea8da7374b83bc23a7b579216b3d7eb2ebeefd2b50f7db",
@@ -907,7 +907,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/holidayRoutes.js": "c5dc843c58703a402a1de6b1d77769affb11d51b56e52093ee24eddd1614a48a",
     "./js/island/holidaySanta.js": "5e4c263d48dbd027574e8c2c0b3801d17dad86a2a4c2ed4658d8b1194f4bd2c6",
     "./js/island/look.js": "0b751bb16f0de729ad935fc482df0de31ca12c1add00ec5b412f716bd0b79794",
-    "./js/island/moneyMakers/enemies.js": "5ffc09dff8099435f06eb5050eba42f511697546ee59b226938426d20029c5aa",
+    "./js/island/moneyMakers/enemies.js": "614eabee6091dce7fce997b4c2e465400f43b9b99a778e304a27e8a2372fca61",
     "./js/island/moneyMakers/index.js": "1a000177190af80172ed15de7ddca2a88ce5596198fd709a33a330fbcf1e08e0",
     "./js/island/moneyMakers/pillyHud.js": "1636a207cb966474f975e4c309de6151229f5ad0399d781fd4321b182576f47d",
     "./js/island/moneyMakers/props.js": "c00db65e1847ad92cb0b67e79dc715e52a746487d8e54d8a216523fed6415a32",

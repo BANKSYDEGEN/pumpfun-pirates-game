@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mat, label } from './props.js';
 import { healthStrip, updateHp, tickPillyHud, releaseHud } from './pillyHud.js';
-import { RAIDER_WINDUP, RAIDER_RECOVERY, RAIDER_FLINCH, PATROL_FLINCH, RAIDER_KO, raiderPose, raiderFall, inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyHighHit, pillyBodyShot } from '../../raiderMotion.js';
+import { RAIDER_WINDUP, RAIDER_RECOVERY, RAIDER_FLINCH, PATROL_FLINCH, RAIDER_KO, LAND_PILLY_HIT_R, raiderPose, raiderFall, inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot, pillyHighHit, pillyBodyShot } from '../../raiderMotion.js';
 // [pilly-raiders] BANKSY Dec 7 2026 2:26 AM "Make all skeleton raiders pilly": every SKELETON RAIDER (the cove camp + the story's battery fight)
 // wears the Pilly body (js/crewAiPilly.js makePillyRaider: skinned + sword socket on HIGH, the ~3k-tri static Pilly on LOW / phones). Lazy
 // import on the first raider (never preloaded: the Nov 8 island crash came from static Pilly imports). The shared raider motion clock drives both skins.
@@ -29,6 +29,11 @@ function dressPilly(e, ctx) {
   }).catch(err => { e.pilly = null; console.warn('[pilly-raiders] fallback to the bone raider', err); });
 }
 
+// Pending expected Pilly use the same space for movement only. Their actual
+// hit geometry remains tied to the loaded visual as before.
+const SPREAD_TRIES=[0,.65,-.65,1.3,-1.3,2.05,-2.05,Math.PI];
+const BONE_TRIES=[0,.65,-.65];
+const crowdRadius=q=>pillyHitRadius(q)||(q.pilly?.pending?LAND_PILLY_HIT_R*(q.K.scale||1):0);
 const BONE = 0xe9e1c8, BONED = 0xb9ae90;
 const KINDS = {
   raider:    { hp: 45, dmg: 7,  speed: 3.1, reach: 1.7, cool: 1.3, scale: 1.0, bone: BONE, cloth: 0x7b2a1c, eye: 0xff3b2a, name: 'SKELETON RAIDER' },
@@ -228,8 +233,37 @@ export function createEnemies(ctx) {
       // Formation locations never decide attack range.
       const ax=attackTarget?attackTarget.x-e.x:dx,az=attackTarget?attackTarget.z-e.z:dz;
       const spacing=ctx.separation??0;
-      const separated=(x,z)=>!spacing||list.every(q=>q===e||q.dead||
-        Math.hypot(x-q.x,z-q.z)+1e-4>=Math.min(spacing,Math.hypot(e.x-q.x,e.z-q.z)));
+      // Pilly bodies are wider than legacy bones. Use their existing body
+      // radius only for spacing, including a pending Pilly visual, so loading
+      // order cannot stack a whole camp/horde in one place. Never expand a
+      // pending model's actual sword/musket hitbox or change attack range.
+      const radius=crowdRadius(e);
+      const pairGap=q=>{
+        if(spacing||!radius)return spacing;
+        const other=crowdRadius(q);return other?radius+other+.02:0;
+      };
+      const separated=(x,z)=>(!spacing&&!radius)||list.every(q=>{
+        if(q===e||q.dead)return true;
+        const gap=pairGap(q);
+        return !gap||Math.hypot(x-q.x,z-q.z)+1e-4>=Math.min(gap,Math.hypot(e.x-q.x,e.z-q.z));
+      });
+      // In a corner, strictly increasing *every* pair distance can trap
+      // two already-overlapping actors behind otherwise separated mates.
+      // A tiny legal slide may trade soft spacing while reducing total
+      // overlap. Never increase a close body overlap or cross the hard
+      // floor/obstacle mask. This exception is for spreading only; ordinary
+      // movement and the paid patrol's explicit separation remain unchanged.
+      const spreadImproves=(x,z)=>{
+        if(spacing||!radius)return false;
+        let before=0,after=0;
+        for(const q of list){
+          if(q===e||q.dead)continue;const gap=pairGap(q);if(!gap)continue;
+          const old=Math.hypot(e.x-q.x,e.z-q.z),next=Math.hypot(x-q.x,z-q.z);
+          if(next+1e-4<Math.min(old,gap*.85))return false;
+          before+=Math.max(0,gap-old)**2;after+=Math.max(0,gap-next)**2;
+        }
+        return after+1e-5<before;
+      };
       let moving = false;
       if (prevSwing > 0 && !ctx.windup) {
         // Hold facing through the strike. Re-check at the crossing, once,
@@ -256,15 +290,16 @@ export function createEnemies(ctx) {
       }
       // Even a wind-up or aiming guard yields a little if overlapping.
       // Deterministically untangle perfectly coincident spawns.
-      if(!hold||spacing)for(const q of list)if(q!==e&&!q.dead){
+      if(!hold||spacing||radius)for(const q of list)if(q!==e&&!q.dead){
         let sx=e.x-q.x,sz=e.z-q.z,sd=Math.hypot(sx,sz);
-        const want=spacing||.9;if(sd>=want)continue;
-        if(sd<.001){if(!spacing)continue;const a=(Math.min(e.id,q.id)*2.39996)+(e.id<q.id?0:Math.PI);sx=Math.cos(a);sz=Math.sin(a);}
+        const gap=pairGap(q);if(hold&&!gap)continue;
+        const want=gap||.9;if(sd>=want)continue;
+        if(sd<.001){if(!gap)continue;const a=(Math.min(e.id,q.id)*2.39996)+(e.id<q.id?0:Math.PI);sx=Math.cos(a);sz=Math.sin(a);}
         else{sx/=sd;sz/=sd;}
-        const push=spacing?Math.min((want-sd)*.5,dt*2.2):(want-sd)*.5;
-        for(const angle of [0,.65,-.65]){
+        const push=gap?Math.min((want-sd)*.5,dt*2.2):(want-sd)*.5;
+        for(const angle of (gap&&!spacing?SPREAD_TRIES:BONE_TRIES)){
           const nx=e.x+(sx*Math.cos(angle)-sz*Math.sin(angle))*push,nz=e.z+(sx*Math.sin(angle)+sz*Math.cos(angle))*push;
-          if(((!ctx.directive&&e.kind!=='stalker'&&!hordeHasFloor(e)&&!spacing)||!blocked(nx,nz,e))&&separated(nx,nz)){e.x=nx;e.z=nz;break;}
+          if(((!ctx.directive&&e.kind!=='stalker'&&!hordeHasFloor(e)&&!gap)||!blocked(nx,nz,e))&&(separated(nx,nz)||spreadImproves(nx,nz))){e.x=nx;e.z=nz;break;}
         }
       }
       const vx=e.x-oldX,vz=e.z-oldZ,step=Math.hypot(vx,vz),side=step>1e-5?(vx*Math.cos(e.yaw)-vz*Math.sin(e.yaw))/step:0;

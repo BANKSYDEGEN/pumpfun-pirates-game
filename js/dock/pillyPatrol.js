@@ -34,7 +34,9 @@ export function patrolFormation(e,p,walk,mates){
   const x=p.x+Math.sin(angle+offset)*r,z=p.z+Math.cos(angle+offset)*r;
   if(walk(x,z,e)&&mates.every(q=>q===e||q.dead||distance(q,x,z)>1.48))return{x,z};
  }
- return p;
+ // A blocked approach is not permission to pile on the captain's center.
+ // Re-evaluate a legal independent lane next tick. Combat reach still uses p.
+ return Number.isFinite(e.x)&&Number.isFinite(e.z)?{x:e.x,z:e.z}:p;
 }
 
 function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded, crewDefender=null, crewHurt=null }) {
