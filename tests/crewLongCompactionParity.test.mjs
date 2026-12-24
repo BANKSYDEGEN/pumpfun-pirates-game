@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {compactLongCrew} from '../js/crewNativeV7.js';
+import {compactLongCrew,compactLongCrewForDetail} from '../js/crewNativeV7.js';
 
 // Exact released v1192 reference, intentionally kept independent.
 function compactLongCrewLegacy(source, step=.10) {
@@ -119,4 +119,15 @@ test('foreign incomplete or bad indices retain exact legacy exceptional behaviou
  const source=sourceFrom([row([0,0,0]),row([1,0,0]),row([0,1,0]),row([0,0,1])],[0,1,2,0,1,999,0,2,888,0,2,3,1,2]);
  const a=compactLongCrewLegacy(source),b=compactLongCrew(source);compare(a,b);
  source.dispose();a.geometry.dispose();b.geometry.dispose();
+});
+
+test('Low and mobile detail use the exact memory-conservative legacy bake; desktop High uses optimized bake',()=>{
+ const source=sourceFrom([row([0,0,0]),row([1,0,0]),row([0,1,0]),row([0,0,1])],[0,1,2,0,2,3]);
+ const old=Map.prototype.clear,paths=[];
+ Map.prototype.clear=function(){const stack=new Error().stack;if(stack.includes('compactLongCrewLegacy'))paths.push('legacy');else if(stack.includes('compactLongCrew ('))paths.push('optimized');return old.call(this);};
+ let low,high;
+ try{low=compactLongCrewForDetail(source,true);assert.ok(paths.length&&paths.every(p=>p==='legacy'));paths.length=0;high=compactLongCrewForDetail(source,false);assert.ok(paths.length&&paths.every(p=>p==='optimized'));}
+ finally{Map.prototype.clear=old;}
+ compare(low,high);
+ source.dispose();low.geometry.dispose();high.geometry.dispose();
 });

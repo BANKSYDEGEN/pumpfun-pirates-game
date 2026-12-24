@@ -357,9 +357,57 @@ export function compactLongCrew(source, step=.10) {
  sync();geometry.setIndex(indices);geometry.boundingSphere=source.boundingSphere?.clone()||null;
  return {geometry,source,sync};
 }
+// Low includes all phones, even when their menu selects High. Retain the
+// v1192 bake there: the faster desktop key partition increased gross
+// transient JS allocations in the measured Low compiler fixtures.
+function compactLongCrewLegacy(source, step=.10) {
+ const A=source.attributes,P=A.position,I=A.aInfo,O=A.aOrigin,K=A.aPart,C=A.color,U=A.uv;
+ const remap=new Int32Array(P.count).fill(-1),pick=[],indices=[],map=new Map();
+ const orig=O.array,info=I.array,pp=P.array,cc=C.array,uv=U.array,part=K.array;
+ const inv=1/step,cell=v=>Math.round(v*inv)+64,shade=v=>Math.round(v*5);
+ let last=-1;
+ for(let i=0;i<P.count;i++){
+  const j=i*3,k=i*4;
+  if(last<0||orig[j]!==orig[last*3]||orig[j+1]!==orig[last*3+1]||orig[j+2]!==orig[last*3+2]||info[k]!==info[last*4]||info[k+1]!==info[last*4+1]||info[k+2]!==info[last*4+2]||info[k+3]!==info[last*4+3]){last=i;map.clear();}
+  if(part[i]>=4.5)continue; // telescope / wheel are below useful pixel size
+  const slot=uv[i*2]<-.5?-1:Math.floor(uv[i*2]*.5);
+  const x=cell(pp[j]),y=cell(pp[j+1]),z=cell(pp[j+2]),r=shade(cc[j]),g=shade(cc[j+1]),b=shade(cc[j+2]);
+  // All normal crew materials/coordinates fit these packed integer fields.
+  // Rare outliers retain an exact string key rather than wrapping.
+  const key=x>=0&&x<128&&y>=0&&y<128&&z>=0&&z<128&&r>=0&&r<8&&g>=0&&g<8&&b>=0&&b<8
+   ? ((((((part[i]*8+slot+1)*128+x)*128+y)*128+z)*8+r)*8+g)*8+b
+   : [part[i],slot,x,y,z,r,g,b].join(',');
+  let id=map.get(key);
+  if(id===undefined){id=pick.length;map.set(key,id);pick.push(i);}
+  remap[i]=id;
+ }
+ const unique=new Set(),ix=source.index.array,n=pick.length;
+ for(let i=0;i<ix.length;i+=3){
+  const a=remap[ix[i]],b=remap[ix[i+1]],c=remap[ix[i+2]];
+  if(a<0||b<0||c<0||a===b||b===c||c===a)continue;
+  const x=Math.min(a,b,c),y=x===a?b:x===b?c:a,z=x===a?c:x===b?a:b;
+  const key=n<200000?(x*n+y)*n+z:x+','+y+','+z;
+  if(unique.has(key))continue;unique.add(key);indices.push(a,b,c);
+ }
+ const geometry=new THREE.BufferGeometry(),versions={};
+ function sync(){
+  for(const [name,attr] of Object.entries(source.attributes)){
+   if(versions[name]===attr.version)continue;
+   let dst=geometry.getAttribute(name);
+   if(!dst){dst=new THREE.BufferAttribute(new attr.array.constructor(pick.length*attr.itemSize),attr.itemSize,attr.normalized);geometry.setAttribute(name,dst);}
+   for(let i=0;i<pick.length;i++)for(let j=0;j<attr.itemSize;j++)dst.array[i*attr.itemSize+j]=attr.array[pick[i]*attr.itemSize+j];
+   dst.needsUpdate=true;versions[name]=attr.version;
+  }
+ }
+ sync();geometry.setIndex(indices);geometry.boundingSphere=source.boundingSphere?.clone()||null;
+ return {geometry,source,sync};
+}
+export function compactLongCrewForDetail(source,low){
+ return low?compactLongCrewLegacy(source):compactLongCrew(source);
+}
 function showLongCrew(s){
  const source=watchSource(s);
- if(s.long?.source!==source){s.outer.geometry.dispose();s.long=compactLongCrew(source);s.outer.geometry=s.long.geometry;}
+ if(s.long?.source!==source){s.outer.geometry.dispose();s.long=compactLongCrewForDetail(source,s.low);s.outer.geometry=s.long.geometry;}
  else s.long.sync();
  s.outer.material=s.mesh.material;s.outer.visible=true;s.mesh.visible=false;
 }
