@@ -222,6 +222,7 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     paintGrid();
     note.textContent=tr(ok?'Ship skin equipped.':'Could not equip this skin.');
   }
+  let storyColorChosen=false;
   async function applyPaint(reset){
     if(!allowed())return;
     const next=reset?null:{...draft}, previous=loadAppliedPaint(wallet,storage);
@@ -241,6 +242,8 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     savePaint(storage,draft,wallet);
     const detail={};
     dispatchEvent(new CustomEvent('pfp-ship-paint',{detail}));
+    if(!reset&&storyColorChosen&&berth&&allowed())work?.painted?.();
+    if(reset)storyColorChosen=false;
     if(allowed()){
       status(tr(changing?'Classic equipped. It will show your colors when it loads.':reset?'Original standard colors restored.':detail.applied?'Paint applied on this device.':'Paint saved for Classic.'));
       render();
@@ -278,8 +281,8 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     if(b.hasAttribute('data-save'))return status(savePaint(storage,draft,wallet)?'Draft saved on this device.':'Could not save to this device.');
     if(busy)return;
     if(b.hasAttribute('data-apply')||b.hasAttribute('data-reset'))return applyPaint(b.hasAttribute('data-reset'));
-    if(b.dataset.area){draft[b.dataset.area]=b.dataset.color;status('');}
-    if(b.dataset.theme){draft={...PAINT_THEMES[b.dataset.theme]};status('');}
+    if(b.dataset.area){storyColorChosen=true;draft[b.dataset.area]=b.dataset.color;status('');}
+    if(b.dataset.theme){storyColorChosen=true;draft={...PAINT_THEMES[b.dataset.theme]};status('');}
     if(b.dataset.angle!==undefined){angle=Number(b.dataset.angle);prepare(angle);}
     render();
   });

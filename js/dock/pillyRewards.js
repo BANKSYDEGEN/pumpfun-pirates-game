@@ -46,7 +46,7 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,on
       if(r.gold!=null&&Number.isFinite(+r.gold))credit?.(r);
       if(r.dead&&Number(r.delta)===50&&!e.rewardShown){
         e.rewardShown=true;
-        if(!r.practice&&!r.retry&&e.encounter)voyage('patrol',{key:String(e.encounter)});
+        if(!r.practice&&!r.retry&&e.encounter)voyage('patrol',{key:String(e.encounter),spawn:s.spawn});
         if(r.fort_chart==='legendary'||r.fort_chart==='rare'){
           onChart?.(r.fort_chart);
           notify?.('+50 BOOTY · '+r.fort_chart.toUpperCase()+' TREASURY MAP · CHECK YOUR CHARTS',4800);

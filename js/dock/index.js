@@ -1,3 +1,4 @@
+import {getRunLevels} from '../shop.js';
 import { gfxFlags } from '../phoneMode.js';
 import {routineActionNotice,mountGameNotice} from '../actionNotices.js';
 import {coastContacts} from '../wildlifeContact.js';
@@ -1215,10 +1216,25 @@ export async function createDock(ctx) {
   let sideStory = null; try { sideStory = createStory({ campaign:false, scene, camera, world, layout, walker, pirate, battle, treasure, inventory: () => inventory, isWinter: () => !!game.snow, shards: () => idolShards, pvp: () => ctx.pvp(), toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, low: LOW, now: () => game.t, ship: () => ctx.getPlayer?.(), isOn: () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse, onFoot: () => onFoot }); } catch (e) { console.warn('[story]', e); } // Golden Idol / side work only. Campaign cannot start here.
   // The new Chapter One is the Harbor campaign. No old quest controller is
   // constructed, migrated or paid here; existing player and activity data stay put.
-  let story=null,storyLoad=null,nextStoryLoad=0;
+  let story=null,storyLoad=null,nextStoryLoad=0,storyMode='legacy',storyModeScope='',storyWanted='legacy',storyModeCheck=0;
+  const storyScope=()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';};
+  const storyModeKey=()=> 'pfp.chapter.display.v1.'+storyScope();
+  function selectedChapter(){
+    const now=performance.now();if(now<storyModeCheck)return storyWanted;storyModeCheck=now+500;
+    const key=storyModeKey();if(key!==storyModeScope){storyModeScope=key;try{storyWanted=localStorage.getItem(key)==='fifth'?'fifth':'legacy';}catch{storyWanted='legacy';}}
+    return storyWanted;
+  }
+  function switchChapter(mode){
+    if(!['legacy','fifth'].includes(mode)||storyLoad)return;
+    try{storyModeScope=storyModeKey();localStorage.setItem(storyModeScope,mode);storyWanted=mode;}catch{toast('Could not save the story selection on this device.');return;}
+    story?.dispose();story=null;nextStoryLoad=0;
+  }
   function chapterTick(dt){
+    const want=selectedChapter();
+    if(story&&want!==storyMode){story.dispose();story=null;nextStoryLoad=0;}
     if(!story&&!storyLoad&&harborOn()&&!hidden()&&performance.now()>=nextStoryLoad){
-      storyLoad=import('./firstVoyage.js').then(({installVoyage})=>{
+      storyMode=want;
+      storyLoad=(want==='fifth'?import('./fifthLight.js'):import('./firstVoyage.js')).then(({installVoyage})=>{
         const live=()=>harborOn()&&!hidden()&&!ctf?.mine?.()&&!!P()?.alive;
         story=installVoyage({world,layout,walker,battle,camera,toast,live,
           watchState:()=>({w:walker.w,foot:onFoot&&!deckWalk,free:walker.freeSwim.active,me:battle.me,ship:P(),
@@ -1228,7 +1244,9 @@ export async function createDock(ctx) {
               ADM.noclip||ADM.frozen||mm?.voyageBusy?.()||canoe?.mode==='canoe'||tavern?.modal||casinoUi?.isOpen||squadHall?.isOpen||squadHall?.noteOpen)}),
           anchors:{scene,low:LOW},foot:()=>onFoot&&!deckWalk&&!shipHull?.inHull&&!houses?.inHouse,hero:P,starterShirt:(item,op)=>ctx.pvp()?.starterShirt?.(item,op),shirtFit:()=>getLocalGear()?.body,
           crate:()=>mm?.crateTarget?.(),activity:()=>mm?.voyageActivity?.()||{},mooredBerth:()=>docking.mode==='docked'?docking.berth:null,bellSound:ctx.sfx?.voyageBell,
-          scope:()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';},
+          scope:storyScope,switchChapter,ownerProof:captureInventoryOwner,
+          hull:()=>getRunLevels().hull,
+          atStand:()=>!!nearbyPaintStand(docking.berth),
           blocked:()=>anyModalOpen()||sideStory?.cardOpen||imap.isOpen||treasure.isOpen||islandPirates?.open||battle.me.down>0||
             document.documentElement.classList.contains('hud-hide')||document.documentElement.classList.contains('mg-on')});
       }).catch(e=>{nextStoryLoad=performance.now()+15000;console.warn('[first voyage] unavailable',e);})
@@ -2179,6 +2197,7 @@ export async function createDock(ctx) {
           if(ok)dispatchEvent(new CustomEvent('pfp-save-now'));
           return ok;
         },
+        painted:()=>{if(!adminProof&&canWork())story?.painted?.();},
         decor:()=>cabinDecorStyle(wallet),
         decorSaved:id=>cabinDecorSaved(wallet)===id,
         setDecor:id=>canWork()&&setCabinDecorStyle(P()?.mesh,id,wallet)

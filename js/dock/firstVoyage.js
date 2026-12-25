@@ -16,7 +16,7 @@ import {getRunLevels} from '../shop.js'
 import {TOWERS,RISE} from '../island/areas/roostSite.js'
 import {route,freshVoyage,restoreVoyage,prompt,controls,reduceVoyage,missionGivers,missionAccepted,casePending,caseClues,dockPuzzle,towPrompt,STARTER_SHIRTS,hasStarterShirtReceipt} from './voyageRules.js'
 
-export function installVoyage({layout,world,battle,walker,scope,live,blocked,foot,hero,starterShirt,shirtFit,crate,activity=()=>({}),mooredBerth=()=>null,bellSound,toast,watchState,anchors}){
+export function installVoyage({layout,world,battle,walker,scope,live,blocked,foot,hero,starterShirt,shirtFit,crate,activity=()=>({}),mooredBerth=()=>null,bellSound,toast,watchState,anchors,switchChapter}){
  const panel=document.createElement('section')
  panel.style.cssText='position:fixed;z-index:24;top:var(--voyage-top,calc(135px + env(safe-area-inset-top,0px)));left:12px;color:#fff4d8;font:14px/1.35 system-ui;width:min(var(--vh-rail,252px),63vw);box-sizing:border-box;max-width:calc(100vw - 24px);border-radius:12px;border:1px solid #b69a63aa;box-shadow:0 4px 14px #0006;background:#091d29f5;padding:8px;pointer-events:none'
  panel.id='first-voyage-journal';panel.setAttribute('aria-label','Chapter One · First Voyage')
@@ -24,7 +24,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  panel.style.overflowY='auto';panel.style.overscrollBehavior='contain'
  panel.hidden=true;document.body.append(panel)
  let state=freshVoyage(),owner='',last='',collapsed=true,lastNear=null,clock=0,destination=null,stopped=false,book=false
- let returnToTalk=false,filmFocus=null
+ let returnToTalk=false,filmFocus=null,chapterMenu=false
  let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null,shirtOptions=null,shirtSelected=null,shirtWork=null,shirtError='',shirtNeedsOrder=false,puzzlePad=false,puzzleFocus=false
  const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return (available?.mode==='turnin'?tr('REPORT TO CAP’N REDCOAT'):tr('TALK TO {NAME}').replace('{NAME}',()=>String(available?.mode==='pickup'?'BEA':available?.name||'MISSION GIVER').toUpperCase()))}}
  world.footInteract.push(offerQ)
@@ -64,7 +64,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  function account(){
  const next=chapterKey(scope())
  if(next===owner)return
- endNpcLine('voyage');clearSignal();closePuzzle();returnToTalk=false;filmFocus=null;owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
+ endNpcLine('voyage');clearSignal();closePuzzle();returnToTalk=false;filmFocus=null;owner=next;last='';destination=null;chapterMenu=false;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
  films?.account(owner);cast?.clear()
  try{state=restoreVoyage(JSON.parse(localStorage.getItem(owner)))}catch{}
  }
@@ -383,10 +383,12 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    handIn.disabled=!!shirtWork;handIn.setAttribute('data-ok','yes')
   }
   button(o.mode==='offer'?'Not now':'Close conversation',()=>dismissOffer(true)).setAttribute('data-ok','no')
+  if(switchChapter&&!shirtWork&&o.mode==='offer')button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'))
   const primary=panel.querySelector('[data-ok=yes]');if(primary)primary.dataset.offerFocus='primary'
   panel.querySelector('[data-ok=no]').dataset.offerFocus='close'
  }else{
   const talk=button(o.mode==='turnin'?'Report to Cap’n Redcoat':tr('Talk to {name}').replace('{name}',()=>o.name),()=>openOffer(at,expectedOwner))
+  if(switchChapter&&!shirtWork&&o.mode==='offer')button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'))
   talk.dataset.offerFocus='talk'
   if(restore)focusJournalControl(talk)
   addSceneButton()
@@ -578,6 +580,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  if(!collapsed){const track=document.createElement('div');track.style.cssText='background:#36525b;height:3px;margin:7px 0 9px;border-radius:3px'
  const progress=document.createElement('div');progress.style.cssText='background:#86e0bf;height:3px;width:'+Math.min(100,100*at/route.findIndex(x=>x[0]==='dispatch'))+'%';track.append(progress);panel.append(track)}
  if(!collapsed){
+ if(switchChapter)button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'))
  const step=state.step,id=route[at][0],finish=finalTrial(state),lead=missionAccepted(state)&&leadTrial(id,state),task=finish||lead||id==='bell'?null:challenge(id)
  if(shift){
   const point=document.createElement('div')
@@ -761,6 +764,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
     if(last!==signature){
      const focus=panel.contains(document.activeElement)?document.activeElement.dataset.sceneMenuFocus:null
      last=signature;panel.replaceChildren();panel.style.pointerEvents='auto';addSceneButton()
+     if(switchChapter)button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'))
      const browser=replays.length?button(book?'Close scene replays':'Scene replays',()=>{book=!book;last=''}):null
      if(browser){browser.dataset.sceneMenuFocus='browse';browser.setAttribute('aria-expanded',String(book))}
      let preference=null
@@ -770,6 +774,18 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
       preference.dataset.sceneMenuFocus='preference'
      }
      if(focus)focusJournalControl(focus==='preference'?preference||browser:browser)
+    }
+   }
+  }
+  if(!offerNear&&switchChapter&&live()&&!blocked()&&panel.hidden){
+   panel.hidden=false;panel.style.pointerEvents='auto';
+   const signature=['chapter-menu',owner,state.at,chapterMenu].join('/');
+   if(last!==signature){
+    last=signature;panel.replaceChildren();
+    button(chapterMenu?'MISSIONS ▴':'MISSIONS ▾',()=>{chapterMenu=!chapterMenu;last='';});
+    if(chapterMenu){
+     const instruction=document.createElement('div');instruction.textContent='First Voyage · Talk to '+(o?.name||'the mission giver')+' to begin.';instruction.style.cssText='padding:6px 2px;font-size:12px';panel.append(instruction);
+     button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'));
     }
    }
   }
@@ -799,8 +815,8 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  }
  const unsubscribe=receiveVoyage((action,extra)=>{if(typeof action==='string'&&!/^(accept$|shirt-|case-|tow-|lead-|last-)/.test(action))emit(action,extra)},()=>chapterKey(scope()))
  function dispose(){endNpcLine('voyage');clearSignal();stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
- return {tick,dispose,active:()=>live()&&(missionAccepted(state)||casePending(state)||offerNear),showing:()=>!!films?.guard(),
-  padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(padPuzzle()&&locate().near&&!blocked()){collapsed=false;puzzlePad=puzzleFocus=true;last='';return}if(!missionAccepted(state)&&!casePending(state))return;collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
+ return {tick,dispose,active:()=>live()&&(missionAccepted(state)||casePending(state)||offerNear||!!switchChapter),showing:()=>!!films?.guard(),
+  padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(padPuzzle()&&locate().near&&!blocked()){collapsed=false;puzzlePad=puzzleFocus=true;last='';return}if(!missionAccepted(state)&&!casePending(state)){if(switchChapter){chapterMenu=!chapterMenu;last='';update(0.1);panel.querySelector('button')?.focus({preventScroll:true})}return;}collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
   talk:()=>openOffer(state.at,owner),dismissOffer:()=>dismissOffer(true),get offerOpen(){return offerOpen&&offerNear},
   get cardOpen(){return films?.guard()||false},get mission(){return missionAccepted(state)?route[state.at][0]:null},
   suspend:()=>{clearSignal();closePuzzle();films?.finish();cast?.clear();offerNear=false;dismissOffer();available=null;destination=null},target:()=>live()?destination:null,
