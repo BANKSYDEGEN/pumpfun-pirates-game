@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1235'; // Defer story cinematics until protected ashore.
+const VERSION = 'pfp-v1236'; // Defer story cinematics until protected ashore.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -828,12 +828,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1235",
+  "version": "v1236",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "c1ccdce1ff5c55b3289a4f1f6ee547ad1585b61096c2fda3ef1ecf39f3df615d",
-    "./index.html": "0e9a376a5a9b4bbdaed0c73474d19950851712f658ca43fc61ce6c8242c10259",
+    "./index.html": "ca4572c95745118b02dafcb0913867fcb8f64a7e9a970ba200f47ae85e018aa9",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "9adf1e0c5dc6bb35bf06e92f4dae685cad1215c06d7b3431e4f5a1ffb94dc0b0",
@@ -843,7 +843,7 @@ const RELEASE_INTEGRITY = {
     "./js/adminWorld.js": "967b1d50e47ad628d28b18ab7c88936f7db6ed5687ffbcd97b72e3d96b0c6545",
     "./js/audio.js": "f5ac0a0b3dcbd21de4ca3abb2dc69cd326392c7bd097c3487a58e2306b1dc63c",
     "./js/boot.js": "052ed07989fb4c8982dce78b549c0d3ded2356edf50de9e919dbaccbfb0f7e70",
-    "./js/buildVersion.js": "4e52e01ee258b1be375113b978ed34ebf190b083638ee356ca02237607ff17a3",
+    "./js/buildVersion.js": "725a49d67018857b4781368cffa94124086537463806742d3747ba8e66337d82",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -876,7 +876,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/gpuWarmup.js": "efe6c7a709a77a74cb5d272558acf20f0d9bf94bea80eb57d020ac70fbf25bdb",
     "./js/dock/harborShipModel.js": "47b0ca759b74291b8d97b2659c915a460f529676cb5c9b0fe5b757f663200dc0",
     "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
-    "./js/dock/index.js": "a3b3ff74a34d08f6a97010d77850770fdeb52c0aab3a7448e5b744105d4fde38",
+    "./js/dock/index.js": "e26d8e79477c5a3fc1e7e3e88a991c66c1fe05a3e9e01666497cbacda350fd64",
     "./js/dock/ladders.js": "011ae0c249b75f87e8cceaed2d44ef6dec2b2561a55adb80d503575d279253aa",
     "./js/dock/missionTracker.js": "07e7489ace532d96ac19368793a8a303cfe01c392280baf6ff58297d3d7849ac",
     "./js/dock/nftAura.js": "a3c8882891654a2879ddfe73339cbb053bd84402fdfbfec50184e98efe9be7fd",
@@ -1041,11 +1041,11 @@ const RELEASE_INTEGRITY = {
     "./js/shipFinish.js": "e6ae458f1065be0476df45f4c024e42e4bfa5b8df0cf033cd379ef84f32111d7",
     "./js/shipKit.js": "c62f287d4bac68f071970e596a6ce3e079b7e8479ff92f94bcc08fc8100cfce0",
     "./js/shipPaint.js": "0513585c63c71a68c107eee8d3c0e1008ec3728a781e9322458299d76177e0be",
-    "./js/shipPaintDialog.js": "77ebd4a0ec34f7a31b550b89da4fcedf822526377a35c91e60e30ce01b0357be",
+    "./js/shipPaintDialog.js": "7444fb6f1e739d795e4098b36a736452950ba239084cce56bd42ac77dd1848b3",
     "./js/shipPaintLocal.js": "b2b3fca467dfcd39a7a637d67bda59cc84a3c702d2af5758a9b4ff8b428a5e3b",
     "./js/shipPartsCatalog.js": "a28aadde161bca199e71cdcc3221a77f017636e4df46d351dd665657cb36da97",
     "./js/shipProgression.js": "02255e656055b147a70a1e79d59a2acaec70fe8bd09f9a19f3cac04b0081412f",
-    "./js/shipWorkshopUpgrades.js": "24e86adcc88c75e39dd1564746ce4f8ea0f5ae6322e2b71772c240036e720114",
+    "./js/shipWorkshopUpgrades.js": "b218f275c531ea87e3e33fe611210b6368af13e8b68480d0bb6d85d3ce7dd90d",
     "./js/ships.js": "67212cbcd200bc2ae8527107419695c82eb5805a3b28d26d66c73ded31420a24",
     "./js/shop.js": "58f98b81d34a73f231bff0f18f444a38b86b15aeab89945fc6f620bb0667a09c",
     "./js/shopCatalog.js": "40d0b7993683162d9bb87a84b6395a0d9046764145aadac287ba178884580588",

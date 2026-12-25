@@ -57,7 +57,9 @@ export function renderWorkshopUpgrades(root,plan,{busy=false,actionOf=upgradeAct
     art.querySelector('.paint-track-stats').replaceChildren(...t.base.filter(m=>primary.has(m.name)).map(metric));
     art.querySelector('.work-upgrade-extra-stats').replaceChildren(...t.base.filter(m=>!primary.has(m.name)).map(metric));
     const supplies=art.querySelector('.work-upgrade-supplies');
-    const rows=recipe(t.id,t.level+1);
+    const materialsLive=parts?.enabled===true&&parts.enrolled===true;
+    supplies.hidden=!materialsLive;supplies.style.display=materialsLive?'':'none';
+    const rows=materialsLive?recipe(t.id,t.level+1):[];
     supplies.replaceChildren(node('b',null,tr(t.next?'Next tier supplies':'Supplies')));
     if(rows.length){
       for(const r of rows){
@@ -78,7 +80,7 @@ export function renderWorkshopUpgrades(root,plan,{busy=false,actionOf=upgradeAct
       const ingredients=recipe(t.id,step.level).map(part=>part.qty+' × '+tr(part.label)).join(' · ');
       r.append(node('b',null,step.label),node('span',null,step.value),node('span','work-upgrade-tier-price',booty(step.cost)),
         node('small',null,step.level<=t.level?tr('Installed'):step.requiresHull?fmt('Requires {hull}',{hull:step.requiresHull}):step.level===t.level+1?tr('Next'):tr('Previous tier required')),
-        node('small','work-upgrade-tier-supplies',ingredients));
+        ...(materialsLive?[node('small','work-upgrade-tier-supplies',ingredients)]:[]));
       return r;
     }));
     art.querySelector('.work-upgrade-remaining').textContent=t.remaining?fmt('{cost} to finish this track. Tiers install in order.',{cost:booty(t.remaining)}):tr('All tiers installed.');
