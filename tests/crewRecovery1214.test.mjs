@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import './helpers/threeRegister.mjs';
+globalThis.location=new URL('http://localhost/?coast=1');
 const {recoveryLanding,recoveryTrail,recoveryTarget,recoveryContact,recoveryRide,stepRecoveryRide,recoveryProgressClear,harborRecoveryLadder}=await import('../js/onfoot/crewRecovery.js');
 const L={upOnly:true,climbable:true,kind:'mole',frame:'town',outX:0,outZ:-1,grabX:0,grabZ:-.55,faceX:0,faceZ:-.32,landX:0,landZ:1.45,yTop:2.4};
 let layer=null;
@@ -40,14 +41,18 @@ test('runtime dry route search is resumable and bounded; blocked openings never 
  for(let i=0;i<20;i++){n=0;const spot=recoveryLanding(blocked,L,cap,[],state);assert.equal(spot,null);assert.ok(n<150,n);assert.equal(layer,null);}
 });
 
-test('broader recovery only surveyed Harbor plaza kinds; no berth/cove/lagoon/manual or other routes',()=>{
+test('recovery only surveyed Harbor town kinds and exact B1–B10 berth records; no Crimson/cove/lagoon/manual routes',()=>{
  for(const kind of ['mole','boardwalk','jetty_end','jetty_side'])assert.equal(harborRecoveryLadder({...L,kind}),true);
  for(const kind of ['berth_recovery','cove','lagoon','east','hq','street','unknown'])assert.equal(harborRecoveryLadder({...L,kind}),false);
  assert.equal(harborRecoveryLadder({...L,upOnly:false}),false);assert.equal(harborRecoveryLadder({...L,climbable:false}),false);
+ const berth={...L,frame:'harbor',kind:'berth_recovery',berth:'B10',id:'berth_recovery_B10'};
+ assert.equal(harborRecoveryLadder(berth),true);
+ for(const extra of [{id:'berth_recovery_B1'},{berth:'B1'},{id:'berth_recovery_B11',berth:'B11'},{frame:'town'},{frame:'foot'},{kind:'jetty_end'},{upOnly:false},{climbable:false},{id:'berth_recovery_B10_other'},{berth:'B010'}])
+   assert.equal(harborRecoveryLadder({...berth,...extra}),false,JSON.stringify(extra));
  for(const frame of ['foot','harbor',undefined])for(const kind of ['mole','boardwalk','jetty_end','jetty_side'])assert.equal(harborRecoveryLadder({...L,kind,frame}),false);
 });
 
-test('actual Harbor plaza deck/collider survey: only authored lip then clear dry side path, three slots when captain clears',async()=>{
+test('actual Harbor plaza and ten berth deck/collider survey: only authored lip then clear dry side path',async()=>{
  const {readFileSync}=await import('node:fs');
  const PV=await import('../js/island/plazaTown.js'),CO=await import('../js/island/coast.js');
  const {createHarborDeckLookup}=await import('../js/dock/world.js');
@@ -91,6 +96,28 @@ test('actual Harbor plaza deck/collider survey: only authored lip then clear dry
        assert.ok(!hit(x,z),L.id+' off-authored route collision');assert.ok(Math.abs(deckAt(x,z)-L.yTop)<.16,L.id+' dry support');
      }
      slots.push(spot);
+   }
+ }
+ // The marked near-ship recovery ladders are a distinct frame/kind shared
+ // with remote Crimson. Verify exact live layout records, not just labels.
+ const {coastLayout}=await import('../js/dock/layout.js'),layout=await coastLayout();
+ const berthLadders=mapLadders(layout.berthRescue,{}),berthDeck=createHarborDeckLookup(layout.decks);
+ const harborBerthWorld={deckAt:berthDeck,blocked:hit,layer(){}};
+ assert.equal(berthLadders.length,14);
+ for(const l of berthLadders){
+   const berth=layout.berths.find(b=>b.id===l.berth);assert.ok(berth,l.id);
+   assert.equal(harborRecoveryLadder(l),!berth.remote,l.id);
+   if(berth.remote)continue;
+   assert.equal(l.frame,'harbor');assert.equal(l.id,'berth_recovery_'+l.berth);
+   assert.equal(berthDeck(l.landX,l.landZ),l.yTop);assert.equal(berthDeck(l.grabX,l.grabZ),null);
+   const inside=(x,z)=>CO.inPoly(x,z,layout.safe.pts);
+   assert.ok(inside(l.landX,l.landZ)&&inside(l.grabX,l.grabZ),l.id+' safe Harbor contact');
+   for(const d of [0,2.6]){
+     const cap={x:l.landX-l.outX*d,y:l.yTop,z:l.landZ-l.outZ*d},slots=[];
+     for(let i=0;i<3;i++){
+       const s=recoveryLanding(harborBerthWorld,l,cap,slots.map(q=>({...q,y:l.yTop})));
+       assert.ok(s,l.id+' clear side slot '+i);assert.ok(inside(s.x,s.z)&&inside(s.pivotX,s.pivotZ),l.id+' safe Harbor side route');slots.push(s);
+     }
    }
  }
 });

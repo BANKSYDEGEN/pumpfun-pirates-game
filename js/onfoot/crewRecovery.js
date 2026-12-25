@@ -5,10 +5,17 @@ import { dryDockSupport } from './dockFollowerFooting.js';
 
 // Initial broader rollout is restricted to surveyed and natively replayed
 // Harbor Quay town-frame authored plaza kinds. Crimson East reuses jetty
-// kind names in the foot frame; do not admit those. Berth/cove/lagoon/manual/dry
+// kind names in the foot frame; do not admit those. Crimson berth/cove/lagoon/manual/dry
 // ladders, including outside-harbor combat routes, retain old behavior.
 const HARBOR_RECOVERY_KINDS=new Set(['mole','boardwalk','jetty_end','jetty_side']);
-export function harborRecoveryLadder(L){return !!L?.upOnly&&!!L.climbable&&L.frame==='town'&&HARBOR_RECOVERY_KINDS.has(L.kind);}
+const HARBOR_BERTHS=new Set(['B1','B2','B3','B4','B5','B6','B7','B8','B9','B10']);
+export function harborRecoveryLadder(L){
+  if(!L?.upOnly||!L.climbable)return false;
+  if(L.frame==='town')return HARBOR_RECOVERY_KINDS.has(L.kind);
+  // Harbor and remote Crimson berth-recovery records share kind/frame.
+  // Admit only surveyed Harbor B1–B10, matching both berth and exact ID.
+  return L.frame==='harbor'&&L.kind==='berth_recovery'&&HARBOR_BERTHS.has(L.berth)&&L.id==='berth_recovery_'+L.berth;
+}
 const gap=(x,z,a,b)=>Math.hypot(x-a,z-b);
 const pointGap=(x,z,ax,az,bx,bz)=>{
   const dx=bx-ax,dz=bz-az,d=dx*dx+dz*dz,t=d?Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/d)):0;

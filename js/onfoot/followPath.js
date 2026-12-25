@@ -92,10 +92,18 @@ export function followStep(c, o, dt, env) {
     const got = move(c, dx / d * c.speed * dt, dz / d * c.speed * dt);
     // Only feed the native visual gait what actually travelled. Preserve
     // the existing mover, acceleration, stuck and physical-body inputs.
-    if(localLane)c.followTravelSpeed=Math.min(c.speed,Math.hypot(c.x-px,c.z-pz)/Math.max(.001,dt));
+    const travelX=c.x-px,travelZ=c.z-pz,travel=localLane?Math.hypot(travelX,travelZ):0;
+    if(localLane)c.followTravelSpeed=Math.min(c.speed,travel/Math.max(.001,dt));
     c.stuck = got < 0.3 ? c.stuck + dt : 0;
-    if (c.stuck > 1.5) { const q = wait || trail.at(back, o.x, o.z), w2 = ko(q[0], q[1], i) || q; c.x = w2[0]; c.z = w2[1]; c.stuck = 0; }
-    let dy = Math.atan2(dx, dz) - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * Math.min(1, dt * 10); c.idleT = 0;
+    const regrouped=c.stuck>1.5;
+    if (regrouped) { const q = wait || trail.at(back, o.x, o.z), w2 = ko(q[0], q[1], i) || q; c.x = w2[0]; c.z = w2[1]; c.stuck = 0; }
+    // Our dry local crew should face the actual accepted step when
+    // sliding around a prop, rather than moonwalking toward the blocked
+    // crumb. Below the existing .13m/s Walk deadband, legacy callers and all physical inputs stay old.
+    const slide=localLane&&!regrouped&&c.followTravelSpeed>.13&&
+      (Math.abs(travelX*dz-travelZ*dx)>1e-6*travel*d||travelX*dx+travelZ*dz<0);
+    const walkHeading=slide?Math.atan2(travelX,travelZ):Math.atan2(dx,dz);
+    let dy = walkHeading - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * Math.min(1, dt * 10); c.idleT = 0;
   } else {   // idle: face you, glance around every few seconds
     c.idleT += dt; if (c.idleT > 3 + i) { c.idleT = 0; c.look = (Math.random() - 0.5) * 1.6; }
     const face = Math.atan2(o.x - c.x, o.z - c.z) + (c.idleT < 1.4 ? c.look : 0); let dy = face - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * Math.min(1, dt * 3);
