@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1231'; // Complete the optional three-chapter story journal.
+const VERSION = 'pfp-v1232'; // Owner portal guard, Low crew crest lighting, and device-safe ship kit preloads.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -828,21 +828,22 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1231",
+  "version": "v1232",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "b17ae66f2f7123200b83cfbcf0077084aef482d9d648f3bba9cf117e3d5efb67",
-    "./index.html": "b6271e99b9c1225bf3e789c77e09be482756137524b341e306b749d10c76023f",
+    "./index.html": "754638c8a26f6e9616982d94477c6bb910379281ed10c5fe7ca8040861f06581",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
-    "./js/adminMenu.js": "5442407c44a6c87d820341154500e747827c4f2ebe84b6d15b1e13360a01767e",
+    "./js/adminMenu.js": "9adf1e0c5dc6bb35bf06e92f4dae685cad1215c06d7b3431e4f5a1ffb94dc0b0",
+    "./js/adminPortal.js": "79e65882df95ac2e173c657145ce8f15e54e7c00509f0376d59cc7aabefc7a13",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "5f077ae3d0c8035a26127b09819a0bd0f7f47af93c6564ab1475c07da02ecfa8",
     "./js/adminWorld.js": "967b1d50e47ad628d28b18ab7c88936f7db6ed5687ffbcd97b72e3d96b0c6545",
     "./js/audio.js": "f5ac0a0b3dcbd21de4ca3abb2dc69cd326392c7bd097c3487a58e2306b1dc63c",
-    "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "8fd8239d0bf5a96c9d18eb6088cb1554bbbe1ebb5aff92cf17c500157c6e5784",
+    "./js/boot.js": "052ed07989fb4c8982dce78b549c0d3ded2356edf50de9e919dbaccbfb0f7e70",
+    "./js/buildVersion.js": "f68f1cb325113441cd660acb62ef60d655dcfaddecc5e520308713715ac8d775",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -853,7 +854,7 @@ const RELEASE_INTEGRITY = {
     "./js/crew.js": "a3d2f94e212b335ed4d3f911374634c8497da989d843d2285a61b488ce1c9347",
     "./js/crewAiPilly.js": "cd2e53bec6cc7a3590386e6681fc7dd63b15e5d68c31aede732b59c42bd24a7a",
     "./js/crewGunPose.js": "8f673eacf727e77d54a8bdcb035bbb7b7e4df655a209f96c3e11224f4a9e17d5",
-    "./js/crewNativeV7.js": "e63b7f822f4c7620ad0330e6f4b71e07f2af69004791ca53c1340525daa7571f",
+    "./js/crewNativeV7.js": "3ec47d9937c21790cd8153f41c56318fd33cb01a5edf0593cbf7b781a5e3085b",
     "./js/crewPatrolMotion.js": "33bd9f76bc6fd1fe82bf8fe3779994ad22ec3038504503fcb24bf8bb18339834",
     "./js/crewProps.js": "e9c5a99ce8ba6aba47855c8e1cf41d860f7c3c960c9e6125b344d7b9a3b32dd2",
     "./js/crewV4.js": "8cae617330ee35f4598ad94ba17f101e822d635405e7341a052db06407701e14",
@@ -1018,7 +1019,7 @@ const RELEASE_INTEGRITY = {
     "./js/pillyV9.js": "cc230f3cf2bdebb72dc3d9fe0c49da4564b484c3549e8de0c346ee6504a2b33d",
     "./js/pirateGLB.js": "dbcc1d2138a60d7cfc4f9171fc6b0fa75486b281f6b89109669a3119de9d2b8b",
     "./js/pirateGear.js": "dbfd2600e0a5642c8448c857d27ca9600bc7e5af5b70a352e9a8e34075dc2820",
-    "./js/pirateItems.js": "bbf7b4950bdc3595ff083214836e0f77fa617f8b804c3f3049240e3c1b4fb316",
+    "./js/pirateItems.js": "e2cae50dec9822407696dde74a2e87a472048360ae1a64034ee429f71e3756ef",
     "./js/pirateTailoring.js": "32cf3b467204ee84b502aad744357922e1e064ad73391ef2ade6662929f7ec42",
     "./js/pirateV8Ultra.js": "d035ad6d9b073d6ad520a91e08ad995dd5a28471832e3392f5e0ad5ae02e9380",
     "./js/pirateV9.js": "afe8c7658cfe6f4294515d42301543389d897fab2aaf7b32f5a2b790512ab2a1",

@@ -91,7 +91,8 @@ async function template(female,low,gear,colors){
 }
 // Low player wardrobe is intentionally unlit; only its ship-crew clone
 // uses the same cheap sun and hemisphere terms as the distant crew batch.
-const deckWardrobe = m => m.isMeshBasicMaterial && (m.name === 'item_lo' || m.name === 'pirate_gear_lo');
+// The official ordinary Privateer badge uses the existing deck-light branch too.
+const deckWardrobe = m => m.isMeshBasicMaterial && (m.name === 'item_lo' || m.name === 'pirate_gear_lo' || (m.name==='skull_decal' && m.userData.deckLitCrest===true));
 function nativeMaterial(source,palette,width,height,bind,inverse,skinned=true,deck=null){
  if(Array.isArray(source))return source.map(m=>nativeMaterial(m,palette,width,height,bind,inverse,skinned,deck));
  const m=source.clone(),compile=source.onBeforeCompile,key=source.customProgramCacheKey.bind(source);if(skinned)m.defines={...m.defines,USE_SKINNING:''}; const lightGear=deck && deckWardrobe(source);

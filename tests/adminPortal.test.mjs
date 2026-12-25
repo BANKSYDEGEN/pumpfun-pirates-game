@@ -27,7 +27,23 @@ test('missing SQL update degrades to explicit pending; SQL refusal remains forbi
   }
 });
 test('portal does not mount or request data when server says non-owner',async()=>{
-  const calls=[]; await openAdminPortal({call:async a=>{calls.push(a);return{ok:true,owner:false};}});assert.deepEqual(calls,['admin_status']);
+  const calls=[]; await openAdminPortal({current:()=>true,call:async a=>{calls.push(a);return{ok:true,owner:false};}});assert.deepEqual(calls,['admin_status']);
+});
+test('portal opening requires current captured proof and rejects a stale or mock owner response, even before mounting',async()=>{
+  let calls=0,denied=0,valid=true;
+  const call=async()=>{calls++;return{ok:true,owner:true}};
+  await openAdminPortal({call});
+  await openAdminPortal({call,current:()=>false});
+  assert.equal(calls,0);
+  await openAdminPortal({current:()=>valid,call:async()=>{calls++;valid=false;return {ok:true,owner:true};}});
+  assert.equal(calls,1);
+  valid=true;
+  await openAdminPortal({current:()=>valid,call:async()=>({ok:true,owner:true,mock:true}),onDenied:()=>denied++});
+  assert.equal(denied,1);
+  await openAdminPortal({current:()=>valid,call:async()=>({ok:false,status:401}),onDenied:()=>denied++});
+  assert.equal(denied,2);
+  await openAdminPortal({current:()=>valid,call:async()=>({ok:false,status:503}),onDenied:()=>denied++});
+  assert.equal(denied,2);
 });
 test('area classification keeps interior and arena frames separate from island',()=>{
   assert.equal(areaOf({room:'Arena',mode:'foot'}),'Arena');

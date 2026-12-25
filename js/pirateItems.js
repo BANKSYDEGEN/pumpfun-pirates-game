@@ -2561,6 +2561,9 @@ function privateerEmblem(p){
   const low=p.lod==='lo'||!!p.forCrew, lit=worldWardrobeLit(p,ITEM_BY_ID.privateer_skull);
   const Mat=low?(lit?THREE.MeshLambertMaterial:THREE.MeshBasicMaterial):THREE.MeshToonMaterial;
   const mat=new Mat({name:'skull_decal',map:skullTexture(),alphaTest:.4,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,...(low?{}:{gradientMap:gradient()})});
+  // Ordinary crest must use the same world-light hook as existing Low deck clothing.
+  // The tag is local to this real logo; independent studio/borrowed previews stay unchanged.
+  mat.userData.deckLitCrest=true;
   const mesh=new THREE.SkinnedMesh(g,mat);
   mesh.name='skull_decal';mesh.frustumCulled=false;
   mesh.userData.skullDecal=mesh.userData.privateerEmblem=true;

@@ -232,12 +232,33 @@ export function directoryBodyMarkup(state) {
 }
 
 let active = null;
-export async function openAdminPortal({ call, chart, self = () => null, onClose = null }) {
-  if (active) { active.focus(); return; }
-  // Recheck owner on EVERY open. No local URL bypass or cached boolean unlocks data.
+export async function openAdminPortal({ call, chart, self = () => null, onClose = null, current, onDenied = null }) {
+  // The invoking console captures a live identity+proof closure BEFORE lazy
+  // import. An old modal may never survive or reopen after account changes.
+  if (typeof current !== 'function' || current() !== true) return;
+  const focusExisting = () => {
+    if (!active) return false;
+    if (!active.current()) { active.close(); return false; }
+    active.focus(); return true;
+  };
+  if (focusExisting()) return;
+  let invalidated=false, closeThis=null;
+  const invalidate=()=>{invalidated=true;closeThis?.();};
+  const valid=()=>!invalidated&&current()===true;
+  const removeGuards=()=>{
+    globalThis.removeEventListener?.('pfp-xp-identity',invalidate);
+    globalThis.removeEventListener?.('pfp-admin-proof-lost',invalidate);
+  };
+  globalThis.addEventListener?.('pfp-xp-identity',invalidate);
+  globalThis.addEventListener?.('pfp-admin-proof-lost',invalidate);
+  // Recheck owner on EVERY actual open. No URL bypass, stale or mock proof.
   const auth = await call('admin_status').catch(() => null);
-  if (!auth?.ok || auth.owner !== true) return;
-  if (active) { active.focus(); return; }
+  if (!valid() || auth?.ok!==true || auth.owner!==true || auth.mock===true) {
+    removeGuards();
+    if(valid()&&(auth?.status===401||auth?.status===403||auth?.owner===false||auth?.mock===true))onDenied?.(auth);
+    return;
+  }
+  if (focusExisting()) { removeGuards(); return; }
   const previousFocus = document.activeElement;
   // Release any held steering / movement keys before the modal takes focus.
   globalThis.dispatchEvent?.(new Event('blur'));
@@ -272,16 +293,20 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
     <div class="ap-tops"><section><h2>Top purchases · 30 days</h2><div data-top="purchases"></div></section><section><h2>Most held items · current</h2><div data-top="held"></div></section></div>
     <div id="ap-notes" class="ap-section-heading" tabindex="-1"><h2>Data notes</h2></div>
     <div class="ap-unsupported">Last-seen counts use each linked identity's latest profile or leaderboard timestamp, not a historical session log. New saves are first profile creations, not necessarily new players. Booty excludes unsynced device balances. Casino payouts are not recorded, so wins, losses and house profit are unavailable. Historical peak concurrency, retention and item-use frequency are not tracked. Most held does not mean most used.</div>`;
-  root.append(wrap); document.body.append(root); active = root;
+  root.append(wrap); document.body.append(root);
   let selected = null, shown = [], roomSig = '';
   let timer, closed = false, roster = [], liveAt = 0, statsAt = 0, liveOK = false, liveBusy = false, statsBusy = false, stats = null;
   const $ = q => root.querySelector(q), canvas = $('.ap-chart');
   const close = (intentional = false) => {
     if (closed) return; closed = true;
-    window.removeEventListener('resize',paintLive); clearInterval(timer);
-    root.remove(); active=null; previousFocus?.focus?.();
-    if (intentional) onClose?.();
+    removeGuards();window.removeEventListener('resize',paintLive);clearInterval(timer);
+    roster=[];shown=[];stats=null;selected=null;roomSig='';dirState={kind:'idle',rows:[]};dirCursors=[]; // drop the old owner's cached data
+    canvas.width=canvas.height=1;wrap.replaceChildren();root.replaceChildren();root.remove();active=null;
+    if (intentional && valid()) { previousFocus?.focus?.();onClose?.(); }
   };
+  const guard=()=>{if(closed)return false;if(!valid()){close();return false;}return true;};
+  closeThis=close;
+  active={current:valid,close,focus:()=>root.focus()};
   $('[data-close]').onclick = () => close(true);
   function jump(target) {
     const header = $('.ap-head-shell');
@@ -306,7 +331,7 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
     $('[data-dir-next]').disabled = dirBusy || !dirState.nextCursor;
   }
   async function loadDirectory({ reset = false, pageIndex = null } = {}) {
-    if (closed || dirBusy) return;
+    if (!guard() || dirBusy) return;
     if (reset) { dirCursors = [null]; dirPageIdx = 0; }
     else if (pageIndex !== null) { dirPageIdx = Math.max(0, pageIndex); }
     const cursor = dirCursors[dirPageIdx] ?? undefined;
@@ -321,8 +346,8 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
       if (query) payload.query = query;
       if (cursor) payload.cursor = cursor;
       const r = await call('admin_player_directory', payload);
-      if (closed) return;
-      if (r?.status === 403) { close(); return; }
+      if (!guard()) return;
+      if (r?.status===401||r?.status===403) { close(); return; }
       if (r?.pending === true || r?.status === 503 || r?.error === 'directory_pending') {
         dirState = { kind: 'pending', rows: [], nextCursor: null, coverage: null, asOf: null, message: '' };
       } else if (r?.ok && Array.isArray(r.rows)) {
@@ -340,10 +365,10 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
         dirState = { kind: 'error', rows: [], nextCursor: null, coverage: dirState.coverage, asOf: null, message: r?.error || 'Unable to load player directory.' };
       }
     } catch {
-      if (!closed) dirState = { kind: 'error', rows: [], nextCursor: null, coverage: dirState.coverage, asOf: null, message: 'Directory request failed. Check your connection and retry.' };
+      if (guard()) dirState = { kind: 'error', rows: [], nextCursor: null, coverage: dirState.coverage, asOf: null, message: 'Directory request failed. Check your connection and retry.' };
     } finally {
       dirBusy = false;
-      if (!closed) paintDirectory();
+      if (guard()) paintDirectory();
     }
   }
   $('[data-dir-form]').addEventListener('submit', e => { e.preventDefault(); loadDirectory({ reset: true }); });
@@ -381,6 +406,7 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
     return stale;
   }
   function paintLive() {
+    if(!guard())return;
     const stale = shownStale = paintLiveStatus();
     const list = liveAt && !stale ? roster : [];
     const hasSnapshot = !!liveAt && !stale;
@@ -435,24 +461,24 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
     }
   }
   async function loadLive() {
-    if (closed || liveBusy || document.hidden) return; liveBusy = true; refreshState();
+    if (!guard() || liveBusy || document.hidden) return; liveBusy = true; refreshState();
     try {
-      const r = await call('admin_players', { portal: true }); if (closed) return;
-      if (r?.status === 403) { close(); return; }
+      const r = await call('admin_players', { portal: true }); if (!guard()) return;
+      if (r?.status===401||r?.status===403) { close(); return; }
       liveOK = !!(r?.ok && Array.isArray(r.players));
       if (r?.ok && Array.isArray(r.players)) {
         roster = r.players.slice(0,500); const me = self();
         if (me?.net && !roster.some(p => p.net === me.net)) roster.push(me);
         roster.sort((a,b)=>String(a.name).localeCompare(String(b.name))); roster = roster.map((p,i)=>({...p,label:i+1})); liveAt=Date.now();
       }
-    } catch { liveOK = false; } finally { liveBusy = false; hadLiveAttempt = true; if (!closed) { paintLive(); refreshState(); } }
+    } catch { liveOK = false; } finally { liveBusy = false; hadLiveAttempt = true; if (guard()) { paintLive(); refreshState(); } }
   }
   async function loadStats() {
-    if (closed || statsBusy || document.hidden) return; statsBusy = true; refreshState();
+    if (!guard() || statsBusy || document.hidden) return; statsBusy = true; refreshState();
     try {
-      const r = await call('admin_stats'); if (closed) return;
+      const r = await call('admin_stats'); if (!guard()) return;
       const pending = r?.pending || r?.status === 400 || r?.status === 503;
-      if (r?.status === 403) { close(); return; }
+      if (r?.status===401||r?.status===403) { close(); return; }
       if (r?.ok) { stats=r; statsAt=Date.now(); }
       status($('[data-stats-status]'), r?.ok ? `Updated ${new Date(statsAt).toLocaleTimeString('en-US',{timeZone:'America/Indiana/Indianapolis'})} Indianapolis`
         : stats ? 'Analytics connection interrupted. Showing the last snapshot.'
@@ -462,7 +488,7 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
       for (const [key, rows, countKey] of [['purchases',stats?.top_purchases,'purchases'],['held',stats?.top_held,'quantity']]) {
         $(`[data-top="${key}"]`).innerHTML=rows?.length ? rows.map(p=>`<div class="ap-top"><span>${esc(itemInfo(p.item)?.name || p.item)}</span><b>${fmt(p[countKey])}</b></div>`).join('') : `<p class="ap-note">${stats ? 'No recorded items.' : 'No analytics snapshot yet.'}</p>`;
       }
-    } catch { if (!closed) status($('[data-stats-status]'), stats ? 'Analytics connection interrupted. Showing the last snapshot.' : 'Analytics unavailable. Check your connection and try Refresh.', 'warn'); } finally { statsBusy = false; if (!closed) refreshState(); }
+    } catch { if (guard()) status($('[data-stats-status]'), stats ? 'Analytics connection interrupted. Showing the last snapshot.' : 'Analytics unavailable. Check your connection and try Refresh.', 'warn'); } finally { statsBusy = false; if (guard()) refreshState(); }
   }
   $('[data-search]').oninput = paintLive; $('[data-area]').onchange = paintLive; $('[data-room]').onchange = paintLive;
   $('[data-clear-filters]').onclick = () => {
@@ -482,7 +508,7 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
     button.textContent = liveBusy && statsBusy ? 'Refreshing…' : '↻ Refresh';
   }
   $('[data-refresh]').onclick = () => {
-    if (closed || document.hidden) return;
+    if (!guard() || document.hidden) return;
     const now = Date.now();
     if (!liveBusy) { liveAttempt = now; loadLive(); }
     if (!statsBusy) { statsAttempt = now; loadStats(); }
@@ -497,7 +523,7 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
   // Attempt clocks keep a pending server update at one stats request per minute.
   let liveAttempt=Date.now(),statsAttempt=Date.now();
   timer = setInterval(() => {
-    if (closed || document.hidden) return;
+    if (!guard() || document.hidden) return;
     if (paintLiveStatus() !== shownStale) paintLive();
     const now=Date.now();
     if(now-liveAttempt>=LIVE_POLL_MS){liveAttempt=now;loadLive();}

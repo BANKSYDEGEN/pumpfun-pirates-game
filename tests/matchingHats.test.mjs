@@ -112,6 +112,8 @@ for (const female of [true,false]) {
     assert.ok(badge);
     assert.equal(badge.material.map,skullTexture());
     assert.equal(badge.material.map.name,'assets/pirates/skull_decal.png');
+    assert.equal(badge.material.userData.deckLitCrest,true);
+    assert.equal(badge.material.type,'MeshBasicMaterial','preview/crew templates retain existing material');
     rigid(p,badge);
     await equip(p,'hat_tricorn');
     assert.equal(badge.parent,null);

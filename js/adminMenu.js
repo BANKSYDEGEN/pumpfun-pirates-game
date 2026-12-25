@@ -691,6 +691,7 @@ export function initAdminMenu(ctx) {
     if(st.open)setOpen(false);
     st.owner=false;st.how=null;if(setBtn)setBtn.hidden=true;
     suspendPersonal();
+    globalThis.dispatchEvent?.(new Event('pfp-admin-proof-lost'));
   }
   const verifiedPersonalStatus=r=>r?.ok===true&&r.owner===true&&r.mock!==true;
   const deniedPersonalStatus=r=>r?.status===401||r?.status===403||r?.owner===false||r?.mock===true;
@@ -1073,21 +1074,28 @@ export function initAdminMenu(ctx) {
     finally{shopOpening=false;}
   }
   async function onClick(e) {
-    if (e.target.closest('[data-a="portal"]') && st.owner) {
+    if (e.target.closest('[data-a="portal"]') && personalAllowed()) {
+      const proof=personalProof,same=captureInventoryOwner(),identity=shopIdentity;
+      const current=()=>personalAllowed()&&same()&&proof===personalProof&&identity===shopIdentity;
       setOpen(false);
+      const onDenied=r=>{if(current()&&deniedPersonalStatus(r))lostPersonalProof(r);};
       const back = async () => {
-        if(!st.owner)return;
+        if(!current())return;
         if(!mockOn){
           const r=await call('admin_status');
-          if(!r?.ok || r.owner!==true)return;
+          if(!current())return;
+          if(!verifiedPersonalStatus(r)){onDenied(r);return;}
         }
         setOpen(true);panel?.querySelector('[data-a="portal"]')?.focus({preventScroll:true});
       };
-      import('./adminPortal.js').then(m => m.openAdminPortal({
-        call: (a, b) => invApi(a, b), chart: () => dock()?.islandMap,
-        self: () => { const w = whereNow(); return w ? { net: myNet(), name: pvp()?.name || 'BANKSY', ...w } : null; },
-        onClose: back,
-      })).catch(() => {back();toast('Portal could not load; try refreshing.');});
+      import('./adminPortal.js').then(m => {
+        if(!current())return;
+        return m.openAdminPortal({
+          current,onDenied,call:(a,b)=>invApi(a,b),chart:()=>dock()?.islandMap,
+          self:()=>{const w=whereNow();return w?{net:myNet(),name:pvp()?.name||'BANKSY',...w}:null;},
+          onClose:back,
+        });
+      }).catch(() => {if(current()){back();toast('Portal could not load; try refreshing.');}});
       return;
     }
     const b = e.target.closest('button'); if (!b) return;

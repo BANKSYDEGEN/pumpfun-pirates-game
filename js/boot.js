@@ -9,7 +9,7 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
 (function preloadShipKit() {
   if (!document.head || !document.head.appendChild) return;
   var ua = navigator.userAgent, search = location.search;
-  var consoleDevice = !/[?&]pad=0(&|$)/.test(search) && /\bXbox\b|PlayStation|Nintendo (Switch|WiiU)/i.test(ua);
+  var consoleDevice = !/[?&]pad=0(&|$)/.test(search) && (/\bXbox\b/i.test(ua) || /PlayStation|PLAYSTATION/.test(ua) || /Nintendo (Switch|WiiU)/i.test(ua));
   var phone = !consoleDevice && (matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(ua) ||
     (/\bMacintosh\b/i.test(ua) && navigator.maxTouchPoints > 1));
   var choice = new URLSearchParams(search).get('quality'), safe = false;
@@ -30,8 +30,23 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
   var videoCapable = memory >= 8 && (navigator.hardwareConcurrency || 0) >= 6 &&
     (!os || Number(os[1]) >= 17) && choice !== 'low';
   globalThis.__pfpPosterOnly = !!(safe || (phone && !videoCapable));
-  var autoLow = (navigator.hardwareConcurrency || 8) <= 4 || (consoleDevice && !/Xbox Series/i.test(ua));
-  var suffix = phone || safe || choice === 'low' || (autoLow && choice !== 'high' && choice !== 'ultra') ? '_lo' : '';
+  // The renderer rejects unavailable quality settings before considering the
+  // saved preference (phoneMode.js + main.js). Do the same for these early
+  // hints: downloading the other kit would compete with the real kit's files.
+  // Phones always use compact art, even when their render quality is High.
+  var mem = Number(memory), knownMemory = Number.isFinite(mem) && mem > 0;
+  var canHigh = !(knownMemory && mem <= 2) && !(consoleDevice && !/Xbox Series|PlayStation 5/i.test(ua));
+  var canUltra = !consoleDevice && (!knownMemory || mem > 4);
+  function supported(k) {
+    return k === 'auto' || k === 'low' || (canHigh && k === 'high') || (canUltra && k === 'ultra');
+  }
+  var kitChoice = new URLSearchParams(search).get('quality');
+  if (!supported(kitChoice)) {
+    try { kitChoice = localStorage.getItem('pfp_gfx'); } catch (e) {}
+    if (!supported(kitChoice)) kitChoice = null;
+  }
+  var autoLow = !canHigh || (navigator.hardwareConcurrency || 8) <= 4 || (consoleDevice && !/Xbox Series/i.test(ua));
+  var suffix = phone || safe || kitChoice === 'low' || (autoLow && kitChoice !== 'high' && kitChoice !== 'ultra') ? '_lo' : '';
   function hint(name, kind) {
     var link = document.createElement('link');
     link.rel = 'preload'; link.as = kind;
