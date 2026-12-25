@@ -50,8 +50,8 @@ for(const low of [false,true])test((low?'Compact':'High')+' V9 actual six swords
     assert.ok(ratio<1.01,JSON.stringify({female,low,outfit,hand,sword,ratio,pos:pos.toArray()}));
     assert.ok(Math.abs(pos.z)<oldZ*.75);
     // Full unmodified sword scale and geometry, blade points rearward/downward
-    // and no longer flares out from the hip like the previous fit.
-    const v=new T.Vector3(0,1,0).transformDirection(m);assert.ok(v.y<-.20&&v.z<-.20&&Math.abs(v.x)<.07);
+    // and hangs within a natural outward belt angle if a wide coat needs it.
+    const v=new T.Vector3(0,1,0).transformDirection(m);assert.ok(v.y<-.20&&v.z<-.20&&Math.abs(v.x)<.31);
     const sc=new T.Vector3().setFromMatrixScale(m);assert.ok(Math.abs(sc.x-CARRY.sword.scale*H/1.75)<1e-5,JSON.stringify({sc:sc.toArray(),value:CARRY.sword.scale*H/1.75,st:gun.scale.toArray(),female,low,sword,hand}));
     const attr=gun.geometry.attributes.position,pt=new T.Vector3();let floor=Infinity;
     for(let i=0;i<attr.count;i++)floor=Math.min(floor,pt.fromBufferAttribute(attr,i).applyMatrix4(m).y);

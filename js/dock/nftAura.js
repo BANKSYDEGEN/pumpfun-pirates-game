@@ -55,7 +55,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
  let key='', selfOn=true, ownUntil=0, remote=new Map(),remotePrestige=new Map(), pending=false,next=-Infinity,asked=[],epoch=0,material,ornaments=new Map();
  let localSprite=null,localMat=null,ownerMat=null,screen=null,active=false,proofWallet='',proofNext=0,proofPending=false;
  const origin=new THREE.Vector3(),far2=(low?24:42)**2;
- const axis=new THREE.Vector3(),view=new THREE.Quaternion();
+ const axis=new THREE.Vector3(),view=new THREE.Quaternion(),eye=new THREE.Vector3(),chest=new THREE.Vector3();
  function hideSelf(){if(localSprite)localSprite.visible=false;if(screen)screen.visible=false;}
  const hide=()=>{hideSelf();for(const s of ornaments.values())s.visible=false;};
  function closeTo(obj,camera){
@@ -99,9 +99,9 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
  }
  function reset(k){key=k;ownUntil=0;remote.clear();remotePrestige.clear();asked=[];next=-Infinity;epoch++;hide();}
  function verified(w,t){const p=signedProof(w,t);return !!w&&(p==='held'||p!=='none'&&ownUntil>t);}
- function presentSelf(camera,first=false,t=now()){
+ function presentSelf(camera,first=false,t=now(),suppress=false){
   hideSelf();
-  if(!scene||!active||!enabled())return;
+  if(suppress||!scene||!active||!enabled())return;
   const w=wallet(), preview=!w&&ownerPreview()===true;
   // An already selected NFT aura wins if both rewards are present. Otherwise
   // Prestige 1+ gains distinct, account-proven cool silver, with no perk changes.
@@ -116,6 +116,12 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
    screen.material.uniforms.uTint.value.setHex(color);screen.material.uniforms.uPhase.value=t*.003;screen.material.uniforms.uStrength.value=preview?.5:1;
    screen.visible=true;return;
   }
+  // An obstructed 3P lens can be inside the body's sprite even when
+  // another system has to mask the avatar for one frame. Hide only the
+  // local draw at that distance; signed aura state and peers remain intact.
+  if(o.userData.captain){o.getWorldPosition(chest);chest.y+=CHEST;}
+  else o.localToWorld(chest.set(0,CHEST,0));
+  if(camera.getWorldPosition(eye).distanceToSquared(chest)<1.25**2)return;
   // The local captain is always relevant, even at the wider default helm zoom.
   if(preview){ownerMat??=makeGlow(low);if(!ownerMat)return;}
   else if(!localMat){material??=makeMaterial(low);if(!material)return;localMat=material.clone();}

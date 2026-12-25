@@ -147,6 +147,7 @@ export function createPlayerView(ctx) {
   }
   function save(){try{localStorage.setItem(storageKey,JSON.stringify({...opts,distance}));}catch{}}
   let vr=null, pending=false, active=false, mode='', lastW=null, lastBody=null, hands=null, drag=null;
+  let caveAuto=false,caveSafe=0;
   let nextCoverCheck=0,offset=0, elevation=.09, ownLock=false, lookRequested=false, cursorFree=false, hover=null, lockSeq=0, captureAt=-Infinity, freshCapture=false;
   const pos=new THREE.Vector3(), ropeAim=new THREE.Vector3(), dir=new THREE.Vector3(), original=new THREE.Vector3(), rotation=new THREE.Quaternion();
   const eyeRay={ origin:[0,0,0], direction:[0,0,1] };
@@ -249,7 +250,7 @@ export function createPlayerView(ctx) {
   canvas.addEventListener('pointerdown',()=>{ if(ownLock)drag=null; });
   // The selected view is per voyage. Do not discard FOV, sensitivity or chase distance.
   function startAtHelm(){
-    opts.first=false;unlock();cursorFree=false;clearWalker();appliedDistance=-1;
+    opts.first=false;caveAuto=false;caveSafe=0;unlock();cursorFree=false;clearWalker();appliedDistance=-1;
     reset();labels();
   }
   function reset(){
@@ -394,11 +395,20 @@ export function createPlayerView(ctx) {
   }
   enter.onclick=()=>connectVr(false);
   if(returnButton)returnButton.onclick=event=>connectVr(true,event);
+  // The preferred camera never changes. A collision-compressed 3P boom
+  // inside authored caves uses the actual eye/weapon path until clearance
+  // remains stable; ordinary rooms, ship decks and manual FP stay unchanged.
+  function caveEyeAllowed(d,w){
+    if(opts.first||xr()||!play()||blocked()||d?.viewSuspended||d?.posed||w?.down||
+       !w?.active||w.ride||w.body?.swim||d?.walker?.freeSwim?.active||viewMode(d)!=='foot'||d?.poolShotEye)return false;
+    return d?.world?.isCaveView?.(w.x,w.y+(w.stairOffset||0)+1.5-(w.cameraDrop||0),w.z)===true;
+  }
   function begin(dt,frame){
     const d=dock(), w=d?.walker?.w;
     dtView=dt;
     const poolEye=d?.poolShotEye&&viewMode(d)==='foot';
-    const desired=opts.first||xr()||poolEye;
+    if(caveAuto&&!caveEyeAllowed(d,w)){caveAuto=false;caveSafe=0;}
+    const desired=opts.first||xr()||poolEye||caveAuto;
     if(!desired&&d?.deckAtSea&&!d?.deckWake&&!d?.deckSeaManual)d.viewWalkDeck();
     if(!desired&&play()&&!d?.viewSuspended)useDistance(d,viewMode(d));
     // Only the captain's physical cabin supplies a fitted resting eye in flat-screen view.
@@ -425,7 +435,7 @@ export function createPlayerView(ctx) {
     const m=viewMode(d), isWalker=m==='foot'||m==='deck';
     if(m!==mode || (isWalker&&lastBody!==w?.body)){
       mode=m;lastBody=w?.body;offset=0;elevation=.09;drag=null;motion.reset();
-      if(isWalker && !poolEye && !w.ride && !w.freeSwimming){
+      if(isWalker && !poolEye && !caveAuto && !w.ride && !w.freeSwimming){
         if(!(w.scopeLookUntil>performance.now()))w.pitch=cabinEye?(w.cabinRestPitch??0):0;
         delete w.scopeLookUntil;
       }
@@ -467,6 +477,16 @@ export function createPlayerView(ctx) {
   let applied=false, oldNear, oldFov, oldZoom, oldView, oldActor, wasVisible, hiddenShovel;
   function apply(){
     const d=dock(), p=player();
+    // Observe the final clamped orbit from this frame, not the previous
+    // frame. A narrow doorway must not show a blank local avatar for even
+    // one draw; begin() installs the real eye ray/weapon controls now.
+    const previous=caveAuto;
+    if(caveEyeAllowed(d,d?.walker?.w)){
+      if(lensGuard(d?.pirate?.object)){caveAuto=true;caveSafe=0;}
+      else if(caveAuto){caveSafe+=Math.min(.05,dtView);if(caveSafe>=.18){caveAuto=false;caveSafe=0;}}
+    }else{caveAuto=false;caveSafe=0;}
+    if(previous!==caveAuto)begin(dtView);
+
     if(!active||!play()||d?.viewSuspended||viewMode(d)!==mode){reticle.hidden=true;return;}
     const w=d?.walker?.w, sea=mode==='helm', canoe=mode==='canoe';
     const c=canoe?d.canoe.cam:null;
@@ -564,6 +584,6 @@ export function createPlayerView(ctx) {
     get immersive(){return xr();},get xrCamera(){return vr?.camera;},
     get presenting(){return !!renderer.xr.isPresenting;},
     get steering(){return xr()?vr.steering:0;},
-    get firstPerson(){return active;},get requested(){return opts.first;}
+    get firstPerson(){return active;},get caveFallback(){return caveAuto;},get requested(){return opts.first;}
   };
 }

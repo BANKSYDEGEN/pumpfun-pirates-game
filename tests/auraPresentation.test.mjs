@@ -122,3 +122,17 @@ test('local chest follows actual scaled body while captain helm retains world he
  assert.ok(g.position.distanceTo(actor.getWorldPosition(new T.Vector3()).add(new T.Vector3(0,1.14,0)))<1e-6);
  assert.equal(g.material.rotation,0);a.clear();
 });
+
+test('near clipped 3P and adaptive cave eye suppress only own aura draw; peer status and manual FP recover',async()=>{
+ const scene=new T.Scene(),local=new T.Group(),peer=new T.Group(),camera=new T.PerspectiveCamera();
+ scene.add(local,peer);peer.position.x=2;camera.position.set(0,1.5,4);
+ let calls=0;const a=createNftAura({scene,local:()=>local,peers:()=>new Map([['peer0001',{pirate:{object:peer}}]]),net:()=> 'local0001',wallet:()=>'',room:()=> 'harbor',enabled:()=>true,prestigeSelf:()=>true,
+  makeMaterial:()=>new T.SpriteMaterial(),call:async()=>{calls++;return {ok:true,prestigePeers:{peer0001:5000}}},now:()=>10});
+ await a.tick(true,camera);await a.tick(true,camera);a.presentSelf(camera);
+ const sprite=scene.getObjectByName('local-verified-prestige-silver-aura'),remote=peer.getObjectByName('verified-prestige-silver-aura');
+ assert.ok(sprite?.visible&&remote?.visible);
+ camera.position.set(0,1.5,.05);a.presentSelf(camera);assert.equal(sprite.visible,false);assert.equal(remote.visible,true);
+ camera.position.set(0,1.5,4);a.presentSelf(camera,true,10,true);assert.equal(sprite.visible,false);assert.equal(remote.visible,true);
+ a.presentSelf(camera,true);assert.ok(scene.getObjectByName('personal-nft-aura-periphery').visible);
+ a.presentSelf(camera);assert.ok(sprite.visible);assert.equal(calls,1);a.clear();
+});

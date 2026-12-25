@@ -20,9 +20,13 @@ export function selectPair(pairs,ca) {return (Array.isArray(pairs)?pairs:[]).fil
 export function pairRow(p) {return {mint:p.baseToken.address,symbol:safeText(p.baseToken.symbol),name:safeText(p.baseToken.name),price:finite(p.priceUsd),cap:finite(p.marketCap),fdv:finite(p.fdv),change:finite(p.priceChange?.h24),volume:finite(p.volume?.h24),liquidity:finite(p.liquidity?.usd),imageUrl:safeImg(p.info?.imageUrl)};}
 // GeckoTerminal's free API allows ~30 calls/min PER IP; the v491-v493 boards fired 8 at once every 120 s and phones behind a shared IP got 429s,
 // which left boards on "Feed offline" (BANKSY t2276u "most of the boards are offline"). Every GT read now goes through ONE queue:
-// <= 1 call / 2.5 s, most important lists first, exponential backoff on 429. Last good rows are kept in memory + localStorage and shown
+// <= 1 call / 2.5 s, most important lists first, shared-provider cooldown on 429/CORS failures. Last good rows are kept in memory + localStorage and shown
 // with "updated Xm ago"; "Feed offline" only appears when a board has never had data.
 export const GT_GAP_MS = 2500, CACHE_KEY = 'pfp_hq_feed_v1', CACHE_MAX_AGE = 12 * 3600000;
+export const GT_COOLDOWN_KEY = 'pfp_gt_cooldown_v1', GT_COOLDOWN_MS=60000, GT_COOLDOWN_MAX_MS=300000;
+const retryAfterMs=(value,now)=>{if(typeof value!=='string'||!value.trim())return 0;
+ const n=/^\d+(?:\.\d+)?$/.test(value.trim())?Number(value)*1000:Date.parse(value)-now;
+ return Number.isFinite(n)&&n>0&&Number.isSafeInteger(Math.ceil(now+n))?Math.ceil(n):0;};
 const GT = 'https://api.geckoterminal.com/';
 const BOARD_KEYS = ['trending','callouts','bonding','dexpaid','migrated','volume'];
 const defaultStorage = () => { try { return globalThis.localStorage || null; } catch { return null; } };
@@ -50,15 +54,60 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
    storage.setItem(CACHE_KEY, JSON.stringify(c)); } catch {} }
  const good = (k, rows, status) => { markRows(state,k,rows,clock()); state[k] = rows; state.updated[k] = clock(); state.status[k] = status; state.revision++; };
  const failed = (k, label) => { state.status[k] = state[k].length ? 'Refresh failed · showing last good snapshot' : 'Feed offline' + (label ? ' · ' + label : ''); state.revision++; };
- let feedEtag='',feedJson=null; async function rawGet(url){const c=new AbortController();controllers.add(c);const tm=setTimeout(()=>c.abort(),10000);try{const headers={};if(feedEtag)headers['If-None-Match']=feedEtag;const r=await fetcher(url,{signal:c.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'default',headers});if(r.status===304&&feedJson)return feedJson;if(!r.ok){const e=Error('HTTP '+r.status);e.status=r.status;throw e;}const data=await r.json();const et=r.headers?.get?.('ETag')||r.headers?.get?.('etag');if(et){feedEtag=et;feedJson=data;}return data;}finally{clearTimeout(tm);controllers.delete(c);}}
- // ---- the GeckoTerminal queue ----
- const gtJobs=[];let gtSeq=0,gtRun=false,gtNext=0,gtBackoff=0;
- function gtGet(url,prio=5){return new Promise((resolve,reject)=>{gtJobs.push({url,prio,seq:gtSeq++,tries:0,resolve,reject});gtJobs.sort((a,b)=>a.prio-b.prio||a.seq-b.seq);if(!gtRun)gtPump();});}
- async function gtPump(){gtRun=true;try{while(gtJobs.length){const wait=gtNext-Date.now();if(wait>0)await sleep(wait);
-   if(!active){for(const j of gtJobs.splice(0))j.reject(Error('inactive'));break;}   // walked away: nothing fires while far from the HQ
-   const j=gtJobs.shift();try{const v=await rawGet(j.url);gtBackoff=0;gtNext=Date.now()+gtGapMs;j.resolve(v);}
-   catch(e){if(e.status===429||e.name==='TypeError'){gtBackoff=Math.min(60000,gtBackoff?gtBackoff*2:Math.max(5000,gtGapMs*2));gtNext=Date.now()+gtBackoff;   // a GT 429 has no CORS header, so the browser reports a TypeError
-     if(++j.tries<3){gtJobs.unshift(j);continue;}}else gtNext=Date.now()+gtGapMs;j.reject(e);}}}finally{gtRun=false;}}
+ // The public boardfeed validator is scoped to that resource; never send
+ // its ETag to third-party hosts (or substitute its JSON for their 304).
+ let feedEtag='',feedJson=null;
+ async function rawGet(url){const c=new AbortController();controllers.add(c);const tm=setTimeout(()=>c.abort(),10000);
+  try{const headers={},sharedResource=!!cacheURL&&url===cacheURL;if(sharedResource&&feedEtag)headers['If-None-Match']=feedEtag;
+   const r=await fetcher(url,{signal:c.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'default',headers});
+   if(sharedResource&&r.status===304&&feedJson)return feedJson;
+   if(!r.ok){const e=Error('HTTP '+r.status);e.status=r.status;e.retryAfter=retryAfterMs(r.headers?.get?.('Retry-After'),clock());throw e;}
+   const data=await r.json();if(sharedResource){feedEtag=r.headers?.get?.('ETag')||r.headers?.get?.('etag')||'';feedJson=feedEtag?data:null;}return data;
+  }finally{clearTimeout(tm);controllers.delete(c);}}
+ // ---- one deduplicated GeckoTerminal queue and provider-wide cooldown ----
+ const gtJobs=[],gtPending=new Map();let gtSeq=0,gtRun=false,gtNext=0,gtUntil=0,gtStrikes=0;
+ const gtAllowed=()=>active&&!globalThis.document?.hidden;
+ const gtSort=()=>gtJobs.sort((a,b)=>a.prio-b.prio||a.seq-b.seq);
+ const readCooldown=()=>{try{const c=JSON.parse(storage?.getItem(GT_COOLDOWN_KEY)||'null');
+  if(Number.isSafeInteger(c?.until)&&c.until>gtUntil&&Number.isInteger(c.strikes)&&c.strikes>=1&&c.strikes<=4){gtUntil=c.until;gtStrikes=c.strikes;}}catch{}};
+ const cooling=()=>{readCooldown();return clock()<gtUntil;};
+ const cooldownError=()=>Object.assign(Error('GeckoTerminal cooling down'),{status:429});
+ const settleGt=(j,error,value)=>{if(gtPending.get(j.url)===j)gtPending.delete(j.url);if(error)j.reject(error);else j.resolve(value);};
+ const drainGt=error=>{for(const j of gtJobs.splice(0))settleGt(j,error);};
+ function throttleGt(error){
+  readCooldown();gtStrikes=Math.min(4,gtStrikes+1);
+  const delay=Math.min(GT_COOLDOWN_MAX_MS,GT_COOLDOWN_MS*2**(gtStrikes-1));
+  // The generated delay is capped; a readable server Retry-After can
+  // ask us to wait longer. CORS-hidden 429s are TypeError, not a reason
+  // to immediately retry other pages/boards on the same free IP limit.
+  gtUntil=Math.max(gtUntil,Math.ceil(clock()+Math.max(delay,error.retryAfter||0)));
+  try{storage?.setItem(GT_COOLDOWN_KEY,JSON.stringify({until:gtUntil,strikes:gtStrikes}));}catch{}
+ }
+ function gtGet(url,prio=5){
+  if(!gtAllowed())return Promise.reject(Error('inactive'));
+  if(cooling())return Promise.reject(cooldownError());
+  const existing=gtPending.get(url);if(existing){existing.prio=Math.min(prio,existing.prio);gtSort();return existing.promise;}
+  let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});
+  const job={url,prio,seq:gtSeq++,resolve,reject,promise};gtPending.set(url,job);gtJobs.push(job);gtSort();if(!gtRun)gtPump();return promise;
+ }
+ async function gtPump(){gtRun=true;try{while(gtJobs.length){
+   if(!gtAllowed()){drainGt(Error('inactive'));break;}
+   if(cooling()){drainGt(cooldownError());break;}
+   const wait=gtNext-Date.now();if(wait>0)await sleep(wait);
+   if(!gtJobs.length)break;
+   if(!gtAllowed()){drainGt(Error('inactive'));break;}
+   if(cooling()){drainGt(cooldownError());break;}
+   const j=gtJobs.shift();
+   try{const v=await rawGet(j.url);gtNext=Date.now()+gtGapMs;
+    // One success from a different endpoint must not reset the penalty
+    // just before another failing page. Require a quiet discovery interval.
+    readCooldown();if(gtStrikes&&clock()-gtUntil>=DISCOVERY_MS){gtStrikes=0;gtUntil=0;try{storage?.removeItem?.(GT_COOLDOWN_KEY);}catch{}}
+    settleGt(j,null,v);
+   }catch(e){gtNext=Date.now()+gtGapMs;
+    if(gtAllowed()&&(e.status===429||e.name==='TypeError')){throttleGt(e);settleGt(j,e);drainGt(cooldownError());break;}
+    settleGt(j,e);
+   }
+  }}finally{gtRun=false;}}
  const get=(url,prio)=>url.startsWith(GT)?gtGet(url,prio):rawGet(url);
  async function prices(){let bad=false;await Promise.all(WATCH_TOKENS.map(async t=>{try{
   // Separate token reads avoid the aggregate endpoint's 30-pair truncation.
@@ -67,32 +116,33 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
  }catch{bad=true;if(state.prices[t.sym])state.prices[t.sym].stale=true;}}));
  if(!bad)state.updated.prices=clock();
  state.status.prices=bad?(Object.keys(state.prices).length?'Some prices failed · last good values marked stale':'Feed offline'):'DexScreener · 60s snapshots';state.revision++;save();}
- let curveSnapshot = null;
- async function details(){const f=await import('./feeds.js');   // lazy: only after the main lists, lowest GT priority
+ let curveSnapshot = null,busyDetail=null;
+ function details(){if(busyDetail)return busyDetail;if(!gtAllowed()||cooling())return Promise.resolve();
+  busyDetail=refreshDetails().finally(()=>{busyDetail=null;});return busyDetail;}
+ async function refreshDetails(){const f=await import('./feeds.js');   // lazy: only after the main lists, lowest GT priority
   for(const sym of ['AHOY','SUNK']){try{if(busyP)await busyP.catch(()=>{});const t=WATCH_TOKENS.find(t=>t.sym===sym),old=state.details[sym]||{},fresh=old.holders!=null&&clock()-(old.holdersAt||0)<600000;
    const d=await f.fetchTokenDetail(u=>get(u,8),t.ca,state.prices[sym]?.pair?.pairAddress,{skipHolders:fresh,curve:sym==='SUNK'&&!old.bonded,curveSnapshot});
    const bonded=old.bonded===true||d.curve?.bonded===true;
    state.details[sym]={...(sym==='SUNK'?{bonded,curveProgress:bonded?null:d.curve?.progress??null}:{}),holders:d.holders??old.holders??null,holdersAt:d.holders!=null?clock():old.holdersAt||0,chart:d.chart.length?d.chart:(old.chart||[]),updated:d.holders!=null||d.chart.length?clock():old.updated||0};state.revision++;}catch{}}
   save(true);}
- async function discoveries(){curveSnapshot=null;let f=null;try{f=await import('./feeds.js');}catch{}   // load first so the main GT reads queue ahead of the rest
+ async function discoveries(){curveSnapshot=null;let f=null,swapMigrations=[];try{f=await import('./feeds.js');}catch{}   // load first so the main GT reads queue ahead of the rest
  await Promise.all([
   // DEX JUST PAID (BANKSY 2026-11-07): verified paid DexScreener profiles, own 120s cache; lazy module, errors never escape.
   (async()=>{try{const d=await import('./dexpaid.js');const rows=await d.fetchDexJustPaid(),st=d.dexPaidFeed.state.status;if(rows.length||!/offline/i.test(st))good('dexpaid',rows,st);else failed('dexpaid');}catch{failed('dexpaid');}})(),
-  // HQ wall boards (BANKSY t2262u): ONE pump-fun curve pools read + ONE PumpSwap read (+ new pools, soft) feed About to Bond, Volume Leaders and Just Migrated.
+  // HQ wall boards: paint the curve board immediately, but a failed
+  // PumpSwap read must not replace a full volume snapshot with partial rows.
   (async()=>{try{const G=GT+'api/v2/networks/solana',q='?sort=h24_volume_usd_desc&include=base_token&page=1';
-   const curveP=get(G+'/dexes/pump-fun/pools'+q,0),swapP=get(G+'/dexes/pumpswap/pools'+q,1).catch(()=>null),freshP=Promise.resolve(null);
-   const publish=(curveJ,swapJ,freshJ)=>{for(const j of [curveJ,swapJ,freshJ]){const c=f.tokenCurveState(j,WATCH_TOKENS.find(t=>t.sym==='SUNK').ca);if(c&&(!curveSnapshot?.bonded||c.bonded))curveSnapshot=c;}const curve=[...f.parseCurvePools(curveJ),...f.parseCurvePools(freshJ)],swap=[...f.parseSwapPools(swapJ),...f.parseSwapPools(freshJ)],now=clock();
-    const bonding=f.aboutToBond(curve),volume=f.volumeLeaders([...curve,...swap]);if(swap.length){mergeMig=f.mergeMigrated;gtMig=f.mergeMigrated([gtMig,f.justMigrated(swap,now)],now);publishMig();}   // older PumpSwap pools only fill gaps; newest-first merge keeps fresh ones on top
-
-    good('bonding',bonding,bonding.length?'GeckoTerminal pump.fun curve pools · ≈ progress from curve price':'No tokens 60–99% bonded in the top curve pools');
-    good('volume',volume,volume.length?'GeckoTerminal · pump.fun curve + PumpSwap pools · 24h volume':'No pump.fun pools in this snapshot');
-   };
-   const curveJ=await curveP;publish(curveJ,null,null);   // first paint the moment the main curve read lands
-   const swapJ=await swapP;if(swapJ)publish(curveJ,swapJ,null);
+   const curveP=get(G+'/dexes/pump-fun/pools'+q,0),swapP=get(G+'/dexes/pumpswap/pools'+q,1).catch(()=>null);
+   const rememberCurve=j=>{const c=f.tokenCurveState(j,WATCH_TOKENS.find(t=>t.sym==='SUNK').ca);if(c&&(!curveSnapshot?.bonded||c.bonded))curveSnapshot=c;};
+   const curveJ=await curveP;rememberCurve(curveJ);const curve=f.parseCurvePools(curveJ),bonding=f.aboutToBond(curve);
+   good('bonding',bonding,bonding.length?'GeckoTerminal pump.fun curve pools · ≈ progress from curve price':'No tokens 60–99% bonded in the top curve pools');
+   const swapJ=await swapP;if(!swapJ){failed('volume');return;}
+   rememberCurve(swapJ);const swap=f.parseSwapPools(swapJ),volume=f.volumeLeaders([...curve,...swap]);swapMigrations=f.justMigrated(swap,clock());
+   good('volume',volume,volume.length?'GeckoTerminal · pump.fun curve + PumpSwap pools · 24h volume':'No pump.fun pools in this snapshot');
   }catch{for(const k of ['bonding','volume'])failed(k);}})(),
   // JUST MIGRATED: GT new_pools pages (shared queue), merged with PumpPortal events + last good rows.
   (async()=>{try{if(!f)throw Error('no feeds');mergeMig=f.mergeMigrated;const newest=Math.max(0,...gtMig.filter(r=>r.venue==='pumpswap').map(r=>r.createdAt||0));
-   const rows=await f.fetchNewPumpSwap(u=>get(u,1),{stopBefore:newest});gtMigOk=true;gtMigAt=clock();gtMig=f.mergeMigrated([rows,gtMig],clock());}catch{gtMigOk=false;}publishMig();})(),
+   const rows=await f.fetchNewPumpSwap(u=>get(u,1),{stopBefore:newest,requireComplete:true});gtMigOk=true;gtMigAt=clock();gtMig=f.mergeMigrated([rows,gtMig],clock());}catch{gtMigOk=false;}publishMig();})(),
   (async()=>{try{const j=await get(GT+'api/v2/networks/solana/trending_pools?include=base_token',2);
    const tokens=new Map((j.included||[]).map(t=>[t.id,t.attributes])); const rows=[]; const seen=new Set();
    for(const p of j.data||[]){const a=p.attributes||{},base=tokens.get(p.relationships?.base_token?.data?.id),mint=base?.address;const dex=p.relationships?.dex?.data?.id||'';
@@ -102,8 +152,14 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
   // DEX BOOSTED (BANKSY: renamed from Callout Feed): DexScreener token-boosts/latest
   (async()=>{try{const f=await import('./feeds.js');const rows=await f.fetchCallouts(get,clock());if(rows.length)good('callouts',rows,'Latest DexScreener boosts · pump.fun tokens');else failed('callouts','no pump.fun boosts');
   }catch{failed('callouts');}})()
- ]);save(true);details().catch(()=>{});}
- function directTick(on,discover=false,worldOn=on){active=!!on;discovery=!!discover;world=!!worldOn;portal.tick(world&&!!(portalSocket||globalThis.document)&&!(globalThis.document?.hidden)); if(!active){for(const c of controllers)c.abort();return Promise.resolve();}const now=clock(),jobs=[];
+ ]);
+ // Older verified PumpSwap rows fill gaps after a complete refresh. On a
+ // failed pagination, retain the exact last-good migration source/time.
+ if(mergeMig&&swapMigrations.length&&(gtMigOk!==false||!gtMig.length)){
+  if(!gtMigAt)gtMigAt=clock();gtMig=mergeMig([gtMig,swapMigrations],clock());publishMig();
+ }
+ save(true);details().catch(()=>{});}
+ function directTick(on,discover=false,worldOn=on){active=!!on;discovery=!!discover;world=!!worldOn;portal.tick(world&&!!(portalSocket||globalThis.document)&&!(globalThis.document?.hidden)); if(!active){for(const c of controllers)c.abort();drainGt(Error('inactive'));return Promise.resolve();}const now=clock(),jobs=[];
   if(now>=nextP&&!busyP){nextP=now+PRICE_MS;busyP=prices().finally(()=>{busyP=null;});}if(busyP)jobs.push(busyP);
   if(discovery&&now>=nextD&&!busyD){nextD=now+DISCOVERY_MS;busyD=discoveries().finally(()=>{busyD=null;});}if(busyD)jobs.push(busyD);
   return Promise.all(jobs);}
@@ -131,7 +187,7 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
   if(remote.holdersTop&&typeof remote.holdersTop==='object'){state.holdersTop||={};for(const t of WATCH_TOKENS){const h=remote.holdersTop[t.sym];if(!h||!Array.isArray(h.rows))continue;state.holdersTop[t.sym]={rows:h.rows.filter(r=>r&&finite(r.pct)&&(typeof r.wallet==='string'&&/^[1-9A-HJ-NP-Za-km-z]{4}…[1-9A-HJ-NP-Za-km-z]{4}$/.test(r.wallet)||typeof r.label==='string')).slice(0,BOARD_ROWS),top10Pct:finite(h.top10Pct),holders:finite(h.holders),status:safeText(h.status).slice(0,60)};state.updated['holders'+t.sym]=+remote.updated?.['holders'+t.sym]||+h.at||0;}}
   if(remote.offline)state.serverOffline=true;else delete state.serverOffline;
   if(pricesOK){state.updated.prices=remote.updated.prices;state.status.prices=remote.status?.prices||'Shared server cache';}else complete=false;
-  if(discover&&now>=nextDetailFallback&&WATCH_TOKENS.some(t=>(state.details[t.sym]?.chart||[]).length<2)){nextDetailFallback=now+300000;details().catch(()=>{});}
+  if(complete&&discover&&now>=nextDetailFallback&&WATCH_TOKENS.some(t=>(state.details[t.sym]?.chart||[]).length<2)){nextDetailFallback=now+300000;details().catch(()=>{});}
   state.revision++;save(true);return complete;
  }
  function tick(on,discover=false,worldOn=on){

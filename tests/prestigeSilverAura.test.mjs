@@ -28,7 +28,7 @@ test('identity/generation check rejects stale asynchronous prestige, shares boun
  now=120001;assert.equal(p.visible(),false);p.tick(false);assert.equal(p.visible(),false);
 });
 test('silver shares existing local sprite/texture and first-person effect; selected NFT tint retains priority',async()=>{
- const scene=new T.Scene(),actor=new T.Group(),cam=new T.PerspectiveCamera(),map=new T.Texture();scene.add(actor);let silver=true,proof='none',w='',shown=true;
+ const scene=new T.Scene(),actor=new T.Group(),cam=new T.PerspectiveCamera(),map=new T.Texture();scene.add(actor);cam.position.set(0,1.5,4);let silver=true,proof='none',w='',shown=true;
  const a=createNftAura({scene,local:()=>actor,peers:()=>new Map(),net:()=>'',room:()=>'',wallet:()=>w,enabled:()=>true,signedProof:()=>proof,showSelf:()=>shown,prestigeSelf:()=>silver,selfColor:()=> 'ember',makeMaterial:()=>new T.SpriteMaterial({map})});
  await a.tick(true,cam);a.presentSelf(cam);let sprite=scene.getObjectByName('local-verified-prestige-silver-aura');assert.ok(sprite?.visible);assert.equal(sprite.material.color.getHex(),PRESTIGE_SILVER);
  a.presentSelf(cam,true);assert.equal(scene.getObjectByName('personal-nft-aura-periphery').material.uniforms.uTint.value.getHex(),PRESTIGE_SILVER);assert.equal(sprite.visible,false);

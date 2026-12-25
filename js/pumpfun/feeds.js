@@ -34,8 +34,8 @@ export const justMigrated = (rows, now = Date.now()) => uniq([...rows].filter(r 
 // JUST MIGRATED v2 (BANKSY t2326u "was last token to migrate 14 hours ago?"): the volume-sorted pool lists miss fresh graduations, so read
 // GeckoTerminal new_pools (newest first, all Solana dexes) page by page, keep PumpSwap pools of pump.fun mints quoted in SOL, stop at 10.
 export const MIGRATED_PAGES = 8;
-export async function fetchNewPumpSwap(get, { pages = MIGRATED_PAGES, want = BOARD_ROWS, stopBefore = 0 } = {}) { const out = []; let ok = 0;
-  for (let page = 1; page <= pages && uniq(out).length < want; page++) { let j; try { j = await get(GT + '/new_pools?include=base_token&page=' + page); ok++; } catch (e) { if (!ok) throw e; break; }
+export async function fetchNewPumpSwap(get, { pages = MIGRATED_PAGES, want = BOARD_ROWS, stopBefore = 0, requireComplete = false } = {}) { const out = []; let ok = 0;
+  for (let page = 1; page <= pages && uniq(out).length < want; page++) { let j; try { j = await get(GT + '/new_pools?include=base_token&page=' + page); ok++; } catch (e) { if (!ok || requireComplete) throw e; break; }
     out.push(...parseSwapPools(j)); const rows = gtRows(j); if (!rows.length) break;
     const oldest = Math.min(...rows.map(r => Date.parse(r.a.pool_created_at)).filter(Number.isFinite)); if (stopBefore && oldest < stopBefore) break; }
   return uniq(out.sort((x, y) => y.createdAt - x.createdAt)).slice(0, want); }

@@ -195,7 +195,20 @@ function holsterXform(st, pose = 0) {
   const blade = new THREE.Vector3(sx * Math.sin(C.out), -Math.cos(tilt), -Math.sin(tilt)).normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), blade);
   q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),sx*Math.PI/2));
-  const x=fitHipX(st,q,s,gripY,gripZ,sx,bb,H);
+  let x=fitHipX(st,q,s,gripY,gripZ,sx,bb,H);
+  // A straight, nearly vertical blade can be forced far off the belt by
+  // a wide coat hem or broad forged guard. Keep the hilt adjacent to the
+  // hip by testing a natural outward hang with a slightly rolled guard.
+  // Use the exact same visible-geometry clearance solver for either pose;
+  // retain the original pose if the tighter fit is not material.
+  if(x>.32*H/1.75){
+    const angle=.32,roll=.40;
+    const candidate=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),
+      new THREE.Vector3(sx*Math.sin(angle),-Math.cos(tilt),-Math.sin(tilt)).normalize());
+    candidate.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),sx*(Math.PI/2+roll)));
+    const closer=fitHipX(st,candidate,s,gripY,gripZ,sx,bb,H);
+    if(closer+.035*H/1.75<x){x=closer;q.copy(candidate);}
+  }
   const D = new THREE.Matrix4().compose(new THREE.Vector3(sx*x,gripY,gripZ),q,_v.setScalar(s));
   const M = new THREE.Matrix4().copy(bi).multiply(body.bindMatrix).multiply(D), t = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
   M.decompose(t.p, t.q, t.s);

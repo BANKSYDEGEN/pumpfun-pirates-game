@@ -648,6 +648,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // clothes shop), the orbit camera stays inside it: pulled in along the boom to 0.3 m inside the walls and under the ceiling, the way
   // the hull / houses interiors clamp theirs. Called by js/onfoot/walker.js camPos (harbor coords; the foot frame is rigid, so the
   // boom fraction is the same in both).
+  // Exact authored cave volume classification; never infer caves from a
+  // collapsed boom (shop/ship/tower walls may also collapse it).
+  function isCaveView(hx,hy,hz){
+    if(!FM.skullTunnelCam)return false;
+    const [fx,fz]=toF(hx,hz);
+    return FM.skullTunnelCam(fx,hy,fz,fx,hy,fz)!==null;
+  }
   function camClamp(out, hx, hy, hz) {
     // Keep the orbit boom on the same side of submerged dock boards as its
     // player pivot. The normal above-deck camera has no new constraint.
@@ -787,7 +794,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
     get holidayHaze(){return !!display?.haze;},
     hideHolidayMist(v){display?.setBlocked?.(v);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

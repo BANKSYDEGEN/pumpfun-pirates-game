@@ -3291,7 +3291,7 @@ export async function createDock(ctx) {
     layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, crewOrderAvailable,issueCrewOrder, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },
     getUnderwaterView, getUnderwaterWarmup, isSurfaceSeaSwim,
-    presentAura:(eye,first)=>nftAura.presentSelf(eye,first&&game.state==='playing'),
+    presentAura:(eye,first,suppress=false)=>nftAura.presentSelf(eye,first&&game.state==='playing',undefined,suppress),
     // Private interiors replace the outdoor scene. Shops and the live casino stay in the
     // Harbor scene and are masked by their bounded roof prisms instead.
     get indoorWeatherBlocked(){

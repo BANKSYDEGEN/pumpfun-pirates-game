@@ -76,6 +76,7 @@ import { wavesStart, wavesClaim, harborEquippedSkinId } from './pvpSave.js'; // 
 // [Raul] ship upgrades
 import { gunList, BALL_DMG, SAIL_SPEED } from './upgrades.js';
 import {pillyBroadsidePlan,pillyVolley} from './pillyBroadside.js';
+import {playerBroadsidePlan,resolvePlayerVisualMuzzle} from './playerBroadside.js';
 import { waveRoster, applyEnemyType, ENEMY_TYPES, ENEMY_BUILDS, updateSpecialEnemy, RUN, updateRepair, lateWave, spawnBossEscorts } from './enemyTypes.js'; // [enemy variety] builds + AI
 import { initShop, resetShop, waveSkinUnlock, wavesUnlocks, close as closeShop, getRunLevels } from './shop.js';
 import { createHealthDrops } from './healthDrops.js'; // [health drops]
@@ -972,7 +973,7 @@ function updateCannonSight() {
   if (dock?.gunsLocked?.(player) || anyModalOpen()) { fx.hideSight(); sightSide = ''; return; }
   if (sightSide === side && fx.sight.visible && game.t >= lastSight && game.t - lastSight < .05) return;
   lastSight = game.t; sightSide = side;
-  const row = gunList(player, side);
+  const row = (game.mode==='pvp'?playerBroadsidePlan(player,side)?.live.map(g=>g.muzzle):null)||gunList(player,side);
   if (!row.length) { fx.hideSight(); return; }
   const v = aimRow(sideDir(player, side), row);
   fx.showSight(gunCentre, v, BA.AIM.G, v.t * .91, sightBlocked);
@@ -981,8 +982,9 @@ function updateCannonSight() {
 function fire(shooter, side, target = null, accuracy = 1) {
   if (dock && !dock.canFire(shooter)) return; // [Emerly] SAFE HARBOR: nobody fires inside it (or for a few s after leaving)
   const plan=game.mode==='pvp'&&shooter.net?.kind==='bot'&&!shooter.remote?pillyBroadsidePlan(shooter,side):null;
-  const muzzles = plan?.row || gunList(shooter, side); // physical modern fleet, otherwise existing combat count
-  const crewExact=crewFire(shooter.mesh, side, muzzles); // actual socketed launches drive individual gunners
+  const playerPlan=game.mode==='pvp'&&shooter===player?playerBroadsidePlan(shooter,side):null;
+  const muzzles = plan?.row || playerPlan?.live.map(g=>g.muzzle) || gunList(shooter, side); // physical modern fleet, otherwise existing combat count
+  const crewExact=crewFire(shooter.mesh, side, playerPlan?.row||muzzles); // actual socketed launches drive individual gunners
   const shot = game.mode === 'pvp' ? [] : null; // [pvp] volley broadcast
   const dir = sideDir(shooter, side);
   // [cannon-snake] forward-ONLY ship way (sin/cos * speed). Do NOT add yaw-rate × muzzle-radius sideways —
@@ -1020,12 +1022,20 @@ function fire(shooter, side, target = null, accuracy = 1) {
     // [v95] the ball is LAUNCHED from its muzzle when its turn in the ripple comes (updateBalls, after this frame's ship moves):
     // spawning it here left delayed balls hanging where the gun WAS (up to ~8 m behind a ship at full speed) and a frame stale
     const mesh = getBall(shooter); mesh.position.copy(p); mesh.visible = false;
-    balls.push({ mesh, v, owner: shooter, life: 6, delay: i * gap, muzzle: m, crewExact, gi: i, side, p0: p.clone(), ...(plan?{fleetVolley,fleetShoreLethal:plan.shore.has(i)}:{}) });
-    if (shot && !plan) shot.push({ p: p.clone(), v: v.clone(), delay: i * gap, side, i }); // [pvp]
+    balls.push({ mesh, v, owner: shooter, life: 6, delay: i * gap, muzzle: m, crewExact, gi: playerPlan?.live[i]?.legacyIndex??i, side, p0: p.clone(), ...(plan?{fleetVolley,fleetShoreLethal:plan.shore.has(i)}:{}) });
+    if (shot && !plan) shot.push({ p: p.clone(), v: v.clone(), delay: i * gap, side, i:playerPlan?.live[i]?.legacyIndex??i }); // [pvp]
   });
+  if(playerPlan?.extra.length){
+    for(const {muzzle,index,key} of playerPlan.extra){
+      const p=muzzle.getWorldPosition(new THREE.Vector3()),mesh=getBall(shooter);
+      mesh.position.copy(p);mesh.visible=false;
+      balls.push({mesh,v:new THREE.Vector3(vol.x,vol.y,vol.z),owner:shooter,life:6,delay:index*BA.rippleGap(playerPlan.row.length),
+        muzzle,crewExact,gi:index,side,p0:p.clone(),visual:true,playerVisualExtra:true,playerSocket:key});
+    }
+  }
   if(shot&&plan)plan.legacy.forEach((m,i)=>shot.push({p:ps[plan.row.indexOf(m)].clone(),v:new THREE.Vector3(vol.x,vol.y,vol.z),delay:i*BA.rippleGap(plan.legacy.length),side,i}));
   const dist = Math.hypot(shooter.x - player.x, shooter.z - player.z);
-  if (shot) pvp.onFire(shooter, shot, !!plan); // [pvp]
+  if (shot) pvp.onFire(shooter, shot, !!plan, !!playerPlan?.extra.length); // [pvp]
   if (shooter === player) sfx.broadside(Math.min(8, muzzles.length)); // [Raul] sound upgrades: one boom per gun that fires, CANNONS tier sets the sound
   else sfx.enemyBroadside(muzzles.length, clamp(1 - dist / 220, 0, 1), !!shooter.big);
 }
@@ -1277,10 +1287,12 @@ function launchBall(b) {
   // A delayed volley can outlive a skin or hull rebuild. Resolve its index
   // against the current ship, not a socket left in the scene by its old mesh.
   if (!mounted(m) && ship?.userData?.muzzles?.[side]) {
-    const row = (b.fleetVolley?pillyBroadsidePlan(b.owner,side)?.row:null)||gunList(b.owner, side);
-    m = row.length ? row[(b.gi | 0) % row.length] : null;
+    if(b.playerVisualExtra)m=resolvePlayerVisualMuzzle(b.owner,side,b.playerSocket);
+    else {const row = (b.fleetVolley?pillyBroadsidePlan(b.owner,side)?.row:null)||gunList(b.owner, side);
+      m = row.length ? row[(b.gi | 0) % row.length] : null;}
   }
   const atBarrel = mounted(m);
+  if(b.playerVisualExtra&&!atBarrel)return false; // never emit a cosmetic round from an absent barrel
   if (atBarrel) {
     ship.updateMatrixWorld(true);
     m.getWorldPosition(_mp);
@@ -1300,7 +1312,7 @@ function updateBalls(dt) {
   for (let i = balls.length - 1; i >= 0; i--) {
     const b = balls[i];
     if (b.delay > 0) { b.delay -= dt; if (b.delay > 0) { b.mesh.visible = false; continue; } }
-    if (b.muzzle) { launchBall(b); continue; } // [v95] appears exactly at the barrel tip this frame, flies from the next
+    if (b.muzzle) { if(launchBall(b)===false){freeBall(b.mesh);balls.splice(i,1);} continue; } // [v95] appears exactly at the barrel tip this frame, flies from the next
     b.mesh.visible = true;
     const p = b.mesh.position;
     BA.stepShot(p, b.v, dt, G); b.life -= dt;
@@ -1316,6 +1328,7 @@ function updateBalls(dt) {
       const hl = u.hitLen || u.len; // [v97] long hulls: horizontal hit box = design length
       // [cannon-snake t2437u]: vertical = hull + deck only (BA.hullHitY*); pass through sails / masts / spyglass
       if (Math.abs(lx) < u.beam / 2 + 0.7 && Math.abs(lz) < hl / 2 + 0.6 && BA.inHullBand(s, p.y)) {
+        if(b.playerVisualExtra){fx.hit(p.clone());done=true;break;}
         damage(s, b.owner === player ? Math.round(rnd(BALL_DMG[0], BALL_DMG[1]) * (player.gunDmg || 1)) : b.owner.ally ? escorts.ballDmg(b.owner) : Math.max(1, Math.round(rnd(6, 10) * (1 + game.wave * 0.04) * (b.owner.dmgMul || 1) * (1 - (s.armor || 0)))), p.clone(), b.owner); // [escorts] escort balls; armor of whoever got hit // [Raul] ship upgrades: enemy type damage, armor; upgrade buffs: CANNONS gunDmg
         done = true; break;
       }
@@ -2513,7 +2526,7 @@ function frame() {
   fogCull(); // [opt] skip >99.5% fogged static island meshes on both phone and PC (saves main + shadow draw calls)
   // Harbor is fully hidden behind the opaque cover until its mooring tick.
   if (!glLost && dockCover?.style.display !== 'flex') {
-    dock?.presentAura?.(camera,playerView.firstPerson||playerView.presenting);
+    dock?.presentAura?.(camera,playerView.firstPerson||playerView.presenting,playerView.caveFallback);
     playerView.beforeDraw();
     localPerf?.mark('draw');
     underwaterLook.draw(underView, camera, dt, drawGameFrame);

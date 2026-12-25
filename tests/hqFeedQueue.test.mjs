@@ -1,17 +1,19 @@
 // BANKSY t2276u "most of the boards are offline": GeckoTerminal reads are queued + backed off, last good rows survive failures.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeMarketFeed, CACHE_KEY } from '../js/pumpfun/market.js';
+import { makeMarketFeed, CACHE_KEY, DISCOVERY_MS } from '../js/pumpfun/market.js';
 const mint='GDRSWpEeKWngc26CVLFXZyZCUwo9fEzctZoEAp1qpump';
 const body=url=>url.includes('token-boosts')?[{chainId:'solana',tokenAddress:mint,amount:10,totalAmount:10}]:url.includes('trending_pools')?{data:[{attributes:{volume_usd:{h24:'5'}},relationships:{base_token:{data:{id:'t'}},dex:{data:{id:'pump-fun'}}}}],included:[{id:'t',attributes:{address:mint,symbol:'GIG'}}]}:url.includes('/tokens/v1/')?[]:{data:[],included:[]};
 const store=()=>{const m=new Map();return {m,getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};};
-test('GeckoTerminal reads are serial and spaced; 429 backs off and retries',async()=>{const at=[];let first429=true;
- const feed=makeMarketFeed({storage:null,gtGapMs:40,fetcher:async url=>{if(url.includes('geckoterminal')){at.push([Date.now(),url]);if(first429&&url.includes('/dexes/pump-fun/')){first429=false;return {ok:false,status:429};}}return {ok:true,json:async()=>body(url)};}});
- await feed.tick(true,true);const gt=at.filter(([,u])=>!u.includes('/info')&&!u.includes('ohlcv'));
- assert.ok(gt[0][1].includes('/dexes/pump-fun/'),'main curve read goes first');
+test('GeckoTerminal reads are serial and spaced when healthy; 429 stops the batch until later polling',async()=>{const at=[];let now=1000000,first429=true;
+ const feed=makeMarketFeed({storage:null,clock:()=>now,gtGapMs:40,fetcher:async url=>{if(url.includes('geckoterminal')){at.push([Date.now(),url]);if(first429){first429=false;return {ok:false,status:429};}}return {ok:true,json:async()=>body(url)};}});
+ await feed.tick(true,true);assert.equal(at.length,1,'only one GT request while provider is throttled');assert.ok(at[0][1].includes('/dexes/pump-fun/'));
+ await feed.tick(true,true);assert.equal(at.length,1);
+ now+=DISCOVERY_MS;at.length=0;await feed.tick(true,true);const gt=at.filter(([,u])=>!u.includes('/info')&&!u.includes('ohlcv'));
+ assert.ok(gt.length>=3);assert.ok(gt[0][1].includes('/dexes/pump-fun/'),'main curve read goes first');
  for(let i=1;i<gt.length;i++)assert.ok(gt[i][0]-gt[i-1][0]>=35,'gap '+i);
- assert.equal(gt.filter(([,u])=>u.includes('/dexes/pump-fun/')).length,2,'429 retried');assert.ok(gt[1][0]-gt[0][0]>=75,'backoff > gap');
- assert.doesNotMatch(feed.state.status.bonding,/offline/i);});
+ assert.equal(gt.filter(([,u])=>u.includes('/dexes/pump-fun/')).length,1);assert.doesNotMatch(feed.state.status.bonding,/offline/i);
+ await feed.tick(false);});
 test('last good rows persist across failures and reloads; "Feed offline" only without data',async()=>{const s=store();let down=false;
  const fetcher=async url=>{if(down)throw Error('down');return {ok:true,json:async()=>body(url)};};
  const a=makeMarketFeed({storage:s,gtGapMs:1,fetcher});await a.tick(true,true);assert.equal(a.state.callouts.length,1);assert.ok(s.m.get(CACHE_KEY));

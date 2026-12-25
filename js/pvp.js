@@ -68,6 +68,7 @@ import { makeTeams, partyTag, newPartyCode, cleanCode, teamPaint, mateRing, hexC
 import { bumpModeKill } from './modeKills.js'; // [Timothy] shop goals: BR kills by mode, this device (display only)
 import { UPGRADES, BALL_DMG, shipStats, modeStats, maxRun, gunList, SAIL_SPEED } from './upgrades.js';
 import {decodePillyBroadside,pillyVolley,pillyHullShare} from './pillyBroadside.js';
+import {decodePlayerVisualBroadside} from './playerBroadside.js';
 import {rippleGap} from './broadsideAim.js';
 import { setBoostSource, setBoostZone, goldFindBonus, MAX_BOOST } from './boosts.js'; // [Emerly] ITEM SKILL BOOSTS
 import { compilePreview, compileRemoteSteps } from './upgradeVisuals.js';
@@ -1423,10 +1424,10 @@ export function createPvp(K) {
   }
 
   // ---------------- cannon fire / hits ----------------
-  function onFire(shooter, shot, fleetAll=false) {
+  function onFire(shooter, shot, fleetAll=false, playerAll=false) {
     if (!room || !shot.length) return;
     const w = shot.map(b => [r2(b.p.x), r2(b.p.y), r2(b.p.z), r2(b.v.x), r2(b.v.y), r2(b.v.z), r2(b.delay), b.side === 'star' ? 1 : 0, b.i | 0]); // [v95] + side, gun index
-    if (shooter === P()) room.send('shot', { o: myId, b: w }, { now: where === 'harbor' }); // our volleys (harbor: at once, the state is only 1 Hz)
+    if (shooter === P()) room.send('shot', { o: myId, b: w, ...(playerAll?{playerAll:1}:{}) }, { now: where === 'harbor' }); // our volleys (harbor: at once, the state is only 1 Hz)
     else if (where === 'harbor' && isHost && shooter.net?.kind === 'bot' && !shooter.remote) { // [v99] the host's AI volleys: at once when aimed at another pirate (their client applies the hits)
       const link=room,epoch=link.fleetEpoch;
       link.send('shot',{o:shooter.net.id,b:w,...(fleetAll?{fleetAll:1}:{})},{now:shooter.tgt?.net?.kind==='player',coalesceAi:true,
@@ -1446,7 +1447,7 @@ export function createPvp(K) {
   }
   function ownerObj(id) { return peers.get(id)?.ship || null; }
   const shotOwner = (id) => peers.get(id)?.ship || (where !== 'arena' && bots.get(id)?.remote ? bots.get(id) : null); // [v99] + the host's AI ships
-  const fleetShotSeen=new WeakMap();
+  const fleetShotSeen=new WeakMap(),playerVisualSeen=new WeakMap();
   function onShot(m,from) {
     if(!m)return;
     const owner = shotOwner(m.o); if (!owner || !Array.isArray(m.b)) return; const aiBall = owner.net?.kind === 'bot'; // [v99] an AI ball is real on the pirate it hits
@@ -1472,6 +1473,24 @@ export function createPvp(K) {
       const mesh = K.getBall(owner); mesh.position.set(b[0], b[1], b[2]); mesh.visible = false;
       const side = b[7] === 1 ? 'star' : 'port', ms = b[7] != null && owner.mesh ? gunList(owner, side) : null, muzzle = ms && ms.length ? ms[(b[8] | 0) % ms.length] : null;
       balls.push({ mesh, v: new THREE.Vector3(clamp(b[3], -80, 80), clamp(b[4], -40, 60), clamp(b[5], -80, 80)), owner, life: 6, delay: clamp(b[6], 0, 1), visual: !aiBall, muzzle, gi: b[8] | 0, side, aimT: 0 });
+    }
+    // Add only harmless presentation rounds from the receiver's current
+    // compiled hull, not from a claimed sender count or world positions.
+    if(m.playerAll===1&&!aiBall){
+      const decoded=decodePlayerVisualBroadside(owner,m,from);
+      if(decoded){
+        const now=performance.now(),sig=JSON.stringify(m.b),recent=playerVisualSeen.get(owner)||[];
+        while(recent.length&&now-recent[0].at>1000)recent.shift();
+        if(!recent.some(r=>r.sig===sig)&&recent.length<4){
+          recent.push({sig,at:now});playerVisualSeen.set(owner,recent);
+          const {plan,velocity}=decoded,[vx,vy,vz]=velocity;
+          for(const {muzzle,index,key} of plan.extra){
+            const mesh=K.getBall(owner);muzzle.getWorldPosition(mesh.position);mesh.visible=false;
+            balls.push({mesh,v:new THREE.Vector3(clamp(vx,-80,80),clamp(vy,-40,60),clamp(vz,-80,80)),owner,life:6,
+              delay:index*rippleGap(plan.row.length),visual:true,playerVisualExtra:true,playerSocket:key,muzzle,gi:index,side:plan.side,aimT:0});
+          }
+        }
+      }
     }
     const pl = P(), dist = Math.hypot(owner.x - pl.x, owner.z - pl.z);
     if (m.b[0]) {
@@ -1517,7 +1536,7 @@ export function createPvp(K) {
       if (hbm && !ownerBot && (s === pl || s.net?.kind === 'player') && !harborPvpCanHit(b.owner, s)) continue; // [v99] PvE harbor: balls pass through pirates · [backpack-pvp] Option B: open water outside Safe Harbor = live
       if (isSq() && !sqCanHit(shipIdOf(b.owner), shipIdOf(s))) continue; // [v98] squads: balls pass through teammates; no damage between rounds
       if (!inside(s, p)) continue;
-      if (b.visual) { fx.hit(p.clone()); return true; }
+      if (b.visual||b.playerVisualExtra) { fx.hit(p.clone()); return true; }
       if (s === pl ? me.protect > 0 : s.prot) { fx.splash(p); return true; } // bubble soaks it
       if(ownerBot&&s===pl&&b.fleetVolley){
         const amt=pillyHullShare(b.fleetVolley,b.gi,pl.armor,b.owner.dmgMul);
@@ -1626,6 +1645,7 @@ export function createPvp(K) {
     return true;
   }
   function ballShore(b, p, impact) {
+    if(b.playerVisualExtra)return false; // additional fitted-barrel effects never damage shore players or mint kill receipts
     if(b.fleetVolley&&!b.fleetShoreLethal)return false; // only original lethal shore lanes; every gun still flies
     const o = b.owner; if (!o || o === P()) return false; const bot = o.net?.kind === 'bot' || !o.net, sid = bot ? null : o.net.id;
     if (!bot && (!HB_PVP_ON || where !== 'harbor' || inSafeH(o.x, o.z) || K.dock?.zone?.inside?.(o.x, o.z))) return false; // SAFE HARBOR ships never bomb
