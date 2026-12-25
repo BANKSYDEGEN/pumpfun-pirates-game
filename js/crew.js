@@ -749,6 +749,35 @@ function compactLookout(body, reuse) {
   if (reuse) lookoutBase = { key, scope, geometry };
   return geometry;
 }
+// Append a lookout to an already merged deck without rebuilding its
+// existing index through a growable JS Number array. Keep Three's exact
+// attribute/morph merge and original index-width rule; nonstandard index
+// representations use the unmodified generic path.
+export function mergeCrewLookout(old, seatGeometry) {
+  const a=old.index,b=seatGeometry.index,base=old.attributes.position?.count;
+  const regular=i=>i?.isBufferAttribute&&!i.normalized&&i.itemSize===1&&
+    i.getX===THREE.BufferAttribute.prototype.getX&&i.array&&i.count===i.array.length&&
+    (i.array.constructor===Uint16Array||i.array.constructor===Uint32Array);
+  // Small starter append timing was mixed; retain the original route
+  // below 500k combined indices while the large ships avoid JS array churn.
+  if(!regular(a)||!regular(b)||!Number.isSafeInteger(base)||base<0||a.count+b.count<500000)
+    return mergeGeometries([old,seatGeometry],false);
+  const withoutIndex=g=>({index:null,attributes:g.attributes,morphAttributes:g.morphAttributes,morphTargetsRelative:g.morphTargetsRelative});
+  const geo=mergeGeometries([withoutIndex(old),withoutIndex(seatGeometry)],false);
+  if(!geo)return geo;
+  // Three arrayNeedsUint32 reserves index 65535, not just values above it.
+  const src=a.array,append=b.array;
+  let wide=base>=65535&&append.length>0;
+  for(let i=append.length-1;!wide&&i>=0;i--)wide=base+append[i]>=65535;
+  for(let i=src.length-1;!wide&&i>=0;i--)wide=src[i]>=65535;
+  // Typed BufferAttribute constructors accept the required length.
+  // Allocate the final index exactly once, preserving its subclass.
+  const index=new (wide?THREE.Uint32BufferAttribute:THREE.Uint16BufferAttribute)(src.length+append.length,1);
+  index.array.set(src);
+  for(let i=0;i<append.length;i++)index.array[src.length+i]=base+append[i];
+  geo.setIndex(index);
+  return geo;
+}
 export function addLookout(ship, body, { at, r = 0.8, size = 0.9, v = 5, aiPilly = false } = {}) {
   let lod = crewLodOf(body);
   const base=compactLookout(seat(v),v===5), n=base.attributes.position.count;
@@ -763,7 +792,7 @@ export function addLookout(ship, body, { at, r = 0.8, size = 0.9, v = 5, aiPilly
     : g.setAttribute('aOrigin',aOrigin).setAttribute('aInfo',aInfo);
   const reach = Math.hypot(at.y, at.z) + 3, seatRec = { v, pose: 'idle', scope: true, o: origin, info };
   if (lod) { lod.userData.seats?.push(seatRec); lod.userData.nativeV7?.setGear(lod.userData.nativeV7.gear,lod.userData.nativeV7.colors).catch(e=>console.warn('[crew] native lookout',e));
-    const mesh = lod.children[0], old = mesh.geometry, geo = mergeGeometries([old, seatGeom], false); if(!shared)g.dispose();
+    const mesh = lod.children[0], old = mesh.geometry, geo = mergeCrewLookout(old, seatGeom); if(!shared)g.dispose();
     appendCrewPropSpan(old, geo, seatGeom.index.count);
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(old.boundingSphere?.radius || 30, reach));
     mesh.geometry = geo; old.dispose(); return lod;
