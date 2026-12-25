@@ -21,7 +21,10 @@ const fort=[
 const offsets=[[-8,-8],[8,-8],[8,8],[-8,8]];
 const sites=(list,start=0)=>Object.freeze(list.map(([label,x,z],i)=>Object.freeze({
   label,firstId:start+i*4,home:Object.freeze([x,z]),
-  stops:Object.freeze(offsets.map(([dx,dz])=>Object.freeze([x+dx,z+dz]))),
+  // Slot 23's original (-58,-262) anchor lies inside an actual
+  // Bridgeback trunk. Move that one stop 1.414m onto dry clear
+  // ground. The stable receipt ID and its camp centre do not change.
+  stops:Object.freeze(offsets.map(([dx,dz],slot)=>Object.freeze(start+i*4+slot===23?[-59,-261]:[x+dx,z+dz]))),
   leash:start?32:24,wake:52,sleep:66,minSpawn:19,hearing:39,stronghold:start!==0,
 })));
 export const PATROL_SITES=sites(camps);
