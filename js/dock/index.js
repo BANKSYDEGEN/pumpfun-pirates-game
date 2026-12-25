@@ -1214,18 +1214,18 @@ export async function createDock(ctx) {
   });
   let idolShards = null; try { idolShards = createIdolShards({ scene, world, layout, toast: (m, ms) => toast(m, ms), low: LOW, isOn: harborOn, onFoot: () => onFoot }); } catch (e) { console.warn('[shards]', e); } // [story-missions] not part of the story flag
   let sideStory = null; try { sideStory = createStory({ campaign:false, scene, camera, world, layout, walker, pirate, battle, treasure, inventory: () => inventory, isWinter: () => !!game.snow, shards: () => idolShards, pvp: () => ctx.pvp(), toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, low: LOW, now: () => game.t, ship: () => ctx.getPlayer?.(), isOn: () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse, onFoot: () => onFoot }); } catch (e) { console.warn('[story]', e); } // Golden Idol / side work only. Campaign cannot start here.
-  // Optional three-chapter story journal and legacy First Voyage retain their
-  // separate device-local saves; neither creates new shared campaign rewards.
-  let story=null,storyLoad=null,nextStoryLoad=0,storyMode='legacy',storyModeScope='',storyWanted='legacy',storyModeCheck=0;
+  // Cut over old First Voyage players to the new Chapter 1. The old journal
+  // and player economy are untouched for rollback; existing new-story progress is retained.
+  let story=null,storyLoad=null,nextStoryLoad=0,storyMode='fifth',storyModeScope='',storyWanted='fifth',storyModeCheck=0;
   const storyScope=()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';};
-  const storyModeKey=()=> 'pfp.chapter.display.v1.'+storyScope();
+  const storyModeKey=()=> 'pfp.chapter.display.v2.'+storyScope();
   function selectedChapter(){
     const now=performance.now();if(now<storyModeCheck)return storyWanted;storyModeCheck=now+500;
-    const key=storyModeKey();if(key!==storyModeScope){storyModeScope=key;try{storyWanted=localStorage.getItem(key)==='fifth'?'fifth':'legacy';}catch{storyWanted='legacy';}}
+    const key=storyModeKey();if(key!==storyModeScope){storyModeScope=key;storyWanted='fifth';}
     return storyWanted;
   }
   function switchChapter(mode){
-    if(!['legacy','fifth'].includes(mode)||storyLoad)return;
+    if(mode!=='fifth'||storyLoad)return;
     try{storyModeScope=storyModeKey();localStorage.setItem(storyModeScope,mode);storyWanted=mode;}catch{toast('Could not save the story selection on this device.');return;}
     story?.dispose();story=null;nextStoryLoad=0;
   }

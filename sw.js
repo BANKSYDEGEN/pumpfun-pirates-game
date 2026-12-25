@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1236'; // Defer story cinematics until protected ashore.
+const VERSION = 'pfp-v1237'; // Defer story cinematics until protected ashore.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -828,12 +828,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1236",
+  "version": "v1237",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "c1ccdce1ff5c55b3289a4f1f6ee547ad1585b61096c2fda3ef1ecf39f3df615d",
-    "./index.html": "ca4572c95745118b02dafcb0913867fcb8f64a7e9a970ba200f47ae85e018aa9",
+    "./index.html": "8d8a699d7ac0dc5576ecacee7ca4f8c6e8b2b5db6ae01ecc3b81af34e2606b2a",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "9adf1e0c5dc6bb35bf06e92f4dae685cad1215c06d7b3431e4f5a1ffb94dc0b0",
@@ -843,7 +843,7 @@ const RELEASE_INTEGRITY = {
     "./js/adminWorld.js": "967b1d50e47ad628d28b18ab7c88936f7db6ed5687ffbcd97b72e3d96b0c6545",
     "./js/audio.js": "f5ac0a0b3dcbd21de4ca3abb2dc69cd326392c7bd097c3487a58e2306b1dc63c",
     "./js/boot.js": "052ed07989fb4c8982dce78b549c0d3ded2356edf50de9e919dbaccbfb0f7e70",
-    "./js/buildVersion.js": "725a49d67018857b4781368cffa94124086537463806742d3747ba8e66337d82",
+    "./js/buildVersion.js": "3497733aae82983030a2c24c2dec641d0ae98129480d1fc0d826bb4b327ce70b",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -867,16 +867,16 @@ const RELEASE_INTEGRITY = {
     "./js/dock/digVisual.js": "f0bf7a6b8d528c0804e074fa5bbc8d0262cdb4699741352c31c3a8977676ced9",
     "./js/dock/drownedBellPlayable.js": "49516ec614870386af9a9652d9ba1da6e7c40dbc72c60190425c239fd7a1ce5e",
     "./js/dock/drownedBellScenes.js": "6aea91423ec97f74db27883d15d283a273dbebd4832f94080ada6519ee2eb1df",
-    "./js/dock/fifthLight.js": "931757c0d42a2ff4050f14e0aa190c8b2fd3a7c61f5c58d1a6889fa367ce2b02",
+    "./js/dock/fifthLight.js": "a416d141baa172437d07b98967383c4618e51d26949774e978f7d5709f6cc6d3",
     "./js/dock/fifthLightCampaign.js": "d1539b2fd4c1d54844e6a27ba057e5765d65958b115999c3ce6e4cfd745bf874",
     "./js/dock/fifthLightCast.js": "093d4423a2fffbd04a084cc81e8ca24304e2b2f426696e458b4a0636b0c2bd08",
-    "./js/dock/fifthLightLocal.js": "1209748b1963964bd24e1aa87b036e6d1b7267ed11dd12eaaf9acfbf80d76eea",
+    "./js/dock/fifthLightLocal.js": "68b1ce6c33e04b670f646c827de1f0b38927387350b567b45f1d479c271bac55",
     "./js/dock/fifthLightRoute.js": "01d2b8d2a00df2ff952118a7220610e8205d8b7cb566be8594eff9769019f381",
     "./js/dock/fifthLightScenes.js": "24f32dec73d6e216ff6f4874fda540f494a5322236e6645ae94ae8fc63b20676",
     "./js/dock/gpuWarmup.js": "efe6c7a709a77a74cb5d272558acf20f0d9bf94bea80eb57d020ac70fbf25bdb",
     "./js/dock/harborShipModel.js": "47b0ca759b74291b8d97b2659c915a460f529676cb5c9b0fe5b757f663200dc0",
     "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
-    "./js/dock/index.js": "e26d8e79477c5a3fc1e7e3e88a991c66c1fe05a3e9e01666497cbacda350fd64",
+    "./js/dock/index.js": "2576ce8e36b790cabf95eac914eda2fbe8e648d08a0b41446a2afa1f22d554be",
     "./js/dock/ladders.js": "011ae0c249b75f87e8cceaed2d44ef6dec2b2561a55adb80d503575d279253aa",
     "./js/dock/missionTracker.js": "07e7489ace532d96ac19368793a8a303cfe01c392280baf6ff58297d3d7849ac",
     "./js/dock/nftAura.js": "a3c8882891654a2879ddfe73339cbb053bd84402fdfbfec50184e98efe9be7fd",

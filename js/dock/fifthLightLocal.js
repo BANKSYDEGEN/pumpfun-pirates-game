@@ -6,7 +6,9 @@ import {reduceChapter2} from './powderTrailPlayable.js';
 import {reduceChapter3} from './drownedBellPlayable.js';
 import {beacons} from './lights.js';
 import {hasStarterShirtReceipt} from './voyageRules.js';
-export const storyKey=scope=>'pfp.chapterOne.fifthLight.playable.v1.'+String(scope||'device');
+// One-time campaign reset: don't read or erase the old preview journal.
+export const storyKey=scope=>'pfp.chapterOne.fifthLight.playable.v2.'+String(scope||'device');
+export const storySkipKey=scope=>'pfp.chapterOne.fifthLight.playable.v1.'+String(scope||'device')+'.skip';
 const blank=()=>({v:1,stage:0,accepted:false,shirt:null,cask:false,lamps:[],fort:[],step:0});
 const validShirt=x=>Object.hasOwn(shirts,x);
 const validFort=x=>Number.isInteger(x)&&x>=40&&x<52;

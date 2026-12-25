@@ -5,7 +5,7 @@ import {beacons} from './lights.js';
 import {watchCast} from './fifthLightCast.js';
 import {receiveVoyage} from './voyageEvents.js';
 import {fitToWatch} from './harborFilms.js';
-import {restoreFifthLight,reduceFifthLight,storyKey} from './fifthLightLocal.js';
+import {restoreFifthLight,reduceFifthLight,storyKey,storySkipKey} from './fifthLightLocal.js';
 
 function evidenceCache(scene){
  const root=new THREE.Group(),wood=new THREE.MeshLambertMaterial({color:0x713c22}),brass=new THREE.MeshLambertMaterial({color:0xc5a264}),parts=[];
@@ -32,7 +32,7 @@ export function installVoyage(ctx){
   const id=scope();if(id===owner)return;
   epoch++;owner=id;busy=false;open=false;expanded=false;wait=false;scenePending=null;chart=false;selected='';error='';last='';loc={};
   playing?.();cast?.clear();cache?.move(null);state=restoreFifthLight(null);skip=false;
-  try{state=restoreFifthLight(JSON.parse(localStorage.getItem(storyKey(id))));skip=localStorage.getItem(storyKey(id)+'.skip')==='1';}catch{}
+  try{state=restoreFifthLight(JSON.parse(localStorage.getItem(storyKey(id))));skip=localStorage.getItem(storySkipKey(id))==='1';}catch{}
  }
  function apply(event){
   const old=state;state=reduceFifthLight(state,{stage:old.stage,...event});if(old===state)return false;
@@ -129,10 +129,10 @@ export function installVoyage(ctx){
    if(scenePending&&!skip)node('div','Scene ready · watch when safely ashore.','font-size:11px;color:#b8dbec;padding:5px');
    button(replays?'Close scenes':'Scenes & playback',()=>{replays=!replays;last='';});
    if(replays){
-    button(skip?'Turn cutscenes on':'Skip cutscenes',()=>{skip=!skip;scenePending=null;try{localStorage.setItem(storyKey(owner)+'.skip',skip?'1':'0');}catch{}last='';});
+    button(skip?'Turn cutscenes on':'Skip cutscenes',()=>{skip=!skip;scenePending=null;try{localStorage.setItem(storySkipKey(owner),skip?'1':'0');}catch{}last='';});
     for(const film of earned(state))button('▶ '+film.title,()=>show(film,true));
    }
-   button('Return to First Voyage',()=>ctx.switchChapter?.('legacy'));
+   // The old First Voyage is retained only as rollback data; this is the live campaign.
   }
  }
  function tick(dt){
