@@ -528,11 +528,13 @@ export function initAdminMenu(ctx) {
   const meNow = () => { const d = dock(); if (d?.onFoot) return d.walker.w; const s = player(); return s ? { x: s.x, z: s.z } : { x: 0, z: 0 }; };
 
   let relicEpoch=0, relicChecked=mockOn, relicReady=mockOn, ownerProofPending=0;
+  let pocketEpoch=0, rosterEpoch=0, pocketMutation=null;const freezeFlights=new Map();
   let upgradeEpoch=0, ownTools={weapons:false,weaponNative:false,parrots:false,booty:false};
   addEventListener('pfp-xp-identity', () => {
     relicEpoch++; relicChecked=mockOn; relicReady=mockOn;
+    pocketEpoch++;rosterEpoch++;pocketMutation=null;freezeFlights.clear();st.server=[];st.roster=[];st.pocketNet=null;st.pocketError='';
     upgradeEpoch++;ownTools={weapons:false,weaponNative:false,parrots:false,booty:false};st.mine=null;st.mePid=null;st.pocket=null;st.pocketFor=null;st.birds=null;st.birdMessage='';st.bootyMessage='';
-    paintSpawn();
+    paintSpawn();paintPocket();paintRoster();
     if(st.owner&&st.open&&st.tab==='items') refreshRelicCapability();
     else if(!st.owner&&ownerProofPending) queueMicrotask(()=>checkOwner(true).catch(()=>{}));
   });
@@ -757,7 +759,7 @@ export function initAdminMenu(ctx) {
     const me = meNow(), all = roster(); st.roster = all; const f=(st.pf||'').toLowerCase();const list=all.filter(p=>!f||[p.name,p.room,p.mode].join(' ').toLowerCase().includes(f));panel.querySelector('.roster-count').textContent=`${list.length} / ${all.length} LIVE PLAYERS`;
     box.innerHTML = list.length ? list.map(p => `<div class="pl${p.frozen ? ' frozen' : ''}" data-net="${escHtml(p.net)}"><div><div class="n">${p.frozen ? '❄️ ' : ''}${escHtml(p.name)}</div>
       <div class="m">${escHtml(p.room || '')} · ${escHtml(p.frozen ? '❄️ Frozen' : p.mode || '')}${p.here ? ` · ${Math.round(dist2d(p, me))} m` : ''}</div></div>
-      <div class="bt"><button data-a="tp">TP</button><button class="fz" data-a="fz"${p.pid ? '' : ' disabled title="waiting for their id"'}>${p.frozen ? '🔥 UNFREEZE' : '❄️ FREEZE'}</button><button data-a="pk"${p.pid ? '' : ' disabled'}>🎒 POCKETS</button></div></div>`).join('')
+      <div class="bt"><button data-a="tp">TP</button><button class="fz" data-a="fz"${p.pid&&!freezeFlights.has(p.pid) ? '' : ' disabled title="Waiting for verified player or pending freeze"'}>${p.frozen ? '🔥 UNFREEZE' : '❄️ FREEZE'}</button><button data-a="pk"${p.pid ? '' : ' disabled'}>🎒 POCKETS</button></div></div>`).join('')
       : f?'<div class="empty">No pirates match your search.</div>':'<div class="empty">No other pirates right now.</div>';
     if (!action) return;
     const next = list.find(p=>p.net===net);
@@ -774,18 +776,19 @@ export function initAdminMenu(ctx) {
     box.hidden = !st.pocketFor; if (!st.pocketFor) return;
     const cat = spawnCatalog().filter(c=>!c.locked&&!mapExclusive(c.key)), f = st.filter.toLowerCase(), opts = cat.filter(c => !f || (c.name + ' ' + c.key + ' ' + c.group).toLowerCase().includes(f));
     const groups = [...new Set(opts.map(o => o.group))];
+    const locked=!P||!!pocketMutation||!personalAllowed(),disabled=locked?' disabled':'';
     const rows = P ? (P.items || []).map(it => { const i = itemInfo(it.item) || { name: it.item, icon: '❔', rarity: 'common' }, rc = RARITY_COLOR[i.rarity] || '#ccc';
-      return `<div class="it" data-item="${escHtml(it.item)}"><span class="q">${it.qty | 0}×</span><span class="nm">${itemIconHtml(i, '', it.item)} ${escHtml(i.name)}</span><span class="rb" style="color:${escHtml(rc)}">${escHtml(i.rarity || '')}</span><button data-a="t1">TAKE 1</button><button data-a="ta">TAKE ALL</button></div>`; }).join('') || '<div class="empty">empty pockets</div>' : '<div class="empty">opening pockets…</div>';
-    box.innerHTML = `<div class="ph"><span>🎒 ${escHtml(who.name)}'s Pockets · 💰 ${formatGoldAmount((P?.gold | 0))} Booty${P?.pending ? ` <small>(${(P.pending | 0) > 0 ? '+' : ''}${formatGoldAmount(P.pending | 0)} waiting)</small>` : ''}</span><span><button data-a="pref">↻ Refresh</button> <button data-a="pclose">✕</button></span></div>
+      return `<div class="it" data-item="${escHtml(it.item)}"><span class="q">${it.qty | 0}×</span><span class="nm">${itemIconHtml(i, '', it.item)} ${escHtml(i.name)}</span><span class="rb" style="color:${escHtml(rc)}">${escHtml(i.rarity || '')}</span><button data-a="t1"${disabled}>TAKE 1</button><button data-a="ta"${disabled}>TAKE ALL</button></div>`; }).join('') || '<div class="empty">empty pockets</div>' : `<div class="empty" role="status">${escHtml(st.pocketError||'Opening pockets…')}</div>`;
+    box.innerHTML = `<div class="ph"><span>🎒 ${escHtml(who.name)}'s Pockets · 💰 ${P?formatGoldAmount(P.gold|0)+' Booty':'— Booty'}${P?.pending ? ` <small>(${(P.pending | 0) > 0 ? '+' : ''}${formatGoldAmount(P.pending | 0)} waiting)</small>` : ''}</span><span><button data-a="pref">↻ Refresh</button> <button data-a="pclose">✕</button></span></div>
       <div class="items">${rows}</div>
       <h4>SPAWN / GIVE ITEMS &amp; BOOTY</h4>
       <div class="give"><input class="full" data-i="filter" placeholder="search items (ruby, koi, legendary…)" value="${escHtml(st.filter)}">
         <select data-i="sel">${groups.map(g => `<optgroup label="${escHtml(g)}">${opts.filter(o => o.group === g).map(o => `<option value="${escHtml(o.key)}"${o.key === st.sel ? ' selected' : ''}>${escHtml(o.icon + ' ' + o.name + ' · ' + o.rarity)}</option>`).join('')}</optgroup>`).join('')}</select>
         <input data-i="qty" type="number" min="1" max="99" value="1">
-        <div class="row"><button class="act" data-a="give">+ ADD ITEM</button></div>
+        <div class="row"><button class="act" data-a="give"${disabled}>+ ADD ITEM</button></div>
         <input data-i="gold" type="number" min="1" max="1000000" value="1000" placeholder="Booty">
         <span></span>
-        <div class="row"><button class="act" data-a="g+">+ BOOTY</button><button class="act" data-a="g-">- BOOTY</button></div></div>`;
+        <div class="row"><button class="act" data-a="g+"${disabled}>+ BOOTY</button><button class="act" data-a="g-"${disabled}>- BOOTY</button></div></div>`;
   }
   // ---- [admin-spawn] ITEM SPAWNER + MAX UPGRADE (own pockets; the server re-checks owner on every call) ----
   const myPid = () => { const n = myNet(); return st.server.find(p => p.net === n)?.pid || st.mine?.pid || st.mePid || null; }; // [roster fix] owner's own pid comes back as r.me
@@ -1090,8 +1093,8 @@ export function initAdminMenu(ctx) {
     if (a === 'tp' && p) return jumpTo(p);
     if (a === 'fz' && p) return freeze(p, !p.frozen);
     if (a === 'pk' && p) return openPocket(p);
-    if (a === 'pref') return openPocket(st.roster.find(r => r.pid === st.pocketFor) || { pid: st.pocketFor, name: st.pocketName });
-    if (a === 'pclose') { st.pocketFor = null; st.pocket = null; return paintPocket(); }
+    if (a === 'pref') return openPocket(st.roster.find(r => r.pid === st.pocketFor && r.net===st.pocketNet) || { pid: st.pocketFor, net:st.pocketNet, name: st.pocketName });
+    if (a === 'pclose') { pocketEpoch++;st.pocketFor = null; st.pocket = null;st.pocketNet=null;st.pocketError=''; return paintPocket(); }
     if(a==='smode'){st.sm=['browse','upgrades','parrots','booty'].includes(b.dataset.mode)?b.dataset.mode:'browse';paintSpawn();panel.querySelector('.bd').scrollTop=0;if(st.sm==='parrots'&&!st.birds)loadAdminBirds();return;}
     if(a==='spage'||a==='upage'){
       const f=a==='spage'?'spawnPage':'upgradePage';
@@ -1115,36 +1118,78 @@ export function initAdminMenu(ctx) {
     if (a === 'give') { const sel = panel.querySelector('[data-i="sel"]')?.value, q = Math.max(1, Math.min(99, panel.querySelector('[data-i="qty"]')?.value | 0)); if (sel) return give(sel, q); }
     if (a === 'g+' || a === 'g-') { const g = Math.max(1, Math.min(1000000, panel.querySelector('[data-i="gold"]')?.value | 0)); return gold(a === 'g+' ? g : -g); }
   }
-  async function refreshServer() { const r = await call('admin_players'); if (r?.ok && typeof r.me === 'string') st.mePid = r.me; if (r?.ok && Array.isArray(r.players)) st.server = r.players.filter(p => isNetId(p.net)); paint(); }
+  async function refreshServer() {
+    if(!st.owner)return;
+    const serial=++rosterEpoch,same=captureInventoryOwner(),r=await call('admin_players');
+    if(serial!==rosterEpoch||!same()||!st.owner)return;
+    if(r?.ok&&typeof r.me==='string'&&Array.isArray(r.players)){
+      st.mePid=r.me;st.server=r.players.filter(p=>isNetId(p.net));
+    }else{st.server=[];st.mePid=null;}
+    paint();
+  }
   async function freeze(p, on) {
-    if (!p.pid) return toast('no id for that pirate yet');
-    const r = await call('admin_freeze', { target_net: isNetId(p.net) ? p.net : null, target_pid: p.pid, frozen: on, seconds: 600 });
-    if (!r?.ok) return toast(`couldn't ${on ? 'freeze' : 'thaw'}: ${r?.error || 'refused'}`);
-    if (isNetId(p.net)) { send('adm', { t: p.net, k: 'chk' }); on ? ADM.frozenPeers.add(p.net) : ADM.frozenPeers.delete(p.net); }
-    const s = st.server.find(x => x.net === p.net); if (s) s.frozen = on; else st.server.push({ ...p, frozen: on });
-    toast(on ? `❄️ ${p.name} IS FROZEN SOLID` : `🔥 ${p.name} THAWED`); paint();
+    if (!p.pid||!personalAllowed()) return toast('Verified player and owner required.');
+    if(freezeFlights.has(p.pid))return;
+    const same=captureInventoryOwner(),flight={};freezeFlights.set(p.pid,flight);paintRoster();
+    try{const r = await call('admin_freeze', { target_net: isNetId(p.net) ? p.net : null, target_pid: p.pid, frozen: on, seconds: 600 });
+    if(!same()||!personalAllowed())return;
+    if (!r?.ok||r.frozen!==on) return toast(`Couldn't ${on ? 'freeze' : 'thaw'}: ${r?.error || 'refused'}`);
+    const s=st.server.find(x=>x.net===p.net&&x.pid===p.pid);
+    if(s){
+      s.frozen=on;
+      if(isNetId(p.net)){send('adm',{t:p.net,k:'chk'});on?ADM.frozenPeers.add(p.net):ADM.frozenPeers.delete(p.net);}
+    }
+    toast(on ? `❄️ Freeze confirmed for ${p.name}` : `🔥 Thaw confirmed for ${p.name}`);
+    }finally{if(freezeFlights.get(p.pid)===flight){freezeFlights.delete(p.pid);paint();}}
   }
-  async function openPocket(p) { if (!p?.pid) return; st.pocketFor = p.pid; st.pocketName = p.name; st.pocketNet = p.net; st.pocket = null; paintPocket();
-    const r = await call('admin_pocket_get', { target_pid: p.pid }); if (st.pocketFor !== p.pid) return; st.pocket = r?.ok ? r : { items: [], gold: 0 }; if (!r?.ok) toast(`pockets: ${r?.error || 'offline'}`); paintPocket(); }
-  const nudge = () => { if (isNetId(st.pocketNet)) send('adm', { t: st.pocketNet, k: 'inv' }); };
-  async function take(item, all) {
-    const r = await call('admin_pocket_take', { target_pid: st.pocketFor, item, all, qty: all ? undefined : 1 });
-    if (!r?.ok) return toast(`couldn't take: ${r?.error || 'refused'}`);
-    if (r.target) st.pocket = { ...st.pocket, ...r.target }; nudge(); dock()?.inventory?.refresh?.();
-    toast(`🕵️ Took ${r.took?.qty > 1 ? r.took.qty + '× ' : ''}${itemLabel(item)} from ${st.pocketName || 'their'}'s pockets!`); paintPocket();
+  function validPocket(r){return !!r&&Array.isArray(r.items)&&Number.isFinite(r.gold);}
+  async function openPocket(p) {
+    if (!p?.pid||!personalAllowed()) return;
+    const selected=++pocketEpoch,same=captureInventoryOwner();
+    st.pocketFor=p.pid;st.pocketName=p.name;st.pocketNet=p.net;st.pocket=null;st.pocketError='';paintPocket();
+    const r=await call('admin_pocket_get',{target_pid:p.pid});
+    if(selected!==pocketEpoch||!same()||!personalAllowed())return;
+    if(r?.ok&&validPocket(r)&&(mockOn||r.target===p.pid))st.pocket=r;
+    else st.pocketError='Pockets unavailable. Refresh to try again.';
+    paintPocket();
   }
-  async function give(item, qty) {
-    if(!st.owner||mapExclusive(item))return toast('This item cannot be granted.');
+  async function pocketAction(action,body,success,refreshMine=false) {
+    if(!personalAllowed()||!st.pocketFor||!st.pocket||pocketMutation)return;
+    const selected=pocketEpoch,same=captureInventoryOwner(),pid=st.pocketFor,net=st.pocketNet,name=st.pocketName;
+    const flight={};pocketMutation=flight;paintPocket();
+    try{
+      const r=await call(action,{target_pid:pid,...body});
+      if(!same()||!personalAllowed()||pocketMutation!==flight)return;
+      const current=selected===pocketEpoch&&st.pocketFor===pid;
+      const receipt=action==='admin_pocket_take'?r?.took?.item===body.item&&Number.isSafeInteger(r.took.qty)&&r.took.qty>0
+        :action==='admin_pocket_give'?r?.gave?.item===body.item&&r.gave.qty===body.qty
+        :action==='admin_pocket_gold'?r?.delta===body.delta:false;
+      if(!r?.ok||!receipt||!validPocket(r.target)){
+        if(st.pocketFor===pid){pocketEpoch++;st.pocket=null;st.pocketError='Result not confirmed. Refresh pockets before trying again.';}
+        toast(r?.error||'Result not confirmed. Refresh before retrying.');
+        return;
+      }
+      if(current)st.pocket={...st.pocket,...r.target};
+      else if(st.pocketFor===pid){
+        // A fresh read may have finished before this write. Do not let a stale
+        // snapshot authorize another inventory action on the re-opened target.
+        pocketEpoch++;st.pocket=null;st.pocketError='Pockets changed. Refresh to continue.';
+      }
+      if(isNetId(net)&&st.server.some(p=>p.net===net&&p.pid===pid))send('adm',{t:net,k:'inv'});
+      if(refreshMine)void refreshMyPockets();
+      toast(success(r,name));
+    }finally{if(pocketMutation===flight){pocketMutation=null;paintPocket();}}
+  }
+  async function take(item,all){
+    return pocketAction('admin_pocket_take',{item,all,qty:all?undefined:1},(r,name)=>`🕵️ Took ${r.took?.qty || 0}× ${itemLabel(item)} from ${name}'s pockets`,true);
+  }
+  async function give(item,qty){
+    if(mapExclusive(item))return toast('This item cannot be granted.');
     qty=spawnQuantity(item,qty);
-    const r = await call('admin_pocket_give', { target_pid: st.pocketFor, item, qty });
-    if (!r?.ok) return toast(`couldn't add: ${r?.error || 'refused'}`);
-    if (r.target) st.pocket = { ...st.pocket, ...r.target }; nudge(); toast(`🎁 Slipped ${qty}× ${itemLabel(item)} into ${st.pocketName || 'their'}'s pockets`); paintPocket();
+    return pocketAction('admin_pocket_give',{item,qty},(r,name)=>`🎁 Slipped ${r.gave?.qty || qty}× ${itemLabel(item)} into ${name}'s pockets`);
   }
-  async function gold(delta) {
-    const r = await call('admin_pocket_gold', { target_pid: st.pocketFor, delta });
-    if (!r?.ok) return toast(`Booty: ${r?.error || 'refused'}`);
-    if (r.target) st.pocket = { ...st.pocket, ...r.target }; nudge(); if (delta < 0) { try { await pvp()?.inv?.call('inv_pot'); } catch {} }
-    toast(delta > 0 ? `💰 Dropped ${formatGoldAmount(delta)} Booty into ${st.pocketName}'s pockets` : `💰 Confiscated ${formatGoldAmount((-delta))} Booty from ${st.pocketName}`); paintPocket();
+  async function gold(delta){
+    return pocketAction('admin_pocket_gold',{delta},(r,name)=>`💰 ${delta>0?'Granted':'Confiscated'} ${formatGoldAmount(Math.abs(delta))} Booty · ${name}`,delta<0);
   }
   // ---- TP ----
   function jumpTo(p) {

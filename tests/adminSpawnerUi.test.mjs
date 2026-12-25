@@ -33,7 +33,7 @@ test('quantity bounds: weapons one; stackable item one to 99',()=>{
 test('peer grants remain map-only; self grant is negotiated and sent separately',()=>{
  const src=readFileSync(new URL('../js/adminMenu.js',import.meta.url),'utf8');
  const peer=src.slice(src.indexOf('async function give('));
- assert.ok(peer.indexOf('mapExclusive(item)') < peer.indexOf("call('admin_pocket_give'"));
+ assert.ok(peer.indexOf('mapExclusive(item)') < peer.indexOf("pocketAction('admin_pocket_give'"));
  const self=src.slice(src.indexOf('async function spawnMe('),src.indexOf('async function spawnTask('));
  assert.match(self,/const relic=mapExclusive\(item\)/);
  assert.match(self,/if\(relic&&!relicReady\)return false/);
