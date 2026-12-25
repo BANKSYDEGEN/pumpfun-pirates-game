@@ -320,24 +320,34 @@ function v7Material(src, p, low, tint) {
   // [Emerly V7 female] her Meshy normal map rides along on High (keeps the sculpted hair / cloth relief of the approved render)
   const m = new THREE.MeshLambertMaterial({ name: 'v7body', map: src.map, normalMap: (!low && cfg && src.normalMap) || null, side: THREE.DoubleSide });
   const v8 = !!p.v8 && !p._compactV9, solid = !!p._solidHair; // compact keeps the cheap lighting path; its actual geometry is V9
+  // Compact world avatars use one actual male/female shader program. The
+  // body-specific hair coverage remains per-rig data, not a compile variant.
+  const shareHair=()=>low&&p._compactV9&&p.worldLitWardrobe&&!p.forCrew;
   m.onBeforeCompile = s => {
+    const shared=shareHair();
+    if(shared){
+      m.defaultAttributeValues={_hairCover:[0]}; // male has no female cover attribute
+      s.uniforms.v7SolidHair={value:solid?1:0};
+    }
     Object.assign(s.uniforms, p._v7Tint, { v7Mask: { value: _v7Masks[key] } });
     s.vertexShader = 'varying vec3 vBind7; varying vec3 vFwd7;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBind7 = position;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n vec3 fw7 = vec3(0., 0., 1.);\n #ifdef USE_SKINNING\n fw7 = (skinMatrix * vec4(fw7, 0.)).xyz;\n #endif\n vFwd7 = normalize(normalMatrix * fw7);');
-    s.fragmentShader = 'uniform sampler2D v7Mask; uniform vec3 v7Skin; uniform vec3 v7Hair; uniform vec3 v7Iris; uniform vec3 v7On;\nvarying vec3 vBind7; varying vec3 vFwd7; uniform vec3 v7EyeL, v7EyeR, v7Mouth, v7Lid; uniform sampler2D v7FaceM; uniform vec4 v7FaceS; uniform vec2 v7Face;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (lidK7 > 0.5) normal = vFwd7;').replace('#include <map_fragment>', `#include <map_fragment>
+    s.fragmentShader = (shared?'uniform float v7SolidHair;\n':'')+'uniform sampler2D v7Mask; uniform vec3 v7Skin; uniform vec3 v7Hair; uniform vec3 v7Iris; uniform vec3 v7On;\nvarying vec3 vBind7; varying vec3 vFwd7; uniform vec3 v7EyeL, v7EyeR, v7Mouth, v7Lid; uniform sampler2D v7FaceM; uniform vec4 v7FaceS; uniform vec2 v7Face;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (lidK7 > 0.5) normal = vFwd7;').replace('#include <map_fragment>', `#include <map_fragment>
       float lidK7 = 0.0;
       vec3 mask7 = texture2D(v7Mask, vMapUv).rgb;
       vec3 base7 = diffuseColor.rgb;
       // Preserve the painted folds and freckles outside the new hair region.
       float skin7 = dot(base7, vec3(.2126,.7152,.0722)) / .43;
       diffuseColor.rgb = mix(diffuseColor.rgb, v7Skin * skin7, mask7.r * v7On.r);
-      ${solid ? '' : `
+      ${solid&&!shared ? '' : `
+      ${shared?'if(v7SolidHair<.5){':''}
       float hair7 = dot(base7, vec3(.2126,.7152,.0722)) / .38;
-      diffuseColor.rgb = mix(diffuseColor.rgb, v7Hair * hair7, mask7.g * v7On.g);`}
+      diffuseColor.rgb = mix(diffuseColor.rgb, v7Hair * hair7, mask7.g * v7On.g);
+      ${shared?'}':''}`}
       diffuseColor.rgb = mix(diffuseColor.rgb, v7Iris * max(.16, base7.b / .6), mask7.b * v7On.b);
-      ${solid ? `
+      ${solid||shared ? `
       // One albedo for every lock, independent of skin, texture and mip level.
       // Only the edge where hair meets skin or leather is antialiased.
-      float cover7 = smoothstep(.30,.54,vHairCover7);
+      ${shared?'float cover7=0.0; if(v7SolidHair>.5){ cover7 =':'float cover7 ='} smoothstep(.30,.54,vHairCover7);
       // Round the edge at the centre part where long forehead triangles
       // meet the fringe. Keep the overhanging locks and crown pad intact.
       float edge7 = (1.0-smoothstep(.064,.094,abs(vBind7.x))) * smoothstep(1.185,1.21,vBind7.y)
@@ -347,9 +357,10 @@ function v7Material(src, p, low, tint) {
       vec3 dye7 = v7On.g > .5 ? v7Hair : vec3(${blondeLinear});
       diffuseColor.rgb = mix(diffuseColor.rgb, dye7, cover7);
       mask7.g = 0.0; // disable painted streaks, dark roots and strand gloss
-      mask7.rb *= 1.0 - cover7;` : ''}
+      mask7.rb *= 1.0 - cover7;
+      ${shared?'}':''}` : ''}
     `).replace('#include <color_fragment>', `#include <color_fragment>
-      if (${solid ? 'cover7 < .5 && ' : ''}(v7Face.x > 0.001 || v7Face.y > 0.001)) {
+      if (${solid||shared ? 'cover7 < .5 && ' : ''}(v7Face.x > 0.001 || v7Face.y > 0.001)) {
         vec3 lid7 = mix(v7Lid, v7Skin * (dot(v7Lid, vec3(.2126,.7152,.0722)) / .43), v7On.r);
         vec3 fm7 = texture2D(v7FaceM, vMapUv).rgb;   // the painted eyes (+ their outline), traced per texel
         for (int e = 0; e < 2; e++) { vec3 c7 = e == 0 ? v7EyeL : v7EyeR; vec2 d7 = (vBind7.xy - c7.xy) / (v7FaceS.xy * vec2(1.12, 1.0)); float in7 = e == 0 ? fm7.r : fm7.g;
@@ -364,12 +375,12 @@ function v7Material(src, p, low, tint) {
           else if (r7 < 1.5) diffuseColor.rgb *= 0.75; }   // lip shadow
       }
     `);
-    if (solid) {
+    if (solid||shared) {
       s.vertexShader = 'attribute float _hairCover; varying float vHairCover7;\n' +
         s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHairCover7 = _hairCover;');
       // Use the sculpted normals on hair, keeping the detail map on the rest.
       s.fragmentShader = 'varying float vHairCover7;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>',
-        '#include <normal_fragment_maps>\n normal = normalize(mix(normal,nonPerturbedNormal,cover7));');
+        '#include <normal_fragment_maps>\n '+(shared?'if(v7SolidHair>.5) ':'')+'normal = normalize(mix(normal,nonPerturbedNormal,cover7));');
     }
     if (!low && !p._performance) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       float contour = pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
@@ -412,7 +423,7 @@ function v7Material(src, p, low, tint) {
       outgoingLight += diffuseColor.rgb * (.88*max(0.,.14-pirateLight));
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (p.worldLitWardrobe&&!p.forCrew?'world-read2-':'')+(p._maleMotion ? 'male-ultra2-' : p._braidMotion ? 'female-ultra2-' : '') + (solid ? 'solid-hair-' : '') + (v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : '')); return m;
+  m.customProgramCacheKey = () => (p.worldLitWardrobe&&!p.forCrew?'world-read2-':'')+(p._maleMotion ? 'male-ultra2-' : p._braidMotion ? 'female-ultra2-' : '') + (shareHair()?'compact-shared-hair1-':solid?'solid-hair-':'') + (v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : '')); return m;
 }
 // Real-world wardrobe only: preserve directional highlights and baked color,
  // but keep the shadow side readable under the very dark night sky.

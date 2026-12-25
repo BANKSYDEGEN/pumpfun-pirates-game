@@ -50,3 +50,29 @@ for(const female of [false,true])test((female?'female':'male')+' has genuine V9 
    console.log(sex,crew?'crew derivative':'canonical',g.index.count/3,'triangles',changed,'changed positions');
  }
 });
+
+test('compact world male and female body share exactly one source/key while keeping per-rig hair and lighting',async t=>{
+ const before={...gfxFlags},original={self:globalThis.self,document:globalThis.document,Image:globalThis.Image};
+ t.after(()=>{Object.assign(gfxFlags,before);for(const [k,v] of Object.entries(original)){if(v===undefined)delete globalThis[k];else globalThis[k]=v}});
+ globalThis.self=globalThis;globalThis.Image=class{set src(s){queueMicrotask(()=>this.onload?.())}};
+ globalThis.document={baseURI:'file:///',createElement:()=>({getContext:()=>null})};
+ t.mock.method(GLTFLoader.prototype,'loadAsync',geometryOnly);t.mock.method(T.TextureLoader.prototype,'load',()=>new T.Texture());
+ Object.assign(gfxFlags,{ultra:false,compact:true,phoneMode:true,nativeTex:false});
+ const rigs=await Promise.all([false,true].map(female=>PirateGLB.create({female,lod:'lo'})));
+ const shaders=[],keys=[];
+ for(const p of rigs){
+   const m=p.atlasMeshes[0].material, shader={...T.ShaderLib.lambert,uniforms:{}};
+   p.worldLitWardrobe=true;m.onBeforeCompile(shader);shaders.push(shader);keys.push(m.customProgramCacheKey());
+   assert.ok(p._compactV9);
+   assert.equal(shader.uniforms.v7SolidHair.value,p.female?1:0);
+   assert.deepEqual(m.defaultAttributeValues._hairCover,[0]);
+   assert.equal(shader.uniforms.v7Skin,p._v7Tint.v7Skin);assert.equal(shader.uniforms.v7Hair,p._v7Tint.v7Hair);
+   assert.match(shader.fragmentShader,/if\(v7SolidHair<\.5\)/);assert.match(shader.fragmentShader,/if\(v7SolidHair>\.5\)/);
+   assert.match(shader.fragmentShader,/pirateReflectance/);
+   p.worldLitWardrobe=false;assert.doesNotMatch(m.customProgramCacheKey(),/compact-shared-hair1/);
+   const preview={...T.ShaderLib.lambert,uniforms:{}};m.onBeforeCompile(preview);assert.equal(preview.uniforms.v7SolidHair,undefined);
+ }
+ assert.equal(keys[0],keys[1]);assert.equal(shaders[0].vertexShader,shaders[1].vertexShader);assert.equal(shaders[0].fragmentShader,shaders[1].fragmentShader);
+ assert.notEqual(shaders[0].uniforms.v7SolidHair,shaders[1].uniforms.v7SolidHair);
+ assert.notEqual(shaders[0].uniforms.v7Skin,shaders[1].uniforms.v7Skin);
+});
