@@ -372,6 +372,17 @@ export function captureInventoryOwner(){
  const identity=equipIdentity();
  return ()=>!acctFrozen&&equipIdentity()===identity;
 }
+// Local preference scope: stable across token renewal, isolated by wallet or
+// hashed device/account. Never put a session token or device secret in this key.
+export async function adminPreferenceScope(){
+ const same=captureInventoryOwner(), signed=session(), a=acct(), dk=ls.get(DK_KEY);
+ const seed=signed?.wallet?'wallet:'+signed.wallet:dk?'device:'+dk+'|'+String(a?.name||'').toLowerCase():null;
+ if(!seed||!same())return null;
+ try {
+  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pfp-admin-pref-v1:'+seed)));
+  return same()?[...bytes].map(x=>x.toString(16).padStart(2,'0')).join(''):null;
+ }catch{return null;}
+}
 export function collectionEquip(key,profile){
  const requestedIdentity=equipIdentity();
  const run=async()=>{

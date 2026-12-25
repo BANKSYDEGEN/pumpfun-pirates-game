@@ -13,3 +13,21 @@ export function adminMovementMul(kind) {
   const v = kind === "run" ? ADM.runMul : kind === "jump" ? ADM.jumpMul : kind === "swim" ? ADM.swimMul : 1;
   return ADM.frozen || ADM.noclip || !MOVEMENT_SPEEDS.includes(v) ? 1 : v;
 }
+
+// Remember only personal intent, not owner proof, remote controls, or player data.
+export const PERSONAL_ADMIN_DEFAULTS=Object.freeze({noclip:false,god:false,invisible:false,esp:false,aura:false,run:1,jump:1,swim:1,fly:1});
+export function cleanPersonalAdmin(raw){
+ const out={...PERSONAL_ADMIN_DEFAULTS};
+ for(const k of ['noclip','god','invisible','esp','aura'])out[k]=raw?.[k]===true;
+ for(const k of ['run','jump','swim','fly'])if((k==='fly'?[1,2.5,5]:MOVEMENT_SPEEDS).includes(raw?.[k]))out[k]=raw[k];
+ return out;
+}
+const personalAdminKey=scope=>'pfp-admin-personal-v1:'+scope;
+export function readPersonalAdmin(scope){
+ try{if(scope)return cleanPersonalAdmin(JSON.parse(globalThis.localStorage?.getItem(personalAdminKey(scope))||'null'));}catch{}
+ return cleanPersonalAdmin(null);
+}
+export function writePersonalAdmin(scope,value){
+ try{if(scope){globalThis.localStorage?.setItem(personalAdminKey(scope),JSON.stringify(cleanPersonalAdmin(value)));return true;}}catch{}
+ return false;
+}

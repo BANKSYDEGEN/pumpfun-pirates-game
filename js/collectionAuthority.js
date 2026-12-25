@@ -116,31 +116,42 @@ export const canShowPersonalAura=(vendor,reply,verified=false)=>
 // Local render permission, never the signed-holder proof or an admin grant.
 // A fresh same-identity server reply is required to turn on or refresh.
 export function createOwnerAuraPreview({verify,capture,hasWallet,now=()=>performance.now(),notify=()=>{}}){
- let current=null, until=0, refreshAt=0, generation=0, pending=false;
+ let current=null, until=0, refreshAt=0, generation=0, pending=false, wanted=false;
  const available=()=>!hasWallet();
  const visible=()=>until>now()&&available()&&current?.()===true;
- function clear(){const changed=until>0||pending;generation++;until=refreshAt=0;current=null;pending=false;if(changed)notify();}
+ function clear(){const changed=until>0||pending||wanted;generation++;until=refreshAt=0;current=null;pending=false;wanted=false;if(changed)notify();}
+ function unavailable(){until=0;current=null;refreshAt=now()+60000;}
  async function check(){
   const same=capture(), epoch=++generation;pending=true;notify();
   try{
    const r=await verify();
    if(epoch!==generation)return false;
-   if(!same()||!available()||r?.ok!==true||r.owner!==true||r.mock===true){clear();return false;}
+   if(!same()||!available()){clear();return false;}
+   if(r?.ok!==true||r.owner!==true||r.mock===true){unavailable();return false;}
    current=same;const t=now();until=t+75000;refreshAt=t+60000;return true;
-  }catch{if(epoch===generation)clear();return false;}
+  }catch{if(epoch===generation)unavailable();return false;}
   finally{if(epoch===generation){pending=false;notify();}}
  }
  async function toggle(){
   if(!available()||pending)return false;
-  if(visible()){clear();return true;}
+  if(wanted||visible()){clear();return true;}
+  const ok=await check();
+  if(ok&&visible())wanted=true;
+  return ok;
+ }
+ async function restore(on){
+  if(!on){clear();return true;}
+  if(!available())return false;
+  wanted=true;
+  if(visible()||pending)return true;
   return check();
  }
  function tick(){
-  if(!until)return;
-  if(!visible()){clear();return;}
+  if(!wanted)return;
+  if(!available()||(current&&!current())){clear();return;}
   if(!pending&&now()>=refreshAt)void check();
  }
- return {available,visible,pending:()=>pending,toggle,tick,clear};
+ return {available,visible,pending:()=>pending,toggle,restore,wanted:()=>wanted,tick,clear};
 }
 
 const SELF_AURA_KEY='pfp-admin-my-aura-v1';

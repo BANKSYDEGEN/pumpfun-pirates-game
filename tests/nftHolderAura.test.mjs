@@ -126,7 +126,7 @@ test('Harbor updates actual pirate roots and warm payloads exactly once',()=>{
  const src=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
  assert.match(src('js/dock/index.js'),/nftAura\.tick\(on&&inHarbor\(\),camera\)/);
  assert.equal(src('js/preloadList.js').split('js/dock/nftAura.js').length,2);
- assert.equal(src('sw.js').split('js/dock/nftAura.js').length,2);
+ assert.equal(src('sw.js').split('// BEGIN GENERATED RELEASE INTEGRITY')[0].split('js/dock/nftAura.js').length,2);
  assert.match(src('supabase/functions/pvp/index.ts'),/case "holder": return await walletHolderAction/);
  assert.match(src('js/pvpSave.js'),/api\('holder', \{ token: s.token, \.\.\.\(rescan/);
  assert.match(src('index.html'),/id="pvp-wallet-rescan"[^>]*hidden/);

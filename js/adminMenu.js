@@ -12,8 +12,8 @@ import { itemIconHtml } from './inventory/itemIcon.js';
 // Every player loads the small client half (presence heartbeat, the poke, the frozen lock + banner, icy tint on frozen pirates).
 import { IS_PROD_HOST, DEV } from './env.js';
 import { escHtml, isNetId } from './safe.js';
-import { ADM, MOVEMENT_SPEEDS } from './adminState.js';
-import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache, localOwnerAura, captureInventoryOwner } from './pvpSave.js';
+import { ADM, MOVEMENT_SPEEDS, cleanPersonalAdmin, readPersonalAdmin, writePersonalAdmin } from './adminState.js';
+import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache, localOwnerAura, captureInventoryOwner, adminPreferenceScope } from './pvpSave.js';
 import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, RARITY_COLOR } from './inventory/catalog.js';
 import { giveCatalog, spawnCatalog, maxKeyOf, nextKeyOf, mapExclusive, relicSelfSpawnAllowed, spawnQuantity, filterSpawnCatalog } from './adminSpawn.js'; // [admin-spawn t2149u]
 import { placeBody } from './onfoot/physics.js';
@@ -378,6 +378,9 @@ export function initAdminMenu(ctx) {
   const mockOn = !IS_PROD_HOST && localUnlock;
   const myNet = () => { const v = pvp()?.myId; const id = typeof v === 'function' ? v() : v; return isNetId(id) ? id : null; };
   const send = (ev, m) => { try { pvp()?.room?.send(ev, m, { now: true }); return true; } catch { return false; } };
+  let personalProof=null,personalScope=null,personalPrefs=cleanPersonalAdmin(null),personalRetry=false,restorePending=false;
+  const personalAllowed=()=>st.owner&&(mockOn||personalProof?.()===true);
+  function savePersonal(k,v){if(mockOn||!personalAllowed())return;personalPrefs=cleanPersonalAdmin({...personalPrefs,[k]:v});writePersonalAdmin(personalScope,personalPrefs);}
   const st = { owner: false, open: false, tab: 'world', esp: false, roster: [], server: [], pocket: null, pocketFor: null, pendingTp: null, lastCheck: -Infinity, lastBeat: 0, lastMine: 0, filter: '', sel: '' };
 
   // ---- server calls (owner actions are 403 server-side for everyone else). Local ?banksy=1 tests fall back to an in-memory mock. ----
@@ -545,19 +548,20 @@ export function initAdminMenu(ctx) {
   }
 
   // ---- owner UI ----
-  let panel = null, esp = null, toastEl = null, setBtn = null;
+  let panel = null, esp = null, toastEl = null, setBtn = null, ownerUiReady=false;
   function mk(tag, id, inner = '') { const e = document.createElement(tag); e.id = id; e.innerHTML = inner; document.body.appendChild(e); return e; }
   function toast(t, ms = 2200) { toastEl ||= mk('div', 'pfp-admin-toast'); toastEl.textContent = t; toastEl.style.opacity = 1; clearTimeout(toast._t); toast._t = setTimeout(() => { toastEl.style.opacity = 0; }, ms); }
   const ensureCss = () => { if (!document.getElementById('pfp-admin-css')) { const s = document.createElement('style'); s.id = 'pfp-admin-css'; s.textContent = CSS; document.head.appendChild(s); } }; // only once something is shown (owner / frozen)
 
   function unlock(how) {
-    if (st.owner) return; st.owner = true; ensureCss();
+    if (st.owner) return; st.owner = true; st.how=how; ensureCss();
+    if(ownerUiReady){if(setBtn)setBtn.hidden=false;return;}ownerUiReady=true;
     // ⚙ SETTINGS > 👑 ADMIN MENU (t1702u: nothing on the HUD)
     const pz = document.querySelector('#pause .panel'), res = document.getElementById('btn-resume');
     if (pz && !document.getElementById('btn-set-admin')) { setBtn = document.createElement('button'); setBtn.id = 'btn-set-admin'; setBtn.type = 'button'; setBtn.className = 'ghost'; setBtn.textContent = '👑 ADMIN MENU';
       setBtn.title = "captain's console (F8)"; setBtn.setAttribute('aria-controls','pfp-admin'); setBtn.setAttribute('aria-expanded','false'); pz.insertBefore(setBtn, res || null);
       setBtn.addEventListener('click', () => { const pause = document.getElementById('pause'); if (pause && !pause.classList.contains('hidden')) { res?.click(); pause.classList.add('hidden'); } setOpen(true); }); }
-    addEventListener('keydown', (e) => { if (st.open && e.key==='Escape' && panel?.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false); return; }
+    addEventListener('keydown', (e) => { if(!st.owner)return; if (st.open && e.key==='Escape' && panel?.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false); return; }
       if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT') return;
       if (e.code === 'F8') { e.preventDefault(); setOpen(!st.open); return; } }, true);
     st.how = how;
@@ -601,14 +605,14 @@ export function initAdminMenu(ctx) {
           <p class="adm-note"><b>Collision tools:</b> Settings → Build Mode → Collisions.</p>
         </section>
         <section id="adm-powers" data-page="powers" role="tabpanel" aria-labelledby="adm-tab-powers" hidden>
-          <div class="adm-intro"><b>My Captain</b><p>Personal controls only · resets movement boosts when identity changes.</p></div>
+          <div class="adm-intro"><b>My Captain</b><p>Personal controls only · restores your saved settings after owner verification.</p></div>
           <h4>POWERS</h4><div class="pw">
             <button data-p="noclip">🕊️ NOCLIP</button><button data-p="god">⚡ GOD MODE</button>
             <button data-p="invisible">👻 INVISIBLE</button><button data-p="esp">👁️ 3D ESP</button></div>
           <button type="button" class="act" style="width:100%;margin-top:7px" data-a="self-aura" aria-pressed="false">MY LOCAL AURA: OFF</button>
           <h4>MOVEMENT</h4>
           ${['run','jump','swim','fly'].map(kind => `<div class="spd" data-movement="${kind}" role="group" aria-label="${kind} ${kind==='jump'?'height':'speed'}"><span class="spd-label">${kind.toUpperCase()} ${kind==='jump'?'HEIGHT':'SPEED'}</span>${(kind==='fly'?SPEEDS:MOVEMENT_SPEEDS).map(v => `<button type="button" data-ms="${kind}" data-mv="${v}" aria-label="${kind} ${kind==='jump'?'height':'speed'} ${v} times" aria-pressed="false">${v}×</button>`).join('')}</div>`).join('')}
-          <p class="adm-note">Run is sprint speed. Jump boosts regular land jumps, not swimming or ship boarding. Fly uses Noclip. Aura is your local owner preview.</p>
+          <p class="adm-note">Run is sprint speed. Jump boosts regular land jumps, not swimming or ship boarding. Fly uses Noclip. Aura is your local owner preview. Personal settings stay saved on this device.</p>
           <h4>MY CLOSETS &amp; WORKSHOP</h4>
           <div class="self-tools" role="group" aria-label="Personal customization">
             <button type="button" class="act" data-a="shop" data-shop="wardrobe">Player Closet</button>
@@ -656,44 +660,79 @@ export function initAdminMenu(ctx) {
     }
   }
   function setPower(k, v) {
-    if (!st.owner) return;
-    if (k === 'esp') { st.esp = v; esp?.classList.toggle('on', v); paint(); return; }
+    if (!personalAllowed()||!['esp','invisible','noclip','god'].includes(k)) return;
+    const say=toast;
+    if (k === 'esp') { st.esp = !!v; esp?.classList.toggle('on', !!v); savePersonal('esp',!!v); paint(); return; }
     if (k === 'invisible') {
-      if (v && !ADM.invisible) { const id = myNet(); if (id) send('bye', { i: id }); ADM.invisible = true; ghostAll(true); toast('👻 GHOST CLOAK ON · nobody can see you'); }
-      else if (!v && ADM.invisible) { ADM.invisible = false; ghostAll(false); const id = myNet(); if (id) send('hello', { i: id }); toast('👻 CLOAK OFF · you are visible again'); }
-    } else if (k === 'noclip') { ADM.noclip = !!v; if (!v) { const w=dock()?.walker?.w;if(w)w.flyPad=null;landHere(); const s = player(); if (s && !dock()?.onFoot) s.speed = Math.min(s.speed, 12); } toast(v ? '🕊️ NOCLIP ON · Look and move to fly · Space/C altitude · Shift boost<br>Controller: RT/R2 up · LT/L2 down · RB/R1 boost' : '🕊️ NOCLIP OFF · landed'); }
-    else if (k === 'god') { ADM.god = !!v; const s = player(); if (v && s) s.hp = s.maxHp; toast(v ? '⚡ GOD MODE ON · nothing can sink you' : '⚡ GOD MODE OFF'); }
-    paint();
+      if (v && !ADM.invisible) { const id = myNet(); if (id) send('bye', { i: id }); ADM.invisible = true; ghostAll(true); say('👻 GHOST CLOAK ON · nobody can see you'); }
+      else if (!v && ADM.invisible) { ADM.invisible = false; ghostAll(false); const id = myNet(); if (id) send('hello', { i: id }); say('👻 CLOAK OFF · you are visible again'); }
+    } else if (k === 'noclip') { ADM.noclip = !!v; if (!v) { const w=dock()?.walker?.w;if(w)w.flyPad=null;landHere(); const s = player(); if (s && !dock()?.onFoot) s.speed = Math.min(s.speed, 12); } say(v ? '🕊️ NOCLIP ON · Look and move to fly · Space/C altitude · Shift boost<br>Controller: RT/R2 up · LT/L2 down · RB/R1 boost' : '🕊️ NOCLIP OFF · landed'); }
+    else if (k === 'god') { ADM.god = !!v; const s = player(); if (v && s) s.hp = s.maxHp; say(v ? '⚡ GOD MODE ON · nothing can sink you' : '⚡ GOD MODE OFF'); }
+    savePersonal(k,!!v);paint();
   }
-  // New movement powers are session-only. Recheck the existing owner endpoint
+  // Recheck the existing owner endpoint
   // on activation; a lost identity or newer click invalidates pending replies.
   const speedReq = { run: 0, jump: 0, swim: 0, fly:0 };
   const speedKey = kind => kind==='fly'?'noclipMul':kind+'Mul';
   function resetMovementPowers() { for(const kind of Object.keys(speedReq)) speedReq[kind]++; ADM.runMul = ADM.jumpMul = ADM.swimMul = ADM.noclipMul = 1; paint(); }
-  addEventListener('pfp-xp-identity', resetMovementPowers);
+  function suspendPersonal(){
+    // Clear live effects, never overwrite the saved choice on an identity/proof failure.
+    if(ADM.invisible){ADM.invisible=false;ghostAll(false);}
+    if(ADM.noclip){ADM.noclip=false;const w=dock()?.walker?.w;if(w)w.flyPad=null;landHere();}
+    ADM.god=false;st.esp=false;esp?.classList.toggle('on',false);
+    personalProof=null;personalScope=null;personalPrefs=cleanPersonalAdmin(null);restorePending=false;
+    localOwnerAura.clear?.();resetMovementPowers();
+  }
+  function invalidatePersonal(){
+    const was=st.owner||!!personalProof;
+    if(mockOn)return resetMovementPowers();
+    if(st.open)setOpen(false);
+    st.owner=false;st.how=null;if(setBtn)setBtn.hidden=true;
+    suspendPersonal();personalRetry=was;
+    if(was||ownerAllSkins()||accountInfo()?.owner||walletSession()||shopCache()?.owner)queueMicrotask(()=>checkOwner(true).catch(()=>{}));
+  }
+  addEventListener('pfp-xp-identity', invalidatePersonal);
+  function restorePersonal(scope,same){
+    personalScope=scope;personalProof=same;personalPrefs=readPersonalAdmin(scope);restorePending=true;
+    applyRestore();
+  }
+  function applyRestore(){
+    if(!restorePending||!personalAllowed()||ctx.game?.state&&ctx.game.state!=='playing')return;
+    restorePending=false;
+    // Apply actual state once; no UI click replay, no off/landing side effect.
+    ADM.noclip=personalPrefs.noclip;ADM.god=personalPrefs.god;st.esp=personalPrefs.esp;esp?.classList.toggle('on',st.esp);
+    if(personalPrefs.invisible&&!ADM.invisible){const id=myNet();if(id)send('bye',{i:id});ADM.invisible=true;ghostAll(true);}
+    if(ADM.god){const s=player();if(s)s.hp=s.maxHp;}
+    for(const k of Object.keys(speedReq))ADM[speedKey(k)]=personalPrefs[k];
+    if(personalPrefs.aura&&localOwnerAura.available())void localOwnerAura.restore?.(true);
+    paint();
+  }
   async function setMovementPower(kind, value) {
-    if (!st.owner || !Object.hasOwn(speedReq,kind) || !(kind==='fly'?SPEEDS:MOVEMENT_SPEEDS).includes(value)) return false;
+    if (!personalAllowed() || !Object.hasOwn(speedReq,kind) || !(kind==='fly'?SPEEDS:MOVEMENT_SPEEDS).includes(value)) return false;
     const req = ++speedReq[kind], key = speedKey(kind);
     if (value > 1 && !(mockOn && DEV)) {
       const r = await invApi('admin_status').catch(() => null);
       if (req !== speedReq[kind]) return false;
-      if (!r?.ok || r.owner !== true || !st.owner) { resetMovementPowers(); toast('Movement boost unavailable: owner verification required.'); return false; }
+      if (!r?.ok || r.owner !== true || !personalAllowed()) { suspendPersonal();personalRetry=true; toast('Movement boost unavailable: owner verification required.'); return false; }
     }
     if (req !== speedReq[kind]) return false;
-    ADM[key] = value; paint(); toast(`${kind.toUpperCase()} ${kind==='jump'?'HEIGHT':'SPEED'} · ${value}×`); return true;
+    ADM[key] = value; savePersonal(kind,value);paint(); toast(`${kind.toUpperCase()} ${kind==='jump'?'HEIGHT':'SPEED'} · ${value}×`); return true;
   }
   function paintLocalAura() {
     const b=panel?.querySelector('[data-a="self-aura"]');if(!b)return;
-    const on=localOwnerAura.visible(), pending=localOwnerAura.pending();
-    b.disabled=mockOn||pending||!localOwnerAura.available();
-    b.textContent=!localOwnerAura.available()?'MY AURA: USE CLOTHING':pending&&!on?'MY LOCAL AURA: CHECKING…':`MY LOCAL AURA: ${on?'ON':'OFF'}`;
-    b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
+    const on=localOwnerAura.visible(), pending=localOwnerAura.pending(), wanted=personalPrefs.aura;
+    b.disabled=mockOn||pending||!personalAllowed()||!localOwnerAura.available();
+    b.textContent=!localOwnerAura.available()?'MY AURA: USE CLOTHING':pending&&!on?'MY LOCAL AURA: CHECKING…':wanted&&!on?'MY LOCAL AURA: ON · VERIFYING':`MY LOCAL AURA: ${on?'ON':'OFF'}`;
+    b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(wanted||on));
   }
   addEventListener('pfp-owner-aura-preview',paintLocalAura);
   addEventListener('pfp-xp-identity',paintLocalAura);
   async function toggleLocalAura() {
-    if(!st.owner||mockOn||st.how!=='server'||!localOwnerAura.available()||localOwnerAura.pending())return;
-    if(!await localOwnerAura.toggle())toast('Local aura requires a verified owner device.');
+    if(!personalAllowed()||mockOn||st.how!=='server'||!localOwnerAura.available()||localOwnerAura.pending())return;
+    if(personalPrefs.aura||localOwnerAura.visible()){localOwnerAura.clear?.();savePersonal('aura',false);paintLocalAura();return;}
+    const same=personalProof;
+    if(await localOwnerAura.toggle()&&same===personalProof&&personalAllowed()){savePersonal('aura',true);paintLocalAura();}
+    else toast('Local aura requires a verified owner device.');
   }
   function pills() { const a = []; if (ADM.noclip) a.push('🕊️ NOCLIP'); if (ADM.god) a.push('⚡ GOD'); if (ADM.invisible) a.push('👻 CLOAKED'); if (st.esp) a.push('👁️ ESP'); if (ADM.runMul > 1) a.push(`RUN ${ADM.runMul}×`); if (ADM.swimMul > 1) a.push(`SWIM ${ADM.swimMul}×`); if(ADM.jumpMul>1)a.push(`JUMP ${ADM.jumpMul}×`); if(ADM.noclipMul>1)a.push(`FLY ${ADM.noclipMul}×`);return a; }
   function paint() {
@@ -1134,22 +1173,33 @@ export function initAdminMenu(ctx) {
 
   // ---- owner check: only the SERVER unlocks it ----
   async function checkOwner(force = false) {
-    if (st.owner) return; const now = performance.now(); if (!force && now - st.lastCheck < 60000) return; st.lastCheck = now;
+    if(mockOn||personalProof?.()===true||ownerProofPending)return;
+    const now=performance.now();if(!force&&now-st.lastCheck<60000)return;st.lastCheck=now;
     await ownerReady;
-    const hint = ownerAllSkins() || !!accountInfo()?.owner || !!walletSession() || !!shopCache()?.owner || force;
-    if (!hint) return;
-    const epoch=relicEpoch; ownerProofPending++;
-    const r = await invApi('admin_status').catch(() => null).finally(()=>{ownerProofPending--;});
-    if (epoch===relicEpoch && r?.ok && r.owner === true) { updateRelicCapability(r); unlock('server'); }
+    const hint=ownerAllSkins()||!!accountInfo()?.owner||!!walletSession()||!!shopCache()?.owner||force;
+    if(!hint||personalProof?.()===true||ownerProofPending)return;
+    const same=captureInventoryOwner(), epoch=relicEpoch;ownerProofPending++;
+    try{
+      const scope=await adminPreferenceScope();
+      if(epoch!==relicEpoch||!same())return;
+      const r=await invApi('admin_status').catch(()=>null);
+      if(epoch!==relicEpoch||!same())return;
+      if(r?.ok===true&&r.owner===true&&r.mock!==true){personalRetry=false;updateRelicCapability(r);unlock('server');restorePersonal(scope,same);}
+      else personalRetry=r?.status!==403&&r?.owner!==false&&(personalRetry||Object.entries(readPersonalAdmin(scope)).some(([k,v])=>typeof v==='boolean'?v:v!==1));
+    }finally{
+      ownerProofPending--;
+      if(epoch!==relicEpoch&&!personalProof)queueMicrotask(()=>checkOwner(true).catch(()=>{}));
+    }
   }
   if (localUnlock) unlock('local'); else { checkOwner().catch(() => {}); addEventListener('pfp-shop-sync', (e) => { if (e?.detail?.owner) checkOwner(true).catch(() => {}); }); }
 
   // ---- per frame ----
-  let paintT = 0, look = 0;
+  let paintT = 0, look = 0, personalCheckAt=0;
   function frame() {
     requestAnimationFrame(frame);
     try {
-      const now = performance.now(); hookWalker();
+      const now = performance.now(); hookWalker();applyRestore();
+      if(!mockOn&&now-personalCheckAt>500){personalCheckAt=now;if(personalProof&&!personalProof())invalidatePersonal();else if(personalRetry&&!personalProof&&!tabHidden())void checkOwner().catch(()=>{});}
       if (ADM.frozen) { if (ADM.frozenUntil && Date.now() > ADM.frozenUntil) setFrozen({ frozen: false }); else { frozenLock(null, dock()?.onFoot ? null : player()); if (now - st.lastMine > 30000) checkMine(true); } }
       const pulse = hookPulse();
       if (pulse) pulse.tick(now);
