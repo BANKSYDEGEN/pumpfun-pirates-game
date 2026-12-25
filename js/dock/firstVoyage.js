@@ -782,7 +782,8 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    const signature=['chapter-menu',owner,state.at,chapterMenu].join('/');
    if(last!==signature){
     last=signature;panel.replaceChildren();
-    button(chapterMenu?'MISSIONS ▴':'MISSIONS ▾',()=>{chapterMenu=!chapterMenu;last='';});
+    const toggle=button(chapterMenu?'MISSIONS ▴':'MISSIONS ▾',()=>{chapterMenu=!chapterMenu;last='';});
+    toggle.dataset.missionsToggle='1';toggle.setAttribute('aria-expanded',String(chapterMenu));
     if(chapterMenu){
      const instruction=document.createElement('div');instruction.textContent='First Voyage · Talk to '+(o?.name||'the mission giver')+' to begin.';instruction.style.cssText='padding:6px 2px;font-size:12px';panel.append(instruction);
      button('Play The Fifth Light · Chapters I–III',()=>switchChapter('fifth'));

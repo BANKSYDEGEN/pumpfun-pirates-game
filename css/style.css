@@ -3431,3 +3431,15 @@ html.pvp-spec-harbor #spec-pan button:active{background:#e5bd74;color:#112431;}
 @media (pointer:fine) and (min-width:701px){html.pvp-spec-harbor #spec-pan:not([hidden]){display:none;}}
 
 @media (orientation:landscape) and (max-height:520px){html.pvp-spec-harbor #spec-pan:not([hidden]){flex-direction:row;width:auto;justify-content:flex-start;}html.pvp-spec-harbor #spec-pan button{height:44px;}}
+
+/* A closed story journal contains only its Missions toggle. Remove the empty
+   full-width rail in that state; expanded and conversation content is untouched. */
+#first-voyage-journal:has(>button[data-missions-toggle]:only-child) {
+  width:max-content!important;max-width:calc(100vw - 24px)!important;
+  padding:0!important;border:0!important;background:transparent!important;
+  box-shadow:none!important;overflow:visible!important;
+}
+#first-voyage-journal:has(>button[data-missions-toggle]:only-child)>button[data-missions-toggle] {
+  width:auto!important;margin:0!important;min-height:44px!important;
+  padding-inline:12px!important;white-space:nowrap;max-width:100%;
+}

@@ -96,7 +96,8 @@ export function installVoyage(ctx){
   if(last===signature)return;
   last=signature;panel.replaceChildren();panel.hidden=false;panel.dataset.offerOpen=open?'1':'0';
   const chapter=chapterFor(state.stage);panel.setAttribute('aria-label',chapter.title+' · Chapter '+chapter.n);
-  button(expanded?'MISSIONS ▴':'MISSIONS ▾',()=>{if(expanded)close();else{expanded=true;last='';}});
+  const toggle=button(expanded?'MISSIONS ▴':'MISSIONS ▾',()=>{if(expanded)close();else{expanded=true;last='';}});
+  toggle.dataset.missionsToggle='1';toggle.setAttribute('aria-expanded',String(expanded));
   if(!expanded)return;
   node('div',chapter.title+' · CHAPTER '+chapter.n,'font-weight:750;color:#f3ce83;padding:5px');
   node('div',job?(state.stage-chapter.start+1)+'/'+chapter.count+' · '+job.title:'All three chapters complete','font-weight:700;padding:5px');
