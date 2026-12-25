@@ -2,6 +2,7 @@
 // One shared sprite texture and at most one extra draw per verified nearby pirate.
 import * as THREE from 'three';
 import { AURA_COLORS } from '../collectionAuthority.js';
+import { PRESTIGE_SILVER } from './prestigeAura.js';
 const MAX_TTL=180000, NET=/^[a-z0-9]{6,20}$/, CHEST=1.14;
 const ttl=n=>Math.max(0,Math.min(MAX_TTL,Number.isFinite(n)?n:0));
 function makeGlow(low){
@@ -50,8 +51,8 @@ function viewGlow(scene){
  m.frustumCulled=false;m.visible=false;scene.add(m);return m;
 }
 export function createNftAura({low=false,local,peers,net,wallet,room,enabled,showSelf=()=>true,selfColor=()=> 'gold',
- signedProof=()=> 'checking',ownerPreview=()=>false,acceptProof=null,verifySelf=null,scene=null,call,now=()=>performance.now(),makeMaterial=makeGlow}){
- let key='', selfOn=true, ownUntil=0, remote=new Map(), pending=false,next=-Infinity,asked=[],epoch=0,material,ornaments=new Map();
+ signedProof=()=> 'checking',ownerPreview=()=>false,prestigeSelf=()=>false,acceptProof=null,verifySelf=null,scene=null,call,now=()=>performance.now(),makeMaterial=makeGlow}){
+ let key='', selfOn=true, ownUntil=0, remote=new Map(),remotePrestige=new Map(), pending=false,next=-Infinity,asked=[],epoch=0,material,ornaments=new Map();
  let localSprite=null,localMat=null,ownerMat=null,screen=null,active=false,proofWallet='',proofNext=0,proofPending=false;
  const origin=new THREE.Vector3(),far2=(low?24:42)**2;
  const axis=new THREE.Vector3(),view=new THREE.Quaternion();
@@ -85,7 +86,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   s.scale.set(width*pulse,height*pulse,1);
  }
  function removeGlow(s){s.removeFromParent();s.material.dispose();}
- function paint(obj,allowed,camera,t){
+ function paint(obj,allowed,camera,t,silver=false){
   let s=ornaments.get(obj);
   if(!allowed||!closeTo(obj,camera)){if(s)s.visible=false;return;}
   if(!s){
@@ -94,19 +95,22 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
    s=new THREE.Sprite(material.clone());s.name='verified-pirate-nft-aura';s.position.y=CHEST;s.renderOrder=2;
    obj.add(s);ornaments.set(obj,s);
   }
-  fitGlow(s,obj,camera,t);s.visible=true;
+  s.name=silver?'verified-prestige-silver-aura':'verified-pirate-nft-aura';s.material.color.setHex(silver?PRESTIGE_SILVER:AURA_COLORS.gold.rgb);fitGlow(s,obj,camera,t);s.visible=true;
  }
- function reset(k){key=k;ownUntil=0;remote.clear();asked=[];next=-Infinity;epoch++;hide();}
+ function reset(k){key=k;ownUntil=0;remote.clear();remotePrestige.clear();asked=[];next=-Infinity;epoch++;hide();}
  function verified(w,t){const p=signedProof(w,t);return !!w&&(p==='held'||p!=='none'&&ownUntil>t);}
  function presentSelf(camera,first=false,t=now()){
   hideSelf();
   if(!scene||!active||!enabled())return;
   const w=wallet(), preview=!w&&ownerPreview()===true;
-  if(!preview&&(!showSelf()||!verified(w,t)))return;
+  // An already selected NFT aura wins if both rewards are present. Otherwise
+  // Prestige 1+ gains distinct, account-proven cool silver, with no perk changes.
+  const nft=preview||(showSelf()&&verified(w,t)),silver=!nft&&showSelf()&&prestigeSelf()===true;
+  if(!nft&&!silver)return;
   const o=local();
   if(!o?.visible||!camera)return;
   const colorKey=preview?'gold':selfColor();
-  const color=(Object.prototype.hasOwnProperty.call(AURA_COLORS,colorKey)?AURA_COLORS[colorKey]:AURA_COLORS.gold).rgb;
+  const color=silver?PRESTIGE_SILVER:(Object.prototype.hasOwnProperty.call(AURA_COLORS,colorKey)?AURA_COLORS[colorKey]:AURA_COLORS.gold).rgb;
   if(first){
    screen??=viewGlow(scene);
    screen.material.uniforms.uTint.value.setHex(color);screen.material.uniforms.uPhase.value=t*.003;screen.material.uniforms.uStrength.value=preview?.5:1;
@@ -119,7 +123,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   if(!localSprite){
    localSprite=new THREE.Sprite(tint);localSprite.renderOrder=2;scene.add(localSprite);
   }
-  localSprite.name=preview?'local-owner-aura-preview':'local-verified-pirate-aura';
+  localSprite.name=silver?'local-verified-prestige-silver-aura':preview?'local-owner-aura-preview':'local-verified-pirate-aura';
   localSprite.material=tint;tint.color.setHex(color);
   fitGlow(localSprite,o,camera,t);
   localSprite.visible=true;
@@ -143,9 +147,9 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   const live=peers(),localObj=local(),current=new Set(!scene&&localObj?[localObj]:[]);
   for(const [pid,p] of live){
    const obj=p?.pirate?.object;if(!obj||obj===localObj)continue;current.add(obj);
-   paint(obj,(remote.get(pid)||0)>t,camera,t);
+   const nft=(remote.get(pid)||0)>t,silver=!nft&&(remotePrestige.get(pid)||0)>t;paint(obj,nft||silver,camera,t,silver);
   }
-  if(!scene&&localObj)paint(localObj,selfVisible&&verified(w,t),camera,t);
+  if(!scene&&localObj){const nft=selfVisible&&verified(w,t),silver=!nft&&selfVisible&&prestigeSelf()===true;paint(localObj,nft||silver,camera,t,silver);}
   for(const [obj,s] of ornaments)if(!current.has(obj)){removeGlow(s);ornaments.delete(obj);}
   if(!canPoll||pending||next>t)return;
   const list=[];
@@ -165,6 +169,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
     if(ownUntil>when&&state!=='none'&&state!=='held')acceptProof?.(w,{nftChecked:true,nftHolder:true},when,ownUntil-when);
    }
    remote=new Map(list.map(pid=>[pid,when+ttl(r.peers?.[pid])]));
+   remotePrestige=new Map(list.map(pid=>[pid,when+ttl(r.prestigePeers?.[pid])]));
   },()=>{}).finally(()=>{pending=false;});
  }
  function clear(){
@@ -174,6 +179,6 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   screen?.removeFromParent();screen?.geometry.dispose();screen?.material.dispose();screen=null;
   material?.map?.dispose();material?.dispose();material=null;
  }
- function recheck(){ownUntil=0;next=-Infinity;proofNext=0;epoch++;hideSelf();}
+ function recheck(){ownUntil=0;remotePrestige.clear();next=-Infinity;proofNext=0;epoch++;hideSelf();}
  return {tick,presentSelf,clear,recheck};
 }

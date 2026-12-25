@@ -13,6 +13,7 @@ import { itemIconHtml } from './inventory/itemIcon.js';
 import { IS_PROD_HOST, DEV } from './env.js';
 import { escHtml, isNetId } from './safe.js';
 import { ADM, MOVEMENT_SPEEDS, cleanPersonalAdmin, readPersonalAdmin, writePersonalAdmin } from './adminState.js';
+import { ownerFootSkin,setOwnerFootSkin } from './onfoot/skinChoice.js';
 import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache, localOwnerAura, captureInventoryOwner, adminPreferenceScope } from './pvpSave.js';
 import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, RARITY_COLOR } from './inventory/catalog.js';
 import { giveCatalog, spawnCatalog, maxKeyOf, nextKeyOf, mapExclusive, relicSelfSpawnAllowed, spawnQuantity, filterSpawnCatalog } from './adminSpawn.js'; // [admin-spawn t2149u]
@@ -615,6 +616,7 @@ export function initAdminMenu(ctx) {
           <h4>MOVEMENT</h4>
           ${['run','jump','swim','fly'].map(kind => `<div class="spd" data-movement="${kind}" role="group" aria-label="${kind} ${kind==='jump'?'height':'speed'}"><span class="spd-label">${kind.toUpperCase()} ${kind==='jump'?'HEIGHT':'SPEED'}</span>${(kind==='fly'?SPEEDS:MOVEMENT_SPEEDS).map(v => `<button type="button" data-ms="${kind}" data-mv="${v}" aria-label="${kind} ${kind==='jump'?'height':'speed'} ${v} times" aria-pressed="false">${v}×</button>`).join('')}</div>`).join('')}
           <p class="adm-note">Run is sprint speed. Jump boosts regular land jumps, not swimming or ship boarding. Fly uses Noclip. Aura is your local owner preview. Personal settings stay saved on this device.</p>
+          <h4>MY CHARACTER SKIN</h4><div class="self-tools" role="group" aria-label="Owner character skin"><button type="button" class="act" data-a="self-skin" data-skin="pirate" aria-pressed="false">Pirate</button><button type="button" class="act" data-a="self-skin" data-skin="pilly" aria-pressed="false">Pilly</button><button type="button" class="act" data-a="self-skin" data-skin="skeleton" aria-pressed="false">Skeleton</button><button type="button" class="act" data-a="self-skin" data-skin="profile" aria-pressed="false">Use profile skin</button></div><p class="adm-note">Your captain appearance only; does not grant a costume or change combat stats.</p>
           <h4>MY CLOSETS &amp; WORKSHOP</h4>
           <div class="self-tools" role="group" aria-label="Personal customization">
             <button type="button" class="act" data-a="shop" data-shop="wardrobe">Player Closet</button>
@@ -674,7 +676,7 @@ export function initAdminMenu(ctx) {
   }
   // Recheck the existing owner endpoint
   // on activation; a lost identity or newer click invalidates pending replies.
-  const speedReq = { run: 0, jump: 0, swim: 0, fly:0 };
+  const speedReq = { run: 0, jump: 0, swim: 0, fly:0 };let skinReq=0;
   const speedKey = kind => kind==='fly'?'noclipMul':kind+'Mul';
   function resetMovementPowers() { for(const kind of Object.keys(speedReq)) speedReq[kind]++; ADM.runMul = ADM.jumpMul = ADM.swimMul = ADM.noclipMul = 1; paint(); }
   function suspendPersonal(){
@@ -683,7 +685,7 @@ export function initAdminMenu(ctx) {
     if(ADM.noclip){ADM.noclip=false;const w=dock()?.walker?.w;if(w)w.flyPad=null;landHere();}
     ADM.god=false;st.esp=false;esp?.classList.toggle('on',false);
     personalProof=null;personalScope=null;personalPrefs=cleanPersonalAdmin(null);restorePending=false;
-    localOwnerAura.clear?.();resetMovementPowers();
+    skinReq++;setOwnerFootSkin(null);localOwnerAura.clear?.();resetMovementPowers();
   }
   function invalidatePersonal(){
     const was=st.owner||!!personalProof;
@@ -707,6 +709,7 @@ export function initAdminMenu(ctx) {
     if(ADM.god){const s=player();if(s)s.hp=s.maxHp;}
     for(const k of Object.keys(speedReq))ADM[speedKey(k)]=personalPrefs[k];
     if(personalPrefs.aura&&localOwnerAura.available())void localOwnerAura.restore?.(true);
+    setOwnerFootSkin(personalPrefs.skin||'profile',personalAllowed);
     paint();
   }
   async function setMovementPower(kind, value) {
@@ -719,6 +722,18 @@ export function initAdminMenu(ctx) {
     }
     if (req !== speedReq[kind]) return false;
     ADM[key] = value; savePersonal(kind,value);paint(); toast(`${kind.toUpperCase()} ${kind==='jump'?'HEIGHT':'SPEED'} · ${value}×`); return true;
+  }
+  function paintOwnerSkin(){
+    const chosen=ownerFootSkin()||'profile';
+    panel?.querySelectorAll('[data-a="self-skin"]').forEach(b=>{const on=b.dataset.skin===chosen;b.disabled=!personalAllowed();b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  }
+  async function selectOwnerSkin(id){
+    if(!['pirate','pilly','skeleton','profile'].includes(id)||!personalAllowed())return false;
+    const req=++skinReq,same=captureInventoryOwner();
+    if(!mockOn){const reply=await invApi('admin_status').catch(()=>null);if(req!==skinReq||!same()||!personalAllowed())return false;if(reply?.ok!==true||reply.owner!==true){suspendPersonal();personalRetry=true;toast('Skin preview requires owner verification.');return false;}}
+    if(req!==skinReq||!same()||!personalAllowed())return false;
+    if(!setOwnerFootSkin(id,personalAllowed))return false;
+    savePersonal('skin',id);paintOwnerSkin();toast(id==='profile'?'Using profile skin':id[0].toUpperCase()+id.slice(1)+' skin active');return true;
   }
   function paintLocalAura() {
     const b=panel?.querySelector('[data-a="self-aura"]');if(!b)return;
@@ -748,7 +763,7 @@ export function initAdminMenu(ctx) {
     panel.querySelectorAll('.spd button[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === ADM.noclipMul));
     panel.querySelectorAll('[data-ms]').forEach(b => { const on = +b.dataset.mv === ADM[speedKey(b.dataset.ms)]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     panel.querySelector('.pills').innerHTML = pills().map(p => `<span class="pill">${escHtml(p)}</span>`).join(' · ');
-    paintRoster(); paintPocket(); paintSpawn(); paintLocalAura();
+    paintRoster(); paintPocket(); paintSpawn(); paintLocalAura();paintOwnerSkin();
   }
   function paintRoster() {
     const box = panel?.querySelector('.ros'); if (!box) return;
@@ -1080,6 +1095,7 @@ export function initAdminMenu(ctx) {
       return;
     }
     if (a === 'self-aura') return toggleLocalAura();
+    if(a==='self-skin')return selectOwnerSkin(b.dataset.skin);
     if (a === 'shop') return openAdminShop(b.dataset.shop);
     if (a === 'self-tool') return openAdminSelfTool(b.dataset.tool);
     if (a === 'x') return setOpen(false);

@@ -46,11 +46,12 @@ function build() {
       <div class="pf-xp-score"><strong data-level>Level —</strong><small data-total></small></div>
       <progress class="pf-progress" aria-label="Account XP toward next level" max="100" value="0" hidden></progress>
       <div class="pf-xp-detail" data-account-stats hidden></div>
+      <div class="pf-xp-detail" data-prestige-bonus hidden>Silver aura unlocked</div>
       <div class="pf-xp-detail" data-detail role="status">Checking account XP…</div>
       <div data-prestige-offer hidden>
         <button type="button" class="pvp-btn" data-prestige-open>Prestige</button>
         <div data-prestige-confirm hidden>
-          <p>Start at Level 1 and replay the missions with base ship upgrades. Keep your lifetime XP, Booty, clothes, items, ships and property.</p>
+          <p>Start at Level 1 and replay the missions with base ship upgrades. Keep your lifetime XP, Booty, clothes, items, ships and property. Prestige 1 unlocks a silver aura.</p>
           <button type="button" class="pvp-btn" data-prestige-cancel>Cancel</button>
           <button type="button" class="pvp-btn" data-prestige-apply>Confirm Prestige</button>
         </div>

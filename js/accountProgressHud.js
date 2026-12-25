@@ -67,7 +67,7 @@ export async function refreshProfileProgress(section, { silent = false } = {}) {
   const ticket = {};
   requests.set(section, ticket);
   const heading = section.querySelector('[data-level]'), total = section.querySelector('[data-total]');
-  const prestigeBadge = section.querySelector('[data-prestige]');
+  const prestigeBadge = section.querySelector('[data-prestige]'),prestigeBonus=section.querySelector('[data-prestige-bonus]');
   const stats = section.querySelector('[data-account-stats]');
   const bar = section.querySelector('progress'), detail = section.querySelector('[data-detail]');
   if (!silent) {
@@ -75,6 +75,7 @@ export async function refreshProfileProgress(section, { silent = false } = {}) {
     paintPrestigeOffer(section, null, true);
     heading.textContent = 'Level —'; total.textContent = ''; bar.hidden = true;
     if (prestigeBadge) { prestigeBadge.hidden = true; prestigeBadge.textContent = ''; }
+    if(prestigeBonus)prestigeBonus.hidden=true;
     if (stats) { stats.hidden = true; stats.textContent = ''; }
     detail.textContent = 'Checking account XP…';
   }
@@ -87,7 +88,9 @@ export async function refreshProfileProgress(section, { silent = false } = {}) {
   if (prestigeBadge) {
     prestigeBadge.hidden = !(m && m.prestige > 0);
     prestigeBadge.textContent = m && m.prestige > 0 ? 'PRESTIGE ' + m.prestige : '';
+    prestigeBadge.title=m&&m.prestige>0?'Silver aura unlocked':'';
   }
+  if(prestigeBonus)prestigeBonus.hidden=!(m&&m.prestige>0);
   if (stats) {
     const pieces = [];
     if (m && xp(p.kills) && xp(p.deaths) && Number.isFinite(p.kd) && p.kd >= 0) {

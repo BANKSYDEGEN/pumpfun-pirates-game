@@ -3,7 +3,17 @@
 const DEFAULT = 'pirate';
 const PILLY_GOAL = 500;
 let active = DEFAULT;
-export const currentFootSkin = () => active;
+// Owner-only appearance override. It is a local cosmetic choice, not a
+// purchase/prestige entitlement. The menu supplies a live verified owner
+// predicate, and revocation instantly falls back to normal profile skin.
+let ownerPreview=null;
+export const ownerFootSkin=()=>ownerPreview?.proof?.()===true?ownerPreview.id:null;
+export const currentFootSkin = () => ownerFootSkin()||active;
+export function setOwnerFootSkin(id,proof){
+ if(id==null||id==='profile'){ownerPreview=null;globalThis.dispatchEvent?.(new Event('pfp-admin-skin'));return true;}
+ if(!['pirate','pilly','skeleton'].includes(id)||typeof proof!=='function'||proof()!==true)return false;
+ ownerPreview={id,proof};globalThis.dispatchEvent?.(new Event('pfp-admin-skin'));return true;
+}
 
 export function footSkinAccess(p) {
   const valid = p?.ok === true && p.enabled === true;
@@ -38,7 +48,7 @@ export function bindSkinChoice(panel, readProgress, visible, events = globalThis
       button.querySelector('small').textContent = active === name ? 'Equipped' : name === DEFAULT ? 'Equip' :
         pending ? 'Checking…' : access[name] ? 'Equip' : name === 'skeleton' ? 'Prestige 1' : access.eligible ? 'Purchase required' : counter;
     }
-    status.textContent = pending ? '' : !access.valid ? 'Skin unlocks are unavailable.' :
+    status.textContent = ownerFootSkin()?'Admin skin active. Change it in My Captain.':pending ? '' : !access.valid ? 'Skin unlocks are unavailable.' :
       !access.pilly && access.eligible ? 'Pilly costume is eligible to buy; purchase verification is not available yet.' :
       !access.pilly && access.count === null ? 'Pilly kills can’t be verified yet.' : '';
     status.hidden = !status.textContent;
@@ -63,7 +73,9 @@ export function bindSkinChoice(panel, readProgress, visible, events = globalThis
     if (!access[active]) active = DEFAULT;
     draw();
   }
+  events.addEventListener('pfp-admin-skin',draw);
   events.addEventListener('pfp-xp-identity', () => {
+    ownerPreview=null;
     revision++;
     pending = false;
     active = DEFAULT;
