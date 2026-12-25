@@ -588,7 +588,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   const rotate = (part,x,y,z) => {
     if (part) part.bone.quaternion.premultiply(delta.setFromEuler(angles.set(x,y,z,'YXZ')));
   };
-  let gait = 0, stride = phaseAngle, bank = 0;
+  let gait = 0, bodyGait = 0, stride = phaseAngle, bank = 0;
   function update(st) {
     const dt = st.dt || 0, t = st.t || 0;
     const { coil,drive,follow,flinch } = raiderPose(motion,st.swing,st.windup,st.hitT,st.hitDuration);
@@ -629,13 +629,19 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
       if (arm) arm.bone.localToWorld(_hand.copy(swordBind));
       v9?.post(dt,st.moving?(st.chase?'run':'walk'):'idle',flinch>.12?'hurt':drive>.28?'shout':coil>.22||st.chase?'focus':'auto');
     } else {
-      gait += ((st.moving ? 1 : 0)-gait) * (1-Math.exp(-dt*14));
+      const blend=1-Math.exp(-dt*14),moving=st.moving?1:0;
+      gait += (moving-gait)*blend;
       stride += dt*(st.chase ? 9 : 5)*gait*pace;
-      const step = Math.sin(stride) * gait;
-      body.rotation.set(pitch+.055*gait,yaw+.05*step,.058*step+roll,'YXZ');
+      // Tiny noncombat shoulder yields/obstacle slides must not lift a
+      // static body as far as a full stride. Ease amplitude with the
+      // actual travel pace while retaining the existing gait phase.
+      const slow=moving&&!st.chase&&!st.swing&&!st.hitT;
+      bodyGait += ((slow?Math.min(1,Math.max(0,pace)):moving)-bodyGait)*blend;
+      const step = Math.sin(stride) * bodyGait;
+      body.rotation.set(pitch+.055*bodyGait,yaw+.05*step,.058*step+roll,'YXZ');
       // Rotate about the soles in either bake, whose local origins differ.
       body.position.set(0,body.userData.y0,0).applyQuaternion(body.quaternion);
-      body.position.y += .058*Math.abs(step) + .008*(1-gait)*Math.sin(t*2.2+phaseAngle);
+      body.position.y += .058*Math.abs(step) + .008*(1-bodyGait)*Math.sin(t*2.2+phaseAngle);
       body.localToWorld(_hand.copy(swordBind));
     }
     if (swordBind) socket.position.copy(g.worldToLocal(_hand));
