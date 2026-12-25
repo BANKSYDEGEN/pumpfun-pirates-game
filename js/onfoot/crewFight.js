@@ -175,7 +175,17 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
       if (sameTeam(a,f.target)||(a === 'me' && isSquadMate(f.target)) || (f.target === 'me' && isSquadMate(a))) { stop(a); continue; }
       const mine = (crewOf(a)||[]).filter(available), theirs = (crewOf(f.target)||[]).filter(available), cap = captainOf(a), foe = captainOf(f.target);
       contacts=[...mine,...(cap?[cap]:[])];
-      for(const c of f.actors)if(!mine.includes(c))bypasses.delete(c);
+      for(const c of f.actors)if(!mine.includes(c)){
+        bypasses.delete(c);
+        // A local native crewman can leave this skirmish's existing
+        // eligibility while the others keep fighting. Retire only this
+        // stale cosmetic stance; ordinary following/pose owners can then
+        // take over. Do not alter cooldowns, damage or independent PVE.
+        if(a==='me'&&nativeStance){
+          if(!c.shoreFight)c.fight=null;
+          showWeapon(c,null);
+        }
+      }
       const escort=flagEscort(a);
       if((f.escort&&!escort)||(escort&&(!escort.rivals.includes(f.target)||!cap||!foe||Math.hypot(cap.x-foe.x,cap.z-foe.z)>10))){stop(a);continue;}
 
