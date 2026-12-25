@@ -177,12 +177,12 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
   const W = () => walker.w;
   function near() { const w = W(); if (!w.active || w.ride) return null; const n = nearestLadder(list, w.x, w.z, LADDER.nearR); if (!n) return null;
     const surf = world.water ? world.water(w.x, w.z) : null; if (!inWaterAt(n.L, w.body, w.y, surf)) return null; return n; }
-  function finish(L, descending=false) {
+  function finish(L, descending=false, crewRecovery=false) {
     const w = W(); st.cool = LADDER.cool; st.ride = null; st.last = L.id; st.climbs++;
     // On the way down pick up only followers still on the roof. Check
     // spots out toward the street, clear of the wall behind the ladder.
     const onOtherLevel=c=>descending ? c.y>=L.yTop-.6 : c.body.swim || c.y<L.yTop-1;
-    const crew = (crewF?.active ? crewF.list : []).filter(c => !c.zip && Math.hypot(c.x-w.x,c.z-w.z)<30 && onOtherLevel(c));
+    const crew = (!crewRecovery&&crewF?.active ? crewF.list : []).filter(c => !c.zip && Math.hypot(c.x-w.x,c.z-w.z)<30 && onOtherLevel(c));
     const pet = petF?.active && petF.state && Math.hypot(petF.state.x-w.x,petF.state.z-w.z)<30 && onOtherLevel(petF.state) ? petF.state : null;
     if(!crew.length&&!pet)return;
     const target=descending ? {...L,landX:w.x,landZ:w.z,yTop:w.y,outX:-L.outX,outZ:-L.outZ} : L;
@@ -229,8 +229,10 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     const spacing = L.spacing ?? (L.kind === 'cove' ? .4 : L.kind === 'lagoon' ? .45 : L.kind === 'mole' ? .355 : .32);
     const datum = L.kind === 'cove' ? CO.SWIM_COVE.y-1.2 : L.kind === 'lagoon' ? L.yTop-.4 :
       L.kind === 'mole' ? CO.FOOT_SWIM.seaY-1.05 : L.kind === 'berth_recovery' ? FM.FOOT_SWIM.seaY-1.0 : L.yTop;
+    const crewRecovery=!!(L.upOnly&&crewF?.queueRecoveryLadder?.(L,{spacing,datum}));
     w.jumpQ = false; w.speed = 0; w.ridePose='ladder'; st.ride = { L, t: k*T, T };
-    function cancel() {
+    function cancel(keepCrew=false) {
+      if(crewRecovery&&!keepCrew)crewF.cancelRecoveryLadder?.(L);
       delete ud.ladderStep; delete ud.ladderSpacing; delete ud.ladderOver;
       if(prior===undefined) delete ud.swimK; else ud.swimK=prior;
       if(w.ride===ride){w.ride=null;w.ridePose=null;}
@@ -256,7 +258,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
       let c=L.climbYaw-w.camYaw;c=Math.atan2(Math.sin(c),Math.cos(c));
       if(!w.drags?.size)w.camYaw+=c*Math.min(1,dt*2.5);
       if(k>=1&&axis>0&&!topEntry){
-        cancel();w.x=path.landX;w.z=path.landZ;w.y=L.yTop;finish(L);return 'done';
+        cancel(true);w.x=path.landX;w.z=path.landZ;w.y=L.yTop;if(crewRecovery)crewF.finishRecoveryLadder?.(L);finish(L,false,crewRecovery);return 'done';
       }
       if(k<=0&&axis<0){
         const landing=dry?(streetLanding(L)||bottom):(waterLanding(L,bottom)||bottom);
