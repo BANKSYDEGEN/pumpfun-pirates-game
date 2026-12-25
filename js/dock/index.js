@@ -1214,8 +1214,8 @@ export async function createDock(ctx) {
   });
   let idolShards = null; try { idolShards = createIdolShards({ scene, world, layout, toast: (m, ms) => toast(m, ms), low: LOW, isOn: harborOn, onFoot: () => onFoot }); } catch (e) { console.warn('[shards]', e); } // [story-missions] not part of the story flag
   let sideStory = null; try { sideStory = createStory({ campaign:false, scene, camera, world, layout, walker, pirate, battle, treasure, inventory: () => inventory, isWinter: () => !!game.snow, shards: () => idolShards, pvp: () => ctx.pvp(), toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, low: LOW, now: () => game.t, ship: () => ctx.getPlayer?.(), isOn: () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse, onFoot: () => onFoot }); } catch (e) { console.warn('[story]', e); } // Golden Idol / side work only. Campaign cannot start here.
-  // The new Chapter One is the Harbor campaign. No old quest controller is
-  // constructed, migrated or paid here; existing player and activity data stay put.
+  // Optional three-chapter story journal and legacy First Voyage retain their
+  // separate device-local saves; neither creates new shared campaign rewards.
   let story=null,storyLoad=null,nextStoryLoad=0,storyMode='legacy',storyModeScope='',storyWanted='legacy',storyModeCheck=0;
   const storyScope=()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';};
   const storyModeKey=()=> 'pfp.chapter.display.v1.'+storyScope();
@@ -1246,6 +1246,10 @@ export async function createDock(ctx) {
           crate:()=>mm?.crateTarget?.(),activity:()=>mm?.voyageActivity?.()||{},mooredBerth:()=>docking.mode==='docked'?docking.berth:null,bellSound:ctx.sfx?.voyageBell,
           scope:storyScope,switchChapter,ownerProof:captureInventoryOwner,
           hull:()=>getRunLevels().hull,
+          ruinsReady:()=>jungleRun.canOpen(game.t),
+          atSea:()=>!!(docking.mode==='sea'&&!onFoot&&!shipHull?.inHull&&canoe?.mode!=='canoe'&&P()?.alive&&!P()?.sinking&&!ADM.noclip&&!ADM.frozen),
+          toll:reply=>ctx.sfx?.mercyBell?.(reply),
+          bearing:()=>{const optic=world.footInteract.find(q=>q.id==='fort_spyglass');if(!optic||deckScopeXR())return;const blue=TOWERS.find(t=>t.side==='blue');if(blue)useLandScope({...optic,scopeYaw:Math.atan2(blue.x+890-optic.x,blue.z+150-optic.z),scopePitch:.019,scopeTarget:blue.id});},
           atStand:()=>!!nearbyPaintStand(docking.berth),
           blocked:()=>anyModalOpen()||sideStory?.cardOpen||imap.isOpen||treasure.isOpen||islandPirates?.open||battle.me.down>0||
             document.documentElement.classList.contains('hud-hide')||document.documentElement.classList.contains('mg-on')});

@@ -1,33 +1,43 @@
-import {jobs,locate,shirts,near} from './fifthLightRoute.js';
-import {cue,earned,playScene} from './fifthLightScenes.js';
+import * as THREE from 'three';
+import {jobs,locate,shirts,near,chapterFor} from './fifthLightCampaign.js';
+import {cue,earned,playScene,drawChart} from './drownedBellScenes.js';
 import {beacons} from './lights.js';
-import {watchCast} from './watchCast.js';
+import {watchCast} from './fifthLightCast.js';
 import {receiveVoyage} from './voyageEvents.js';
 import {restoreFifthLight,reduceFifthLight,storyKey} from './fifthLightLocal.js';
 
+function evidenceCache(scene){
+ const root=new THREE.Group(),wood=new THREE.MeshLambertMaterial({color:0x713c22}),brass=new THREE.MeshLambertMaterial({color:0xc5a264}),parts=[];
+ function bar(mat,w,h,d,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);o.position.set(x,y,z);root.add(o);parts.push(o);}
+ bar(wood,.72,.39,.49,0,.21,0);bar(brass,.74,.04,.51,0,.32,0);
+ for(const x of [-.24,.24])bar(brass,.054,.41,.51,x,.215,0);
+ bar(brass,.095,.108,.53,0,.282,0);root.visible=false;root.name='Story · evidence';scene.add(root);
+ return {move(p,ground){root.visible=!!p;if(p)root.position.set(p.x,(p.y??ground(p.x,p.z))+.045,p.z);},
+ dispose(){root.removeFromParent();parts.forEach(p=>p.geometry.dispose());wood.dispose();brass.dispose();}};
+}
 export function installVoyage(ctx){
  const {world,walker,scope,live,blocked,foot,toast}=ctx;
- let owner='',state=restoreFifthLight(null),loc={},active=true,epoch=0,open=false,expanded=false,busy=false,playing=null,scenePending=null,last='',timer=0,selected='',error='',replays=false,skip=false,wait=false,wasLive=false;
+ let owner='',state=restoreFifthLight(null),loc={},active=true,epoch=0,open=false,expanded=false,busy=false,playing=null,scenePending=null,last='',timer=0,selected='',error='',replays=false,chart=false,skip=false,wait=false,wasLive=false;
  const host=document.createElement('div'),panel=document.createElement('section');
  host.style.cssText='position:fixed;left:max(10px,env(safe-area-inset-left,0px));z-index:24;pointer-events:none;top:130px';
  panel.id='first-voyage-journal';panel.setAttribute('aria-label','The Fifth Light · Chapter One');
  panel.style.cssText='width:min(272px,66vw);font:13px/1.4 system-ui;color:#f8ead1;background:#091c26f5;border-radius:10px;border:1px solid #ba914c99;box-shadow:0 5px 16px #0004;pointer-events:auto;padding:7px;box-sizing:border-box;overflow:auto;overscroll-behavior:contain';
  host.append(panel);document.body.append(host);host.hidden=true;
- const q={id:'voyage_offer',kind:'voyage_offer',r:3.2,x:0,z:0,mapHidden:true,src:{hidden:()=>!canTalk()||busy||wait||!!playing},get label(){return state.accepted?loc.action?.toUpperCase():'TALK TO '+(loc.label||'').toUpperCase()}};
+ const q={id:'voyage_offer',kind:'voyage_offer',r:3.2,x:0,z:0,mapHidden:true,src:{hidden:()=>loc.sea||!canTalk()||busy||wait||!!playing},get label(){return state.accepted?loc.action?.toUpperCase():'TALK TO '+(loc.label||'').toUpperCase()}};
  world.footInteract.push(q);
- const cast=ctx.anchors?.scene?watchCast(ctx.anchors,(x,z)=>world.ground(x,z)):null;
+ const cast=ctx.anchors?.scene?watchCast(ctx.anchors,(x,z)=>world.ground(x,z)):null;let cache=null;
  function canTalk(){return active&&live()&&!blocked()&&!!loc.close&&!!loc.op;}
  function account(){
   const id=scope();if(id===owner)return;
-  epoch++;owner=id;busy=false;open=false;expanded=false;wait=false;scenePending=null;selected='';error='';last='';loc={};
-  playing?.();cast?.clear();state=restoreFifthLight(null);skip=false;
+  epoch++;owner=id;busy=false;open=false;expanded=false;wait=false;scenePending=null;chart=false;selected='';error='';last='';loc={};
+  playing?.();cast?.clear();cache?.move(null);state=restoreFifthLight(null);skip=false;
   try{state=restoreFifthLight(JSON.parse(localStorage.getItem(storyKey(id))));skip=localStorage.getItem(storyKey(id)+'.skip')==='1';}catch{}
  }
  function apply(event){
   const old=state;state=reduceFifthLight(state,{stage:old.stage,...event});if(old===state)return false;
   try{localStorage.setItem(storyKey(owner),JSON.stringify(state));}catch{error='Could not save this journal on this device.';}
   if(!skip)scenePending=cue({...old,cycle:0},{...state,cycle:0})||scenePending;
-  if(old.stage!==state.stage){toast('THE FIFTH LIGHT · '+(jobs[state.stage]?.title||'Chapter One complete'),2300);open=false;wait=false;selected='';}
+  if(old.stage!==state.stage){const chapter=chapterFor(state.stage);toast((state.stage===9?'CHAPTER TWO UNLOCKED · ':state.stage===21?'CHAPTER THREE UNLOCKED · ':chapter.title+' · ')+(jobs[state.stage]?.title||'Story complete'),2300);open=false;wait=false;selected='';chart=false;}
   last='';timer=0;return true;
  }
  function current(){return locate(ctx,state,selected);}
@@ -36,7 +46,7 @@ export function installVoyage(ctx){
   account();loc=current();if(!canTalk())return;wait=false;open=true;expanded=true;error='';last='';render();
   panel.querySelector('[data-primary]')?.focus({preventScroll:true});
  }
- function close(){open=false;expanded=false;replays=false;wait=!!loc.close;last='';timer=0;}
+ function close(){open=false;expanded=false;replays=false;chart=false;wait=!!loc.close;last='';timer=0;}
  async function act(op,value=null){
   if(!active||!live()||blocked()||!open||busy)return;
   account();const at=current();if(!at.close||at.op!==op||at.key!==loc.key||op==='lamp'&&at.value!==value){close();return;}
@@ -50,12 +60,15 @@ export function installVoyage(ctx){
    open=false;wait=false;return;
   }
   if(op==='inspectGear'&&value!==at.value)return;
-  if(!apply({stage,op,value,near:true,hull:ctx.hull()}))return;
+  if(op==='stamp'&&at.answers&&!at.answers.some(([v])=>v===value))return;
+  if(op==='stamp'&&!at.answers&&value!==at.value)return;
+  if(op==='stamp'&&at.key==='glass')ctx.bearing?.();
+  if(!apply({stage,op,value,near:true,step:state.step,hull:ctx.hull()})){if(op==='stamp'){error='That answer does not fit the evidence. Read the clue and try again.';last='';}return;}
   open=false;wait=false;
  }
  function show(s){
   if(!s||playing||blocked()||!live())return;
-  scenePending=null;open=false;panel.hidden=true;playing=playScene(host,s,()=>{playing=null;last='';timer=0;});
+  scenePending=null;open=false;panel.hidden=true;playing=playScene(host,s,()=>{playing=null;last='';timer=0;},ctx.toll);
  }
  function node(tag,txt,css=''){const el=document.createElement(tag);el.textContent=txt;el.style.cssText=css;panel.append(el);return el;}
  function button(txt,fn,primary=false){
@@ -65,13 +78,14 @@ export function installVoyage(ctx){
   b.onclick=e=>{e.preventDefault();e.stopPropagation();fn();};return b;
  }
  function render(){
-  const job=jobs[state.stage],action=loc.close&&loc.op,signature=[state.stage,state.accepted,state.shirt,state.cask,state.lamps.join(),state.fort.join(),loc.label,loc.task,action,selected,open,expanded,error,busy,replays,skip,wait].join('/');
+  const job=jobs[state.stage],action=loc.close&&loc.op,signature=[state.stage,state.step,state.accepted,state.shirt,state.cask,state.lamps.join(),state.fort.join(),loc.label,loc.task,action,selected,open,expanded,error,busy,replays,chart,skip,wait].join('/');
   if(last===signature)return;
   last=signature;panel.replaceChildren();panel.hidden=false;panel.dataset.offerOpen=open?'1':'0';
+  const chapter=chapterFor(state.stage);panel.setAttribute('aria-label',chapter.title+' · Chapter '+chapter.n);
   button(expanded?'MISSIONS ▴':'MISSIONS ▾',()=>{if(expanded)close();else{expanded=true;last='';}});
   if(!expanded)return;
-  node('div','THE FIFTH LIGHT · CHAPTER ONE','font-weight:750;color:#f3ce83;padding:5px');
-  node('div',job?(state.stage+1)+'/9 · '+job.title:'Chapter One complete','font-weight:700;padding:5px');
+  node('div',chapter.title+' · CHAPTER '+chapter.n,'font-weight:750;color:#f3ce83;padding:5px');
+  node('div',job?(state.stage-chapter.start+1)+'/'+chapter.count+' · '+job.title:'All three chapters complete','font-weight:700;padding:5px');
   node('div','Early access · Device save. Normal activity rewards work. Chapter bonus XP, Booty and free weapon vouchers are pending.','font-size:11px;color:#b8dbec;padding:5px');
   if(error)node('div',error,'color:#ffbc99;padding:6px');
   if(busy){node('div','Checking the ship’s log…','padding:7px');return;}
@@ -83,16 +97,20 @@ export function installVoyage(ctx){
     for(const b of beacons)if(state.lamps.includes(b.id))node('div','✓ '+b.title,'padding:4px');else button((loc.value===b.id?'◆ ':'◇ ')+b.title,()=>{selected=b.id;last='';timer=0;});
    }
    if(state.accepted&&job.id==='raid')node('div',state.fort.length+' / 4 different guards defeated','padding:5px;color:#a4ebce');
+   if(state.accepted&&job.steps)node('div','Step '+(state.step+1)+' / '+job.steps.length+(loc.sea?' · From the helm':''),'padding:5px;color:#a4ebce');
+   if(state.accepted&&job.id==='intercept')node('div',state.fort.length+' / 3 escort guards defeated','padding:5px;color:#a4ebce');
    if(action){
     if(!open&&!wait)button(state.accepted?loc.action:'Talk to '+loc.label,ask,true);
     if(open){
      if(job.id==='shirt'&&state.accepted&&!state.shirt){for(const [key,label] of Object.entries(shirts))button(label+' · Free',()=>act('claim',key),true);}
+     else if(state.accepted&&loc.answers){for(const [value,label] of loc.answers)button(label,()=>act('stamp',value),true);}
      else button(loc.action,()=>act(loc.op,loc.value),true);
      button('Close conversation',close);
     }
    }
-  }else node('div','The false light is out. The four keepers have answered, and the mail boats can sail safely again.','padding:7px');
+  }else node('div','The Mercy’s crew made it home. Kit and his mother are together under the bell at the Gilded Kraken.','padding:7px');
   if(!open){
+   if(state.stage>=21){button(chart?'Fold the map':'Pilot’s treasure map',()=>{chart=!chart;last='';});if(chart){const canvas=node('canvas','','width:100%;height:auto;border:1px solid #ba914c;border-radius:5px');canvas.width=900;canvas.height=346;const g=canvas.getContext('2d');if(g)drawChart(g,9);}}
    button(replays?'Close scenes':'Scenes & playback',()=>{replays=!replays;last='';});
    if(replays){
     button(skip?'Turn cutscenes on':'Skip cutscenes',()=>{skip=!skip;scenePending=null;try{localStorage.setItem(storyKey(owner)+'.skip',skip?'1':'0');}catch{}last='';});
@@ -103,12 +121,15 @@ export function installVoyage(ctx){
  }
  function tick(dt){
   if(!active)return;
-  if(!live()){if(wasLive){host.hidden=true;playing?.();cast?.clear();open=false;wait=false;wasLive=false;}return;}
+  if(!live()){if(wasLive){host.hidden=true;playing?.();cast?.clear();cache?.move(null);open=false;wait=false;wasLive=false;}return;}
   account();wasLive=true;timer-=dt;if(timer>0)return;timer=.12;loc=current();
   if(loc.goal){q.x=loc.goal.x;q.z=loc.goal.z;q.r=loc.radius;}
   if(!loc.close){open=false;wait=false;}
   const hidden=blocked()||document.hidden;host.hidden=hidden;
-  if(!hidden&&!state.accepted&&loc.key==='jetty'&&loc.goal&&foot()&&near(walker.w,loc.goal)<48)cast?.tick('seal',loc.goal,walker.w);else cast?.clear();
+  const role=loc.key==='jetty'?'seal':loc.cast;
+  if(!hidden&&!state.accepted&&role&&loc.goal&&foot()&&near(walker.w,loc.goal)<48)cast?.tick(role,loc.goal,walker.w);else cast?.clear();
+  const evidence=loc.cache&&!hidden&&foot()&&loc.goal&&near(walker.w,loc.goal)<34&&Math.abs(walker.w.y-(loc.goal.y??world.ground(loc.goal.x,loc.goal.z)))<12;
+  if(evidence&&ctx.anchors?.scene&&!cache)cache=evidenceCache(ctx.anchors.scene);cache?.move(evidence?loc.goal:null,(x,z)=>world.ground(x,z));
   if(hidden){open=false;panel.dataset.offerOpen='0';playing?.();last='';return;}
   const stack=document.querySelector('#story-obj.on')||document.getElementById('hud-inv-row')||document.getElementById('hud-tl');
   const y=Math.round(Math.min((stack?.getBoundingClientRect().bottom||115)+7,Math.max(9,innerHeight-230)));
@@ -119,12 +140,13 @@ export function installVoyage(ctx){
  const unsub=receiveVoyage((action,detail)=>{
   if(!active||!live()||scope()!==owner)return;
   if(action==='haul'&&state.stage===7)apply({op:'haul',paid:true});
-  else if(action==='patrol'&&state.stage===8)apply({op:'patrol',paid:true,spawn:detail?.spawn});
- },()=>scope()+'|'+epoch+'|'+state.stage+'|'+state.accepted);
+  else if(action==='patrol'&&(state.stage===8||state.stage===16))apply({op:'patrol',paid:true,step:state.step,spawn:detail?.spawn});
+  else if(action==='wave'&&state.stage===10)apply({op:'wave',paid:true,step:state.step});
+ },()=>scope()+'|'+epoch+'|'+state.stage+'|'+state.step+'|'+state.accepted);
  function painted(){if(active&&live()&&scope()===owner&&ctx.atStand()&&state.stage===3)apply({op:'paint',near:true,applied:true});}
- function dispose(){active=false;epoch++;playing?.();cast?.clear();unsub();host.remove();const i=world.footInteract.indexOf(q);if(i>=0)world.footInteract.splice(i,1);}
+ function dispose(){active=false;epoch++;playing?.();cast?.clear();cache?.dispose();unsub();host.remove();const i=world.footInteract.indexOf(q);if(i>=0)world.footInteract.splice(i,1);}
  return {tick,dispose,talk:ask,dismissOffer:close,get offerOpen(){return open;},get cardOpen(){return open;},active:()=>active&&live(),showing:()=>false,
-  suspend:()=>{host.hidden=true;playing?.();cast?.clear();open=false;wait=false;wasLive=false;},leg:()=>state.accepted?jobs[state.stage]?.id:null,
+  suspend:()=>{host.hidden=true;playing?.();cast?.clear();cache?.move(null);open=false;wait=false;wasLive=false;},leg:()=>state.accepted?jobs[state.stage]?.id:null,
   padTracker:()=>{if(playing){playing();return;}if(canTalk())ask();else{expanded=true;last='';render();panel.querySelector('button')?.focus({preventScroll:true});}},
   painted,blips:()=>null,questStart:()=>live()&&!state.accepted&&loc.goal?{x:loc.goal.x,z:loc.goal.z,letter:'!',name:loc.label}:null,
   target:()=>live()&&state.accepted&&loc.goal?{x:loc.goal.x,z:loc.goal.z,kind:'quest',pinOnly:true,name:loc.label,r:3}:null,

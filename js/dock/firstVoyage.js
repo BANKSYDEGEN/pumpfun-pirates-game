@@ -383,12 +383,12 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    handIn.disabled=!!shirtWork;handIn.setAttribute('data-ok','yes')
   }
   button(o.mode==='offer'?'Not now':'Close conversation',()=>dismissOffer(true)).setAttribute('data-ok','no')
-  if(switchChapter&&!shirtWork&&o.mode==='offer')button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'))
+  if(switchChapter&&!shirtWork&&o.mode==='offer')button('Play The Fifth Light · Chapters I–III',()=>switchChapter('fifth'))
   const primary=panel.querySelector('[data-ok=yes]');if(primary)primary.dataset.offerFocus='primary'
   panel.querySelector('[data-ok=no]').dataset.offerFocus='close'
  }else{
   const talk=button(o.mode==='turnin'?'Report to Cap’n Redcoat':tr('Talk to {name}').replace('{name}',()=>o.name),()=>openOffer(at,expectedOwner))
-  if(switchChapter&&!shirtWork&&o.mode==='offer')button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'))
+  if(switchChapter&&!shirtWork&&o.mode==='offer')button('Play The Fifth Light · Chapters I–III',()=>switchChapter('fifth'))
   talk.dataset.offerFocus='talk'
   if(restore)focusJournalControl(talk)
   addSceneButton()
@@ -580,7 +580,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  if(!collapsed){const track=document.createElement('div');track.style.cssText='background:#36525b;height:3px;margin:7px 0 9px;border-radius:3px'
  const progress=document.createElement('div');progress.style.cssText='background:#86e0bf;height:3px;width:'+Math.min(100,100*at/route.findIndex(x=>x[0]==='dispatch'))+'%';track.append(progress);panel.append(track)}
  if(!collapsed){
- if(switchChapter)button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'))
+ if(switchChapter)button('Play The Fifth Light · Chapters I–III',()=>switchChapter('fifth'))
  const step=state.step,id=route[at][0],finish=finalTrial(state),lead=missionAccepted(state)&&leadTrial(id,state),task=finish||lead||id==='bell'?null:challenge(id)
  if(shift){
   const point=document.createElement('div')
@@ -764,7 +764,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
     if(last!==signature){
      const focus=panel.contains(document.activeElement)?document.activeElement.dataset.sceneMenuFocus:null
      last=signature;panel.replaceChildren();panel.style.pointerEvents='auto';addSceneButton()
-     if(switchChapter)button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'))
+     if(switchChapter)button('Play The Fifth Light · Chapters I–III',()=>switchChapter('fifth'))
      const browser=replays.length?button(book?'Close scene replays':'Scene replays',()=>{book=!book;last=''}):null
      if(browser){browser.dataset.sceneMenuFocus='browse';browser.setAttribute('aria-expanded',String(book))}
      let preference=null
@@ -785,7 +785,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
     button(chapterMenu?'MISSIONS ▴':'MISSIONS ▾',()=>{chapterMenu=!chapterMenu;last='';});
     if(chapterMenu){
      const instruction=document.createElement('div');instruction.textContent='First Voyage · Talk to '+(o?.name||'the mission giver')+' to begin.';instruction.style.cssText='padding:6px 2px;font-size:12px';panel.append(instruction);
-     button('Play The Fifth Light · Chapter One',()=>switchChapter('fifth'));
+     button('Play The Fifth Light · Chapters I–III',()=>switchChapter('fifth'));
     }
    }
   }

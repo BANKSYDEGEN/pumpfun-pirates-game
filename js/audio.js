@@ -415,6 +415,11 @@ function drum(t, v = 1, f = 110) { tone({ t, dur: 0.35, f0: f * 1.6, f1: f * 0.5
 function arp(t, notes, step, vol, type = 'triangle', dur = 0.35) { notes.forEach((fr, i) => tone({ t: t + i * step, dur, f0: fr, vol, type, a: 0.008 })); }
 
 export const sfx = {
+  // A single story bell strike; scene-local timers cancel on skip.
+  mercyBell: (reply=false) => {
+    if (muted || settings.sfx <= 0 || settings.master <= 0 || document.hidden || !live() || ctx.state !== 'running' || !voice(2,.95)) return;
+    ring({t:ctx.currentTime,base:reply?523.25:698.46,partials:[1,2.037,2.73,4.1],dur:.86,vol:reply ? .043 : .057});
+  },
   // Bell plus two short, local reflections. Journal timings work without audio.
   voyageBell: east => {
     if (muted || settings.sfx <= 0 || !live() || ctx.state !== 'running' || !voice(3, 1.2)) return;

@@ -109,3 +109,17 @@ test('synth mode loads no recordings and only constructs one reverb when shots b
   assert.equal(ctx.convolvers,1);
   assert.equal(idle.length+requests.length,0);
 });
+
+test('story bell uses one original isolated strike and respects mute, background, volume and audio suspension',async()=>{
+ const {audio,requests}=await fixture();
+ audio.initAudio();
+ const context=audio.audioDebug().ctx,original=context.createOscillator.bind(context),freq=[];
+ context.createOscillator=()=>{const node=original();node.frequency.setValueAtTime=x=>freq.push(x);return node;};
+ audio.sfx.mercyBell(false);assert.deepEqual(freq,[698.46,698.46*2.037,698.46*2.73,698.46*4.1]);
+ audio.sfx.mercyBell(true);assert.deepEqual(freq.slice(4),[523.25,523.25*2.037,523.25*2.73,523.25*4.1]);
+ document.hidden=true;audio.sfx.mercyBell();document.hidden=false;
+ audio.setLevel('sfx',0);audio.sfx.mercyBell();audio.setLevel('sfx',1);
+ audio.setLevel('master',0);audio.sfx.mercyBell();audio.setLevel('master',1);
+ audio.setMuted(true);audio.sfx.mercyBell();audio.setMuted(false);
+ await context.suspend();audio.sfx.mercyBell();assert.equal(freq.length,8);assert.equal(requests.length,0);
+});

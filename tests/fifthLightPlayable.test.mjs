@@ -24,7 +24,7 @@ test('nine playable stages, no payout or grant fields, distinct four lighthouse 
  assert(apply('accept'));assert(!apply('patrol',{paid:true,spawn:39}));
  for(const spawn of [40,41,42,51]){assert(apply('patrol',{paid:true,spawn}));if(s.stage===8)assert(!apply('patrol',{paid:true,spawn}));}
  assert.equal(s.stage,9);assert(!s.accepted);assert.equal(earned(s).length,6);assert.deepEqual(scenes,['mist','colors','rum','four','bill','home']);
- assert.deepEqual(Object.keys(s).sort(),['accepted','cask','fort','lamps','shirt','stage','v'].sort());
+ assert.deepEqual(Object.keys(s).sort(),['accepted','cask','fort','lamps','shirt','stage','step','v'].sort());
 });
 test('a malformed local story does not create economic state or consume legacy progress',()=>{
  assert.equal(restoreFifthLight({v:1,stage:999,accepted:true}).stage,0);
