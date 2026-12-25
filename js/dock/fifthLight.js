@@ -4,6 +4,7 @@ import {cue,earned,playScene,drawChart} from './drownedBellScenes.js';
 import {beacons} from './lights.js';
 import {watchCast} from './fifthLightCast.js';
 import {receiveVoyage} from './voyageEvents.js';
+import {fitToWatch} from './harborFilms.js';
 import {restoreFifthLight,reduceFifthLight,storyKey} from './fifthLightLocal.js';
 
 function evidenceCache(scene){
@@ -66,9 +67,22 @@ export function installVoyage(ctx){
   if(!apply({stage,op,value,near:true,step:state.step,hull:ctx.hull()})){if(op==='stamp'){error='That answer does not fit the evidence. Read the clue and try again.';last='';}return;}
   open=false;wait=false;
  }
- function show(s){
-  if(!s||playing||blocked()||!live())return;
-  scenePending=null;open=false;panel.hidden=true;playing=playScene(host,s,()=>{playing=null;last='';timer=0;},ctx.toll);
+ // Cinematics never grant combat immunity. Keep normal progress and
+ // journal replay available, and only start/continue in the same existing
+ // quiet protected on-foot context used by First Voyage.
+ function watchReady(){
+  return !!(active&&live()&&scope()===owner&&foot()&&!blocked()&&!document.hidden&&!busy&&!ctx.activity?.()?.arena&&ctx.watchState&&fitToWatch(ctx.watchState()));
+ }
+ function show(s,manual=false){
+  if(!s||playing)return;
+  if(!watchReady()){
+   if(manual){error='Watch scenes when safely ashore with your ship moored.';last='';}
+   return;
+  }
+  // Only consume the exact pending film after a safe start. A manual replay
+  // of another earned film cannot erase a deferred automatic scene.
+  if(scenePending===s)scenePending=null;
+  open=false;error='';panel.hidden=true;playing=playScene(host,s,()=>{playing=null;last='';timer=0;},ctx.toll);
  }
  function node(tag,txt,css=''){const el=document.createElement(tag);el.textContent=txt;el.style.cssText=css;panel.append(el);return el;}
  function button(txt,fn,primary=false){
@@ -78,7 +92,7 @@ export function installVoyage(ctx){
   b.onclick=e=>{e.preventDefault();e.stopPropagation();fn();};return b;
  }
  function render(){
-  const job=jobs[state.stage],action=loc.close&&loc.op,signature=[state.stage,state.step,state.accepted,state.shirt,state.cask,state.lamps.join(),state.fort.join(),loc.label,loc.task,action,selected,open,expanded,error,busy,replays,chart,skip,wait].join('/');
+  const job=jobs[state.stage],action=loc.close&&loc.op,signature=[state.stage,state.step,state.accepted,state.shirt,state.cask,state.lamps.join(),state.fort.join(),loc.label,loc.task,action,selected,open,expanded,error,busy,replays,chart,skip,wait,scenePending?.id].join('/');
   if(last===signature)return;
   last=signature;panel.replaceChildren();panel.hidden=false;panel.dataset.offerOpen=open?'1':'0';
   const chapter=chapterFor(state.stage);panel.setAttribute('aria-label',chapter.title+' · Chapter '+chapter.n);
@@ -111,10 +125,11 @@ export function installVoyage(ctx){
   }else node('div','The Mercy’s crew made it home. Kit and his mother are together under the bell at the Gilded Kraken.','padding:7px');
   if(!open){
    if(state.stage>=21){button(chart?'Fold the map':'Pilot’s treasure map',()=>{chart=!chart;last='';});if(chart){const canvas=node('canvas','','width:100%;height:auto;border:1px solid #ba914c;border-radius:5px');canvas.width=900;canvas.height=346;const g=canvas.getContext('2d');if(g)drawChart(g,9);}}
+   if(scenePending&&!skip)node('div','Scene ready · watch when safely ashore.','font-size:11px;color:#b8dbec;padding:5px');
    button(replays?'Close scenes':'Scenes & playback',()=>{replays=!replays;last='';});
    if(replays){
     button(skip?'Turn cutscenes on':'Skip cutscenes',()=>{skip=!skip;scenePending=null;try{localStorage.setItem(storyKey(owner)+'.skip',skip?'1':'0');}catch{}last='';});
-    for(const film of earned(state))button('▶ '+film.title,()=>show(film));
+    for(const film of earned(state))button('▶ '+film.title,()=>show(film,true));
    }
    button('Return to First Voyage',()=>ctx.switchChapter?.('legacy'));
   }
@@ -122,7 +137,11 @@ export function installVoyage(ctx){
  function tick(dt){
   if(!active)return;
   if(!live()){if(wasLive){host.hidden=true;playing?.();cast?.clear();cache?.move(null);open=false;wait=false;wasLive=false;}return;}
-  account();wasLive=true;timer-=dt;if(timer>0)return;timer=.12;loc=current();
+  account();wasLive=true;
+  // Check every controller tick while playing, before the slower journal
+  // refresh. A threat, movement or leaving protection closes the letterbox.
+  if(playing&&!watchReady())playing();
+  timer-=dt;if(timer>0)return;timer=.12;loc=current();
   if(loc.goal){q.x=loc.goal.x;q.z=loc.goal.z;q.r=loc.radius;}
   if(!loc.close){open=false;wait=false;}
   const hidden=blocked()||document.hidden;host.hidden=hidden;
@@ -134,7 +153,7 @@ export function installVoyage(ctx){
   const stack=document.querySelector('#story-obj.on')||document.getElementById('hud-inv-row')||document.getElementById('hud-tl');
   const y=Math.round(Math.min((stack?.getBoundingClientRect().bottom||115)+7,Math.max(9,innerHeight-230)));
   host.style.top=y+'px';panel.style.maxHeight='calc(100dvh - '+(y+12)+'px)';
-  if(scenePending&&!playing&&!open&&!ctx.activity?.()?.arena)show(scenePending);
+  if(scenePending&&!playing&&!open&&watchReady())show(scenePending);
   if(!playing)render();
  }
  const unsub=receiveVoyage((action,detail)=>{
