@@ -637,7 +637,7 @@ export function initAdminMenu(ctx) {
       const next=e.key==='ArrowRight'?(i+1)%tabs.length:e.key==='ArrowLeft'?(i+tabs.length-1)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:null;
       if(next!==null){e.preventDefault();e.stopPropagation();switchTab(tabs[next].dataset.tab,true);}
     });
-    esp = mk('div', 'pfp-esp'); WA.mount(panel.querySelector('.wa'));
+    WA.mount(panel.querySelector('.wa'));
     panel.addEventListener('click', onClick); panel.addEventListener('input', onInput); panel.addEventListener('change', onInput);
     // drag by the header
     const hd = panel.querySelector('.hd'); let drag = null;
@@ -666,7 +666,7 @@ export function initAdminMenu(ctx) {
   function setPower(k, v) {
     if (!personalAllowed()||!['esp','invisible','noclip','god'].includes(k)) return;
     const say=toast;
-    if (k === 'esp') { st.esp = !!v; esp?.classList.toggle('on', !!v); savePersonal('esp',!!v); paint(); return; }
+    if (k === 'esp') { st.esp = !!v; if(!v)dropEsp(); savePersonal('esp',!!v); paint(); return; }
     if (k === 'invisible') {
       if (v && !ADM.invisible) { const id = myNet(); if (id) send('bye', { i: id }); ADM.invisible = true; ghostAll(true); say('👻 GHOST CLOAK ON · nobody can see you'); }
       else if (!v && ADM.invisible) { ADM.invisible = false; ghostAll(false); const id = myNet(); if (id) send('hello', { i: id }); say('👻 CLOAK OFF · you are visible again'); }
@@ -683,16 +683,27 @@ export function initAdminMenu(ctx) {
     // Clear live effects, never overwrite the saved choice on an identity/proof failure.
     if(ADM.invisible){ADM.invisible=false;ghostAll(false);}
     if(ADM.noclip){ADM.noclip=false;const w=dock()?.walker?.w;if(w)w.flyPad=null;landHere();}
-    ADM.god=false;st.esp=false;esp?.classList.toggle('on',false);
+    ADM.god=false;st.esp=false;dropEsp();
     personalProof=null;personalScope=null;personalPrefs=cleanPersonalAdmin(null);restorePending=false;
     skinReq++;setOwnerFootSkin(null);localOwnerAura.clear?.();resetMovementPowers();
+  }
+  function hidePersonal(){
+    if(st.open)setOpen(false);
+    st.owner=false;st.how=null;if(setBtn)setBtn.hidden=true;
+    suspendPersonal();
+  }
+  const verifiedPersonalStatus=r=>r?.ok===true&&r.owner===true&&r.mock!==true;
+  const deniedPersonalStatus=r=>r?.status===401||r?.status===403||r?.owner===false||r?.mock===true;
+  function lostPersonalProof(reply){
+    hidePersonal();
+    // A transport failure may recover, but an explicit denial must not
+    // keep an owner console mounted or automatically retry privileges.
+    personalRetry=!deniedPersonalStatus(reply);
   }
   function invalidatePersonal(){
     const was=st.owner||!!personalProof;
     if(mockOn)return resetMovementPowers();
-    if(st.open)setOpen(false);
-    st.owner=false;st.how=null;if(setBtn)setBtn.hidden=true;
-    suspendPersonal();personalRetry=was;
+    hidePersonal();personalRetry=was;
     if(was||ownerAllSkins()||accountInfo()?.owner||walletSession()||shopCache()?.owner)queueMicrotask(()=>checkOwner(true).catch(()=>{}));
   }
   addEventListener('pfp-xp-identity', invalidatePersonal);
@@ -704,7 +715,7 @@ export function initAdminMenu(ctx) {
     if(!restorePending||!personalAllowed()||ctx.game?.state&&ctx.game.state!=='playing')return;
     restorePending=false;
     // Apply actual state once; no UI click replay, no off/landing side effect.
-    ADM.noclip=personalPrefs.noclip;ADM.god=personalPrefs.god;st.esp=personalPrefs.esp;esp?.classList.toggle('on',st.esp);
+    ADM.noclip=personalPrefs.noclip;ADM.god=personalPrefs.god;st.esp=personalPrefs.esp;
     if(personalPrefs.invisible&&!ADM.invisible){const id=myNet();if(id)send('bye',{i:id});ADM.invisible=true;ghostAll(true);}
     if(ADM.god){const s=player();if(s)s.hp=s.maxHp;}
     for(const k of Object.keys(speedReq))ADM[speedKey(k)]=personalPrefs[k];
@@ -718,7 +729,8 @@ export function initAdminMenu(ctx) {
     if (value > 1 && !(mockOn && DEV)) {
       const r = await invApi('admin_status').catch(() => null);
       if (req !== speedReq[kind]) return false;
-      if (!r?.ok || r.owner !== true || !personalAllowed()) { suspendPersonal();personalRetry=true; toast('Movement boost unavailable: owner verification required.'); return false; }
+      if (!personalAllowed()) { invalidatePersonal(); return false; }
+      if (!verifiedPersonalStatus(r)) { lostPersonalProof(r); toast('Movement boost unavailable: owner verification required.'); return false; }
     }
     if (req !== speedReq[kind]) return false;
     ADM[key] = value; savePersonal(kind,value);paint(); toast(`${kind.toUpperCase()} ${kind==='jump'?'HEIGHT':'SPEED'} · ${value}×`); return true;
@@ -730,7 +742,7 @@ export function initAdminMenu(ctx) {
   async function selectOwnerSkin(id){
     if(!['pirate','pilly','skeleton','profile'].includes(id)||!personalAllowed())return false;
     const req=++skinReq,same=captureInventoryOwner();
-    if(!mockOn){const reply=await invApi('admin_status').catch(()=>null);if(req!==skinReq||!same()||!personalAllowed())return false;if(reply?.ok!==true||reply.owner!==true){suspendPersonal();personalRetry=true;toast('Skin preview requires owner verification.');return false;}}
+    if(!mockOn){const reply=await invApi('admin_status').catch(()=>null);if(req!==skinReq||!same()||!personalAllowed())return false;if(!verifiedPersonalStatus(reply)){lostPersonalProof(reply);toast('Skin preview requires owner verification.');return false;}}
     if(req!==skinReq||!same()||!personalAllowed())return false;
     if(!setOwnerFootSkin(id,personalAllowed))return false;
     savePersonal('skin',id);paintOwnerSkin();toast(id==='profile'?'Using profile skin':id[0].toUpperCase()+id.slice(1)+' skin active');return true;
@@ -1222,8 +1234,15 @@ export function initAdminMenu(ctx) {
   }
   // ---- ESP (DOM tags projected each frame: through walls / terrain) ----
   const tags = new Map(); let V = null;
+  function dropEsp() {
+    if(esp){esp.remove();esp=null;tags.clear();V=null;}
+  }
   function drawEsp() {
-    if (!esp) return; const cam = ctx.camera, on = st.esp && !!cam; esp.classList.toggle('on', on); if (!on) return;
+    const cam = ctx.camera;
+    if(!st.esp||!cam||!personalAllowed()){dropEsp();return;}
+    // ESP is a real gameplay overlay, independent of the unopened console.
+    // Only create it on verified activation/restore and drop on loss of proof.
+    if(!esp){esp=mk('div','pfp-esp');esp.classList.add('on');}
     V ||= new cam.position.constructor(); const me = meNow(), seen = new Set(), W = innerWidth, H = innerHeight;
     for (const p of liveRoster()) { const s = toScreen(cam, p.x, (p.y || 0) + (p.foot ? 2.6 : 9), p.z, W, H, V); seen.add(p.net);
       let t = tags.get(p.net); if (!t) { t = document.createElement('div'); t.className = 't'; esp.appendChild(t); tags.set(p.net, t); }
@@ -1237,7 +1256,7 @@ export function initAdminMenu(ctx) {
     if(mockOn||personalProof?.()===true||ownerProofPending)return;
     const now=performance.now();if(!force&&now-st.lastCheck<60000)return;st.lastCheck=now;
     await ownerReady;
-    const hint=ownerAllSkins()||!!accountInfo()?.owner||!!walletSession()||!!shopCache()?.owner||force;
+    const hint=ownerAllSkins()||!!accountInfo()?.owner||!!walletSession()||!!shopCache()?.owner||force||personalRetry;
     if(!hint||personalProof?.()===true||ownerProofPending)return;
     const same=captureInventoryOwner(), epoch=relicEpoch;ownerProofPending++;
     try{
@@ -1245,8 +1264,8 @@ export function initAdminMenu(ctx) {
       if(epoch!==relicEpoch||!same())return;
       const r=await invApi('admin_status').catch(()=>null);
       if(epoch!==relicEpoch||!same())return;
-      if(r?.ok===true&&r.owner===true&&r.mock!==true){personalRetry=false;updateRelicCapability(r);unlock('server');restorePersonal(scope,same);}
-      else personalRetry=r?.status!==403&&r?.owner!==false&&(personalRetry||Object.entries(readPersonalAdmin(scope)).some(([k,v])=>typeof v==='boolean'?v:v!==1));
+      if(verifiedPersonalStatus(r)){personalRetry=false;updateRelicCapability(r);unlock('server');restorePersonal(scope,same);}
+      else personalRetry=!deniedPersonalStatus(r)&&(personalRetry||Object.entries(readPersonalAdmin(scope)).some(([k,v])=>typeof v==='boolean'?v:v!==1));
     }finally{
       ownerProofPending--;
       if(epoch!==relicEpoch&&!personalProof)queueMicrotask(()=>checkOwner(true).catch(()=>{}));

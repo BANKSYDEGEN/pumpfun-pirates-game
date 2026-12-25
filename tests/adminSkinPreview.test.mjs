@@ -14,6 +14,6 @@ test('skin intent persists only for the verified scope, profile override clears 
 });
 test('my captain real owner check and identity invalidation, no economy mutation',()=>{
  const s=readFileSync(new URL('../js/adminMenu.js',import.meta.url),'utf8'),part=s.slice(s.indexOf('async function selectOwnerSkin'),s.indexOf('function paintLocalAura'));
- assert.match(part,/invApi\('admin_status'\)/);assert.match(part,/reply.owner!==true/);assert.match(part,/same\(\)/);assert.match(part,/setOwnerFootSkin\(id,personalAllowed\)/);assert.doesNotMatch(part,/admin_pocket|shop_buy|inv_give/);
+ assert.match(part,/invApi\('admin_status'\)/);assert.match(part,/!verifiedPersonalStatus\(reply\)/);assert.match(s,/verifiedPersonalStatus=r=>r\?\.ok===true&&r.owner===true&&r.mock!==true/);assert.match(part,/same\(\)/);assert.match(part,/setOwnerFootSkin\(id,personalAllowed\)/);assert.doesNotMatch(part,/admin_pocket|shop_buy|inv_give/);
  assert.match(s,/skinReq\+\+;setOwnerFootSkin\(null\)/);assert.match(s,/setOwnerFootSkin\(personalPrefs.skin\|\|'profile',personalAllowed\)/);
 });
