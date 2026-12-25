@@ -1569,8 +1569,8 @@ export function sashTris(g0, map, snapshot = null) {
   if (_flap.has(g0)) return _flap.get(g0);
   const T = g0.attributes._tint, I = g0.index, P = g0.attributes.position, UV = g0.attributes.uv, A = TINTS.indexOf('accent'), nt = I.count / 3, drop = new Uint8Array(nt);
   const px = UV && texPix(map, snapshot);
-  const pix = (u, v) => { const x = Math.min(px.w - 1, Math.max(0, Math.floor(u * px.w))), y = Math.min(px.h - 1, Math.max(0, Math.floor((px.flipY ? 1 - v : v) * px.h))), k = (y * px.w + x) * 4; return [px.D[k], px.D[k + 1], px.D[k + 2]]; };
-  const isRed = ([r, g, b]) => r > 85 && g < r * 0.5 && b < r * 0.55, isSashy = ([r, g, b]) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return (r > 60 && g < r * 0.62 && b < r * 0.62) || (mx > 175 && mx - mn < 45); };
+  const pix = (u, v) => { const x = Math.min(px.w - 1, Math.max(0, Math.floor(u * px.w))), y = Math.min(px.h - 1, Math.max(0, Math.floor((px.flipY ? 1 - v : v) * px.h))), k = (y * px.w + x) * 4; return k; };
+  const isRed = (k) => { const r = px.D[k], g = px.D[k + 1], b = px.D[k + 2]; return r > 85 && g < r * 0.5 && b < r * 0.55; }, isSashy = (k) => { const r = px.D[k], g = px.D[k + 1], b = px.D[k + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); return (r > 60 && g < r * 0.62 && b < r * 0.62) || (mx > 175 && mx - mn < 45); };
   // per triangle: 2 = sash red (centre + >= 2 corners), 1 = sash-ish (dark red shading / white fringe highlight), 0 = cloth
   const kind = new Uint8Array(nt), tagged = new Uint8Array(nt), C = new Float32Array(nt * 3), Nn = new Float32Array(nt * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   let yTop = -1e9; for (let i = 0; i < P.count; i++) yTop = Math.max(yTop, P.getY(i));
@@ -1578,12 +1578,14 @@ export function sashTris(g0, map, snapshot = null) {
     if (T && Math.round(T.getX(i0)) === A && Math.round(T.getX(i1)) === A && Math.round(T.getX(i2)) === A) tagged[t] = 1;
     a.fromBufferAttribute(P, i0); b.fromBufferAttribute(P, i1); c.fromBufferAttribute(P, i2); C[3 * t] = (a.x + b.x + c.x) / 3; C[3 * t + 1] = (a.y + b.y + c.y) / 3; C[3 * t + 2] = (a.z + b.z + c.z) / 3;
     e1.subVectors(b, a); e2.subVectors(c, a); e1.cross(e2).normalize(); Nn[3 * t] = e1.x; Nn[3 * t + 1] = e1.y; Nn[3 * t + 2] = e1.z;
-    if (px) { const q = [pix(UV.getX(i0), UV.getY(i0)), pix(UV.getX(i1), UV.getY(i1)), pix(UV.getX(i2), UV.getY(i2))], m = pix((UV.getX(i0) + UV.getX(i1) + UV.getX(i2)) / 3, (UV.getY(i0) + UV.getY(i1) + UV.getY(i2)) / 3);
-      const nr = q.filter(isRed).length + isRed(m), ns = q.filter(isSashy).length + isSashy(m);
+    if (px) { const q0 = pix(UV.getX(i0), UV.getY(i0)), q1 = pix(UV.getX(i1), UV.getY(i1)), q2 = pix(UV.getX(i2), UV.getY(i2)), m = pix((UV.getX(i0) + UV.getX(i1) + UV.getX(i2)) / 3, (UV.getY(i0) + UV.getY(i1) + UV.getY(i2)) / 3);
+      const nr = isRed(q0) + isRed(q1) + isRed(q2) + isRed(m), ns = isSashy(q0) + isSashy(q1) + isSashy(q2) + isSashy(m);
       kind[t] = nr >= 3 ? 2 : ns >= 3 && C[3 * t + 1] < yTop - 0.07 && Math.abs(C[3 * t]) > 0.06 ? 1 : 0; } }
   // grid of the plain cloth triangles that will stay: a sash triangle only goes if plain cloth lies within FLAP_D under / over it,
   // so the pants never open up where the sash was painted straight onto the shell
-  const cs = FLAP_D, grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z;
+  // Packed integer keys are exact and collision-free in range (including -0).
+  // Unusual or nonfinite coordinates retain the original string-key behavior.
+  const cs = FLAP_D, grid = new Map(), key = (x, y, z) => x >= -512 && x < 512 && y >= -512 && y < 512 && z >= -512 && z < 512 ? ((x + 512) * 1024 + y + 512) * 1024 + z + 512 : x + ',' + y + ',' + z;
   for (let t = 0; t < nt; t++) { if (kind[t] || tagged[t]) continue; const k = key(Math.floor(C[3 * t] / cs), Math.floor(C[3 * t + 1] / cs), Math.floor(C[3 * t + 2] / cs)); let L = grid.get(k); if (!L) grid.set(k, L = []); L.push(t); }
   const o = new THREE.Vector3(), d = new THREE.Vector3(), ray = new THREE.Ray(), hit = new THREE.Vector3();
   const v = new THREE.Vector3();
@@ -1597,9 +1599,16 @@ export function sashTris(g0, map, snapshot = null) {
       if (sample >= 0) o.lerp(v.fromBufferAttribute(P, I.getX(i + sample)), 0.50);
       const gx = Math.floor(o.x / cs), gy = Math.floor(o.y / cs), gz = Math.floor(o.z / cs);
       let found = false;
+      // A hit closer than FLAP_D must lie in this swept cube. Its small
+      // margin conservatively retains boundary triangles before exact ray tests.
+      const extent = FLAP_D + 1e-6;
+      const xmin = o.x - extent, xmax = o.x + extent, ymin = o.y - extent, ymax = o.y + extent, zmin = o.z - extent, zmax = o.z + extent;
       hitSample: for (const sg of [-1, 1]) { d.set(Nn[i] * sg, Nn[i + 1] * sg, Nn[i + 2] * sg); ray.set(o, d);
         for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) { const L = grid.get(key(gx + dx, gy + dy, gz + dz)); if (!L) continue;
           for (const u of L) { a.fromBufferAttribute(P, I.getX(3 * u)); b.fromBufferAttribute(P, I.getX(3 * u + 1)); c.fromBufferAttribute(P, I.getX(3 * u + 2));
+            if ((a.x < xmin && b.x < xmin && c.x < xmin) || (a.x > xmax && b.x > xmax && c.x > xmax)
+              || (a.y < ymin && b.y < ymin && c.y < ymin) || (a.y > ymax && b.y > ymax && c.y > ymax)
+              || (a.z < zmin && b.z < zmin && c.z < zmin) || (a.z > zmax && b.z > zmax && c.z > zmax)) continue;
             if (ray.intersectTriangle(a, b, c, false, hit)) { const h = hit.distanceTo(o); if (h > 0.002 && h < FLAP_D) { found = true; break hitSample; } } } } }
       if (!found) return false;
     }
@@ -1608,7 +1617,10 @@ export function sashTris(g0, map, snapshot = null) {
   const cov = new Int8Array(nt).fill(-1), isCov = (t) => (cov[t] < 0 ? (cov[t] = covered(t) ? 1 : 0) : cov[t]) === 1;
   for (let t = 0; t < nt; t++) if ((tagged[t] || kind[t] === 2) && C[3 * t + 1] < yTop - 0.07 && isCov(t)) drop[t] = 1;
   // sash-ish neighbours (shading / fringe) of the dropped sash, a few rings, same coverage rule
-  const wkey = (i) => Math.round(P.getX(i) * 4000) + ',' + Math.round(P.getY(i) * 4000) + ',' + Math.round(P.getZ(i) * 4000), wm = new Map(), w = new Int32Array(P.count);
+  const wkey = (i) => {
+    const x = Math.round(P.getX(i) * 4000), y = Math.round(P.getY(i) * 4000), z = Math.round(P.getZ(i) * 4000);
+    return x >= -32768 && x < 32768 && y >= -32768 && y < 32768 && z >= -32768 && z < 32768 ? ((x + 32768) * 65536 + y + 32768) * 65536 + z + 32768 : x + ',' + y + ',' + z;
+  }, wm = new Map(), w = new Int32Array(P.count);
   for (let i = 0; i < P.count; i++) { const k = wkey(i); let v = wm.get(k); if (v === undefined) wm.set(k, v = wm.size); w[i] = v; }
   const touch = new Uint8Array(wm.size), mark = (t) => { for (let k = 0; k < 3; k++) touch[w[I.getX(3 * t + k)]] = 1; }; for (let t = 0; t < nt; t++) if (drop[t]) mark(t);
   for (let ring = 0; ring < 8; ring++) { const add = []; for (let t = 0; t < nt; t++) { if (drop[t] || !kind[t]) continue; let tt = false; for (let k = 0; k < 3; k++) if (touch[w[I.getX(3 * t + k)]]) tt = true; if (tt && isCov(t)) add.push(t); }
