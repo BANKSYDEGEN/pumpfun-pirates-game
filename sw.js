@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1199'; // Reduce large crew lookout merge allocations.
+const VERSION = 'pfp-v1200'; // Restore passive crew cosmetic hit reactions.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -813,19 +813,19 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1199",
+  "version": "v1200",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "a5419616985fdfe2c1fa98a2b953fa5bb0f3a960b7024b93d9f3628ae634d667",
-    "./index.html": "54c8aa9b187b3a3f743cf6dffa3617322e3be5bbd2048e8c0da03c7a17f080da",
+    "./index.html": "5dea765ee32d807e10f239adb7629f3acd210211c3fa050de7e5c7302711ab4b",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "e48cb6daf48c84b2a022f9847e3b49f1149c37ca7793c4cdc7a538edfeab529d",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "c07028cffee05a9b7fba1b2ddfcb33e90bb28f539e18f2d02a301ee04fcfc5b8",
     "./js/adminWorld.js": "40572ab0437541043c5515901462368fffc278479e02bc6e3d34394b259b314d",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "3ee116d14b8514cff77cb440b812fb0b9d7214379d081335ffd5d9c362b04f45",
+    "./js/buildVersion.js": "27089251c3ab82d9effe8d54f7ddf082cce3509014196d3d5645755195d21d39",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "bf0829ab94d1fd643f808b24dee7ff2ac247d14d183bce2235ad60f8cc0097c4",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -960,7 +960,7 @@ const RELEASE_INTEGRITY = {
     "./js/onfoot/battle.js": "17f14b8c5d513e81441092a0ae1ca68f012065d31e5084898acefd2abeeae338",
     "./js/onfoot/canoeSeat.js": "18f22ee914c849af42f3d0727cc3a9b034889c05d4fcc539e20f1b48063dde1a",
     "./js/onfoot/combatFeedback.js": "f0fbfe70218f6fb3b4c2746b3b66c09852dbf6134fff35ad5e9725bfa90f13a8",
-    "./js/onfoot/crewFight.js": "b8c582702bfe2b0b563e671f3bb9c5c67d1bb79641371270c1ca4b7a5ba9c657",
+    "./js/onfoot/crewFight.js": "39231681aa03017394aa0b401600316d7673087c323705eae4db73721ebf0cba",
     "./js/onfoot/dockFollowerFooting.js": "83616faf2cc0a293cc2343ee88b87d23071f352940407551aa268a0db9211af4",
     "./js/onfoot/followPath.js": "ae6b0a1a8bd0a60a9a2098346e94b66a601708aabe579614c9e4a33479fda038",
     "./js/onfoot/followers.js": "9523609c86f4a1c7b32410a3a45f1c086dddf4c61e41822b1611d45ce8dbc8d8",

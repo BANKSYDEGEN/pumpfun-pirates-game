@@ -97,9 +97,27 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     if (!THREE || !scene || fx.length>=96) return; const g = new THREE.BufferGeometry().setFromPoints([a, b]);
     const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.95 })); scene.add(l); fx.push({ m: l, life: 0.25, t: 0, line: true });
   }
+  // A passive crew victim has no attacking pose or battle rig. Give its
+  // already-loaded visual figure a short hit lean without constructing a
+  // weapon, attaching bones, or touching the collision root. Restore the
+  // original figure before any active stance or its legal muzzle query.
+  function clearPassiveHit(w){if(!w?.hitFig)return;w.hitFig.rotation.x=w.hitRx;w.hitFig.rotation.z=w.hitRz;w.hitFig=null;w.hitUntil=0;}
+  function passiveHit(c,w,t){
+    if(!w.hitFig)return;
+    if(t>=w.hitUntil||c.fight||c.shoreFight||c.skirmishPose){clearPassiveHit(w);return;}
+    const h=Math.max(0,Math.min(1,(w.hitUntil-t)/.2)),shock=h*(1-h*h*h)*1.9;
+    w.hitFig.rotation.x=w.hitRx-.13*shock;w.hitFig.rotation.z=w.hitRz+.075*shock;
+  }
   function hitCrew(victim, dmg,owner,t) {
     const before=hp.get(victim)??CF.hp,h=before-dmg;
-    if(h<=0){hp.set(victim,CF.hp);ko.set(victim,CF.koS);wounds.delete(victim);healthHud?.release?.(victim);}else{hp.set(victim,h);wounds.set(victim,{owner,until:t+12});healthHud?.hit?.(victim,h,CF.hp,before,owner==='me');}
+    clearPassiveHit(wounds.get(victim));
+    if(h<=0){hp.set(victim,CF.hp);ko.set(victim,CF.koS);wounds.delete(victim);healthHud?.release?.(victim);}else{
+      hp.set(victim,h);const w={owner,until:t+12};wounds.set(victim,w);healthHud?.hit?.(victim,h,CF.hp,before,owner==='me');
+      if(nativeStance&&!victim.skirmishPose&&!victim.fight&&!victim.shoreFight){
+        const fig=victim.p?.object?.children?.find(q=>q.name==='pirate-v4'&&q.userData?.v4);
+        if(fig){w.hitFig=fig;w.hitRx=fig.rotation.x;w.hitRz=fig.rotation.z;w.hitUntil=t+.2;}
+      }
+    }
     if(victim.skirmishPose)victim.skirmishPose.shoreFlinch=.2;
   }
   const V = (x, y, z) => (THREE ? new THREE.Vector3(x, y, z) : { x, y, z });
@@ -131,6 +149,7 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
           Math.abs((c.y??ground(c.x,c.z))-(d.y??ground(d.x,d.z)))>1.7||
           (f.mode==='sword'&&Math.hypot(d.x-c.x,d.z-c.z)>CF.reach))){c.fight=null;showWeapon(c,null);return;}
 
+        clearPassiveHit(wounds.get(c));
         c.fight = f.mode; showWeapon(c, f.mode,a);const pose=c.skirmishPose;if(pose){pose.shoreStrike=Math.max(0,pose.shoreStrike-dt);pose.shoreFlinch=Math.max(0,pose.shoreFlinch-dt);pose.shoreRecoil=Math.max(0,pose.shoreRecoil-dt*5);pose.shoreReload=Math.max(0,pose.shoreReload-dt);}
         const dx = d.x - c.x, dz = d.z - c.z, dist = Math.hypot(dx, dz) || 1e-3, wantYaw=Math.atan2(dx,dz);if(mover){const a=wantYaw-(c.yaw||0);c.yaw=(c.yaw||0)+Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*12);}else c.yaw=wantYaw;
         let cd = (cool.get(c) ?? 0) - dt;
@@ -184,7 +203,7 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
       else ko.delete(c);
       if (c.p?.object?.rotation) c.p.object.rotation.x = nk > 0 ? -1.35 * Math.min(1, (CF.koS - nk) * 4) : 0;
     }
-    for(const [c,w] of wounds){if(t>w.until||!available(c)||!(crewOf(w.owner)||[]).includes(c)){wounds.delete(c);hp.delete(c);healthHud?.release?.(c);}else healthHud?.tick?.(c,dt,captainOf('me'));}
+    for(const [c,w] of wounds){if(t>w.until||!available(c)||!(crewOf(w.owner)||[]).includes(c)){clearPassiveHit(w);wounds.delete(c);hp.delete(c);healthHud?.release?.(c);}else{passiveHit(c,w,t);healthHud?.tick?.(c,dt,captainOf('me'));}}
     contacts=[];
     for (let i = fx.length - 1; i >= 0; i--) { const e = fx[i]; e.t += dt; const u = e.t / e.life;
       if (u >= 1) { scene?.remove(e.m); e.m.geometry?.dispose?.(); e.m.material?.dispose?.(); fx.splice(i, 1); continue; }
@@ -205,7 +224,7 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     for (const a of [...fights.keys()]) stop(a);
     for (const c of ko.keys()) if (c.p?.object?.rotation) c.p.object.rotation.x = 0;
     ko.clear();
-    for(const c of wounds.keys())healthHud?.release?.(c);wounds.clear();hp=new WeakMap();cool=new WeakMap();peeks=new WeakMap();
+    for(const [c,w] of wounds){clearPassiveHit(w);healthHud?.release?.(c);}wounds.clear();hp=new WeakMap();cool=new WeakMap();peeks=new WeakMap();
     for (const e of fx){scene?.remove(e.m);e.m.geometry?.dispose?.();e.m.material?.dispose?.();} fx.length = 0;
   }
   return { engage, protect, stopProtection, stop, setMode, tick, wire, remote, clear, log, fights, hpOf: (c) => hp.get(c) ?? CF.hp, koOf: (c) => ko.get(c) || 0, get active() { return fights.size > 0; }, get recovering() { return ko.size > 0||wounds.size>0; } };
