@@ -52,6 +52,15 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
   const ko = new Map(); // pending cosmetic recoveries, independent of active fights
   const log = [];                           // { t, kind: 'shot' | 'slash', by, i, target, victim }
   const fx = [];
+  // All puffs have the same immutable sphere. Scale and opacity remain
+  // individual; share only geometry across overlapping effects.
+  let puffGeo=null,puffRefs=0;
+  function releaseEffect(e){
+    scene?.remove(e.m);
+    if(e.sharedPuff){if(--puffRefs===0){puffGeo.dispose();puffGeo=null;}}
+    else e.m.geometry?.dispose?.();
+    e.m.material?.dispose?.();
+  }
   function engage(attacker, mode, target, t = now()) {
     if (!CREW_FIGHT_ON || !attacker || !target || attacker === target || !modeCode(mode) || sameTeam(attacker,target)) return false;
     // [v328] Harbor squad: crew never fight squadmates (or their captain)
@@ -90,8 +99,8 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
   }
   function showWeapon(c, mode, attacker=null) { if(nativeStance){if(!mode){c.skirmishPose=null;return;}c.skirmishPose??={skirmish:true,shoreStrike:0,shoreRecoil:0,shoreReload:0,shoreFlinch:0,shorePitch:0};c.skirmishPose.remote=attacker!=='me';return;}const w = c?.p?.object?.userData?._cfW || (mode ? weaponOf(c, mode) : null); if (!w) return; w.gun.visible = mode === 'gun'; w.sword.visible = mode === 'sword'; }
   function puff(pos, color, size, life, rise = 0) {
-    if (!THREE || !scene || fx.length>=96) return; const m = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
-    m.position.copy(pos); m.scale.setScalar(size); scene.add(m); fx.push({ m, life, t: 0, size, rise });
+    if (!THREE || !scene || fx.length>=96) return; puffGeo ||= new THREE.SphereGeometry(1, 8, 6); const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
+    m.position.copy(pos); m.scale.setScalar(size); scene.add(m); puffRefs++; fx.push({ m, life, t: 0, size, rise, sharedPuff:true });
   }
   function tracer(a, b) {
     if (!THREE || !scene || fx.length>=96) return; const g = new THREE.BufferGeometry().setFromPoints([a, b]);
@@ -206,7 +215,7 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     for(const [c,w] of wounds){if(t>w.until||!available(c)||!(crewOf(w.owner)||[]).includes(c)){clearPassiveHit(w);wounds.delete(c);hp.delete(c);healthHud?.release?.(c);}else{passiveHit(c,w,t);healthHud?.tick?.(c,dt,captainOf('me'));}}
     contacts=[];
     for (let i = fx.length - 1; i >= 0; i--) { const e = fx[i]; e.t += dt; const u = e.t / e.life;
-      if (u >= 1) { scene?.remove(e.m); e.m.geometry?.dispose?.(); e.m.material?.dispose?.(); fx.splice(i, 1); continue; }
+      if (u >= 1) { releaseEffect(e); fx.splice(i, 1); continue; }
       e.m.material.opacity = 0.9 * (1 - u); if (!e.line) { e.m.scale.setScalar(e.size * (1 + u * 1.6)); e.m.position.y += (e.rise || 0) * dt; } }
     if (log.length > 200) log.splice(0, log.length - 200);
   }
@@ -225,7 +234,7 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     for (const c of ko.keys()) if (c.p?.object?.rotation) c.p.object.rotation.x = 0;
     ko.clear();
     for(const [c,w] of wounds){clearPassiveHit(w);healthHud?.release?.(c);}wounds.clear();hp=new WeakMap();cool=new WeakMap();peeks=new WeakMap();
-    for (const e of fx){scene?.remove(e.m);e.m.geometry?.dispose?.();e.m.material?.dispose?.();} fx.length = 0;
+    for (const e of fx) releaseEffect(e); fx.length = 0;
   }
-  return { engage, protect, stopProtection, stop, setMode, tick, wire, remote, clear, log, fights, hpOf: (c) => hp.get(c) ?? CF.hp, koOf: (c) => ko.get(c) || 0, get active() { return fights.size > 0; }, get recovering() { return ko.size > 0||wounds.size>0; } };
+  return { engage, protect, stopProtection, stop, setMode, tick, wire, remote, clear, log, fights, hpOf: (c) => hp.get(c) ?? CF.hp, koOf: (c) => ko.get(c) || 0, get active() { return fights.size > 0; }, get recovering() { return ko.size > 0||wounds.size>0||fx.length>0; } };
 }
