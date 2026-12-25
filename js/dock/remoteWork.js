@@ -61,6 +61,8 @@ export function arrivalQueue(frame, clock, maxWarm = 2, sliceMs = maxWarm === 1 
       tasks.set(key, { run, rank, hull, at: tasks.get(key)?.at ?? clock() });
       request();
     },
+    // Expiration discards waiting work without synchronously closing an active compiler.
+    removeQueued(key) { return tasks.delete(key); },
     remove(key) { tasks.delete(key); cancel(key); },
     get size() { return tasks.size + (active ? 1 : 0); }
   };

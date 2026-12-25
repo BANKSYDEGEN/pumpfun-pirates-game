@@ -61,7 +61,7 @@ function setup() {
         return mesh;
       }finally{closed.push(mesh);}
     },
-    hbPaint:noop,applyShipGear:(mesh,gear)=>{mesh.gear=gear;},attachCaptain:noop,
+    hbPaint:noop,setDeckCrewAway:noop,applyShipGear:(mesh,gear)=>{mesh.gear=gear;},attachCaptain:noop,
     makeBar:e=>e.nameEl={},syncCrewGear:noop,later:fn=>fn()
   };
   const buildPeer=Function(...Object.keys(scope),body+';return buildPeer;')(...Object.values(scope));

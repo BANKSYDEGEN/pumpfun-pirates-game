@@ -159,7 +159,7 @@ export function createWorldAdmin(o) {
     const env = st.world['!env'];
     if (!(isOwner() && !st.sync && fromServer)) { // the owner in LOCAL keeps his own sky
       const e = env ? { ...DEFAULT_ENV, ...env } : { ...DEFAULT_ENV };
-      if (!(isOwner() && fromServer && st.envDirty)) { st.env = e; applyEnv(e, skyApi(), game); }
+      if (!(isOwner() && fromServer && st.envDirty)) { st.env = e; if(fromServer)st.envErr=false; applyEnv(e, skyApi(), game); }
       const b = env ? env.bolt | 0 : 0; // ⚡ a NEW bolt the server saved in the last 15 s strikes here too (never on the first read, never twice)
       if (st.lastBolt >= 0 && b > st.lastBolt && Date.now() - (env?.bt || 0) < 15000 && st.myBolt !== b) game.adminBolt = 1;
       st.lastBolt = Math.max(st.lastBolt, b); }
@@ -215,7 +215,7 @@ export function createWorldAdmin(o) {
       // Hold the actual shared snapshot. A local preview may start before debounce expires.
       pending={...next};
       if(!holidayReady)delete pending.holiday;
-      st.envDirty=true;
+      st.envDirty=true;st.envErr=false;
       clearTimeout(envT);
       envT=setTimeout(flushEnv,now?0:250);
     }
@@ -223,33 +223,48 @@ export function createWorldAdmin(o) {
     if(game.holidayRehearsal && game.holiday!==st.rehearsalTheme)game.holidayRehearsal=0;
     paintEnv();
   }
+  // The server always returns its sanitized !env, never just a success boolean.
+  function envReceipt(value){
+    return value && typeof value==='object' && !Array.isArray(value) &&
+      ['auto','hold','run'].includes(value.mode) && Number.isFinite(value.phase) &&
+      Number.isFinite(value.t) && (value.storm===null || Number.isFinite(value.storm)) &&
+      Number.isInteger(value.bolt) && Number.isFinite(value.bt) &&
+      (!Object.hasOwn(value,'holiday') || holidayChoice(value.holiday)===value.holiday);
+  }
+  function reconcileEnv(){
+    if(!st.sync || pending)return; // Never overwrite a queued newer edit or LOCAL preview.
+    st.env={...DEFAULT_ENV,...st.world['!env']};
+    applyEnv(st.env,skyApi(),game);paintEnv(true);
+  }
   async function flushEnv(){
     if(writing) return writing;
     writing=(async()=>{
       while(pending){
         const sent=pending; pending=null;
-        const r=await call('admin_world_put',{set:{'!env':sent}}).catch(()=>null);
-        if(r?.ok){
-          const saved=r.world?.['!env']??sent;
+        let r=null;try{r=await call('admin_world_put',{set:{'!env':sent}});}catch{}
+        const saved=r?.ok===true && r.world?.['!env'];
+        if(envReceipt(saved)){
           if(newer(r.at)){st.world['!env']=saved; if(r.at)st.at=r.at;}
-          if(holidayChoice(saved.holiday)!==holidayChoice(sent.holiday)){
+          st.envErr=false;
+          if(Object.hasOwn(sent,'holiday') && holidayChoice(saved.holiday)!==holidayChoice(sent.holiday))
             toast('Holiday sync unavailable on this server.');
-            if(st.sync && !pending){
-              st.env={...DEFAULT_ENV,...saved};
-              applyEnv(st.env,skyApi(),game);paintEnv();
-            }
-          }
+          // Apply the latest authoritative snapshot, including server normalization.
+          // A newer poll may already have replaced this response; never rewind it.
+          reconcileEnv();
           send('adm',{k:'env'});
         }else{
-          if(st.sync && !pending && holidayChoice(sent.holiday)!==holidayChoice(st.world['!env']?.holiday)){
-            st.env={...st.env,holiday:holidayChoice(st.world['!env']?.holiday)};
-            applyEnv(st.env,skyApi(),game);paintEnv();
+          st.envErr=true;
+          // Optimistic lightning was local only if the authoritative counter did not advance.
+          if(st.myBolt===sent.bolt && (st.world['!env']?.bolt||0)<sent.bolt){
+            if(st.lastBolt===sent.bolt)st.lastBolt=st.world['!env']?.bolt||0;
+            st.myBolt=undefined;
           }
-          toast(`Sky sync failed · ${r?.error||'offline'}`);
+          reconcileEnv();
+          toast(`Sky sync unconfirmed · ${r?.error||'no server confirmation'}`);
         }
       }
     })();
-    try { await writing; } finally { writing=null;st.envDirty=!!pending; }
+    try { await writing; } finally { writing=null;st.envDirty=!!pending;paintEnv(); }
   }
   function bolt() { const next = envStep(st.env, { k: 'bolt' }); game.adminBolt = 1; if (st.sync) { st.myBolt = next.bolt; st.lastBolt = next.bolt; setEnv(next, true); } else st.env = next; }
   // ---- collisions: records + save ----
@@ -411,13 +426,13 @@ export function createWorldAdmin(o) {
   let box2 = null;
   function mountCols(container) { box2 = container; box2.innerHTML = htmlCols(); paint(); }
   const q = (s) => box?.querySelector(s) || box2?.querySelector(s);
-  function paintEnv() { if (!box) return; const e = st.env, now = Date.now(), ph = e.mode === 'auto' ? envPhase({ mode: 'auto' }, now) : envPhase(e, now), ta = timeActive(e), sa = stormActive(e);
+  function paintEnv(forceControls=false) { if (!box) return; const e = st.env, now = Date.now(), ph = e.mode === 'auto' ? envPhase({ mode: 'auto' }, now) : envPhase(e, now), ta = timeActive(e), sa = stormActive(e);
     box.querySelectorAll('[data-w="time"]').forEach(b => b.classList.toggle('on', b.dataset.id === ta)); box.querySelectorAll('[data-w="storm"]').forEach(b => b.classList.toggle('on', b.dataset.id === sa));
-    const ts = q('[data-wi="time"]'); if (ts && document.activeElement !== ts) ts.value = String(phaseToSlider(ph)); const tb = q('[data-wb="time"]'); if (tb) tb.textContent = phaseBadge(ph) + (e.mode === 'run' ? ' ▶' : e.mode === 'hold' ? ' ⏸' : '');
+    const ts = q('[data-wi="time"]'); if (ts && (forceControls || document.activeElement !== ts)) ts.value = String(phaseToSlider(ph)); const tb = q('[data-wb="time"]'); if (tb) tb.textContent = phaseBadge(ph) + (e.mode === 'run' ? ' ▶' : e.mode === 'hold' ? ' ⏸' : '');
     const fz = q('[data-w="freeze"]'); if (fz) { fz.textContent = freezeLabel(e); fz.classList.toggle('on', e.mode === 'hold'); }
-    const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && document.activeElement !== ss) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = sa === 'snow' ? '❄ WINTER SNOW' : e.storm === null || e.storm === undefined ? (game.snow ? '❄ WINTER AUTO' : `STORM AUTO · ${Math.round(cur * 100)}%`) : `STORM ${Math.round(e.storm * 100)}%`;
+    const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && (forceControls || document.activeElement !== ss)) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = sa === 'snow' ? '❄ WINTER SNOW' : e.storm === null || e.storm === undefined ? (game.snow ? '❄ WINTER AUTO' : `STORM AUTO · ${Math.round(cur * 100)}%`) : `STORM ${Math.round(e.storm * 100)}%`;
     const sy = q('[data-w="sync"]'); if (sy) { sy.textContent = st.sync ? '🌐 SYNC ALL: ON' : '📍 LOCAL ONLY'; sy.classList.toggle('on', st.sync); sy.setAttribute('aria-pressed',String(st.sync)); }
-    const scope=q('[data-wb="scope"]'), text=st.sync ? (holidayReady?'Changes are shared with players.':'Weather is shared. Holiday override is local until the server supports it.') : (holidayReady?'Local preview. Turning Sync All back on shares your selection.':'Local holiday preview. Turning Sync All back on discards the preview and shares weather only.');
+    const scope=q('[data-wb="scope"]'), text=st.sync ? (st.envDirty?'Saving shared setting…':st.envErr?'Shared change not confirmed. Showing last known server settings.':holidayReady?'Changes are shared with players.':'Weather is shared. Holiday override is local until the server supports it.') : (holidayReady?'Local preview. Turning Sync All back on shares your selection.':'Local holiday preview. Turning Sync All back on discards the preview and shares weather only.');
     const choice=holidayChoice(e.holiday), when=now+(game.holidayOffset||0), active=resolveHoliday(choice,when);
     const select=q('[data-wi="holiday"]'), note=q('[data-wb="holiday"]');
     if(select && select.value!==choice)select.value=choice;

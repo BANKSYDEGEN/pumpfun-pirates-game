@@ -2170,7 +2170,7 @@ export function createPvp(K) {
     } else { const r = Math.hypot(pl.x, pl.z); if (r > PVP_ARENA_R) { pl.x *= PVP_ARENA_R / r; pl.z *= PVP_ARENA_R / r; if (!me.edgeT || now - me.edgeT > 5000) { me.edgeT = now; K.banner('EDGE OF THE ARENA', 'turn back, captain'); } } }
     if (room && isHost && (where === 'arena' || where === 'harbor')) hostTick(); // [v105] + the shared harbor's drops (pile cap + 10 s resync)
     // peers that went silent: sink their ship from view
-    for (const [id, p] of peers) if (now - p.heard > PEER_TIMEOUT) { if (p.ship) dropShip(p.ship); peers.delete(id); }
+    for (const [id, p] of peers) if (now - p.heard > PEER_TIMEOUT) { arrivals.removeQueued(p); if (p.ship) dropShip(p.ship); peers.delete(id); }
     // (our state is sent by the transport at PVP_NET hz via stateMsg; one batched message per tick)
     hitT -= dt; if (hitT <= 0) { hitT = 0.15; flushHits(); flushBotHits(); }
     hudT -= dt; if (hudT <= 0) { hudT = 0.5; hud(); renderFeed(); if (!$('pvp-menu').classList.contains('hidden')) renderBoard(); }
@@ -2576,7 +2576,7 @@ export function createPvp(K) {
   }
   function specTick(dt, now) {
     lobbyTick(dt); if (isSq()) sqTick(now); hbSpecTick(dt, now);
-    for (const [id, p] of peers) if (now - p.heard > PEER_TIMEOUT) { if (p.ship) dropShip(p.ship); peers.delete(id); }
+    for (const [id, p] of peers) if (now - p.heard > PEER_TIMEOUT) { arrivals.removeQueued(p); if (p.ship) dropShip(p.ship); peers.delete(id); }
     const list = specPlayers();
     // pick who to watch: the kill leader by default, else the chosen captain while they're in the room
     if (spec.mode === 'leader') { const lead = list[0]?.id || null; if (lead !== spec.target) spec.target = lead; } // [v79] a new kill leader keeps the viewer's zoom
