@@ -145,15 +145,16 @@ export function fitHeadwear(p, id, mesh, body, decal) {
     mesh.userData.fittedHeadwear = true;
     return;
   }
+  const common = !!mesh.userData.sharedSkullHat;
   const cut = p.female && p.lod === 'lo' && id === 'mask_luchador' ? lowHood
-    : (p.female ? female : male)[id];
-  if (!cut || (!p.warp && !body.userData?.sourceLocked && (id === 'hat_tricorn' || id === 'crown'))) return;
+    : (p.female && !common ? female : male)[id];
+  if (!cut || (!common && !p.warp && !body.userData?.sourceLocked && (id === 'hat_tricorn' || id === 'crown'))) return;
   // Shorten the projecting tips without squeezing the bowl around the temples.
   if (id === 'hat_bicorne') {
     const P = g.attributes.position;
     for (let i = 0; i < P.count; i++) {
       const x = P.getX(i), tip = Math.max(0, Math.abs(x) - .292);
-      if (tip) P.setX(i, x - Math.sign(x) * tip * (p.female ? .22 : .14));
+      if (tip) P.setX(i, x - Math.sign(x) * tip * (p.female && !common ? .22 : .14));
     }
   }
   const [seat, sx, sy, sz, dy, dz, tilt] = cut;
@@ -166,5 +167,13 @@ export function fitHeadwear(p, id, mesh, body, decal) {
   g.applyMatrix4(transform);
   decal?.geometry?.applyMatrix4(transform);
   finish(g, id, seat + dy);
+  // Apply the final seat only after the established male brim, gold trim
+  // and skull have been fitted together. Preserve all proportions.
+  if (common && p.female) {
+    const scale = .954;
+    const y = 1.196 - scale * 1.157;
+    const z = .003 + scale * .018;
+    g.applyMatrix4(new Matrix4().makeScale(scale,scale,scale).setPosition(0,y,z));
+  }
   mesh.userData.fittedHeadwear = true;
 }

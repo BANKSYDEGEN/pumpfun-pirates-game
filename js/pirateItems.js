@@ -1004,6 +1004,34 @@ function remapped(url, src, names) {  // item skinIndex -> pirate skeleton bone 
 }
 async function build(p, def, opts) {
   const wardrobeMaterial = (src, low, two) => itemMaterial(src, low, two, worldWardrobeLit(p,def));
+  // Use the three original hats with the official emblem already baked in.
+  // Female and male wearers bind their own geometry, sharing the asset cache.
+  const hat=def.slot==='head' && p.v7 && V7M_FITS[def.id];
+  if(hat?.bakedSkull && !V7M_SKIP.has(def.id)){
+    const body=p.atlasMeshes[0], skel=body.skeleton, names=skel.bones.map(b=>b.name);
+    // Low and crew share a compact derivative of the same original male hat:
+    // preserve every authored emblem triangle, texture and palette, without
+    // multiplying the heavy source topology across a crowded ship.
+    const fit=p.lod==='lo'?{...hat,lo:'assets/pirates/items/v9_shared_hats/'+def.id+'_shared_lo.glb'}:hat;
+    const spec={...def,v5:{female:fit,male:fit},skull:false,crownFit:false,noFlatten:true,v5dy:0};
+    const it=await buildV5(p,spec,opts,p.lod==='lo',body,skel,names);
+    // v5Geometry caches rigid indices by URL. A crew skeleton can use a
+    // different bone order. Only correct the wearer's independent copy.
+    const j=names.findIndex(n=>n.replace(/[^a-z0-9]/gi,'').toLowerCase()==='head');
+    const indices=it.obj.geometry.getAttribute('skinIndex');
+    if(j>=0 && indices.getX(0)!==j){
+      for(let i=0;i<indices.count;i++)indices.setX(i,j);
+      indices.needsUpdate=true;
+    }
+    it.obj.userData.sharedSkullHat=true;
+    it.v5hide=[];
+    // Tuck the high hair beneath the inner rim, preserving the side locks,
+    // face and braid. Unequipping restores the source positions.
+    if(p.female)it.flatten={tuck:true,cx:0,cz:.003,rx:.265,rz:.238,
+      y0:def.id==='hat_bandana'?1.148:1.161,fall:.042};
+    return it;
+  }
+
   if(def.privateer){
     const r=def.privateer, body=p.atlasMeshes[0], names=body.skeleton.bones.map(b=>b.name),low=p.lod==='lo'||!!p.forCrew;
     if(!p.v7)throw Error('Privateers require native rig');
@@ -2516,6 +2544,30 @@ export function skullTexture() {
   _skullTex.colorSpace=THREE.SRGBColorSpace;_skullTex.anisotropy=4;
   return _skullTex;
 }
+function privateerEmblem(p){
+  const body=p.atlasMeshes[0],skeleton=body.skeleton;
+  const head=skeleton.bones.findIndex(b=>b.name.replace(/[^a-z0-9]/gi,'').toLowerCase()==='head');
+  if(head<0)return null;
+  const size=p.female?.92:1, width=.115*size;
+  const g=new THREE.PlaneGeometry(width,width);
+  g.translate(0,(p.female?1.198:1.157)+.144*size,(p.female?.003:-.018)+.380*size);
+  const count=g.attributes.position.count;
+  const ids=new Uint16Array(count*4),weights=new Float32Array(count*4);
+  for(let i=0;i<count;i++){ids[4*i]=head;weights[4*i]=1;}
+  g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(ids,4));
+  g.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
+  // Same lighting policy as the existing skullDecal path: do not introduce
+  // a full-bright new crest on a real nighttime world avatar.
+  const low=p.lod==='lo'||!!p.forCrew, lit=worldWardrobeLit(p,ITEM_BY_ID.privateer_skull);
+  const Mat=low?(lit?THREE.MeshLambertMaterial:THREE.MeshBasicMaterial):THREE.MeshToonMaterial;
+  const mat=new Mat({name:'skull_decal',map:skullTexture(),alphaTest:.4,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,...(low?{}:{gradientMap:gradient()})});
+  const mesh=new THREE.SkinnedMesh(g,mat);
+  mesh.name='skull_decal';mesh.frustumCulled=false;
+  mesh.userData.skullDecal=mesh.userData.privateerEmblem=true;
+  body.parent.add(mesh);mesh.bind(skeleton,body.bindMatrix);
+  return mesh;
+}
+
 export function skullTextureReady(){skullTexture();return _skullReady;}
 export const SKULL = { size: 0.075, lift: 0.004 };   // ~9-10 cm in game (the figure is drawn 1.25x the bind size)
 export function skullDecal(geo, skel, body, low, opt = {}) {
@@ -2776,6 +2828,7 @@ function drop(it) {
     it.decal?.geometry?.dispose();
   }
   if (it.nativeCut || it.obj?.userData.capeFit !== undefined) {
+    if(it.decal?.userData.privateerEmblem)it.decal.geometry.dispose();
     const geo = it.obj.geometry;
     // The dyed colour belongs to this top, the rest lives in the pattern cache.
     if (!geo.userData.sharedTop && it.obj.userData.capeFit === undefined) {
@@ -2830,6 +2883,10 @@ export async function equip(p, id, opts = {}) {
   if (def.slot==='beard' && p._maleMotion) fitMovingBeard(it.obj,id,p._maleMotion);
   if(p.v9&&it.obj)it.obj.userData.characterVersion=9;
   finishUltraWardrobe(p,def,it.obj?.material,skullTexture);
+  // Full detail uses the existing cloth shader. Reduced rigs and baked crew
+  // draw the very same artwork through the existing crew decal slot.
+  if (id==='privateer_skull' && !it.obj.material.userData.wardrobeUltra)
+    it.decal=privateerEmblem(p);
   if(worldWardrobeLit(p,def)){
     it.obj?.traverse(o=>{if(o.isMesh){worldWardrobeReadFloor(o.material);compactMappedHeadProgram(p,def,o.material,o);}});
     if(it.decal?.material)worldWardrobeReadFloor(it.decal.material);

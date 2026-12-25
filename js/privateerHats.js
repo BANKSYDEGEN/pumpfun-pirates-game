@@ -1,7 +1,7 @@
 // Millinery cut in the same bind space as the jackets. The dome clears the
 // full hair sculpt, including the forelock and the male's outlying curls.
 // Zero hem weight keeps the decoration out of the cloth coverage test.
-export function privateerHat({ cut, female, low, detail=false, bones, panel, cord, stud }) {
+export function privateerHat({ cut, female, low, bones, panel, cord, stud }) {
   if (bones.head == null || !Number.isInteger(cut) || cut < 0 || cut > 3) return;
   const {sin,cos,abs,PI} = Math, tau=2*PI, skin=[bones.head];
   const size=female ? .92 : 1, level=female ? 1.198 : 1.157, center=female ? .003 : -.018;
@@ -171,29 +171,11 @@ export function privateerHat({ cut, female, low, detail=false, bones, panel, cor
     }
     return;
   }
-  if(detail&&!low){
-    // Flat-front enamel skull badge; the exact shipped image is projected
-    // by the Ultra material on this dark center, not on adjacent hair.
-    const rings=[[.096,.079,.363,gold],[.091,.074,.374,silk],[.084,.069,.379,ink],[.001,.001,.379,ink]];
-    panel(36,3,(u,t,j)=>{
-      const a=tau*u,[x,y,z,dye]=rings[j];
-      return pt(x*sin(a),.144+y*cos(a),z,dye,.89+.11*cos(a));
-    },true,true);
-    return;
-  }
-  // Raised ivory death's head and crossbones. The eye sockets and
-  // separated teeth remain legible when the model drops to low detail.
-  for(const side of [-1,1]) {
-    const boneAt=t=>pt(.117*(2*t-1),.122+.051*side*(2*t-1),.379-.029*(2*t-1)**2);
-    welt(low ? 4 : 8,boneAt,.010,bone);
-    for(const t of [0,1]) for(const dr of [-1,1]) {
-      const [x,y,z]=boneAt(t).p;
-      bead([x-dr*side*.005*size,y+dr*.009*size,z],.012*size,bone);
-    }
-  }
-  stud(pos(0,.15,.361),skin,.046*size,bone);
-  cabochon(0,.15,.377,.075,.064,bone,low ? 10 : 16);
-  for(const side of [-1,1]) cabochon(side*.031,.148,.396,.019,.021,ink,8);
-  cabochon(0,.119,.399,.009,.012,ink,4);
-  for(const k of [-1,0,1]) cabochon(k*.022,.09,.382,.010,.021,bone,6);
+  // Flat-front enamel skull badge; the exact shipped image is projected
+  // by the wardrobe material or crew decal on this dark center, not on adjacent hair.
+  const rings=[[.096,.079,.363,gold],[.091,.074,.374,silk],[.084,.069,.379,ink],[.001,.001,.379,ink]];
+  panel(low ? 20 : 36,3,(u,t,j)=>{
+    const a=tau*u,[x,y,z,dye]=rings[j];
+    return pt(x*sin(a),.144+y*cos(a),z,dye,.89+.11*cos(a));
+  },true,true);
 }
