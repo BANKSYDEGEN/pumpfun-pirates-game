@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import './helpers/threeRegister.mjs';
 const {recoveryLanding,recoveryTrail,recoveryTarget,recoveryContact,recoveryRide,stepRecoveryRide,recoveryProgressClear,harborRecoveryLadder}=await import('../js/onfoot/crewRecovery.js');
-const L={upOnly:true,climbable:true,kind:'mole',outX:0,outZ:-1,grabX:0,grabZ:-.55,faceX:0,faceZ:-.32,landX:0,landZ:1.45,yTop:2.4};
+const L={upOnly:true,climbable:true,kind:'mole',frame:'town',outX:0,outZ:-1,grabX:0,grabZ:-.55,faceX:0,faceZ:-.32,landX:0,landZ:1.45,yTop:2.4};
 let layer=null;
 const world={layer:y=>layer=y,blocked:(x,z)=>z<0&&layer===2.4||Math.abs(x)>2.5,deckAt:(x,z)=>z>=0&&Math.abs(x)<2.5?2.4:null,groundAtHeight:(x,z,y)=>z>=0&&y>1?2.4:-6,waterAtHeight:(x,z,y)=>z>=0&&y>1?null:0};
 test('bounded real wet breadcrumbs are followed forward; no snap or dry target',()=>{
@@ -44,6 +44,7 @@ test('broader recovery only surveyed Harbor plaza kinds; no berth/cove/lagoon/ma
  for(const kind of ['mole','boardwalk','jetty_end','jetty_side'])assert.equal(harborRecoveryLadder({...L,kind}),true);
  for(const kind of ['berth_recovery','cove','lagoon','east','hq','street','unknown'])assert.equal(harborRecoveryLadder({...L,kind}),false);
  assert.equal(harborRecoveryLadder({...L,upOnly:false}),false);assert.equal(harborRecoveryLadder({...L,climbable:false}),false);
+ for(const frame of ['foot','harbor',undefined])for(const kind of ['mole','boardwalk','jetty_end','jetty_side'])assert.equal(harborRecoveryLadder({...L,kind,frame}),false);
 });
 
 test('actual Harbor plaza deck/collider survey: only authored lip then clear dry side path, three slots when captain clears',async()=>{
@@ -66,6 +67,14 @@ test('actual Harbor plaza deck/collider survey: only authored lip then clear dry
  const survey={deckAt,blocked:hit,layer(){}};
  const map=mapLadders(ladderCatalog({PV,CO,plazaV2:true}),{town,foot}).filter(l=>['mole','boardwalk','jetty_end','jetty_side'].includes(l.kind));
  assert.equal(map.length,31);assert.equal(map.filter(l=>l.kind==='mole').length,4);
+ // Exact catalogue IDs used by the four successful native route recordings.
+ for(const id of ['mole_45_w','bw_87','J5_end_e','J5_side_e']){
+   const L=map.find(l=>l.id===id);assert.ok(L,id);assert.equal(L.frame,'town');assert.equal(harborRecoveryLadder({...L,climbable:true}),true);
+ }
+ const {eastPort}=await import('../js/dock/eastPort.js');
+ const east=mapLadders(eastPort(foot).ladders,{town,foot});assert.equal(east.length,6);
+ for(const L of east){assert.equal(L.frame,'foot');assert.ok(L.kind==='jetty_end'||L.kind==='jetty_side');assert.equal(harborRecoveryLadder(L),false,L.id+' Crimson outside Harbor');}
+
  for(const L of map){
    // Registry's runtime sets climbable after resolving the authored landing.
    assert.ok(harborRecoveryLadder({...L,climbable:true}));

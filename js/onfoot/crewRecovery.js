@@ -4,10 +4,11 @@ import { LADDER, climbPath, rideTime, inWaterAt } from '../dock/ladders.js';
 import { dryDockSupport } from './dockFollowerFooting.js';
 
 // Initial broader rollout is restricted to surveyed and natively replayed
-// Harbor Quay authored plaza kinds. Berth/cove/lagoon/east and manual/dry
+// Harbor Quay town-frame authored plaza kinds. Crimson East reuses jetty
+// kind names in the foot frame; do not admit those. Berth/cove/lagoon/manual/dry
 // ladders, including outside-harbor combat routes, retain old behavior.
 const HARBOR_RECOVERY_KINDS=new Set(['mole','boardwalk','jetty_end','jetty_side']);
-export function harborRecoveryLadder(L){return !!L?.upOnly&&!!L.climbable&&HARBOR_RECOVERY_KINDS.has(L.kind);}
+export function harborRecoveryLadder(L){return !!L?.upOnly&&!!L.climbable&&L.frame==='town'&&HARBOR_RECOVERY_KINDS.has(L.kind);}
 const gap=(x,z,a,b)=>Math.hypot(x-a,z-b);
 const pointGap=(x,z,ax,az,bx,bz)=>{
   const dx=bx-ax,dz=bz-az,d=dx*dx+dz*dz,t=d?Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/d)):0;
