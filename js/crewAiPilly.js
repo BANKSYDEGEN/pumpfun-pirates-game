@@ -537,9 +537,37 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   if(mixer&&!v9)applyPillyCompact(body);
   g.userData.pillyRaider = true;
   const clipActions=Object.values(actions);
-  const play = (n) => {
+  let smoothTravel=null;
+  const endTravelBlend=()=>{
+    if(!smoothTravel)return;
+    smoothTravel.a.setEffectiveWeight(1);
+    smoothTravel.b.enabled=false;smoothTravel.b.setEffectiveWeight(1);
+    smoothTravel=null;
+  };
+  const play = (n,travel) => {
+    // Same-clip attack/hit takeover counts too: finish the noncombat
+    // envelope before the early return so it cannot keep driving combat.
+    if(!travel)endTravelBlend();
     if (!mixer || cur === n || !actions[n]) return;
     const a = actions[n], b = actions[cur];
+    // A short obstruction can reverse an unfinished idle/walk blend.
+    // Three's normal crossFadeFrom restarts weights from 0 and 1 even
+    // when both clips are still active. Keep their actual current weights
+    // and running phase only for the uninterrupted noncombat pair.
+    const pair=travel&&b&&((cur==='Idle'&&n==='Walk')||(cur==='Walk'&&n==='Idle'));
+    const aw=a.getEffectiveWeight(),bw=b?.getEffectiveWeight()||0;
+    if(pair&&a.isScheduled()&&a.enabled&&aw>1e-5&&bw>1e-5&&Math.abs(aw+bw-1)<1e-5){
+      a.stopFading();b.stopFading();
+      smoothTravel={a,b,aw,bw,time:0};
+      a.setEffectiveWeight(aw);b.setEffectiveWeight(bw);
+      cur=n;
+      return;
+    }
+    if(smoothTravel){
+      // Leave any previous manual envelope before a different clip/state;
+      // the original normal transition owns combat and other locomotion.
+      endTravelBlend();
+    }
     a.reset().play();
     // Each actor starts its own idle/first stride, preserving the original
     // normalized gait phase when crossfading between moving clips.
@@ -574,7 +602,14 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     const roll=.14*flinch*recoil*direction-.04*drive-.105*bank;
     if (mixer) {
       for (const j of joints) j.bone.quaternion.copy(j.base);
-      play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle');
+      play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle',
+        !armed&&!st.chase&&!st.swing&&!st.hitT);
+      if(smoothTravel){
+        const f=Math.min(1,(smoothTravel.time+=dt)/.14);
+        smoothTravel.a.setEffectiveWeight(smoothTravel.aw+(1-smoothTravel.aw)*f);
+        smoothTravel.b.setEffectiveWeight(smoothTravel.bw*(1-f));
+        if(f===1)endTravelBlend();
+      }
       // Locomotion pace changes the stride, not the blend envelope: a
       // half-step during a shoulder yield should not freeze the idle→walk
       // crossfade. Keep the mixer clock in actual frame time, but advance
