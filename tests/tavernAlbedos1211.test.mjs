@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {TAVERN_ALBEDOS,tavernAlbedoSize} from '../js/tavern/albedos.js';
+import {TAVERN_ALBEDOS,tavernAlbedoSize,keepTavernAlbedos} from '../js/tavern/albedos.js';
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 test('lossless artwork has the original sizes and both graphics tiers',()=>{
  const dims={stone:[512,512],wood:[1024,160],deck:[1024,512],roof:[512,512],fabric:[512,512],metal:[512,512],parquet:[1024,1024]};
@@ -17,7 +17,7 @@ test('lossless artwork has the original sizes and both graphics tiers',()=>{
 test('live hall waits for decoded albedos, with no synchronous canvas fallback',()=>{
  const dock=read('js/dock/index.js'),native=read('js/tavern/native.js'),pub=read('js/tavern/pub.js'),hall=read('js/tavern/hall.js'),joinery=read('js/tavern/timbers.js'),source=read('js/tavern/albedos.js');
  assert.match(dock,/tavern = await createNativeTavern/);
- assert.match(native,/const albedos = await prepareTavernAlbedos\(low\);\s*const pub = createPub\([^\n]*albedos/);
+ assert.match(native,/const albedos = await prepareTavernAlbedos\(low\);\s*if \(!keepTavernAlbedos\(albedos,stillNeeded\)\) return null;\s*const pub = createPub\([^\n]*albedos/);
  assert.match(pub,/createHall\(parent,low,skullUrl,albedos\)/);
  assert.match(hall,/joinery\(body,low,albedos\)/);
  assert.match(joinery,/albedos\?albedos.get\(mat==='dial'\?'parquet':mat\)/);
@@ -38,4 +38,53 @@ test('textures use original UV settings, offline worker uses original artist sou
  assert.ok(!shell.includes('assets/tavern/albedo-v1/'));
  const asset=sw.slice(sw.indexOf('const ASSETS'),sw.indexOf('const ASSETS')+2200);
  for(const kind of TAVERN_ALBEDOS)for(const tier of ['low','high'])assert.ok(asset.includes(kind+'-'+tier+'.webp'));
+});
+
+test('late tavern decode on helm or outside radius cannot create hall; next eligible shore tick can retry',()=>{
+ const d=read('js/dock/index.js'),n=read('js/tavern/native.js');
+ assert.match(d,/function tavernStillNeeded\(\) \{[\s\S]*?!tavernAshore\(\)[\s\S]*?125\*125/);
+ assert.match(d,/stillNeeded: tavernStillNeeded/);
+ assert.match(d,/finally\(\(\) => \{ tavernLoad = null; \}\)/);
+ assert.match(n,/if \(!stillNeeded\(\)\) return null;\s*const albedos = await/);
+ let count=0,needed=false;
+ const decoded=new Map(TAVERN_ALBEDOS.map(k=>[k,{dispose(){count++}}]));
+ assert.equal(keepTavernAlbedos(decoded,()=>needed),false);
+ assert.equal(count,7);
+ needed=true;
+ const next=new Map(TAVERN_ALBEDOS.map(k=>[k,{dispose(){count++}}]));
+ assert.equal(keepTavernAlbedos(next,()=>needed),true);
+ assert.equal(count,7,'eligible shore build retains decoded originals');
+});
+
+test('real native tavern entry cancels after asynchronous decode if captain left ashore',async t=>{
+ const T=await import('three');
+ const {fakeDom}=await import('./helpers/fakeDom.mjs');
+ const {doc}=fakeDom();doc.addEventListener=()=>{};doc.removeEventListener=()=>{};
+ globalThis.localStorage={getItem:()=>null,setItem(){}};
+ const {createNativeTavern}=await import('../js/tavern/native.js');
+ let eligible=true,network=0,reads=0,decoded=0,disposed=0,release;
+ const gate=new Promise(resolve=>{release=resolve});
+ const dims=Object.fromEntries(TAVERN_ALBEDOS.map(k=>[k,tavernAlbedoSize(k,true)]));
+ t.mock.method(globalThis,'fetch',async url=>{
+  network++;
+  const k=String(url).match(/([^/]+)-low\.webp$/)[1];
+  return {ok:true,blob:async()=>({kind:k})};
+ });
+ t.mock.method(URL,'createObjectURL',b=>'blob:'+b.kind);
+ t.mock.method(URL,'revokeObjectURL',()=>{});
+ t.mock.method(T.Texture.prototype,'dispose',()=>{disposed++});
+ globalThis.Image=class{
+  set src(url){[this.naturalWidth,this.naturalHeight]=dims[url.slice(5)];}
+  decode(){decoded++;return gate}
+ };
+ const options={walker:{w:{}},world:{get tavernRoot(){reads++;throw Error('late or unexpected hall build');}},low:true,stillNeeded:()=>eligible};
+ eligible=false;
+ assert.equal(await createNativeTavern(options),null);
+ assert.equal(network,0,'not even art requests once player has returned to helm');
+ eligible=true;
+ const pending=createNativeTavern(options);
+ for(let i=0;i<10&&decoded<7;i++)await new Promise(r=>setImmediate(r));
+ assert.equal(decoded,7);assert.equal(reads,0);
+ eligible=false;release();
+ assert.equal(await pending,null);assert.equal(reads,0);assert.equal(disposed,7,'all never-uploaded maps released');
 });

@@ -865,13 +865,32 @@ export const worldWardrobeLit = (p, def) => !!p.worldLitWardrobe&&!p.forCrew&&!d
 // except for culling: male DoubleSide, female FrontSide. Preserve the female
 // crown's front-only fragments while sharing the already-drawn male program.
 // Other standard mapped DoubleSide items must keep that same shared key.
-export function compactMappedHeadProgram(p,def,m){
+// The real Sea Boots use RGBA vertex colors, but both authored Low assets
+// have alpha exactly one. Only the ordinary opaque stock path can drop that
+// redundant channel and use the existing mapped wardrobe program.
+const opaqueBootRGB=new WeakMap();
+export function compactMappedHeadProgram(p,def,m,mesh=null){
   if(p.lod!=='lo'||!p._compactV9||!worldWardrobeLit(p,def)||!m?.isMeshLambertMaterial||
      m.name!=='item_lo'||!m.map||m.transparent||m.opacity!==1||m.alphaTest>0||m.alphaHash||
      m.userData.compactMappedHeadProgram||!m.userData.worldWardrobeReadFloor||
      m.customProgramCacheKey()!==THREE.Material.prototype.onBeforeCompile.toString()+'|wardrobe-read2')return false;
   const front=m.side===THREE.FrontSide;
-  if(m.side!==THREE.DoubleSide&&!(front&&def.id==='crown'))return false;
+  const seaBoot=front&&def.id==='boots_sea';
+  if(m.side!==THREE.DoubleSide&&!(front&&def.id==='crown')&&!seaBoot)return false;
+  if(seaBoot){
+    const c=mesh?.geometry?.attributes?.color;
+    if(!c?.isBufferAttribute||c.itemSize!==4||c.normalized||!(c.array instanceof Float32Array))return false;
+    const cached=opaqueBootRGB.get(c);let rgb=cached?.version===c.version?cached.rgb:null;
+    if(!rgb){
+      // Check every authored value before editing. Preserve any cutout or
+      // future tint that encodes meaningful vertex alpha.
+      for(let i=3;i<c.array.length;i+=4)if(c.array[i]!==1)return false;
+      const values=new Float32Array(c.count*3);
+      for(let i=0,j=0;i<c.array.length;i+=4,j+=3){values[j]=c.array[i];values[j+1]=c.array[i+1];values[j+2]=c.array[i+2];}
+      rgb=new THREE.BufferAttribute(values,3);opaqueBootRGB.set(c,{rgb,version:c.version});
+    }
+    mesh.geometry.setAttribute('color',rgb);
+  }
   const old=m.onBeforeCompile,key=m.customProgramCacheKey.bind(m),frontOnly={value:front?1:0};
   m.side=THREE.DoubleSide;
   m.onBeforeCompile=(s,r)=>{
@@ -2781,7 +2800,7 @@ export async function equip(p, id, opts = {}) {
   if(p.v9&&it.obj)it.obj.userData.characterVersion=9;
   finishUltraWardrobe(p,def,it.obj?.material,skullTexture);
   if(worldWardrobeLit(p,def)){
-    it.obj?.traverse(o=>{if(o.isMesh){worldWardrobeReadFloor(o.material);compactMappedHeadProgram(p,def,o.material);}});
+    it.obj?.traverse(o=>{if(o.isMesh){worldWardrobeReadFloor(o.material);compactMappedHeadProgram(p,def,o.material,o);}});
     if(it.decal?.material)worldWardrobeReadFloor(it.decal.material);
   }
   if (p.items[def.slot]) drop(p.items[def.slot]);

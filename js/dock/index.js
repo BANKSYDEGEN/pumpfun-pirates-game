@@ -1587,25 +1587,31 @@ export async function createDock(ctx) {
   }
   // Keep the cast, instruments and games off the initial Harbor load.
   let tavern = null, tavernLoad = null, retryTavernAt = 0;
-  function updateTavern(dt) {
-    if (!world.tavernRoot) return;
+  function tavernAshore() {
     const w = walker.w;
-    const ashore = onFoot && w.active && !deckWalk && !shipHull?.inHull && !houses?.inHouse &&
+    return onFoot && w.active && !deckWalk && !shipHull?.inHull && !houses?.inHouse &&
       !zip?.riding && !ladders?.climbing && !w.ride && !w.down && !w.swim && !walker.freeSwim.active &&
       !battle?.me?.down && !ADM.frozen && !ADM.noclip && harborOn();
-    if (!tavern && !tavernLoad && ashore && performance.now() >= retryTavernAt) {
-      const [x,z] = tavernLocal(w.x,w.z);
-      if (x*x+z*z < 125*125) {
-        tavernLoad = import('../tavern/native.js').then(async ({createNativeTavern}) => {
-          tavern = await createNativeTavern({ world, walker, pirate, fnet, battle, myId, low:LOW, camera, canvas,
-            blocked: () => anyModalOpen() || imap.isOpen || sideStory?.cardOpen ||
-              document.documentElement.classList.contains('mg-on') || treasure.isOpen || casinoUi?.isOpen,
-            deliver: () => mm?.openBarRum?.() });
-        }).catch(err => {
-          retryTavernAt = performance.now()+15000;
-          console.warn('[tavern]', err);
-        }).finally(() => { tavernLoad = null; });
-      }
+  }
+  function tavernStillNeeded() {
+    if (!world.tavernRoot || !tavernAshore()) return false;
+    const [x,z] = tavernLocal(walker.w.x,walker.w.z);
+    return x*x+z*z < 125*125;
+  }
+  function updateTavern(dt) {
+    if (!world.tavernRoot) return;
+    const ashore = tavernAshore();
+    if (!tavern && !tavernLoad && ashore && performance.now() >= retryTavernAt && tavernStillNeeded()) {
+      tavernLoad = import('../tavern/native.js').then(async ({createNativeTavern}) => {
+        tavern = await createNativeTavern({ world, walker, pirate, fnet, battle, myId, low:LOW, camera, canvas,
+          stillNeeded: tavernStillNeeded,
+          blocked: () => anyModalOpen() || imap.isOpen || sideStory?.cardOpen ||
+            document.documentElement.classList.contains('mg-on') || treasure.isOpen || casinoUi?.isOpen,
+          deliver: () => mm?.openBarRum?.() });
+      }).catch(err => {
+        retryTavernAt = performance.now()+15000;
+        console.warn('[tavern]', err);
+      }).finally(() => { tavernLoad = null; });
     }
     tavern?.before(dt,ashore);
   }

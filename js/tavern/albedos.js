@@ -82,3 +82,12 @@ export async function prepareTavernAlbedos(low=false){
  const blobs=await generated(low);
  return decodeAll(low,kind=>URL.createObjectURL(blobs[kind]));
 }
+
+// A decode may finish after the captain returns to the ship. Release
+// optional textures that were never uploaded rather than building the hall
+// during a helm transition. The next eligible shore tick can retry.
+export function keepTavernAlbedos(albedos,stillNeeded){
+ if(stillNeeded())return true;
+ for(const t of albedos.values())t.dispose();
+ return false;
+}

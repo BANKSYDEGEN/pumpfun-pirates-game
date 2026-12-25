@@ -1,5 +1,6 @@
 import './helpers/threeRegister.mjs';
 import test from 'node:test';
+import * as T from 'three';
 import assert from 'node:assert/strict';
 import {makeCanoeMesh} from '../js/dock/canoe.js';
 
@@ -12,7 +13,7 @@ test('canoe keeps its merged hull, floor, thwarts and gunwales with one shared o
  try{
   const own=makeCanoeMesh(),peer=makeCanoeMesh(),wait=own.clone(true);
   const parts=['canoe-oak','canoe-thwart','canoe-rail'];
-  const counts=[[509,2232],[706,1068],[200,1152]];
+  const counts=[[509,2232],[706,1068],[200,1152]],shaders=[],keys=[];
   let texture;
   for(const [i,name] of parts.entries()){
    const a=own.getObjectByName(name),b=peer.getObjectByName(name),c=wait.getObjectByName(name);
@@ -24,7 +25,13 @@ test('canoe keeps its merged hull, floor, thwarts and gunwales with one shared o
    assert.deepEqual([a.geometry.attributes.position.count,a.geometry.index.count],counts[i]);
    assert.equal(a.geometry.attributes.uv.count,counts[i][0]);
    assert.ok(a.geometry.attributes.uv.array.every(Number.isFinite));
+   assert.equal(a.material.side,T.DoubleSide);
+   assert.equal(a.material.shadowSide,i===0?null:T.BackSide);
+   const shader={...T.ShaderLib.phong,uniforms:{}};a.material.onBeforeCompile(shader);shaders.push(shader);
+   keys.push(a.material.customProgramCacheKey());assert.equal(shader.uniforms.canoeFrontOnly.value,i===0?0:1);
+   assert.match(shader.fragmentShader,/if\(canoeFrontOnly>\.5&&!gl_FrontFacing\)discard/);
   }
+  assert.equal(new Set(keys).size,1);assert.equal(new Set(shaders.map(s=>s.fragmentShader)).size,1);assert.equal(new Set(shaders.map(s=>s.uniforms.canoeFrontOnly)).size,3);
   assert.equal(tiles,1);
   assert.deepEqual([texture.image.width,texture.image.height],[512,256]);
   const uv=own.getObjectByName('canoe-oak').geometry.attributes.uv;

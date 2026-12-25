@@ -324,14 +324,14 @@ export function createGuns(root,MATS,OUT,low,roof=[],island=[]){
 
 // ---- [cannon-hill] the REAL PUMPFUN PIRATES flag (BANKSY "make the flag real pumpfun pirate flag"): the project's Jolly Roger
 // (assets/skull_transparent.png composited on pirate black, the same art as the ships' flags + Hilltop Fort's pfpFlagMaterial) as a waving
-// cloth. Two single-sided meshes on one geometry: the back face samples the texture u-flipped, so the skull reads upright and un-mirrored
+// cloth. Both single-sided meshes share the same waving attributes; the back has reversed triangle winding and a u-flipped texture. The skull reads upright and un-mirrored
 // from both sides. A plain black cloth until the image loads (and in node, where there is no Image / document).
 export const PFP_FLAG_SRC = 'assets/skull_transparent.png';
 let FLAG_MATS = null;
 export function pfpFlagMats() {
   if (FLAG_MATS) return FLAG_MATS;
   const front = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.FrontSide }); front.name = 'battery_pfp_flag';
-  const back = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide }); back.name = 'battery_pfp_flag_back';
+  const back = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.FrontSide }); back.name = 'battery_pfp_flag_back';
   FLAG_MATS = { front, back, ready: false };
   if (typeof document !== 'undefined' && typeof Image !== 'undefined' && typeof document.createElement === 'function') {
     const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = 1024; c.height = 672; const g = c.getContext && c.getContext('2d'); if (!g) return;
@@ -353,7 +353,15 @@ export function buildPfpFlag(low, withPole = false) {
   const cloth = new THREE.Group(); cloth.name = 'battery_pfp_flag_cloth';
   const [mx, mz] = CO.t2w(MAST.lx, MAST.lz), [ax, az] = CO.t2w(MAST.lx + MAST.fly[0], MAST.lz + MAST.fly[1]), yaw = Math.atan2(-(az - mz), ax - mx);
   cloth.position.set(mx, B.y + MAST.top - 0.4 - FH / 2, mz); cloth.rotation.y = yaw;
-  const fm = new THREE.Mesh(geo, F.front), bm = new THREE.Mesh(geo, F.back); fm.name = 'battery_pfp_flag_front'; bm.name = 'battery_pfp_flag_back';
+  // Reversed winding, not a distinct BackSide shader. Both sides keep the
+  // same attribute buffers; the existing wave updates the two faces at once.
+  // The already scheduled back-face prime can now cover the front as well.
+  const reverse=new THREE.BufferGeometry();
+  for(const [name,attribute] of Object.entries(geo.attributes))reverse.setAttribute(name,attribute);
+  const index=geo.index.array.slice();
+  for(let i=0;i<index.length;i+=3){const t=index[i+1];index[i+1]=index[i+2];index[i+2]=t;}
+  reverse.setIndex(new THREE.BufferAttribute(index,1));reverse.boundingSphere=geo.boundingSphere.clone();
+  const fm = new THREE.Mesh(geo, F.front), bm = new THREE.Mesh(reverse, F.back); fm.name = 'battery_pfp_flag_front'; bm.name = 'battery_pfp_flag_back';
   fm.position.x = bm.position.x = 0.22; fm.castShadow = bm.castShadow = !low; cloth.add(fm, bm);
   const pos = geo.attributes.position; let last = -1;
   const wave = (t) => { for (let i = 0; i < pos.count; i++) { const x = base[i * 3], y = base[i * 3 + 1], u = Math.max(0, x / FW);

@@ -25,7 +25,7 @@ test('ramp foot -> ramp -> landing -> deck reaches all 6 gun stations and the ma
 
 test('the real PUMPFUN PIRATES flag is mounted on the Cannon Hill mast, double-faced (unmirrored back) and waves', () => {
   const F = R.flag; assert.equal(F.src, 'assets/skull_transparent.png'); assert.ok(existsSync(new URL('../' + F.src, import.meta.url)));
-  assert.equal(F.mounted, true); assert.equal(F.frontSide, 0); assert.equal(F.backSide, 1); assert.equal(F.sameGeo, true);
+  assert.equal(F.mounted, true); assert.equal(F.frontSide, 0); assert.equal(F.backSide, 0); assert.equal(F.sharedAttributes, true);assert.equal(F.reverse,true);
   assert.ok(F.moved > 0.2, 'cloth animates'); assert.equal(F.plaques, 2); assert.deepEqual(F.clothXZ, [160, 42]); assert.ok(F.clothY > 33);
   assert.equal(F.guns, 6); assert.ok(F.gunMeshes >= 2);
   const src = readFileSync(new URL('../js/island/battery.js', import.meta.url), 'utf8');

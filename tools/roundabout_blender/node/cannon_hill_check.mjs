@@ -30,6 +30,6 @@ const g = BT.buildPfpFlag(false), front = g.getObjectByName('battery_pfp_flag_fr
 const p0 = Float32Array.from(front.geometry.attributes.position.array); g.userData.wave(1.7); const p1 = front.geometry.attributes.position.array; let moved = 0; for (let i = 0; i < p0.length; i++) moved = Math.max(moved, Math.abs(p0[i] - p1[i]));
 const root = new THREE.Group(); const guns = BT.createGuns(root, { toon: new THREE.MeshLambertMaterial({ vertexColors: true }) }, { plain: new THREE.MeshBasicMaterial() }, false);
 const wp = new THREE.Vector3(); root.getObjectByName('battery_pfp_flag_cloth').getWorldPosition(wp);
-out.flag = { src: BT.PFP_FLAG_SRC, frontSide: front.material.side, backSide: back.material.side, sameGeo: front.geometry === back.geometry, moved: +moved.toFixed(3), plaques: g.children.filter(c => c.name === 'battery_gate_plaque').length,
+out.flag = { src: BT.PFP_FLAG_SRC, frontSide: front.material.side, backSide: back.material.side, sharedAttributes: Object.keys(front.geometry.attributes).every(name=>front.geometry.attributes[name]===back.geometry.attributes[name]), reverse: front.geometry.index.array.every((v,i,a)=>back.geometry.index.array[i]===a[i-i%3+(i%3===0?0:3-i%3)]), moved: +moved.toFixed(3), plaques: g.children.filter(c => c.name === 'battery_gate_plaque').length,
   mounted: !!root.getObjectByName('battery_pfp_flag'), clothY: +wp.y.toFixed(2), clothXZ: CO.w2t(wp.x, wp.z).map(v => +v.toFixed(2)), guns: guns.guns.length, gunMeshes: guns.meshes.length };
 console.log(JSON.stringify(out));

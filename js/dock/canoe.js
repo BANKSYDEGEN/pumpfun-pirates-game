@@ -45,10 +45,22 @@ function canoeWoodMaterials() {
   const map = typeof HTMLCanvasElement === 'undefined' ? null : deckPlankTexture(true);
   const finish = (name, color, light, side=THREE.FrontSide) => {
     const m = new THREE.MeshPhongMaterial({
-      color, map, side, shininess:15, specular:0x282220,
+      color, map, side:THREE.DoubleSide, shininess:15, specular:0x282220,
       emissiveMap:map, emissive:0xffd7ad, emissiveIntensity:light,
     });
     m.name=name;
+    // The three finishes differ only in uniforms and face culling. Keep
+    // original front-only rail/thwart visibility, and original shadow culling,
+    // while avoiding a second cold Phong shader when the reserve canoe appears.
+    const oneSided=side===THREE.FrontSide;
+    if(oneSided)m.shadowSide=THREE.BackSide;
+    const frontOnly={value:oneSided?1:0};
+    m.onBeforeCompile=s=>{
+      s.uniforms.canoeFrontOnly=frontOnly;
+      s.fragmentShader='uniform float canoeFrontOnly;\n'+s.fragmentShader.replace(
+        '#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(canoeFrontOnly>.5&&!gl_FrontFacing)discard;');
+    };
+    m.customProgramCacheKey=()=> 'canoe-timber-side1';
     return m;
   };
   return canoeTimber = {

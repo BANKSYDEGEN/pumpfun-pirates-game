@@ -87,3 +87,27 @@ test('mapped opaque compact crowns share program while preserving per-material c
  custom.onBeforeCompile=s=>{s.fragmentShader+='//retint'};custom.customProgramCacheKey=()=> 'retint';
  worldWardrobeReadFloor(custom);assert.equal(compactMappedHeadProgram(p,ITEM_BY_ID.crown,custom),false);
 });
+
+test('Sea Boots only share the stock mapped program when every original vertex alpha is one',()=>{
+ const p={lod:'lo',_compactV9:true,worldLitWardrobe:true};
+ const stock=side=>worldWardrobeReadFloor(new T.MeshLambertMaterial({name:'item_lo',side,map:new T.Texture(),vertexColors:true}));
+ const crown=stock(T.DoubleSide);compactMappedHeadProgram(p,ITEM_BY_ID.crown,crown);
+ const values=new Float32Array([.12,.31,.09,1,.53,.4,.75,1,.88,.12,.27,1]),original=new T.BufferAttribute(values,4);
+ const make=c=>new T.Mesh(new T.BufferGeometry().setAttribute('color',c),stock(T.FrontSide));
+ const a=make(original),b=make(original);
+ for(const o of [a,b]){
+   assert.ok(compactMappedHeadProgram(p,ITEM_BY_ID.boots_sea,o.material,o));
+   assert.equal(o.geometry.attributes.color.itemSize,3);
+   assert.deepEqual(o.geometry.attributes.color.array,new Float32Array([.12,.31,.09,.53,.4,.75,.88,.12,.27]));
+   assert.equal(o.material.customProgramCacheKey(),crown.customProgramCacheKey());
+ }
+ assert.equal(a.geometry.attributes.color,b.geometry.attributes.color,'immutable shared RGB view per authored source');
+ assert.equal(original.itemSize,4);assert.deepEqual(original.array,values);
+ for(const bad of [new T.BufferAttribute(new Float32Array([.2,.3,.5,.99]),4),new T.BufferAttribute(new Float32Array([.2,.3,.5,0]),4),new T.BufferAttribute(new Float32Array([.2,.3,.5]),3)]){
+   const o=make(bad);assert.equal(compactMappedHeadProgram(p,ITEM_BY_ID.boots_sea,o.material,o),false);
+   assert.equal(o.material.side,T.FrontSide);assert.equal(o.geometry.attributes.color,bad);
+ }
+ original.array[3]=.9;original.needsUpdate=true;
+ const changed=make(original);assert.equal(compactMappedHeadProgram(p,ITEM_BY_ID.boots_sea,changed.material,changed),false);
+ assert.equal(changed.geometry.attributes.color,original);
+});
