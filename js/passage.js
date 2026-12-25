@@ -82,7 +82,9 @@
             cap.decodingInfo({type:'file',video:{contentType:'video/mp4; codecs="avc1.64001f"',width,height,bitrate,framerate:24}}),
             new Promise(resolve=>{timer=setTimeout(()=>resolve(null),100);})
           ]);
-          sharp=!!(info?.supported&&info.smooth&&info.powerEfficient);
+          // The network may downgrade while the decoder probe is pending.
+          // Respect the *current* slow-link rule before opening any source.
+          sharp=!!(info?.supported&&info.smooth&&info.powerEfficient&&!slowLink());
         } catch {} finally {clearTimeout(timer);}
       }
       // A quick Enter while probing must not launch a new decoder.

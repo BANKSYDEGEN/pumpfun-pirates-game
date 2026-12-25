@@ -136,3 +136,22 @@ test('exact codec levels preserve normal source selection on desktop and handset
   assert.ok(seen.every(x=>['video/mp4; codecs="avc1.64001f"','video/mp4; codecs="avc1.640016"','video/mp4; codecs="avc1.640015"'].includes(x)));
  }
 });
+
+test('phone decoder probe rechecks connection before fetching any source',async()=>{
+ for(const portrait of [true,false])for(const downgrade of [false,true]) {
+  let resolve;
+  const t=scene({phone:true,portrait,width:portrait?390:844,downlink:8,caps:()=>new Promise(r=>{resolve=r})});
+  t.stage('title');t.tick();assert.equal(t.media.length,0);
+  if(downgrade)t.network('3g',1.2);
+  resolve({supported:true,smooth:true,powerEfficient:true});
+  await new Promise(r=>setImmediate(r));
+  const variant=portrait?'portrait':'compact';
+  assert.deepEqual(t.media,['assets/passage/montage-'+(downgrade?'':'sharp-')+variant+'.mp4']);
+  t.stage('joining');t.stage('harbor');assert.equal(t.media.length,1);
+ }
+ let recoverCap;
+ const recovered=scene({phone:true,width:390,downlink:8,caps:()=>new Promise(r=>{recoverCap=r})});
+ recovered.stage('title');recovered.tick();recovered.network('3g',1.2);recovered.network('4g',8);
+ recoverCap({supported:true,smooth:true,powerEfficient:true});
+ await new Promise(r=>setImmediate(r));assert.deepEqual(recovered.media,['assets/passage/montage-sharp-portrait.mp4']);
+});

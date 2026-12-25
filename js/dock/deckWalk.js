@@ -191,11 +191,13 @@ export function crewBodyBlocks(contacts,x,y,z,px,pz,sx=1,sy=1,sz=1){
     const a=(px-c.x)*sx-c.hopX,b=(pz-c.z)*sz-c.hopZ;
     const d=(x-c.x)*sx-c.hopX,e=(z-c.z)*sz-c.hopZ;
     const prev=a*a+b*b,next=d*d+e*e;
-    if(prev<r2-1e-7){initial+=(radius-Math.sqrt(prev));ending+=Math.max(0,radius-Math.sqrt(next));continue;}
     const vx=d-a,vz=e-b,ds=vx*vx+vz*vz;
     if(ds<1e-12)continue;
-    const t=clamp(-(a*vx+b*vz)/ds,0,1);
-    if((a+vx*t)**2+(b+vz*t)**2<r2-1e-7)return true;
+    const t=clamp(-(a*vx+b*vz)/ds,0,1),near=(a+vx*t)**2+(b+vz*t)**2;
+    // A captain already touching a crew member may retreat, but not take
+    // a chord through the torso merely because its far endpoint is farther.
+    if(prev<r2-1e-7){if(near<prev-1e-7)return true;initial+=(radius-Math.sqrt(prev));ending+=Math.max(0,radius-Math.sqrt(next));continue;}
+    if(near<r2-1e-7)return true;
   }
   return initial>0&&ending>=initial-1e-7;
 }
@@ -228,9 +230,10 @@ export function createDeckEscort(D,initial,contacts){
       const r=b===L ? .58 : .51;
       const dx=(a.x-b.x)*sx,dz=(a.z-b.z)*sz,vx=(x-a.x)*sx,vz=(z-a.z)*sz;
       const old=dx*dx+dz*dz,next=(dx+vx)**2+(dz+vz)**2,r2=r*r;
-      if(old<r2){if(next<=old+1e-7)return null;continue;}
-      const den=vx*vx+vz*vz,t=den?clamp(-(dx*vx+dz*vz)/den,0,1):0;
-      if((dx+vx*t)**2+(dz+vz*t)**2<r2-1e-7)return null;
+      const den=vx*vx+vz*vz,t=den?clamp(-(dx*vx+dz*vz)/den,0,1):0,near=(dx+vx*t)**2+(dz+vz*t)**2;
+      // The same monotonic overlap escape applies to roaming crew.
+      if(old<r2){if(next<=old+1e-7||near<old-1e-7)return null;continue;}
+      if(near<r2-1e-7)return null;
     }
     return q;
   }
