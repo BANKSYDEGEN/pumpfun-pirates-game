@@ -40,13 +40,13 @@ test('runtime dry route search is resumable and bounded; blocked openings never 
  for(let i=0;i<20;i++){n=0;const spot=recoveryLanding(blocked,L,cap,[],state);assert.equal(spot,null);assert.ok(n<150,n);assert.equal(layer,null);}
 });
 
-test('broader recovery only surveyed+natively replayed mole and boardwalk; no jetty/berth/cove/lagoon/manual or other routes',()=>{
- for(const kind of ['mole','boardwalk'])assert.equal(harborRecoveryLadder({...L,kind}),true);
- for(const kind of ['jetty_end','jetty_side','berth_recovery','cove','lagoon','east','hq','street','unknown'])assert.equal(harborRecoveryLadder({...L,kind}),false);
+test('broader recovery only surveyed Harbor plaza kinds; no berth/cove/lagoon/manual or other routes',()=>{
+ for(const kind of ['mole','boardwalk','jetty_end','jetty_side'])assert.equal(harborRecoveryLadder({...L,kind}),true);
+ for(const kind of ['berth_recovery','cove','lagoon','east','hq','street','unknown'])assert.equal(harborRecoveryLadder({...L,kind}),false);
  assert.equal(harborRecoveryLadder({...L,upOnly:false}),false);assert.equal(harborRecoveryLadder({...L,climbable:false}),false);
 });
 
-test('actual Harbor mole and boardwalk deck/collider survey: only authored lip then clear dry side path, three slots when captain clears',async()=>{
+test('actual Harbor plaza deck/collider survey: only authored lip then clear dry side path, three slots when captain clears',async()=>{
  const {readFileSync}=await import('node:fs');
  const PV=await import('../js/island/plazaTown.js'),CO=await import('../js/island/coast.js');
  const {createHarborDeckLookup}=await import('../js/dock/world.js');
@@ -57,14 +57,15 @@ test('actual Harbor mole and boardwalk deck/collider survey: only authored lip t
  const file=readFileSync(new URL('../assets/island/docks.glb',import.meta.url));
  const glb=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString()),cols=[];
  for(const n of glb.nodes){if(n.extras?.colliders)cols.push(...JSON.parse(n.extras.colliders));}
+ for(const j of PV.JETTIES)for(const side of [-1,1]){cols.push(['c',j.lx+side*(PV.JETTY.w/2-.6),PV.JETTY.lz1-1,.3]);cols.push(['c',j.lx+side*(PV.JETTY.w/2+.6),PV.BOARDWALK.lz1-.6,.3]);}
  assert.ok(cols.length>80);
  const hit=(x,z)=>{
    const [u,v]=CO.w2t(...CO.fromHarbor(x,z));
    return cols.some(q=>q[0]==='b'?Math.abs(u-q[1])<q[3]/2+.45&&Math.abs(v-q[2])<q[4]/2+.45:Math.hypot(u-q[1],v-q[2])<q[3]+.45);
  };
  const survey={deckAt,blocked:hit,layer(){}};
- const map=mapLadders(ladderCatalog({PV,CO,plazaV2:true}),{town,foot}).filter(l=>l.kind==='mole'||l.kind==='boardwalk');
- assert.equal(map.length,11);assert.equal(map.filter(l=>l.kind==='mole').length,4);
+ const map=mapLadders(ladderCatalog({PV,CO,plazaV2:true}),{town,foot}).filter(l=>['mole','boardwalk','jetty_end','jetty_side'].includes(l.kind));
+ assert.equal(map.length,31);assert.equal(map.filter(l=>l.kind==='mole').length,4);
  for(const L of map){
    // Registry's runtime sets climbable after resolving the authored landing.
    assert.ok(harborRecoveryLadder({...L,climbable:true}));

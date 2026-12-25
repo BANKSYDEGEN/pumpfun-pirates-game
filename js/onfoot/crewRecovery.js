@@ -4,9 +4,9 @@ import { LADDER, climbPath, rideTime, inWaterAt } from '../dock/ladders.js';
 import { dryDockSupport } from './dockFollowerFooting.js';
 
 // Initial broader rollout is restricted to surveyed and natively replayed
-// Harbor Quay mole/boardwalk kinds. Jetty, berth/cove/lagoon/east and manual/dry
+// Harbor Quay authored plaza kinds. Berth/cove/lagoon/east and manual/dry
 // ladders, including outside-harbor combat routes, retain old behavior.
-const HARBOR_RECOVERY_KINDS=new Set(['mole','boardwalk']);
+const HARBOR_RECOVERY_KINDS=new Set(['mole','boardwalk','jetty_end','jetty_side']);
 export function harborRecoveryLadder(L){return !!L?.upOnly&&!!L.climbable&&HARBOR_RECOVERY_KINDS.has(L.kind);}
 const gap=(x,z,a,b)=>Math.hypot(x-a,z-b);
 const pointGap=(x,z,ax,az,bx,bz)=>{

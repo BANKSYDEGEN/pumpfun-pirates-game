@@ -340,7 +340,12 @@ export function createEnemies(ctx) {
           const move=pillySteer(e,dx,dz,Math.min(sp,.27),(x,z)=>!blocked(x,z,e)&&separated(x,z));
           if(move){e.x=move.x;e.z=move.z;moving=true;}
         } else if (!blocked(nx, nz, e)&&separated(nx,nz)) { e.x = nx; e.z = nz; moving = true; } else if (!blocked(nx, e.z, e)&&separated(nx,e.z)) { e.x = nx; moving = true; } else if (!blocked(e.x, nz, e)&&separated(e.x,nz)) { e.z = nz; moving = true; }
-        const heading=radius&&attackTarget?Math.atan2(ax,az):Math.atan2(dx,dz);
+        // Roaming/returning Pilly should face the path actually accepted by
+        // the mover, not the blocked goal on an axis slide. Combat retains
+        // victim-facing strafing; zero travel/hold and legacy bones are intact.
+        const travelX=e.x-oldX,travelZ=e.z-oldZ;
+        const heading=radius&&attackTarget?Math.atan2(ax,az):
+          radius&&!chase&&Math.hypot(travelX,travelZ)>1e-5?Math.atan2(travelX,travelZ):Math.atan2(dx,dz);
         e.yaw += Math.atan2(Math.sin(heading-e.yaw),Math.cos(heading-e.yaw))*Math.min(1,dt*8);
       }
       // A legal axis-only fallback can accept a zero-length step. Save
