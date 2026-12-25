@@ -88,3 +88,19 @@ test('real native tavern entry cancels after asynchronous decode if captain left
  eligible=false;release();
  assert.equal(await pending,null);assert.equal(reads,0);assert.equal(disposed,7,'all never-uploaded maps released');
 });
+
+test('actual tavern eligibility rejects airborne gangplank departures until true dry landing',()=>{
+ const d=read('js/dock/index.js'),start=d.indexOf('  function tavernAshore()'),end=d.indexOf('  function updateTavern(',start);
+ assert.ok(start>=0&&end>start);
+ const W={active:true,air:false,body:{air:false},swim:false,ride:null,down:false,x:205,z:140};
+ const eligibility=new Function('walker','onFoot','deckWalk','shipHull','houses','zip','ladders','battle','ADM','harborOn','world','tavernLocal',
+   d.slice(start,end)+';return {tavernAshore,tavernStillNeeded};')({w:W,freeSwim:{active:false}},true,null,null,null,null,null,null,{},()=>true,{tavernRoot:{}},(x,z)=>[z-178,274-x]);
+ assert.equal(eligibility.tavernStillNeeded(),true,'dry deck approach within radius');
+ for(const [air,bodyAir,swim,expected] of [[true,false,false,false],[false,true,false,false],[true,true,false,false],[false,false,true,false],[false,false,false,true]]){
+   W.air=air;W.body.air=bodyAir;W.swim=swim;
+   assert.equal(eligibility.tavernAshore(),expected);
+   assert.equal(eligibility.tavernStillNeeded(),expected);
+ }
+ W.air=false;W.body.air=false;W.swim=false;W.ride=()=>{};assert.equal(eligibility.tavernStillNeeded(),false);
+ W.ride=null;assert.equal(eligibility.tavernStillNeeded(),true,'once grounded, normal hall can load');
+});

@@ -1590,7 +1590,7 @@ export async function createDock(ctx) {
   function tavernAshore() {
     const w = walker.w;
     return onFoot && w.active && !deckWalk && !shipHull?.inHull && !houses?.inHouse &&
-      !zip?.riding && !ladders?.climbing && !w.ride && !w.down && !w.swim && !walker.freeSwim.active &&
+      !zip?.riding && !ladders?.climbing && !w.ride && !w.down && !w.air && !w.body?.air && !w.swim && !walker.freeSwim.active &&
       !battle?.me?.down && !ADM.frozen && !ADM.noclip && harborOn();
   }
   function tavernStillNeeded() {
