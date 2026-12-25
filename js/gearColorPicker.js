@@ -173,7 +173,7 @@ export function openWardrobePalette({parent=document.body,slot,item,label,crew=f
         if(id!==serial||!root.isConnected)return;
         const piece={...wear,...look,[key]:choice};
         const narrow=matchMedia('(max-width:520px)').matches;
-        url=await gearThumb(slot,item,{...piece,wear:piece,colors,frame:narrow?'detail':'full',w:192,h:208,priority:true,palettePreview:true});
+        url=await gearThumb(slot,item,{...piece,wear:piece,colors,frame:narrow?'detail':'full',w:192,h:208,priority:true,palettePreview:true,previewActive:()=>id===serial&&root.isConnected});
       }catch{}
       if(id!==serial||!root.isConnected)return;
       if(url){image.src=url;image.hidden=false;figure.dataset.ready='true';$('figcaption').textContent=crew?'In-game crew model':'Your in-game pirate';}

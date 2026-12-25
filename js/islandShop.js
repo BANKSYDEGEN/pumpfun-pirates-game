@@ -621,7 +621,17 @@ function hideConfirm(restore = true) {
 }
 async function doEquip(x) {
   if(x.it?.slot==='rod'){toast('Equip or unequip your fishing pole in Inventory.');return;}
-  const before=state; state = await provider.equip(x.kind, x.it?.winter ? 'hat:none' : x.key) || before;
+  const before=state, source=provider, visit=shopVisit, vendor=view.vendor;
+  let reply;
+  try{reply=await source.equip(x.kind,x.it?.winter?'hat:none':x.key);}catch(e){
+    if(open&&source===provider&&visit===shopVisit&&vendor===view.vendor)toast('Could not change clothes. Try again.');
+    return;
+  }
+  // The live provider has already adopted confirmed gear. A closed/replaced
+  // shop must not rebuild hidden previews, overwrite a newer visit, or apply
+  // a second local uniform. No replay of the server write.
+  if(!open||source!==provider||visit!==shopVisit||vendor!==view.vendor)return;
+  state=reply||before;
   if ((x.it?.collection || collectionItem(before.collection?.equipped?.[x.it?.slot])) && state.collection?.equipped?.[x.it.slot]!==x.it.id){toast('The server did not confirm that outfit.');render();return;}
   if (x.it?.slot === 'hat' && !x.it.collection) chooseHat(x.it.id);
   if (x.it?.crew) setCrewLoadout(state.equipped?.gear || {}); render(); }
@@ -670,8 +680,12 @@ export async function openShop(opts = {}) {
   return true;
 }
 export function closeShop() {
-  if (!open) return; endNpcLine('keeper'); physicalCounter=false;shopVisit++;wardrobeToneClose?.();wardrobeToneClose=null; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(false); document.documentElement.classList.remove('shop-open');
+  if (!open) return; endNpcLine('keeper'); physicalCounter=false;shopVisit++;
+  // Revoke the preview jobs synchronously before releasing the game input
+  // lock. Deferred GPU disposal must not block the close click itself.
   releaseGearPreviews();
+  wardrobeToneClose?.();wardrobeToneClose=null; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); open = false; root.classList.add('hidden'); hideConfirm(false); document.documentElement.classList.remove('shop-open');
+  releaseParrotPreviews(root);
   if (skinMod) try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: false } })); } catch {}
   const trigger = shopReturnFocus; shopReturnFocus = null;

@@ -28,5 +28,5 @@ test('phone color still borrows the existing renderer without lifting the guard 
  const f=readFileSync(new URL('../js/gearThumbs.js',import.meta.url),'utf8');
  assert.match(f,/PHONE_PNG_ONLY&&\(!opts.palettePreview\|\|!getWardrobeRenderer\(\)\)/);
  assert.match(f,/getWardrobeRenderer\(\).*r.xr.isPresenting/);
- assert.match(f,/finally \{\s*r.setViewport[\s\S]+target.dispose\(\)/);
+ assert.match(f,/finally \{\s*r.setRenderTarget\(saved,face,mip\);r.setViewport[\s\S]+target.dispose\(\)/);
 });

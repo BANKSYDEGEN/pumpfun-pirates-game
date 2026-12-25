@@ -152,7 +152,9 @@ const lookOf = (slot, o) => slot === 'map' ? '' : [slot === 'outfit' || o.wear?.
 const keyOf = (slot, id, o) => `${slot}:${id}|${lookOf(slot, o)}|${o.w || TW}x${o.h || TH}|${assetKey(slot, id, o)}|${o.frame || ''}`;
 const TW = 200, TH = 102;   // the shop card swatch is 150 x 76 (css .ishop-sw), drawn at ~1.33x
 const cache = new Map();   // key -> dataURL
-let previewGeneration = 0, dressing = 0;
+let previewGeneration = 0, dressing = 0, workEpoch = 0;
+let activeJob = null;
+const jobCurrent = job => job.epoch === workEpoch && (!job.o.previewActive || job.o.previewActive());
 let R = null, scene = null, cam = null, fig = null, figP = null, figLod = null, scroll = null, idleT = 0;
 const queue = []; let pumping = false;
 export const thumbStats = { renders: 0, ms: [], dressMs: [], drawMs: [], firstReadyMs: 0 };
@@ -223,18 +225,22 @@ async function dressFor(slot, id, o) {
   fig.userData.thumbKey = dressKey(slot, id, o);
   } finally { dressing--; }
 }
-async function renderOne(slot, id, o) {
-  const p = await setup(lodOf(o), o.body,!!o.borrow); const w = Math.min(1024, o.w || TW), h = Math.min(1024, o.h || TH); const t0 = performance.now();
+async function renderOne(slot, id, o, current) {
+  if(!current())return null;
+  const p = await setup(lodOf(o), o.body,!!o.borrow);
+  if(!current())return null; const w = Math.min(1024, o.w || TW), h = Math.min(1024, o.h || TH); const t0 = performance.now();
   const isMap = slot === 'map';
   if (isMap) { fig.visible = false; const s = mapScroll(); if (!s.parent) scene.add(s); s.visible = true; cam.position.set(0, 0.25, 1.9); cam.lookAt(0, 0, 0); }
   else {
     if (scroll) scroll.visible = false; fig.visible = true;
-    const td = performance.now(); await dressFor(slot, id, o); thumbStats.dressMs.push(Math.round((performance.now() - td) * 10) / 10);
+    const td = performance.now(); await dressFor(slot, id, o); if(!current())return null; thumbStats.dressMs.push(Math.round((performance.now() - td) * 10) / 10);
     await new Promise((r) => requestAnimationFrame(r));   // dress and draw in separate frames (each stays short)
+    if(!current())return null;
     (fig.userData.v4 || p).mixer?.setTime(0.35); updateFlyingParrot(fig.userData.v4 || p, 1/30, null, true); fig.updateMatrixWorld(true); // [v112] the body may have been swapped (BODY pick)
     aimPreview(slot, id, o, w, h);
   }
   cam.aspect = w / h; cam.updateProjectionMatrix();
+  if(!current())return null;
   const tr=performance.now();
   let url;
   if(o.borrow){url=sharedStill(w,h);}
@@ -265,7 +271,7 @@ function sharedStill(w,h){
     for(let y=0;y<h;y++)im.data.set(rgba.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);
     ctx.putImageData(im,0,0);return c.toDataURL('image/png');
   } finally {
-    r.setViewport(viewport);r.setScissor(scissor);r.setScissorTest(test);r.setRenderTarget(saved,face,mip);
+    r.setRenderTarget(saved,face,mip);r.setViewport(viewport);r.setScissor(scissor);r.setScissorTest(test);
     r.setClearColor(clear,alpha);r.autoClear=auto;r.xr.enabled=xr;target.dispose();
   }
 }
@@ -274,7 +280,8 @@ function pump() {
   const step = async () => {
     if (dressing) { requestAnimationFrame(step); return; }
     const job = queue.shift(); if (!job) { pumping = false; return; }
-    try { job.res(await renderOne(job.slot, job.id, job.o)); } catch (e) { console.warn('[gear thumbs]', e); job.res(null); }
+    activeJob=job;
+    try { job.res(await renderOne(job.slot, job.id, job.o, () => jobCurrent(job))); } catch (e) { console.warn('[gear thumbs]', e); job.res(null); } finally { if(activeJob===job)activeJob=null; }
     requestAnimationFrame(step);   // one render per frame: never a hitch
   };
   requestAnimationFrame(step);
@@ -289,8 +296,15 @@ export function gearThumb(slot, id, opts = {}) {
   if (SHIP_SLOTS.has(slot) || (PHONE_PNG_ONLY&&(!opts.palettePreview||!getWardrobeRenderer()))) return Promise.resolve(null);
   if(PHONE_PNG_ONLY)opts={...opts,lod:'lo',borrow:true};
   const k = keyOf(slot, id, opts);
+  if(cache.get(k) instanceof Promise){
+    const at=queue.findIndex(j=>j.k===k), pending=at>=0?queue[at]:activeJob?.k===k?activeJob:null;
+    if(pending&&!jobCurrent(pending)){
+      cache.delete(k);
+      if(at>=0){queue.splice(at,1);pending.res(null);}
+    }
+  }
   if (cache.has(k)) { if (opts.priority) { const i = queue.findIndex((j) => j.k === k); if (i > 0) queue.unshift(...queue.splice(i, 1)); } return Promise.resolve(cache.get(k)); }   // [Timothy] the detail pane jumps the card queue
-  const pr = new Promise((res) => { const job = { k, slot, id, o: opts, res }; if (opts.priority) queue.unshift(job); else queue.push(job); pump(); }).then((u) => { if (!u) cache.delete(k); else cache.set(k, u); return u; });
+  const pr = new Promise((res) => { const job = { k, slot, id, o: opts, res, epoch:workEpoch }; if (opts.priority) queue.unshift(job); else queue.push(job); pump(); }).then((u) => { if(cache.get(k)===pr){if (!u) cache.delete(k); else cache.set(k, u);} return u; });
   cache.set(k,pr);
   if(opts.palettePreview){
     paletteKeys.add(k);
@@ -381,13 +395,16 @@ devHook('PFP_GEAR_THUMBS', { gearThumb, gearThumbEl, gearLive, thumbStats, cache
 // Drain the current async dress safely, then free the preview context on room exit.
 export function releaseGearPreviews() {
   const generation = ++previewGeneration;
+  ++workEpoch; // cancel in-flight dress/readback before the game becomes interactive
+  if(activeJob && cache.get(activeJob.k) instanceof Promise)cache.delete(activeJob.k);
   for (const watch of lazyThumbs) stopLazyThumb(watch);
   for (const live of [...LIVE]) live.stop();
-  for (const job of queue.splice(0)) job.res(null);
+  for (const job of queue.splice(0)) { if(cache.get(job.k) instanceof Promise)cache.delete(job.k);job.res(null); }
   const finish = () => {
     if (generation !== previewGeneration) return;
     if (pumping || dressing) { requestAnimationFrame(finish); return; }
     release(true);
   };
-  finish();
+  // Let at least one world frame/input task run rather than disposing GPU resources in the close click.
+  requestAnimationFrame(() => requestAnimationFrame(finish));
 }

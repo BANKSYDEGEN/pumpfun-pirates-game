@@ -611,15 +611,38 @@ function crewGeo(seats, chunks, tag, prepared = null) {
 }
 // [v106] dress one ship's crew in its captain's gear (chunks from crewGearV4; null = back to the default outfit). Rebuilds that
 // ship's merged crew geometry: same material, same single draw call. Skin colours (dressCrew) are re-applied on top.
-export function setCrewGear(body, chunks, tag = '') {
+export function setCrewGear(body, chunks, tag = '', prepared = null) {
   const lod = crewLodOf(body); if (!lod?.userData.seats) return false;
   if ((lod.userData.gearTag || '') === (chunks ? tag : '')) return true;
-  const mesh = lod.children[0], old = mesh.geometry, geo = crewGeo(lod.userData.seats, chunks, tag);
+  const mesh = lod.children[0], old = mesh.geometry, geo = crewGeo(lod.userData.seats, chunks, tag, prepared);
   geo.boundingSphere = old.boundingSphere ? old.boundingSphere.clone() : new THREE.Sphere(new THREE.Vector3(0, 1, 0), 30);
   mesh.geometry = geo; old.dispose(); lod.userData.gearTag = chunks ? tag : ''; lod.userData.rosterChunks=chunks;
   lod.userData.nativeV7?.setGear(chunks?.gear || null,chunks?.colors || null).catch(e=>console.warn('[crew] native wardrobe',e));
   if (lod.userData.outfit) dressCrew(body, lod.userData.outfit);
   return true;
+}
+// The owner wardrobe can change several times while a full ship is visible.
+ // Prepare one immutable dressed seat per frame, keeping the old complete
+ // uniform until the latest generation is ready. No partial geometry swap.
+export async function setLocalCrewGearWhenReady(body,chunks,tag,stillCurrent=()=>true,nextFrame=()=>new Promise(r=>requestAnimationFrame(r))){
+  const lod=crewLodOf(body),seats=lod?.userData.seats,mesh=lod?.children[0],parent=body?.parent;
+  if(!seats||!mesh)return false;
+  const snapshot=seats.map(c=>({ref:c,look:c.lookV,seed:c.v,pose:c.pose,scope:c.scope,cap:c.cap}));
+  const original=mesh.geometry,parts=[];
+  const valid=()=>stillCurrent()&&!body.userData?.disposed&&body.parent===parent&&crewLodOf(body)===lod&&mesh.geometry===original&&
+    lod.userData.seats===seats&&seats.length===snapshot.length&&snapshot.every((x,i)=>seats[i]===x.ref&&seats[i].lookV===x.look&&seats[i].v===x.seed&&seats[i].pose===x.pose&&seats[i].scope===x.scope&&seats[i].cap===x.cap);
+  let handedOff=false;
+  try{
+    for(let i=0;i<seats.length;i++){
+      await nextFrame();if(!valid())return false;
+      parts.push(seatGeo(seats[i],chunks,tag));
+    }
+    await nextFrame();if(!valid()||(lod.userData.gearTag||'')===(chunks?tag:''))return false;
+    handedOff=true; // crewGeo owns temporary scope pieces once committing.
+    return setCrewGear(body,chunks,tag,parts);
+  }finally{
+    if(!handedOff)for(let i=0;i<parts.length;i++)if(snapshot[i].scope&&parts[i]!==lookoutBase?.geometry)parts[i].dispose();
+  }
 }
 export function applyShipCrewRoster(body, roster) {
   const lod=crewLodOf(body), seats=lod?.userData.seats;

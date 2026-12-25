@@ -10,11 +10,13 @@ import { buildChartDesk } from './chartDesk.js';
 import { cabinSurface, finishPiece } from './quartersFinish.js';
 
 // Both batches are independent of the exterior skin. Keep only the two most
-// recent layouts. Each layout has one cache reference and one per live ship,
-// so an eviction never frees buffers still drawn by a player or a preview.
-const cabins=new Map();
+// recent idle layouts. Live ships also index their existing immutable buffers
+// without adding a reference; an evicted but still-drawn layout can be
+// reused by another arrival rather than baked and uploaded again.
+const cabins=new Map(), residentCabins=new Map();
 function releaseCabin(cabin){
   if(--cabin.refs!==0)return;
+  if(residentCabins.get(cabin.key)===cabin)residentCabins.delete(cabin.key);
   for(const geometry of cabin.geometries)geometry.dispose();
   cabin.chartGeometry?.dispose();
   cabin.cancelDecor?.();
@@ -25,12 +27,20 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,ho
   const base=deckY(aft), L=split-aft, H=route.lower.top-base;
   const B=wallAt(split)+.09,W=B-.20;
   const {door}=route;
-  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height,holdShell?.singleDeck,holdShell?.start,holdShell?.end,holdShell?.mast,holdShell?.rope,holdShell?.gunRadius,holdShell?.gunFloorLift,holdShell?.gunPitch,JSON.stringify(holdShell?.gunFit||null),holdShell?.plankApproach?.z,holdShell?.plankApproach?.start,holdShell?.stations?.map(g=>g.z).join(",")].join('|');
+  const shapeKey=[!!lite,base,aft,L,H,B,door.z,door.y,door.height,holdShell?.singleDeck,holdShell?.start,holdShell?.end,holdShell?.mast,holdShell?.rope,holdShell?.gunRadius,holdShell?.gunFloorLift,holdShell?.gunPitch,JSON.stringify(holdShell?.gunFit||null),holdShell?.plankApproach?.z,holdShell?.plankApproach?.start,holdShell?.stations?.map(g=>g.z).join(",")].join('|');
   const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1, holdWidth, holdShell, deckY};
   route.plan=quartersPlan(route);
+  // The fitted plan includes the interior loft, gun stations and the
+  // optional secondary hatch. Different plans must never reuse a cabin.
+  const key=shapeKey+'|'+JSON.stringify(route.plan);
   let cabin=cabins.get(key);
   if(cabin)cabins.delete(key);
-  else cabin=bakeCabin(room,B,door,lite,route.plan);
+  else if((cabin=residentCabins.get(key)))cabin.refs++; // restore LRU reference
+  else{
+    cabin=bakeCabin(room,B,door,lite,route.plan);
+    cabin.key=key;
+    residentCabins.set(key,cabin);
+  }
   cabins.set(key,cabin);
   if(cabins.size>2){
     const [oldest,expired]=cabins.entries().next().value;
