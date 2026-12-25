@@ -354,9 +354,28 @@ function applyHide(p) {
     const SI=g.attributes.skinIndex,SW=g.attributes.skinWeight,hi=o.skeleton.bones.findIndex(b=>b.name==='head'),H=new Uint8Array(P.count);
     for(let i=0;i<P.count;i++)for(let k=0;k<4;k++)if(SI.getComponent(i,k)===hi&&SW.getComponent(i,k)>.99)H[i]=1;
     const hairCut = Object.values(p.items).reduce((c,it) => Math.max(c,it.maskHairCut || 0),0), T = g.attributes._tint;
-    const maskHair = a => hairCut && T && a.every(v => Math.round(T.getX(v)) === TINTS.indexOf('hair') && P.getY(v) > hairCut && !(P.getZ(v) > 0.1 && P.getY(v) < 0.962));
-    const out=[];for(let i=0;i<g.index.count;i+=3){const a=g.index.array.subarray(i,i+3);if(!a.some(v=>H[v]) && !maskHair(a))out.push(...a);}
-    for(let i=0;i<B.count;i+=3){const a=B.array.subarray(i,i+3);if(a.some(v=>H[v]) && !maskHair(a))out.push(...a);}
+    const hair = TINTS.indexOf('hair');
+    const aboveMaskHem = v => Math.round(T.getX(v)) === hair && P.getY(v) > hairCut && !(P.getZ(v) > 0.1 && P.getY(v) < 0.962);
+    const out = [];
+    // The locked source consists of indexed triangles. Avoid making a typed
+    // subarray, callback iterator and spread call for every body/head triangle.
+    // Keep the original non-head pass followed by the original head pass.
+    const copy = (ix, head) => {
+      const src = ix.array;
+      if (ix.count % 3 || src.length !== ix.count) {
+        // Retain the prior behavior for a nonstandard/partial index stream.
+        for (let i = 0; i < ix.count; i += 3) { const a = src.subarray(i,i+3); if (!!a.some(v => H[v]) === head && !(hairCut && T && a.every(aboveMaskHem))) out.push(...a); }
+        return;
+      }
+      for (let i = 0; i < ix.count; i += 3) {
+        const a = src[i], b = src[i + 1], c = src[i + 2];
+        if (!!(H[a] || H[b] || H[c]) !== head) continue;
+        if (hairCut && T && aboveMaskHem(a) && aboveMaskHem(b) && aboveMaskHem(c)) continue;
+        out.push(a,b,c);
+      }
+    };
+    copy(g.index,false);
+    copy(B,true);
     g.setIndex(new THREE.BufferAttribute(P.count>65535?new Uint32Array(out):new Uint16Array(out),1));
   }
 }

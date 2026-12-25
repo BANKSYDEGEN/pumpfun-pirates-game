@@ -45,9 +45,48 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
   const fights = new Map();                 // attackerId -> { mode, target, until, t0 }
   let hp = new WeakMap(), cool = new WeakMap(), peeks=new WeakMap();const wounds = new Map();
   const available=c=>!!c&&Number.isFinite(c.x+c.z)&&c.p?.object?.visible!==false&&!c.shoreDead&&!c.spectating&&!c.zip&&!c.body?.swim&&!c.body?.air&&!c.body?.climb&&!c.p?.object?.userData?.canoeSeat;
-  let moving=null,contacts=[];
-  const mover=walkBlocked?makeMover((x,z,px,pz)=>walkBlocked(x,z,px,pz)||inSafe(x,z)||contacts.some(q=>q!==moving&&((q.x-x)**2+(q.z-z)**2)<.81&&((q.x-x)**2+(q.z-z)**2)<((q.x-px)**2+(q.z-pz)**2)-1e-6&&Math.abs((q.y??ground(q.x,q.z))-ground(x,z))<1.2),[.45,-.45,.9,-.9,1.35,-1.35]):null;
-  function moveCrew(c,dx,dz,dt){const x=c.x,z=c.z;moving=c;try{if(mover)mover(c,dx,dz);else{c.x+=dx;c.z+=dz;}}finally{moving=null;}c.speed=Math.hypot(c.x-x,c.z-z)/Math.max(.001,dt);}
+  let moving=null,movingMelee=false,contacts=[],opposition=[];const bypasses=new WeakMap();
+  // Rival bodies are solid for local cosmetic movement too, but rival
+  // actors are not friendly barrel blockers or new damage targets.
+  const contactBlocked=(list,x,z,px,pz)=>list.some(q=>q!==moving&&((q.x-x)**2+(q.z-z)**2)<.81&&((q.x-x)**2+(q.z-z)**2)<((q.x-px)**2+(q.z-pz)**2)-1e-6&&Math.abs((q.y??ground(q.x,q.z))-ground(x,z))<1.2);
+  const mover=walkBlocked?makeMover((x,z,px,pz)=>walkBlocked(x,z,px,pz)||inSafe(x,z)||contactBlocked(contacts,x,z,px,pz)||(movingMelee&&contactBlocked(opposition,x,z,px,pz)),[.45,-.45,.9,-.9,1.35,-1.35]):null;
+  function moveCrew(c,dx,dz,dt,meleeTarget=null){
+    const x=c.x,z=c.z,span=Math.hypot(dx,dz);moving=c;movingMelee=!!meleeTarget;
+    try{
+      if(mover){
+        // One short, fixed passing point beside a nearby rival model.
+        // Finish that leg before returning to the intended melee target.
+        // This avoids oscillating between straight rush and a sidestep.
+        let plan=meleeTarget?bypasses.get(c):null;
+        if(plan&&(plan.target!==meleeTarget||!opposition.includes(plan.blocker)||
+          Math.hypot(plan.blocker.x-plan.bx,plan.blocker.z-plan.bz)>.45||Math.hypot(plan.x-x,plan.z-z)<.22||Math.hypot(plan.x-x,plan.z-z)>2.2))plan=null;
+        if(!plan&&meleeTarget&&span>.025){
+          const ux=dx/span,uz=dz/span;let closest=Infinity,blocker=null;
+          for(const q of opposition){
+            if(q===meleeTarget)continue;
+            const ox=q.x-x,oz=q.z-z,a=ox*ux+oz*uz,d=Math.hypot(ox,oz);
+            if(a<.05||d>=1.65||Math.abs(ox*uz-oz*ux)>1.02||d>=closest||Math.abs((q.y??ground(q.x,q.z))-ground(x,z))>=1.2)continue;
+            blocker=q;closest=d;
+          }
+          if(blocker){
+            const cross=(blocker.x-x)*uz-(blocker.z-z)*ux;
+            const side=Math.abs(cross)>.08?-Math.sign(cross):(c.shoreSlot??0)%2?1:-1;
+            plan={blocker,target:meleeTarget,bx:blocker.x,bz:blocker.z,ux,uz,side,stuck:0};
+            plan.x=plan.bx-ux*.45+uz*side*1.2;plan.z=plan.bz-uz*.45-ux*side*1.2;
+          }
+        }
+        if(plan){
+          bypasses.set(c,plan);
+          const ax=plan.x-x,az=plan.z-z,n=Math.hypot(ax,az)||1e-6,step=Math.min(span,n);
+          mover(c,ax/n*step,az/n*step);
+          plan.stuck=Math.hypot(c.x-x,c.z-z)<.015?plan.stuck+dt:0;
+          if(plan.stuck>.3){plan.side*=-1;plan.stuck=0;
+            plan.x=plan.bx-plan.ux*.45+plan.uz*plan.side*1.2;plan.z=plan.bz-plan.uz*.45-plan.ux*plan.side*1.2;}
+        }else{bypasses.delete(c);mover(c,dx,dz);}
+      }else{c.x+=dx;c.z+=dz;}
+    }finally{moving=null;movingMelee=false;}
+    c.speed=Math.hypot(c.x-x,c.z-z)/Math.max(.001,dt);
+  }
   function blockedBarrel(c,d){if(!walkBlocked)return false;const dx=d.x-c.x,dz=d.z-c.z,span=Math.hypot(dx,dz);if(span<.55)return false;const ux=dx/span,uz=dz/span;return contacts.some(q=>{if(q===c||q===d)return false;const x=q.x-c.x,z=q.z-c.z,t=x*ux+z*uz;return t>.15&&t<span-.15&&Math.abs(x*uz-z*ux)<.62&&Math.abs((q.y??ground(q.x,q.z))-(ground(c.x,c.z)*(1-t/span)+ground(d.x,d.z)*t/span))<1.45;});}
   const ko = new Map(); // pending cosmetic recoveries, independent of active fights
   const log = [];                           // { t, kind: 'shot' | 'slash', by, i, target, victim }
@@ -80,8 +119,8 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
     fights.get(attacker).escort=true;return true;
   }
   function stopProtection(attacker){if(fights.get(attacker)?.escort)stop(attacker);}
-  function stop(attacker) { const f = fights.get(attacker); if (!f) return; fights.delete(attacker); for (const c of new Set([...f.actors,...(crewOf(attacker)||[])])) { if(!c.shoreFight)c.fight = null; peeks.delete(c);showWeapon(c, null); } }
-  function setMode(attacker,mode){const f=fights.get(attacker);if(!f||f.escort)return false;if(!modeCode(mode)){stop(attacker);return false;}if(f.mode===mode)return true;f.mode=mode;for(const c of f.actors){showWeapon(c,null);cool.set(c,Math.max(cool.get(c)||0,(c.shoreSlot||0)*CF.gunStagger));}return true;}
+  function stop(attacker) { const f = fights.get(attacker); if (!f) return; fights.delete(attacker); for (const c of new Set([...f.actors,...(crewOf(attacker)||[])])) { if(!c.shoreFight)c.fight = null; peeks.delete(c);bypasses.delete(c);showWeapon(c, null); } }
+  function setMode(attacker,mode){const f=fights.get(attacker);if(!f||f.escort)return false;if(!modeCode(mode)){stop(attacker);return false;}if(f.mode===mode)return true;f.mode=mode;for(const c of f.actors){bypasses.delete(c);showWeapon(c,null);cool.set(c,Math.max(cool.get(c)||0,(c.shoreSlot||0)*CF.gunStagger));}return true;}
   const safeAt = (p) => !!p && inSafe(p.x, p.z);
   // ---- fx (only with THREE) ----
   function weaponOf(c, mode) {
@@ -136,14 +175,17 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
       if (sameTeam(a,f.target)||(a === 'me' && isSquadMate(f.target)) || (f.target === 'me' && isSquadMate(a))) { stop(a); continue; }
       const mine = (crewOf(a)||[]).filter(available), theirs = (crewOf(f.target)||[]).filter(available), cap = captainOf(a), foe = captainOf(f.target);
       contacts=[...mine,...(cap?[cap]:[])];
+      for(const c of f.actors)if(!mine.includes(c))bypasses.delete(c);
       const escort=flagEscort(a);
       if((f.escort&&!escort)||(escort&&(!escort.rivals.includes(f.target)||!cap||!foe||Math.hypot(cap.x-foe.x,cap.z-foe.z)>10))){stop(a);continue;}
 
       if (t > f.until || !mine.length || !cap || !foe || safeAt(cap) || safeAt(foe)) { stop(a); continue; }
-      const tg = crewTargets(mine, theirs.filter((d) => !(ko.get(d) > 0)));
+      const standingRivals=theirs.filter(d=>!(ko.get(d)>0));
+      opposition=f.mode==='sword'?[...standingRivals,foe]:[];
+      const tg = crewTargets(mine, standingRivals);
       mine.forEach((c, i) => {
         f.actors.add(c);const d = tg[i];
-        if (!d || c===d || safeAt(c) || safeAt(d) || ko.get(c) > 0 || Math.abs((c.y??ground(c.x,c.z))-(d.y??ground(d.x,d.z)))>1.7) { c.fight = null; showWeapon(c, null); return; } // 0 enemy crew: hold fire (never the captain)
+        if (!d || c===d || safeAt(c) || safeAt(d) || ko.get(c) > 0 || Math.abs((c.y??ground(c.x,c.z))-(d.y??ground(d.x,d.z)))>1.7) { bypasses.delete(c);c.fight = null; showWeapon(c, null); return; } // 0 enemy crew: hold fire (never the captain)
         // Do not abandon the runner or sprint after a rival through scenery.
         // Once out of reach, normal terrain-aware following retakes control.
         // The follower owns the breadcrumb gait while the flag runner moves.
@@ -151,12 +193,12 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
         // the runner drags it beyond the leash. Let cooldown elapse normally;
         // stopping briefly can resume defense without a free shot or reset.
         if(escort&&Math.abs(cap.speed||0)>.65){
-          c.fight=null;showWeapon(c,null);
+          bypasses.delete(c);c.fight=null;showWeapon(c,null);
           cool.set(c,Math.max(0,(cool.get(c)||0)-dt));return;
         }
         if(escort&&(Math.hypot(c.x-cap.x,c.z-cap.z)>4.4||Math.hypot(d.x-cap.x,d.z-cap.z)>8||
           Math.abs((c.y??ground(c.x,c.z))-(d.y??ground(d.x,d.z)))>1.7||
-          (f.mode==='sword'&&Math.hypot(d.x-c.x,d.z-c.z)>CF.reach))){c.fight=null;showWeapon(c,null);return;}
+          (f.mode==='sword'&&Math.hypot(d.x-c.x,d.z-c.z)>CF.reach))){bypasses.delete(c);c.fight=null;showWeapon(c,null);return;}
 
         clearPassiveHit(wounds.get(c));
         c.fight = f.mode; showWeapon(c, f.mode,a);const pose=c.skirmishPose;if(pose){pose.shoreStrike=Math.max(0,pose.shoreStrike-dt);pose.shoreFlinch=Math.max(0,pose.shoreFlinch-dt);pose.shoreRecoil=Math.max(0,pose.shoreRecoil-dt*5);pose.shoreReload=Math.max(0,pose.shoreReload-dt);}
@@ -196,8 +238,8 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
             if(pose){pose.shoreRecoil=1;pose.shoreReload=CF.gunEvery;pose.shoreReloadLength=CF.gunEvery;pose.shorePitch=-Math.atan2((d.y??ground(d.x,d.z))+1.1-((c.y??ground(c.x,c.z))+1.36),dist);}
             if (wood == null) { hitCrew(d, CF.gunDmg,f.target,t); log.push({ t, kind: 'shot', by: a, i, target: f.target, victim: d }); } }
         } else {
-          if (dist > CF.reach) { let ax=dx,az=dz;if(mover&&tg.filter(x=>x===d).length>1){const vx=d.x-cap.x,vz=d.z-cap.z,n=Math.hypot(vx,vz)||1,theta=(i%2===0?-1:1)*.75,cs=Math.cos(theta),sn=Math.sin(theta);ax=d.x-(CF.reach-.18)*(vx*cs-vz*sn)/n-c.x;az=d.z-(CF.reach-.18)*(vz*cs+vx*sn)/n-c.z;}const span=Math.hypot(ax,az)||1e-3,step=Math.min(span,dist-(CF.reach-.08),CF.rush*(mover?Math.min(dt,.1):dt));moveCrew(c,ax/span*step,az/span*step,dt); }
-          else { c.speed = 0; if (cd <= 0 && weaponReady(c,'sword') && strikeClear(c,d,'sword')) { cd = CF.swordEvery; const w = c.p?.object?.userData?._cfW; if (w) w.sword.userData.sw = 1; puff(V((c.x + d.x) / 2, ground(d.x, d.z) + 1.2, (c.z + d.z) / 2), 0xfff1b0, 0.12, 0.18);
+          if (dist > CF.reach) { let ax=dx,az=dz;if(mover&&tg.filter(x=>x===d).length>1){const vx=d.x-cap.x,vz=d.z-cap.z,n=Math.hypot(vx,vz)||1,theta=(i%2===0?-1:1)*.75,cs=Math.cos(theta),sn=Math.sin(theta);ax=d.x-(CF.reach-.18)*(vx*cs-vz*sn)/n-c.x;az=d.z-(CF.reach-.18)*(vz*cs+vx*sn)/n-c.z;}const span=Math.hypot(ax,az)||1e-3,step=Math.min(span,dist-(CF.reach-.08),CF.rush*(mover?Math.min(dt,.1):dt));moveCrew(c,ax/span*step,az/span*step,dt,d); }
+          else { bypasses.delete(c);c.speed = 0; if (cd <= 0 && weaponReady(c,'sword') && strikeClear(c,d,'sword')) { cd = CF.swordEvery; const w = c.p?.object?.userData?._cfW; if (w) w.sword.userData.sw = 1; puff(V((c.x + d.x) / 2, ground(d.x, d.z) + 1.2, (c.z + d.z) / 2), 0xfff1b0, 0.12, 0.18);
             if(pose){pose.shoreStrike=.31;nextCrewSwing(pose,c.shoreSlot??i);}sfx?.hit?.(0.25); hitCrew(d, CF.swordDmg,f.target,t); log.push({ t, kind: 'slash', by: a, i, target: f.target, victim: d }); } }
         }
         cool.set(c, cd);
@@ -213,7 +255,7 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
       if (c.p?.object?.rotation) c.p.object.rotation.x = nk > 0 ? -1.35 * Math.min(1, (CF.koS - nk) * 4) : 0;
     }
     for(const [c,w] of wounds){if(t>w.until||!available(c)||!(crewOf(w.owner)||[]).includes(c)){clearPassiveHit(w);wounds.delete(c);hp.delete(c);healthHud?.release?.(c);}else{passiveHit(c,w,t);healthHud?.tick?.(c,dt,captainOf('me'));}}
-    contacts=[];
+    contacts=[];opposition=[];
     for (let i = fx.length - 1; i >= 0; i--) { const e = fx[i]; e.t += dt; const u = e.t / e.life;
       if (u >= 1) { releaseEffect(e); fx.splice(i, 1); continue; }
       e.m.material.opacity = 0.9 * (1 - u); if (!e.line) { e.m.scale.setScalar(e.size * (1 + u * 1.6)); e.m.position.y += (e.rise || 0) * dt; } }
