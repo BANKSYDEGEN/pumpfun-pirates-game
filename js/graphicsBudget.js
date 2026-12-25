@@ -23,7 +23,7 @@ export function renderPixelRatio(width, height, wanted = 1, ultra = false, budge
 // stale post-zoom report), however, its width can be a fraction of the
 // layout viewport. Resizing the game to that fraction leaves a postage-
 // stamp canvas beneath controls still positioned in layout coordinates.
-export function gameViewportSize(width,height,visual,mobile=false) {
+export function gameViewportSize(width,height,visual,mobile=false,keyboard=false) {
   const w=Math.max(1,Math.round(width)||1),h=Math.max(1,Math.round(height)||1);
   const vw=Math.round(visual?.width)||w,vh=Math.round(visual?.height)||h;
   if(mobile) {
@@ -33,6 +33,11 @@ export function gameViewportSize(width,height,visual,mobile=false) {
     // address bar/keyboard changes the visible height.
     if((Number.isFinite(scale)&&scale>0&&Math.abs(scale-1)>.02)||
       Math.abs(vw-w)>Math.max(4,w*.025))return [w,h];
+    // A rotation/zoom recovery can leave width/scale correct but the
+    // visual height stuck at the earlier, much shorter viewport. Browser
+    // bars still use their usual small delta; a focused text editor may
+    // legitimately expose only a small keyboard-obscured viewport.
+    if(!keyboard && vh<h*.65 && h-vh>120)return [w,h];
   }
   return [Math.max(1,vw),Math.max(1,vh)];
 }

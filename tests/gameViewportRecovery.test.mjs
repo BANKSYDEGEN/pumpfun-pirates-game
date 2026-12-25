@@ -50,3 +50,16 @@ test('normal renderer loop initializes viewport declarations before animation st
  assert.match(onResize,/Math\.min\(cap, requestedRatio \?\?/);
  assert.doesNotMatch(onResize,/camera\.zoom\s*=/);
 });
+
+test('height-only stale rotation or zoom report cannot crop an unfocused phone, while keyboard may shorten it',()=>{
+ for (const [w,h] of [[390,844],[414,896],[320,568],[844,390]]) {
+  const report={width:w,height:Math.round(h*.4),scale:1};
+  assert.deepEqual(gameViewportSize(w,h,report,true,false),[w,h]);
+  assert.deepEqual(gameViewportSize(w,h,report,true,true),[w,report.height]);
+  assert.deepEqual(gameViewportSize(w,h,report,false,false),[w,report.height]);
+ }
+ assert.deepEqual(gameViewportSize(390,844,{width:390,height:390,scale:1},true),[390,844]);
+ assert.deepEqual(gameViewportSize(390,844,{width:390,height:774,scale:1},true),[390,774]);
+ assert.deepEqual(gameViewportSize(844,390,{width:844,height:280,scale:1},true),[844,280]);
+ assert.deepEqual(gameViewportSize(390,844,{width:390,height:338,scale:2.4},true,true),[390,844]);
+});

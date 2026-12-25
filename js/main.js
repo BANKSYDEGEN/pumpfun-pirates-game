@@ -2562,7 +2562,9 @@ function recordDockArrival() {
 
 // ---------- viewport (Safari / in-app browsers: size to the *visible* area) ----------
 function viewSize() {
-  return gameViewportSize(innerWidth, innerHeight, window.visualViewport, isMobile);
+  const edit=document.activeElement;
+  const keyboard=!!edit?.matches?.('textarea,[contenteditable]:not([contenteditable="false"]),input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=submit]):not([type=reset]):not([type=file]):not([type=color]):not([type=image]):not([type=hidden])');
+  return gameViewportSize(innerWidth, innerHeight, window.visualViewport, isMobile, keyboard);
 }
 function fitCamera(w, h) {
   const aspect = w / h;

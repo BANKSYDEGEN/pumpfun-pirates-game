@@ -1312,7 +1312,7 @@ export async function createDock(ctx) {
   const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,ready:()=>{if(battle?.stance)battle.setStance(0,true);return !battle?.stance;},getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual,onFrame:s=>{fishingFrame=s;portableHud().show(s);updatePortableVisual(s);},onSignal:portableSignal,onCatch:c=>{portableHud().catch(c);ctx.sfx?.fish?.('catch',Math.max(0,['common','uncommon','rare','epic','legendary'].indexOf(c.rarity)));padRumble(.35,.22,150);}});
   const castIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 16 4c2-2 5-1 5 2v9m0 0v3a3 3 0 0 1-6 0v-2m0 0-2 2m2-2 2 2M3 21l3-2"/></svg>';
   function setActs(a, b, c = null, d = null) {
-    if(!d&&(padActive()||P()?.anchor)&&!firstDockHelm()&&!deckWalk&&seaDeck()&&!anyModalOpen())d={label:'EXIT HELM',key:'Z',pad:'Y',fn:()=>startControllerSeaDeck()};
+    if(!d&&(padActive()||P()?.anchor)&&!firstDockHelm()&&!deckWalk&&seaDeck()&&!anyModalOpen())d={label:'EXIT HELM',key:'Z',pad:'Y',primary:true,fn:()=>startControllerSeaDeck()};
     // Keep Surface / Dive and boarding actions intact. The third prompt is
     // controller-accessible and the punch is also available with F or tap.
     if(c?.tag==='sharkPunch')c=null;
@@ -2771,7 +2771,7 @@ export async function createDock(ctx) {
     else if (firstDockHelm()) {
       const sailKey = binds('sailUp').find(code => code && !['KeyQ','KeyE'].includes(code));
       setActs(null,
-        { label:'SET SAIL', key:sailKey ? keyName(sailKey).replace(/[<>&"']/g, '') : '', pad:'A', fn:setSail },
+        { label:'SET SAIL', key:sailKey ? keyName(sailKey).replace(/[<>&"']/g, '') : '', pad:'A', primary:true, fn:setSail },
         null, { label:'EXIT HELM', key:'E', pad:'Y', primary:true, disabled:!canDeckWalk(s), fn:exitDockHelm });
     }
     else if (docking.mode === 'sea' && s.alive && game.state === 'playing') {
