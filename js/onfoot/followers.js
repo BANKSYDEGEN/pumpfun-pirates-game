@@ -12,7 +12,7 @@ import { attachBlade } from './shoreCrewBlade.js';
 import { syncCrewHp, tickCrewHp, releaseCrewHp } from '../island/moneyMakers/pillyHud.js';
 import * as THREE from 'three';
 import { dryDockContext,dryDockSupport,dryDockFollowerStart } from './dockFollowerFooting.js';
-import { recoveryLanding,recoveryTrail,recoveryTarget,recoveryContact,recoveryRide,stepRecoveryRide,recoveryProgressClear } from './crewRecovery.js';
+import { recoveryLanding,recoveryTrail,recoveryTarget,recoveryContact,recoveryRide,stepRecoveryRide,recoveryProgressClear,setRecoveryRideLanding,harborRecoveryLadder } from './crewRecovery.js';
 import { WALK } from './walker.js';
 import { PHYS, newBody, placeBody, jumpBody, stepBody, wadeFactor, poseBody, waterFX, bodyFX, climbing, SWIM_SURGE } from './physics.js'; // [Raul] they fall, wade + swim like you
 import { applyGear, getLocalGear, getLocalColors, normalizeGear } from '../pirateGear.js';
@@ -138,12 +138,12 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     recovery=null;recoveryDry=null;
   }
   function queueRecoveryLadder(L,pose){
-    if(!shoreRoster||gearOf||!active||inCanoe||seats||!L?.upOnly||!L.climbable||L.kind!=='mole')return false;
+    if(!shoreRoster||gearOf||!active||inCanoe||seats||!harborRecoveryLadder(L))return false;
     // A second ladder while another actor is on the first must not snap that
     // actor. Let the current authored climb finish before taking a new route.
     if(recovery?.rider)return true;
     clearRecovery();
-    recovery={L,pose,path:recoveryTrail(world,L,trail),landed:false,rider:null,actors:new Map(base.filter(c=>!c.shoreDead).map(c=>[c,{cursor:-1,ride:null,retry:0}]))};
+    recovery={L,pose,path:recoveryTrail(world,L,trail),landed:false,rider:null,waitingActor:null,searching:false,actors:new Map(base.filter(c=>!c.shoreDead).map(c=>[c,{cursor:-1,ride:null,retry:0,search:{next:0},lipSearch:{next:0}}]))};
     return true;
   }
   function cancelRecoveryLadder(L){if(recovery?.L===L&&!recovery.landed)clearRecovery();}
@@ -319,18 +319,18 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   function tickRecovery(c,dt,camera,paint){
     const R=recovery,st=R?.actors.get(c);if(!st)return false;
     const L=R.L,W=walker.w,o=c.p.object;
-    if(c.shoreDead||c.zip||c.fight||c.spectating){if(R.rider===c){R.rider=null;clearRecoveryPose(c);}R.actors.delete(c);return false;}
+    if(c.shoreDead||c.zip||c.fight||c.spectating){if(R.rider===c){R.rider=null;clearRecoveryPose(c);}if(R.waitingActor===c)R.waitingActor=null;R.actors.delete(c);return false;}
     if(st.ride){
       const others=[W,...base.filter(q=>q!==c&&!q.deckTransfer&&!q.shoreDead)];
-      const oldT=st.ride.t,lip=st.ride.T*.72;
+      const oldT=st.ride.t,lip=st.ride.upT;
       // Recheck the supported side landing immediately before crossing the
       // lip. A player who moved into the original slot never gets crossed.
       if(!st.lipReady&&oldT+Math.min(.1,dt)>=lip){
         st.retry=Math.max(0,st.retry-dt);
         if(st.retry<=0){
           st.retry=.25;
-          const spot=recoveryLanding(world,L,W,others.slice(1));
-          if(spot){st.ride.path.landX=spot.x;st.ride.path.landZ=spot.z;st.lipReady=true;}
+          const spot=recoveryLanding(world,L,W,others.slice(1),st.lipSearch,st.ride.spot);
+          if(spot){setRecoveryRideLanding(st.ride,spot);st.lipReady=true;}
         }
       }
       const limit=!st.lipReady?Math.max(0,lip-oldT-.00001):dt;
@@ -347,19 +347,22 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         place(c);c.pose='ladder';
       }
     }else if(!c.body.air&&!c.body.swim&&c.y>=L.yTop-.5&&dryDockSupport(world,c.x,c.z,L.yTop)){
-      c.holdStart=[c.x,c.z];R.actors.delete(c);return false;
+      c.holdStart=[c.x,c.z];if(R.waitingActor===c)R.waitingActor=null;R.actors.delete(c);return false;
     }else{
       let target=recoveryTarget(R.path,st,c,L);
       const contact=recoveryContact(world,L,c);
+      // If the captain blocks the dry top, only the first swimmer waits on
+      // the actual grab; the others use separated offshore waiting slots.
+      if(contact&&R.landed&&!R.rider&&!R.waitingActor)R.waitingActor=c;
       st.retry=Math.max(0,st.retry-dt);
-      if(contact&&R.landed&&!R.rider&&!W.ride&&!W.body?.air&&!W.body?.swim&&st.retry<=0){
-        st.retry=.25;
-        const spot=recoveryLanding(world,L,W,base.filter(q=>q!==c&&!q.deckTransfer&&!q.shoreDead));
-        if(spot){R.rider=c;st.ride=recoveryRide(L,c,spot);st.retry=0;c.speed=0;}
+      if(contact&&R.landed&&!R.rider&&R.waitingActor===c&&!W.ride&&!W.body?.air&&!W.body?.swim&&st.retry<=0&&!R.searching){
+        st.retry=.25;R.searching=true;
+        const spot=recoveryLanding(world,L,W,base.filter(q=>q!==c&&!q.deckTransfer&&!q.shoreDead),st.search);
+        if(spot){R.rider=c;R.waitingActor=null;st.ride=recoveryRide(L,c,spot);st.retry=0;c.speed=0;}
       }
       // Only one body enters the rungs at a time. Other swimmers wait outside
       // the contact, separated to either side, without blocking the captain.
-      const waiting=!R.landed||!!R.rider&&R.rider!==c;
+      const waiting=!R.landed||!!R.rider&&R.rider!==c||!!R.waitingActor&&R.waitingActor!==c;
       if(!st.ride&&st.cursor>=R.path.length&&waiting){
         const side=(base.indexOf(c)-1)*.85;
         target=[L.grabX+L.outX*1.1+L.outZ*side,L.grabZ+L.outZ*1.1-L.outX*side];
@@ -395,9 +398,10 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     // expensive first visible pose, every other tick on Low, every tick on High.
     const shown = shorePaintTick === null ? n : Math.floor(++shorePaintTick / (low ? 2 : 1));
     if (shown >= n) shorePaintTick = null;
+    if(recovery)recovery.searching=false;
     base.forEach((c, i) => {
       if(c.shoreDead){
-        if(recovery?.rider===c){clearRecoveryPose(c);recovery.rider=null;}recovery?.actors.delete(c);
+        if(recovery?.rider===c){clearRecoveryPose(c);recovery.rider=null;}if(recovery?.waitingActor===c)recovery.waitingActor=null;recovery?.actors.delete(c);
         c.shoreFall=Math.max(0,(c.shoreFall||0)-dt);c.p.object.visible=c.shoreFall>0&&i<shown;
         if(c.shoreFall>0)c.p.object.rotation.x=-1.45*Math.min(1,(1.15-c.shoreFall)*5);
         return;

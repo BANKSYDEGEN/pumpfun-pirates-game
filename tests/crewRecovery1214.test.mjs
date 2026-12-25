@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import './helpers/threeRegister.mjs';
-const {recoveryLanding,recoveryTrail,recoveryTarget,recoveryContact,recoveryRide,stepRecoveryRide,recoveryProgressClear}=await import('../js/onfoot/crewRecovery.js');
+const {recoveryLanding,recoveryTrail,recoveryTarget,recoveryContact,recoveryRide,stepRecoveryRide,recoveryProgressClear,harborRecoveryLadder}=await import('../js/onfoot/crewRecovery.js');
 const L={upOnly:true,climbable:true,kind:'mole',outX:0,outZ:-1,grabX:0,grabZ:-.55,faceX:0,faceZ:-.32,landX:0,landZ:1.45,yTop:2.4};
 let layer=null;
 const world={layer:y=>layer=y,blocked:(x,z)=>z<0&&layer===2.4||Math.abs(x)>2.5,deckAt:(x,z)=>z>=0&&Math.abs(x)<2.5?2.4:null,groundAtHeight:(x,z,y)=>z>=0&&y>1?2.4:-6,waterAtHeight:(x,z,y)=>z>=0&&y>1?null:0};
@@ -32,4 +32,55 @@ test('moving captain near top stops crossing but not movement away from a close 
  assert.equal(recoveryProgressClear(c,p,L,[{x:.45,y:2.4,z:.75}]),false);
  assert.equal(recoveryProgressClear(c,p,L,[{x:-.2,y:2.4,z:.2}]),true);
  assert.equal(recoveryProgressClear(c,{...p,y:.5},L,[{x:.45,y:2.4,z:.75}]),true);
+});
+
+test('runtime dry route search is resumable and bounded; blocked openings never force a side route',()=>{
+ let n=0;const blocked={...world,blocked:(x,z)=>{n++;return Math.abs(x)>.8;}};
+ const state={next:0},cap={x:0,y:2.4,z:1.45};
+ for(let i=0;i<20;i++){n=0;const spot=recoveryLanding(blocked,L,cap,[],state);assert.equal(spot,null);assert.ok(n<150,n);assert.equal(layer,null);}
+});
+
+test('broader recovery only surveyed+natively replayed mole and boardwalk; no jetty/berth/cove/lagoon/manual or other routes',()=>{
+ for(const kind of ['mole','boardwalk'])assert.equal(harborRecoveryLadder({...L,kind}),true);
+ for(const kind of ['jetty_end','jetty_side','berth_recovery','cove','lagoon','east','hq','street','unknown'])assert.equal(harborRecoveryLadder({...L,kind}),false);
+ assert.equal(harborRecoveryLadder({...L,upOnly:false}),false);assert.equal(harborRecoveryLadder({...L,climbable:false}),false);
+});
+
+test('actual Harbor mole and boardwalk deck/collider survey: only authored lip then clear dry side path, three slots when captain clears',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const PV=await import('../js/island/plazaTown.js'),CO=await import('../js/island/coast.js');
+ const {createHarborDeckLookup}=await import('../js/dock/world.js');
+ const {ladderCatalog,mapLadders}=await import('../js/dock/ladders.js');
+ const town=(lx,lz)=>CO.toHarbor(...CO.t2w(lx,lz)),foot=(x,z)=>CO.toHarbor(x,z);
+ const timber=createHarborDeckLookup(PV.harborParts(town,CO.t2wYaw).decks);
+ const deckAt=(x,z)=>{const [u,v]=CO.w2t(...CO.fromHarbor(x,z));return timber(x,z)??CO.moleWalkY(u,v,PV.bwY(CO.MOLE_JOIN.lx0));};
+ const file=readFileSync(new URL('../assets/island/docks.glb',import.meta.url));
+ const glb=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString()),cols=[];
+ for(const n of glb.nodes){if(n.extras?.colliders)cols.push(...JSON.parse(n.extras.colliders));}
+ assert.ok(cols.length>80);
+ const hit=(x,z)=>{
+   const [u,v]=CO.w2t(...CO.fromHarbor(x,z));
+   return cols.some(q=>q[0]==='b'?Math.abs(u-q[1])<q[3]/2+.45&&Math.abs(v-q[2])<q[4]/2+.45:Math.hypot(u-q[1],v-q[2])<q[3]+.45);
+ };
+ const survey={deckAt,blocked:hit,layer(){}};
+ const map=mapLadders(ladderCatalog({PV,CO,plazaV2:true}),{town,foot}).filter(l=>l.kind==='mole'||l.kind==='boardwalk');
+ assert.equal(map.length,11);assert.equal(map.filter(l=>l.kind==='mole').length,4);
+ for(const L of map){
+   // Registry's runtime sets climbable after resolving the authored landing.
+   assert.ok(harborRecoveryLadder({...L,climbable:true}));
+   const cap={x:L.landX-L.outX*2.6,y:L.yTop,z:L.landZ-L.outZ*2.6},slots=[];
+   const stationary={x:L.landX,y:L.yTop,z:L.landZ};
+   if(L.kind==='boardwalk')assert.equal(recoveryLanding(survey,L,stationary),null,L.id+' wait at occupied mouth');
+   for(let i=0;i<3;i++){
+     const spot=recoveryLanding(survey,L,cap,slots.map(q=>({...q,y:L.yTop})));assert.ok(spot,L.id+' slot '+i);
+     // Fixed authored lip until pivot, then literal .08m dry collider samples.
+     const dx=L.landX-L.faceX,dz=L.landZ-L.faceZ,px=spot.pivotX-L.faceX,pz=spot.pivotZ-L.faceZ;
+     assert.ok(Math.abs(dx*pz-dz*px)<1e-6,L.id+' pivot on exact authored line');
+     const n=Math.ceil(Math.hypot(spot.x-spot.pivotX,spot.z-spot.pivotZ)/.08);
+     for(let k=0;k<=n;k++){const t=k/n,x=spot.pivotX+(spot.x-spot.pivotX)*t,z=spot.pivotZ+(spot.z-spot.pivotZ)*t;
+       assert.ok(!hit(x,z),L.id+' off-authored route collision');assert.ok(Math.abs(deckAt(x,z)-L.yTop)<.16,L.id+' dry support');
+     }
+     slots.push(spot);
+   }
+ }
 });
