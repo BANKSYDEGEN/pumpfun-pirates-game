@@ -32,9 +32,11 @@ test('one compact status node clears on unresolved feedback, expires and reuses 
   const feedback=createCombatFeedback({createElement:node,body},{
     schedule:(fn,ms)=>{timers.set(++id,{fn,ms});return id},cancel:k=>timers.delete(k)});
   feedback.show(null);assert.equal(body.children.length,0);
-  feedback.show('cover');const [view]=body.children; const [icon,text]=view.children;
+  feedback.show('cover');assert.equal(body.children.length,0);assert.equal(timers.size,0);
+  feedback.show('backstop');const [view]=body.children; const [icon,text]=view.children;
   assert.equal(icon.attrs['aria-hidden'],'true'); assert.equal(text.attrs.role,'status');
-  assert.equal(text.textContent,'BLOCKED BY COVER'); assert.equal(view.dataset.cue,'cover');assert.equal(view.hidden,false);
+  assert.equal(text.textContent,'BACKSTOP'); assert.equal(view.dataset.cue,'cover');assert.equal(view.hidden,false);
+  feedback.show('cover');assert.equal(view.hidden,true);assert.equal(text.textContent,'');assert.equal(timers.size,0);
   feedback.show('contact');assert.equal(body.children.length,1); assert.equal(timers.size,1);
   assert.equal(text.textContent,'LOCAL CONTACT');assert.equal(timers.get(id).ms,650);
   timers.get(id).fn();assert.equal(view.hidden,true);assert.equal(text.textContent,'');

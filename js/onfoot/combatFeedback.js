@@ -9,7 +9,7 @@ const COPY = Object.freeze({
   ship: { label: 'HULL HIT', symbol: '✓', cue: 'hit' },
   captain: { label: 'CAPTAIN HIT', symbol: '✓', cue: 'hit' },
   contact: { label: 'LOCAL CONTACT', symbol: '◇', cue: 'contact' },
-  cover: { label: 'BLOCKED BY COVER', symbol: '▥', cue: 'cover' },
+  // World-cover impacts are intentionally silent; keep backstop practice feedback.
   backstop: { label: 'BACKSTOP', symbol: '▥', cue: 'cover' },
   miss: { label: 'MISS', symbol: '○', cue: 'miss' },
 });
