@@ -2,7 +2,7 @@ import './helpers/threeRegister.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {worldWardrobeLit,ITEM_BY_ID} from '../js/pirateItems.js';
+import {worldWardrobeLit,compactMappedHeadProgram,ITEM_BY_ID} from '../js/pirateItems.js';
 import {worldWardrobeReadFloor} from '../js/pirateGLB.js';
 import {GEAR_RENDERS,raulItemOf} from '../js/pirateGear.js';
 import {readFileSync} from 'node:fs';
@@ -50,4 +50,40 @@ test('world load and captain paths opt in while figure preview default remains o
  assert.equal((item.match(/itemMaterial\(src, low, two, worldWardrobeLit\(p,def\)\)/g)||[]).length,2);
  assert.match(item,/if\(worldWardrobeLit\(p,def\)\)\{/);
  assert.match(gear,/worldWardrobeReadFloor\(mat\)/);
+});
+
+test('mapped opaque compact crowns share program while preserving per-material cull semantics',()=>{
+ const p={lod:'lo',_compactV9:true,worldLitWardrobe:true};
+ const stock=(side,extra={})=>worldWardrobeReadFloor(new T.MeshLambertMaterial({name:'item_lo',side,map:new T.Texture(),vertexColors:true,...extra}));
+ const a=stock(T.DoubleSide),b=stock(T.FrontSide),c=stock(T.DoubleSide);
+ assert.ok(compactMappedHeadProgram(p,ITEM_BY_ID.crown,a));
+ assert.ok(compactMappedHeadProgram(p,ITEM_BY_ID.crown,b));
+ assert.ok(compactMappedHeadProgram(p,ITEM_BY_ID.hat_tricorn,c));
+ assert.equal(a.customProgramCacheKey(),b.customProgramCacheKey());assert.equal(a.customProgramCacheKey(),c.customProgramCacheKey());
+ assert.equal(b.side,T.DoubleSide);
+ const shaders=[a,b,c].map(m=>{const s={...T.ShaderLib.lambert,uniforms:{}};m.onBeforeCompile(s);return s});
+ assert.equal(shaders[0].fragmentShader,shaders[1].fragmentShader);
+ assert.equal(shaders[0].fragmentShader,shaders[2].fragmentShader);
+ assert.match(shaders[1].fragmentShader,/if\(compactHeadFrontOnly>\.5&&!gl_FrontFacing\)discard/);
+ assert.match(shaders[1].fragmentShader,/clothLight/);
+ assert.deepEqual(shaders.map(s=>s.uniforms.compactHeadFrontOnly.value),[0,1,0]);
+ assert.notEqual(shaders[0].uniforms.compactHeadFrontOnly,shaders[1].uniforms.compactHeadFrontOnly);
+ assert.equal(compactMappedHeadProgram(p,ITEM_BY_ID.crown,b),false,'idempotent');
+ for(const [rig,def,m] of [
+  [{...p,worldLitWardrobe:false},ITEM_BY_ID.crown,stock(T.FrontSide)],
+  [{...p,forCrew:true},ITEM_BY_ID.crown,stock(T.FrontSide)],
+  [{...p,lod:'hi'},ITEM_BY_ID.crown,stock(T.FrontSide)],
+  [{...p,_compactV9:false},ITEM_BY_ID.crown,stock(T.FrontSide)],
+  [p,ITEM_BY_ID.crown_imperial,stock(T.FrontSide)],
+  [p,ITEM_BY_ID.crown,stock(T.FrontSide,{map:null})],
+  [p,ITEM_BY_ID.crown,stock(T.FrontSide,{transparent:true})],
+  [p,ITEM_BY_ID.crown,stock(T.FrontSide,{alphaTest:.5})],
+  [p,ITEM_BY_ID.crown,stock(T.BackSide)],
+ ]){
+  const k=m.customProgramCacheKey(),side=m.side;assert.equal(compactMappedHeadProgram(rig,def,m),false);
+  assert.equal(m.customProgramCacheKey(),k);assert.equal(m.side,side);
+ }
+ const custom=new T.MeshLambertMaterial({name:'item_lo',map:new T.Texture(),side:T.DoubleSide});
+ custom.onBeforeCompile=s=>{s.fragmentShader+='//retint'};custom.customProgramCacheKey=()=> 'retint';
+ worldWardrobeReadFloor(custom);assert.equal(compactMappedHeadProgram(p,ITEM_BY_ID.crown,custom),false);
 });

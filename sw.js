@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1210'; // Share the compact V9 body shader across male and female world avatars.
+const VERSION = 'pfp-v1211'; // Share the compact V9 body shader across male and female world avatars.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -422,7 +422,7 @@ const SHELL = [
   "./js/tavern/pub.js",
   "./js/tavern/social.js",
   "./js/tavern/sports.js",
-  "./js/tavern/surfaces.js",
+  "./js/tavern/surfaces.js", "./js/tavern/albedos.js", "./js/tavern/albedos.worker.js",
   "./js/tavern/timbers.js",
   "./js/legendary/armory.js",
   "./js/legendary/collection.js",
@@ -573,6 +573,21 @@ const SHELL = [
 ];
 // [v100] art (GLBs + kit textures, ~12 MB): fetched in the background after install (never blocks the update); the fetch handler caches whatever a device actually loads
 const ASSETS = [
+  // Lossless tavern surfaces: on-demand in normal launches.
+  "./assets/tavern/albedo-v1/deck-high.webp",
+  "./assets/tavern/albedo-v1/deck-low.webp",
+  "./assets/tavern/albedo-v1/fabric-high.webp",
+  "./assets/tavern/albedo-v1/fabric-low.webp",
+  "./assets/tavern/albedo-v1/metal-high.webp",
+  "./assets/tavern/albedo-v1/metal-low.webp",
+  "./assets/tavern/albedo-v1/parquet-high.webp",
+  "./assets/tavern/albedo-v1/parquet-low.webp",
+  "./assets/tavern/albedo-v1/roof-high.webp",
+  "./assets/tavern/albedo-v1/roof-low.webp",
+  "./assets/tavern/albedo-v1/stone-high.webp",
+  "./assets/tavern/albedo-v1/stone-low.webp",
+  "./assets/tavern/albedo-v1/wood-high.webp",
+  "./assets/tavern/albedo-v1/wood-low.webp",
   // On-demand artwork for the two loading screens.
   "./assets/passage/montage-poster.webp", "./assets/passage/montage-poster-portrait.webp",
   "./assets/fonts/CinzelDecorative-Bold.ttf",
@@ -753,7 +768,7 @@ const VENDOR_FILES = [
 // copies at once, each re-opening every old cache, plus a 110-file addAll burst. Now: old caches opened ONCE, every list walked by a small pool
 // (8 at a time), and phones skip the desktop-only art (heavy(): the hi kits, full-size island GLBs incl. captains_quarters.glb, cached on first use).
 const isPhone = () => new URL(self.location.href).searchParams.get('m') === '1' || /Android|iPhone|iPad|iPod|Mobile/i.test(self.navigator?.userAgent || '');
-const heavy = (u) => (u.startsWith('./assets/passage/') && u.endsWith('-wide.webp')) || /_hi\.glb$/.test(u) || (/\/island\/[a-z_]+(\.webp)?\.glb$/.test(u) && !/_low/.test(u)) || (/\/kit\/[a-z_]+\.(glb|jpg)$/.test(u) && !/_lo\.(glb|jpg)$/.test(u)) || /captains_quarters\.glb$/.test(u);
+const heavy = (u) => /\/assets\/tavern\/albedo-v1\/[^/]+-high\.webp$/.test(u) || (u.startsWith('./assets/passage/') && u.endsWith('-wide.webp')) || /_hi\.glb$/.test(u) || (/\/island\/[a-z_]+(\.webp)?\.glb$/.test(u) && !/_low/.test(u)) || (/\/kit\/[a-z_]+\.(glb|jpg)$/.test(u) && !/_lo\.(glb|jpg)$/.test(u)) || /captains_quarters\.glb$/.test(u);
 async function pool(list, n, fn) { let i = 0; const run = async () => { while (i < list.length) { const u = list[i++]; try { await fn(u); } catch {} } }; await Promise.all(Array.from({ length: Math.min(n, list.length) }, run)); }
 const releaseNumber = k => { const m=/^pfp-v(\d+)(-bridge)?$/.exec(k); return m ? Number(m[1])+(m[2]?.length ? .5 : 0) : NaN; };
 const olderRelease = k => releaseNumber(k) < releaseNumber(VERSION);
@@ -813,19 +828,19 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1210",
+  "version": "v1211",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "b17ae66f2f7123200b83cfbcf0077084aef482d9d648f3bba9cf117e3d5efb67",
-    "./index.html": "c66678c6dd52a24fe9234144493654d685d28b03efdcc5f2e2975be4daed9de2",
+    "./index.html": "1f3330a0a9f5d9d0ecfd3f341ed504295e71035bc75f9ec52d8af71284cd18e2",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "2cc54d7fb6b684677cb1b699bbf2b866d51de154f5cb9cb71c4c592a4516d322",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "5f077ae3d0c8035a26127b09819a0bd0f7f47af93c6564ab1475c07da02ecfa8",
     "./js/adminWorld.js": "967b1d50e47ad628d28b18ab7c88936f7db6ed5687ffbcd97b72e3d96b0c6545",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "3109c5f3f12e151b4e5adb8b4f3fe03f2ba5e070852ec0f2536e7927c38802a8",
+    "./js/buildVersion.js": "2b7fdbd593fd5eb94ce98ff54353a572269e59378b04246f1c9111d2ea2bcfbd",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -850,7 +865,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/gpuWarmup.js": "efe6c7a709a77a74cb5d272558acf20f0d9bf94bea80eb57d020ac70fbf25bdb",
     "./js/dock/harborShipModel.js": "47b0ca759b74291b8d97b2659c915a460f529676cb5c9b0fe5b757f663200dc0",
     "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
-    "./js/dock/index.js": "f926b0c2cbff1e8dbb6c3be6559a9b0e3a964570a8c6ce619ddc8e9b1f87caef",
+    "./js/dock/index.js": "58438b78fecba40f880bf2ae04d2345f12b5ec14ce26032eb83dc7b8c71811c7",
     "./js/dock/missionTracker.js": "07e7489ace532d96ac19368793a8a303cfe01c392280baf6ff58297d3d7849ac",
     "./js/dock/nftAura.js": "a3c8882891654a2879ddfe73339cbb053bd84402fdfbfec50184e98efe9be7fd",
     "./js/dock/pillyPatrol.js": "6d59ad43ecc28a2ced18f35d5b8bed71cb7e7fe5aca5b77af9a2bb4bcd16e4e1",
@@ -989,7 +1004,7 @@ const RELEASE_INTEGRITY = {
     "./js/pillyV9.js": "cc230f3cf2bdebb72dc3d9fe0c49da4564b484c3549e8de0c346ee6504a2b33d",
     "./js/pirateGLB.js": "dbcc1d2138a60d7cfc4f9171fc6b0fa75486b281f6b89109669a3119de9d2b8b",
     "./js/pirateGear.js": "dbfd2600e0a5642c8448c857d27ca9600bc7e5af5b70a352e9a8e34075dc2820",
-    "./js/pirateItems.js": "66357d04d285ee5e9d4da6ec5b11410db8b251bbdd85a99c20ffaf165bc6e724",
+    "./js/pirateItems.js": "b75c975feef844981fc88a9831487257f6aa0b1b145b0a932c31f06e2bc351e4",
     "./js/pirateTailoring.js": "32cf3b467204ee84b502aad744357922e1e064ad73391ef2ade6662929f7ec42",
     "./js/pirateV8Ultra.js": "d035ad6d9b073d6ad520a91e08ad995dd5a28471832e3392f5e0ad5ae02e9380",
     "./js/pirateV9.js": "afe8c7658cfe6f4294515d42301543389d897fab2aaf7b32f5a2b790512ab2a1",
@@ -1020,6 +1035,13 @@ const RELEASE_INTEGRITY = {
     "./js/shop.js": "58f98b81d34a73f231bff0f18f444a38b86b15aeab89945fc6f620bb0667a09c",
     "./js/shopCatalog.js": "40d0b7993683162d9bb87a84b6395a0d9046764145aadac287ba178884580588",
     "./js/swimRig.js": "872ab72e181bfbef5563b350613f4145be5d63e5cd7a1659286a7975f55e8a60",
+    "./js/tavern/albedos.js": "d72ec38172947b38df755a2b34d63ff85aa23feb7bcf707f281fb9f69679e3d2",
+    "./js/tavern/albedos.worker.js": "72a4299f13fd99c688c37c724c6cc8b66abde15915a463f5771ab6c74cbc23c0",
+    "./js/tavern/hall.js": "11987b5478c2d57fadecc9d3550c3358c9d07d6d4dc7702ca1fc79038762eb2e",
+    "./js/tavern/native.js": "4c68c3a44cb4d8e89dc872d87a5d72a5a32a37332e60b2bd73033dfbb8a0abaa",
+    "./js/tavern/pub.js": "0502050c59418b7bdfc4003d560c4fdb8140f51eb907585c289192c7f08a08e2",
+    "./js/tavern/surfaces.js": "f6e3836d8627962edd836a77d7fb1c2c5e185029f582f4397d070659dbf945b0",
+    "./js/tavern/timbers.js": "ef4b557de81caf416b3a246b08d4ed23cfc29eeae3e20ecb272e6c2a17a7709d",
     "./js/toon.js": "e13a3287208337a2024d65df5325976babce8491ee9498d03c946275cd835ced",
     "./js/transport.js": "090895eefc1580908c7900b16073f2966a292181fcdd8f3d2e4bfccdaccf53c9",
     "./js/updateNotice.js": "84b1ca32378bbccb2bfd9b8cd5b7626aa8d7ba9159009f8e0c5d7a11d7903a93",

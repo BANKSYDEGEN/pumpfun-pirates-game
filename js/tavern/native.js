@@ -5,6 +5,7 @@ import { audioState } from '../audio.js';
 import { BONES, rig, arm, leg, eul, sm } from '../onfoot/swimPose.js';
 import { EMOTE_POSES } from '../onfoot/emotePose.js';
 import { createPub } from './pub.js';
+import { prepareTavernAlbedos } from './albedos.js';
 import { clipBoom, seats, toLocal, toHarbor } from './layout.js';
 
 const MOVE = ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
@@ -107,10 +108,11 @@ function frameSeat(w) {
   w.dist = d;
 }
 
-export function createNativeTavern({world,walker,pirate,fnet,battle,myId,low,camera,canvas,blocked,deliver}) {
+export async function createNativeTavern({world,walker,pirate,fnet,battle,myId,low,camera,canvas,blocked,deliver}) {
   const w = walker.w, actors = new Map();
   let ready = false, lock = null, grace = 0, frame = 0, priorZoom = null;
-  const pub = createPub({parent:world.tavernRoot, low, myId, deliver, place, pose, camera, canvas, walker, pirate});
+  const albedos = await prepareTavernAlbedos(low);
+  const pub = createPub({parent:world.tavernRoot, low, myId, deliver, place, pose, camera, canvas, walker, pirate,albedos});
 
   function halt() {
     for (const code in w.keys) w.keys[code] = false;

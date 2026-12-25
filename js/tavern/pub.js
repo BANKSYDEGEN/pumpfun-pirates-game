@@ -6,8 +6,8 @@ import {createSports} from './sports.js';
 import {inside,toLocal,tables,seats,dart,pool} from './layout.js';
 const dist=(x,z,q)=>Math.hypot(q[0]-x,q[1]-z);
 const TUNES=['Play music','Pause music'];
-export function createPub({parent,low=false,myId,deliver,place,pose,camera,canvas,walker,pirate,skullUrl='assets/skull_transparent.png'}){
- const hall=createHall(parent,low,skullUrl),music=createMusic();
+export function createPub({parent,low=false,myId,deliver,place,pose,camera,canvas,walker,pirate,albedos=null,skullUrl='assets/skull_transparent.png'}){
+ const hall=createHall(parent,low,skullUrl,albedos),music=createMusic();
  let kind='off',seat=-1,x=0,z=0,t=0,deadline=0,modal=false;
  const social=createSocial({myId,nearby:(hx,hz)=>inside(...toLocal(hx,hz)),
    validSeat(i,hx,hz){const s=seats[i];return !!s&&!s.guest&&dist(s.x,s.z,toLocal(hx,hz))<.96},

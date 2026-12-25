@@ -60,7 +60,7 @@ const fs=`
    #include <colorspace_fragment>
    #include <fog_fragment>
  }`;
-export function joinery(parent,low){
+export function joinery(parent,low,albedos=null){
  let seed=11283;
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const cache=new Map(),groups=new Map(),loaded=[],clock={value:0},pulse={value:0};
@@ -130,7 +130,8 @@ export function joinery(parent,low){
    let m;
    if(mat==='glow')m=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
    else{
-    const tex=mat==='plain'?white:mat==='dial'?parquet(low):surface(mat,low);
+    const tex=mat==='plain'?white:albedos?albedos.get(mat==='dial'?'parquet':mat):mat==='dial'?parquet(low):surface(mat,low);
+    if(!tex)throw new Error('Missing tavern albedo '+mat);
     tex.anisotropy=low?1:4;loaded.push(tex);
     m=new T.ShaderMaterial({fog:true,vertexColors:true,side:T.DoubleSide,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),albedo:{value:tex},shade:{value:shade},time:clock,beat:pulse,brass:{value:mat==='metal'?1:0}},vertexShader:vs,fragmentShader:fs});
    }

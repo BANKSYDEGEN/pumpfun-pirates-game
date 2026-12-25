@@ -861,6 +861,30 @@ function repairFemaleStripeBake(m, low) {
 // intentional Ghost inlay full-bright on Low and pet rigs/baked crew in
 // their original material path; ordinary world clothing reacts to light.
 export const worldWardrobeLit = (p, def) => !!p.worldLitWardrobe&&!p.forCrew&&!def.meshy&&!def.glow&&!def.id.includes('_ghost_');
+// The real mapped compact crowns have the same ordinary world Lambert shader
+// except for culling: male DoubleSide, female FrontSide. Preserve the female
+// crown's front-only fragments while sharing the already-drawn male program.
+// Other standard mapped DoubleSide items must keep that same shared key.
+export function compactMappedHeadProgram(p,def,m){
+  if(p.lod!=='lo'||!p._compactV9||!worldWardrobeLit(p,def)||!m?.isMeshLambertMaterial||
+     m.name!=='item_lo'||!m.map||m.transparent||m.opacity!==1||m.alphaTest>0||m.alphaHash||
+     m.userData.compactMappedHeadProgram||!m.userData.worldWardrobeReadFloor||
+     m.customProgramCacheKey()!==THREE.Material.prototype.onBeforeCompile.toString()+'|wardrobe-read2')return false;
+  const front=m.side===THREE.FrontSide;
+  if(m.side!==THREE.DoubleSide&&!(front&&def.id==='crown'))return false;
+  const old=m.onBeforeCompile,key=m.customProgramCacheKey.bind(m),frontOnly={value:front?1:0};
+  m.side=THREE.DoubleSide;
+  m.onBeforeCompile=(s,r)=>{
+    old.call(m,s,r);
+    s.uniforms.compactHeadFrontOnly=frontOnly;
+    s.fragmentShader='uniform float compactHeadFrontOnly;\n'+s.fragmentShader.replace(
+      '#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(compactHeadFrontOnly>.5&&!gl_FrontFacing)discard;');
+  };
+  m.customProgramCacheKey=()=>key()+'|compact-mapped-side1';
+  m.userData.compactMappedHeadProgram=true;
+  m.needsUpdate=true;
+  return true;
+}
 function itemMaterial0(src, low, lit) {
   if (low) return new (lit ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ name: 'item_lo', map: src.map || null, vertexColors: true });
   return new THREE.MeshToonMaterial({ name: 'item_hi', map: src.map || null, normalMap: src.normalMap || null, vertexColors: true, gradientMap: gradient() });
@@ -2757,7 +2781,7 @@ export async function equip(p, id, opts = {}) {
   if(p.v9&&it.obj)it.obj.userData.characterVersion=9;
   finishUltraWardrobe(p,def,it.obj?.material,skullTexture);
   if(worldWardrobeLit(p,def)){
-    it.obj?.traverse(o=>{if(o.isMesh)worldWardrobeReadFloor(o.material);});
+    it.obj?.traverse(o=>{if(o.isMesh){worldWardrobeReadFloor(o.material);compactMappedHeadProgram(p,def,o.material);}});
     if(it.decal?.material)worldWardrobeReadFloor(it.decal.material);
   }
   if (p.items[def.slot]) drop(p.items[def.slot]);

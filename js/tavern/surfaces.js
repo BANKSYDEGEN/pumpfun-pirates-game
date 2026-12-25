@@ -1,5 +1,5 @@
 // Tiled albedos use a light base to keep the painted timber and stone tints.
-import * as T from 'three';
+import * as T from '../../vendor/three-0.165.0/build/three.module.min.js';
 const {PI,sin,cos,abs,min,max,floor}=Math,TAU=PI*2;
 function rng(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)}
 function board(w,h=w,read=false){

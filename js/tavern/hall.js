@@ -9,9 +9,9 @@ import {syncTavernExterior,tavernDetailVisible} from './exterior.js';
 const {PI,cos,sin,abs}=Math,H=PI/2,TAU=2*PI;
 const brass=0xf0b854,brz=0x945224,honey=0x975335,oak=0x68371e,tar=0x311820,blue=0x14414e,
  green=0x13594e,cream=0xffe9ae,iron=0x312832;
-export function createHall(parent,low,skullUrl){
+export function createHall(parent,low,skullUrl,albedos=null){
  const body=new T.Group(),company=new T.Group();body.name='The Gilded Kraken';body.visible=company.visible=false;parent.add(body,company);
- const j=joinery(body,low),{box,cyl,ring,ball,beam,mesh,shadow,rand}=j;
+ const j=joinery(body,low,albedos),{box,cyl,ring,ball,beam,mesh,shadow,rand}=j;
  const art=createBoards(low,skullUrl),cast=makeCast(company,low);
  const glints=[],cones=[];
  function shine(x,y,z,s=1,col=0xff993f){glints.push([x,y,z,s,col]);}
