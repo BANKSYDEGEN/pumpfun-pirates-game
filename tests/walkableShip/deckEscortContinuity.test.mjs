@@ -120,3 +120,29 @@ for(const wet of [false,true])test('actual max Diamond authored '+(wet?'wet':'dr
   console.log('actual Diamond '+(wet?'water':'shore')+' launch slots',order,'max planar frame delta',maxDelta.toFixed(3));
  }finally{disposeShip(ship);}
 });
+
+for(const quality of ['low','high'])test(quality+' crowd at Diamond gangplank nose yields without body tunneling',()=>{
+ setCrewQuality(quality,quality==='low');
+ const ship=compilePreview({hull:6,cannons:8,sails:6,armor:6},{quality,ownerGunDeck:true,flagMap:new T.Texture(),skin:pvpSkin('diamond'),pvp:true});
+ try{
+  const U=ship.userData,body=U.body,lod=crewLodOf(body),original=Array.from({length:3},()=>({motion:{},position:new T.Vector3()}));assert.ok(deckhandPatrols(body,original));
+  const frame={x:0,y:1,z:0,yaw:0,scale:1.15},p=U.walkInfo.boardingBay.plank,W={body:{y:0},keys:{KeyW:true},yaw:Math.PI/2},contacts=deckCrewContacts(body),S=mountDeckSurface(U,frame,()=>W,lod.userData.seats,contacts),D={surface:S,frame,mesh:ship};
+  for(const side of [-1,1]){
+    const initial=original.map((a,i)=>({...a.motion,seat:a.seat,x:side*(p.end-.10-i*.43),y:p.y,z:p.z, yaw:side*Math.PI/2}));
+    const E=createDeckEscort(D,initial,contacts);
+    [W.x,W.y,W.z]=S.global(side*(p.end-1.85),p.y,p.z);W.body.y=W.y;W.yaw=side*Math.PI/2;
+    let advance=0,minGap=Infinity;
+    for(let n=0;n<450;n++){
+      setDeckhandMotion(body,E.step(W,1/60));
+      const [u,v]=S.local(W.x,W.z),nx=W.x+side*.055;
+      if(!S.blocked(nx,W.z,W.x,W.z)){W.x=nx;W.y=W.body.y=S.ground(W.x,W.z);advance+=.055}
+      for(const a of E.actors)minGap=Math.min(minGap,E.gap(a,E.point(W)));
+      if(side*u>=p.end-.06)break;
+    }
+    const [u,v]=S.local(W.x,W.z);
+    console.log('crowd',quality,side,p.hw,advance,minGap,'nose gap',p.end-side*u,E.actors.map(a=>[a.x,a.z]));
+    assert.ok(p.end-side*u<.2,'captain reaches real nose despite three actors');
+    assert.ok(minGap>=.48,'captain never tunnels through trio');
+  }
+ }finally{disposeShip(ship)}
+});

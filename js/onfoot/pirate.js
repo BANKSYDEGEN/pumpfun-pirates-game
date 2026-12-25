@@ -15,11 +15,13 @@ import { makeGroundContact } from './groundContact.js';
 import { makeFootMotion } from './footMotion.js';
 import { makeFootSkin } from './footSkin.js';
 import { currentFootSkin } from './skinChoice.js';
+import { localWeaponLook, setObjLook, wsyncOn } from './weaponLook.js';
 import { playLocomotion, gait } from './locomotion.js';
 import { makeSharkPunchPose } from './sharkPunchPose.js';
 import { swimPose } from './swimPose.js'; // [Raul swim-anim] tread / crawl / pull-up / surface kick
 import { emotePose, startEmote } from './emotePose.js'; // [Raul emotes] quick-chat body motions on land
 
+const LOCAL_WEAPON_LOOK_ON = wsyncOn();
 const SKINS = [0xd99b6c, 0xf2c9a0, 0xe0a97c, 0xc68a5e, 0x9a6440, 0x6e4528];
 const HAIR = [0x2b1b12, 0x4a2c17, 0x161616, 0x8a5a2b, 0xc9a25a];
 const TROUSERS = 0x5b4636, BOOT = 0x1d1b1a, BELT = 0x2a1a10, BUCKLE = 0xffc93c;
@@ -131,8 +133,16 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   let scuba=null,scubaPending=false,scubaFailed=false,salvageScuba=false,scubaOutfit=false;
   let readyRig=null, v4 = null, costume = null, sharkPunchPose=null, groundContact = null, groundedRig = null, fig = null, disposed = false;
   const viewLook={gear:null,gearColors:null,scubaVisual:false,pirateSkin:null};
+  // The same local walker owns the deck and shore avatar. Shore combat's
+  // tick intentionally stays off aboard, so it must not be the only source
+  // of our cosmetic weapon look. Stamp the real avatar BEFORE the outfit's
+  // carry post appears, and keep its cached look fresh even outside combat.
+  function refreshWeaponLook() {
+    if (local && LOCAL_WEAPON_LOOK_ON) setObjLook(root, localWeaponLook());
+  }
   function prepare() {
     if (fig || disposed) return;
+    refreshWeaponLook();
     fig = pirateFigure({ look, low, height: PIRATE_STANDING_HEIGHT, gear: deferredGear ? deferredGear() : gear,
       local, bodyFromGear, worldLitWardrobe, voiceKey: local ? LOCAL_VOICE_FACE : voiceKey, onReady: (p,dressed) => {
         readyRig=null;Promise.resolve(dressed).then(()=>{if(!disposed&&v4===p&&p.gearKey)readyRig=p;}).catch(()=>{});
@@ -160,6 +170,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   }
   let ph = 0, blend = 0, t = 0;
   function update(dt, speed = 0, state = 'idle') {
+    refreshWeaponLook();
     if (!fig && !waitingForDraw && root.visible) prepare();
     if (root.userData.canoeSeat) { state = 'canoe'; speed = 0; }
     if (v4) {

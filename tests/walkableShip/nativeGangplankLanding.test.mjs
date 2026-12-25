@@ -22,18 +22,19 @@ const {createHarborDeckLookup}=await import('../../js/dock/world.js');
 const {parkedPose}=await import('../../js/dock/parkPose.js');
 const {boardReach}=await import('../../js/hullReach.js');
 const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
-const {makeBoarding,planShoreJump,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreBoardPose,rebaseShoreContact,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw}=await import('../../js/shipAccess.js');
+const {makeBoarding,planShoreJump,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreBoardPose,rebaseShoreContact,shipRailJump,plankWalkOff,boardingPlankY,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw}=await import('../../js/shipAccess.js');
 const {createShipSwimHull}=await import('../../js/dock/shipSwimHull.js');
 const dock=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
 const {deckCrewContacts}=await import('../../js/crew.js');
 const mount=new Function('deckCrewContacts','THREE','mountDeckSurface','walker','crewLodOf','docking',
   dock.slice(dock.indexOf('  function accessFrame('),dock.indexOf('  function maintainPlank('))+';return accessFrame;').bind(null,deckCrewContacts);
-const hooks=new Function('world','get','P','moored','shoreJumpContact','shoreHullSweep','shoreAirDeflection','createShipSwimHull',`let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
+const hooks=new Function('plankWalkOff','THREE','world','get','P','moored','shoreJumpContact','shoreHullSweep','shoreAirDeflection','createShipSwimHull',`let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
 const walker={get w(){return get().w;},snapCam(){get().snapCam()}};
+const liveShipPoint=(D,x,y,z)=>{const [a,b]=D.surface.local(x,z);return D.deckFrame.localToWorld(new THREE.Vector3(a,(y-D.frame.y)/(D.frame.scaleY??D.frame.scale),b));};
 const game={t:0},lastHitT=-Infinity,HULL_COMBAT_LOCK_S=10,coastContacts={blocked:()=>false};
 const ctx={pvp:()=>null},ADM={},houses=null,shipHull=null;
 `+dock.slice(dock.indexOf('  function shoreContact('),dock.indexOf('  walkWorld.climb=('))+
-';return {world:walkWorld,updateHullContact,contact:shoreContactHit,armed:()=>shoreJump,arm:j=>shoreJump=j,setDeck:D=>{deckWalk=D;onFoot=!D;}};');
+';return {world:walkWorld,updateHullContact,contact:shoreContactHit,armed:()=>shoreJump,arm:j=>shoreJump=j,setDeck:D=>{deckWalk=D;onFoot=!D;}};').bind(null,plankWalkOff,T);
 
 const layout=await coastLayout(),F=layout.FM, deckAt=createHarborDeckLookup(layout.decks);
 const world={deckAt,ground:(x,z)=>Math.max(deckAt(x,z)??-Infinity,F.H(...layout.harborToFoot(x,z))),
@@ -347,4 +348,48 @@ test('Golden B7 at a high crest gets only a proven dry-to-live-timber takeoff',(
     assert.ok(wood&&Math.abs(wood.point.y-draw.y)<.005);
     D.bridge.remove();
   }finally{disposeShip(mesh);mesh.removeFromParent();}
+});
+
+for(const quality of ['low','high'])test(quality+' actual fitted ship planks permit an ordinary outward walk on both sides; closed rails and crew retain collision',()=>{
+  let fitted=0, exits=0;
+  for(let hull=0;hull<=6;hull++){
+    const mesh=compilePreview({hull,cannons:8,sails:6,armor:6},{quality,flagMap,skin:pvpSkin('diamond'),pvp:true});
+    group.add(mesh);
+    try{
+      const p=mesh.userData.walkInfo.boardingBay.plank;if(!p)continue;fitted++;
+      for(const [bid,side] of [['B1',1],['B2',-1]])for(const wet of [false,true]){
+        const b=layout.berths.find(q=>q.id===bid),s={...parkedPose({mesh},b),mesh,alive:true};
+        mesh.position.set(s.x,.14,s.z);mesh.rotation.y=s.yaw;mesh.updateMatrixWorld(true);
+        let pilot;
+        const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth:b})(s,wet),S=D.surface;
+        // Exact production walker and its extracted actual dock collision hooks,
+        // backed by deterministic lower dry floor or wet water after the edge.
+        const localWorld={...world,deckAt:()=>wet?null:0,groundAtHeight:()=>wet?-8:0,waterAtHeight:()=>wet?0:null,ground:()=>wet?-8:0,water:()=>wet?0:null,blocked:()=>false};
+        const h=hooks(localWorld,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,createShipSwimHull);
+        pilot=createWalker({camera:new T.PerspectiveCamera(),canvas:{addEventListener(){}},world:h.world,
+          pirate:{object:new T.Group(),update(){}},low:quality==='low'});
+        const [x,y,z]=S.global(side*(p.end-.18),boardingPlankY(p,p.end-.18),p.z), W=pilot.w;
+        W.y=W.body.y=y;h.setDeck(D);pilot.enter(x,z,s.yaw+side*Math.PI/2);W.y=W.body.y=W.body.last=y;
+        const [nx,,nz]=S.global(side*(p.end+.08),p.y,p.z);
+        assert.ok(S.blocked(nx,nz,x,z),'baseline boundary blocked'); // exact pre-patch collision
+        const [bx,,bz]=S.global(side*(p.end+.08),p.y,p.z+p.hw+.15);
+        assert.equal(plankWalkOff(D,W,bx,bz,x,z,()=>true),null,'not a nose crossing');
+        assert.equal(plankWalkOff({...D,visit:{}},W,nx,nz,x,z,()=>true),null);
+        assert.equal(plankWalkOff(D,W,nx,nz,x,z,()=>false),null,'external wall/raised ledge');
+        const orig=S.crewBlocked;S.crewBlocked=()=>true;
+        assert.equal(plankWalkOff(D,W,nx,nz,x,z,()=>true),null,'real crew body still obstructs');S.crewBlocked=orig;
+        pilot.onKey({code:'KeyW'},true);
+        for(let i=0;i<90&&!D.dockJump?.outside(W.x,W.z);i++)pilot.update(1/60);
+        pilot.onKey({code:'KeyW'},false);
+        assert.ok(D.dockJump?.walkingExit&&D.dockJump.outside(W.x,W.z),[hull,quality,side,wet,W.x,W.z,S.local(W.x,W.z)]);
+        assert.equal(W.jumps,0,'no synthetic jump');assert.ok(W.body.air,'gravity starts the descent');
+        const [u,v]=S.local(W.x,W.z),live=D.deckFrame.localToWorld(new T.Vector3(u,(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale),v));
+        W.x=live.x;W.z=live.z;W.y=W.body.y=live.y;W.body.last=null;h.setDeck(null);
+        for(let i=0;i<180&&W.body.air;i++)pilot.update(1/60);
+        assert.equal(W.body.air,false);assert.equal(W.body.swim,wet);
+        exits++;
+      }
+    }finally{disposeShip(mesh);mesh.removeFromParent();}
+  }
+  assert.ok(fitted>=1&&exits===fitted*4);console.log('ordinary gangplank exits',quality,fitted,exits);
 });

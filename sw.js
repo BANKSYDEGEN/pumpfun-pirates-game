@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1208'; // Cancel stale wardrobe preview work; stage owner crew updates and reuse resident cabin buffers.
+const VERSION = 'pfp-v1209'; // Keep equipped weapon look on deck and allow ordinary outward steps from open plank noses.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -813,19 +813,19 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1208",
+  "version": "v1209",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "b17ae66f2f7123200b83cfbcf0077084aef482d9d648f3bba9cf117e3d5efb67",
-    "./index.html": "844414f74e4c068ddef76d56fc754de2258828dda3b15272a304fa4ae1ded0b0",
+    "./index.html": "78c39a5fd717919a45b0168adedb9c1b75c1ddd2a40b086630499f5690a3ebd5",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "2cc54d7fb6b684677cb1b699bbf2b866d51de154f5cb9cb71c4c592a4516d322",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "5f077ae3d0c8035a26127b09819a0bd0f7f47af93c6564ab1475c07da02ecfa8",
     "./js/adminWorld.js": "967b1d50e47ad628d28b18ab7c88936f7db6ed5687ffbcd97b72e3d96b0c6545",
     "./js/boot.js": "7cf34db4f43e8a4339a44079a247eeb98e00ef51ac141202df68cfe488b8f2b5",
-    "./js/buildVersion.js": "71632156b795912b9b875e433c5d3fe300c613f4ba74f8f9fe275c9f9bd4204f",
+    "./js/buildVersion.js": "5f5adc1188cdfbfc6639900067ec9661d6b85afa7be8bfb571c6a7d042e72301",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "256d7dd3f4f05f745a789193bb069dc0d0c2bce272be3fd3271d368b31ed004e",
@@ -850,7 +850,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/gpuWarmup.js": "efe6c7a709a77a74cb5d272558acf20f0d9bf94bea80eb57d020ac70fbf25bdb",
     "./js/dock/harborShipModel.js": "47b0ca759b74291b8d97b2659c915a460f529676cb5c9b0fe5b757f663200dc0",
     "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
-    "./js/dock/index.js": "150fe1214c72eb55e41601efecb95188fbfa2df87530709b2f43e6a9ef896c79",
+    "./js/dock/index.js": "f926b0c2cbff1e8dbb6c3be6559a9b0e3a964570a8c6ce619ddc8e9b1f87caef",
     "./js/dock/missionTracker.js": "07e7489ace532d96ac19368793a8a303cfe01c392280baf6ff58297d3d7849ac",
     "./js/dock/nftAura.js": "a3c8882891654a2879ddfe73339cbb053bd84402fdfbfec50184e98efe9be7fd",
     "./js/dock/pillyPatrol.js": "6d59ad43ecc28a2ced18f35d5b8bed71cb7e7fe5aca5b77af9a2bb4bcd16e4e1",
@@ -972,7 +972,7 @@ const RELEASE_INTEGRITY = {
     "./js/onfoot/net.js": "71c3d94fcd6d59e5c045c266cee636202415a294a878c9454db1045705f8bb90",
     "./js/onfoot/pets.js": "814051cb05c8bf08b18eadc1661210f55bdb6dcd3b9ba1ac34924e75b2a4b58d",
     "./js/onfoot/physics.js": "880cb50d49b11946ee6c129f58480b8d7b4523a7eda5e92e9c3c063573bb8620",
-    "./js/onfoot/pirate.js": "90a1999eed7eb36335bb5e5f1eedeeed159943a451a49e799e08e4ed4352889f",
+    "./js/onfoot/pirate.js": "5ab0baf9ac202881118b8bbcee319e49893863a8dbec80d6baa0854bc3dc5e02",
     "./js/onfoot/shoreCrew.js": "b4ae171525cbb018c66fa20a9dca772c331e83ffe13a9322c8936c57274f6b87",
     "./js/onfoot/shoreCrewBlade.js": "646ba8cdbdd911c6674e61dcd96fbeabb50f7905128eb772aff978202c2acf1b",
     "./js/onfoot/tps.js": "4e293215dd4c9c7823ef462e651f3e2bf307b190cce8d88d648f37a5209a6455",
@@ -1006,7 +1006,7 @@ const RELEASE_INTEGRITY = {
     "./js/raiderMotion.js": "6b35386c6a1f84bb464b8f78f21ebc2ad7ca26cfbb2a536c9c290a0c7c28fa10",
     "./js/seaLife.js": "2d4bf40fbea3826f54421faeca9aad1a51da181db48863a6f705f7e54272ed82",
     "./js/serverPicker.js": "f33f956aaa15c6502d78dbfa8a078a5fbe697cba9a080ce9bb898715e0504035",
-    "./js/shipAccess.js": "a8223e567884f43bc54323704df9a4b331592123488b5cda24f42c174a2fd271",
+    "./js/shipAccess.js": "55469e60edf399a30f6c283554e4775639fabf8485ebb2ec4e3055f40037e806",
     "./js/shipCrewRoster.js": "2d2314cc3fe106761dc0aaf8970d666eb5582bc054c0d7a35ddb685e1595f8af",
     "./js/shipFinish.js": "e6ae458f1065be0476df45f4c024e42e4bfa5b8df0cf033cd379ef84f32111d7",
     "./js/shipKit.js": "c62f287d4bac68f071970e596a6ce3e079b7e8479ff92f94bcc08fc8100cfce0",

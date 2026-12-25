@@ -12,7 +12,7 @@ import { paintStandReach } from './paintStand.js';
 import { cabinDecorStyle, cabinDecorSaved, setCabinDecorStyle } from '../quartersFinish.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreHullSweep,shoreAirDeflection,updateShoreJump,rebaseShoreContact,isRopeDeparture,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
+import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,plankWalkOff,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreHullSweep,shoreAirDeflection,updateShoreJump,rebaseShoreContact,isRopeDeparture,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay, deckCrewContacts, deckhandPatrols, setDeckCrewAway, setDeckhandMotion } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats, deckhandSeed } from '../shipCrewRoster.js';
@@ -692,7 +692,37 @@ export async function createDock(ctx) {
             }
           }
         }
+        if(!J&&name==='blocked'&&!deckWalk.deckHop&&!W.jumpQ&&deckWalk.mesh.userData.walkInfo?.boardingBay?.plank){
+          const D=deckWalk, [x,z,px,pz]=args;
+          if(!D.surface.blocked(...args))return false;
+          const clear=(a,b)=>{
+            const p=liveShipPoint(D,a,W.body.y,b);
+            world.layer(p.y);
+            try{
+              if(world.blocked(p.x,p.z))return false;
+              const dry=world.deckAt(p.x,p.z);
+              if(Number.isFinite(dry))return p.y+.08>=dry;
+              if(world.waterAtHeight(p.x,p.z,p.y)!=null)return true;
+              const floor=world.groundAtHeight(p.x,p.z,p.y);
+              return Number.isFinite(floor)&&p.y+.08>=floor;
+            }finally{world.layer(null);}
+          };
+          const fall=plankWalkOff(D,W,x,z,px,pz,clear);
+          if(fall){fall.crewLaunch=D.crewEscort?.point(W)||null;D.dockJump=fall;return false;}
+          return true;
+        }
         if(J){
+          if(J.walkingExit){
+            if(name==='blocked')return !J.permits(...args);
+            if((name==='ground'||name==='stand'||name==='water')&&J.outside(...args)){
+              // Match the upcoming stable-frame → live-hull handoff. Sample
+              // actual terrain/water here so a low dock can catch the feet
+              // even in a long frame; no invisible floor or fake jump arc.
+              const [x,z]=args,p=liveShipPoint(deckWalk,x,W.body.y,z);
+              const value=name==='water'?world.waterAtHeight(p.x,p.z,p.y):world.groundAtHeight(p.x,p.z,p.y);
+              return Number.isFinite(value)?value+W.body.y-p.y:value;
+            }
+          }
           if(name==='blocked'&&W.body.air){
             const [x,z,px,pz]=args;
             if(J.outside(px,pz)||J.outside(x,z))return !J.permits(x,z,px,pz);
@@ -2642,7 +2672,7 @@ export async function createDock(ctx) {
           const jump=deckWalk.dockJump;
           if(jump){
             jump.crossed ||= jump.outside(W.x,W.z);
-            if(jump.crossed&&deckWalk.atSea){deckWalk.overboardPending=true;return;}
+            if(jump.crossed&&(deckWalk.atSea||jump.walkingExit)){deckWalk.overboardPending=true;return;}
             if(!W.body.air){
               if(jump.crossed){endDeckWalk(true);return;}
               jump.settle?.();

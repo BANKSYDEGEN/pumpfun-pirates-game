@@ -1190,6 +1190,25 @@ function boardingExit(D,W,world,x,z,deck,du,dv,aimX,aimZ,preview,outsideClear){
 
 // Intentional jumps may clear the real outside rail, but never ordinary
 // walking, doors, cabins, stairs, masts, or someone else's moving hull.
+// Ordinary movement may leave the real open gangplank nose. The rest of the
+// deck (closed rails, other layers, cannon bodies and occupied stations) keeps
+// the existing collision rules. This is a fall, not a synthetic jump.
+export function plankWalkOff(D,W,x,z,px,pz,clear){
+  const S=D?.surface,F=D?.frame,p=D?.mesh?.userData?.walkInfo?.boardingBay?.plank;
+  if(!p||D.visit||D.scope||W.ride||W.rest||W.air||W.body?.air||W.swim||W.body?.swim||W.down||
+     ![x,z,px,pz].every(Number.isFinite))return null;
+  const [u,v]=S.local(x,z),[a,b]=S.local(px,pz),side=Math.sign(a),sy=F.scaleY??F.scale;
+  const feet=W.body?.y??W.y,base=(feet-F.y)/sy;
+  const inside=v=>Math.abs(v-p.z)<=p.hw-.003;
+  if(!side||!inside(b)||!inside(v)||side*a<p.start-.12||side*a>p.end||side*u<=p.end)return null;
+  const support=S.deck.at(a,b,base);
+  if(support?.stage!=='plank'||Math.abs(support.y-base)*sy>.26||S.crewBlocked(x,z,px,pz,feet)||!clear(x,z))return null;
+  const outside=(x,z)=>side*S.local(x,z)[0]>p.end;
+  return {walkingExit:true,crossed:false,outX:x,outZ:z,jumpHeight:1.1,
+    outside,permits:(x,z,px,pz)=>outside(px,pz)&&outside(x,z)&&clear(x,z)&&!S.crewBlocked(x,z,px,pz,feet),
+    floor:(x,z)=>S.ground(x,z),onDeck:(x,z)=>!outside(x,z)};
+}
+
 export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
   const S=D?.surface,F=D?.frame,U=D?.mesh?.userData,P=U?.walkInfo?.overboard;
   if(!P||D.visit||!W||W.air||W.body?.air||W.swim||W.body?.swim||W.ride||W.rest||W.crouch||W.slide||W.down)return null;
