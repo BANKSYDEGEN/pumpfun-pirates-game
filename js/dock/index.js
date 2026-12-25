@@ -1945,7 +1945,7 @@ export async function createDock(ctx) {
     walkableParrotPanel?.close();removeCabinCrew(deckWalk);
     deckWalk.mesh.userData.showLowerBattery?.(false);
     deckWalk.surface.deck.route.showGunDeckDressing?.(false);setLowerGunnersVisible(deckWalk.mesh.userData.body,false);deckWalk.lowerBatteryVisible=false;
-    leaveDeckScope();deckWalk.cancelLadder?.();delete deckWalk.dockJump;delete deckWalk.dockJumpReady;delete deckWalk.deckHop;delete deckWalk.ropeContact;deckWalk.surface.freezeJump?.(null);deckWalk=null;
+    leaveDeckScope();deckWalk.cancelLadder?.();delete deckWalk.dockJump;delete deckWalk.dockJumpReady;delete deckWalk.deckHop;delete deckWalk.ropeContact;delete deckWalk.overboardPending;deckWalk.surface.freezeJump?.(null);deckWalk=null;
     document.documentElement.classList.remove('pfp-ondeck','dk-dock-jump','dk-deck-mobility');
     if(ashore){
       // Walker just resolved a real dock/water contact: keep its position,
