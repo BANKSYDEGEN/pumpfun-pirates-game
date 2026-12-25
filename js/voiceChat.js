@@ -125,12 +125,14 @@ export function createVoiceChat(ctx) {
     return actx;
   }
   function unlock() {
+    if(pv()?.spectating){suspendForSpectator();return;}
     try { if (actx && actx.state !== 'running') actx.resume?.().catch?.(() => {}); } catch {}
     for (const c of links.values()) { try { if (c.audio.paused) c.audio.play?.().catch(() => {}); } catch {} c.lastG = -1; }
     if (links.size) setTimeout(updateGains, 60);
     if (stream && micOn) applyMic();
   }
   function attachAudio(c, streamIn) {
+    if(!on||!inRoom()||room!==pv()?.room)return;
     const a = c.audio; a.srcObject = streamIn;
     try { a.play?.().catch(() => {}); } catch {}
     if (!c.gain) {
@@ -157,6 +159,8 @@ export function createVoiceChat(ctx) {
     else { c.audio.muted = g <= 0.001; try { c.audio.volume = g; } catch {} }
   }
   function updateGains() {
+    if(pv()?.spectating){suspendForSpectator();return;}
+    if(!inRoom()||room!==pv()?.room){dropAll();return;}
     for (const [id, c] of links) {
       let g = on ? distanceGain(peerDist(id)) : 0;
       const n = peerName(id); if (n && isMuted(n)) g = 0;       // map page per-player mute
@@ -228,11 +232,14 @@ export function createVoiceChat(ctx) {
     try { c.pc.onicecandidate = c.pc.ontrack = c.pc.onnegotiationneeded = c.pc.onconnectionstatechange = null; c.pc.close(); } catch {}
     c.face?.dispose(); c.face=null;
     try { c.src?.disconnect(); c.gain?.disconnect(); } catch {}
-    try { c.audio.pause?.(); c.audio.srcObject = null; c.audio.remove(); } catch {}
+    try { c.audio.muted=true;c.audio.pause?.(); c.audio.srcObject = null; c.audio.remove(); } catch {}
     drawBtn();
   }
   function dropAll(tell = false) { for (const id of [...links.keys()]) drop(id, tell); }
+  function suspendForSpectator(){if(links.size)dropAll();hello.clear();room=null;wired=null;if(stream||asking||micOn||micScope)stopMic();drawBtn();drawSet();}
+  const voiceRoomCurrent=()=>inRoom()&&room===pv()?.room;
   function make(id, initiator = true) {
+    if(!on||!voiceRoomCurrent())return null;
     drop(id);
     const me = pv()?.myId;
     const pc = new RTCPeerConnection({ iceServers: ICE });
@@ -245,14 +252,14 @@ export function createVoiceChat(ctx) {
     // only the caller adds the audio line; the answerer takes the one in the offer (adding its own made a 2nd m-line + a glare offer)
     if (initiator) try { if (track) pc.addTransceiver(track, { direction: 'sendrecv', streams: [stream] }); else pc.addTransceiver('audio', { direction: 'recvonly' }); } catch { if (track) try { pc.addTrack(track, stream); } catch {} }
     pc.onnegotiationneeded = async () => {
-      if (!c.ready) return; // answerer: wait until the first answer is made
+      if (!c.ready||!voiceRoomCurrent()) return; // answerer: wait until the first answer is made
       try {
         c.makingOffer = true; await pc.setLocalDescription();
-        await gathered(pc); if (links.get(id) !== c) return;
+        await gathered(pc); if (links.get(id) !== c||!voiceRoomCurrent()) return;
         send('vc_offer', { f: me, to: id, s: pc.localDescription.sdp.slice(0, SDP_MAX) });
       } catch {} finally { c.makingOffer = false; }
     };
-    pc.ontrack = (e) => { if(links.get(id)!==c)return;try { attachAudio(c, e.streams?.[0] || new MediaStream([e.track])); updateGains(); } catch {} };
+    pc.ontrack = (e) => { if(links.get(id)!==c||!voiceRoomCurrent())return;try { attachAudio(c, e.streams?.[0] || new MediaStream([e.track])); updateGains(); } catch {} };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') { if (c.polite) { try { pc.restartIce?.(); } catch {} } }
       drawBtn();
@@ -270,32 +277,32 @@ export function createVoiceChat(ctx) {
   function onBye(m, from) { const id = from || m?.f; if (!okId(id)) return; if (m?.to && m.to !== pv()?.myId) return; hello.delete(id); drop(id); }
   async function onOffer(m, from) {
     const p = pv(), id = from || m?.f;
-    if (!on || !p || !okId(id) || id === p.myId || m?.to !== p.myId || typeof m.s !== 'string' || m.s.length > SDP_MAX) return;
+    if (!voiceRoomCurrent()||!on || !p || !okId(id) || id === p.myId || m?.to !== p.myId || typeof m.s !== 'string' || m.s.length > SDP_MAX) return;
     if (!peerLive(id)) return;
     hello.set(id, performance.now());
     let c = links.get(id);
     if (!c) { if (links.size >= MAX_LINKS || peerDist(id) > DROP_M) return; c = make(id, false); }
-    const pc = c.pc;
+    if(!c||!voiceRoomCurrent())return;const pc = c.pc;
     try {
       const collision = c.makingOffer || pc.signalingState !== 'stable';
       c.ignoreOffer = !c.polite && collision; if (c.ignoreOffer) return;
-      await pc.setRemoteDescription({ type: 'offer', sdp: m.s }); if (links.get(id) !== c) return;
+      await pc.setRemoteDescription({ type: 'offer', sdp: m.s }); if (links.get(id) !== c||!voiceRoomCurrent()) return;
       const mt = stream?.getAudioTracks?.()[0]; // our mic is on: answer sendrecv so they hear us too
       if (mt) for (const tr of pc.getTransceivers()) { try { if (!tr.sender.track) await tr.sender.replaceTrack(mt); if (tr.direction === 'recvonly') tr.direction = 'sendrecv'; } catch {} }
-      await pc.setLocalDescription(); await gathered(pc); if (links.get(id) !== c) return;
+      await pc.setLocalDescription(); await gathered(pc); if (links.get(id) !== c||!voiceRoomCurrent()) return;
       send('vc_answer', { f: p.myId, to: id, s: pc.localDescription.sdp.slice(0, SDP_MAX) });
       c.ready = true;
     } catch { drop(id); }
   }
   async function onAnswer(m, from) {
     const p = pv(), id = from || m?.f;
-    if (!p || !okId(id) || m?.to !== p.myId || typeof m.s !== 'string' || m.s.length > SDP_MAX) return;
+    if (!voiceRoomCurrent()||!p || !okId(id) || m?.to !== p.myId || typeof m.s !== 'string' || m.s.length > SDP_MAX) return;
     const c = links.get(id); if (!c || c.pc.signalingState !== 'have-local-offer') return;
     try { await c.pc.setRemoteDescription({ type: 'answer', sdp: m.s }); } catch { drop(id); }
   }
   function wire(r) {
     if (!r || wired === r || typeof r.on !== 'function') return; wired = r;
-    const safe = (fn) => (m, from) => { try { const x = fn(m, from); x?.catch?.(() => {}); } catch {} };
+    const safe = (fn) => (m, from) => { if(!voiceRoomCurrent()||room!==r)return;try { const x = fn(m, from); x?.catch?.(() => {}); } catch {} };
     r.on('vc_hi', safe(onHi)).on('vc_bye', safe(onBye)).on('vc_offer', safe(onOffer)).on('vc_answer', safe(onAnswer));
   }
 
@@ -303,6 +310,7 @@ export function createVoiceChat(ctx) {
   function tick() {
     drawSet();
     const p = pv(), now = performance.now();
+    if(p?.spectating){suspendForSpectator();return;}
     const r = inRoom() ? p.room : null;
     if (micScope && !micReady()) stopMic();
     if (r !== room) { // changed / left room: drop everything from the old one
@@ -329,7 +337,7 @@ export function createVoiceChat(ctx) {
     for (const [id, c] of links) {
       const st = c.pc.connectionState;
       if (st !== 'connected' && now - c.at > 15000 && String(p.myId) < String(id)) make(id);
-      else if (st === 'failed' && now - c.at > 8000 && now > c.retryAt && String(p.myId) < String(id)) { c.retryAt = now + 10000; try { c.pc.restartIce?.(); c.makingOffer = true; c.pc.setLocalDescription({ iceRestart: true }).then(() => gathered(c.pc)).then(() => { if (links.get(id) === c) send('vc_offer', { f: p.myId, to: id, s: c.pc.localDescription.sdp.slice(0, SDP_MAX) }); }).catch(() => {}).finally(() => { c.makingOffer = false; }); } catch { c.makingOffer = false; } }
+      else if (st === 'failed' && now - c.at > 8000 && now > c.retryAt && String(p.myId) < String(id)) { c.retryAt = now + 10000; try { c.pc.restartIce?.(); c.makingOffer = true; c.pc.setLocalDescription({ iceRestart: true }).then(() => gathered(c.pc)).then(() => { if (links.get(id) === c&&voiceRoomCurrent()) send('vc_offer', { f: p.myId, to: id, s: c.pc.localDescription.sdp.slice(0, SDP_MAX) }); }).catch(() => {}).finally(() => { c.makingOffer = false; }); } catch { c.makingOffer = false; } }
     }
     updateGains(); drawBtn();
   }
@@ -398,14 +406,14 @@ export function createVoiceChat(ctx) {
   let setBtn = null;
   function drawSet() {
     if (!setBtn) return;
-    const available = supported(), listenOnly = available && !micSupported(), key = `${available}:${on}:${listenOnly}:${listenOnly?language():''}`;
+    const watching=!!pv()?.spectating,available = supported()&&!watching, listenOnly = available && !micSupported(), key = `${watching}:${available}:${on}:${listenOnly}:${listenOnly?language():''}`;
     if(settingsHUD===key)return;
     settingsHUD=key;
     setBtn.disabled = !available;
-    setBtn.textContent = listenOnly && on ? tr('Proximity voice · Listen only') : `Proximity voice · ${!available ? 'Unavailable' : !on ? 'Off' : 'On'}`;
+    setBtn.textContent = watching?'Proximity voice · Spectating':listenOnly && on ? tr('Proximity voice · Listen only') : `Proximity voice · ${!available ? 'Unavailable' : !on ? 'Off' : 'On'}`;
     setBtn.setAttribute('aria-pressed',String(available&&on)); setBtn.classList.toggle('prox-off',!available||!on);
     setBtn.setAttribute('aria-label',!available?'Proximity voice chat unavailable':listenOnly?tr('Proximity voice chat (listen only)'):'Proximity voice chat');
-    setBtn.title=!available?'This browser does not support proximity voice.':listenOnly?tr('Microphone unavailable in this browser. You can still hear nearby pirates.'):'Talk with nearby pirates. This is separate from Squad Voice.';
+    setBtn.title=watching?'Player voice is disabled while spectating.':!available?'This browser does not support proximity voice.':listenOnly?tr('Microphone unavailable in this browser. You can still hear nearby pirates.'):'Talk with nearby pirates. This is separate from Squad Voice.';
   }
   function mountSettings() {
     if (!doc || setBtn) return; const after = doc.getElementById('btn-voice') || doc.getElementById('pause-sound'); if (!after) return;
@@ -436,6 +444,6 @@ export function createVoiceChat(ctx) {
     setInterval(tick, 500);
     setInterval(() => { if (links.size) updateGains(); if (btn && !btn.hidden) drawBtn(); }, 120);
   }
-  return { setOn, setMic, toggleMic, resetMic:()=>{stopMic();drawBtn();}, get on() { return on; }, get micOn() { return micOn; }, get links() { return links.size; }, _links: links, _hello: hello, tick, peerDist,
+  return { setOn, setMic, toggleMic, suspendForSpectator, resetMic:()=>{stopMic();drawBtn();}, get on() { return on; }, get micOn() { return micOn; }, get links() { return links.size; }, _links: links, _hello: hello, tick, peerDist,
     debug: () => [...links.entries()].map(([id, c]) => ({ id, name: peerName(id), state: c.pc.connectionState, gain: c.lastG, dist: Math.round(peerDist(id)) })) };
 }

@@ -3421,3 +3421,13 @@ html.pvp-spec-harbor #spec-btns #spec-join{background:var(--action-fill,#112431)
 html.pvp-spec-harbor #spec-btns #spec-play-harbor{background:var(--action-primary,linear-gradient(#f7db9e,#c9984e));color:var(--action-primary-ink,#211709);border-color:var(--action-primary-line,#f7d68b);}
 html.pvp-spec-harbor #spec-table .sb-target{min-height:44px;max-width:100%;}
 html.pvp-spec-harbor #spec-table .sb-target .sb-name{display:block;max-width:none;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;}
+
+/* Read-only spectator direction pad. Camera panning is independent of game movement. */
+#spec-pan{display:none;pointer-events:auto;}
+html.pvp-spec-harbor #spec-pan:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:3px;width:140px;margin:0 0 6px;touch-action:none;user-select:none;}
+html.pvp-spec-harbor #spec-pan>div{display:flex;gap:3px;}
+html.pvp-spec-harbor #spec-pan button{width:44px;height:44px;touch-action:none;background:#112431db;color:#f8d78e;border:1px solid #aa8a56;border-radius:10px;font-size:17px;}
+html.pvp-spec-harbor #spec-pan button:active{background:#e5bd74;color:#112431;}
+@media (pointer:fine) and (min-width:701px){html.pvp-spec-harbor #spec-pan:not([hidden]){display:none;}}
+
+@media (orientation:landscape) and (max-height:520px){html.pvp-spec-harbor #spec-pan:not([hidden]){flex-direction:row;width:auto;justify-content:flex-start;}html.pvp-spec-harbor #spec-pan button{height:44px;}}

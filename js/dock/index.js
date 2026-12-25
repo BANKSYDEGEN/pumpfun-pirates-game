@@ -983,7 +983,7 @@ export async function createDock(ctx) {
     }).catch((e) => console.warn('[proxchat]', e));
     import('../social.js').then((m) => { // [Friends R2] map player list (mute / add friend / squad) + squad voice chat
       const soc = m.createSocial({ pvp: () => ctx.pvp?.(), friends, toast: (...a) => toast(...a) });
-      Object.defineProperty(globalThis, 'PFP_SOCIAL_NET', { value: Object.freeze({ onNet: soc.onNet, onSig: soc.onSig, isMuted: soc.isMuted, squadVoiceLinked: (id) => { try { return !!soc.voice.on && soc.voice._pcs.get(id)?.pc?.connectionState === 'connected'; } catch { return false; } } }), configurable: false }); // [proxchat] proximity audio yields to squad voice for a connected mate
+      Object.defineProperty(globalThis, 'PFP_SOCIAL_NET', { value: Object.freeze({ onNet: soc.onNet, onSig: soc.onSig, isMuted: soc.isMuted,suspendVoiceForSpectator:()=>soc.voice.suspendForSpectator(), squadVoiceLinked: (id) => { try { return !!soc.voice.on && soc.voice._pcs.get(id)?.pc?.connectionState === 'connected'; } catch { return false; } } }), configurable: false }); // [proxchat] proximity audio yields to squad voice for a connected mate
     }).catch((e) => console.warn('[social]', e));
   } catch (e) { console.warn('[friends]', e); }
   let frPickerHooked = false;
@@ -1723,7 +1723,7 @@ export async function createDock(ctx) {
   // ---------- state ----------
   let viewing = false; // [v105] harbor spectate view
   let on = false, onFoot = false, lastShot = 0, leftAt = -99, sprintHinted = false;
-  scene.userData.allowHarborArt=(root,key)=>!on||reveal.allow(root,key);
+  scene.userData.allowHarborArt=(root,key)=>(!on&&!viewing)||reveal.allow(root,key);
   // [v145] combat watch for the treasure-map reveal queue: a hit taken, a broadside fired or an AI ship close = fighting
   let combatT = -99, lastHitT = -99, lastHp = null, lastCd = 0, bossOn = false;
   function calm() {
@@ -2483,12 +2483,14 @@ export async function createDock(ctx) {
       else q.hp=battle.me.hp;
     }
     // [v105] HARBOR SPECTATE: show + stream the whole coast island (terrain chunks / LOD follow the spectate camera); no docking or walking
-    const view = !on && game.mode === 'pvp' && !!ctx.pvp()?.specHarbor && game.state !== 'title'; if (view !== viewing) { viewing = view; world.root.visible = view || on; setZone(view || on); harborExtras(view || on); } // [v330] t1754u + the scene-level island pieces if (view) world.update(camera.position, game.t, game.storm || 0, camera);
+    const view = !on && game.mode === 'pvp' && !!ctx.pvp()?.specHarbor && game.state !== 'title'; if (view !== viewing) { if(!view)fnet.clearSpectator();viewing = view; world.root.visible = view || on; setZone(view || on); harborExtras(view || on); }
+    // Stream actual terrain/buildings even with no live Harbor connection.
+    if(view)try{world.update(camera.position,game.t,game.storm||0,camera,reveal.allow);}catch(e){console.warn('[spectator world]',e);}
     treasure.tick(); const pulseNow = performance.now(); getPulse()?.tick(pulseNow); squadHall?.tick?.(pulseNow); if (friends) { friends.tick(pulseNow); if (!frPickerHooked) hookFriendsPicker(); } // [v356 friends] + [scale-free] shared pulse
     buildingMarker.update(imap.pin, on && !!P()?.alive);
     idolShards?.tick(dt, game.t); sideStory?.tick(dt); chapterTick(dt); // [story-missions] contacts, beacon, objective HUD (hides itself off the harbor)
     sampleScuba();
-    if (!on) { islandPirates?.tick(dt,false); portableRod?.reset(); equipmentShopChecked=false; patrol?.clear(); stands.clear(); return; }
+    if (!on) { if(view){const spec=ctx.pvp()?.spec;fnet.tickSpectator(dt,{x:P().x,z:P().z,id:spec?.mode==='manual'||spec?.mode==='leader'?spec.target:null});} islandPirates?.tick(dt,false); portableRod?.reset(); equipmentShopChecked=false; patrol?.clear(); stands.clear(); return; }
     const s = P(), now = game.t; uTime.value = now;
     if(s?.alive&&!s.sinking)maintainCrewRoster(s);
     // [Emerly sail-around] canoe / offshore-anchor tick (owns camera while paddling)

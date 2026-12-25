@@ -105,11 +105,13 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     for(const {pirate} of scopeModels.values())pirate.dispose();
     scopeModels.clear();
   }
-  function tickScope(dt,now){
-    const target=scopeTarget?.(),want=new Map();
-    for(const [id,row] of scopeRoster){
+  function tickScope(dt,now,viewer=null){
+    const target=viewer||scopeTarget?.(),want=new Map();
+    const entries=viewer?[...scopeRoster].sort((a,b)=>(a[0]===viewer.id?-1:b[0]===viewer.id?1:Math.hypot(a[1].ft[0]-viewer.x,a[1].ft[1]-viewer.z)-Math.hypot(b[1].ft[0]-viewer.x,b[1].ft[1]-viewer.z))):scopeRoster;
+    const limit=viewer?(low?2:3):SCOPE_LIMIT;
+    for(const [id,row] of entries){
       if(now-row.heard>6000){scopeRoster.delete(id);continue;}
-      if(!target||peers.has(id)||row.m.cn||Math.hypot(row.ft[0]-target.x,row.ft[1]-target.z)>SCOPE_RADIUS||want.size>=SCOPE_LIMIT)continue;
+      if(!target||peers.has(id)||(!viewer&&row.m.cn)||(id!==viewer?.id&&Math.hypot(row.ft[0]-target.x,row.ft[1]-target.z)>SCOPE_RADIUS)||want.size>=limit)continue;
       want.set(id,row);
     }
     let spawned=false,retired=false;
@@ -132,7 +134,8 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       const k=1-Math.exp(-dt*8);p.x+=(ft[0]-p.x)*k;p.z+=(ft[1]-p.z)*k;
       const angle=ft[2]/100-p.yaw;p.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
       const known=validatedRookHeight(m.rh,ft,world);
-      const ground=known==null?world.groundAtHeight?.(p.x,p.z,-1e4)??world.ground(p.x,p.z):world.rookPoseFloor?.(p.x,p.z,known)??known;
+      let ground=known==null?world.groundAtHeight?.(p.x,p.z,viewer?1e4:-1e4)??world.ground(p.x,p.z):world.rookPoseFloor?.(p.x,p.z,known)??known;
+      if(viewer){const falls=validatedPeerFalls(m.fc,ft,world)?world.peerFallsFloor?.(p.x,p.z):null;const water=world.water?.(p.x,p.z);if(Number.isFinite(falls))ground=falls;else if(Number.isFinite(water))ground=Math.max(ground,water);const fy=Number.isFinite(m.fy)&&m.fy!==0?m.fy/10:null;if(fy!=null&&fy>=-10&&fy<=250&&Math.abs(fy-ground)<90)ground=fy;}
       if(!Number.isFinite(ground)){p.pirate.object.visible=false;continue;}
       p.pirate.object.visible=true;p.pirate.object.position.set(p.x,ground,p.z);p.pirate.object.rotation.y=p.yaw;
       p.pirate.update(dt,Math.max(0,Math.min(12,ft[3]/10)),null);
@@ -292,5 +295,15 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     fx?.update(now); // one shared ripple pool, even after the final swimmer exits
   }
   function clear() { clearScope();for (const id of spawnQ.keys()) cancelSpawn(id); for (const id of [...peers.keys()]) drop(id); for (const p of parked.values()) dropParked(p); parked.clear(); while (laterDrop.length) dropParked(laterDrop.shift()); }
-  return { peers, netState, onPeerState, tick, clear, drop };
+  // Spectator uses only the already received cosmetic pose and bounded
+  // scope models. No berth claim, follower combat, shop, or writable state.
+  function observeSpectator(m,foot){
+    if(!isNetId(m?.i))return;
+    if(!foot){scopeRoster.delete(m.i);return;}
+    if(Array.isArray(m.ft)&&m.ft.length===4&&m.ft.every(Number.isFinite))rememberScopePeer(m,m.ft);
+  }
+  function spectatorPose(id){const p=scopeModels.get(id),o=p?.pirate?.object;if(!o?.visible||!scopeRoster.has(id))return null;return{x:p.x,z:p.z,yaw:p.yaw,height:o.position.y};}
+  function forgetSpectator(id){scopeRoster.delete(id);const p=scopeModels.get(id);if(p){p.pirate.dispose();scopeModels.delete(id);}}
+  function tickSpectator(dt,viewer){tickScope(dt,performance.now(),viewer);}
+  return { peers, netState, onPeerState, tick, clear, drop,observeSpectator,spectatorPose,forgetSpectator,tickSpectator,clearSpectator:clearScope };
 }

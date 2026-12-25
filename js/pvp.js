@@ -1046,7 +1046,7 @@ export function createPvp(K) {
     r.on('s', onState).on('shot', onShot).on('hit', onHit).on('gh', onGunHit).on('bk', onBombKill).on('sunk', onSunk).on('gdrop', onGdrop).on('pile', (m) => { if (where === 'harbor' && m?.h && m.h !== hostId) return; addPile(m.pid, m.x, m.z, m.v, m.ttl, false, Math.min(+m.e || 0, where === 'harbor' ? Math.max(PVP_DEATH_BONUS, harborGold(80) * HARBOR_BOSS.pay * 2) : PVP_DEATH_BONUS), false, m.y ?? null); }) // [v105] harbor: the host's shared AI drops (earned = the AI gold)
       .on('claim', (m) => { if (isHost) grant(m.pid, m.i); }).on('got', applyGot).on('gone', (m) => removePile(m.pid))
       .on('hello', () => { if (isHost && (where === 'arena' || where === 'harbor')) sendWorld(); }).on('world', onWorld).on('pv', (m) => { const l = piles.get(m?.pid); if (l) { l.value = clamp(Math.floor(+m.v || 0), 0, PVP_PILE_MAX); l.earned = clamp(Math.floor(+m.e || 0), 0, l.value); pileLook(l); } })
-      .on('bye', (m) => { const p = peers.get(m?.i); if (p) p.heard = 0; if (isNetId(m?.i)) K.dock?.fnet?.drop?.(m.i); }) // [admin-menu] their on-foot pirate goes at once too (INVISIBLE / left)
+      .on('bye', (m) => { const p = peers.get(m?.i); if (p) p.heard = 0; if (isNetId(m?.i)){if(spec.on&&spec.harbor)K.dock?.fnet?.forgetSpectator?.(m.i);else K.dock?.fnet?.drop?.(m.i);} }) // [admin-menu] their on-foot pirate goes at once too (INVISIBLE / left)
       .on('adm', (m, from) => { try { ADM.onPoke?.(m, from); } catch {} }) // [admin-menu] zero-trust poke: the target only re-asks the SERVER (admin_my_state / inventory)
       .on('soc', (m, from) => { try { globalThis.PFP_SOCIAL_NET?.onNet?.(m, from); } catch {} }) // [Friends R2] squad invites (addressed: m.to)
       .on('emo', onEmote) // [v96] quick-chat callouts (preset ids only)
@@ -1196,8 +1196,8 @@ export function createPvp(K) {
     // restart whose old socket has not dropped yet, or the same profile open on a second device / tab) used to be drawn as another
     // pirate: a second copy of your ship moored at its berth. Pirate names are unique per pirate, so a peer reporting your name is you:
     // never draw its ship / walking pirate (and free one drawn before your name was known). Blank names / the 'PIRATE' placeholder never match.
-    if (isOwnOtherSession(m)) { const q = peers.get(m.i); if (q) { arrivals.remove(q); if (q.ship) dropShip(q.ship); peers.delete(m.i); } try { K.dock?.fnet?.drop?.(m.i); } catch {} return; }
-    if (where === 'harbor') window.PFP?.dock?.onPeerState?.(m); // [Emerly] other pirates' berth + on-foot pose (harbor room only)
+    if (!(spec.on&&spec.harbor)&&isOwnOtherSession(m)) { const q = peers.get(m.i); if (q) { arrivals.remove(q); if (q.ship) dropShip(q.ship); peers.delete(m.i); } try { K.dock?.fnet?.drop?.(m.i); } catch {} return; }
+    if (where === 'harbor'&&!spec.on) window.PFP?.dock?.onPeerState?.(m); // [Emerly] other pirates' berth + on-foot pose (harbor room only)
     let p = peers.get(m.i);
     const now = performance.now();
     if (!p) { p = { id: m.i, heard: now, st: null, ship: null, key: '', buildToken: 0 }; peers.set(m.i, p); }
@@ -1220,6 +1220,13 @@ export function createPvp(K) {
     // [v87] turn rate from the last two headings (shortest angle), so remote ships keep turning smoothly between updates
     let yr = 0; const ny = +m.y || 0;
     if (!transfer && p.st && p.st.l === m.l) { const sdt = (now - p.st.at) / 1000; if (sdt > 0.04 && sdt < 1.5) yr = clamp(angWrap(ny - p.st.y) / sdt, -2.5, 2.5); yr = p.st.yr != null ? p.st.yr * 0.35 + yr * 0.65 : yr; }
+    if(spec.on&&spec.harbor){
+      if('ft' in m){
+        const ft=m.ft,valid=Array.isArray(ft)&&ft.length===4&&ft.every(Number.isFinite)&&clampSail(ft[0],ft[1]).every((v,i)=>Math.abs(v-ft[i])<.01);
+        p.specFoot=valid?{x:ft[0],z:ft[1],yaw:ft[2]/100,cn:!!m.cn}:null;
+      }
+      K.dock?.fnet?.observeSpectator?.(m,p.specFoot);
+    }
     p.st = { yr, x, z, y: ny, v: clamp(+m.v || 0, 0, MAX_SPEED), t: clamp(+m.t || 0, -1, 1), h: clamp(+m.h || 0, 0, MAX_HP), m: clamp(+m.m || 100, 1, MAX_HP), a: m.a !== 0, p: !!m.p, l: m.l | 0, at: now };
     // [Timothy] their shop gear ('gr', static field: sent on join / change + the transport's 3 s static refresh). Validated against
     // GEAR_RENDERS; even default gear gets the owner's actual V7 captain at the wheel.
@@ -2488,7 +2495,10 @@ export function createPvp(K) {
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   function spectate(on = true) { spec.want = !!on; }
   async function specBegin() {
-    spec.on = true; spec.mode = spec.harbor?'overview':'leader'; spec.fromTitle=!!spec.fromTitle; spec.connection='connecting'; spec.target = null; spec.emptyT = 0; spec.camLock = 2; spec.dist = K.camera.aspect < 1 ? SPEC_WIDE_P : SPEC_WIDE_L; // [v79] start wide
+    spec.followFoot=null;spec.groundSample=null;spec.cameraGround=null;spec.on = true; spec.mode = spec.harbor?'overview':'leader'; spec.fromTitle=!!spec.fromTitle; spec.connection='connecting'; spec.target = null; spec.focusY=null;
+    // Stop both voice systems synchronously before admitting a spectator.
+    try{globalThis.PFP_VOICE?.suspendForSpectator?.();}catch{}try{globalThis.PFP_SOCIAL_NET?.suspendVoiceForSpectator?.();}catch{}
+    spec.emptyT = 0; spec.camLock = 2; spec.dist = K.camera.aspect < 1 ? SPEC_WIDE_P : SPEC_WIDE_L; // [v79] start wide
     const pl = P(); me.dead = true; me.protect = 0; pl.alive = false; pl.hp = 0; pl.speed = 0; pl.mesh.visible = false; if (pl.shield) pl.shield.visible = false;
     spec.maxDist = K.controls.maxDistance; K.controls.maxDistance = 520; // [v82] one finger spins the view again (as before v69); two fingers pinch-zoom and drag to pan
     document.documentElement.classList.add('pvp-spec');document.documentElement.classList.toggle('pvp-spec-harbor',!!spec.harbor); wireSpec();
@@ -2513,7 +2523,7 @@ export function createPvp(K) {
   }
   async function specJoinHarbor() { // [v99] watch the busiest shared harbor copy (pirates + the host's AI ships); re-picked when it empties
     if(spec.playPending)return;
-    room?.close(); room = null; clearPeers(); clearLocalAi(true); isHost = false; hostId = null; hb.specEmptyT = 0;
+    room?.close(); room = null; clearPeers(); globalThis.PFP?.dock?.fnet?.clearSpectator?.(); clearLocalAi(true); isHost = false; hostId = null; hb.specEmptyT = 0;
     hb.specCopy=0;spec.connection='connecting';const seat=hbSeatId,prefix=hbSpectatorNet?.prefix;
     if (!hbSpectatorNet) { spec.connection='offline';K.banner('HARBOR OFFLINE', 'shared harbors are off right now'); spec.emptyT = -30; return; }
     await hbSpectatorNet.call('leave', { seat,prefix });
@@ -2558,16 +2568,18 @@ export function createPvp(K) {
   }
   function specOff() {
     if (!spec.on) return;
-    spec.on = false; spec.want = false; spec.target = null; spec.harbor = false;spec.playPending=null;spec.fromTitle=false;spec.connection=null; setHudOff(false);
+    globalThis.PFP?.dock?.fnet?.clearSpectator?.();spec.focusY=null;spec.on = false; spec.want = false; spec.target = null; spec.harbor = false;spec.playPending=null;spec.fromTitle=false;spec.connection=null; setHudOff(false);
     document.documentElement.classList.remove('pvp-spec','pvp-spec-harbor');
-    if (spec.touchOne != null) { K.controls.touches.ONE = spec.touchOne; spec.touchOne = null; } panHeld.clear();
+    if (spec.touchOne != null) { K.controls.touches.ONE = spec.touchOne; spec.touchOne = null; } panHeld.clear();touchPan.clear();
     const pl = P(); pl.mesh.visible = true; if (spec.maxDist) K.controls.maxDistance = spec.maxDist; me.dead = false;
   }
-  // Harbor viewers track actual recently heard, living captain ships only.
-  const specPlayers = () => livePeers().filter(p => p.ship && p.st && (!spec.harbor || (p.st.a && p.ship.alive !== false))).sort((a, b) => (b.k - a.k) || (a.d - b.d) || (b.K - a.K));
+  // Harbor viewers track actual recently heard captains, including on-foot poses while the ship is docked.
+  const specPlayers = () => livePeers().filter(p => spec.harbor ? !!(p.st&&(p.specFoot||p.st.a&&p.ship?.alive!==false)) : !!(p.ship&&p.st)).sort((a, b) => (b.k - a.k) || (a.d - b.d) || (b.K - a.K));
   function harborOverviewPoint(){return COAST_ON?coastToHarbor(...coastT2w(-60,-35)):[0,0];}
   function specLeader(){const l=specPlayers();if(spec.harbor&&!l.length){specFollow(null,'overview');return;}specFollow(l[0]?.id||null,'leader');}
-  function specFollow(id, mode = 'manual') { if(spec.harbor&&mode==='manual'&&!specPlayers().some(p=>p.id===id))return; if ((spec.mode === 'overview') !== (mode === 'overview')) spec.camLock = 1.6; spec.target = id; spec.mode = mode; // [v79] a new target keeps the zoom; only OVERVIEW in/out eases the distance
+  function specFollow(id, mode = 'manual') { const selected=spec.harbor&&specPlayers().find(p=>p.id===id);if(spec.harbor&&mode==='manual'&&!selected)return;
+    if(spec.harbor&&mode==='manual'&&selected){if(spec.target!==selected.id||spec.mode!=='manual'){spec.dist=selected.specFoot?24:75;spec.camLock=1.6;}}
+    else if ((spec.mode === 'overview') !== (mode === 'overview')) spec.camLock = 1.6; spec.target = id; spec.mode = mode; // [v79] a new target keeps the zoom; only OVERVIEW in/out eases the distance
     specHud(); renderSpecBoard(); }
   function specCycle(dir) {
     const list = specPlayers(); if (!list.length) return;
@@ -2576,19 +2588,28 @@ export function createPvp(K) {
   }
   function specTick(dt, now) {
     lobbyTick(dt); if (isSq()) sqTick(now); hbSpecTick(dt, now);
-    for (const [id, p] of peers) if (now - p.heard > PEER_TIMEOUT) { arrivals.removeQueued(p); if (p.ship) dropShip(p.ship); peers.delete(id); }
+    for (const [id, p] of peers) if (now - p.heard > PEER_TIMEOUT) { arrivals.removeQueued(p); if (p.ship) dropShip(p.ship); peers.delete(id); K.dock?.fnet?.forgetSpectator?.(id); }
     const list = specPlayers();
     // pick who to watch: the kill leader by default, else the chosen captain while they're in the room
     if (spec.mode === 'leader') { const lead = list[0]?.id || null; if (lead !== spec.target) spec.target = lead; } // [v79] a new kill leader keeps the viewer's zoom
-    else if (spec.mode === 'manual' && (spec.harbor?!list.some(p=>p.id===spec.target):!peers.has(spec.target))) { spec.mode = 'leader'; spec.target = list[0]?.id || null; }
-    if(spec.harbor && (spec.mode==='leader'||spec.mode==='manual') && !list.length){spec.mode='overview';spec.target=null;spec.camLock=1.6;}
+    else if (spec.mode === 'manual' && (spec.harbor?!list.some(p=>p.id===spec.target):!peers.has(spec.target))) { if(spec.harbor)specDetach();else{spec.mode = 'leader'; spec.target = list[0]?.id || null;} }
+    if(spec.harbor && (spec.mode==='leader'||spec.mode==='manual') && !list.length)specDetach();
     if (spec.mode === 'free') specPanStep(dt);
-    const tgt = spec.mode === 'overview' || spec.mode === 'free' ? null : peers.get(spec.target)?.ship;
+    const followed=spec.mode==='overview'||spec.mode==='free'?null:peers.get(spec.target);
+    const foot=spec.harbor&&followed?.specFoot, tgt=foot?(K.dock?.fnet?.spectatorPose?.(followed.id)||foot):followed?.ship||(spec.harbor?followed?.st:null);
+    if(spec.harbor&&followed&&spec.followFoot!==!!foot){spec.followFoot=!!foot;spec.dist=foot?24:75;spec.camLock=1.6;}
     const pl = P(), origin=spec.harbor&&!tgt&&spec.mode!=='free'?harborOverviewPoint():[0,0], tx = spec.mode === 'free' ? spec.free.x : tgt ? tgt.x : origin[0], tz = spec.mode === 'free' ? spec.free.z : tgt ? tgt.z : origin[1];
     // smooth camera: the hidden rig glides to the target (long moves glide fast), the camera keeps its orbit offset
     const d = Math.hypot(tx - pl.x, tz - pl.z), k = spec.mode === 'free' ? 1 - Math.exp(-dt * 12) : 1 - Math.exp(-dt * (d > 120 ? 2.2 : 5));
     pl.x += (tx - pl.x) * k; pl.z += (tz - pl.z) * k;
-    if (tgt) { pl.yaw += angWrap(tgt.yaw - pl.yaw) * Math.min(1, dt * 3); pl.speed = tgt.speed; } else pl.speed = 0;
+    if (tgt) { pl.yaw += angWrap((tgt.yaw??tgt.y??0) - pl.yaw) * Math.min(1, dt * 3); pl.speed = Number.isFinite(tgt.speed)?tgt.speed:0; } else pl.speed = 0;
+    if(spec.harbor){
+      const world=K.dock?.world;let q=spec.groundSample;
+      if(!q||now-q.at>100||Math.hypot(pl.x-q.x,pl.z-q.z)>4){const h=world?.groundAtHeight?.(pl.x,pl.z,1e4)??world?.ground?.(pl.x,pl.z);q=spec.groundSample={x:pl.x,z:pl.z,at:now,h};}
+      const ground=q.h;
+      const wantY=Number.isFinite(foot&&tgt?.height)?tgt.height+1.6:Math.max(0,Number.isFinite(ground)?ground:0)+4;
+      spec.focusY=spec.focusY==null?wantY:spec.focusY+(wantY-spec.focusY)*(1-Math.exp(-dt*6));
+    }
     pl.alive = false; pl.mesh.visible = false;
     // after a camera change, ease the distance / height (then the viewer is free to orbit and zoom)
     K.controls.maxDistance = 520; // [v79] the ship-size / resize paths reset it to the sailing limit (120 / 95)
@@ -2609,8 +2630,8 @@ export function createPvp(K) {
   // relative to where the camera faces, clamped to the arena. Panning detaches from following; ◀ ▶ / a captain / KILL LEADER /
   // F re-attach. Pinch (two fingers) still zooms, the wheel zooms on desktop.
   const PAN_KEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
-  const panHeld = new Set();
-  function specDetach() { if (spec.mode === 'free') return; const pl = P(); spec.free = { x: pl.x, z: pl.z }; spec.mode = 'free'; spec.target = null; if(spec.harbor)spec.camLock=0; specHud(); renderSpecBoard(); }
+  const panHeld = new Set(),touchPan=new Map();
+  function specDetach() { if (spec.mode === 'free') return; const pl = P(); spec.free = { x: pl.x, z: pl.z }; spec.mode = 'free'; spec.target = null; if(spec.harbor){spec.camLock=0;} specHud(); renderSpecBoard(); }
   function specPanBy(f, r) { // f / r in metres along the camera's flat forward / right
     const cam = K.camera, c = K.controls.target; let fx = c.x - cam.position.x, fz = c.z - cam.position.z; const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l;
     let nx = spec.free.x + fx * f - fz * r, nz = spec.free.z + fz * f + fx * r;
@@ -2618,7 +2639,8 @@ export function createPvp(K) {
     spec.free.x = nx; spec.free.z = nz;
   }
   function specPanStep(dt) {
-    if (!panHeld.size) return; let f = 0, r = 0; for (const c of panHeld) { const v = PAN_KEYS[c]; r += v[0]; f += v[1]; }
+    if (!panHeld.size&&!touchPan.size) return; let f = 0, r = 0; for (const c of [...panHeld,...touchPan.values()]) { const v = PAN_KEYS[c]; if(v){r += v[0]; f += v[1];} }
+    const len=Math.hypot(f,r);if(spec.harbor&&len>1){f/=len;r/=len;}
     const sp = Math.max(40, K.camera.position.distanceTo(K.controls.target) * 1.1) * dt; if (f || r) specPanBy(f * sp, r * sp);
   }
   function specZoom(factor){if(!spec.on||!spec.harbor)return;const c=K.controls.target,cam=K.camera,off=cam.position.clone().sub(c),d=off.length();if(d>0){off.multiplyScalar(Math.max(K.controls.minDistance||20,Math.min(520,d*factor))/d);cam.position.copy(c).add(off);spec.camLock=0;}}
@@ -2626,15 +2648,20 @@ export function createPvp(K) {
     if (!spec.on) return;
     const list = specPlayers(), p = (spec.mode === 'overview'||spec.mode==='free') ? null : spec.harbor?list.find(p=>p.id===spec.target):peers.get(spec.target);
     const who = $('spec-name'), st = $('spec-stats'), ic = $('spec-skin');
-    if (p) { who.textContent = p.name; const TK = p.bK ?? p.K ?? 0, TD = p.bD ?? p.D ?? 0; st.textContent = `${skinName(p.sk)}${isSq() && sqTeam(p.id) ? ` · ${sqTeam(p.id) === 'A' ? 'BLUE' : 'RED'} TEAM` : ''} · ${TK} kills · ${TD} deaths · K/D ${kd(TK, TD)} (all-time) · ${spec.harbor?'Harbor session':'this battle'} ${p.k | 0}/${p.d | 0}${p.bt ? ` · ☠ ${formatGoldAmount(p.bt)} Booty bounty` : ''}`; ic.style.backgroundImage = `url(${skinIcon(p.sk)})`; ic.hidden = false; }
-    else { who.textContent = spec.mode === 'overview' ? (spec.harbor?'HARBOR OVERVIEW':'BATTLEFIELD OVERVIEW') : spec.mode === 'free' ? 'FREE CAMERA' : 'WAITING FOR PIRATES…'; st.textContent = list.length ? 'Choose a captain · ◀ ▶ to follow' : spec.harbor?'No captain ships received yet · explore freely':'nobody is fighting in this room right now';
+    if (p) { who.textContent = p.name; const TK = p.bK ?? p.K ?? 0, TD = p.bD ?? p.D ?? 0; st.textContent = `${spec.harbor?(p.specFoot?(p.specFoot.cn?'Canoe · ':'On foot · '):'At sea · '):''}${skinName(p.sk)}${isSq() && sqTeam(p.id) ? ` · ${sqTeam(p.id) === 'A' ? 'BLUE' : 'RED'} TEAM` : ''} · ${TK} kills · ${TD} deaths · K/D ${kd(TK, TD)} (all-time) · ${spec.harbor?'Harbor session':'this battle'} ${p.k | 0}/${p.d | 0}${p.bt ? ` · ☠ ${formatGoldAmount(p.bt)} Booty bounty` : ''}`; ic.style.backgroundImage = spec.harbor?'':`url(${skinIcon(p.sk)})`; ic.hidden = spec.harbor; }
+    else { who.textContent = spec.mode === 'overview' ? (spec.harbor?'HARBOR OVERVIEW':'BATTLEFIELD OVERVIEW') : spec.mode === 'free' ? (spec.harbor?'FREE ROAM':'FREE CAMERA') : 'WAITING FOR PIRATES…'; st.textContent = list.length ? 'Choose a captain · ◀ ▶ to follow' : spec.harbor?'No live captains yet · explore freely':'nobody is fighting in this room right now';
       // [v79] nobody to follow: the ship box cycles through the skins (same real renders as the skins pickers) instead of sitting empty
       if(spec.harbor){ic.hidden=true;ic.style.backgroundImage='';ic.title='';}else{const t = TIERS[Math.floor(performance.now() / 2200) % TIERS.length]; ic.style.backgroundImage = `url(${skinIcon(t.id)})`; ic.title = t.name; ic.hidden = false;} }
-    $('spec-mode').textContent = spec.mode === 'leader' ? 'FOLLOWING THE KILL LEADER' : spec.mode === 'overview' ? 'OVERVIEW' : spec.mode === 'free' ? 'FREE CAMERA' : 'FOLLOWING';
-    $('spec-room').textContent = spec.harbor ? `SPECTATING HARBOR${hb.specCopy ? ` #${hb.specCopy}` : ''} · ${list.length} tracked ${list.length===1?'captain ship':'captain ships'} · ${room?.open?'VIEW ONLY':room?'Reconnecting…':spec.connection==='full'?'Spectator seats full · retrying':spec.connection==='offline'?'Offline · retrying':spec.connection==='empty'?'No shared Harbor active · retrying':'Connecting…'}` : `${isSq() ? `SQUADS · ${sq.ph === 'live' ? `ROUND ${sq.r}` : sq.ph === 'end' ? 'ROUND OVER' : 'WAITING'} · ` : ''}ARENA · ${list.length} ${list.length === 1 ? 'PIRATE' : 'PIRATES'}${lob.queue ? ` · ${lob.queue} QUEUED` : ''}${room?.open ? '' : ' · reconnecting…'}`;
-    for(const [id,on] of [['spec-leader',spec.mode==='leader'],['spec-overview',spec.mode==='overview'],['spec-free',spec.mode==='free']]){const b=$(id);if(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));}}
+    $('spec-mode').textContent = spec.mode === 'leader' ? 'FOLLOWING THE KILL LEADER' : spec.mode === 'overview' ? 'OVERVIEW' : spec.mode === 'free' ? (spec.harbor?'FREE ROAM':'FREE CAMERA') : 'FOLLOWING';
+    $('spec-room').textContent = spec.harbor ? `SPECTATING HARBOR${hb.specCopy ? ` #${hb.specCopy}` : ''} · ${list.length} live ${list.length===1?'captain':'captains'} · ${room?.open?'VIEW ONLY':room?'Reconnecting…':spec.connection==='full'?'Spectator seats full · retrying':spec.connection==='offline'?'Offline · retrying':spec.connection==='empty'?'No compatible Harbor visible · retrying':'Connecting…'}` : `${isSq() ? `SQUADS · ${sq.ph === 'live' ? `ROUND ${sq.r}` : sq.ph === 'end' ? 'ROUND OVER' : 'WAITING'} · ` : ''}ARENA · ${list.length} ${list.length === 1 ? 'PIRATE' : 'PIRATES'}${lob.queue ? ` · ${lob.queue} QUEUED` : ''}${room?.open ? '' : ' · reconnecting…'}`;
+    for(const [id,on] of [['spec-leader',spec.mode==='leader'||(spec.harbor&&spec.mode==='manual')],['spec-overview',spec.mode==='overview'],['spec-free',spec.mode==='free']]){const b=$(id);if(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));}}
     for(const id of ['spec-prev','spec-next','spec-leader'])$(id).disabled=!!spec.harbor&&!list.length;
     $('spec-free').hidden=$('spec-zoom').hidden=!spec.harbor;
+    if($('spec-pan'))$('spec-pan').hidden=!(spec.harbor&&spec.mode==='free');
+    if(spec.mode!=='free')touchPan.clear();
+    $('spec-leader').textContent=spec.harbor?'FOLLOW PLAYERS':'KILL LEADER';
+    $('spec-leader').title=spec.harbor?'Choose a live captain':'Follow the kill leader (L)';
+    $('spec-free').textContent=spec.harbor?'FREE ROAM':'FREE CAMERA';
     $('spec-play-harbor').hidden=!(spec.harbor&&spec.fromTitle);
     $('spec-exit').textContent=spec.harbor?(spec.fromTitle?'MAIN MENU':'RETURN TO HARBOR'):'EXIT';
     $('spec-overview').title=spec.harbor?'Harbor overview (O)':'Battlefield overview (O)';
@@ -2649,8 +2676,8 @@ export function createPvp(K) {
     // ALL-TIME kills / deaths / K/D (each captain's saved stats) + a live hull bar (BANKSY)
     const hpPct = (p) => { const s = p.ship, h = s ? s.hp : p.st?.h, m = s ? s.maxHp : p.st?.m; return m ? Math.max(0, Math.min(100, Math.round(h / m * 20) * 5)) : 0; };
     const html = `<tr><th></th><th>CAPTAIN</th><th title="all-time kills">K</th><th title="all-time deaths">D</th><th title="all-time K/D">K/D</th><th title="streak bounty">☠</th></tr>` + (list.length ? list.map((p, i) => { const hp = hpPct(p);
-      return `<tr data-id="${escHtml(p.id)}" class="${p.id === spec.target && spec.mode !== 'overview' ? 'on' : ''}${isSq() && sqTeam(p.id) ? ` t${sqTeam(p.id)}` : ''}"><td>${i + 1}</td><td><i class="sb-skin" style="background-image:url(${skinIcon(p.sk)})"></i>${spec.harbor?`<button type="button" class="sb-target" data-spec-peer="${escHtml(p.id)}" aria-pressed="${p.id===spec.target&&spec.mode!=='overview'}"><span class="sb-name">${esc(p.name)}</span></button>`:`<span class="sb-name">${esc(p.name)}</span>`}<i class="sb-hp${hp <= 30 ? ' low' : ''}" title="hull ${hp}%"><b style="width:${hp}%"></b></i></td><td>${(p.bK ?? p.K) | 0}</td><td>${(p.bD ?? p.D) | 0}</td><td>${kd((p.bK ?? p.K) | 0, (p.bD ?? p.D) | 0)}</td><td class="sb-bounty">${p.bt ? p.bt : ''}</td></tr>`; }).join('')
-      : `<tr><td colspan="6" class="muted">${spec.harbor?'No captain ships received yet':'No captains in this room yet'}</td></tr>`);
+      return `<tr data-id="${escHtml(p.id)}" class="${p.id === spec.target && spec.mode !== 'overview' ? 'on' : ''}${isSq() && sqTeam(p.id) ? ` t${sqTeam(p.id)}` : ''}"><td>${i + 1}</td><td>${spec.harbor?'':`<i class="sb-skin" style="background-image:url(${skinIcon(p.sk)})"></i>`}${spec.harbor?`<button type="button" class="sb-target" data-spec-peer="${escHtml(p.id)}" aria-pressed="${p.id===spec.target&&spec.mode!=='overview'}"><span class="sb-name">${esc(p.name)}</span></button>`:`<span class="sb-name">${esc(p.name)}</span>`}<i class="sb-hp${hp <= 30 ? ' low' : ''}" title="hull ${hp}%"><b style="width:${hp}%"></b></i></td><td>${(p.bK ?? p.K) | 0}</td><td>${(p.bD ?? p.D) | 0}</td><td>${kd((p.bK ?? p.K) | 0, (p.bD ?? p.D) | 0)}</td><td class="sb-bounty">${p.bt ? p.bt : ''}</td></tr>`; }).join('')
+      : `<tr><td colspan="6" class="muted">${spec.harbor?'No live captains yet':'No captains in this room yet'}</td></tr>`);
     if (t._html !== html) {const focus=t.querySelector(':focus')?.dataset.specPeer; t._html = html; t.innerHTML = html;if(focus)[...t.querySelectorAll('[data-spec-peer]')].find(b=>b.dataset.specPeer===focus)?.focus({preventScroll:true}); } // only touch the DOM when something changed
   }
   function setBoard(open, remember = true) { $('spec-board')?.classList.toggle('open', open); $('spec-board-tab')?.setAttribute('aria-expanded', open);const panel=$('spec-list-panel');if(panel){panel.inert=!open;panel.setAttribute('aria-hidden',String(!open));if(!open&&panel.contains(document.activeElement))$('spec-board-tab')?.focus({preventScroll:true});}if(open&&spec.harbor)renderSpecBoard();if (remember) lsSet(LS_BOARD, open ? '1' : '0'); }
@@ -2662,7 +2689,7 @@ export function createPvp(K) {
     if (spec.wired) return; spec.wired = true;
     const tap = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }); };
     tap('spec-prev', () => specCycle(-1)); tap('spec-next', () => specCycle(1));
-    tap('spec-leader', specLeader);tap('spec-overview', () => spec.harbor?specFollow(null,'overview'):specFollow(spec.target,spec.mode==='overview'?'leader':'overview'));
+    tap('spec-leader',()=>{if(spec.harbor){const l=specPlayers();if(l.length){if(!l.some(p=>p.id===spec.target))specFollow(l[0].id);setBoard(true);}}else specLeader();});tap('spec-overview', () => spec.harbor?specFollow(null,'overview'):specFollow(spec.target,spec.mode==='overview'?'leader':'overview'));
     tap('spec-free',specDetach);tap('spec-zoom-in',()=>specZoom(.8));tap('spec-zoom-out',()=>specZoom(1.25));
     tap('spec-hide', () => setHudOff(true)); tap('spec-showhud', () => setHudOff(false));
     for (const ev of ['pointerdown', 'touchstart', 'mousedown']) $('spec-showhud')?.addEventListener(ev, e => e.stopPropagation()); tap('spec-exit', () => spec.harbor&&spec.fromTitle?K.toTitle():specToHarbor());tap('spec-play-harbor',()=>specToHarbor()); tap('spec-join', async () => { await specToHarbor(); if(active&&!spec.on&&where==='harbor')joinBattle(); });
@@ -2682,7 +2709,13 @@ export function createPvp(K) {
       else if (e.code === 'KeyL') specLeader();
     }, true);
     addEventListener('keyup', (e) => { panHeld.delete(e.code); }, true);
-    addEventListener('blur', () => panHeld.clear());
+    addEventListener('blur', () => {panHeld.clear();touchPan.clear();});
+    $('spec-pan')?.querySelectorAll('button[data-pan]').forEach(b=>{
+      b.addEventListener('pointerdown',e=>{if(!spec.on||!spec.harbor||spec.mode!=='free')return;e.preventDefault();e.stopPropagation();b.setPointerCapture?.(e.pointerId);touchPan.set(e.pointerId,b.dataset.pan);});
+      const end=e=>{touchPan.delete(e.pointerId);e.stopPropagation();};for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,end);
+      b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(e.detail===0&&spec.on&&spec.harbor&&spec.mode==='free'){const v=PAN_KEYS[b.dataset.pan];specPanBy(v[1]*15,v[0]*15);}});
+    });
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){touchPan.clear();panHeld.clear();}});
     { // phones: [v82] one finger spins (OrbitControls, as before v69); a two-finger drag pans, pinch zooms
       const cv = K.controls.domElement; let last = null;
       const mid = (e) => ({ x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 });

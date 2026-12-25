@@ -186,7 +186,7 @@ export function createSocial(ctx) {
   // ---------- voice chat with your squad ----------
   const voice = (() => {
     let on = ls.get(VOICE_KEY, '0') === '1', micOn = ls.get(MIC_KEY, '1') !== '0', stream = null, asking = false;
-    let faceContext=null, micFace=null;
+    let faceContext=null, micFace=null,voiceEpoch=0;
     function faceAudioContext(){
       if(faceContext)return faceContext;
       try{const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(AC)faceContext=new AC();}catch{}
@@ -196,48 +196,50 @@ export function createSocial(ctx) {
     if(doc)for(const ev of ['pointerdown','touchend','keydown'])doc.addEventListener(ev,unlockFace,{passive:true,capture:true});
     const pcs = new Map(), heard = new Map();
     const can = () => typeof RTCPeerConnection !== 'undefined' && !!navigator?.mediaDevices?.getUserMedia;
-    const room = () => pv()?.party?.room || null;
+    const room = () => {const p=pv();return p&&!p.spectating&&p.active!==false?p.party?.room||null:null;};
     const mateName = (id) => cleanN(pv()?.party?.mates?.get?.(id)?.n) || '';
     async function getMic() {
+      const scope=room(),epoch=voiceEpoch;
+      if(!on||!scope||!pv()?.party?.code)return null;
       if (stream || asking) return stream; asking = true;
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); if(!on||!room()||!pv()?.party?.code){for(const t of stream.getTracks())t.stop();stream=null;asking=false;return null;} micFace?.dispose();micFace=meterStream(faceAudioContext(),stream);unlockFace();applyMic(); }
-      catch { toast('🎙 Microphone blocked, so you can listen but not talk', 2600); stream = null; }
+      try { const next = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); if(!on||room()!==scope||voiceEpoch!==epoch||!pv()?.party?.code){for(const t of next.getTracks()){t.enabled=false;t.stop();}asking=false;return null;} stream=next;micFace?.dispose();micFace=meterStream(faceAudioContext(),stream);unlockFace();applyMic(); }
+      catch { if(room()===scope&&voiceEpoch===epoch)toast('🎙 Microphone blocked, so you can listen but not talk', 2600); stream = null; }
       asking = false; return stream;
     }
-    function applyMic() { for (const t of stream?.getAudioTracks?.() || []) t.enabled = micOn; drawMic(); }
-    function drop(id) { const c = pcs.get(id); if (!c) return; c.face?.dispose();try { c.pc.close(); } catch {} try { c.audio.srcObject = null; c.audio.remove(); } catch {} pcs.delete(id); drawMic(); }
-    function dropAll() { for (const id of [...pcs.keys()]) drop(id); heard.clear(); if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; } micFace?.dispose();micFace=null;try{faceContext?.close()?.catch(()=>{});}catch{}faceContext=null;drawMic(); }
+    function applyMic() { for (const t of stream?.getAudioTracks?.() || []) t.enabled = micOn&&!!room(); drawMic(); }
+    function drop(id) { const c = pcs.get(id); if (!c) return; c.face?.dispose();try { c.pc.ontrack=null;c.pc.onconnectionstatechange=null;c.pc.close(); } catch {} try { c.audio.muted=true;c.audio.pause?.();c.audio.srcObject = null; c.audio.remove(); } catch {} pcs.delete(id); drawMic(); }
+    function dropAll() { voiceEpoch++;for (const id of [...pcs.keys()]) drop(id); heard.clear(); if (stream) { for (const t of stream.getTracks()){t.enabled=false;t.stop();} stream = null; } micFace?.dispose();micFace=null;try{faceContext?.close()?.catch(()=>{});}catch{}faceContext=null;drawMic(); }
     const gathered = (pc) => new Promise((r) => { if (pc.iceGatheringState === 'complete') return r(); const t = setTimeout(r, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }); });
     function make(id) {
-      drop(id);
+      const scope=room();if(!on||!scope)return null;drop(id);
       const pc = new RTCPeerConnection({ iceServers: ICE }), audio = new Audio(); audio.autoplay = true; audio.muted = isMuted(mateName(id));
       if (doc) { audio.style.display = 'none'; doc.body.appendChild(audio); }
       for (const t of stream?.getAudioTracks?.() || []) pc.addTrack(t, stream);
       if (!stream) pc.addTransceiver('audio', { direction: 'recvonly' });
-      pc.ontrack = (e) => { if(pcs.get(id)?.pc!==pc)return;audio.srcObject = e.streams[0] || new MediaStream([e.track]); audio.play?.().catch(() => {});c.face?.dispose();c.face=meterStream(faceAudioContext(),audio.srcObject);unlockFace(); };
+      pc.ontrack = (e) => { if(pcs.get(id)?.pc!==pc||room()!==scope)return;audio.srcObject = e.streams[0] || new MediaStream([e.track]); audio.play?.().catch(() => {});c.face?.dispose();c.face=meterStream(faceAudioContext(),audio.srcObject);unlockFace(); };
       pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) drop(id); drawMic(); };
       const c = { pc, audio, at: performance.now(), face:null }; pcs.set(id, c); drawMic(); return c;
     }
     async function call(id) {
-      const c = make(id), me = pv()?.myId;
-      try { await c.pc.setLocalDescription(await c.pc.createOffer()); await gathered(c.pc); if (pcs.get(id) !== c) return;
-        room()?.send('vc', { k: 'o', f: me, to: id, s: c.pc.localDescription.sdp.slice(0, 12000) }); } catch { drop(id); }
+      const scope=room(),c = make(id), me = pv()?.myId;if(!c)return;
+      try { await c.pc.setLocalDescription(await c.pc.createOffer()); await gathered(c.pc); if (pcs.get(id) !== c||room()!==scope) return;
+        scope.send('vc', { k: 'o', f: me, to: id, s: c.pc.localDescription.sdp.slice(0, 12000) }); } catch { drop(id); }
     }
     async function onSig(m) {
-      const p = pv(); if (!on || !p || !m || !okId(m.f) || m.f === p.myId) return;
+      const p = pv(),scope=room(),epoch=voiceEpoch;if (!scope||!on || !p || !m || !okId(m.f) || m.f === p.myId) return;
       if (m.to && m.to !== p.myId) return;
       if (!p.party?.mates?.has?.(m.f)) return; // only your live squad
       if (m.k === 'h') { heard.set(m.f, performance.now()); return; }
       if (typeof m.s !== 'string' || m.s.length > 12000) return;
       if (m.k === 'o') {
-        heard.set(m.f, performance.now()); await getMic(); const c = make(m.f);
-        try { await c.pc.setRemoteDescription({ type: 'offer', sdp: m.s }); await c.pc.setLocalDescription(await c.pc.createAnswer()); await gathered(c.pc); if (pcs.get(m.f) !== c) return;
-          room()?.send('vc', { k: 'a', f: p.myId, to: m.f, s: c.pc.localDescription.sdp.slice(0, 12000) }); } catch { drop(m.f); }
+        heard.set(m.f, performance.now()); await getMic();if(room()!==scope||voiceEpoch!==epoch||!on)return;const c = make(m.f);if(!c)return;
+        try { await c.pc.setRemoteDescription({ type: 'offer', sdp: m.s }); await c.pc.setLocalDescription(await c.pc.createAnswer()); await gathered(c.pc); if (pcs.get(m.f) !== c||room()!==scope) return;
+          scope.send('vc', { k: 'a', f: p.myId, to: m.f, s: c.pc.localDescription.sdp.slice(0, 12000) }); } catch { drop(m.f); }
       } else if (m.k === 'a') { const c = pcs.get(m.f); if (c && c.pc.signalingState === 'have-local-offer') { try { await c.pc.setRemoteDescription({ type: 'answer', sdp: m.s }); } catch { drop(m.f); } } }
     }
     let lastHello = 0;
     function tick() {
-      const p = pv(), r = room(), now = performance.now();
+      const p = pv(), r = room(), now = performance.now();drawBtn();
       if (!on || !p || !r || !p.party?.code) { if (pcs.size || stream) dropAll(); drawMic(); return; }
       if (!stream && !asking) getMic();
       if (now - lastHello > 4000) { lastHello = now; r.send('vc', { k: 'h', f: p.myId }); }
@@ -245,7 +247,7 @@ export function createSocial(ctx) {
       for (const id of heard.keys()) { const c = pcs.get(id); if (!c && p.myId < id) call(id); else if (c && c.pc.connectionState !== 'connected' && now - c.at > 15000 && p.myId < id) call(id); }
       drawMic();
     }
-    function applyMutes() { for (const [id, c] of pcs) c.audio.muted = isMuted(mateName(id)); }
+    function applyMutes() { for (const [id, c] of pcs) c.audio.muted = !room()||isMuted(mateName(id)); }
     // Only active squad participants and already-playing, non-muted audio.
     const unregisterFace=registerVoiceFaceSource(key=>{
       const p=pv();if(!on||!p?.party?.code||!room()||p.spectating)return null;
@@ -259,7 +261,7 @@ export function createSocial(ctx) {
     let micLabel = '';
     function drawMic() {
       if (!doc) return;
-      const show = on && !!pv()?.party?.code;
+      const show = on && !!room() && !!pv()?.party?.code;
       if (!mic && show) { css(); mic = doc.createElement('button'); mic.id = 'vc-mic'; mic.type = 'button'; doc.body.appendChild(mic); stop(mic); mic.onclick = (e) => { e.stopPropagation(); setMic(!micOn); }; }
       if (!mic) return; mic.hidden = !show; if (!show) return;
       const live = [...pcs.values()].filter((c) => c.pc.connectionState === 'connected').length;
@@ -272,21 +274,21 @@ export function createSocial(ctx) {
       mic.title = `Squad voice · ${label} · ${live} connected · click to ${micOn ? 'mute' : 'unmute'}`;
       mic.innerHTML = `<span class="vc-k" aria-hidden="true">SQUAD</span><span class="vc-t" aria-hidden="true">${label}</span>${live ? `<span class="vc-n" aria-hidden="true">${live}</span>` : ''}`;
     }
-    function setMic(v) { micOn = !!v; ls.set(MIC_KEY, micOn ? '1' : '0'); applyMic(); toast(micOn ? '🎙 Mic on' : '🔇 Mic muted', 1200); }
+    function setMic(v) { if(pv()?.spectating)return;micOn = !!v; ls.set(MIC_KEY, micOn ? '1' : '0'); applyMic(); toast(micOn ? '🎙 Mic on' : '🔇 Mic muted', 1200); }
     function setOn(v) {
       if (v && !can()) { toast('Voice chat is not supported in this browser', 2200); v = false; }
       on = !!v; ls.set(VOICE_KEY, on ? '1' : '0'); if (!on) dropAll(); else { if (!pv()?.party?.code) toast('🎙 Voice is on: join a squad to talk with them', 2400); tick(); }
       drawBtn();
     }
-    let btn = null;
+    let btn = null,btnKey='';
     function drawBtn() {
       if (!btn) return;
-      const available = can(), live = available && on;
+      const watching=!!pv()?.spectating,available = can()&&!watching, live = available && on;const key=[watching,available,on].join(':');if(key===btnKey)return;btnKey=key;
       btn.disabled = !available;
-      btn.textContent = `${live ? '🎙' : '🔇'} SQUAD VOICE ${!available ? 'UNAVAILABLE' : on ? 'ON' : 'OFF'}`;
+      btn.textContent = `${live ? '🎙' : '🔇'} SQUAD VOICE ${watching?'SPECTATING':!available ? 'UNAVAILABLE' : on ? 'ON' : 'OFF'}`;
       btn.setAttribute('aria-pressed', String(live));
       btn.setAttribute('aria-label', `Squad voice chat ${!available ? 'unavailable' : on ? 'on' : 'off'}`);
-      btn.title = available ? `Squad voice chat ${on ? 'ON' : 'OFF'} · tap to toggle` : 'Squad voice requires browser voice and microphone support.';
+      btn.title = watching?'Player voice is disabled while spectating.':available ? `Squad voice chat ${on ? 'ON' : 'OFF'} · tap to toggle` : 'Squad voice requires browser voice and microphone support.';
       btn.classList.toggle('voice-off', !live);
     }
     function mountButton() {
@@ -294,7 +296,7 @@ export function createSocial(ctx) {
       btn = doc.createElement('button'); btn.id = 'btn-voice'; btn.type = 'button'; btn.className = 'ghost';
       btn.onclick = (e) => { e.stopPropagation(); setOn(!on); }; after.insertAdjacentElement('afterend', btn); drawBtn();
     }
-    return { onSig, tick, setOn, setMic, applyMutes, mountButton, destroyFace, get on() { return on; }, get links() { return pcs.size; }, _pcs: pcs };
+    return { onSig, tick, setOn, setMic, applyMutes, mountButton, destroyFace,suspendForSpectator:dropAll, get on() { return on; }, get links() { return pcs.size; }, _pcs: pcs };
   })();
 
   // ---------- loop ----------

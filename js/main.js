@@ -2422,7 +2422,7 @@ function frame() {
   if (SHOT && window.__pfpShot?.locked) { /* [sharp-shots] keep the scripted camera */ }
   else if (!dock?.camera(dt)) { // [Emerly] on foot: the third-person pirate camera (js/onfoot/walker.js) instead
   const ud0 = player.mesh.userData, shipK = camScale(ud0); // [Raul] upgrade visuals: bigger hulls / taller rigs pull the camera back to stay framed
-  const tgt = _camTgt.set(player.x, player.y + 4 * shipK + 2.2 * ((ud0.frameK || 1) - 1), player.z); // [v330 perf] reused vectors (no per-frame garbage)
+  const tgt = _camTgt.set(player.x, pvp?.specHarbor&&Number.isFinite(pvp.spec.focusY)?pvp.spec.focusY:player.y + 4 * shipK + 2.2 * ((ud0.frameK || 1) - 1), player.z); // [v330 perf] reused vectors (no per-frame garbage)
   camera.position.add(_camD.copy(tgt).sub(lastTarget)); lastTarget.copy(tgt);
   if (Math.abs(shipK - camShipK) > 1e-4) { const f = shipK / camShipK; camera.position.sub(tgt).multiplyScalar(f).add(tgt); controls.maxDistance = (camera.aspect < 1 ? 120 : 95) * Math.max(1, shipK); camShipK = shipK; }
   controls.target.copy(tgt);
@@ -2431,7 +2431,7 @@ function frame() {
 
   { const low = game.state === 'title' && PHONE_MQ.matches; // [mobile title] phones: frame the ship lower on screen, under the logo
     if (low !== camLow) { camLow = low; applyCamLow(); } }
-  const minY = waveHeight(camera.position.x, camera.position.z, t) + 2.5;
+  let minY = waveHeight(camera.position.x, camera.position.z, t) + 2.5;if(pvp?.specHarbor&&dock?.world){const q=pvp.spec,cameraTime=performance.now(),pos=camera.position;let h=q.cameraGround;if(!h||cameraTime-h.at>100||Math.hypot(pos.x-h.x,pos.z-h.z)>4){h=q.cameraGround={x:pos.x,z:pos.z,at:cameraTime,y:dock.world.groundAtHeight?.(pos.x,pos.z,1e4)};}if(Number.isFinite(h.y))minY=Math.max(minY,h.y+2.5);}
   if (camera.position.y < minY) camera.position.y = minY;
   if (game.shake > 0) { camera.position.x += rnd(-1, 1) * game.shake * 0.4; camera.position.y += rnd(-1, 1) * game.shake * 0.4; game.shake = Math.max(0, game.shake - dt * 2.5); }
   } // [Emerly]

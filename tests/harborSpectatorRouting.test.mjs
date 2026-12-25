@@ -22,7 +22,7 @@ const mk=new Function('h',`
  const spec={on:false,harbor:false,fromTitle:false},hb={copy:0,n:0,s:0,pirates:0,beatAt:0,specBeatAt:0,specEmptyT:0,gen:0,cap:8};
  let spawnBerthPlan=null,firstBerthSea=false,leaseWanted=null,leaseV2=false,confirmedBerth=null,preparedResume=null,leaseRevision=0,leaseClaimPending=false;
  const me={dead:true,lastInput:10000},pl={mesh:{visible:false}},P=()=>pl,K={controls:{touches:{}},game:{state:'playing'},banner(){}},document={hidden:false,documentElement:{classList:{add(){},remove(){}}}};
- const clearPeers=()=>{},clearLocalAi=()=>{},wire=()=>{},bossBar=()=>{},livePeers=()=>[{}],piles=new Map(),removePile=()=>{},setBoostZone=()=>{},harborUi=()=>{},panHeld=new Set(),setHudOff=()=>{},partyLeave=()=>{},sqReset=()=>{},sqVis=()=>{};
+ const clearPeers=()=>{},clearLocalAi=()=>{},wire=()=>{},bossBar=()=>{},livePeers=()=>[{}],piles=new Map(),removePile=()=>{},setBoostZone=()=>{},harborUi=()=>{},panHeld=new Set(),touchPan=new Map(),setHudOff=()=>{},partyLeave=()=>{},sqReset=()=>{},sqVis=()=>{};
  const net={lobby:async()=>({})},lobbyOpts=()=>({}),lob={state:'harbor'},lobbyCall=()=>{};
  const respawnHarbor=()=>{h.respawns++;pl.mesh.visible=true;};
  const applyHarborSeat=(r,now)=>{hb.copy=r.copy;hb.n=r.n;hb.lastSeat=now;};
