@@ -10,7 +10,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let stubProgress = null;
 globalThis.__TEST_READ_PROGRESS__ = async () => stubProgress;
 const hudSrc = fs.readFileSync(path.join(root, 'js/accountProgressHud.js'), 'utf8')
-  .replace("import { readPlayerProgress } from './pvpSave.js';", 'const readPlayerProgress = (...a) => globalThis.__TEST_READ_PROGRESS__(...a);');
+  .replace("import { readPlayerProgress } from './pvpSave.js';", 'const readPlayerProgress = (...a) => globalThis.__TEST_READ_PROGRESS__(...a);')
+  .replace("'./dock/prestigeAura.js'", JSON.stringify(new URL('../js/dock/prestigeAura.js',import.meta.url).href));
 const { accountLevel, progression, refreshProfileProgress } = await import('data:text/javascript;base64,' + Buffer.from(hudSrc).toString('base64'));
 
 function makeEl() {
@@ -31,6 +32,7 @@ function makeProfileSection() {
     '[data-level]': makeEl(),
     '[data-total]': makeEl(),
     '[data-prestige]': makeEl(),
+    '[data-prestige-bonus]': makeEl(),
     'progress': makeEl(),
     '[data-detail]': makeEl(),
   };
@@ -150,4 +152,17 @@ test('the confirmed reset reaches a lazily loaded mission journal, but no unrela
   assert.equal(storage.get('inventory'),'rare');
   assert.equal(storage.get('booty'),'1000');
   assert.equal(storage.get(oldKey),JSON.stringify(old));
+});
+
+test('legacy silver cosmetic is displayed without inventing account prestige or changing XP', async () => {
+ const sec=makeProfileSection();
+ stubProgress={ok:true,enabled:true,level:1,cycleXp:0,lifetimeXp:0,nextLevelXp:100,prestige:0,silverAuraEligible:true};
+ await refreshProfileProgress(sec);
+ assert.equal(sec.els['[data-prestige]'].hidden,true);
+ assert.equal(sec.els['[data-prestige-bonus]'].hidden,false);
+ assert.equal(sec.els['[data-level]'].textContent,'Level 1');
+ assert.equal(sec.els['[data-total]'].textContent,'0 total XP');
+ stubProgress={...stubProgress,silverAuraEligible:false};
+ await refreshProfileProgress(sec,{silent:true});
+ assert.equal(sec.els['[data-prestige-bonus]'].hidden,true);
 });

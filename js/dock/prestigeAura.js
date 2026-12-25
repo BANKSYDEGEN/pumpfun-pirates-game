@@ -1,6 +1,9 @@
-// Pure, cosmetic proof from the signed account progress reader (not local ship state).
+// Pure cosmetic proof from the signed account progress reader. The server
+// confirms either canonical ship or player prestige, never local ship state.
 export const PRESTIGE_SILVER=0xdce8f7;
-export const prestigeAuraEligible=p=>p?.ok===true&&p.enabled===true&&Number.isSafeInteger(p.prestige)&&p.prestige>0&&p.prestige<=100;
+export const prestigeAuraEligible=p=>p?.ok===true&&p.enabled===true&&
+ (typeof p.silverAuraEligible==='boolean'?p.silverAuraEligible:
+  p.silverAuraEligible===undefined&&Number.isSafeInteger(p.prestige)&&p.prestige>0&&p.prestige<=100);
 export function createPrestigeAuraProof({read,capture=()=>()=>true,now=()=>performance.now()}){
  let active=false,epoch=0,pending=null,next=-Infinity,until=0;
  function invalidate(){epoch++;pending=null;until=0;next=-Infinity;}

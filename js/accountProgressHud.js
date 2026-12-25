@@ -1,5 +1,6 @@
 // Use authoritative account XP only. Browser-only XP has its own labelled panel.
 import { readPlayerProgress } from './pvpSave.js';
+import { prestigeAuraEligible } from './dock/prestigeAura.js';
 const fmt = new Intl.NumberFormat('en-US');
 const xp = n => Number.isSafeInteger(n) && n >= 0;
 const floor = [0];
@@ -88,9 +89,9 @@ export async function refreshProfileProgress(section, { silent = false } = {}) {
   if (prestigeBadge) {
     prestigeBadge.hidden = !(m && m.prestige > 0);
     prestigeBadge.textContent = m && m.prestige > 0 ? 'PRESTIGE ' + m.prestige : '';
-    prestigeBadge.title=m&&m.prestige>0?'Silver aura unlocked':'';
+    prestigeBadge.title=prestigeAuraEligible(p)?'Silver aura unlocked':'';
   }
-  if(prestigeBonus)prestigeBonus.hidden=!(m&&m.prestige>0);
+  if(prestigeBonus)prestigeBonus.hidden=!prestigeAuraEligible(p);
   if (stats) {
     const pieces = [];
     if (m && xp(p.kills) && xp(p.deaths) && Number.isFinite(p.kd) && p.kd >= 0) {
