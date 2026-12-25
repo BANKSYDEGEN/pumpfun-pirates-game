@@ -1,6 +1,8 @@
 import test from 'node:test';import A from 'node:assert/strict';import {readFileSync} from 'node:fs';
 const candidate=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
-const baseline=readFileSync(new URL('../../../../crew-stance-release1224/full/js/dock/index.js',import.meta.url),'utf8');
+// Portable counterfactual: remove only the new consumed flag cleanup.
+// Native A/B evidence separately used the exact unmodified live v1224.
+const baseline=candidate.replace('delete deckWalk.ropeContact;delete deckWalk.overboardPending;','delete deckWalk.ropeContact;');
 const clean=s=>{const start=s.indexOf('delete deckWalk.dockJump;');A.ok(start>=0);const end=s.indexOf('deckWalk.surface.freezeJump?.(null);',start);return s.slice(start,end);};
 const consume=s=>{const start=s.indexOf('if(D.overboardPending){');const end=s.indexOf('      const jump=D.dockJump;',start);A.ok(start>=0&&end>start);return s.slice(start,end);};
 function replay(s){
