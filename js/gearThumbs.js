@@ -155,10 +155,41 @@ const cache = new Map();   // key -> dataURL
 let previewGeneration = 0, dressing = 0, workEpoch = 0;
 let activeJob = null;
 const jobCurrent = job => job.epoch === workEpoch && (!job.o.previewActive || job.o.previewActive());
-let R = null, scene = null, cam = null, fig = null, figP = null, figLod = null, scroll = null, idleT = 0;
+let R = null, scene = null, cam = null, fig = null, figP = null, figLod = null, figBorrowed = false, scroll = null, idleT = 0;
 const queue = []; let pumping = false;
 export const thumbStats = { renders: 0, ms: [], dressMs: [], drawMs: [], firstReadyMs: 0 };
 
+// The borrowed phone renderer is the persistent world renderer. A V7
+// preview has its own body shader and cloned skeleton, but its GLB/profile
+// vertex attributes and atlas maps are shared with the game. Release only
+// resources whose individual ownership is explicit, after the dress queue
+// has finished. A disposed preview cannot be drawn again.
+function retireFigure() {
+  if (!fig) return;
+  const p=fig.userData.v4;
+  fig.removeFromParent(); fig.userData.dispose?.();
+  if(!figBorrowed||!p?.v7||p.dispose)return;
+  const seen=new Set();
+  const release=x=>{if(x&&!seen.has(x)){seen.add(x);x.dispose?.();}};
+  p.mixer?.stopAllAction(); if(p.scene)p.mixer?.uncacheRoot(p.scene);
+  for(const mesh of p.atlasMeshes||[]){
+    release(mesh.skeleton);
+    for(const m of [].concat(mesh.material||[]))release(m);
+    const g=mesh.geometry;
+    // ownGeo was allocated by ownGeometry for this wearer. Its fitted index
+    // differs from baseIndex only when applyHide allocated a private index.
+    // Shared vertex attributes must not be deleted by WebGLGeometries.
+    if(mesh.userData.ownGeo&&g?.userData.baseIndex&&!seen.has(g)){
+      for(const k of Object.keys(g.attributes))g.deleteAttribute(k);
+      g.morphAttributes={};
+      if(g.index===g.userData.baseIndex)g.setIndex(null);
+      release(g);
+    }
+  }
+  // Same ownership as dressClothes / winterCap's existing replacement path.
+  if(p.gearMesh){p.gearMesh.removeFromParent();release(p.gearMesh.geometry);if(p.gearMesh.userData.bird)release(p.gearMesh.material);p.gearMesh=null;}
+  if(p.winterCap){p.winterCap.removeFromParent();release(p.winterCap.geometry);release(p.winterCap.material);p.winterCap=null;}
+}
 function setup(lod, body, borrow=false) {
   if (!R&&!borrow) {
     const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -176,7 +207,8 @@ function setup(lod, body, borrow=false) {
   const profileKey=[version,lod,body|0,!!gfxFlags.ultra,!!gfxFlags.compact,!!gfxFlags.phoneMode,!!gfxFlags.nativeTex].join('/');
   if (figP && figLod === profileKey) return figP;
   // Crew and desktop item details share this renderer, not the first mannequin's LOD.
-  if (fig) { fig.removeFromParent(); fig.userData.dispose?.(); }
+  if (fig) retireFigure();
+  figBorrowed = borrow;
   figLod = profileKey;
   const t0 = performance.now();
   figP = new Promise((res, reject) => {
@@ -186,14 +218,14 @@ function setup(lod, body, borrow=false) {
     });
     scene.add(fig);
   }).catch((error) => {
-    fig.removeFromParent(); fig.userData.dispose?.(); fig = figP = figLod = null;
+    retireFigure(); fig = figP = figLod = null; figBorrowed = false;
     throw error;
   });
   return figP;
 }
 const IDLE_MS = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 3000 : 15000; // [shop-exit-crash] phones: free this 2nd GL context sooner (iOS drops the game's own context under memory pressure)
 function release(force = false) { if (!scene || (!force && performance.now() - idleT < IDLE_MS) || queue.length || LIVE.size || dressing || pumping) return;
-  try { fig?.userData.dispose?.(); } catch {} R?.dispose(); R?.forceContextLoss?.(); R = scene = cam = fig = figP = figLod = null; }
+  try { if(figBorrowed)retireFigure();else fig?.userData.dispose?.(); } catch {} R?.dispose(); R?.forceContextLoss?.(); R = scene = cam = fig = figP = figLod = null; figBorrowed = false; }
 setInterval(release, IDLE_MS === 3000 ? 1500 : 5000);
 
 // a little treasure map scroll (parchment with a dotted path and a red X between two wooden rolls)
