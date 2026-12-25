@@ -2726,6 +2726,38 @@ function crownHairPad(p, crown) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
   return crownHairAttach(p, geo, 'crown_hair_pad');
 }
+// Exact densest square in the crown's sampled hair UVs. The old nested
+// scan compared every source hair vertex with every other one on each
+// equip (including identical UVs). Sweep by U and count active V values
+// with a Fenwick tree. Preserve strict original .02 comparisons and the
+// earliest source vertex on ties, including repeated UVs.
+export function densestHairUV(uvs) {
+  if(!uvs.length)return null;
+  const eps=.02;
+  if(uvs.some(q=>!Number.isFinite(q[0])||!Number.isFinite(q[1]))){
+    let best=uvs[0],bestN=-1;
+    for(const q of uvs){let n=0;for(const w of uvs)if(Math.abs(w[0]-q[0])<eps&&Math.abs(w[1]-q[1])<eps)n++;
+      if(n>bestN){bestN=n;best=q;}}
+    return best;
+  }
+  const ys=[...new Set(uvs.map(q=>q[1]))].sort((a,b)=>a-b);
+  const ranks=new Map(ys.map((v,i)=>[v,i+1]));
+  const ordered=uvs.map((q,i)=>({q,i,r:ranks.get(q[1])})).sort((a,b)=>a.q[0]-b.q[0]);
+  const tree=new Int32Array(ys.length+1);
+  const add=(i,v)=>{for(;i<tree.length;i+=i&-i)tree[i]+=v;};
+  const prefix=i=>{let n=0;for(;i>0;i-=i&-i)n+=tree[i];return n;};
+  const first=pred=>{let lo=0,hi=ys.length;while(lo<hi){const mid=(lo+hi)>>>1;if(pred(ys[mid]))hi=mid;else lo=mid+1;}return lo;};
+  let left=0,right=0,best=0,bestN=-1;
+  for(const item of ordered){
+    const [u,v]=item.q;
+    while(right<ordered.length&&ordered[right].q[0]-u<eps)add(ordered[right++].r,1);
+    while(left<right&&u-ordered[left].q[0]>=eps)add(ordered[left++].r,-1);
+    const low=first(y=>v-y<eps),high=first(y=>y-v>=eps);
+    const n=prefix(high)-prefix(low);
+    if(n>bestN||(n===bestN&&item.i<best)){bestN=n;best=item.i;}
+  }
+  return uvs[best];
+}
 function crownHairCap(p, crown) {
   // Women already have a bun pad under the rim; a lid would flatten the bun from above.
   if (p.female) return null;
@@ -2765,12 +2797,7 @@ function crownHairCap(p, crown) {
   }
   if (uvs.length) {
     // Tight window in one hair-UV island so the v7 tint mask stays green (a large bbox crosses skin).
-    let best = uvs[0], bestN = -1;
-    for (const q of uvs) {
-      let n = 0;
-      for (const w of uvs) if (Math.abs(w[0] - q[0]) < 0.02 && Math.abs(w[1] - q[1]) < 0.02) n++;
-      if (n > bestN) { bestN = n; best = q; }
-    }
+    const best = densestHairUV(uvs);
     const use = uvs.filter((q) => Math.abs(q[0] - best[0]) < 0.015 && Math.abs(q[1] - best[1]) < 0.015);
     const pool = use.length >= 4 ? use : uvs;
     for (const q of pool) { u0 = Math.min(u0, q[0]); u1 = Math.max(u1, q[0]); v0 = Math.min(v0, q[1]); v1 = Math.max(v1, q[1]); nU++; }

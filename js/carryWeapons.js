@@ -120,11 +120,15 @@ function placeSword(st) {
 // bind-pose hands as a fake waist measurement. Include trousers, coat, cape
 // and all other visible skinned wardrobe carried by the same skeleton.
 const hipProfiles=new WeakMap(),HIP_GRID=48;
+// GLTFLoader uses both BufferAttribute and InterleavedBufferAttribute;
+// the latter carries its revision on the shared backing data.
+const attrRevision=a=>a?.isInterleavedBufferAttribute?a.data.version:a?.version;
 const hipCell=(y,z,bb,H)=>[Math.floor((y-bb.min.y)*HIP_GRID/H),Math.floor((z/H+.5)*HIP_GRID)];
 function hipProfile(o,bb,H){
   const g=o.geometry,P=g.attributes.position,J=g.attributes.skinIndex,W=g.attributes.skinWeight;
   const cached=hipProfiles.get(P);
-  if(cached?.version===P.version&&cached.H===H&&cached.minY===bb.min.y&&cached.J===J)return cached;
+  const version=attrRevision(P),jVersion=attrRevision(J),wVersion=attrRevision(W);
+  if(cached&&cached.version===version&&cached.H===H&&cached.minY===bb.min.y&&cached.J===J&&cached.W===W&&cached.jVersion===jVersion&&cached.wVersion===wVersion)return cached;
   const left=new Float32Array(HIP_GRID*HIP_GRID),right=new Float32Array(left.length);
   left.fill(-Infinity);right.fill(-Infinity);
   const bones=o.skeleton.bones;
@@ -137,7 +141,7 @@ function hipProfile(o,bb,H){
     const x=P.getX(i),j=y*HIP_GRID+z;
     left[j]=Math.max(left[j],x);right[j]=Math.max(right[j],-x);
   }
-  const profile={version:P.version,H,minY:bb.min.y,J,left,right};
+  const profile={version,H,minY:bb.min.y,J,W,jVersion,wVersion,left,right};
   hipProfiles.set(P,profile);return profile;
 }
 function hipWardrobe(st){
@@ -202,8 +206,8 @@ function holsterXform(st, pose = 0) {
 // using object/attribute identity, never traversing the scene per draw.
 function refreshHolsterFit(st){
   if(!st.sword||!st.hip)return false;
-  const sig=[st.sword.geometry.attributes.position,st.sword.geometry.attributes.position.version,st.swV];
-  for(const o of hipWardrobe(st)){const P=o.geometry.attributes.position;sig.push(o,P,P.version);}
+  const sig=[st.sword.geometry.attributes.position,attrRevision(st.sword.geometry.attributes.position),st.swV];
+  for(const o of hipWardrobe(st)){const {position:P,skinIndex:J,skinWeight:W}=o.geometry.attributes;sig.push(o,P,attrRevision(P),J,attrRevision(J),W,attrRevision(W));}
   if(st.hipFitSig?.length===sig.length&&sig.every((v,i)=>v===st.hipFitSig[i]))return false;
   st.hipFitSig=sig;st.holsterT=holsterXform(st);st.stowLowT=null;st.stowSlideT=null;
   if(st.holstered&&st.holsterT)st.stowBlend=true;

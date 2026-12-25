@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo } from '../js/inventory/catalog.js';
 import { ISLAND_GOODS, islInfo } from '../js/inventory/islandGoods.js';
 import { itemImg, treatArt } from '../js/inventory/itemArt.js';
-import { itemIconHtml } from '../js/inventory/itemIcon.js';
+import { itemIconHtml, itemIconFallbackAttrs } from '../js/inventory/itemIcon.js';
 const keys = [
  ...Object.keys(FISH).map(id => `fish:${id}`), ...Object.keys(VALUABLES).map(id => `val:${id}`),
  ...Object.keys(GUN_ITEMS).map(id => `val:${id}`), ...Object.keys(ISLAND_GOODS).map(id => `isl:${id}`),
@@ -27,8 +27,8 @@ test('parrot colors and all musket levels keep the correct image', () => {
 });
 test('image HTML stays lazy and preserves escaped emoji failure fallback', () => {
  const html=itemIconHtml(itemInfo('val:musket_parts'),'❔','val:musket_parts');
- assert.match(html,/loading="lazy"/);assert.match(html,/val_musket_parts.webp/);assert.match(html,/replaceWith/);assert.match(html,/🔩/);
- assert.equal(itemIconHtml({icon:'<' }), '&lt;');assert.equal(itemImg('unknown',null),'');
+ assert.match(html,/loading="lazy"/);assert.match(html,/val_musket_parts.webp/);assert.match(html,/data-pfp-icon-emoji/);assert.doesNotMatch(html,/onerror=/);assert.match(html,/🔩/);
+ assert.equal(itemIconHtml({icon:'<' }), '&lt;');assert.match(itemIconFallbackAttrs('"<','/safe.webp'),/data-pfp-icon-emoji="&quot;&lt;"/);assert.equal(itemImg('unknown',null),'');
 });
 test('artwork is never added to first-load precache and no runtime renderer is imported', () => {
  const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');assert.doesNotMatch(sw,/assets\/items\//);

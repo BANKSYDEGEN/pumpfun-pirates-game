@@ -14,7 +14,7 @@ import { icon, panelHtml, paintHeader, tabsHtml, itemCard, numberControls, valid
 import { cleanText, shownSlots, bindCopies, stackCopies, intInRange, available } from './pack.js';
 import { formatGoldAmount } from '../goldFormat.js';
 import { domConfirm } from '../domConfirm.js'; // [pad-parity] in-page confirm (a pad can drive it)
-import { itemIconHtml } from './itemIcon.js';
+import { itemIconHtml, itemIconFallbackAttrs } from './itemIcon.js';
 import { parrotUpgradeState, parrotUpgradeFeedback } from './parrotUpgrade.js';
 // [inventory] THE INVENTORY GRID (BANKSY 11:01-11:03 AM): the HUD MAPS button is now INVENTORY and opens a scrolling grid of item slots
 // (icon + count, identical items stack, no slot / stack cap). Tap a slot: OPEN (a treasure map -> the MAPS chart, as before), EQUIP (a
@@ -62,13 +62,10 @@ export function collectionRows({ items, equipped }, slot) {
   return designs.map(piece => ({ piece, copy: copies.get(piece.key) }));
 }
 const icoHtml = (key, info, eager=false) => {
-  const u = itemImg(key, info); if (!u) return `<i>${info.icon || '❔'}</i>`;
+  const u = itemImg(key, info); if (!u) return `<i>${escHtml(info.icon || '❔')}</i>`;
   const fb = info.kind === 'weapon' ? `${IMG_DIR}wpn_${info.slot}_${info.base}.webp` : '';
-  const emoji = JSON.stringify(info.icon || '❔').replace(/"/g, '&quot;');
-  const onerr = fb && info.rarity === 'legendary'
-    ? `this.onerror=function(){this.replaceWith(document.createTextNode(${emoji}))};this.src='${fb}';`
-    : `this.replaceWith(document.createTextNode(${emoji}))`;
-  return `<i><img src="${u}" alt="" loading="${eager?'eager':'lazy'}" decoding="async" onerror="${onerr}"></i>`;
+  const emoji = info.icon || '❔';
+  return `<i><img src="${escHtml(u)}" alt="" loading="${eager?'eager':'lazy'}" decoding="async" ${itemIconFallbackAttrs(emoji,fb&&info.rarity==='legendary'?fb:'')} ></i>`;
 };
 const CSS = `
 #inv-panel{position:fixed;inset:0;z-index:62;display:none;background:rgba(10,7,4,.72);font-family:'Just Another Hand',cursive;color:#f4e2bb;touch-action:manipulation}
