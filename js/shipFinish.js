@@ -92,6 +92,9 @@ export function shipWood({base, rows, seed, w=512, h=256, bands=[], vertical=fal
     const y=Math.round(h*i/rows), height=Math.round(h*(i+1)/rows)-y;
     const band=bands.find(b=>(i+.5)/rows>=b.from && (i+.5)/rows<b.to);
     const paint=band?.color ?? base;
+    // The two stroke colours are constant for every fibre in this row.
+    // Keep the original canvas operations; avoid repeated Color conversion.
+    const darkStroke=stain(paint,.40),lightStroke=stain(paint,1.68);
     const split=.37+.26*rand(), start=rand()*w;
     const edges=solid ? [0,w] : [start,start+split*w,start+w];
     for (let j=1; j<edges.length; j++) {
@@ -110,7 +113,7 @@ export function shipWood({base, rows, seed, w=512, h=256, bands=[], vertical=fal
         if(a+len<=0 || a>=w)continue;
         g.fillStyle=grain; g.fillRect(a,y,len+1,height);
         for(const [q,drift,alpha,dark] of lines) {
-          g.strokeStyle=stain(paint,dark ? .40 : 1.68);
+          g.strokeStyle=dark?darkStroke:lightStroke;
           g.globalAlpha=alpha*(band?.flat ? .38 : .78);
           g.lineWidth=.69; g.beginPath();
           for(let u=0;u<len+5;u+=5) {
