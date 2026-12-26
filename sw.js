@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1260'; // add fitted sword shop counter detail
+const VERSION = 'pfp-v1261'; // skip redundant hull mesh clipping setup for untouched triangles
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -834,12 +834,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1260",
+  "version": "v1261",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "83c975f3f61d310f3779ad7690149064b723981c34ce5d9d51ef2e7e4e95a642",
+    "./index.html": "2063412e6b5c835fbe9f4f45f78db7312bcab0c1c745b458e12ca4f7b1b8437b",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./js/adminWorld.js": "74429658df9a8f69b82d595676d3d3e94411414b7d5086d39788c2b0d8ffb13d",
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
     "./js/boot.js": "052ed07989fb4c8982dce78b549c0d3ded2356edf50de9e919dbaccbfb0f7e70",
-    "./js/buildVersion.js": "06523b608d9987bed26cbdc504162724a9aefdb6941ce5b868acc8f42ababf1b",
+    "./js/buildVersion.js": "7e69b8448b60f5fdc869c7ca21dc0fb01def32386f3b0ef48668415181f1cab6",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "b1f67bd8d3aaabdf8b333c248f9ec866b35d0fd5f8cf7f56d2e31db84faa05b9",
@@ -914,7 +914,7 @@ const RELEASE_INTEGRITY = {
     "./js/gamepad.js": "ed70faf918aba5a3dc9e8ec0501bbd33828f82e0ca56a9a2e35b1ae3e23a8415",
     "./js/gearThumbs.js": "8343d117adc64a95050c17fc37a47b9521bd00d7e95383c4896cd04305aefb1d",
     "./js/graphicsBudget.js": "5d17a1278b63f0244bdfd4857ac66cce8d4fb04f8bcb43015283e749a1fd22de",
-    "./js/gunDeck.js": "275c84eb15c81971aef96487e857fed2d2e31e306b7d3c9522c1342c9e689111",
+    "./js/gunDeck.js": "c21f6bef5baca953d92f1e05efe76c6fd4ae5f32974e05c9f9d77f43a7932204",
     "./js/harborDirectory.js": "ea5048027c5d6064ea871eb4210f5ef01e4feb14312a8537cdd32b2b213e657f",
     "./js/harborTutorial.js": "77911c387dccd393dd517067dcfc0af8a4ca2b57350211aef63d48412cffc71f",
     "./js/headset.js": "69f45b11841b309d198b159fc008a3e6d3662b245bae08baa6f00c69aa8fc84e",

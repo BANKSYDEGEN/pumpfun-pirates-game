@@ -164,16 +164,35 @@ export function cutGunPorts(geometry,guns,dy=0,dz=0){
     if(yes!==(e>=0)){const t=d/(d-e),p=a.map((x,j)=>x+(b[j]-x)*t);inside.push(p);outside.push(p);}
   }return [inside,outside]};
   const emit=poly=>{if(poly.length<3)return;const ix=positions.length/3;for(const v of poly){positions.push(...v.slice(0,3));uv.push(...v.slice(3,5));normals.push(...v.slice(5));}for(let j=1;j<poly.length-1;j++)out.push(ix,ix+j,ix+j+1)};
+  // A completely outside triangle keeps its original index bytes. Test its
+  // exact inclusive bounds before allocating full 8-component vertex samples.
+  // All window planes are fixed for this call; once a triangle might overlap,
+  // use the same original polygon splitter and preserve the same plane order.
+  const ports=guns.map(g=>{
+    const z=g.z-dz,y=g.portY-dy,zh=g.portHalf,yh=g.portHalfY;
+    const z0=z-zh,z1=z+zh,y0=y-yh,y1=y+yh;
+    return {z0,z1,y0,y1,planes:[[2,z0,1],[2,z1,-1],[1,y0,1],[1,y1,-1]]};
+  });
+  const p=A.position;
   for(let i=0;i<n;i+=3){
-    let original=[ids?ids[i]:i,ids?ids[i+1]:i+1,ids?ids[i+2]:i+2], polys=[original.map(sample)],modified=false;
-    for(const g of guns){
-      const z=g.z-dz,y=g.portY-dy,zh=g.portHalf,yh=g.portHalfY;
-      const next=[];
+    const a=ids?ids[i]:i,b=ids?ids[i+1]:i+1,c=ids?ids[i+2]:i+2;
+    const ay=p.getY(a),by=p.getY(b),cy=p.getY(c),az=p.getZ(a),bz=p.getZ(b),cz=p.getZ(c);
+    const ymin=Math.min(ay,by,cy),ymax=Math.max(ay,by,cy),zmin=Math.min(az,bz,cz),zmax=Math.max(az,bz,cz);
+    let first=0;
+    while(first<ports.length){
+      const {z0,z1,y0,y1}=ports[first];
+      if(!(zmax<=z0||zmin>=z1||ymax<=y0||ymin>=y1))break;
+      first++;
+    }
+    if(first===ports.length){out.push(a,b,c);continue;}
+    const original=[a,b,c];let polys=[original.map(sample)],modified=false;
+    for(let port=first;port<ports.length;port++){
+      const {z0,z1,y0,y1,planes}=ports[port],next=[];
       for(let poly of polys){
-        if(poly.every(v=>v[2]<=z-zh)||poly.every(v=>v[2]>=z+zh)||poly.every(v=>v[1]<=y-yh)||poly.every(v=>v[1]>=y+yh)){next.push(poly);continue;}
+        if(poly.every(v=>v[2]<=z0)||poly.every(v=>v[2]>=z1)||poly.every(v=>v[1]<=y0)||poly.every(v=>v[1]>=y1)){next.push(poly);continue;}
         // Preserve every polygon outside the four window planes.
         modified=true;
-        for(const [k,v,dir] of [[2,z-zh,1],[2,z+zh,-1],[1,y-yh,1],[1,y+yh,-1]]){
+        for(const [k,v,dir] of planes){
           const [inside,outside]=split(poly,k,v,dir);if(outside.length>=3)next.push(outside);poly=inside;if(poly.length<3)break;
         }
       }
