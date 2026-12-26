@@ -108,12 +108,15 @@ export function corals(g,variant=0,low=false,mode='reef'){
     let prev=[[0,.186]];
     const layers=low?4:5;
     for(let i=0;i<layers;i++){
-      const count=[5,10,20,40,68][i],color=light(c,.7+.12*i),rim=light(c,.85+.14*i);
+      const count=[5,10,20,40,68][i],color=light(c,.7+.12*i),rim=light(low?c:mix(c,0xff6225,.27*(i/layers)**2),.85+.14*i);
       const next=[];
       for(let j=0;j<count;j++){
         const t=(j/(count-1)-.5)*2.69+(.5-R())*1.1/count;
-        const u=(i+1)/layers*(.86+.055*cos(7*t+phase)+R()*.12);
-        const q=[.97*sin(t)*u,.185+cos(t)*u];
+        // Fan spokes follow slightly different curved growth trajectories;
+        // the same layer/vein count and existing radial envelope are retained.
+        const h=(i+1)/layers,u=h*(.86+.055*cos(7*t+phase)+R()*.12);
+        const a=low?t:t+.105*sin(3*t+phase)*h*h*cos(t);
+        const q=[.97*sin(a)*u,.185+cos(a)*u];
         const near=prev[Math.round(j/(count-1)*(prev.length-1))];
         const r=.026*(1-.8*i/layers);
         vein(near,q,r,r*.68,color,rim);
