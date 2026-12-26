@@ -99,13 +99,33 @@ export function addWell(emit, tier) {
     for (let i = 0; i < 8; i++) drum(.112, .113, .061, -.714 + i * .063, 2.333, 0, i % 2 ? 0xbe975b : line, 'cloth', 10, true, true);
   } else drum(.113, .113, .526, -.49, 2.333, 0, line, 'cloth', 8, false, true);
   const bx = -.493, bz = .102, top = [bx, 1.82, bz];
-  rod(top, [bx, 2.34, bz], .022, line, 'cloth');
-  for (const sign of [-1, 1]) rod(top, [bx + sign * .174, 1.568, bz], .014, iron, 'metal');
-  drum(.184, .142, .31, bx, 1.432, bz, 0x98603a, 'wood', 9, true);
-  e(new THREE.CircleGeometry(.182, 9).rotateX(-pi / 2).translate(bx, 1.574, bz), end, 'wood');
+  rod(top, [bx, 2.34, bz], ornate ? .018 : .022, line, 'cloth');
+  if (ornate) {
+    // Staved pail and curved bail, fitted to the existing suspension point.
+    // Keep the toss path and all other well geometry unchanged.
+    const bail = i => [bx + .193 * Math.cos(i * pi / 10), 1.531 + .289 * Math.sin(i * pi / 10), bz];
+    for (let j = 0; j < 10; j++) rod(bail(j), bail(j+1), .012, iron, 'metal', 5);
+    for (const s of [-1, 1]) drum(.028, .028, .043, bx+s*.185, 1.531, bz, bronze, 'brass', 7, false, true);
+    for (let i = 0; i < 3; i++) drum(.031, .031, .022, bx, 1.835+i*.021, bz, i===1 ? oak : line, 'cloth', 7, true);
+    const q = (j,t,r) => [bx+r*Math.sin(j*pi/6),t,bz+r*Math.cos(j*pi/6)];
+    const staves = [0x8c5129,0x724122,0x945432,0x9a6738,0x965a34];
+    for (let j = 0; j < 12; j++) {
+      const h = 1.596+.006*Math.sin(j*3.54), nextH = 1.596+.006*Math.sin((j+1)%12*3.54);
+      const a=q(j,h,.184), b=q(j+1,nextH,.184), c=q(j+1,nextH,.161), d=q(j,h,.161);
+      face(staves[j%staves.length], 'wood', q(j,1.277,.142), q(j+1,1.277,.142), b,a);
+      face(0xbb874e, 'wood', a,b,c,d);
+      face(end, 'wood', d,c,q(j+1,1.48,.147),q(j,1.48,.147));
+    }
+    drum(.153,.153,.011,bx,1.503,bz,0x21454a,'metal',12);
+    e(new THREE.RingGeometry(.092,.099,12).rotateX(-pi/2).translate(bx,1.511,bz),0x538481,'metal');
+  } else {
+    for (const sign of [-1, 1]) rod(top, [bx + sign * .174, 1.568, bz], .014, iron, 'metal');
+    drum(.184, .142, .31, bx, 1.432, bz, 0x98603a, 'wood', 9, true);
+    e(new THREE.CircleGeometry(.182, 9).rotateX(-pi / 2).translate(bx, 1.574, bz), end, 'wood');
+  }
   for (const t of [.1, .88]) {
-    const r = .15 + .042 * t;
-    drum(r, r - .004, .037, bx, 1.277 + t * .31, bz, bronze, 'brass', 9, true);
+    const r = (ornate ? .153 : .15) + .042 * t;
+    drum(r, r - .004, .037, bx, 1.277 + t * .31, bz, bronze, 'brass', ornate ? 12 : 9, true);
   }
 
   // The roof has a closed soffit, a dark clay bed and shingle courses with
