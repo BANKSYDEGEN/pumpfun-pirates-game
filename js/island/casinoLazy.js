@@ -65,15 +65,25 @@ export function lazyCasinoTables(K, hall, prefetchDecor) {
   // job list while the phone is still waiting for its static table kit.
   const tableAssets = () => prefetchDecor ? Promise.all([prefetchDecor(), loadMods()]) : loadMods();
   const makeJobs = () => { if (S.jobsMade || !S.mods) return; S.jobsMade = true; S.jobs = [...S.mods.W.liveWheelJobs(K), ...S.mods.T.tables3dJobs(K)]; };
+  // Bounded automatic retries while standing in the room. Manual
+  // requests can still try again, and returning starts a fresh attempt.
+  let attempts=0,retryAt=0;
+  const failed=e=>{
+    S.building=false;
+    if(!S.mods)S.modsP=null;
+    attempts++;
+    retryAt=attempts<3?performance.now()+attempts*1250:Infinity;
+    console.warn('[casino] waiting for table assets',e);
+    return false;
+  };
   const start = () => {
     if (S.building || S.built) { if (S.building && S.jobs.length) schedule(); if (S.paused) setVisible(true); return; }
     S.building = true;
-    tableAssets().then(() => { makeJobs(); schedule(); })
-      .catch(e => { console.warn('[casino] lazy tables: modules failed to load, tables stay 2D', e); S.building = false; S.modsP = null; });
+    tableAssets().then(() => { retryAt=0;makeJobs();schedule(); }).catch(failed);
   };
   const drain = () => { makeJobs(); while (S.jobs.length) runOne(true); if (S.paused) setVisible(true); S.built = true; S.building = false; return true; };
   S.ensure = () => { S.inside = true; if (S.mods && !prefetchDecor) { try { return Promise.resolve(drain()); } catch (e) { console.warn('[casino] lazy tables: build failed', e); return Promise.resolve(false); } }
-    S.building = true; return tableAssets().then(() => drain()).catch(e => { console.warn('[casino] lazy tables: modules failed to load, tables stay 2D', e); S.building = false; S.modsP = null; return false; }); };
+    S.building = true; return tableAssets().then(() => drain()).catch(failed); };
   const viewing = () => { try { return (S.mods?.W?.liveTables?.() || []).some(T => T.view) || (S.mods?.T?.tables3d?.() || []).some(T => T.view); } catch { return false; } };   // [v668] never hide a table someone is playing at
   // Three r165 calls an auto-updated LOD's update(camera) while
   // projecting visible scene nodes on the camera's layers. Unlike the
@@ -104,14 +114,13 @@ export function lazyCasinoTables(K, hall, prefetchDecor) {
     const changed = approaching !== S.approaching || inside !== S.inside;
     S.approaching = approaching;
     S.inside = inside;
-    if (prefetchDecor && !K.decorReady) {
-      if (inside || approaching) prefetchDecor();
-      else if (feet !== null && casinoStaffApproach(K.low)) K.warmDecor?.();
-    }
+    if(prefetchDecor && !K.decorReady && !inside && !approaching && feet!==null && casinoStaffApproach(K.low))
+      K.warmDecor?.();
     if (inside || approaching) {
       S.leftAt = 0;
-      if (changed || S.paused) start();
+      if (changed || (retryAt ? now>=retryAt : S.paused)) start();
     } else if (changed) {
+      attempts=0;retryAt=0;
       S.leftAt = now;
       if (feet !== null) setVisible(false);
     } else if (S.leftAt && !S.paused && S.built && now - S.leftAt > PAUSE_MS) setVisible(false);

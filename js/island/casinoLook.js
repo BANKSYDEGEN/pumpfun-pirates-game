@@ -43,7 +43,52 @@ if (uCasOn > 0.5) {
       float lam = 0.3 + 0.7 * max(dot(cn, d * ir), 0.0);
       if (L.w > 0.0) acc += L.w * smoothstep(0.55, 0.9, d.y * ir) * lam / (1.0 + 0.22 * r2);
       else { float f = max(1.0 - sqrt(r2) / -L.w, 0.0); acc += 0.75 * f * f * lam; } }
-    diffuseColor.rgb *= uCasDark + acc * uCasWarm;
+    // Diffuse return from the brass rails and warm downlight. A cooler
+    // fill lifts dark red silk and the shaded undersides of table tops.
+    float wall=1.-smoothstep(.05,.7,an.y);
+    vec3 V=normalize(vViewPosition);
+    vec3 R=inverseTransformDirection(reflect(-V,normal),viewMatrix);
+    // The hall axes face negative world X/Z. Work in the same basis as cp.
+    R.xz=-R.xz;
+
+    float nearest=min(abs(cp.z+13.9),min(abs(cp.z+19.7),min(abs(cp.z+25.),min(abs(cp.z+9.),abs(cp.z)))));
+    float bay=1./(1.+.47*nearest*nearest);
+    float cove=exp2(-2.78*abs(cp.y-5.94));
+    float foot=1.-smoothstep(.0,.74,cp.y);
+    float beamLight=0.;
+    if(an.y>.65&&cp.y<1.27){
+      // Broaden the reflections of the chandeliers across polished oak.
+      // Project only at grazing incidence on the boards, never on felt or pile.
+      vec2 hit=cp.xz+R.xz*(7.93-cp.y)/max(.09,R.y);
+      float dz=min(abs(hit.y+13.9),min(abs(hit.y+19.7),min(abs(hit.y+25.),min(abs(hit.y+9.),abs(hit.y)))));
+      vec2 gap=vec2(hit.x*.415,dz*.23);
+      beamLight=(.013+.146*bay)/(1.+dot(gap,gap));
+      if(cp.y<.028 && vCasId<13.5){
+        vec2 tile=cp.xz*vec2(3.846,.42);
+        float grain=texture2D(uCasPat,vec2(tile.x*.17,tile.y*.18)).b;
+        float reflection=exp2(-.36*(abs(hit.x)-6.33)*(abs(hit.x)-6.33))*exp2(-.205*dz*dz);
+        float spec=pow(1.-clamp(dot(normal,V),0.,1.),2.);
+        totalEmissiveRadiance+=vec3(1.,.647,.319)*(.023+.27*spec)*(.43+grain)*reflection;
+        diffuseColor.rgb*=mix(.87,1.12,grain);
+      }
+    }
+    float trim=smoothstep(.039,.214,diffuseColor.g-diffuseColor.b)*smoothstep(.07,.38,diffuseColor.r);
+    vec3 returnLight=vec3(.146,.171,.219)+vec3(.388,.184,.059)*bay*wall;
+    returnLight+=vec3(.481,.249,.078)*cove;
+    float polish=trim*(.143+.27*pow(max(0.,1.-abs(R.y-.22)*2.4),3.));
+    totalEmissiveRadiance+=diffuseColor.rgb*(returnLight+vec3(.21,.125,.07)*acc)
+      +vec3(1.,.606,.261)*(polish+beamLight*(vCasId>13.5?.18:.83));
+    totalEmissiveRadiance+=vec3(.021,.009,.004)*wall*(.24+bay)*(1.-foot);
+    diffuseColor.rgb *= (uCasDark+.18) + acc * uCasWarm;
+    // The small hall GLB uses a much hotter baked red for the runner.
+    // Keep it legible even in a high exposure daytime approach.
+    #ifdef PFP_SMALL_HALL
+      if(vCasId>13.5 && vCasId<14.5){
+        diffuseColor.rgb*=vec3(.645,.78,.79);
+        totalEmissiveRadiance*=.64;
+      }
+    #endif
+
   }
 }
 `;
@@ -55,7 +100,7 @@ export function casinoSurface(mat) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VDECL).replace('#include <begin_vertex>', '#include <begin_vertex>' + VMAIN);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + FDECL).replace('vLibC.x > 0.5)', 'vLibC.x > 0.5 && vLibC.x < 12.5)')
       .replace('#include <emissivemap_fragment>', FMAIN + '#include <emissivemap_fragment>'); };
-  mat.customProgramCacheKey = () => key() + '_cas2';
+  mat.customProgramCacheKey = () => key() + '_cas4';
   return mat;
 }
 

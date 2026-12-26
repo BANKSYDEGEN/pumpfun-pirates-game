@@ -59,11 +59,14 @@ function openClub(K) {
   K.footprint.ceil=8.2+LIFT;K.wing.ceil=7+LIFT;
   // Remove light sprites belonging to sconces on the demolished partition.
   const keep=([x,y,z])=>x> -6.81||x< -8.95||z< -21.96||z>6.385||y>7.79;
-  K.halos=K.halos.filter(keep);
+  // Discard the old bank of slot-machine bulbs above the replaced
+  // cabinets. The new reels carry their own on-model lighting.
+  K.halos=K.halos.filter(p=>keep(p)&&Math.abs(p[1]-2.28)>.02&&Math.abs(p[2]+6.33)>.026);
   K.lamps=K.lamps.filter(keep);
   for(const light of [...K.lamps,...K.halos])light[1]=raisedY(light[1],light[2],light[0]);
   K.placements.push(['slots',...BANK,0,RISE]);
   K.dealers.push(...CLUB_ACTORS);
+  if(K.low) K.mats.solid.defines={...K.mats.solid.defines,PFP_SMALL_HALL:1};
   K.club=true;
 }
 
@@ -95,7 +98,14 @@ export function loadCasinoReady(low) {
     dressDuringBoot ? loader.loadAsync(tableURL) : decodeDecor()
   ).catch(e => { console.warn('[casino] the table kit failed to load', e); return null; });
   const hallP = loader.loadAsync(`assets/island/casino_hall${low ? '_low' : ''}.glb`);
-  const decorP = () => Promise.all([loadKit(), loadFeltFont()]).then(([kt]) => kt ? tableKit(kt, low, tsolid, glow) : null);
+  const decorP = async () => {
+    // Start the font in parallel. The optional face can take four seconds
+    // on a cold cache. Allow a short grace period then use the felt fallback.
+    const font=loadFeltFont(), gl=await loadKit();
+    if(!gl)return null;
+    await Promise.race([font,new Promise(done=>setTimeout(done,120))]);
+    return tableKit(gl,low,tsolid,glow);
+  };
   _p = Promise.all([hallP, dressDuringBoot ? decorP() : null]).then(([gl, kit]) => {
     gl.scene.updateMatrixWorld(true); let root = null; gl.scene.traverse(o => { if (o.name === 'casino_hall' && !o.isMesh) root = o; });
     if (!root) throw new Error('no casino_hall node');
@@ -108,7 +118,7 @@ export function loadCasinoReady(low) {
       lods[low ? lv - 1 : lv] = g; }
     const J = (s, d) => { try { return JSON.parse(s || d); } catch { return JSON.parse(d); } };
     CASINO_KIT = { low, lods: lods.filter(Boolean), colliders: J(ex.colliders, '[]'), tables: J(ex.tables, '{}'), footprint: J(ex.footprint, '{}'), wing: J(ex.wing, 'null'), dealers: J(ex.dealers, '[]'), mats: { solid, glow },
-      placements: J(ex.kit, '[]'), pools: J(ex.pools, '[]'), halos: J(ex.halos, '[]'), lamps: J(ex.lamps, '[]'), kit, ...(dressDuringBoot ? {} : { loadDecor: decorP, warmDecor }) };
+      placements: J(ex.kit, '[]'), pools: J(ex.pools, '[]'), halos: J(ex.halos, '[]'), lamps: J(ex.lamps, '[]'), kit, ...(dressDuringBoot ? {} : { loadDecor: decorP, warmDecor, tableKitOn }) };
     openClub(CASINO_KIT);
     return CASINO_KIT;
   }).catch(e => { console.warn('[casino] the casino model failed to load (no casino this session)', e); CASINO_KIT = null; return null; });
@@ -168,7 +178,7 @@ function casinoFx(K) {
     K.pools.forEach(([x, z, r, I], i) => { m.makeScale(r, 1, r*1.17).setPosition(x, 0.03, z);
       im.setMatrixAt(i,m);
       const light = x<0 ? col.setRGB(.92,.42,.15) : col.setRGB(.85,.24,.19);
-      im.setColorAt(i,light.multiplyScalar(I*(K.low?.45:.39))); });
+      im.setColorAt(i,light.multiplyScalar(I*(K.low?.36:.29))); });
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.renderOrder = 2; grp.add(im);
   }
   if (K.halos.length) {
@@ -311,7 +321,7 @@ export function buildCasino(roadY) {
   if(K.club){
     const decorFeet=()=>{const inside=casinoFootInside();if (inside !== false) return inside;
       return !globalThis.__pfpTutOpen && casinoStaffApproach(K.low, K.low ? 15 : 22);};
-    g.add(buildDoubloon(K.low,decorFeet));
+    g.add(buildDoubloon(K.low,decorFeet,K.placements));
     mountRooms(g,K.low,casinoFootInside); // Watching shared tables still requires actual interior feet.
   }
   try { casinoLookSetup(K, P); } catch (e) { console.warn('[casino] pass2 look', e); }
@@ -330,9 +340,16 @@ export function buildCasino(roadY) {
     if (!/[?&]casfx=0(&|$)/.test(location.search)) { const fx = casinoFx(K); if (fx) K.lods[0].add(fx); }
     if (!CASINO_LAZY_ON) Promise.all([import('./liveWheel.js'), import('./table3d.js')]).then(([W, T]) => { W.addLiveWheel(K); T.addTables3d(K); });
   };
+  // A failed transfer must leave the dressing and wheel jobs available
+  // for a retry. Never cache a fulfilled promise for missing furniture.
   const prefetchDecor = K.loadDecor ? () => (K.decorReady ||= K.loadDecor().then(kit => {
-      K.kit = kit; dressInterior();
-    }).catch(e => console.warn('[casino] static decor', e))) : null;
+    if(!kit && K.tableKitOn!==false)throw new Error('Casino furniture unavailable');
+    K.kit=kit;
+    dressInterior();
+  }).catch(error=>{
+    K.decorReady=null;
+    throw error;
+  })) : null;
   if (!prefetchDecor) dressInterior();
   if (CASINO_LAZY_ON) lazyCasinoTables(K, g, prefetchDecor);
   if (K.low) g.add(K.lods[0]);

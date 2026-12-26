@@ -147,9 +147,11 @@ export function addLiveWheel(K, parent, opts) {   // [v659] opts.jobs = true: re
       const names = []; const seen = new Set(); for (const b of (S0.round === c.round ? S0.bets : [])) { const k = b.me ? 'me' : b.k; if (seen.has(k)) continue; seen.add(k); names.push([b.me ? 'YOU' : b.n, b.me ? MINE_COLOR : PLAYER_COLORS[b.k % PLAYER_COLORS.length]]); }
       const key = t + '|' + hist.join(',') + '|' + names.map(x => x[0]).join(','); if (key === lastSign) return; lastSign = key;
       sg.clearRect(0, 0, 512, 200); sg.fillStyle = 'rgba(14,5,2,.82)'; sg.strokeStyle = '#d9b45a'; sg.lineWidth = 5; sg.beginPath(); sg.roundRect ? sg.roundRect(4, 4, 504, 192, 22) : sg.rect(4, 4, 504, 192); sg.fill(); sg.stroke();
-      sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.font = '700 52px Georgia'; sg.fillStyle = tc; sg.fillText(t, 256, 52);
+      sg.textAlign = 'center'; sg.textBaseline = 'middle'; const size = fitFont(sg,t,466,62,52,.01);
+      sg.font = '700 ' + size.toFixed(1) + 'px Georgia'; sg.fillStyle = tc;
+      sg.fillText(t,256,hist.length ? 52 : names.length ? 78 : 100,464);
       hist.forEach((n, i) => { const x = 40 + i * 48; sg.beginPath(); sg.arc(x, 112, 20, 0, 7); sg.fillStyle = n === 0 ? '#1f8a3b' : colorOf(n) === 'red' ? '#b3202a' : '#16161a'; sg.fill(); sg.strokeStyle = '#fff8'; sg.lineWidth = 2; sg.stroke(); sg.fillStyle = '#fff'; sg.font = '700 20px Georgia'; sg.fillText(String(n), x, 113); });
-      sg.font = '600 22px Georgia'; sg.textAlign = 'left'; let x = 22; for (const [nm, cc] of names.slice(0, 5)) { sg.fillStyle = cc; sg.beginPath(); sg.arc(x + 8, 164, 8, 0, 7); sg.fill(); sg.fillStyle = '#f6e7c1'; const w = Math.min(90, sg.measureText(String(nm).slice(0, 8)).width); sg.fillText(String(nm).slice(0, 8), x + 22, 165); x += 38 + w; }
+      sg.font = '600 22px Georgia'; sg.textAlign = 'left'; const line = names.slice(0, 5), cell = 468 / Math.max(1,line.length); let x = 22; for (const [nm, cc] of line) { sg.fillStyle = cc; sg.beginPath(); sg.arc(x + 8, 164, 8, 0, 7); sg.fill(); sg.fillStyle = '#f6e7c1'; sg.fillText(String(nm).slice(0, 8), x + 22, 165, cell - 29); x += cell; }
       st.needsUpdate = true;
     }
     rotor.onBeforeRender = (r, sc2, cam) => {
