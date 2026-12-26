@@ -123,8 +123,11 @@ export function furnishings({box,cyl,beam,ball,mesh,low,rand}){
   }
  }
  // A handful of bottle profiles and different vintages break up the ranks.
- const glass=[0x147767,0x853f24,0x154e59,0xc47126,0x953127,0x08665c,0x455139];
- const tones=[0x63dec0,0xffb350,0x7bd5d3,0xffd465,0xff8555,0x60c29f,0xc6bf6c];
+ // Period hand-blown stock reads as darker olive and amber glass under
+ // lamps, not glowing candy. Keep the seven existing silhouettes, glint
+ // faces, label batches, count and Low artwork exactly as before.
+ const glass=low?[0x147767,0x853f24,0x154e59,0xc47126,0x953127,0x08665c,0x455139]:[0x485a31,0x5e3d20,0x285148,0x775022,0x68392d,0x384b31,0x44472a];
+ const tones=low?[0x63dec0,0xffb350,0x7bd5d3,0xffd465,0xff8555,0x60c29f,0xc6bf6c]:[0x87976e,0xb29662,0x7d9d95,0xbda16d,0xad7d65,0x849b77,0xa4a177];
  function bottle(x,y,z,id,h=.52,k=1,litFromBehind=false){
   const c=glass[id],r=[.103,.123,.089,.09,.108,.094,.086][id]*k,N=low?6:8;
   const shoulder=[.61,.48,.62,.53,.51,.5,.66][id]*h,neck=(id%3===1?.43:.36)*r;
@@ -133,13 +136,35 @@ export function furnishings({box,cyl,beam,ball,mesh,low,rand}){
   turn(x,y,z,profile,c,raw,N);
   turn(x,y,z,[[.892*h,neck],[.918*h,neck*1.31],[h,neck*1.31]],id%3===0?red:brass,metal,N);
   lid(x,y+h,z,neck*1.31,id%3===0?red:oak,wood,N);
-  turn(x,y,z,[[.15*h,1.029*r],[.424*h,1.029*r]],id%3===2?edge:cream,raw,N);
+  // A compact old paper band leaves more dark glass exposed under HDR
+  // lantern bloom; the original Low silhouette/label is unchanged.
+  turn(x,y,z,[[low?.15*h:.218*h,1.029*r],[low?.424*h:.354*h,1.029*r]],id%3===2?edge:cream,raw,N);
   if(!low||!litFromBehind){
-   const at=(a,b)=>[x-1.047*r,y+h*(.287+a),z+b*r];
+   const at=(a,b)=>[x-1.047*r,y+h*(.287+a*(low?1:.54)),z+b*r*(low?1:.84)];
    plate(id%2?red:midnight,raw,at(.102,0),at(0,.42),at(-.102,0),at(0,-.42));
-   const glint=(a,b)=>[x-r*.96,y+a*h,z-r*b];
-   plate(tones[id],lit,glint(.14,.29),glint(.18,.36),glint(.48,.36),glint(.47,.29));
-   plate(tones[id],lit,glint(.48,.29),glint(.48,.35),[x-neck,y+.76*h,z-neck*.22]);
+   if(low){
+    const glint=(a,b)=>[x-r*.96,y+a*h,z-r*b];
+    plate(tones[id],lit,glint(.14,.29),glint(.18,.36),glint(.48,.36),glint(.47,.29));
+    plate(tones[id],lit,glint(.48,.29),glint(.48,.35),[x-neck,y+.76*h,z-neck*.22]);
+   }else{
+    // Sit the original two hand-painted highlight faces just above the
+    // real eight-sided glass, not inside its shoulder or paper label.
+    // Fit to the existing profile's taper with no extra vertices/material.
+    const a=shoulder/h, b=.41421356237309503;
+    const glint=(f,u)=>{
+     const at=f*h;
+     let rad=r;
+     for(let i=1;i<profile.length;i++)if(at<=profile[i][0]){
+      const [lo,q]=profile[i-1],[hi,p]=profile[i];
+      rad=q+(p-q)*(at-lo)/(hi-lo);
+      break;
+     }
+     return [x-rad*(1-b*u)-.002,y+at,z-rad*u];
+    };
+    // Wind the same faces outward toward the guest (-X).
+    plate(tones[id],lit,glint(a,.18),glint(a,.28),glint(Math.max(.447,a-.12),.28),glint(Math.max(.437,a-.135),.18));
+    plate(tones[id],lit,glint(.746,.22),glint(a,.28),glint(a,.18));
+   }
   }
  }
  function serviceTap(z){
@@ -289,8 +314,8 @@ export function furnishings({box,cyl,beam,ball,mesh,low,rand}){
      box(14.115,y-.05,z,.534,.095,w,chestnut);
      box(13.839,y-.035,z,.035,.032,w,brass,metal);
     }
-    box(14.306,y+.042,z,.066,.081,w-.048,0xffba54,lit);
-    box(14.31,y+.561,z,.052,.021,w-.042,0xf49b37,lit);
+    box(14.306,y+.042,z,.066,.081,w-.048,low?0xffba54:0xb17d46,lit);
+    box(14.31,y+.561,z,.052,.021,w-.042,low?0xf49b37:0x995d28,lit);
     box(13.861,y+.062,z,.02,.023,w,brass,metal);
     const count=low?4:i===0||i===4?7:6;
     for(let k=0;k<count;k++){
