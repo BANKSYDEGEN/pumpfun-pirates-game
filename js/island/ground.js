@@ -234,8 +234,8 @@ ${low || gfxFlags.ultra ? `  float seep=1.-smoothstep(.34,1.41,vOP.y+.39*(stain.
   Stratum sum=Stratum(vec3(0.),vec3(0.),0.);
   if(sand>.014){
     Stratum s=groundTile(0.,q,dx,dy,vec3(.941,0.,.338),vec3(-.338,0.,.941),.391,patchKey);
-${low || gfxFlags.ultra ? `    vec3 dry=mix(vec3(.635,.476,.294),vec3(.83,.69,.48),stain.r);
-    vec3 wet=mix(vec3(.139,.103,.071),vec3(.313,.248,.151),climate.g);` : `    vec3 dry=mix(vec3(.584,.398,.224),vec3(.85,.69,.48),stain.r);
+${low || gfxFlags.ultra ? `    vec3 dry=mix(vec3(${gfxFlags.ultra&&!low?`.584,.398,.224`:`.635,.476,.294`}),vec3(${gfxFlags.ultra&&!low?`.85,.69,.48`:`.83,.69,.48`}),stain.r);
+    vec3 wet=mix(vec3(${gfxFlags.ultra&&!low?`.209,.138,.083`:`.139,.103,.071`}),vec3(${gfxFlags.ultra&&!low?`.348,.261,.173`:`.313,.248,.151`}),climate.g);` : `    vec3 dry=mix(vec3(.584,.398,.224),vec3(.85,.69,.48),stain.r);
     vec3 wet=mix(vec3(.209,.138,.083),vec3(.348,.261,.173),climate.g);
     float strand=(1.-smoothstep(.08,.62,abs(tideEdge-1.42)))*smoothstep(.32,.68,chip.g);
     wet*=1.-.31*strand;
