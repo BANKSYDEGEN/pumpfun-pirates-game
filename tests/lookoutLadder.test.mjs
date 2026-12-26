@@ -50,6 +50,7 @@ for(const scale of [.6,1,2])for(const yaw of [-2.5,.75,2.4]){
    [w.x,w.y,w.z]=s.global(x,y,z);
  }
  put(0,a.z-.2,a.y);assert.ok(s.lookoutCanMount(w,false),'centered forward ascent');
+ put(.34,a.z-.2,a.y,-.32,{KeyW:true},undefined,{pitch:.61});assert.ok(s.lookoutCanMount(w,false),'slightly off centre looking down still mounts');
  put(0,a.z-.68,a.y);assert.ok(!s.lookoutCanMount(w,false),'no early capture');
  for(const side of [-1,1]){
    put(side*.41,a.z-.2,a.y,-side*.9);assert.ok(!s.lookoutCanMount(w,false),'no side approach catch');
@@ -59,7 +60,7 @@ for(const scale of [.6,1,2])for(const yaw of [-2.5,.75,2.4]){
  put(0,a.z-.18,a.y,0,{KeyW:true,ShiftLeft:true});assert.ok(!s.lookoutCanMount(w,false),'no sprint mount');
  put(0,a.z-.18,a.y,0,{KeyW:true,Space:true},undefined,{jumpQ:true});assert.ok(!s.lookoutCanMount(w,false),'jump wins');
  put(0,a.z-.18,a.y,0,{}, {on:true,x:0,y:-.65});assert.ok(s.lookoutCanMount(w,false),'normal analog walk (pad or touch)');
- put(0,a.z-.18,a.y,0,{}, {on:true,x:0,y:-1});assert.ok(!s.lookoutCanMount(w,false),'full analog sprint stays on deck');
+ put(0,a.z-.18,a.y,0,{}, {on:true,x:0,y:-1});assert.ok(s.lookoutCanMount(w,false),'full forward analog deliberately mounts bottom');
  put(0,a.z-.18,a.y,0,{}, {on:true,x:.63,y:-.42});assert.ok(!s.lookoutCanMount(w,false),'analog sideways stays on deck');
  put(0,c.z+.23,c.y,Math.PI);assert.ok(s.lookoutCanMount(w,true),'top forward descent preserved');
  put(0,c.z+.23,c.y,Math.PI,{KeyW:true,ShiftLeft:true});assert.ok(!s.lookoutCanMount(w,true),'top sprint stays off rungs');

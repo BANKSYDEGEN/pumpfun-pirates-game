@@ -112,6 +112,8 @@ html.hud-hide.goldhud-legacy #hud-top { visibility: hidden !important; }
 button.icon { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass); color: #fff; font-size: 19px; cursor: pointer; display: grid; place-items: center; backdrop-filter: blur(6px); font-family: system-ui, sans-serif; }
 button.icon:hover { border-color: var(--gold); }
 #radar { grid-column: 1 / span 5; width: 150px; height: 150px; border-radius: 50%; border: 1px solid var(--line); background: rgba(10, 20, 26, 0.6); margin-top: 4px; justify-self: end; pointer-events: none !important; }
+#radar[hidden], #btn-full-harbor-chart[hidden], html.hud-hide #btn-full-harbor-chart{display:none!important}
+#btn-full-harbor-chart{justify-self:end;pointer-events:auto;min-height:44px;font-size:12px;white-space:nowrap}
 #radar.isle-tap { pointer-events: auto !important; cursor: zoom-in; } /* [v106] tap the island map for the full-screen map */
 
 /* [map-streets] district · street tag under the corner radar */

@@ -1560,16 +1560,21 @@ function updateEscortBars() { // [escorts] green bars over your escorts
   }
 }
 const radar = $('radar'), rctx = radar.getContext('2d');
+const fullHarborChart = $('btn-full-harbor-chart');
+fullHarborChart?.addEventListener('click',()=>dock?.openIsleMap());
 let _radarAt = 0;
 const RADAR_MS = (isMobile || compact) ? 66 : 50; // [opt] 15-20 Hz minimap canvas redraws instead of 60 Hz
 function drawRadar() {
   const now = performance.now(); if (now - _radarAt < RADAR_MS) return; _radarAt = now;
+  const hideMinimap=!!dock?.on&&game.worldMinimapHidden===true;
+  if(radar.hidden!==hideMinimap)radar.hidden=hideMinimap;
+  if(fullHarborChart&&fullHarborChart.hidden!==!hideMinimap)fullHarborChart.hidden=!hideMinimap;
   const W = radar.width, R = W / 2, range = 260;
   if (dock?.on) { // [v106] in the harbor (at sea + on foot): the whole-island map (js/islandMap.js), north up
     const peers = [], ai = [];
     // [v340] split by net kind (NOT radarColor): non-squad players are black, not AI red
     for (const e of enemies) if (e.alive) (e.net?.kind === 'player' ? peers : ai).push({ x: e.x, z: e.z, boss: !!e.harborBoss, squad: !!e._hbSquad, name: e.peerName, id: e.net?.id }); // [v678] + name for the minimap nametag
-    if (dock.drawMinimap(rctx, W, { ship: { x: player.x, z: player.z, yaw: player.yaw }, peers, ai, loot })) return;
+    if (dock.drawMinimap(rctx, W, { ship: { x: player.x, z: player.z, yaw: player.yaw }, peers, ai, loot }, hideMinimap)) return;
   }
   rctx.clearRect(0, 0, W, W);
   rctx.strokeStyle = 'rgba(255,205,119,0.25)'; rctx.lineWidth = 1;

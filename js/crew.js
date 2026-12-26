@@ -603,6 +603,7 @@ function crewGeo(seats, chunks, tag, prepared = null) {
     geo.setAttribute('aOrigin', new THREE.BufferAttribute(origins, 3));
     geo.setAttribute('aInfo', new THREE.BufferAttribute(roles, 4));
     recordCrewPropSpans(geo, propSpans);
+    geo.userData.crewPaintSlots=(chunks?.m?.paintTex?1:0)|(chunks?.f?.paintTex?2:0);
     return geo;
   } finally {
     // Only the just-merged lookout temporary is ours to dispose.
@@ -611,11 +612,19 @@ function crewGeo(seats, chunks, tag, prepared = null) {
 }
 // [v106] dress one ship's crew in its captain's gear (chunks from crewGearV4; null = back to the default outfit). Rebuilds that
 // ship's merged crew geometry: same material, same single draw call. Skin colours (dressCrew) are re-applied on top.
+// On compact V9 the eye atlases are baked into the body texture. Reuse
+// otherwise unused eye samplers for the actual alpha-masked face paint.
+function bindCrewFacePaint(mat,chunks){
+ if(!V4||!mat.uniforms.tE0)return;
+ mat.uniforms.tE0.value=chunks?.m?.paintTex||V4.tex[4]||V4.tex[0];
+ mat.uniforms.tE1.value=chunks?.f?.paintTex||V4.tex[5]||V4.tex[1];
+}
 export function setCrewGear(body, chunks, tag = '', prepared = null) {
   const lod = crewLodOf(body); if (!lod?.userData.seats) return false;
   if ((lod.userData.gearTag || '') === (chunks ? tag : '')) return true;
   const mesh = lod.children[0], old = mesh.geometry, geo = crewGeo(lod.userData.seats, chunks, tag, prepared);
   geo.boundingSphere = old.boundingSphere ? old.boundingSphere.clone() : new THREE.Sphere(new THREE.Vector3(0, 1, 0), 30);
+  bindCrewFacePaint(mesh.material,chunks);
   mesh.geometry = geo; old.dispose(); lod.userData.gearTag = chunks ? tag : ''; lod.userData.rosterChunks=chunks;
   lod.userData.nativeV7?.setGear(chunks?.gear || null,chunks?.colors || null).catch(e=>console.warn('[crew] native wardrobe',e));
   if (lod.userData.outfit) dressCrew(body, lod.userData.outfit);
@@ -817,6 +826,7 @@ export function addLookout(ship, body, { at, r = 0.8, size = 0.9, v = 5, aiPilly
   if (lod) { lod.userData.seats?.push(seatRec); lod.userData.nativeV7?.setGear(lod.userData.nativeV7.gear,lod.userData.nativeV7.colors).catch(e=>console.warn('[crew] native lookout',e));
     const mesh = lod.children[0], old = mesh.geometry, geo = mergeCrewLookout(old, seatGeom); if(!shared)g.dispose();
     appendCrewPropSpan(old, geo, seatGeom.index.count);
+    geo.userData.crewPaintSlots=old.userData.crewPaintSlots||0;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(old.boundingSphere?.radius || 30, reach));
     mesh.geometry = geo; old.dispose(); return lod;
   }
@@ -953,7 +963,7 @@ export function prepareLowerGunners(body) {
   // Use v1070's direct typed-index assembly also for the lower batch.
   const geo=crewGeo(seats,chunks,tag,pending.pieces);pending.pieces.length=0;
   geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,1,0),30);
-  const mat=crewMaterial(),upperMat=lod.children[0].material;
+  const mat=crewMaterial(),upperMat=lod.children[0].material;bindCrewFacePaint(mat,chunks);
   for(const key of ['uT','uFireP','uFireS','uHit','uHitK','uGap','uS'])mat.uniforms[key]=upperMat.uniforms[key];
   linkLowerGunClocks(mat.uniforms,upperMat.uniforms);
   const mesh=new THREE.Mesh(geo,mat);

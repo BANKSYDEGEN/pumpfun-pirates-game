@@ -339,12 +339,15 @@ export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { 
       out[sex] = { body: {} };
       for (const pose of ['idle', 'cannon']) out[sex].body[pose] = finish(bake(body, pose, 0, sex === 'm' ? 0 : 2), T.k, T.y0);
       out[sex].top = !p.v7 && g.outfit !== 'shirtless';   // [v128] the seat body is pulled in under tops (as the player since v124)
+      const paint=Object.values(p.items||{}).find(it=>it.id==='facepaint_retardio'&&it.obj?.material?.map)?.obj;
+      const paintSlot=sex==='m'?10:12;
+      if(paint&&!V4.tex[sex==='m'?4:5])out[sex].paintTex=paint.material.map;
       const crown = Object.values(p.items || {}).find((it) => it.id === 'crown')?.obj; // [v109b] its velvet takes each seat's own hair colour
       const decals = Object.values(p.items || {}).map((it) => it.decal).filter((o) => o?.isSkinnedMesh && o.parent); // [v123] the PUMPFUN skull on the hat (crew slot tF0)
       const hairy = new Set(Object.values(p.items || {}).filter((it) => /^beard_(moustache|forked)$/.test(it.id)).map((it) => it.obj));   // [Raul shop2 fixes] beards in each seat's hair colour
       const raul2 = new Set(Object.values(p.items || {}).filter((it) => it.obj && ITEM_BY_ID[it.id]?.single).map((it) => it.obj));   // shop items 2: drop their ink shells (the crew shader inks its own rim)
       // Match near deck crew: keep the crown and real hair, not the optional flat hair filler.
-      for (const pose of ['idle', 'cannon']) out[sex][pose] = joinChunks([...(carry ? bakeCarry(p, pose, V4.tpl[sex], carry) : []), ...meshes.map((m) => bakeGear(p, m, pose, V4.tpl[sex], m !== p.gearMesh, m === crown ? 1 : hairy.has(m) ? 2 : 0, false, raul2.has(m))), ...decals.map((m) => bakeGear(p, m, pose, V4.tpl[sex], false, false, true))]);
+      for (const pose of ['idle', 'cannon']) out[sex][pose] = joinChunks([...(carry ? bakeCarry(p, pose, V4.tpl[sex], carry) : []), ...meshes.map((m) => bakeGear(p, m, pose, V4.tpl[sex], m !== p.gearMesh, m === crown ? 1 : hairy.has(m) ? 2 : 0, false, raul2.has(m), m===paint&&out[sex].paintTex?paintSlot:0)), ...decals.map((m) => bakeGear(p, m, pose, V4.tpl[sex], false, false, true))]);
     }
     if (!out.m && !out.f) return null;
     out.gear = g; out.colors = colors; return out;
@@ -385,7 +388,7 @@ function texPixels(t) {
   let r = null; try { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); r = { w: c.width, h: c.height, d: x.getImageData(0, 0, c.width, c.height).data }; } catch (e) { console.warn('[crew] map sample', e); }
   _texPx.set(img, r); return r;
 }
-function bakeGear(p, mesh, pose, T, plain = false, velvet = false, decal = false, noInk = false) {   // velvet: 1 = crown velvet (accent tint), 2 = the whole item (beards, scaled by its own shade) // plain: no stripe uv (Raul's items: vertex colour only)
+function bakeGear(p, mesh, pose, T, plain = false, velvet = false, decal = false, noInk = false, paintSlot = 0) {   // velvet: 1 = crown velvet (accent tint), 2 = the whole item (beards, scaled by its own shade) // plain: no stripe uv (Raul's items: vertex colour only)
   const clip = p.clips[pose] || p.clips.idle; p.mixer.stopAllAction(); p.action = null; p.clip = null;
   if (clip) { const a = p.mixer.clipAction(clip); a.reset().play(); p.mixer.update(0); }
   p.scene.updateMatrixWorld(true); mesh.skeleton.update();
@@ -406,7 +409,7 @@ function bakeGear(p, mesh, pose, T, plain = false, velvet = false, decal = false
     col[q * 3] = C ? C.getX(i) : 1; col[q * 3 + 1] = C ? C.getY(i) : 1; col[q * 3 + 2] = C ? C.getZ(i) : 1;
     if (TX && U) { const x = Math.min(TX.w - 1, Math.floor((U.getX(i) % 1 + 1) % 1 * TX.w)), y = Math.min(TX.h - 1, Math.floor((U.getY(i) % 1 + 1) % 1 * TX.h)), o = (y * TX.w + x) * 4, D = TX.d;
       col[q * 3] *= (D[o] / 255) ** 2.2; col[q * 3 + 1] *= (D[o + 1] / 255) ** 2.2; col[q * 3 + 2] *= (D[o + 2] / 255) ** 2.2; }   // [Raul gear colours] painted map -> vertex colour (linear)
-    uv[q * 2] = decal ? 4 + Math.min(0.999, U.getX(i)) : 8 + (U && !plain ? U.getX(i) : 0.75); uv[q * 2 + 1] = U && !plain ? U.getY(i) : 0;
+    uv[q * 2]=paintSlot?paintSlot+Math.min(.999999,Math.max(0,U.getX(i))):decal?4+Math.min(.999,U.getX(i)):8+(U&&!plain?U.getX(i):.75); uv[q * 2 + 1]=paintSlot?U.getY(i):U&&!plain?U.getY(i):0;
     if (decal) { col[q * 3] = col[q * 3 + 1] = col[q * 3 + 2] = 1; }
     if (TT && Math.round(TT.getX(i)) === iA) vel[q] = 1;
     if (velvet === 2 && vmax > 0) vel[q] = Math.max(0.05, (col[q * 3] + col[q * 3 + 1] + col[q * 3 + 2]) / vmax);   // the seat's hair x this vertex's shade (a shade darker under the braids)

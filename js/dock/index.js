@@ -101,7 +101,7 @@ import { createShipSwimHull } from './shipSwimHull.js';
 import { ADM } from '../adminState.js'; // [admin-menu] frozen = no interact
 import { createShipHull, SHIP_QUARTERS_ID, HULL_COMBAT_LOCK_S } from './shipHull.js'; // [v333] Captain's Quarters ENTER HULL
 import { initHarborTutorial, harborTutCamera, tickHarborTutorialStart } from '../harborTutorial.js';
-import { mountDeckSurface, createDeckEscort, createDeckWaterOcclusion, isExposedFishingDeck, deckCanoeSites, nearDeckCanoeSite } from './deckWalk.js';
+import { mountDeckSurface, createDeckEscort, shoreCrewBlocks, createDeckWaterOcclusion, isExposedFishingDeck, deckCanoeSites, nearDeckCanoeSite } from './deckWalk.js';
 import { clearHoldWater, updateHoldWater } from './holdWater.js';
 import { createLadders, LADDERS_ON, moveDir } from './ladders.js'; // [dock-ladders] swim back up the jetty / boardwalk / cove / lagoon ladders (&ladders=0 = off)
 import { LAGOON_LADDER, LAGOON_DOCK, lagoonDockY } from '../island/areas/lagoon.js';
@@ -802,6 +802,8 @@ export async function createDock(ctx) {
       return nearHullWater()&&shipSwimHull.blocksMove(x,W.y,z,px,pz);
     }
     if(blockedOnLand(x,z,px,pz))return true;
+    if(hullExterior()&&!shoreJump&&!otherHullInFlight&&!zip?.riding&&!ladders?.climbing&&crewF?.active&&
+       shoreCrewBlocks(world,walker.w,crewF.list,x,z,px,pz))return true;
     if(nearHullWater()&&animalBlocks(x,walker.w.y,z))return true;
     return nearHullWater()&&shipSwimHull.blocksMove(x,walker.w.y,z,px,pz);
   };
@@ -3349,7 +3351,9 @@ export async function createDock(ctx) {
     } catch (e) { console.warn('[resume] apply', e); return false; } },
     ctf, ladders, lighthouse, /* [dock-ladders] */ dockAt: (id) => { const b = layout.berths.find(q => q.id === id); if (b) dockNow(b); }, goAshore, goAboard, setSail, enterHull, leaveHull, weighAnchor, interact, zipline: zip, /* [Emerly zipline] */  openBoard, closeBoard, treasure, houses, get inventory() { return inventory; },
     // [v103] main.js drawRadar: on foot, draw the island map instead (true = drawn)
-    drawMinimap: (ctx, W, st = {}) => { mapSt = st; if (on && !onFoot && !imap.ready) imap.bakeRadar(4); const ok = on && onFoot && imap.drawLocal(ctx, W, { ...minimapState(st), pillyBlips: game.state === 'playing' && populationEnabled('land') ? patrol?.visibleMarkers() : null }, walker.w.camYaw); radarEl?.classList.toggle('isle-tap', !!(ok || (on && !onFoot && game.state === 'playing'))); updateMapLocHud(); return ok; }, // [v108] on foot only (local, heading-up); on the ship = the original harbor radar // [sea-map] BANKSY t2739u: tap / click the ship radar for the full map at sea too
+    drawMinimap: (ctx, W, st = {}, suppressed=false) => { mapSt = st;
+      if(suppressed){radarEl?.classList.remove('isle-tap');updateMapLocHud();return true;}
+       if (on && !onFoot && !imap.ready) imap.bakeRadar(4); const ok = on && onFoot && imap.drawLocal(ctx, W, { ...minimapState(st), pillyBlips: game.state === 'playing' && populationEnabled('land') ? patrol?.visibleMarkers() : null }, walker.w.camYaw); radarEl?.classList.toggle('isle-tap', !!(ok || (on && !onFoot && game.state === 'playing'))); updateMapLocHud(); return ok; }, // [v108] on foot only (local, heading-up); on the ship = the original harbor radar // [sea-map] BANKSY t2739u: tap / click the ship radar for the full map at sea too
     islandMap: imap, openIsleMap,
     // [t1726u] ZERO Safe Zone / Safe Harbor visuals on the at-sea ship radar
     radarZones: () => false,

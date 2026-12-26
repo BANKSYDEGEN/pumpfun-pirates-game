@@ -289,6 +289,7 @@ export function compactLongCrew(source, step=.10) {
   }
   if(part[i]>=4.5)continue; // telescope / wheel are below useful pixel size
   const slot=uv[i*2]<-.5?-1:Math.floor(uv[i*2]*.5);
+  if((slot===5||slot===6)&&(source.userData.crewPaintSlots&(1<<(slot-5)))){remap[i]=pick.length;pick.push(i);continue;} // Retain exact alpha mask UVs.
   const x=cell(pp[j]),y=cell(pp[j+1]),z=cell(pp[j+2]),r=shade(cc[j]),g=shade(cc[j+1]),b=shade(cc[j+2]);
   // All normal crew materials/coordinates fit these packed integer fields.
   // Rare outliers retain an exact string key rather than wrapping.
@@ -373,6 +374,7 @@ function compactLongCrewLegacy(source, step=.10) {
   if(last<0||orig[j]!==orig[last*3]||orig[j+1]!==orig[last*3+1]||orig[j+2]!==orig[last*3+2]||info[k]!==info[last*4]||info[k+1]!==info[last*4+1]||info[k+2]!==info[last*4+2]||info[k+3]!==info[last*4+3]){last=i;map.clear();}
   if(part[i]>=4.5)continue; // telescope / wheel are below useful pixel size
   const slot=uv[i*2]<-.5?-1:Math.floor(uv[i*2]*.5);
+  if((slot===5||slot===6)&&(source.userData.crewPaintSlots&(1<<(slot-5)))){remap[i]=pick.length;pick.push(i);continue;} // Retain exact alpha mask UVs.
   const x=cell(pp[j]),y=cell(pp[j+1]),z=cell(pp[j+2]),r=shade(cc[j]),g=shade(cc[j+1]),b=shade(cc[j+2]);
   // All normal crew materials/coordinates fit these packed integer fields.
   // Rare outliers retain an exact string key rather than wrapping.

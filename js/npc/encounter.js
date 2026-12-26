@@ -2,6 +2,7 @@
 // Pilly, story contacts, crew and shopkeepers never enter this list.
 import { diskShot, swordDisk } from '../raiderMotion.js';
 import { makeMover } from '../onfoot/followPath.js';
+import { SHORE_CREW, SHORE_MUSKET } from '../onfoot/shoreCrew.js';
 
 export const DUEL = Object.freeze({ hp: 68, radius: .49, reach: 2.05, wind: .55,
   reload: 1.65, damage: 12, pursuit: 31, reset: 14, respawn: 60 });
@@ -61,15 +62,26 @@ export function createEncounter({world, safe, player, hurt, notice, remember, cr
     }
     return true;
   }
-  function crewHit(a,c,n){
+  function crewHit(a,c,n,gun=false){
     const p=player();
     if(!actors.has(a)||!targetable(a)||!eligible(p)||!eligible({...c,alive:!c.shoreDead})||
-       !a.anger||dist(c,a)>DUEL.reach||!clear(c,a)||!(n>0&&Number.isFinite(n)))return false;
+       !a.anger||dist(c,a)>(gun?SHORE_MUSKET.reach:DUEL.reach)||!clear(c,a,gun)||!(n>0&&Number.isFinite(n)))return false;
     a.hp=Math.max(0,a.hp-n);a.wind=0;a.flinch=.2;a.cool=Math.max(.36,a.cool);a.anger=DUEL.reset;
     if(!a.hp){a.mode='down';a.down=DUEL.respawn;a.anger=0;a.moving=false;notice?.(a,'down');}
     return true;
   }
-  const crewTargets=()=>eligible(player())?[...actors].filter(a=>targetable(a)&&a.anger>0).map(a=>({actor:a,hit:(c,n)=>crewHit(a,c,n)})):[];
+  // A provoked local resident can be fought with the same equipped weapon as
+  // the rest of the shore crew. This is not a player strike or a reward receipt.
+  function crewShot(a,c){
+    const p=player();
+    if(!c?.p||c.shoreDead||c.deckTransfer||(c.warmTransfer&&!c.p.object?.visible)||
+       c.spectating||c.zip||c.body?.swim||c.body?.air||c.body?.climb||c.p.object?.userData?.canoeSeat||
+       !eligible(p)||dist(c,p)>SHORE_CREW.leash||dist(c,a)<.75||
+       Math.abs((c.y??ground(c.x,c.z))-ground(c.x,c.z))>=.9)return false;
+    return crewHit(a,c,SHORE_MUSKET.damage,true);
+  }
+  const crewTargets=()=>eligible(player())?[...actors].filter(a=>targetable(a)&&a.anger>0)
+    .map(a=>({actor:a,hit:(c,n)=>crewHit(a,c,n),shoot:c=>crewShot(a,c)})):[];
   function sword(p,f,s) {
     if(!eligible(player())||!outside(p,safe))return false;
     let struck=false;

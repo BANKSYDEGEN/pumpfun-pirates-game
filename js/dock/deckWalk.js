@@ -201,6 +201,30 @@ export function crewBodyBlocks(contacts,x,y,z,px,pz,sx=1,sy=1,sz=1){
   }
   return initial>0&&ending>=initial-1e-7;
 }
+// Stop an ordinary grounded captain crossing a visible local companion on
+// open dry shore. Narrow passages, docks, water and active transitions
+// retain existing egress; do not turn followers into permanent door plugs.
+export function shoreCrewBlocks(world,w,contacts,x,z,px,pz){
+  if(!w.active||w.ride||w.rest||w.jumpQ||w.air||w.body?.air||w.body?.jumpBuffer||
+     w.swim||w.body?.swim||w.freeSwimming||w.wade>.02||w.body?.wade>.02)return false;
+  const body=c=>({x:c.x,y:c.y,z:c.z,size:1,role:1,hopX:0,hopZ:0});
+  const near=contacts.filter(c=>c.p?.object?.visible&&!c.shoreDead&&!c.spectating&&!c.deckTransfer&&!c.zip&&
+    !c.body?.swim&&!c.body?.air&&!c.body?.climb&&!c.body?.hop&&!(c.body?.wade>.02)&&
+    !c.p.object.userData?.canoeSeat&&c.p.object.userData?.ladderStep==null&&
+    Math.abs(c.y-w.y)<.55&&Math.hypot(c.x-px,c.z-pz)<1.1);
+  if(!near.some(c=>crewBodyBlocks([body(c)],x,w.y,z,px,pz)))return false;
+  const dry=(x,z,y)=>Number.isFinite(x+z+y)&&world.deckAt?.(x,z)==null&&world.water?.(x,z)==null&&Math.abs(world.ground(x,z)-y)<.45;
+  if(!dry(px,pz,w.y)||!dry(x,z,w.y))return false;
+  const open=c=>{
+    if(!dry(c.x,c.z,c.y))return false;
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,u=c.x+1.05*Math.cos(a),v=c.z+1.05*Math.sin(a);
+      if(!dry(u,v,c.y)||world.blocked(u,v,c.x,c.z))return false;
+    }
+    return true;
+  };
+  return crewBodyBlocks(near.filter(open).map(body),x,w.y,z,px,pz);
+}
 // Three local slots use the ship's existing walk layers, not another
 // physics world or copied rig. Positions remain in the fixed deck frame;
 // the draw follows the live hull. The captain and crew yield both ways.
@@ -217,9 +241,21 @@ export function createDeckEscort(D,initial,contacts){
     let p=L,remain=back[i];
     for(const q of trail){const d=gap(p,q);if(d>=remain&&d>1e-6){const t=remain/d;return {x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t,z:p.z+(q.z-p.z)*t};}
       remain-=d;p=q;}
-    // Before the first footsteps, stay behind the body, not the camera.
-    if(trail.length<2)return {x:L.x-Math.sin(L.yaw)*back[i]/sx,y:L.y,z:L.z-Math.cos(L.yaw)*back[i]/sz};
-    return p;
+    // Short paths on the weather deck must not send all three actors
+    // to the same oldest crumb. Preserve the remaining trail distance,
+    // validate the authored surface, and try a distinct lateral slot.
+    // Narrow deck transitions and gangplank lanes retain their old goals.
+    if(L.stage!=='deck'){
+      if(trail.length<2)return {x:L.x-Math.sin(L.yaw)*back[i]/sx,y:L.y,z:L.z-Math.cos(L.yaw)*back[i]/sz};
+      return p;
+    }
+    const yaw=p.yaw??L.yaw;
+    const x=p.x-Math.sin(yaw)*remain/sx,z=p.z-Math.cos(yaw)*remain/sz;
+    for(const lateral of [0,(i===1?1:-1)*.65,(i===1?-1:1)*.65]){
+      const u=x+Math.cos(yaw)*lateral/sx,v=z-Math.sin(yaw)*lateral/sz,q=valid(u,v,p.y);
+      if(q&&!crewBodyBlocks(fixed,u,q.y,v,u+.25/sx,v,sx,sy,sz))return {x:u,y:q.y,z:v};
+    }
+    return actors[i];
   }
   function blocked(a,x,z,y,L,others){
     const q=valid(x,z,y);if(!q)return null;
@@ -227,7 +263,7 @@ export function createDeckEscort(D,initial,contacts){
     // dynamic poses, never the old shader lane or a duplicate capsule.
     if(crewBodyBlocks(fixed,x,q.y,z,a.x,a.z,sx,sy,sz))return null;
     for(const b of others){if(b===a||b.departed||Math.abs((q.y-b.y)*sy)>1.12)continue;
-      const r=b===L ? .58 : .51;
+      const r=b===L ? .58 : L?.stage==='deck' ? .70 : .51;
       const dx=(a.x-b.x)*sx,dz=(a.z-b.z)*sz,vx=(x-a.x)*sx,vz=(z-a.z)*sz;
       const old=dx*dx+dz*dz,next=(dx+vx)**2+(dz+vz)**2,r2=r*r;
       const den=vx*vx+vz*vz,t=den?clamp(-(dx*vx+dz*vz)/den,0,1):0,near=(dx+vx*t)**2+(dz+vz*t)**2;
@@ -331,7 +367,7 @@ export function createDeckEscort(D,initial,contacts){
   function step(W,dt){
     if(!W||W.ride||W.rest||W.swim||W.air||W.body?.air)return actors;
     const L=point(W),q=valid(L.x,L.z,L.y);if(!q)return actors;
-    L.y=q.y;
+    L.y=q.y;L.stage=q.stage;
     if(!lead||gap(L,trail[0]||L)>.35){trail.unshift({...L});if(trail.length>80)trail.pop();}
     lead=L;fixed=contacts().filter(c=>c.role!==1);
     for(let i=0;i<actors.length;i++)stepOne(actors[i],goal(i,L),L,Math.min(.08,dt));
@@ -583,9 +619,15 @@ export function mountDeckSurface(meta,frame,w,seats,contacts){
   function lookoutCanMount(w,down){
     if(lookoutNear(w)!==(down?'lookoutDown':'lookoutUp')||
       w.jumpQ||w.air||w.slide||w.crouch||w.body?.jumpBuffer>0)return false;
-    if(!forwardLadderWalk(w,down))return false;
+    // A full forward stick is the normal controller/touch approach. Allow
+    // it only at the bottom, where the mast itself stops the player. The
+    // top remains a deliberate walking descent, never a sprint off the lip.
+    const j=w.joy, axis=ladderAxis(w);
+    const fullStickUp=!down&&j?.on&&Math.hypot(j.x||0,j.y||0)>.88&&
+      axis>.22&&Math.abs(j.x||0)<=axis*.45;
+    if(!fullStickUp&&!forwardLadderWalk(w,true))return false;
     const look=ladderLook(w);
-    if(look&&look!==(down?-1:1))return false;
+    if(down&&look>0)return false;
     const L=deck.lookout, gate=L.path[down?2:0], rail=L.path[1];
     const [lx,lz]=local(w.x,w.z), motion=moveDir(w);
     if(!motion)return false;
@@ -594,8 +636,8 @@ export function mountDeckSurface(meta,frame,w,seats,contacts){
       // can grab, and only when movement crosses it nearly straight.
       const [nx,nz]=local(w.x+motion[0]*s,w.z+motion[1]*s);
       const dx=nx-lx,dz=nz-lz;
-      return Math.abs(lx-gate.x)<=.29&&lz>=gate.z-.33&&lz<=gate.z+.19&&
-        dz>.88&&Math.abs((lx-gate.x)+dx*(L.rungZ-lz)/dz)<=.34;
+      return Math.abs(lx-gate.x)<=.40&&lz>=gate.z-.46&&lz<=gate.z+.23&&
+        dz>.76&&Math.abs((lx-gate.x)+dx*(L.rungZ-lz)/dz)<=.39;
     }
     const [x,,z]=global(rail.x,gate.y,L.rungZ);
     // Only take over when the player walks forward toward the actual gap.
@@ -629,8 +671,14 @@ export function mountDeckSurface(meta,frame,w,seats,contacts){
       owned=null;w.ridePose=null;w.pose='idle';
     };
     w.jumpQ=false;w.speed=0;w.zipVx=w.zipVz=null;
+    // Looking down at the foot of the ladder in third person must not
+    // strand a deliberate forward climb on its first rung. The entry
+    // direction is upward until input is released/reversed or the camera
+    // looks level/up; normal look-directed sliding then resumes.
+    let upwardEntry=controlled&&!down&&ladderLook(w)<0;
     const ride=dt=>{
-      let slide=controlled?drive(w,t>=shaft&&t<shaft+durations[verticalStart]):direction;
+      if(upwardEntry&&(ladderAxis(w)<=.22||ladderLook(w)>=0))upwardEntry=false;
+      let slide=controlled?(upwardEntry?ladderAxis(w):drive(w,t>=shaft&&t<shaft+durations[verticalStart])):direction;
       if(controlled&&t===0&&slide<0&&ladderAxis(w)>.22)slide=0;
       t=clamp(t+slide*clamp(dt,0,.10),0,T);
       let head=t,i=0;

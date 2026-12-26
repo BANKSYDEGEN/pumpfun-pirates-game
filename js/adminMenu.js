@@ -457,7 +457,7 @@ export function initAdminMenu(ctx) {
   }
   async function refreshMyPockets() { try { await pvp()?.inv?.call('inv_pot'); } catch {} try { await dock()?.inventory?.refresh?.(); } catch {} }
   // [v346] the owner's sky / weather / collision edits: every pirate reads them from the SERVER (admin_world_get); a poke only says "re-read"
-  const WA = createWorldAdmin({ dock, game: ctx.game || {}, camera: ctx.camera, canvas: ctx.canvas, player, call, invRead: (a) => call(a), send, toast: (t) => toast(t), isOwner: () => st.owner });
+  const WA = createWorldAdmin({ dock, game: ctx.game || {}, camera: ctx.camera, canvas: ctx.canvas, player, call, invRead: (a) => call(a), send, toast: (t) => toast(t), isOwner: () => st.owner, room: () => pvp()?.room });
   setTimeout(() => WA.fetchWorld().catch(() => {}), 1500);
   try { Object.defineProperty(window, 'PFP_WORLD_ADMIN', { value: () => (st.owner ? WA : null), configurable: false }); } catch {}   // [v365 t1942u] the 🛠️ BUILD menu's 🧱 COLLISIONS panel (owner only)
   ADM.onPoke = (m, from) => {

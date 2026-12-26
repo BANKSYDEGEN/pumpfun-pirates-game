@@ -146,3 +146,21 @@ for(const quality of ['low','high'])test(quality+' crowd at Diamond gangplank no
   }
  }finally{disposeShip(ship)}
 });
+
+test('high max Diamond crew keep distinct trailing slots near the real spyglass mast',()=>{
+ setCrewQuality('high',false);
+ const ship=compilePreview({hull:6,cannons:8,sails:6,armor:6},{quality:'high',ownerGunDeck:true,flagMap:new T.Texture(),skin:pvpSkin('diamond'),pvp:true});
+ try{
+  const U=ship.userData,body=U.body,lod=crewLodOf(body),u=lod.children[0].material.uniforms;u.uCapOff.value=1;u.uT.value=0;
+  const frame={x:0,y:1,z:0,yaw:0,scale:1.15},W={body:{y:0}},contacts=deckCrewContacts(body),S=mountDeckSurface(U,frame,()=>W,lod.userData.seats,contacts);
+  const D={surface:S,frame},poses=Array.from({length:3},()=>({motion:{},position:new T.Vector3()}));assert.ok(deckhandPatrols(body,poses));
+  const E=createDeckEscort(D,poses.map(p=>({...p.motion,seat:p.seat})),contacts),mast=S.deck.lookout.path[0];
+  for(let i=0;i<3;i++){
+   [W.x,W.y,W.z]=S.global(mast.x+.4*i,mast.y,mast.z);W.body.y=W.y;W.yaw=frame.yaw;
+   for(let j=0;j<180;j++)setDeckhandMotion(body,E.step(W,1/60));
+  }
+  const gaps=[E.gap(E.actors[0],E.actors[1]),E.gap(E.actors[0],E.actors[2]),E.gap(E.actors[1],E.actors[2])];
+  console.log('weather deck mast gaps',gaps,'speed',E.actors.map(a=>a.speed));
+  assert.ok(Math.min(...gaps)>=.68,'three weather deck actors should not share the oldest trail point');
+ }finally{disposeShip(ship)}
+});

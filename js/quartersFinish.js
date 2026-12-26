@@ -56,54 +56,12 @@ export function finishPiece(g,key,size,structure=false) {
   g.setAttribute('aRoom',new THREE.BufferAttribute(dims,3));
 }
 
-// Engraved coastlines, rhumb lines, soundings and compass rose. This texture
-// is generated once and reused by every ship at every quality level.
-function seaChart(){
-  const cv=document.createElement('canvas');cv.width=1024;cv.height=768;
-  const g=cv.getContext('2d');
-  let state=5170;
-  const rnd=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
-  g.fillStyle='#d2b379';g.fillRect(0,0,1024,768);
-  const shade=g.createRadialGradient(512,374,25,512,374,635);
-  shade.addColorStop(0,'#ecddb3');shade.addColorStop(.78,'#ddc48d');shade.addColorStop(1,'#927149');
-  g.fillStyle=shade;g.fillRect(0,0,1024,768);
-  for(let i=0;i<9500;i++){
-    g.fillStyle=i%2?'rgba(88,39,14,.12)':'rgba(255,249,189,.2)';g.fillRect(rnd()*1024,rnd()*768,1+rnd()*3,rnd()*2);
-  }
-  g.strokeStyle='#553c29';
-  for(const n of [15,22,36])g.strokeRect(n,n,1024-2*n,768-2*n);
-  for(let i=0;i<96;i+=2)g.strokeRect(22+i*10.2,22,10.2,14);
-  g.beginPath();g.rect(37,37,950,694);g.clip();
-  for(const [x,y] of [[240,543],[697,312],[465,188]]){
-    for(let i=0;i<32;i++){
-      g.strokeStyle=i%4?'#77532440':'#89391d79';g.beginPath();g.moveTo(x,y);
-      g.lineTo(x+1230*Math.cos(i*Math.PI/16),y+1230*Math.sin(i*Math.PI/16));g.stroke();
-    }
-  }
-  for(const [x,y,rx,ry] of [[69,105,180,197],[351,330,90,52],[480,406,43,71],[574,499,52,45],[840,172,92,63],[824,656,217,95],[1026,378,84,129],[656,362,29,21],[242,287,32,21]]){
-    g.beginPath();let r=1;
-    for(let i=0;i<160;i++){
-      r=.7*r+.3*(.76+rnd()*.49);let a=i*Math.PI/80,u=r+.15*Math.sin(5*a)+.08*Math.cos(11*a);
-      g.lineTo(x+rx*u*Math.cos(a),y+ry*u*Math.sin(a));
-      if(i%20===0){g.font='italic 10px serif';g.fillStyle='#65472d';g.fillText(String(3+Math.floor(45*rnd())),x+rx*u*Math.cos(a)*1.35,y+ry*u*Math.sin(a)*1.35);}
-    }
-    g.closePath();g.fillStyle='#a59a66';g.fill();g.strokeStyle='#4b3727';g.lineWidth=2;g.stroke();g.lineWidth=1;
-    for(let j=0;j<24;j++){g.fillStyle='#62452261';g.fillRect(x+rx*(rnd()-.5),y+ry*(rnd()-.5),6,2);}
-  }
-  g.save();g.translate(240,543);g.strokeStyle='#634326';
-  for(const r of [68,90,94,120]){g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.stroke();}
-  for(let i=0;i<16;i++){
-    const h=i%2?62:i%4?98:133;
-    for(const s of [-1,1]){
-      g.beginPath();g.moveTo(0,0);g.lineTo(s*9,-24);g.lineTo(0,-h);g.closePath();
-      g.fillStyle=s>0?'#e6c782':i%4?'#47372b':'#873625';g.fill();g.stroke();
-    }
-    g.rotate(Math.PI/8);
-  }
-  g.restore();g.font='italic 20px serif';g.fillStyle='#462d21';g.fillText('Islas del Viento',356,266);
-  g.fillText('Cabo de la Luna',651,557);g.fillText('Mar de Plata',412,650);
-  g.setLineDash([6,7]);g.strokeStyle='#993f26';g.lineWidth=3;g.beginPath();g.moveTo(310,475);g.bezierCurveTo(620,691,720,199,577,228);g.stroke();
-  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+// No fictional geography while the real shared chart is loading. A single
+// plain parchment canvas is the temporary/failure state for both charts.
+function blankChart(){
+  const cv=document.createElement('canvas');cv.width=650;cv.height=525;
+  const g=cv.getContext('2d');g.fillStyle='#bc9d61';g.fillRect(0,0,cv.width,cv.height);
+  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;
   return t;
 }
 const vertex=`
@@ -116,7 +74,6 @@ varying vec3 qP,qN,qSize;
 varying vec2 qUV;
 varying float qKind,qStructure;`;
 const surf=`
-uniform sampler2D qChart;
 uniform sampler2D qIslandChart;
 float qNoise(vec2 p){
   vec2 f=fract(p);f=f*f*(3.-2.*f);vec2 i=floor(p);
@@ -153,7 +110,19 @@ if(kind==0.||kind==6.){
     diffuseColor.rgb*=.27+.73*smoothstep(.003,.009,nail);
   }
 }else if(kind==4.||kind==9.){
-  diffuseColor.rgb=kind==9.?texture2D(qIslandChart,qUV).rgb:texture2D(qChart,qUV).rgb;
+  // The desk's curled sheet faces the reader (u right, v north). Fit the
+  // identical 650 x 525 survey used on the wall without stretching its coast.
+  vec2 chartUV=qUV;
+  if(kind==4.){
+    float deskDepth=min(.99,.8+.12*(W-1.68))-.23;
+    float deskWidth=min(1.16,min(2.26,L*.56)-.85);
+    float aspect=deskWidth/deskDepth, chartAspect=650./525.;
+    vec2 fit=vec2(min(1.,chartAspect/aspect),min(1.,aspect/chartAspect));
+    chartUV=(qUV-.5)/fit+.5;
+  }
+  float insideChart=step(0.,chartUV.x)*step(0.,chartUV.y)*step(chartUV.x,1.)*step(chartUV.y,1.);
+  diffuseColor.rgb=mix(texture2D(qIslandChart,vec2(.01,.5)).rgb,
+    texture2D(qIslandChart,clamp(chartUV,0.,1.)).rgb,insideChart);
 }else if(kind==2.||kind==7.){
   float thread=sin(C.x*1530.)*cos(C.y*1770.);
   diffuseColor.rgb*=.85+.12*k+closeUp*(.18*rough+.045*thread);
@@ -264,16 +233,22 @@ if(kind==1.){
 if(kind==5.)outgoingLight=vec3(2.6,1.17,.33);
 `;
 let wallChart;
-function islandChartTexture(fallback){
+function islandChartTexture(){
   if(wallChart)return wallChart;
+  const fallback=blankChart();
   if(typeof location==='undefined'||!('Image' in globalThis))return fallback;
   // One compact image, baked directly from the in-game Treasure Map sheet.
   // Set the same sampler object before downloading, avoiding shader recompiles.
-  wallChart=new THREE.Texture(fallback.image);
-  wallChart.colorSpace=THREE.SRGBColorSpace;wallChart.anisotropy=2;wallChart.needsUpdate=true;
+  wallChart=fallback;
+  wallChart.anisotropy=4;
   const im=new Image();
-  im.onload=()=>{wallChart.image=im;wallChart.needsUpdate=true;};
-  im.src=new URL('../assets/ships/kit/cabin-island-chart.webp',import.meta.url).href;
+  im.onload=()=>{
+    // Keep dimensions and image source stable even after WebGL allocated
+    // immutable texture storage for the blank canvas.
+    const canvas=wallChart.image;canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);
+    wallChart.needsUpdate=true;
+  };
+  im.src=new URL('../assets/ships/kit/cabin-island-chart.webp?v=1241',import.meta.url).href;
   return wallChart;
 }
 const cache=new Map();
@@ -283,9 +258,8 @@ export function cabinSurface(glass,lite){
   const mat=new THREE.MeshStandardMaterial({name:'quarters.'+key,side:THREE.DoubleSide,roughness:glass ? .15 : .68,
     vertexColors:true,transparent:glass,opacity:glass ? .14 : 1,depthWrite:!glass});
   if(glass) mat.forceSinglePass=true;
-  const chart=glass?null:seaChart();
-  const island=glass?null:islandChartTexture(chart);
-  mat.customProgramCacheKey=()=> 'quarters-v5-'+key;
+  const island=glass?null:islandChartTexture();
+  mat.customProgramCacheKey=()=> 'quarters-v6-'+key;
   mat.onBeforeCompile=s=>{
     s.vertexShader=vertex+'\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       qP=position;qN=normal;qSize=aRoom;float encoded=floor(uv.x*.5);qStructure=step(10.,encoded);qKind=encoded-qStructure*10.;qUV=vec2(uv.x-encoded*2.,uv.y);`);
@@ -297,7 +271,6 @@ export function cabinSurface(glass,lite){
         outgoingLight=mix(vec3(.22,.35,.44),vec3(.95,.68,.39),haze*.5)+rim*.34;
         #include <opaque_fragment>`);
     }else{
-      s.uniforms.qChart={value:chart};
       s.uniforms.qIslandChart={value:island};
       if(!lite)s.uniforms.qPatina={value:joineryMap()};
       if(!lite)s.fragmentShader='uniform sampler2D qPatina;\n'+s.fragmentShader

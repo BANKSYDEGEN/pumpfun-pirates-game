@@ -131,3 +131,17 @@ test('Low and mobile detail use the exact memory-conservative legacy bake; deskt
  compare(low,high);
  source.dispose();low.geometry.dispose();high.geometry.dispose();
 });
+
+test('only marked compact face paint retains exact alpha-mask UV triangles in either long crew path',()=>{
+ const rows=[row([0,0,0],10.1),row([.001,0,0],10.2),row([0,.001,0],10.3),
+             row([0,0,0],12.1),row([.001,0,0],12.2),row([0,.001,0],12.3)];
+ const source=sourceFrom(rows,[0,1,2,3,4,5]);source.userData.crewPaintSlots=3;
+ for(const low of [true,false]){
+  const g=compactLongCrewForDetail(source,low).geometry;
+  assert.deepEqual(g.attributes.uv.array,source.attributes.uv.array);
+  assert.equal(g.index.count,6);g.dispose();
+ }
+ source.userData.crewPaintSlots=0;
+ const base=compactLongCrewLegacy(source),actual=compactLongCrew(source);compare(base,actual);
+ source.dispose();base.geometry.dispose();actual.geometry.dispose();
+});
