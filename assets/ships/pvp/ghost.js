@@ -48,13 +48,59 @@ function tornTex() { // ragged holes + shredded foot (alpha map; white = cloth)
   g.globalCompositeOperation = 'destination-in'; g.fillStyle = '#fff'; g.fill(); g.globalCompositeOperation = 'source-over';
   _torn = new THREE.CanvasTexture(c); return _torn;
 }
-const _sail = new Map();
-function tornSail(m) {
-  if (_sail.has(m)) return _sail.get(m);
+// Detailed sail mask: the same tiny alpha texture and shader as the original,
+// but fibre-aligned tears and a shredded foot leave the central skull intact.
+let _worn = null;
+function wornTex() {
+  if (_worn) return _worn;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#000';
+  let seed = 31; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // A hem comes apart in irregular panels along its warp. The long
+  // notches are concentrated near the stress edges, not the painted emblem.
+  const tears = [[6,15,3],[15,24,4],[28,12,2],[39,8,2],[47,7,2],
+    [79,9,3],[92,12,2],[104,26,5],[117,20,3],[124,10,3]];
+  g.beginPath(); g.moveTo(0, 128);
+  for (let x = 0; x <= 128; x += 1) {
+    const shoulder = Math.min(1, Math.abs(x - 64) / 46);
+    const tide = Math.sin(x * .112 + .6) * 5 + Math.sin(x * .29 + .6) * 4;
+    const scratch = 2.5 * r();
+    let loss = 0;
+    for (const [at, depth, width] of tears) {
+      const d = Math.abs(x - at) / width;
+      if (d < 1) loss = Math.max(loss, depth * (1 - d));
+    }
+    const raw = 115 - 14 * shoulder - Math.max(0, tide) - scratch - loss;
+    // The enlarged tears cut alpha-covered area on overlapping sails,
+    // while maintaining the central emblem region.
+    const y = x >= 32 && x <= 96 ? Math.max(96, raw) : raw;
+    g.lineTo(x, y);
+  }
+  g.lineTo(128, 128); g.closePath(); g.fill();
+  // Narrow lengthwise ruptures from the canvas' stress edges; avoid making
+  // arbitrary large polygon holes across the painted skull.
+  for (let i = 0; i < 12; i++) {
+    const side = i & 1 ? 1 : -1, x = 64 + side * (39 + 18 * r());
+    const y = 15 + 66 * r(), len = 6 + 19 * r(), w = 1.1 + 3.5 * r();
+    const lean = (r() - .5) * 6;
+    g.beginPath(); g.moveTo(x, y);
+    g.lineTo(x - w * .5, y + len * .28);
+    g.lineTo(x + lean - w, y + len * .59);
+    g.lineTo(x + lean * .8, y + len);
+    g.lineTo(x + lean + w * .6, y + len * .47);
+    g.lineTo(x + w * .45, y + len * .18); g.closePath(); g.fill();
+  }
+  _worn = new THREE.CanvasTexture(c); return _worn;
+}
+const _sail = new Map(), _wornSail = new Map();
+function tornSail(m, low) {
+  const cache = low ? _sail : _wornSail;
+  if (cache.has(m)) return cache.get(m);
   const n = m.clone(); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
-  n.alphaMap = tornTex(); n.alphaTest = 0.5; n.transparent = true; n.depthWrite = false;
+  n.alphaMap = low ? tornTex() : wornTex(); n.alphaTest = 0.5; n.transparent = true; n.depthWrite = false;
   injectShine(n, GHOST_CLOTH, {}, 'spectral-cloth');
-  _sail.set(m, n); return n;
+  cache.set(m, n); return n;
 }
 const _geo = new Map();
 function geos(ud, low) {
@@ -134,7 +180,7 @@ export function ghostPartsOverride(ship, ctx) {
   if (art) { if (ctx.base.hull) ctx.base.hull.material = _hullMat; }
   else { const G = geos(ctx.ud, low); meshOf(G.ribs, _ribMat, ctx, { outline: low ? 0 : 0.04 });
   meshOf(G.hull, _hullMat, ctx, { outline: low ? 0 : 0.05 }); }
-  ship.traverse(o => { if (o.isMesh && o.material?.customProgramCacheKey?.()?.startsWith('sail')) o.material = tornSail(o.material); });
+  ship.traverse(o => { if (o.isMesh && o.material?.customProgramCacheKey?.()?.startsWith('sail')) o.material = tornSail(o.material, low); });
   ctx.add(mist(ctx.ud, low, F), ship); // on the ship (level with the water), not the bobbing body
   signatureWake(ship, ctx, { c0: 0xb0ffd8, c1: 0x20ff80, n: 40, size: 360, rise: 2.4 }); // rising will-o'-wisp wake
   liftRig(ctx, { lift: 0.5, sx: 1.08, sy: 1.18, sz: 1.08 });
