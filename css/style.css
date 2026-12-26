@@ -3441,6 +3441,13 @@ html.pvp-spec-harbor #spec-pan button:active{background:#e5bd74;color:#112431;}
   padding:0!important;border:0!important;background:transparent!important;
   box-shadow:none!important;overflow:visible!important;
 }
+/* Match the actual captain tools, without restoring the empty journal rail. */
+#first-voyage-journal>button[data-missions-toggle] {
+  background:var(--vh-surface)!important;color:var(--vh-brass)!important;
+  border:1px solid var(--vh-edge)!important;border-radius:12px!important;
+  box-shadow:var(--vh-shadow)!important;font:750 12px/1.15 var(--vh-type)!important;
+  letter-spacing:.045em;text-shadow:none;
+}
 #first-voyage-journal:has(>button[data-missions-toggle]:only-child)>button[data-missions-toggle] {
   width:auto!important;margin:0!important;min-height:44px!important;
   padding-inline:12px!important;white-space:nowrap;max-width:100%;

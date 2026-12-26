@@ -164,6 +164,9 @@ export const harborGoldRoll = (L, rnd = Math.random) => {
 export const PVP_BASE_HP = 380, PVP_HULL_MUL = 1.5, PVP_DMG_MUL = 1.4, PVP_AI_DMG_MUL = 3.05, PVP_REPAIR_MUL = 3; // [sail-around] AI broadside ~+22%
 export const PVP_TIER1_COST = 75; // BANKSY: level 1 of EVERY track costs 75 g (8 harbor kills at L0 since the v92 double pay); higher tiers follow the curve
 export const pvpTierCost = (t) => t === 0 ? PVP_TIER1_COST : Math.round(harborKills(t) * HARBOR_GOLD_BASE * harborScale(Math.min(7 * t, 42)) / 10) * 10; // same price in harbor + arena
+// Temporary direct-Booty workshop balance while the material purchase/install
+// route is not enabled. Preserve the historical save valuation and recipes.
+export const pvpBootyUpgradeCost = t => t === 0 ? 350 : Math.round(pvpTierCost(t) * 1.5 / 10) * 10;
 // HARD CAP: each track stops at its last tier (6 levels, CANNONS 8; js/upgrades.js). Maxed = MAX in the shop; more gold buys no power.
 // STREAK BOUNTY: every counted player kill in a row (no idle victim, not the same victim again within the anti-farm window,
 // never AI) adds PVP_BOUNTY.perKill to your bounty, capped at PVP_BOUNTY.cap. Whoever sinks you collects it in your death

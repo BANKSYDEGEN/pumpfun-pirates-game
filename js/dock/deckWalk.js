@@ -619,14 +619,14 @@ export function mountDeckSurface(meta,frame,w,seats,contacts){
   function lookoutCanMount(w,down){
     if(lookoutNear(w)!==(down?'lookoutDown':'lookoutUp')||
       w.jumpQ||w.air||w.slide||w.crouch||w.body?.jumpBuffer>0)return false;
-    // A full forward stick is the normal controller/touch approach. Allow
-    // it only at the bottom, where the mast itself stops the player. The
-    // top remains a deliberate walking descent, never a sprint off the lip.
-    const j=w.joy, axis=ladderAxis(w);
-    const fullStickUp=!down&&j?.on&&Math.hypot(j.x||0,j.y||0)>.88&&
+    // Full stick is also a normal movement input on touch/controllers;
+    // the walker's >.88 sprint threshold must not require half-stick skill
+    // at a ladder. At the crown, deliberately look down into the opening
+    // and approach it straight. A level/upward sprint still never mounts.
+    const j=w.joy, axis=ladderAxis(w), look=ladderLook(w);
+    const fullStick=j?.on&&Math.hypot(j.x||0,j.y||0)>.88&&
       axis>.22&&Math.abs(j.x||0)<=axis*.45;
-    if(!fullStickUp&&!forwardLadderWalk(w,true))return false;
-    const look=ladderLook(w);
+    if(!(fullStick&&(!down||look<0))&&!forwardLadderWalk(w,true))return false;
     if(down&&look>0)return false;
     const L=deck.lookout, gate=L.path[down?2:0], rail=L.path[1];
     const [lx,lz]=local(w.x,w.z), motion=moveDir(w);
@@ -644,7 +644,9 @@ export function mountDeckSurface(meta,frame,w,seats,contacts){
     // The viewing station, a sideways pass and standing near the lip are safe.
     if(Math.abs(lx-rail.x)>L.opening*.5-.12||Math.abs(lz-gate.z)>.39)return false;
     const d=Math.hypot(x-w.x,z-w.z);
-    return d>.08*s&&d<=.86*s&&((x-w.x)*motion[0]+(z-w.z)*motion[1])/d>.66;
+    // A full-stick descent is stricter than walking: commit to the
+    // opening, not a diagonal sprint grazing its edge.
+    return d>.08*s&&d<=.86*s&&((x-w.x)*motion[0]+(z-w.z)*motion[1])/d>(fullStick ? .84 : .66);
   }
 
   function lookoutRide(w,object,down,controlled=false){

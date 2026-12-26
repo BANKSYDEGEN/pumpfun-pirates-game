@@ -19,7 +19,7 @@ import { applyGear, getLocalGear, getLocalColors, normalizeGear } from '../pirat
 import { shoreCrewGear, crewWeaponsOf, crewAppearance } from '../crewV4.js';
 import { crewGear } from '../crewLoadout.js';
 import { deckhandSeed } from '../shipCrewRoster.js';
-import { makeTrail, makeMover, followStep, CREW_SPEED, crewStartSpot, createCrewHops } from './followPath.js'; // [Raul items redo 2] the pathing below, shared with the ground pets (js/onfoot/pets.js)
+import { makeTrail, makeMover, followStep, CREW_SPEED, crewStartSpot, createCrewHops, dryCrewYield } from './followPath.js'; // [Raul items redo 2] the pathing below, shared with the ground pets (js/onfoot/pets.js)
 import { seatCrew, CREW_PER_BENCH } from './coliseumSpectators.js';
 import { trimAccessoryShadows } from '../opt.js'; // [Emerly perf-v304]
 
@@ -314,7 +314,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       return Math.min(WALK.run,W.speed);
     return want*wadeFactor(b);
   };
-  const env = { trail: TR, move, ko, free, cap, place: snap, deflect: !!DEFLECT, back: 0, side: 0, i: 0 };
+  const env = { trail: TR, move, ko, free, cap, place: snap, deflect: !!DEFLECT, back: 0, side: 0, i: 0, yieldGoal:(c,o,x,z,dt)=>!dryDock&&!recovery?.actors.size&&!recoveryDry?dryCrewYield(world,c,o,base,x,z,dt):null };
   const fx = waterFX(scene, low);
   function tickRecovery(c,dt,camera,paint){
     const R=recovery,st=R?.actors.get(c);if(!st)return false;

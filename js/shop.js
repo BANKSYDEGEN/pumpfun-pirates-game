@@ -13,10 +13,10 @@ import { celebrateUpgrade } from './upgradeVisuals.js'; // [Raul] upgrade visual
 import { setLoadout } from './audio.js'; // [Raul] sound upgrades: sounds follow the upgrade levels
 import { SKINS, ownsSkin, equippedSkin, unlockSkin, equipSkin, skinSwatch } from './skins.js'; // [Raul] ship skins
 import { initSkinPreview, requestPreviews, pausePreviews } from './skinPreview.js'; // [Raul] skin previews
-import { pvpTierCost, PVP_REPAIR_COST, PVP_BASE_HP, PVP_HULL_MUL, PVP_REPAIR_MUL } from './config.js'; // [pvp] same items/stats, PvP cost curve (by tier index)
+import { pvpBootyUpgradeCost, PVP_REPAIR_COST, PVP_BASE_HP, PVP_HULL_MUL, PVP_REPAIR_MUL } from './config.js'; // [pvp] same items/stats, PvP cost curve (by tier index)
 const PVP = () => ctx?.game.mode === 'pvp';
 const TIER_IDX = new Map(); for (const u of UPGRADES) u.tiers.forEach((t, i) => TIER_IDX.set(t, i));
-const costOf = (t) => PVP() ? pvpTierCost(TIER_IDX.get(t) ?? 0) : t.cost; // [pvp] same price in the harbor and the arena
+const costOf = (t) => PVP() ? pvpBootyUpgradeCost(TIER_IDX.get(t) ?? 0) : t.cost; // direct Booty only; material recipes and legacy save valuation stay unchanged
 const PVP_HULL = { base: PVP_BASE_HP, mul: PVP_HULL_MUL, boost: true }, shipStats = (r) => applyBoosts(PVP()?modeStats(r,PVP_HULL):stormStats(r), activeBoosts(ctx?.game.mode)), repairHp = () => REPAIR.hp * (PVP() ? PVP_REPAIR_MUL : 1); // [pvp hp] 300 HP base in Battle Royale
 
 const repairCost = () => PVP() ? PVP_REPAIR_COST : REPAIR.cost; // [pvp]

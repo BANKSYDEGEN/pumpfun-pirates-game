@@ -67,5 +67,13 @@ for(const scale of [.6,1,2])for(const yaw of [-2.5,.75,2.4]){
  put(0,c.z+.23,c.y,Math.PI,{KeyW:true,KeyA:true});assert.ok(!s.lookoutCanMount(w,true),'top diagonal strafe stays on platform');
  put(0,c.z+.23,c.y,Math.PI,{}, {on:true,x:.40,y:-.52});assert.ok(!s.lookoutCanMount(w,true),'top lateral stick stays on platform');
  put(0,c.z+.23,c.y,Math.PI,{}, {on:true,x:.12,y:-.65},{pitch:.61});assert.ok(s.lookoutCanMount(w,true),'deliberate walk looking down keeps descent');
+ put(0,c.z+.23,c.y,Math.PI,{}, {on:true,x:0,y:-1},{pitch:.28});assert.ok(!s.lookoutCanMount(w,true),'normal sprint does not capture');
+ put(0,c.z+.23,c.y,Math.PI,{}, {on:true,x:0,y:-1},{pitch:.61});assert.ok(s.lookoutCanMount(w,true),'explicit downward full stick descent');
+ put(0,c.z+.23,c.y,Math.PI,{}, {on:true,x:0,y:-1},{pitch:.479});assert.ok(!s.lookoutCanMount(w,true),'just below explicit down-look threshold');
+ put(0,c.z+.23,c.y,Math.PI,{}, {on:true,x:0,y:-1},{pitch:.48});assert.ok(s.lookoutCanMount(w,true),'at explicit down-look threshold');
+ put(0,c.z+.23,c.y,Math.PI+.57,{}, {on:true,x:0,y:-1},{pitch:.61});assert.ok(s.lookoutCanMount(w,true),'aligned just within full-stick approach cone');
+ put(0,c.z+.23,c.y,Math.PI+.58,{}, {on:true,x:0,y:-1},{pitch:.61});assert.ok(!s.lookoutCanMount(w,true),'outside stricter full-stick approach cone');
+ put(0,c.z+.23,c.y,Math.PI+.70,{}, {on:true,x:0,y:-1},{pitch:.61});assert.ok(!s.lookoutCanMount(w,true),'down-facing diagonal sprint does not capture');
+ put(0,c.z+.23,c.y,Math.PI,{KeyW:true,ShiftLeft:true},undefined,{pitch:.61});assert.ok(!s.lookoutCanMount(w,true),'down-facing keyboard sprint does not capture');
  put(0,c.z+.23,c.y,Math.PI*.5);assert.ok(!s.lookoutCanMount(w,true),'top tangential stays off rungs');
 }

@@ -62,6 +62,57 @@ export function makeMover(blocked, deflect) {
         if (!blocked(c.x + rx, c.z + rz, c.x, c.z)) { c.x += rx; c.z += rz; got += 0.25; break; } } }
     return got / k; };
 }
+// Soft local shore formation yield. Existing terrain mover stays in charge;
+// never install a dynamic hard blocker on a narrow passage or wet/ship route.
+// Return null for the exact old path unless an actual short sweep encounters
+// a nearby living grounded actor.
+export function dryCrewYield(world,c,leader,mates,tx,tz,dt){
+  const active=b=>b&&Number.isFinite(b.x+b.y+b.z)&&!b.shoreDead&&!b.spectating&&!b.deckTransfer&&!b.zip&&!b.ride&&!b.rest&&!b.swim&&!b.air&&!b.freeSwimming&&!(b.wade>.02)&&!b.body?.swim&&!b.body?.air&&!b.body?.climb&&!b.body?.hop&&!(b.body?.wade>.02)&&!b.p?.object?.userData?.canoeSeat&&b.p?.object?.userData?.ladderStep==null;
+  if(!active(c)||!active(leader)||!c.p?.object?.visible)return null;
+  const near=[];
+  for(const b of [leader,...mates]){
+    if(b===c||!active(b)||(b!==leader&&!b.p?.object?.visible)||Math.abs(c.y-b.y)>.55||Math.hypot(c.x-b.x,c.z-b.z)>1.65)continue;
+    near.push({b,r:b===leader?.78:.90});
+  }
+  if(!near.length)return null;
+  const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz),anticipate=Math.min(d,Math.max(.40,Math.min(.65,(c.speed||0)*dt+.14)));
+  const vx=d?dx/d*anticipate:0,vz=d?dz/d*anticipate:0;
+  // A real swept step cannot cut across the body. Existing overlap must
+  // monotonically escape, not deepen; avoid every additional contact.
+  function blocked(x,z){
+    let oldTotal=0,newTotal=0;
+    for(const {b,r} of near){
+      const ax=c.x-b.x,az=c.z-b.z,bx=x-b.x,bz=z-b.z,ux=bx-ax,uz=bz-az,den=ux*ux+uz*uz;
+      const from=ax*ax+az*az,to=bx*bx+bz*bz,r2=r*r;
+      const t=den?Math.max(0,Math.min(1,-(ax*ux+az*uz)/den)):0,closest=(ax+ux*t)**2+(az+uz*t)**2;
+      if(from<r2-1e-7){if(closest<from-1e-7)return true;oldTotal+=r-Math.sqrt(from);newTotal+=Math.max(0,r-Math.sqrt(to));}
+      else if(closest<r2-1e-7)return true;
+    }
+    return oldTotal>0&&newTotal>=oldTotal-1e-7;
+  }
+  if(!blocked(c.x+vx,c.z+vz))return null;
+  const dry=(x,z)=>world.deckAt?.(x,z)==null&&world.water?.(x,z)==null&&Math.abs(world.ground(x,z)-c.y)<.45;
+  world.layer?.(c.y);
+  try{
+    if(!dry(c.x,c.z))return null;
+    // An eight-point supported pocket means the actor can actually yield.
+    // In doors, narrow ledges, decks and water preserve the normal trail.
+    for(let i=0;i<8;i++){const a=i*Math.PI/4,x=c.x+1.05*Math.cos(a),z=c.z+1.05*Math.sin(a);if(!dry(x,z)||world.blocked(x,z,c.x,c.z))return null;}
+    const yaw=d>.02?Math.atan2(dx,dz):Math.atan2(c.x-leader.x,c.z-leader.z)+(c.shoreSlot||0)*2.094;
+    const sign=c.shoreSlot===1?-1:1,step=.42;
+    let best=null,cost=Infinity;
+    for(const off of [0,.55,-.55,1.05,-1.05,1.57,-1.57,2.1,-2.1,Math.PI]){
+      const a=yaw+off*sign,x=c.x+Math.sin(a)*step,z=c.z+Math.cos(a)*step;
+      if(blocked(x,z)||!dry(x,z)||!dry((x+c.x)/2,(z+c.z)/2)||world.blocked((x+c.x)/2,(z+c.z)/2,c.x,c.z)||world.blocked(x,z,(x+c.x)/2,(z+c.z)/2))continue;
+      const penalty=Math.abs(off)+ (off<0?.025:0);
+      // Prefer staying near the authored breadcrumb, not wandering.
+      const score=penalty+.16*Math.hypot(x-tx,z-tz);
+      if(score<cost){best={x,z};cost=score;}
+    }
+    return best||{x:c.x,z:c.z,hold:true};
+  }finally{world.layer?.(null);}
+}
+
 // one follower step. c = { x, z, yaw, speed, stuck, idleT, look }, o = you { x, z, yaw }. env: { trail, move, free(x, z, fx, fz) (side
 // offsets: world.blocked), ko(x, z, i) (arena keep-out -> waiting spot | null), back, side, i, lost, sp: { far, run, near, walk, base, k },
 // cap(c, want) (swim / wade / climb), place(c) (after a snap / teleport) }. Returns 'tp' when it regrouped (teleported), else ''.
@@ -83,18 +134,21 @@ export function followStep(c, o, dt, env) {
   if (deflect && c.stuck > 0.3 && trail.trail.length > 1) { const q = trail.ahead(c.x, c.z); tx = q[0]; tz = q[1]; }
   const wait = ko(tx, tz, i) || (ko(o.x, o.z, i) ? ko(o.x, o.z, i) : null); if (wait) { tx = wait[0]; tz = wait[1]; }
   { const inside = ko(c.x, c.z, i); if (inside) { c.x = inside[0]; c.z = inside[1]; c.speed = 0; place(c); } }
+  const yieldTo=localLane&&!wait?env.yieldGoal?.(c,o,tx,tz,dt):null;
+  if(yieldTo){tx=yieldTo.x;tz=yieldTo.z;c.stuck=0;}
   const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz), dp = Math.hypot(o.x - c.x, o.z - c.z);
   if (dp > lost && !wait) { const q0 = trail.at(back + 1, o.x, o.z), q = ko(q0[0], q0[1], i) || q0; c.x = q[0]; c.z = q[1]; c.speed = 0; c.stuck = 0; place(c); return 'tp'; }
-  const want = cap(c, d > sp.far ? sp.run : d > sp.near ? Math.min(sp.walk, sp.base + d * sp.k) : 0);
+  const want = cap(c, yieldTo?(yieldTo.hold?0:2.6):d > sp.far ? sp.run : d > sp.near ? Math.min(sp.walk, sp.base + d * sp.k) : 0);
   c.speed += (want - c.speed) * Math.min(1, dt * 6);
   if (c.speed > 0.15 && d > 0.05) {
     const px=c.x,pz=c.z;
-    const got = move(c, dx / d * c.speed * dt, dz / d * c.speed * dt);
+    const distance=yieldTo?Math.min(d,2.6*dt,c.speed*dt):c.speed*dt;
+    const got = move(c, dx / d * distance, dz / d * distance);
     // Only feed the native visual gait what actually travelled. Preserve
     // the existing mover, acceleration, stuck and physical-body inputs.
     const travelX=c.x-px,travelZ=c.z-pz,travel=localLane?Math.hypot(travelX,travelZ):0;
     if(localLane)c.followTravelSpeed=Math.min(c.speed,travel/Math.max(.001,dt));
-    c.stuck = got < 0.3 ? c.stuck + dt : 0;
+    c.stuck = !yieldTo&&got < 0.3 ? c.stuck + dt : 0;
     const regrouped=c.stuck>1.5;
     if (regrouped) { const q = wait || trail.at(back, o.x, o.z), w2 = ko(q[0], q[1], i) || q; c.x = w2[0]; c.z = w2[1]; c.stuck = 0; }
     // Our dry local crew should face the actual accepted step when

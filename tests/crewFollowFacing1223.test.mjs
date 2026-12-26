@@ -81,7 +81,13 @@ async function run(low){
  const path= createHash('sha256').update(JSON.stringify(logs)).digest('hex');
  const mean=angles.reduce((a,b)=>a+b,0)/angles.length,peak=Math.max(...angles),wide=angles.filter(a=>a>45).length;
  console.log('native dry facing',low?'Low':'High','path',path,'walking samples',angles.length,'mean',mean,'peak',peak,'over45',wide);
- assert.equal(path,low?'519b91c728ad206f2494be8a1e95ba9b641f11c7ebd17086b238ee55e36a51ff':'bbfaccf93c445e11c3a528448dff07fec5fa09b5ebecf8d617aa5907a6845b4c','exact v1222 physical positions/speeds/identity gait path');
- assert.equal(angles.length,409);assert.ok(mean<2.1);assert.ok(peak<40);assert.equal(wide,0);
+ // v1241's close-body soft yielding intentionally changes the physical
+ // trajectory during the prop turn. Keep the historical hashes for the
+ // independently run prior source and pin the exact new candidate path.
+ const yielding=readFileSync(new URL('js/onfoot/followPath.js',root),'utf8').includes('export function dryCrewYield');
+ const old=low?'519b91c728ad206f2494be8a1e95ba9b641f11c7ebd17086b238ee55e36a51ff':'bbfaccf93c445e11c3a528448dff07fec5fa09b5ebecf8d617aa5907a6845b4c';
+ const next=low?'1f04acdaee23d6d3b0cfaca0566cfb98968ad4d5b7738fe5a2224626869520f2':'b443e2bf3f9f3e692ea8e8703d5d7f1b6f08c8b60c17444f4e22cda401a23064';
+ assert.equal(path,yielding?next:old,'exact prior or new dry body motion/identity gait path');
+ assert.equal(angles.length,yielding?412:409);assert.ok(mean<2.1);assert.ok(peak<40);assert.equal(wide,0);
  team.dispose();
 }
