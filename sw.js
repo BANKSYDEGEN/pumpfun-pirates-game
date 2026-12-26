@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1263'; // reuse resident desktop kit images for houses and quarters
+const VERSION = 'pfp-v1264'; // phone title media preference and canoe fishing drift feedback
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -834,12 +834,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1263",
+  "version": "v1264",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "6fd2fed95b35c8177162ec293b39b7bf872fb1f2d39f8eaa7529bd54fb4b068f",
+    "./index.html": "7af9763e4f63a252d81c6f7255afd407d31d7789c08db1ac9bdd31d725226cfd",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -848,8 +848,8 @@ const RELEASE_INTEGRITY = {
     "./js/adminState.js": "5f077ae3d0c8035a26127b09819a0bd0f7f47af93c6564ab1475c07da02ecfa8",
     "./js/adminWorld.js": "74429658df9a8f69b82d595676d3d3e94411414b7d5086d39788c2b0d8ffb13d",
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
-    "./js/boot.js": "052ed07989fb4c8982dce78b549c0d3ded2356edf50de9e919dbaccbfb0f7e70",
-    "./js/buildVersion.js": "f9f4832ced40b7e7d50438a67a9cc28c73ad219a8bbd594c1793497831f4cf36",
+    "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
+    "./js/buildVersion.js": "9a885d83e2b9b6046602f050fb901829ad0b2ea3aaea19ceb6d769304d429069",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "b1f67bd8d3aaabdf8b333c248f9ec866b35d0fd5f8cf7f56d2e31db84faa05b9",
@@ -893,6 +893,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/pillyRewards.js": "c32acfb5f010abea64b00282e1c8c0d4c32d84fec8414048ffe0410805b480e7",
     "./js/dock/pillySites.js": "1082d49c9e8f067631cc972755334ec537058ebf69a3ca191375df042fcdf89e",
     "./js/dock/plaza.js": "42bb6b8f0645ed1b4586454b3ce8262ba8d0dd18fb705d566bc424fa411d2117",
+    "./js/dock/portableFishing.js": "fe5d6c2101b2c82530c7f9ba39cdee8cad600748fe7c682397b9037976a4cc2f",
     "./js/dock/powderTrailPlayable.js": "4f2acc3909b69beae883b6acbe443a41f212ed9f56ff9d9792b512c9fa586eff",
     "./js/dock/powderTrailScenes.js": "a2cb7992132f512efe0a05e424183ff502d7f2593d46e3e391dd766def502603",
     "./js/dock/prestigeAura.js": "9fbf397929e68982a6e6f1c244b8f3d099f3d4b766874c3f4c7ab3b55513e8e7",

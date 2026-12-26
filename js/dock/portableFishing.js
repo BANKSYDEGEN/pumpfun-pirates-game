@@ -30,8 +30,19 @@ export function findPortableCast(me, {water,ground,blocked,toFoot,zone}){
 export function createPortableFishing({context,request=requestFishing,toast=()=>{},now=()=>performance.now(),random=Math.random,onCast=()=>{},onClear=()=>{},onFrame=()=>{},onSignal=()=>{},onCatch=()=>{},eligible=()=>false,ready=()=>true,getIdentity=()=>null}){
   let phase='idle',seq=0,lastScan=-Infinity,preview=null,active=null,ticket=null,started=0,biteAt=0,identity=null,cooldown=0,fight=null,tier=null,lastFrame=0,feedback='',feedbackUntil=0,phaseAt=0;
   const reset=()=>{seq++;phase='idle';ticket=null;active=null;identity=null;fight=null;tier=null;feedback='';onClear();};
+  function activePoseOK(me){
+    return !!me&&eligible()&&getIdentity()===identity&&me.platform===active?.platform&&Math.abs(me.speed)<=MAX_SPEED&&!me.moving&&!me.swimming&&!me.submerged&&!me.armed&&Math.abs(me.y-active.y)<1.5;
+  }
+  const travelFromCast=me=>Math.hypot(me.x-active.x,me.z-active.z);
   function validActive(me){
-    return !!me&&eligible()&&getIdentity()===identity&&me.platform===active?.platform&&Math.abs(me.speed)<=MAX_SPEED&&!me.moving&&!me.swimming&&!me.submerged&&!me.armed&&Math.hypot(me.x-active.x,me.z-active.z)<1.15&&Math.abs(me.y-active.y)<1.5;
+    return activePoseOK(me)&&travelFromCast(me)<1.15;
+  }
+  function cancelInvalid(me){
+    // A slow paddle does not mean a river canoe is stationary in the world.
+    // Explain the existing cancellation without changing eligibility or tickets.
+    const moved=phase!=='landing'&&me?.platform==='canoe'&&activePoseOK(me)&&travelFromCast(me)>=1.15;
+    reset();
+    if(moved)toast('CANOE MOVED · CAST FROM STILL WATER',2300);
   }
   const setPhase=(p,n=now())=>{phase=p;phaseAt=n;};
   const frame=(n=now())=>onFrame({phase,age:Math.max(0,(n-phaseAt)/1000),fight,tier,remaining:fight?Math.max(0,FIGHT_S-(n/1000-fight.t0)):phase==='bite'?Math.max(0,BITE_S-(n-biteAt)/1000):null,feedback:n<feedbackUntil?feedback:''});
@@ -39,7 +50,7 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
   function tick(){
     const n=now(),c=context();
     if(!c||(phase!=='idle'&&!validActive(c.me))){
-      if(phase!=='idle')reset();
+      if(phase!=='idle')cancelInvalid(c?.me);
       preview=null;return;
     }
     if(phase==='wait'&&n>=biteAt){setPhase('bite',n);biteAt=n;onSignal('bite');}
@@ -75,7 +86,8 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
       setPhase('casting',n);const serial=++seq;cooldown=n+4500;started=n;onCast(c.me,found.render);onSignal('cast');frame(n);
       const reply=await request('inv_fish_bite',{mode:'pole',cast:active.cast});
       if(seq!==serial||phase!=='casting')return;
-      if(!validActive(context()?.me)){reset();return;}
+      const current=context()?.me;
+      if(!validActive(current)){cancelInvalid(current);return;}
       if(reply?.ok!==true||reply.mode!=='pole'||reply.zone!==active.cast.zone||reply.platform!==active.platform||typeof reply.ticket!=='string'||!reply.ticket||!Object.hasOwn(TIERS,reply.rarity)){reset();toast(reply?.error==='fishing pole required'?'FISHING POLE NOT CONFIRMED · EQUIP IN INVENTORY':reply?.code==='moving_platform'?'STOP MOVING TO CAST':reply?.code==='dry_land'||reply?.code==='zone_mismatch'?'CAST INTO OPEN WATER · ADJUST POSITION':'CAST NOT CONFIRMED · TRY AGAIN',2400);return;}
       ticket=reply.ticket;tier=reply.rarity;started=now();biteAt=started+1800+random()*1200;setPhase('wait',started);frame(started);return;
     }

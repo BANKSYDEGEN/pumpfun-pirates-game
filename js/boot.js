@@ -12,9 +12,20 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
   var consoleDevice = !/[?&]pad=0(&|$)/.test(search) && (/\bXbox\b/i.test(ua) || /PlayStation|PLAYSTATION/.test(ua) || /Nintendo (Switch|WiiU)/i.test(ua));
   var phone = !consoleDevice && (matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(ua) ||
     (/\bMacintosh\b/i.test(ua) && navigator.maxTouchPoints > 1));
+  // The media guard uses the same supported-query-then-saved precedence
+  // as the phone graphics menu. A desktop Ultra link cannot override a
+  // saved Low phone preference just for the optional decoder.
+  var mediaMem = Number(navigator.deviceMemory);
+  var mediaLimitedPhone = phone && (/(?:iPhone|iPod|iPad).*?OS (?:[1-9]|1[0-5])[_.]/i.test(ua) ||
+    (Number.isFinite(mediaMem) && mediaMem > 0 && mediaMem <= 4));
+  function mediaSupported(k) {
+    if (!phone) return /^(auto|low|high|ultra)$/.test(k);
+    return k === 'auto' || k === 'low' || (!mediaLimitedPhone && k === 'high');
+  }
   var choice = new URLSearchParams(search).get('quality'), safe = false;
-  if (!/^(auto|low|high|ultra)$/.test(choice)) {
-    try { choice = localStorage.getItem('pfp_gfx'); } catch (e) {}
+  if (!mediaSupported(choice)) {
+    try { choice = localStorage.getItem('pfp_gfx'); } catch (e) { choice = null; }
+    if (!mediaSupported(choice)) choice = null;
   }
   try {
     var recovery = JSON.parse(sessionStorage.getItem('pfp_ctx_recovery') || 'null');
