@@ -20,6 +20,7 @@ import { applyGear, getLocalGear, getLocalColors, normalizeGear } from '../pirat
 import { shoreCrewGear, crewWeaponsOf, crewAppearance } from '../crewV4.js';
 import { crewGear } from '../crewLoadout.js';
 import { deckhandSeed } from '../shipCrewRoster.js';
+import { localWeaponLook } from './weaponLook.js';
 import { makeTrail, makeMover, followStep, CREW_SPEED, crewStartSpot, createCrewHops, dryCrewYield } from './followPath.js'; // [Raul items redo 2] the pathing below, shared with the ground pets (js/onfoot/pets.js)
 import { seatCrew, CREW_PER_BENCH } from './coliseumSpectators.js';
 import { trimAccessoryShadows } from '../opt.js'; // [Emerly perf-v304]
@@ -75,7 +76,7 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // [Emerly] keepOut(x, z, i) -> null | [x, z]: places the crew must not walk into (the SWORD PIT / MUSKET RANGE, js/onfoot/battle.js);
 // a target inside one becomes that place's waiting spot for follower i (outside the gate), and they never step across its edge.
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
-export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null, flagEscort = null, lookSeedOf = deckhandSeed, onActive = null, holdArt = null }) {
+export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, weaponLookOf = gearOf ? null : localWeaponLook, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null, flagEscort = null, lookSeedOf = deckhandSeed, onActive = null, holdArt = null }) {
   // Three actual combat slots on every local quality; remote/cosmetic legacy budgets remain intact.
   const n = count ?? (shoreRoster ? 3 : low ? 2 : 3), base = [], crew = [];
   const treadCrew=!gearOf&&!!world.batteryFooting;
@@ -111,7 +112,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     // NPC followers receive scene light on Low; the player's own gear
     // and existing High materials keep the original render path.
     const seed=identity(i),look=seed==null?LOOKS[i%LOOKS.length]:{skin:crewAppearance(seed).skinColor-1,hair:crewAppearance(seed).hairColor-1,female:crewAppearance(seed).female};
-    const p = loadPirate({ look, low, outline: false, worldLitWardrobe: true, bodyFromGear:seed!=null }); p.setScubaOutfit(scubaOutfit); dressFollower(p,slotGear(gear,i),cur.c); p.object.visible = false; scene.add(p.object);
+    const p = loadPirate({ look, low, outline: false, worldLitWardrobe: true, bodyFromGear:seed!=null, weaponLookOf }); p.setScubaOutfit(scubaOutfit); dressFollower(p,slotGear(gear,i),cur.c); p.object.visible = false; scene.add(p.object);
     const c = { shoreSlot:i, lookSeed:seed, shoreDead:!!shoreRoster&&!shoreRoster.health(i), p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
     crew.push(c); if (i<n) base.push(c);
   }

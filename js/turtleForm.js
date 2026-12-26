@@ -60,8 +60,8 @@ export function turtleForm(low=false,balanced=false) {
   const arc=(a,b)=>Array.from({length:b-a+1},(_,i)=>polar(a+i));
   const left=([u,v])=>[-u,v];
   const shell=(u,v,y,c,m)=>vertex(.27*u*(1+.09*v-.09*v*v),y,.36*v-.015*smooth(v,.87,1),c,m);
-  const bronze=new T.Color(0xae7d37), umber=new T.Color(0x533820), moss=new T.Color(0x59602b);
-  const line=new T.Color(0x251b13), straw=new T.Color(0xc9a960);
+  const bronze=new T.Color(0xad5823), umber=new T.Color(0x30160f), moss=new T.Color(0x473a20);
+  const line=new T.Color(0x251b13), straw=new T.Color(0xc9a960), scuteStraw=new T.Color(0xd8ac68);
   const rings=low?[.63,.90,1]:balanced?[.42,.71,.92,1]:[.27,.55,.78,.90,.968,1];
   function plate(corners,margin=false) {
     let cx=0,cz=0,wind=0;
@@ -79,7 +79,7 @@ export function turtleForm(low=false,balanced=false) {
       const lift=(margin?.004:.009)*(1-smooth(t,.71,1))+.002*(1-t);
       const grain=sin(46*u+28*v+sin(v*13)*2)+cos(57*v-18*u+sin(23*u));
       tone.copy(umber).lerp(moss,.48+.30*sin(seed)).lerp(bronze,.32+.14*grain+.09*cos(8*t));
-      tone.lerp(straw,(margin?.43:.24)*smooth(t,.80,.966));
+      tone.lerp(scuteStraw,(margin?.43:.24)*smooth(t,.80,.966));
       tone.multiplyScalar(.95+.15*sin(seed-11*t)+.07*sin(27*v+seed)+.075*grain);
       if(t===1)tone.copy(line);
       shell(u,v,dome+lift,tone,1);

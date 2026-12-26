@@ -470,8 +470,11 @@ export function createOcean(quality, stormLook = false) {
         vec2 bend = vec2(sin(dot(p,wind2)*.042-uTime*.25),
                          sin(dot(p,wind3)*.057-uTime*.32));
         vec2 bendAcross = vec2(-bend.y,bend.x);
-        vec2 roll = chop + bend*.39;
-        vec2 scatter = mix(p,chop,.58) + bendAcross*.29;
+${low || ultra ? `        vec2 roll = chop + bend*.39;
+        vec2 scatter = mix(p,chop,.58) + bendAcross*.29;` : `        // Coherent packets, using the same existing filtered foam noise.
+        vec2 eddy=(foamSeed-.5)*waterNoiseWeight(waterFootprint,1.7);
+        vec2 roll = chop + bend*.39 + eddy*.32;
+        vec2 scatter = mix(p,chop,.58) + bendAcross*.29 + eddy.yx*.26;`}
         gN = rip(roll, wind, 2.6, 0.036, sqrt(9.8 * 2.6)) * waterBand(waterFootprint, 2.6)
            + rip(roll, wind2, 3.7, 0.025, sqrt(9.8 * 3.7)) * waterBand(waterFootprint, 3.7)
            + (rip(roll, wind3, 5.3, 0.015, sqrt(9.8 * 5.3)) * waterBand(waterFootprint, 5.3)
@@ -535,7 +538,7 @@ export function createOcean(quality, stormLook = false) {
         float hh = clamp(visualH * 0.32 + 0.45, 0.0, 1.0);
 
         // --- hulls: foam collar, bow wave, and a clear turquoise halo
-        float hullFoam = 0.0, halo = 0.0;
+        ${low || ultra ? `float hullFoam = 0.0, halo = 0.0;` : `float hullFoam = 0.0, halo = 0.0, hullShade=0.;`}
         for (int i = 0; i < ${MAX_HULLS}; i++) {
           if (i >= uHullCount) break;
           vec4 s = uHulls[i]; vec2 dp = p - s.xy;
@@ -570,8 +573,17 @@ export function createOcean(quality, stormLook = false) {
           bool moored = (uMooredFoam & (1 << i)) != 0;
           float collar = moored ? 0.0 : (1.0-smoothstep(1.15,1.4+wob+spd*0.25,e)) * smoothstep(0.85, 1.0, e);
           float bow = smoothstep(0.0, 0.5, lz / L - 0.45) * (1.0 - smoothstep(0.0, 0.35 + spd * 0.25, abs(abs(lx) - (1.2 - lz / L) * B * 0.9))) * step(e, 2.0 + spd * 0.6);
+${low || ultra ? `          hullFoam = max(hullFoam, max(collar * (0.45 + 0.55 * spd), bow * smoothstep(0.05, 0.8, spd)));
+          halo = max(halo, 1.0-smoothstep(1.05,2.6,e));` : `          // Break the oval into moving shoulders, preserve the canoe path.
+          float spray=smoothstep(.24,.74,foamSeed.y*.57+foamSeed.x*.43);
+          float beamSide=smoothstep(.31,.92,abs(lx)/B);
+          float shoulder=smoothstep(-.9,.46,lz/L)*(1.-smoothstep(.65,1.11,lz/L));
+          float impact=smoothstep(.41,.92,lz/L);
+          collar*=beamSide*(.18+.82*shoulder)*(.15+.85*spray)*(.37+.63*spd);
+          bow*=.24+.76*spray;
+          hullShade=max(hullShade,(1.-smoothstep(.68,1.24,e))*(1.-.64*impact));
           hullFoam = max(hullFoam, max(collar * (0.45 + 0.55 * spd), bow * smoothstep(0.05, 0.8, spd)));
-          halo = max(halo, 1.0-smoothstep(1.05,2.6,e));
+          halo = max(halo, (1.0-smoothstep(.94,2.06,e))*(.19+.66*spd)*(.51+.49*spray));`}
         }
 
         // --- palette: deep navy far out / grazing -> clear turquoise near, around hulls and through thin crests
@@ -814,8 +826,12 @@ export function createOcean(quality, stormLook = false) {
         #else
         float lit = mix(0.62 + 0.42 * clamp(d, 0.0, 1.0), 0.62 + 0.24 * smoothstep(0.05, 0.12, d) + 0.2 * smoothstep(0.5, 0.56, d), 0.35) * (1.0 - 0.3 * st);
         #endif
-        col *= lit;
-        #ifndef LOW_Q
+${low || ultra ? `        col *= lit;
+        #ifndef LOW_Q` : `        col *= lit;
+        // Gentle depth-dependent absorption; do not darken the shallow Harbor shelf.
+        float deepBand=smoothstep(10.,24.,depth)*(1.-st);
+        col*=mix(vec3(1.),vec3(.79,.76,.91),deepBand);
+        #ifndef LOW_Q`}
         float opticalFootprint = smoothstep(.065,.48,waterFootprint);
         #endif
         // Opacity still uses these when the optional storm shader skips
@@ -1022,8 +1038,12 @@ ${low ? `        #ifdef ULTRA_Q
                      * smoothstep(.025,.15,depth) * (.22/(.22+edgeAA));
           float tail = (1.0-smoothstep(.19,mix(.63,1.68,energy),face)) * smoothstep(.42,.80,bubbles*.63+ft*.37);
           // Follow wave depth over the real seabed; ocean foam and boat wakes stay separate.
-          beachWash = broken*lip*mix(.17,.82,energy)*mix(.36,1.0,crestPush)
-                    + tail*mix(.05,.34,energy)*mix(1.0,.44,crestPush);
+${ultra ? `          beachWash = broken*lip*mix(.17,.82,energy)*mix(.36,1.0,crestPush)
+                    + tail*mix(.05,.34,energy)*mix(1.0,.44,crestPush);` : `          float froth=smoothstep(.26,.71,.47*ft+.36*bubbles+.17*fn);
+          float lace=(1.-smoothstep(.12,1.13,face))*(.26+.74*froth);
+          beachWash = broken*lip*mix(.40,.82,energy)*mix(.48,1.0,crestPush)
+                    + tail*mix(.12,.34,energy)*mix(1.0,.44,crestPush)
+                    + lace*(.18+.18*energy)*(.68+.32*crestPush);`}
           beachBlend = 1.0-smoothstep(2.45,3.20,depth);
         }
         #endif
@@ -1064,7 +1084,7 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
         if (st > 0.12) {
           float windLane = noise(vec2(dot(p, wind) * 0.09 - uTime * 0.42, dot(p, vec2(-wind.y, wind.x)) * 0.48));
           float stormStreak = smoothstep(0.58, 0.88, windLane) * smoothstep(0.12, 0.85, st) * smoothstep(-0.1, 1.2, visualH) * (1.0 - farAmt * 0.65);
-          foam = max(foam, stormStreak * 0.58);
+          ${low || ultra ? `foam = max(foam, stormStreak * 0.58);` : `foam = max(foam, stormStreak * .38 * smoothstep(.25,.64,ft));`}
         }
         #ifndef LOW_Q
         if (hasCoast && depth < 2.2) {
@@ -1078,7 +1098,12 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
           float broken=.10+.47*smoothstep(.38,.77,ft);
           foam=mix(foam,max(foam*broken,max(hullFoam,spl)),riverShelter);
         }
-        col = mix(col, foamCol, clamp(foam, 0.0, 1.0));
+${low || ultra ? `        col = mix(col, foamCol, clamp(foam, 0.0, 1.0));` : `        // Do not suppress wake/impact foam or color a dry surface.
+        float torn=smoothstep(.32,.66,ft*.52+fn*.48);
+        float seaFoam=st*smoothstep(2.2,6.5,depth)*(1.-max(hullFoam,spl));
+        foam*=mix(1.,(.45+.55*torn)*(1.-.49*smoothstep(32.,156.,dist)),seaFoam);
+        col*=1.-.36*hullShade;
+        col = mix(col, foamCol, clamp(foam, 0.0, 1.0));`}
         col += uFlash * vec3(0.35, 0.45, 0.55) * (0.35 + fres + foam * 0.6);
         // Atmosphere still attenuates distant water and the land fog is untouched.
         // A long carrier, at the primary wave's speed (phase divided in both x and t),

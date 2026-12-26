@@ -19,8 +19,9 @@ import { weaponSections, displayedGunSpan, fitSling, BINS } from './carryFit.js'
 import { objLook, COMMON_LOOK, wsyncOn } from './onfoot/weaponLook.js';   // [weapon-sync] the pirate's rarity + attachments look
 import { decorateSword, decorateMusket, swordTint, musketTint } from './onfoot/weaponDecor.js';
 
+const STATION_HOLSTER = Object.freeze({ x: 0.255, y: 0.43, z: 0.12, tilt: 0.40, out: 0.045, clear: 0.014 });
 export const CARRY = {
-  holster: { x: 0.255, y: 0.43, z: 0.12, tilt: 0.40, out: 0.045, clear: 0.014 },   // Close belt fit, blade follows the hip rather than flaring outward.
+  holster: { x: 0.225, y: 0.443, z: 0.16, tilt: 0.63, out: 0.006, clear: 0.009 },   // Close belt fit, blade follows the hip rather than flaring outward.
   sword: { at: 0.15, scale: 0.8, down: 0.95, out: 0.25 },       // grip along the forearm (world m), blade length scale, blade tilt down (rad) from the forearm's normal, and outwards
   musket: { scale: 0.55, tilt: 0.85, y: 0.63, clear: 0.009 },   // world scale, sling angle from vertical (rad), centre height (of the bind height), base clearance (bind m)
 };
@@ -101,11 +102,20 @@ export function syncCarry(p, gear, body) {
   st.swV = -1; st.muV = -1;   // [weapon-sync] fresh meshes: re-dress with the look on the next post
   st.body = body; st.crew = crew; p.addPost?.('carry', carryPost, 4);
 }
+function useDisplay(mesh,geo){
+  mesh.userData.display=true;mesh.geometry=geo;
+  const shell=mesh.children.find(node=>node.userData.outline);
+  if(shell)shell.geometry=geo;
+}
 // Ship stations do not use ashore weapon stances: bake the full stowed kit.
 export function placeCarryNow(p) { const st = p?.carry; if (!st?.body) return [];
+  // Fixed station geometry retains its existing fit and common art.
+  // This helper is used only by crewV4 and native template bakes.
+  st.stationBake=true;
   if (st.sword) { if (!st.swordPlaced) placeSword(st); refreshHolsterFit(st); setSwordSpot(st, true); st.sword.visible = true; }
   if (st.musket) { placeMusket(st); st.musket.visible = true; }
   return [st.sword, st.musket].filter(o=>o?.visible); }
+
 
 // the sword in the hand: the SWORD PIT's grip frame (forearm -X = towards the hand), the blade turned down + forward
 function placeSword(st) {
@@ -156,10 +166,10 @@ function hipWardrobe(st){
 // Quarter-roll the guard so its wide crossbar lies along the belt, not into
 // the torso. Neighbouring profile cells provide tolerance for coarse meshes.
 function fitHipX(st,q,s,gripY,gripZ,sx,bb,H){
-  const C=CARRY.holster,m=st.sword,profiles=hipWardrobe(st).map(o=>hipProfile(o,bb,H));
+  const C=st.stationBake?STATION_HOLSTER:CARRY.holster,m=st.sword,profiles=hipWardrobe(st).map(o=>hipProfile(o,bb,H));
   m.geometry.computeBoundingBox();
   const B=m.geometry.boundingBox,lo=Math.min(-.36,B.min.y),hi=Math.max(1.18,B.max.y);
-  const sections=weaponSections(m,'sword',lo,hi);
+  const sections=st.stationBake?weaponSections(m,'sword',lo,hi):weaponSections(m,'sword',lo,hi,28);
   let fit=C.x*H/1.75;
   const v=new THREE.Vector3(),clear=C.clear*H/1.75;
   for(let i=0;i<sections.length;i++){
@@ -182,7 +192,7 @@ function fitHipX(st,q,s,gripY,gripZ,sx,bb,H){
 // stowed geometry; the drawn forearm grip, scale and active weapon survive.
 function holsterXform(st, pose = 0) {
   const body = st.body, sk = body.skeleton, hb = st.hip, bi = hb && sk.boneInverses[sk.bones.indexOf(hb)]; if (!bi) return null;
-  const g = body.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox, H = bb.max.y - bb.min.y, C = CARRY.holster;
+  const g = body.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox, H = bb.max.y - bb.min.y, C = st.stationBake?STATION_HOLSTER:CARRY.holster;
   const sx = holsterSide(st.sword.userData.side) === 'L' ? 1 : -1;   // bind space: +x = the pirate's left
   let tilt=C.tilt+(pose===2?.43:pose===1?.24:0);
   const lift=pose===2?.073:pose===1?.037:0,s=CARRY.sword.scale*H/1.75;
@@ -190,24 +200,32 @@ function holsterXform(st, pose = 0) {
   // A long streamed sword or placeholder still clears the weather deck:
   // raise its rearward tilt, never scale the authored full-length blade.
   const B=st.sword.geometry;B.computeBoundingBox();
-  const reach=Math.max(.01,B.boundingBox.max.y*s);
+  const reach=Math.max(.01,(st.stationBake?B.boundingBox.max.y:(st.sword.userData.forge?.tip?.[1]??B.boundingBox.max.y))*s);
   tilt=Math.max(tilt,Math.acos(THREE.MathUtils.clamp((gripY-bb.min.y-.055*H/1.75)/reach,0,1)));
   const blade = new THREE.Vector3(sx * Math.sin(C.out), -Math.cos(tilt), -Math.sin(tilt)).normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), blade);
   q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),sx*Math.PI/2));
   let x=fitHipX(st,q,s,gripY,gripZ,sx,bb,H);
-  // A straight, nearly vertical blade can be forced far off the belt by
-  // a wide coat hem or broad forged guard. Keep the hilt adjacent to the
-  // hip by testing a natural outward hang with a slightly rolled guard.
-  // Use the exact same visible-geometry clearance solver for either pose;
-  // retain the original pose if the tighter fit is not material.
-  if(x>.32*H/1.75){
+  if(st.stationBake&&x>.32*H/1.75){
     const angle=.32,roll=.40;
     const candidate=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),
       new THREE.Vector3(sx*Math.sin(angle),-Math.cos(tilt),-Math.sin(tilt)).normalize());
     candidate.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),sx*(Math.PI/2+roll)));
     const closer=fitHipX(st,candidate,s,gripY,gripZ,sx,bb,H);
     if(closer+.035*H/1.75<x){x=closer;q.copy(candidate);}
+  }
+  // Roll a broad guard around the blade axis. Swinging the whole blade
+  // sideways to clear a quillon left the tip far outside the captain's leg.
+  // Always use the coat-aware minimum, including mirrored and crouched fits.
+  else if(!st.stationBake&&x>.275*H/1.75){
+    const candidate=q.clone(),roll=new THREE.Quaternion(),axis=new THREE.Vector3(0,1,0);
+    let best=0;
+    for(const angle of [-.48,.48,-1.05,1.05,1.57]){
+      candidate.copy(q).multiply(roll.setFromAxisAngle(axis,sx*angle));
+      const closer=fitHipX(st,candidate,s,gripY,gripZ,sx,bb,H);
+      if(closer<x){x=closer;best=angle;}
+    }
+    if(best)q.multiply(roll.setFromAxisAngle(axis,sx*best));
   }
   const D = new THREE.Matrix4().compose(new THREE.Vector3(sx*x,gripY,gripZ),q,_v.setScalar(s));
   const M = new THREE.Matrix4().copy(bi).multiply(body.bindMatrix).multiply(D), t = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
@@ -219,7 +237,7 @@ function holsterXform(st, pose = 0) {
 // using object/attribute identity, never traversing the scene per draw.
 function refreshHolsterFit(st){
   if(!st.sword||!st.hip)return false;
-  const sig=[st.sword.geometry.attributes.position,attrRevision(st.sword.geometry.attributes.position),st.swV];
+  const sig=[st.sword.geometry.attributes.position,attrRevision(st.sword.geometry.attributes.position),st.swV,!!st.stationBake];
   for(const o of hipWardrobe(st)){const {position:P,skinIndex:J,skinWeight:W}=o.geometry.attributes;sig.push(o,P,attrRevision(P),J,attrRevision(J),W,attrRevision(W));}
   if(st.hipFitSig?.length===sig.length&&sig.every((v,i)=>v===st.hipFitSig[i]))return false;
   st.hipFitSig=sig;st.holsterT=holsterXform(st);st.stowLowT=null;st.stowSlideT=null;
@@ -391,15 +409,13 @@ function carryPost(dt) {
     if(show.sword){if(st.holstered&&(st.hipFitTick-=dt)<=0){st.hipFitTick=.5;refreshHolsterFit(st);}blendHipSword(st,this,dt);}
   }
   if (st.musket) {
-    // The lightweight art is shared by all players. NPC/crew copies and
-    // relics retain their current budgets and art. Do not load a stowed-offscreen gun.
+    // Live companions share the same cached display model as their captain.
+    // A forged replacement owns its geometry and never needs a stock shell.
     const mesh = st.musket;
-    if (show.musket && !st.crew && !mesh.userData.display && !mesh.userData.forge) {
+    if (show.musket && (!st.crew || objLook(st.body)) && !mesh.userData.display && !mesh.userData.forge) {
       const geo = musketDisplay(mesh.userData.id);
       if (geo) {
-        mesh.userData.display = true; mesh.geometry = geo;
-        const shell = mesh.children.find(node => node.userData.outline);
-        if (shell) shell.geometry = geo;
+        useDisplay(mesh,geo);
         st.t = 0; st.sig = null;
       }
     }

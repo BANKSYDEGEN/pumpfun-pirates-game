@@ -119,7 +119,7 @@ function fitCabinSeatShirt(rig, seated) {
     fit.seated = seated;
   }
 }
-export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local, deferredGear = null, worldLitWardrobe = true, voiceKey = null } = {}) {
+export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local, deferredGear = null, weaponLookOf = null, worldLitWardrobe = true, voiceKey = null } = {}) {
   // Raul's GLB path goes here (load once, clone per pirate, drive its idle / walk / run clips); placeholder below meanwhile
   const g = geos(look, low), m = mat(), root = new THREE.Group(); root.name = 'pirate';
   const hips = new THREE.Group(); hips.position.y = 0.78; root.add(hips);
@@ -139,6 +139,8 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   // carry post appears, and keep its cached look fresh even outside combat.
   function refreshWeaponLook() {
     if (local && LOCAL_WEAPON_LOOK_ON) setObjLook(root, localWeaponLook());
+    // Companions use their own captain’s appearance even with combat suppressed.
+    else if (weaponLookOf && LOCAL_WEAPON_LOOK_ON) setObjLook(root, weaponLookOf());
   }
   function prepare() {
     if (fig || disposed) return;

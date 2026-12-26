@@ -188,7 +188,15 @@ test('carry post fits the back, hides on draw, and keeps the sword at the opposi
         assert.equal(st.sword.parent.name,'root');
         carryArmed(root,false,false);p.carryPost(.03);
         assert.equal(m.visible,true);
+        // Stowing a musket leaves the sword at the hip. A sword draw
+        // alone releases it to the selected hand and hides the duplicate.
+        assert.equal(st.sword.parent.name,'root');
+        assert.ok(st.sword.visible && st.holstered);
+        carryArmed(root,true,false);p.carryPost(.03);
         assert.equal(st.sword.parent.name,hook==='none'?'forearmR':'forearmL');
+        assert.equal(st.sword.visible,false);
+        carryArmed(root,false,false);p.carryPost(.03);
+        assert.ok(st.sword.visible && st.holstered);
         assert.equal(m.getObjectByName(shellName),prior,'no redraw on equal look');
       }
     }

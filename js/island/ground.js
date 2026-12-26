@@ -224,7 +224,8 @@ if(uGroundReady>.5){
   float free=1.-roadEdge;
   sand*=free;grit*=free;turf*=free;forest*=free;rock*=free;
   float moist=clamp(vW0.y/max(.001,vW0.x+vW0.y),0.,1.);
-  float seep=1.-smoothstep(.34,1.41,vOP.y+.39*(stain.r-.5)+.19*speck);
+${low || gfxFlags.ultra ? `  float seep=1.-smoothstep(.34,1.41,vOP.y+.39*(stain.r-.5)+.19*speck);` : `  float tideEdge=vOP.y+.57*(stain.r-.5)+.29*speck+.33*(climate.g-.5);
+  float seep=1.-smoothstep(.46,1.97,tideEdge);`}
   moist=max(moist,seep*smoothstep(-1.6,.06,vOP.y));
   vec2 summit=(vOP.xz-vec2(93.,176.))/vec2(51.,61.);
   float peak=1.-smoothstep(.31,1.,dot(summit,summit));
@@ -233,8 +234,12 @@ if(uGroundReady>.5){
   Stratum sum=Stratum(vec3(0.),vec3(0.),0.);
   if(sand>.014){
     Stratum s=groundTile(0.,q,dx,dy,vec3(.941,0.,.338),vec3(-.338,0.,.941),.391,patchKey);
-    vec3 dry=mix(vec3(.635,.476,.294),vec3(.83,.69,.48),stain.r);
-    vec3 wet=mix(vec3(.139,.103,.071),vec3(.313,.248,.151),climate.g);
+${low || gfxFlags.ultra ? `    vec3 dry=mix(vec3(.635,.476,.294),vec3(.83,.69,.48),stain.r);
+    vec3 wet=mix(vec3(.139,.103,.071),vec3(.313,.248,.151),climate.g);` : `    vec3 dry=mix(vec3(.584,.398,.224),vec3(.85,.69,.48),stain.r);
+    vec3 wet=mix(vec3(.209,.138,.083),vec3(.348,.261,.173),climate.g);
+    float strand=(1.-smoothstep(.08,.62,abs(tideEdge-1.42)))*smoothstep(.32,.68,chip.g);
+    wet*=1.-.31*strand;
+    dry*=1.-.12*strand;`}
     addBed(sum,total,s,sand,mix(dry,wet,moist),.49-.29*moist);
   }
   if(grit>.014){

@@ -281,7 +281,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
           p.queuedCrew = false;
           if (peers.get(id) !== p || !p.body || p.crew || crewCount() >= CREW_PEERS) return;
           const W = { get x() { return p.x; }, get z() { return p.z; }, get yaw() { return p.yaw; }, get y() { return p.body?.y ?? 0; }, get jumps() { return p.fj | 0; }, get speed() { return p.speed || 0; } };
-          p.crew = createFollowers({ scene, world, walker: { w: W }, low, count: CREW_N, gearOf: () => p.crewG, colorsOf: () => ({ skin: p.sk || 'classic' }), crewSafe, mirror:(obj,dt,suppress,fight=0,skirmish=null)=>followerStance?.(obj,skirmish&&suppress?0:fight||(suppress||p.cn||p.ladder!=null?0:p.crewStance),dt,p.look,!!fight&&!skirmish,skirmish,p.crewWeaponLook,p.capG) }); p.crew.enter();
+          p.crew = createFollowers({ scene, world, walker: { w: W }, low, count: CREW_N, gearOf: () => p.crewG, weaponLookOf: () => p.look, colorsOf: () => ({ skin: p.sk || 'classic' }), crewSafe, mirror:(obj,dt,suppress,fight=0,skirmish=null)=>followerStance?.(obj,skirmish&&suppress?0:fight||(suppress||p.cn||p.ladder!=null?0:p.crewStance),dt,p.look,!!fight&&!skirmish,skirmish,p.crewWeaponLook,p.capG) }); p.crew.enter();
         }, () => nearRank(getCamera?.(), p) + 60);
       }
       if (!p.cn) for (const c of p.crew?.list || []) delete c.p.object.userData.canoeSeat;

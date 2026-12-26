@@ -27,18 +27,18 @@ test('identity/generation check rejects stale asynchronous prestige, shares boun
  now=59000;p.tick(true);assert.equal(calls,2);now=61000;const retry=p.tick(true);await Promise.resolve();resolve(null);await retry;assert.equal(p.visible(),true);
  now=120001;assert.equal(p.visible(),false);p.tick(false);assert.equal(p.visible(),false);
 });
-test('silver shares existing local sprite/texture and first-person effect; selected NFT tint retains priority',async()=>{
- const scene=new T.Scene(),actor=new T.Group(),cam=new T.PerspectiveCamera(),map=new T.Texture();scene.add(actor);cam.position.set(0,1.5,4);let silver=true,proof='none',w='',shown=true;
- const a=createNftAura({scene,local:()=>actor,peers:()=>new Map(),net:()=>'',room:()=>'',wallet:()=>w,enabled:()=>true,signedProof:()=>proof,showSelf:()=>shown,prestigeSelf:()=>silver,selfColor:()=> 'ember',makeMaterial:()=>new T.SpriteMaterial({map})});
- await a.tick(true,cam);a.presentSelf(cam);let sprite=scene.getObjectByName('local-verified-prestige-silver-aura');assert.ok(sprite?.visible);assert.equal(sprite.material.color.getHex(),PRESTIGE_SILVER);
+test('silver shares existing local radiance mesh and first-person effect; selected NFT tint retains priority',async()=>{
+ const scene=new T.Scene(),actor=new T.Group(),cam=new T.PerspectiveCamera();scene.add(actor);cam.position.set(0,1.5,4);let silver=true,proof='none',w='',shown=true;
+ const a=createNftAura({scene,local:()=>actor,peers:()=>new Map(),net:()=>'',room:()=>'',wallet:()=>w,enabled:()=>true,signedProof:()=>proof,showSelf:()=>shown,prestigeSelf:()=>silver,selfColor:()=> 'ember'});
+ await a.tick(true,cam);a.presentSelf(cam);let sprite=scene.getObjectByName('local-verified-prestige-silver-aura');assert.ok(sprite?.visible);assert.equal(sprite.material.uniforms.uTint.value.getHex(),PRESTIGE_SILVER);
  a.presentSelf(cam,true);assert.equal(scene.getObjectByName('personal-nft-aura-periphery').material.uniforms.uTint.value.getHex(),PRESTIGE_SILVER);assert.equal(sprite.visible,false);
- shown=false;a.presentSelf(cam);assert.equal(sprite.visible,false);shown=true;w='A'.repeat(32);proof='held';await a.tick(true,cam);a.presentSelf(cam);assert.equal(scene.getObjectByName('local-verified-pirate-aura'),sprite);assert.equal(sprite.material.color.getHex(),0xff7152);assert.equal(scene.children.filter(x=>x.isSprite).length,1);
+ shown=false;a.presentSelf(cam);assert.equal(sprite.visible,false);shown=true;w='A'.repeat(32);proof='held';await a.tick(true,cam);a.presentSelf(cam);assert.equal(scene.getObjectByName('local-verified-pirate-aura'),sprite);assert.equal(sprite.material.uniforms.uTint.value.getHex(),0xff7152);assert.equal(scene.children.filter(x=>x.name==='local-verified-pirate-aura').length,1);
  proof='none';silver=false;a.presentSelf(cam);assert.equal(sprite.visible,false);a.clear();
 });
 test('peer silver requires explicit response map and expires; peer-declared prestige cannot grant glow',async()=>{
  const peer=new T.Group(),other=new T.Group(),cam=new T.PerspectiveCamera();let t=0;
- const a=createNftAura({local:()=>null,peers:()=>new Map([['peer0001',{pirate:{object:peer}}],['peer0002',{pirate:{object:other},prestige:10}]]),net:()=> 'viewer001',room:()=> 'harbor',wallet:()=>'',enabled:()=>true,now:()=>t,makeMaterial:()=>new T.SpriteMaterial(),call:async()=>({ok:true,holder:false,peers:{},prestigePeers:{peer0001:1000}})});
- await a.tick(true,cam);await a.tick(true,cam);assert.equal(peer.children[0].name,'verified-prestige-silver-aura');assert.equal(peer.children[0].material.color.getHex(),PRESTIGE_SILVER);assert.equal(other.children.length,0);
+ const a=createNftAura({local:()=>null,peers:()=>new Map([['peer0001',{pirate:{object:peer}}],['peer0002',{pirate:{object:other},prestige:10}]]),net:()=> 'viewer001',room:()=> 'harbor',wallet:()=>'',enabled:()=>true,now:()=>t,call:async()=>({ok:true,holder:false,peers:{},prestigePeers:{peer0001:1000}})});
+ await a.tick(true,cam);await a.tick(true,cam);assert.equal(peer.children[0].name,'verified-prestige-silver-aura');assert.equal(peer.children[0].material.uniforms.uTint.value.getHex(),PRESTIGE_SILVER);assert.equal(other.children.length,0);
  t=1001;a.tick(true,cam);assert.equal(peer.children[0].visible,false);a.clear();
 });
 

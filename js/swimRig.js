@@ -3,6 +3,7 @@
 // One row per instance keeps a whole school in a single draw on WebGL2.
 import * as T from 'three';
 import { marineForm, sharkKinds } from './marineForms.js';
+import { whiteSharkForm } from './whiteSharkForm.js';
 import { orcaDetail } from './whaleForms.js';
 import { fishForm } from './fishForms.js';
 
@@ -118,7 +119,8 @@ function surfaceDetail(kind,low) {
 // the normal scene depth buffer. A landed fish can use the same rig on deck.
 export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,landed=false,balanced=false}={}) {
   const vertical=['dolphin','whale','orca','blueWhale'].includes(kind), marine=vertical||sharkKinds.includes(kind);
-  const g=marine?marineForm(kind,low,balanced):fishForm(kind==='bait'?'minnow':kind,low,balanced);
+  const white=kind==='shark';
+  const g=white?whiteSharkForm(low,balanced):marine?marineForm(kind,low,balanced):fishForm(kind==='bait'?'minnow':kind,low,balanced);
   if(kind==='bait'){
     const p=g.attributes.position,c=g.attributes.color;
     for(let j=0;j<p.count;j++){
@@ -135,7 +137,17 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
   }
   const rig=spine(g,kind,count,clock),fresh=!!eyeDepth;
   const hinged=sharkKinds.includes(kind);
-  const jaw=hinged?`
+  const jaw=white?`
+    vMouth=step(1.,enamel);
+    transformed.y+=min(enamel,.1)*(1.-vMouth)*smoothstep(.01,.38,gape);
+    vec2 pivot=vec2(-.031,.282);
+    transformed.yz=pivot+jawSwing*(transformed.yz-pivot);
+    float forward=smoothstep(.287,.44,position.z);
+    float maxilla=forward*gape*(1.-mandible);
+    transformed.z+=.011*maxilla*(1.-smoothstep(.432,.5,position.z));
+    transformed.y+=maxilla*(.019*smoothstep(-.051,.007,position.y)+.008);
+    transformed.y-=gape*mandible*.002*forward;
+  `:hinged?`
     float opening=texelFetch(swimBones,ivec2(8,gl_InstanceID),0).w;
     float arc=-.54*mandible*opening;
     vMouth=step(1.,enamel);
@@ -153,7 +165,7 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
   // Low dolphin and both whales use the exact same axial shader, fog,
   // material flags and no surface detail. Keep their own geometry/rig
   // textures and uniforms; only remove the redundant program variant.
-  const program=marine?(vertical?(low&&kind!=='orca'?'whale':kind==='blueWhale'?'whale':kind):'shark'):kind==='eel'||kind==='leviathan'?'serpent':'fish';
+  const program=white?'whiteShark':marine?(vertical?(low&&kind!=='orca'?'whale':kind==='blueWhale'?'whale':kind):'shark'):kind==='eel'||kind==='leviathan'?'serpent':'fish';
   mat.customProgramCacheKey=()=>['marine9',program,low,fresh,landed].join('_');
   mat.onBeforeCompile=s=>{
     s.uniforms.swimBones={value:rig.texture};
@@ -162,6 +174,13 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
     const vary=(hinged?'varying float vMouth;\n':'')+(marine?'':'varying float vScales;\n')+'varying vec3 vRest, vSeaPoint; varying float vPigment;\n';
     s.vertexShader=vary+(hinged?'attribute float mandible,enamel;\n':'')+(marine?'':'attribute float scales;\n')+'attribute float fin; uniform highp sampler2D swimBones;\n'+s.vertexShader
       .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+skinShader(rig,vertical)+(marine?'':'vScales=scales;\n'))
+      .replace('#include <defaultnormal_vertex>',white?`
+        float driveJaw=texelFetch(swimBones,ivec2(8,gl_InstanceID),0).w;
+        float gape=smoothstep(.15,1.,driveJaw);
+        float jrot=-.572*mandible*gape;
+        mat2 jawSwing=mat2(cos(jrot),-sin(jrot),sin(jrot),cos(jrot));
+        objectNormal.yz=jawSwing*objectNormal.yz;
+      `+'\n#include <defaultnormal_vertex>':'#include <defaultnormal_vertex>')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         transformed.${vertical?'yz':'xz'}=swing*transformed.${vertical?'yz':'xz'}+bone.zw;
         transformed.y+=fin*(stroke.x+sign(position.x)*stroke.y);

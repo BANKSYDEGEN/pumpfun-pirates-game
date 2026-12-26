@@ -120,7 +120,10 @@ export function createWakes(quality, wavesUniform) {
         col += uFlash * vec3(0.35, 0.45, 0.55) * 0.8;
         float fog = 1.0 - exp(-uFogDensity * uFogDensity * vFog * vFog);
         a *= (1.0 - fog) * (1.0 - smoothstep(vW * 0.88, vW, la));
-        gl_FragColor = vec4(col, a);
+${low ? '' : `        // Feather the leading ribbon and the oldest end of a newly assigned path.
+        a *= smoothstep(0.,.19,vAge)*(.57+.43*smoothstep(.24,.74,turb));
+        a *= smoothstep(0.,2.25,vS);
+`}        gl_FragColor = vec4(col, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

@@ -74,7 +74,7 @@ test('existing signed token status and aura share a bounded NFT provider memo',a
 });
 test('personal switch does not clear peer glow; turn-on rechecks ownership',async()=>{
  let on=true,t=0;const self=new T.Group(),peer=new T.Group(),camera=new T.PerspectiveCamera(),calls=[];
- const c=createNftAura({local:()=>self,peers:()=>new Map([['peer0001',{pirate:{object:peer}}]]),net:()=> 'myself12',wallet:()=>W,room:()=> 'pfp-harbor-1',enabled:()=>true,showSelf:()=>on,now:()=>t,makeMaterial:()=>new T.SpriteMaterial(),call:async(a,b)=>{calls.push(b);return {ok:true,holder:b.showSelf!==false,selfTtl:1000,peers:{peer0001:1000}};}});
+ const c=createNftAura({local:()=>self,peers:()=>new Map([['peer0001',{pirate:{object:peer}}]]),net:()=> 'myself12',wallet:()=>W,room:()=> 'pfp-harbor-1',enabled:()=>true,showSelf:()=>on,now:()=>t,call:async(a,b)=>{calls.push(b);return {ok:true,holder:b.showSelf!==false,selfTtl:1000,peers:{peer0001:1000}};}});
  await c.tick(true,camera);await c.tick(true,camera);assert.equal(self.children[0].visible,true);assert.equal(peer.children[0].visible,true);
  on=false;t+=20;const flight=c.tick(true,camera);assert.equal(self.children[0].visible,false);assert.equal(peer.children[0].visible,true);await flight;assert.equal(calls.at(-1).showSelf,false);
  on=true;t+=20;await c.tick(true,camera);await c.tick(true,camera);assert.equal(self.children[0].visible,true);assert.equal(peer.children[0].visible,true);assert.equal(calls.at(-1).showSelf,undefined);
@@ -85,8 +85,7 @@ test('renderer uses only server-marked local/peer IDs, removes expiry, sign-out,
  const self=new T.Group(),known=new T.Group(),others=new T.Group(),camera=new T.PerspectiveCamera();
  const ps=new Map([['peer0001',{pirate:{object:known}}],['peer0002',{pirate:{object:others},holder:true}]]);
  let t=0,w=W,active=true,realm='pfp-harbor-1',n=0;
- const m=()=>new T.SpriteMaterial();
- const ctrl=createNftAura({local:()=>self,peers:()=>ps,net:()=> 'myself12',wallet:()=>w,room:()=>realm,enabled:()=>active,now:()=>t,makeMaterial:m,call:async(a,b)=>{
+ const ctrl=createNftAura({local:()=>self,peers:()=>ps,net:()=> 'myself12',wallet:()=>w,room:()=>realm,enabled:()=>active,now:()=>t,call:async(a,b)=>{
   n++;assert.equal(a,'nft_aura');assert.deepEqual(Object.keys(b),['net_id','peers']);return {ok:true,holder:true,selfTtl:1000,peers:{peer0001:1000}};
  }});
  const o=g=>g.getObjectByName('verified-pirate-nft-aura');
@@ -100,7 +99,7 @@ test('renderer uses only server-marked local/peer IDs, removes expiry, sign-out,
 });
 test('wrong-wallet async reply never paints an aura',async()=>{
  const self=new T.Group();let w=W,resolve;
- const ctrl=createNftAura({local:()=>self,peers:()=>new Map(),net:()=> 'myself12',wallet:()=>w,room:()=> 'pfp-harbor-1',enabled:()=>true,now:()=>0,makeMaterial:()=>new T.SpriteMaterial(),call:()=>new Promise(r=>{resolve=r})});
+ const ctrl=createNftAura({local:()=>self,peers:()=>new Map(),net:()=> 'myself12',wallet:()=>w,room:()=> 'pfp-harbor-1',enabled:()=>true,now:()=>0,call:()=>new Promise(r=>{resolve=r})});
  const c=new T.PerspectiveCamera(),p=ctrl.tick(true,c);await Promise.resolve();w='';await ctrl.tick(true,c);resolve({ok:true,holder:true,selfTtl:1000});await p;assert.equal(self.children.length,0);
 });
 test('existing signed wallet check reads both asset types, and manual rescan touches only that wallet’s aura cache',async()=>{

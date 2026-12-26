@@ -6,6 +6,15 @@ import { readFileSync } from 'node:fs';
 import { fakeDom } from './helpers/fakeDom.mjs';
 
 const { doc } = fakeDom();
+// Network avatar creation is frame-budgeted. Run the real queued arrival
+// in this fixture instead of losing it to fakeDom's no-op animation frame.
+const frames=[];
+globalThis.requestAnimationFrame=fn=>frames.push(fn);
+function spawnPeer(f,id){
+  for(let i=0;i<20&&frames.length&&!f.peers.has(id);i++)frames.shift()(performance.now());
+  assert.ok(f.peers.has(id),'scheduled avatar '+id);
+  return f.peers.get(id);
+}
 { const ce = doc.createElement; doc.createElement = (t) => { const e = ce(t); if (t === 'canvas') e.getContext = () => new Proxy({ measureText: () => ({ width: 50 }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true }); return e; }; }
 const THREE = await import('three');
 const WL = await import('../js/onfoot/weaponLook.js');
@@ -65,7 +74,7 @@ test('net.js: wl rides in your state + a peer packet sets their look on the avat
   assert.equal(f.netState({active:true,w}).fp,1);
   f.onPeerState({ i: 'legend01', n: 'LEGEND', ft: [0, 0, 0, 0], wl: 255 });
   f.onPeerState({i:'legend01',n:'LEGEND',ft:[0,0,0,0],wl:255,fs:2,fp:2});
-  const p = f.peers.get('legend01'); assert.ok(p);
+  const p = spawnPeer(f,'legend01'); assert.ok(p);
   assert.equal(p.pirate.object.userData.footSkin,'pilly');
   assert.equal(p.footPose, 2);
   Object.assign(w,{ride(){},ridePose:'ladder',ladderOver:.4,y:0});
@@ -95,7 +104,7 @@ test('net.js: wl rides in your state + a peer packet sets their look on the avat
   f.onPeerState({ i: 'legend01', n: 'LEGEND', ft: [0, 0, 0, 0], wl: 4 }); assert.equal(p.look.musket, 'rare'); assert.equal(p.look.sword, 'common');
   f.clear();
   // transport: 'wl' is STATIC (re-sent only when it changes / every 3 s)
-  assert.match(src('js/transport.js'), /const STATIC = \[[^\]]*'wl'\]/);
+  assert.match(src('js/transport.js'), /const STATIC = \[[^\]]*'wl'[^\]]*\]/);
 });
 
 // a stand-in for a pirate's carry state (js/carryWeapons.js syncCarry): root (pirate.object) > body > spine / hip bones > weapons
@@ -121,7 +130,7 @@ test('local holstered: hip sword + back musket wear YOUR Legendary ornaments, ra
 test('remote peer: decoded packet -> holstered AND in-hand weapons Legendary + attachments; switching never leaks or duplicates', () => {
   const docking = { onPeer() { return false; }, berth: null, mode: 'sea', fresh() { return 0; }, dropPeer() {} };
   const f = createFootNet({ scene: new THREE.Scene(), low: true, world: { ground: () => 0 }, docking });
-  f.onPeerState({ i: 'peer0001', n: 'PEER', ft: [0, 0, 0, 0], wl: 255 }); const p = f.peers.get('peer0001');
+  f.onPeerState({ i: 'peer0001', n: 'PEER', ft: [0, 0, 0, 0], wl: 255 }); const p = spawnPeer(f,'peer0001');
   const { root, st } = carryRig('blade_gold', 'blunder_gold'); p.pirate.object.add(root);   // their carried copies under their avatar
   _lookCarry(st);
   assert.equal(orn(st.sword, 'legendarySwordOrn'), 1); assert.equal(orn(st.musket, 'legendaryMusketOrn'), 1); assert.equal(accN(st.musket), 4);

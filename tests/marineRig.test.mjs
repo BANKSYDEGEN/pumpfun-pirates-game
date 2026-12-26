@@ -236,6 +236,9 @@ test('only byte-identical generated marine programs share a per-tier/mode shader
    else owners.set(key,{data,kind,bones:sh.uniforms.swimBones.value});
    mesh.geometry.dispose();mat.dispose();mesh.dispose();
   }
-  assert.equal(owners.size,low?5:6);
+  // The rebuilt great-white jaw is its own vertex program; the original
+  // nonwhite program sharing remains unchanged.
+  assert.equal(owners.size,low?6:7);
+  assert.ok([...owners.values()].some(v=>v.kind==='shark'));
  }
 });
