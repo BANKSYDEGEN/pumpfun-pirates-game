@@ -8,6 +8,7 @@
 //  - lost (> 40 m behind, e.g. after a long run or a fast jump): they quietly regroup behind you
 //  - cheap: one v4 Low pirate each (2 draw calls + their gear), hidden beyond 70 m, no per-frame allocation
 import { loadPirate } from './pirate.js';
+import { arm, rig } from './swimPose.js';
 import { attachBlade } from './shoreCrewBlade.js';
 import { syncCrewHp, tickCrewHp, releaseCrewHp } from '../island/moneyMakers/pillyHud.js';
 import * as THREE from 'three';
@@ -160,20 +161,66 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     deckPatrolling=false;
     for(const c of base){c.p.object.visible=false;c.p.object.scale.setScalar(1);}
   }
+  // Sample a dressed rig before its first visible frame, even if the
+  // distance-based mixer skips that frame. Reuse the rig's actual arm axes
+  // (the male and female shoulders have different rest angles).
+  function boardPose(c){
+    const o=c.p.object,u=o.userData,r=c.p.readyRig;
+    mirror?.(o,0,true);
+    if(c.shoreBladePose){
+      c.shoreBladePose.anger=0;
+      if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;
+    }
+    u.air=false;u.airVy=u.airTime=u.landImpact=0;
+    delete u.canoeSeat;clearRecoveryPose(c);
+    if(r._sw)r._sw.w=0;
+    if(r._zip)r._zip.w=0;
+    r._em=null;u.emote=null;
+    if(c.patrolRig!==r){
+      const {B,R,dir}=rig(r);
+      const q={};
+      for(const side of ['L','R']){
+        q['upperarm.'+side]=new THREE.Quaternion();
+        q['forearm.'+side]=new THREE.Quaternion();
+      }
+      // Use the opposite leg's stride, not a second animation clock. Keep
+      // elbows soft and hands clear of the coat and stowed cutlass.
+      c.patrolArms=()=>{
+        if(!deckPatrolling||u.emote)return;
+        const stride=THREE.MathUtils.clamp((B['thigh.L'].quaternion.x-B['thigh.R'].quaternion.x)*2,-1,1);
+        const swing=.34*stride;
+        arm(q,R,dir,'L',.32,-1,-.11+swing,.34+.15*swing);
+        arm(q,R,dir,'R',.32,-1,-.11-swing,.34-.15*swing);
+        for(const key in q)B[key].quaternion.copy(q[key]);
+      };
+      r.addPost('deckhandArms',c.patrolArms,3);
+      c.patrolRig=r;
+    }
+  }
   // Only the local owner's fully assembled, GPU-warmed actors replace the
-  // batched deck presentation. No clone, gear application or initialization
-  // is performed here or when they transfer from deck to shore.
+  // batched deck presentation. They retain their clothes and identity
+  // through the transfer in either direction.
   function patrol(poses,dt){
     if(active||!poses||poses.length!==n||base.length!==n||
-       base.some((c,i)=>!c.warmed||c.warmedRig!==c.p.readyRig||c.warmedTicket!==c.p.viewLook.v4?.gearTicket||!c.p.viewLook.v4?.gearKey||c.lookSeed!==poses[i].seed||c.shoreDead)){
+       base.some((c,i)=>!readyWarm(c)||!c.p.readyRig.gearKey||!rig(c.p.readyRig)||
+         c.lookSeed!==poses[i].seed||c.shoreDead)){
       endPatrol();return false;
     }
+    const boarding=!deckPatrolling;
     deckPatrolling=true;
     for(let i=0;i<n;i++){
-      const c=base[i],p=poses[i],o=c.p.object;
+      const c=base[i],p=poses[i],o=c.p.object,r=c.p.readyRig;
+      const entering=boarding||c.patrolRig!==r,walking=r.clip==='walk';
+      if(entering)boardPose(c);
       o.position.copy(p.position);o.rotation.set(0,p.yaw,0);
-      o.scale.setScalar(p.size);o.visible=true;
+      o.scale.setScalar(p.size);
       c.p.update(dt,p.speed,p.speed?'walk':'idle');
+      // Match each native seat's stride when the near rig takes over.
+      if((entering||!walking)&&r.clip==='walk'&&Number.isFinite(p.motion?.at)){
+        r.action.time=THREE.MathUtils.euclideanModulo(p.motion.at,r.action.getClip().duration);
+      }
+      if(entering){r.mixer.update(0);c.patrolArms();}
+      o.visible=true;
     }
     return true;
   }

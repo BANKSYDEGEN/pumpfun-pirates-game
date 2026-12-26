@@ -32,7 +32,7 @@ const hooks=new Function('plankWalkOff','THREE','world','get','P','moored','shor
 const walker={get w(){return get().w;},snapCam(){get().snapCam()}};
 const liveShipPoint=(D,x,y,z)=>{const [a,b]=D.surface.local(x,z);return D.deckFrame.localToWorld(new THREE.Vector3(a,(y-D.frame.y)/(D.frame.scaleY??D.frame.scale),b));};
 const game={t:0},lastHitT=-Infinity,HULL_COMBAT_LOCK_S=10,coastContacts={blocked:()=>false};
-const ctx={pvp:()=>null},ADM={},houses=null,shipHull=null;
+const ctx={pvp:()=>null},ADM={},houses=null,shipHull=null,zip=null,ladders=null,crewF=null;
 `+dock.slice(dock.indexOf('  function shoreContact('),dock.indexOf('  walkWorld.climb=('))+
 ';return {world:walkWorld,updateHullContact,contact:shoreContactHit,armed:()=>shoreJump,arm:j=>shoreJump=j,setDeck:D=>{deckWalk=D;onFoot=!D;}};').bind(null,plankWalkOff,T);
 
@@ -97,7 +97,8 @@ for(const quality of ['low','high'])for(const skin of ['classic','golden']){
      h.arm({plan,D,seq:W.jumps});pilot.jump();
      const dt=quality==='low'?1/30:1/60;
      for(let i=0;i<85;i++){h.updateHullContact();pilot.update(dt);if(!W.body.air)break;}
-     assert.ok(plan.entered&&!W.swim&&!W.body.air&&Math.abs(W.y-S.global(x,P.y,z)[1])<.025,
+     const landed=h.contact(W.x,W.z);
+     assert.ok(landed&&(plan.entered||landed.stage==='plank')&&!W.swim&&!W.body.air&&Math.abs(W.y-S.global(x,P.y,z)[1])<.025,
        JSON.stringify({bid,side,mode,local:S.local(W.x,W.z),y:W.y,expected:feet.y}));
 
     }
@@ -148,9 +149,8 @@ test(`${quality} ${skin}: an aged mooring lands on both live planks without movi
    if(!W.body.air)break;
   }
   pilot.onKey({code:'Space'},false);pilot.onKey({code:'KeyW'},false);
-  assert.ok(plan.entered&&!W.swim&&!W.body.air);
   const landed=h.contact(W.x,W.z),before=new T.Vector3(W.x,W.y,W.z),oldCam=camera.position.clone();
-  assert.ok(landed&&Math.abs(before.y-landed.y)<.005);
+  assert.ok(landed&&(plan.entered||landed.stage==='plank')&&!W.swim&&!W.body.air&&Math.abs(before.y-landed.y)<.005);
   const oldGhost=S.global(landed.u,landed.localY,landed.v)[1];
   assert.ok(Math.abs(oldGhost-before.y)>.10,'test actually distinguishes the old frozen mooring floor');
   const ray=new T.Raycaster(before.clone().add(new T.Vector3(0,.14,0)),new T.Vector3(0,-1,0),0,.28);

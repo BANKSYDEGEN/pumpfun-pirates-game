@@ -1036,7 +1036,8 @@ export function* buildShipSteps(opts, work) {
     if (route && guns.some(g => Math.abs(g.z-z)<gR+r+0.08 && Math.sign(x)===g.sx && Math.abs(x)+r>Math.abs(g.x)-gIn-0.8)) return;
     if(boarding&&Math.abs(z-boarding.z)<boarding.half+r+.23)return;
     if(lookoutClearance&&Math.abs(z-lookoutZ)<lookoutClearance.half+r)return;
-    stowed.push([x-r,x+r,z-r,z+r]);
+    // Optional fifth coordinate is the local top for airborne clearance.
+    stowed.push([x-r,x+r,z-r,z+r,y+.70*(i<2?s*2.4:1)]);
     if (i < 2) parts.add(K.cabin, keg, [xf * beam, y, z], [0, i, 0], s * 2.4);
     else parts.add(K.cabin, new RoundedBoxGeometry(0.8, 0.7, 0.8, 2, 0.08), [xf * beam, y + 0.35, z], [0, 0.4, 0]);
   });
@@ -1182,7 +1183,7 @@ export function* buildShipSteps(opts, work) {
     dob.push([-0.53, 0.53, zB, main - 0.42]);
   }
   if (art) for (const sx of [1, -1]) { const runF = (art.Fc(art.tF) - deckAt(art.tF)) * 0.55 + 0.1;
-    dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF]); }
+    dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF, art.Fc(art.tF)+.04]); }
   const aftMast=mastDefs.find(([t])=>route&&zAt(t)<zB);
   // The plank can run underneath the old broad crew-station exclusion,
   // which includes space to work around the mount. Use the source mesh's
@@ -1194,6 +1195,7 @@ export function* buildShipSteps(opts, work) {
     return [Math.min(a,b),Math.max(a,b),g.z+(g.sx>0?min.z:-max.z),g.z+(g.sx>0?max.z:-min.z)];
   }).filter(q=>q[2]<boarding.plank.z+boarding.plank.hw+.25&&q[3]>boarding.plank.z-boarding.plank.hw-.25) : null;
   const walkInfo = { aftMastFoot:aftMast?{z:zAt(aftMast[0]),y:route.lower.top,r:.54}:null, boardingBay:boarding, plankGunObstacles, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:spareZ}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: compactDeck ? 0 : 3, deckY: (z) => deckAt(ZM.t(z)) };
+  walkInfo.gunHeight=gun.geometry.boundingBox.max.y;
   if(lookoutClearance)walkInfo.lookoutClearance=lookoutClearance;
   if(overboard)walkInfo.overboard=overboard;
   if(art){

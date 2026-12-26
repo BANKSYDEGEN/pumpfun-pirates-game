@@ -788,14 +788,17 @@ export async function createDock(ctx) {
           const feet=pose[1]*x+pose[5]*W.body.y+pose[9]*z+pose[13];
           if(S.crewBlocked(u,v,a,b,S.global(hit.u,feet,hit.v)[1]))return true;
         }else if(S.crewBlocked(x,z,px,pz))return true;
-        J.entered=true;J.railCleared=sweep.railCleared;
+        // A diagonal jump can pass over the projecting plank before
+        // clearing the adjacent rail. The plank alone is still outside.
+        if(hit.stage!=='plank')J.entered=true;
+        J.railCleared=sweep.railCleared;
         return false;
       }
       if(J.entered){
         const pose=shoreJump.pose, y=W.body.y;
         const [u,v]=pose?[pose[0]*x+pose[4]*y+pose[8]*z+pose[12],pose[2]*x+pose[6]*y+pose[10]*z+pose[14]]:D.surface.local(x,z);
         const U=D.mesh.userData.walkInfo;
-        if(v>=U.z0&&v<=U.z1&&Math.abs(u)<=U.half(v))return true;
+        if(v>=U.z0&&v<=U.z1&&Math.abs(u)<=U.half(v)&&!sweep.airRim)return true;
       }
       if(blockedOnLand(x,z,px,pz))return true;
       J.railCleared=sweep.railCleared;
@@ -811,7 +814,7 @@ export async function createDock(ctx) {
     if(!shoreJump||shoreJump.D!==moored||!onFoot||!W.body.air||W.jumps<=shoreJump.seq)return null;
     const J=shoreJump.plan,hit=shoreContactHit(W.x,W.z);
     if(hit){
-      J.entered=true;
+      if(hit.stage!=='plank')J.entered=true;
       // A rising board already crossed this descending foot. Keep the
       // previous witnessed support until stepBody resolves the contact;
       // replacing the proof with the new higher point would reject the
@@ -1210,7 +1213,7 @@ export async function createDock(ctx) {
           graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)>0) return null;
       return {x:w.x, y:w.y, z:w.z, alive:true};
     },
-    hurt: (n) => battle.takePatrolHit(n),
+    hurt: (n, muzzle) => battle.takePatrolHit(n, undefined, muzzle),
     crewDefender:(e,p,allow)=>shoreCombat.defender(e,p,allow),crewHurt:(c,n)=>shoreCombat.hurt(c,n),
     shot: (...coords) => battle.patrolShotFx(...coords),
   });
@@ -2753,10 +2756,10 @@ export async function createDock(ctx) {
       walker.update(dt);
       if(shoreJump){
         const W=walker.w,D=shoreJump.D;
-        if(shoreJump.plan.entered&&W.jumps>shoreJump.seq&&!W.body.air&&!W.swim){
+        if(W.jumps>shoreJump.seq&&!W.body.air&&!W.swim){
           const hit=shoreContactHit(W.x,W.z);
           const y=hit?.y??null;
-          if(y!==null&&Math.abs(W.y-y)<.08&&D===moored){
+          if((shoreJump.plan.entered||hit?.stage==='plank')&&y!==null&&Math.abs(W.y-y)<.08&&D===moored){
             canoe?.clearAll?.(s);mm?.cancelDive();showFreeSwim(false);
             crewF?.exit();petF?.exit();pillyF?.exit();viewBoard=null;deckReturn=false;
             rebaseShoreContact(D,W,hit,camera);
@@ -2907,7 +2910,7 @@ export async function createDock(ctx) {
     if(!D.crewEscort){
       if(!deckhandPatrols(body,crewPatrolPoses))return;
       const initial=crewPatrolPoses.map(a=>({...a.motion,seat:a.seat}));
-      D.crewEscort=createDeckEscort(D,initial,D.contacts);
+      D.crewEscort=createDeckEscort(D,initial,D.contacts,uTime);
     }
     setDeckhandMotion(body,D.crewEscort.step(W,dt));
   }
@@ -3220,6 +3223,7 @@ export async function createDock(ctx) {
   }
   const sharkWarn=(message)=>{if(getSharkTarget())toast(message?.includes('ATTACK')?'SHARK ATTACK · SWIM AWAY':'SHARK APPROACHING · GET TO SAFETY',1700);};
   const api = {
+    arriveBerth(){if(inHarbor()&&game.state==='playing'&&!onFoot)spawnNow(P());},
     async startThornPractice(){
       const same=captureInventoryOwner(),pv=ctx.pvp();
       const valid=()=>same()&&harborOn()&&!ctf?.mine?.()&&!ADM.frozen&&!ADM.god&&!ADM.noclip;

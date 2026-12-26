@@ -2,7 +2,8 @@
 // +/- 90 degrees aims each open gallery directly across the island.
 import {rayTrunk} from '../treeCollision.js';
 import {roostDeckBoxes,roostCargoTops,roostOuterVault,rookMount} from './roostDeck.js';
-import {roostHouseBoxes,roostLockers} from './roostHouse.js';
+import {roofBand} from '../climbTops.js';
+import {roostHouseBoxes,roostLockers,roostRoof} from './roostHouse.js';
 import {lookouts} from './roostSpiral.js';
 import {YELLOW_PEAK} from '../skullApproach.js';
 export const TOWERS_ON=typeof location==='undefined'||!/[?&]rooks=0(?:&|$)/.test(location.search);
@@ -244,6 +245,12 @@ export function registerRook(t,h){
  h.poi(t.id,t.name,t.x,t.z,{clear:CLEAR,flagHome:t.flagHome});
  h.INTERACT.push(rookScope(t));
  h.addCirc(t.x,t.z,1.99);
+ const {ridge,H,W,D,slope}=roostRoof;
+ // Soffit sits .113 below the slate and clears the upper stair vault.
+ const sheet=roofBand(t.y+RISE+H+.04-D*slope,D,Math.atan(slope),.04+.113);
+ // The two triangular gables meet the shed at the higher of the two pitches.
+ h.addBox(...inWorld(t,0,ridge),2*W,2*D,t.yaw,
+   {...sheet,crossPeak:t.y+RISE+4.764,crossGrade:1.694/2.004});
  for(const [a,b,w,d,yaw,lo,hi] of obstacles){
   const [x,z]=inWorld(t,a,b);h.addBox(x,z,w,d,t.yaw+yaw,{y0:t.y+lo,y1:t.y+hi});
  }

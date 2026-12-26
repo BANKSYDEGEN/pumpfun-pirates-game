@@ -19,14 +19,14 @@ const {disposeShip}=await import('../../js/ships.js');
 const {deckCrewContacts}=await import('../../js/crew.js');
 const {mountDeckSurface,isExposedFishingDeck}=await import('../../js/dock/deckWalk.js');
 const {createWalker}=await import('../../js/onfoot/walker.js');
-const {holdStairLayer}=await import('../../js/shipAccess.js');
+const {holdStairLayer,plankWalkOff}=await import('../../js/shipAccess.js');
 
 // Use the very dispatch that the dock passes to Walker, with stock compiled
 // hull surfaces. Provider is the minimal isolated seam: no server/game/HUD.
 const dockSource=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
-const buildWorld=new Function('world','walker','deckWalk','shoreJump','ropeSwimGuard',
+const buildWorld=new Function('plankWalkOff','world','walker','deckWalk','shoreJump','ropeSwimGuard',
   'const game={t:1000},lastHitT=-Infinity,HULL_COMBAT_LOCK_S=30;'+dockSource.slice(dockSource.indexOf('  const walkWorld=Object.create(world);'),
-    dockSource.indexOf('  const shipSwimHull=createShipSwimHull()'))+';return walkWorld;');
+    dockSource.indexOf('  const shipSwimHull=createShipSwimHull()'))+';return walkWorld;').bind(null,plankWalkOff);
 
 const mountFrame=new Function('THREE','mountDeckSurface','walker','crewLodOf','docking','deckCrewContacts',
   dockSource.slice(dockSource.indexOf('  function accessFrame('),dockSource.indexOf('  function maintainPlank('))+

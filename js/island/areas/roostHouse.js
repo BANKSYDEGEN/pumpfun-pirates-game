@@ -6,6 +6,8 @@ const embrasures=[[0,2.312],[-3.214,1.98],[3.214,1.98]];
 const pylons=[[-4.533,.658],[-1.69,1.068],[1.69,1.068],[4.533,.658]];
 const cover=[[-4.196,front,1.33,.284],[4.196,front,1.33,.284]];
 const lockers=[[-4.2,-5.716,1.21,.832],[4.2,-5.716,1.21,.832]];
+// Both the shingles and the collision survey use this ridge section.
+export const roostRoof={ridge,W:4.938,D:1.787,H:4.853,slope:1.016};
 export const roostLockers=lockers.map(b=>[...b,0,0,.824]);
 export const roostHouseBoxes=[
   ...embrasures.map(([x,w])=>[x,rear,w,.308,0,0,sill]),
@@ -97,7 +99,7 @@ export function roostHouse(P,{low=false,far=false,palette,name}={}){
 
   // Sparred timber roof and two open trusses. Narrow bands and scarf
   // joints catch the light, with raised shingle lips along each course.
-  const W=4.938,D=1.787,H=4.853,slope=1.016;
+  const {W,D,H,slope}=roostRoof;
   const roof=(x,a,t,v=0)=>[x,H-t*slope+v,ridge+a*t];
   for(const a of S){
     const z=a===1?front:rear;

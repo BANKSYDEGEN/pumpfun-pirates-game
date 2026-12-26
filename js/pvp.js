@@ -1,6 +1,7 @@
 import {PILLY_FLEET_PROTOCOL,readFleetAdmission,canSpawnFleet,canReadFleetTag} from './pillyFleetGate.js';
 import {PILLY_FLEET,fleetBotId,fleetBotClass,fleetSpec,nextFleetPatrol} from './pillyFleet.js';
 import { populationEnabled } from './worldPopulation.js';
+import { shotBearing, receivedBearing } from './onfoot/combatFeedback.js';
 import {reportVoyage} from './dock/voyageEvents.js';
 import {collectionItem,collectionEligible,parseCollection,sanitizeCollectionGear,collectionTrimWire,collectionTrimFromWire} from './collectionAuthority.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
@@ -772,7 +773,7 @@ export function createPvp(K) {
   // A single per-browser seat reservation is established behind the arrival
   // cover. It is not a peer-predicted coordinate or a later berth teleport.
   let spawnBerthPlan=null, leaseRevision=0, leaseWanted=null, leaseV2=false, leaseClaimPending=false;
-  let firstBerthSea=false,preparedResume=null,confirmedBerth=null,lastFleetEpoch=null;
+  let firstBerthSea=false,preparedResume=null,confirmedBerth=null,lastFleetEpoch=null,arrivalBerthRefresh=null;
   function applyHarborSeat(r,now){
     Object.assign(hb,{lastSeat:now,copy:r.copy|0,n:r.n|0,s:r.s|0,pirates:r.pirates|0,copies:Array.isArray(r.copies)?r.copies:[],cap:r.cap||hb.cap,wantCopy:0});
     hb.fleetAdmission=readFleetAdmission(r,hb.copy,now);
@@ -793,6 +794,7 @@ export function createPvp(K) {
   }
   async function prepareBerth(resume=null){
     spawnBerthPlan=null;firstBerthSea=false;leaseWanted=null;leaseV2=false;confirmedBerth=null;preparedResume=resume;
+    const owner=captureInventoryOwner();
     if(fleetQa&&hbNet){
       const status=await hbNet.status();
       if(status?.ok===true&&status.enabled===false)hbNet.setProtocol(0); // deliberate server drain/off; never transport failure
@@ -803,28 +805,77 @@ export function createPvp(K) {
     }}
 
     if(!hbNet||globalThis.navigator?.onLine===false||QS.get('berthspawn')==='0')return;
+    if(!owner()){spawnBerthPlan={id:null,server:false};firstBerthSea=true;return;}
     const revision=++leaseRevision,seat=hbSeatId;
     // Bounded startup: after timeout no optimistic dock is ever selected.
     const call=hbNet.call('beat',{seat,name,cap:HB_CAP,wantCopy:hb.wantCopy||null,intent:'spawn',revision,timeout:3200});
     call.then(r=>{if(seat!==hbSeatId&&r?.state==='play')hbNet.call('leave',{seat,keepalive:true});});
     let timer;const r=await Promise.race([call,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),3500)})]);clearTimeout(timer);
     if(revision!==leaseRevision||seat!==hbSeatId){if(seat!==hbSeatId)hbNet.call('leave',{seat,keepalive:true});return;}
-    if(r?.state==='play'){
+    if(r?.state==='play'&&owner()){
       applyHarborSeat(r,performance.now());
       const id=r.berth_v2===true&&r.lease_ok===true&&/^B(?:[1-9]|10)$/.test(r.berth||'')?r.berth:null;
-      leaseWanted=id;spawnBerthPlan={id,server:!!id};firstBerthSea=!id;
+      leaseWanted=id;spawnBerthPlan={id,server:!!id,owner,seat,gen:hb.gen,copy:hb.copy,
+        prefix:hbNet.prefix,protocol:hbNet.protocol===1?1:0,epoch:hb.fleetAdmission?.epoch??null,revision};firstBerthSea=!id;
       if(!id)leaseRevision++; // clear a late or unconsumed reservation on the next sync
     }else{
       spawnBerthPlan={id:null,server:false};firstBerthSea=true;++leaseRevision;
     }
   }
+  function sameArrivalBerth(plan){
+    return !!(plan?.server&&spawnBerthPlan===plan&&plan.owner()&&active&&!arrivalAborted&&where==='harbor'&&!spec.on&&
+      plan.seat===hbSeatId&&plan.gen===hb.gen&&plan.copy===hb.copy&&plan.prefix===hbNet?.prefix&&
+      plan.protocol===(hbNet?.protocol===1?1:0)&&(!plan.protocol||plan.epoch&&plan.epoch===hb.fleetAdmission?.epoch));
+  }
+  function freshArrivalBerth(plan){
+    const age=performance.now()-hb.lastSeat;
+    return sameArrivalBerth(plan)&&plan.revision===leaseRevision&&leaseV2&&leaseWanted===plan.id&&confirmedBerth===plan.id&&age>=0&&age<17500;
+  }
+  // World construction can outlast the server seat TTL on a cold phone.
+  // Renew once through the existing authenticated admission path, only
+  // for this exact original berth/account/copy/epoch. Never trust elapsed
+  // time or a locally retained plan as a renewed permission.
+  async function refreshArrivalBerth(){
+    const plan=spawnBerthPlan;
+    if(!plan||!plan.server||freshArrivalBerth(plan))return !!plan;
+    if(!sameArrivalBerth(plan)||plan.revision!==leaseRevision||leaseClaimPending||leaseWanted!==plan.id)return true;
+    // Allow an already-issued ordinary heartbeat to settle first. Do not
+    // race the fleet transport's serial admission or the user's claim.
+    for(let i=0;i<10&&hb.busy&&sameArrivalBerth(plan);i++)await new Promise(r=>setTimeout(r,45));
+    if(freshArrivalBerth(plan))return true;
+    if(!sameArrivalBerth(plan)||plan.revision!==leaseRevision||hb.busy||leaseClaimPending||leaseWanted!==plan.id||plan.refreshTried)return true;
+    plan.refreshTried=true;
+    const revision=++leaseRevision,started=performance.now(),ticket={};
+    arrivalBerthRefresh=ticket;leaseClaimPending=true;
+    const current=()=>arrivalBerthRefresh===ticket&&revision===leaseRevision&&sameArrivalBerth(plan);
+    let timer;
+    try{
+      const call=hbNet.call('beat',{seat:plan.seat,prefix:plan.prefix,name,cap:HB_CAP,wantCopy:plan.copy,
+        intent:'sync',berth:plan.id,revision,timeout:3100});
+      const r=await Promise.race([call,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),3300)})]);
+      const a=r?.fleet_admission;
+      const valid=current()&&r?.state==='play'&&r.copy===plan.copy&&r.berth_v2===true&&
+        r.lease_ok===true&&r.berth===plan.id&&r.berth_revision===revision&&
+        (!plan.protocol||a?.protocol===1&&a.copy===plan.copy&&a.prefix===plan.prefix&&a.epoch===plan.epoch&&
+          a.admission_locked_until_empty===true&&a.requires_all_clients===true&&a.legacy_spectators_excluded===true);
+      if(valid&&performance.now()-started<17500){
+        applyHarborSeat(r,started);plan.revision=revision;hb.grace=false;hb.beatAt=started;netGate.ok('harbor');
+      }else if(current()){
+        // A missing/denied reply does not preserve a stale lease. The
+        // next normal heartbeat may rejoin at sea, never move an opponent.
+        confirmedBerth=null;
+      }
+    }catch{if(current())confirmedBerth=null;}
+    finally{clearTimeout(timer);if(arrivalBerthRefresh===ticket){arrivalBerthRefresh=null;leaseClaimPending=false;}}
+    return true;
+  }
   function consumeBerthPlan(){
-    const plan=spawnBerthPlan;spawnBerthPlan=null;
+    const plan=spawnBerthPlan,valid=freshArrivalBerth(plan);spawnBerthPlan=null;
     if(plan)markInput(); // AFK time starts when the captain can actually play.
-    if(plan?.server&&(!leaseV2||!hb.copy||confirmedBerth!==plan.id||performance.now()-hb.lastSeat>=17500)){
+    if(plan?.server&&!valid){
       leaseWanted=null;confirmedBerth=null;++leaseRevision;firstBerthSea=true;return {id:null,server:false};
     }
-    return plan;
+    return plan?{id:plan.id,server:plan.server}:null;
   }
   function cancelBerthPreparation(){spawnBerthPlan=null;firstBerthSea=false;leaseWanted=null;++leaseRevision;const seat=hbSeatId;hbSeatId=newHarborSeat();if(hbNet)hbNet.call('leave',{seat,keepalive:true});hb.copy=hb.n=0;}
   function berthLocalSync(){
@@ -1595,6 +1646,7 @@ export function createPvp(K) {
       const ha = SC.rayShipBox(o, f, slope, shipBox(s), lim);
       if (ha > 0 && (!c || Math.hypot(o.x + f.x * ha - c.x, o.z + f.z * ha - c.z) > 0.05)) best = { a: ha, kind: 'ship', s, bot };
     }
+    if (best?.kind === 'captain') best.bearing = shotBearing(-f.x, -f.z);
     return best;
   }
   // tps.js crosshair: what the aim ray can land on out over the water (3 hull cylinders + the captain per ship; refreshed every 0.25 s)
@@ -1610,7 +1662,7 @@ export function createPvp(K) {
     const pl = P(), s = hit.s, capHit = hit.kind === 'captain', dmg = capHit ? Math.max(1, Math.round(gunDmg)) : SC.hullDamage(gunDmg);
     const at = new THREE.Vector3(p.x, p.y, p.z);
     if (hit.bot) { applyHit(s, dmg, at, pl); s.shoreAggro = { id: myId, until: performance.now() + 30000 }; }
-    else { if (!room) return 0; me.lastDealtAt = performance.now(); room.send('gh', { s: myId, t: s.net.id, k: capHit ? 'c' : 'h', d: dmg }, { now: true });
+    else { if (!room) return 0; me.lastDealtAt = performance.now(); room.send('gh', { s: myId, t: s.net.id, k: capHit ? 'c' : 'h', d: dmg, bearing: hit.bearing }, { now: true });
       crewHit(s.mesh, dmg / Math.max(1, s.maxHp || 100) * 6); fx.hit(at); }
     K.popup(at, capHit ? `CAPTAIN HIT! -${dmg}` : `-${dmg}`, 'hit'); sfx.impact?.({ dmg, maxHp: 100, kill: false, onPlayer: false, armor: 0, v: 0.6 });
     return dmg;
@@ -1627,8 +1679,11 @@ export function createPvp(K) {
     if (!K.dock?.ownerAtHelm?.()) return; // no imaginary captain at the wheel while walking the ship
     if (ADM.god) return; // [admin-menu] GOD MODE
     if (now - cap.at > 20000) cap.hp = SC.CAPTAIN_HP; cap.at = now; cap.hp -= d; me.lastDamageAt = now; me.lastBy = m.s;
+    const target = m.bearing === undefined && pl.mesh ? captainAt(pl) || pl : pl;
+    K.dock.battle?.incoming?.hit(receivedBearing(m.bearing, true, fp, target));
     K.popup(new THREE.Vector3(pl.x, (pl.y || 0) + 6, pl.z), `🩸 CAPTAIN -${d}`, 'hit'); sfx.playerHit?.(0.7);
     if (cap.hp > 0) { K.dock?.toast?.(`🩸 SHOT AT THE WHEEL BY ${esc(nameOf(m.s))}<small>captain ${Math.max(0, Math.round(cap.hp))} / ${SC.CAPTAIN_HP} HP</small>`, 1600); return; }
+    K.dock.battle?.incoming?.clear();
     cap.hp = SC.CAPTAIN_HP; K.banner('☠ CAPTAIN SHOT DOWN', `by ${nameOf(m.s)} from the shore`);
     localDamage(SC.BOMB_DMG, m.s, null, ownerObj(m.s)); // the ship goes down with its captain: standard sunk flow (kill credit, sea crate, harbor respawn)
   }
@@ -2826,7 +2881,7 @@ export function createPvp(K) {
     }
     return r;
   }
-  const api = { prepareBerth,consumeBerthPlan,cancelBerthPreparation,abortArrival,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
+  const api = { prepareBerth,refreshArrivalBerth,consumeBerthPlan,cancelBerthPreparation,abortArrival,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,

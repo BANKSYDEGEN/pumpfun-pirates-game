@@ -107,12 +107,12 @@ test('Pilly marksman fires a telegraphed bounded shot; sidestep, cover and safe 
   try {
     const [hx,hz]=PATROL_SITE.home;
     const p={x:hx+42,y:0,z:hz,alive:true};
-    const shots=[], hp=[], warnings=[];
+    const shots=[], hp=[], muzzles=[], warnings=[];
     let core, trees=false, terrain=false, safe=false;
     const world={root:new THREE.Group(), ground:(x,z)=>terrain && Math.abs(x-hx-3)<.65 ? 4 : 0,
       water:()=>null, blocked:()=>false, rayTrees:()=>trees?1.8:null};
     const patrol=createPillyPatrol({sites:[PATROL_SITE],world,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>safe&&x===p.x&&z===p.z?[-650,-250]:[x,z]},
-      actor:()=>p,hurt:n=>hp.push(n),shot:(...v)=>shots.push(v),say:m=>warnings.push(m),low:true,
+      actor:()=>p,hurt:(n,source)=>{hp.push(n);muzzles.push(source);},shot:(...v)=>shots.push(v),say:m=>warnings.push(m),low:true,
       enemies:ctx=>{core=createEnemies(ctx);const spawn=core.spawn;core.spawn=(k,x,z,o)=>spawn(k,x,z,{...o,pilly:false});return core;}});
     const step=(n)=>{for(let i=0;i<n;i++)patrol.tick(.05,true);};
     step(2);
@@ -124,6 +124,7 @@ test('Pilly marksman fires a telegraphed bounded shot; sidestep, cover and safe 
     step(10);assert.equal(shots.length,0);
     step(7);assert.equal(shots.length,1);
     assert.deepEqual(hp,[PATROL_SHOT.dmg]);
+    assert.deepEqual(muzzles,[{x:shots[0][0],z:shots[0][2]}]);
     assert.ok(shots[0][3]-shots[0][0]<=PATROL_SHOT.max);
     step(10);assert.equal(shots.length,1,'cannot spam on the next frame');
 

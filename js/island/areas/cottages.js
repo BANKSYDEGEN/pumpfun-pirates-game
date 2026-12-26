@@ -4,10 +4,11 @@ import { villageGarden } from '../courtGarden.js';
 // landing and private garden walks are paint only. ?cottageCourt=0 restores
 // the former art and Build Mode numbering. ?cottages=0 disables this cell.
 import * as THREE from 'three';
-import { buildHouse } from './cottageArchitecture.js';
+import { roofBand } from '../climbTops.js';
+import { houseFrame, buildHouse } from './cottageArchitecture.js';
 import { palms } from './cottagePlanting.js';
 import { dressCourt } from './cottageCourt.js';
-import { courtOn, walksFor, walkClearance, seats, lamps } from './cottageWalks.js';
+import { local, courtOn, walksFor, walkClearance, seats, lamps } from './cottageWalks.js';
 import { Kit, M, box, cyl, hash, W, C } from './common.js';
 
 export const COTTAGES_ON = !(typeof location !== 'undefined' && /[?&]cottages=0(&|$)/.test(location.search));
@@ -700,7 +701,26 @@ const area = {
     h.poi('cottage_green', 'Cottage neighborhood', -380, -135, { clear: 38 });
     for (const c of COTTAGES) {
       const [bw, bd] = COL_SIZES[c.kind] || [8, 7];
-      h.addBox(c.x, c.z, bw, bd, c.ry);
+      if(!courtOn||!h.H){h.addBox(c.x,c.z,bw,bd,c.ry);continue;}
+      const {w,d,bottom,top}=houseFrame(c,MASS[c.kind],h.H);
+      const cross=c.kind==='gabled', yaw=c.ry-(cross?Math.PI/2:0);
+      const span=cross?d:w, depth=cross?w:d, run=depth/2+.74;
+      const pitch=[.532,.71,.649,.576][c.tint];
+      const roof=roofBand(top+.105/Math.cos(pitch),run,pitch,.34);
+      h.addBox(c.x,c.z,bw,bd,c.ry,{y0:bottom-10,y1:top});
+      h.addBox(c.x,c.z,span+1.07,run*2,yaw,roof);
+      const truss={...c,ry:yaw};
+      h.addBox(...local(truss,(c.tint===1?-.29:.27)*span,-depth*.19),1.03,.94,yaw,
+        {y0:roof.y1-2.18,y1:roof.y1+1.56});
+      if(c.tint===1)for(const side of [-1,1])
+        h.addBox(...local(c,side*w*.224,d/2-1.55),2.26,3.58,yaw,{y0:top,y1:top+3.05});
+      if(c.kind!=='balcony'){
+        const width=cross?5.28:c.tint===3?4.2:3.8, length=cross?2.61:2.02;
+        const cy=bottom+(c.tint===3?3.28:3.62)+.204;
+        const reach=(length+.24)*Math.cos(.185);
+        h.addBox(...local(c,0,d/2+length*.45),width,reach,c.ry,
+          roofBand(cy+.0815/Math.cos(.185)-reach/2*Math.tan(.185),reach,.185,.20,true));
+      }
     }
     h.addCirc(WELL.x, WELL.z, 1.5);
     // bench colliders on the green

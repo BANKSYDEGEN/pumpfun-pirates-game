@@ -34,7 +34,7 @@ const bind=new Function('world','get','P','moored','shoreJumpContact','shoreHull
   let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
   const walker={get w(){return get().w;},snapCam(){get().snapCam()}};
   const game={t:0},lastHitT=-Infinity,HULL_COMBAT_LOCK_S=10,coastContacts={blocked:()=>false};
-  const ctx={pvp:()=>null},ADM={},houses=null,shipHull=null;
+  const ctx={pvp:()=>null},ADM={},houses=null,shipHull=null,zip=null,ladders=null,crewF=null;
 `+source.slice(source.indexOf('  function shoreContact('),source.indexOf('  walkWorld.climb=('))+`
   return {world:walkWorld,updateHullContact,contact:shoreContactHit,arm:j=>shoreJump=j};
 `);
@@ -147,9 +147,9 @@ function survey(mesh,berth,side,low){
       if(W.swim){report.swim++;continue;}
       const hit=j&&h.contact(W.x,W.z);
       if(!hit){assert.ok(Math.abs(deckAt(W.x,W.z)-W.y)<.01,tag());report.dock++;continue;}
-      assert.ok(j.plan.entered&&Math.abs(hit.y-W.y)<.01,tag());
+      assert.ok((j.plan.entered||hit.stage==='plank')&&Math.abs(hit.y-W.y)<.01,tag());
       assert.ok(D.surface.deck.layers(hit.u,hit.v).some(q=>q.stage===hit.stage&&Math.abs(q.y-hit.localY)<.01),tag());
-      report[hit.stage]++;
+      report[hit.stage==='plank'?'plank':'deck']++;
     }
   }
   return report;

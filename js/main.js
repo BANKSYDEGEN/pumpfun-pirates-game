@@ -330,7 +330,7 @@ const bolt = createBolt(); scene.add(bolt.mesh);
 const islands = createIslands(quality); scene.add(islands.group);
 const wildlifeWater = waterSampler(waveHeight, ocean.mesh.userData.step);
 const spray = breachSpray(scene, FXQ, wildlifeWater);
-const dolphinView = new THREE.Vector3();
+const displayForward = new THREE.Vector3();
 const wildlifeView={submerged:false,camera:camera.position,shoreFish:null,shoreCount:0,shoreGround:null};
 const updateWildlife = seaLife(scene, islands, wildlifeWater, FXQ, (x,z,size,distance) => {
   ocean.addSplash(x,z,Math.min(5,size*0.7),game.t);
@@ -338,7 +338,7 @@ const updateWildlife = seaLife(scene, islands, wildlifeWater, FXQ, (x,z,size,dis
 }, ULTRA ? ocean.addSwimmer : null, (x,y,z,heading,scale) => {
   const dx=x-camera.position.x,dy=y-camera.position.y,dz=z-camera.position.z;
   const d2=dx*dx+dy*dy+dz*dz;
-  if(d2>38*38 || dy>-.35 || dx*dolphinView.x+dy*dolphinView.y+dz*dolphinView.z<.65*Math.sqrt(d2))return;
+  if(d2>38*38 || dy>-.35 || dx*displayForward.x+dy*displayForward.y+dz*displayForward.z<.65*Math.sqrt(d2))return;
   ocean.addDolphin(x,y,z,heading,scale,d2);
 }, spray.burst, { defer: true, balanced: FXQ === 'high' });
 // Load the island on the first PvP harbor visit. Solo, Waves and arena use the open-sea layout.
@@ -433,7 +433,20 @@ function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading
     canPunchShark: (target,safe) => updateWildlife.canPunchShark(game.t,target,safe),
     punchShark: (target,safe) => updateWildlife.punchShark(game.t,target,safe),
     openWaves: () => openWavesEntry(), camReset: () => { resetCamera(); lastTarget.set(player.x, player.y + 4 * camScale(player.mesh.userData) + 2.2 * ((player.mesh.userData.frameK || 1) - 1), player.z); } }))
-    .then(d => { dock = d; arrivalMark('worldMs'); arrivalStep('Mooring your ship'); }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); if(entryPending())failArrival('Preparing the docks',e); }).finally(() => { dockLoading = false; }); }
+    .then(async d => {
+      arrivalMark('worldMs');
+      const pv=pvp,run=game.runId,generation=joinEpoch();
+      const arriving=()=>entryPending()&&pvp===pv&&game.mode==='pvp'&&game.runId===run&&joinEpoch()===generation&&
+        pv?.active&&pv.where==='harbor'&&!pv.spectating;
+      if(arriving()){
+        arrivalStep('Mooring your ship');
+        const planned=await pv.refreshArrivalBerth?.();
+        // Consume in the same callback, before a first visible shader
+        // compile can age even the freshly confirmed seat again.
+        if(planned&&arriving())d.arriveBerth?.();
+      }
+      dock = d; arrivalStep('Mooring your ship');
+    }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); if(entryPending())failArrival('Preparing the docks',e); }).finally(() => { dockLoading = false; }); }
 // [v157] BANKSY "Start them at dock": while the harbor world is still loading, a dark cover hides the sea spawn (under the name card),
 // so the first ship frame you see is already moored at your berth (js/dock/index.js spawnNow)
 // Presentation state only. Admission and the spawn cover retain their existing authority.
@@ -2480,7 +2493,9 @@ function frame() {
     if (game.state === "playing") ocean.updateShoreSwimmers(t, oc);
   }
   ocean.clearDolphin();
-  dolphinView.set(0,0,-1).applyQuaternion(camera.quaternion);
+  displayForward.set(0,0,-1).applyQuaternion(camera.quaternion);
+  // Use the display camera after free look, scope and first-person overrides.
+  dock?.battle?.incoming?.present(displayForward, game.state === 'playing' && player.alive && !pvp?.spectating && !playerView.presenting);
   const underView=dock?.getUnderwaterView?.();
   wildlifeView.submerged=underView?.kind==='sea'&&underView.depth>.085;
   wildlifeView.shoreFish=ocean.uniforms.uFish?.value||null;

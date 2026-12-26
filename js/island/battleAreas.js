@@ -150,7 +150,7 @@ export function buildArt(o) {
     if (!COLISEUM_ON) fence([R.divider, R.line - 1], [R.divider, R.lz0 + 3], y, 0.9);
     // duel yard cover: crates, barrels, hay bales (solid)
     for (const [lx, lz, kind] of COVER) { const [x, z] = T(lx, lz);
-      if (kind === 'crate') { crate(k, M(x, y, z, yaw0 + 0.3), 1.4); addBox(x, z, 1.5, 1.5, yaw0 + 0.3); }
+      if (kind === 'crate') { crate(k, M(x, y, z, yaw0 + 0.3), 1.4); addBox(x, z, 1.4, 1.4, yaw0 + 0.3, {walkTop:true,y0:y,y1:y+1.4}); }
       else if (kind === 'barrel') { barrel(k, M(x, y, z)); addCirc(x, z, 0.75); }
       else { W(k, box(2.4, 1.1, 1.2), HAY, 12, M(x, y + 0.55, z, yaw0 + 0.15)); for (const s of [-0.6, 0.6]) W(k, box(0.06, 1.14, 1.24), 0x8a5a2b, 2, M(...(([a, b]) => [a, y + 0.55, b])(T(lx + s, lz)), yaw0 + 0.15), false); addBox(x, z, 2.4, 1.2, yaw0 + 0.15); } }
     // gate: two posts + a cross beam (the MUSKET RANGE board hangs from it), torches either side, a musket stand

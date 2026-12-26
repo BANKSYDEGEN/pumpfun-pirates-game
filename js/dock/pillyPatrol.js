@@ -145,7 +145,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     e.reloadSerial=(e.reloadSerial||0)+1;
     e.reloadMove={from:now+1.0,until:Math.min(now+2.25,e.fireAfter-.2),target:p.p||null,px:p.x,pz:p.z,attempted:false,goal:null};
     shot?.(x,y,z,x+dx*end,y+dy*end,z+dz*end);
-    if (hit&&!e.practice) {if(p.p)crewHurt?.(p,PATROL_SHOT.dmg);else hurt?.(PATROL_SHOT.dmg);}
+    if (hit&&!e.practice) {if(p.p)crewHurt?.(p,PATROL_SHOT.dmg);else hurt?.(PATROL_SHOT.dmg, {x,z});}
   }
   const pve = enemies({
     root:world.root, ground:world.ground, low, emitKills:false, me:actor,

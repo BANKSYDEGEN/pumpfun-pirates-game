@@ -1,12 +1,12 @@
+import {deckPatrolMotion} from '../crewPatrolMotion.js';
 import {forwardLadderWalk,ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
 import {moveDir} from './ladders.js';
 import {FOOT_JUMP} from '../onfoot/physics.js';
-import { cabinLayer,inHold,holdStairLayer,holdFlightCoords,holdFlightNear,cargoFloor,cargoAt,boardingPlankY } from '../shipAccess.js';
+import { cabinLayer,inHold,holdStairLayer,holdFlightCoords,holdFlightNear,cargoFloor,cargoAt,boardingPlankY,OPEN_JUMP_DECK } from '../shipAccess.js';
 // A ship-local walking surface for Fleet geometry. Collision operates in
 // a fixed frame. Under sail the draw pass maps local feet to the live hull.
 const FOOT=.23, STEP=.52;
 const ROOF_RAIL_BACK=-.13, ROOF_RAIL_FRONT=.07, ROOF_FORWARD_LIP=.095, ROOF_RAIL_CLEAR=.94;
-const OPEN_JUMP_DECK=new Set(['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank']);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const treadEase=v=>{const t=clamp(v,0,1);return t*t*(3-2*t);};
 // Round the shoulders at corners instead of inflating a square around
@@ -33,7 +33,7 @@ export function deckSurfaces(meta) {
   const plankSolid=w.plankGunObstacles ? [...solid,...w.plankGunObstacles] : solid;
   if (w.base) for (const g of meta.gunSlots||[]) {
     const muzzle=g.x+g.sx*1.2, breech=g.inner, half=Math.max(g.r,.32);
-    solid.push([Math.min(muzzle,breech),Math.max(muzzle,breech),g.z-half,g.z+half]);
+    solid.push([Math.min(muzzle,breech),Math.max(muzzle,breech),g.z-half,g.z+half,g.y+w.gunHeight]);
   }
   const sill=door.width*.5-FOOT, aft=r.sternZ+.16, tierHalf=r.upperWidth*.5, span=tierHalf-FOOT;
   const plinthAft=r.plinthAft??r.sternZ;
@@ -62,6 +62,30 @@ export function deckSurfaces(meta) {
     }
     return out;
   }
+  function onMainDeck(x,z){
+    const bay=w.boardingBay;
+    // The solid threshold extends to the rim in the ladder cutout.
+    const lip=bay&&Math.abs(z-bay.z)<=bay.half-.09&&Math.abs(x)<=bay.rim;
+    const byDoor=Math.abs(x)<=door.width*.5+FOOT;
+    const overBoards=z>=door.z+(door.closed && byDoor ? .48 : .12)&&
+      z<=(castle?castle.start-.16:w.z1-.06)&&(lip||Math.abs(x)<=w.half(z)-FOOT);
+    if(!overBoards||rampSide(lower,x,z,true))return false;
+    const foot=w.fourthMastFoot;
+    if(foot&&Math.hypot(x-foot.x,z-foot.z)<foot.r+FOOT)return false;
+    const hole=holdFlightCoords(r.plan?.hold?.stairs,x,z);
+    return !(hole&&hole.a>=0&&hole.a<hole.run+.04&&Math.abs(hole.c)<hole.wide+.174);
+  }
+  // Check only the space above real, finite props. Never create a floor
+  // on top of them or relax the separate walking and landing footprints.
+  function propTop(x,z){
+    if(!onMainDeck(x,z))return null;
+    let top=-Infinity;
+    for(const q of solid)if(hits(q,x,z)){
+      if(!Number.isFinite(q[4]))return null;
+      top=Math.max(top,q[4]);
+    }
+    return Number.isFinite(top)?top:null;
+  }
   function layers(x,z){
     const out=flights(x,z);
     const plank=w.boardingBay?.plank;
@@ -88,19 +112,9 @@ export function deckSurfaces(meta) {
     }
     const companion=holdStairLayer(r.plan,x,z);if(companion)out.push(companion);
     if(r.plan&&inHold(r.plan,x,z))out.push({stage:'hold',y:cargoFloor(r.plan,x,z)??r.plan.low});
-    // The cutout has a flush board out to the ladder rim on both sides.
-    // The standard rail inset used to leave a hole between it and the deck.
-    const bay=w.boardingBay;
-    const lip=bay&&Math.abs(z-bay.z)<=bay.half-.09&&Math.abs(x)<=bay.rim;
-    const deck=z>=door.z+(door.closed && byDoor ? .48 : .12)&&z<=(castle?castle.start-.16:w.z1-.06)&&(lip||Math.abs(x)<=w.half(z)-FOOT);
     if(castle&&z>=castle.start+.04&&z<=castle.finish-.18&&Math.abs(x)<=castle.width(z)-FOOT)
       out.push({stage:'forecastle',y:castle.deckY(z)});
-    const foot=w.fourthMastFoot;
-    const mastBlocks=foot&&Math.hypot(x-foot.x,z-foot.z)<foot.r+FOOT;
-    const flight=r.plan?.hold?.stairs;
-    const hole=holdFlightCoords(flight,x,z);
-    const opening=hole&&hole.a>=0&&hole.a<hole.run+.04&&Math.abs(hole.c)<hole.wide+.174;
-    if(deck&&!opening&&!mastBlocks&&!rampSide(lower,x,z,true)&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
+    if(onMainDeck(x,z)&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
     // The cabin roof is rendered at this same level over the entire
     // stern, all the way to both gunwales; never add support outside it.
     const inPlinth=upper&&z>=rearWall-FOOT&&z<=upper.toZ+.04&&Math.abs(x)<innerWall+FOOT;
@@ -143,7 +157,7 @@ export function deckSurfaces(meta) {
     return best&&{stage:best.stage,y:best.y};
   }
   const helm=(x,y,z)=>Math.hypot(x-r.stand.x,z-r.stand.z)<1.03&&Math.abs(y-r.stand.y)<.36;
-  const api={start,helm,at,layers,route:r,lookout,castle};return api;
+  const api={start,helm,at,layers,propTop,route:r,lookout,castle};return api;
 }
 
 // Coordinates remain in the native walker world while moored. One affine
@@ -228,11 +242,14 @@ export function shoreCrewBlocks(world,w,contacts,x,z,px,pz){
 // Three local slots use the ship's existing walk layers, not another
 // physics world or copied rig. Positions remain in the fixed deck frame;
 // the draw follows the live hull. The captain and crew yield both ways.
-export function createDeckEscort(D,initial,contacts){
+export function createDeckEscort(D,initial,contacts,clock){
   const S=D.surface,F=D.frame,sx=F.scale,sy=F.scaleY??sx,sz=F.scaleZ??sx;
   const allowed=new Set(['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank']);
   const actors=initial.map(p=>({x:p.x,y:p.y,z:p.z,yaw:p.yaw,speed:0,seat:p.seat,size:p.size??1}));
-  const trail=[],back=[1.45,2.55,3.65];
+  // Use the same clock and per-seat lanes as the helm, native crew and
+  // distant batch. Only the actual trip ashore uses the route finder.
+  const lane={},straight=[0],detours=[0,.55,-.55,1.1,-1.1,1.57,-1.57],trail=[],back=[1.45,2.55,3.65];
+  let elapsed=0;
   let lead=null,fixed=[];
   const valid=(x,z,y)=>{const q=S.deck.at(x,z,y);return q&&allowed.has(q.stage)&&Math.abs(q.y-y)*sy<.53?q:null;};
   function point(W){const [x,z]=S.local(W.x,W.z),y=(W.y-F.y)/sy;return {x,y,z,yaw:W.yaw-F.yaw};}
@@ -257,13 +274,13 @@ export function createDeckEscort(D,initial,contacts){
     }
     return actors[i];
   }
-  function blocked(a,x,z,y,L,others){
-    const q=valid(x,z,y);if(!q)return null;
+  function blocked(a,x,z,y,L,others,patrol=false){
+    const q=valid(x,z,y);if(!q||(patrol&&q.stage!=='deck'))return null;
     // Test the sweep against all occupied stations; roamers use the actual
     // dynamic poses, never the old shader lane or a duplicate capsule.
     if(crewBodyBlocks(fixed,x,q.y,z,a.x,a.z,sx,sy,sz))return null;
     for(const b of others){if(b===a||b.departed||Math.abs((q.y-b.y)*sy)>1.12)continue;
-      const r=b===L ? .58 : L?.stage==='deck' ? .70 : .51;
+      const r=b===L ? (patrol?.62:.58) : patrol ? .76 : L?.stage==='deck' ? .70 : .51;
       const dx=(a.x-b.x)*sx,dz=(a.z-b.z)*sz,vx=(x-a.x)*sx,vz=(z-a.z)*sz;
       const old=dx*dx+dz*dz,next=(dx+vx)**2+(dz+vz)**2,r2=r*r;
       const den=vx*vx+vz*vz,t=den?clamp(-(dx*vx+dz*vz)/den,0,1):0,near=(dx+vx*t)**2+(dz+vz*t)**2;
@@ -272,6 +289,51 @@ export function createDeckEscort(D,initial,contacts){
       if(near<r2-1e-7)return null;
     }
     return q;
+  }
+  // On board, a captain is just another occupied space. Walk the full
+  // length of the assigned clear lane even when the captain stops, goes
+  // below, climbs, or looks through the scope. Keep the current position
+  // when squeezed, then ease back to the shared route without teleporting.
+  function patrolLane(a,L,others,t,dt){
+    const {o,info}=a.seat;
+    deckPatrolMotion(lane,t,info[2],info[3],o[2]);
+    const x0=a.x,z0=a.z;
+    let dx=(o[0]-x0)*sx,dz=(lane.z-z0)*sz;
+    const across=L?(o[0]-L.x)*sx:Infinity,along=L?Math.abs(z0-L.z)*sz:Infinity;
+    const near=along<1.35&&Math.abs(across)<.88&&Math.abs(a.y-L.y)*sy<1.12;
+    if(near){
+      // Measure from the lane, not the moving actor. Otherwise the step
+      // aside itself removes the obstruction and the next step undoes it.
+      const side=Math.sign(across)||Math.sign(x0-L.x)||Math.sign(o[0])||1;
+      const blend=treadEase((1.35-along)/.8);
+      dx+=side*(.88-Math.abs(across))*blend;
+    }
+    const d=Math.hypot(dx,dz),h=Math.min(d,dt*1.85);
+    if(h>1e-6){
+      const dir=Math.atan2(dx,dz);
+      // Stay on the assigned line unless yielding or returning to it.
+      // Test the actual support and swept body contacts for every step.
+      for(const off of near?detours:straight){
+        const x=x0+Math.sin(dir+off)*h/sx,z=z0+Math.cos(dir+off)*h/sz;
+        if(Math.abs(x-o[0])*sx>.92)continue;
+        const q=blocked(a,x,z,a.y,L,others,true);
+        if(q){a.x=x;a.z=z;a.y=q.y;break;}
+      }
+      // A sidestep around a gun may leave a corner between the walker
+      // and its moving target. Rejoin the clear lane sideways first.
+      if(!near&&a.x===x0&&a.z===z0&&Math.abs(dx)>.001){
+        const x=x0+clamp(dx,-h,h)/sx;
+        const q=blocked(a,x,z0,a.y,L,others,true);
+        if(q){a.x=x;a.y=q.y;}
+      }
+    }
+    const vx=(a.x-x0)*sx,vz=(a.z-z0)*sz;
+    a.speed=Math.hypot(vx,vz)/Math.max(.001,dt);
+    // The shared curve turns in place at each end. During a detour face
+    // the direction of travel without snapping the body to the captain.
+    const face=(near||d>.15)&&a.speed>.12?Math.atan2(vx,vz):lane.yaw;
+    const yaw=face-a.yaw;
+    a.yaw+=clamp(Math.atan2(Math.sin(yaw),Math.cos(yaw)),-9*dt,9*dt);
   }
   function stairAim(a,g){
     if(Math.abs((a.y-g.y)*sy)<.52)return g;
@@ -283,7 +345,7 @@ export function createDeckEscort(D,initial,contacts){
     const on=q?.stage==='stairs'||q?.stage==='upperStairs';
     return {x,y:g.y,z:up?(on?f.toZ-.13:f.fromZ+.14):(on?f.fromZ+.15:f.toZ-.12)};
   }
-  // A deck lane can be separated from the captain by a full row of guns.
+  // A patrol lane can be separated from the departure point by a row of guns.
   // Search only after local steering fails, at a strictly bounded number
   // of expansions per update. No scene traversal, raycasts or eager navmesh.
   function beginSearch(a,target){
@@ -365,12 +427,34 @@ export function createDeckEscort(D,initial,contacts){
     if(!got&&L){const aim=Math.atan2((L.x-a.x)*sx,(L.z-a.z)*sz),v=aim-a.yaw;a.yaw+=Math.atan2(Math.sin(v),Math.cos(v))*Math.min(1,dt*5);}
   }
   function step(W,dt){
-    if(!W||W.ride||W.rest||W.swim||W.air||W.body?.air)return actors;
-    const L=point(W),q=valid(L.x,L.z,L.y);if(!q)return actors;
-    L.y=q.y;L.stage=q.stage;
-    if(!lead||gap(L,trail[0]||L)>.35){trail.unshift({...L});if(trail.length>80)trail.pop();}
-    lead=L;fixed=contacts().filter(c=>c.role!==1);
-    for(let i=0;i<actors.length;i++)stepOne(actors[i],goal(i,L),L,Math.min(.08,dt));
+    dt=clamp(dt,0,.08);
+    const L=W&&!W.swim&&!W.body?.swim?point(W):null;
+    let walking=false;
+    if(L&&!W.ride&&!W.rest&&!W.air&&!W.body?.air){
+      const q=valid(L.x,L.z,L.y);
+      if(q){
+        L.y=q.y;L.stage=q.stage;walking=true;
+        if(!lead||gap(L,trail[0]||L)>.35){trail.unshift({...L});if(trail.length>80)trail.pop();}
+        lead=L;
+      }
+    }
+    fixed=contacts().filter(c=>c.role!==1);
+    const others=L?[...actors,L]:actors;
+    elapsed=clock?.value??(elapsed+dt);
+    for(let i=0;i<actors.length;i++){
+      const a=actors[i],q=valid(a.x,a.z,a.y),o=a.seat.o;
+      // A real actor that remains on a plank or another supported deck
+      // stage must not be pinned there by the weather-deck patrol filter.
+      // Preserve the proven narrow egress follower path when captain and
+      // companions are on that runway, otherwise walk back to the lane.
+      if(walking&&L.stage==='plank'&&q?.stage==='plank'){
+        stepOne(a,goal(i,L),L,dt);
+      }else if(q?.stage!=='deck'||Math.abs(a.x-o[0])*sx>.92){
+        deckPatrolMotion(lane,elapsed,a.seat.info[2],a.seat.info[3],o[2]);
+        const target={x:o[0],y:o[1],z:lane.z};
+        stepOne(a,target,L,dt);
+      }else patrolLane(a,L,others,elapsed,dt);
+    }
     return actors;
   }
   function stepTo(i,target,dt){fixed=contacts().filter(c=>c.role!==1);const a=actors[i];stepOne(a,target,null,Math.min(.08,dt));return a;}

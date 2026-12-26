@@ -277,7 +277,7 @@ function showProps(state){const source=watchSource(state);if(state.propsSource!=
 // each cluster so in-place recolouring and station edits can be refreshed.
 export function compactLongCrew(source, step=.10) {
  const A=source.attributes,P=A.position,I=A.aInfo,O=A.aOrigin,K=A.aPart,C=A.color,U=A.uv;
- const remap=new Int32Array(P.count).fill(-1),pick=[],indices=[],maps=[],other=new Map();
+ const remap=new Int32Array(P.count).fill(-1),pick=[],indices=[],maps=[],other=new Map(),tintMaps=[],tintOther=new Map();
  const orig=O.array,info=I.array,pp=P.array,cc=C.array,uv=U.array,part=K.array;
  const inv=1/step,cell=v=>Math.round(v*inv)+64,shade=v=>Math.round(v*5);
  let last=-1,ox,oy,oz,i0,i1,i2,i3;
@@ -285,7 +285,7 @@ export function compactLongCrew(source, step=.10) {
   const j=i*3,k=i*4,px=orig[j],py=orig[j+1],pz=orig[j+2],a0=info[k],a1=info[k+1],a2=info[k+2],a3=info[k+3];
   if(last<0||px!==ox||py!==oy||pz!==oz||a0!==i0||a1!==i1||a2!==i2||a3!==i3){
    last=i;ox=px;oy=py;oz=pz;i0=a0;i1=a1;i2=a2;i3=a3;
-   for(const m of maps)m?.clear();other.clear();
+   for(const m of maps)m?.clear();other.clear();for(const m of tintMaps)m?.clear();tintOther.clear();
   }
   if(part[i]>=4.5)continue; // telescope / wheel are below useful pixel size
   const slot=uv[i*2]<-.5?-1:Math.floor(uv[i*2]*.5);
@@ -293,7 +293,7 @@ export function compactLongCrew(source, step=.10) {
   const x=cell(pp[j]),y=cell(pp[j+1]),z=cell(pp[j+2]),r=shade(cc[j]),g=shade(cc[j+1]),b=shade(cc[j+2]);
   // All normal crew materials/coordinates fit these packed integer fields.
   // Rare outliers retain an exact string key rather than wrapping.
-  let key,map=other;
+  const tintSlot=source.userData.crewTintMask&&slot>=7&&slot<=11;let key,map=tintSlot?tintOther:other;const tables=tintSlot?tintMaps:maps;
   const band=part[i]*8+slot+1;
   // The low 30 bits encode three cells and three colour bands;
   // partition modest integral high fields so Number keys stay small.
@@ -301,11 +301,11 @@ export function compactLongCrew(source, step=.10) {
   if(x>=0&&x<128&&y>=0&&y<128&&z>=0&&z<128&&r>=0&&r<8&&g>=0&&g<8&&b>=0&&b<8){
    if(Number.isInteger(band)&&band>=0&&band<64){
     key=(x<<23)|(y<<16)|(z<<9)|(r<<6)|(g<<3)|b;
-    map=maps[band]||(maps[band]=new Map());
+    map=tables[band]||(tables[band]=new Map());
    }else{
     const packed=((((((part[i]*8+slot+1)*128+x)*128+y)*128+z)*8+r)*8+g)*8+b;
     const high=Math.floor(packed/1073741824);
-    if(high>=0&&high<64){key=packed-high*1073741824;map=maps[high]||(maps[high]=new Map());}
+    if(high>=0&&high<64){key=packed-high*1073741824;map=tables[high]||(tables[high]=new Map());}
     else key=packed;
    }
   }else key=[part[i],slot,x,y,z,r,g,b].join(',');
@@ -365,13 +365,13 @@ export function compactLongCrew(source, step=.10) {
 // transient JS allocations in the measured Low compiler fixtures.
 function compactLongCrewLegacy(source, step=.10) {
  const A=source.attributes,P=A.position,I=A.aInfo,O=A.aOrigin,K=A.aPart,C=A.color,U=A.uv;
- const remap=new Int32Array(P.count).fill(-1),pick=[],indices=[],map=new Map();
+ const remap=new Int32Array(P.count).fill(-1),pick=[],indices=[],map=new Map(),tintMap=new Map();
  const orig=O.array,info=I.array,pp=P.array,cc=C.array,uv=U.array,part=K.array;
  const inv=1/step,cell=v=>Math.round(v*inv)+64,shade=v=>Math.round(v*5);
  let last=-1;
  for(let i=0;i<P.count;i++){
   const j=i*3,k=i*4;
-  if(last<0||orig[j]!==orig[last*3]||orig[j+1]!==orig[last*3+1]||orig[j+2]!==orig[last*3+2]||info[k]!==info[last*4]||info[k+1]!==info[last*4+1]||info[k+2]!==info[last*4+2]||info[k+3]!==info[last*4+3]){last=i;map.clear();}
+  if(last<0||orig[j]!==orig[last*3]||orig[j+1]!==orig[last*3+1]||orig[j+2]!==orig[last*3+2]||info[k]!==info[last*4]||info[k+1]!==info[last*4+1]||info[k+2]!==info[last*4+2]||info[k+3]!==info[last*4+3]){last=i;map.clear();tintMap.clear();}
   if(part[i]>=4.5)continue; // telescope / wheel are below useful pixel size
   const slot=uv[i*2]<-.5?-1:Math.floor(uv[i*2]*.5);
   if((slot===5||slot===6)&&(source.userData.crewPaintSlots&(1<<(slot-5)))){remap[i]=pick.length;pick.push(i);continue;} // Retain exact alpha mask UVs.
@@ -381,8 +381,8 @@ function compactLongCrewLegacy(source, step=.10) {
   const key=x>=0&&x<128&&y>=0&&y<128&&z>=0&&z<128&&r>=0&&r<8&&g>=0&&g<8&&b>=0&&b<8
    ? ((((((part[i]*8+slot+1)*128+x)*128+y)*128+z)*8+r)*8+g)*8+b
    : [part[i],slot,x,y,z,r,g,b].join(',');
-  let id=map.get(key);
-  if(id===undefined){id=pick.length;map.set(key,id);pick.push(i);}
+  const table=source.userData.crewTintMask&&slot>=7&&slot<=11?tintMap:map;let id=table.get(key);
+  if(id===undefined){id=pick.length;table.set(key,id);pick.push(i);}
   remap[i]=id;
  }
  const unique=new Set(),ix=source.index.array,n=pick.length;

@@ -537,21 +537,24 @@ export function dockBoardLanding(D,W){
 // height and pace must not change just because real edge contact is solid.
 export const boardingPlankY=(p,x)=>p.y+(p.rise||0)*Math.max(0,Math.min(1,(Math.abs(x)-p.start)/Math.max(.01,p.end-p.start)));
 const plankTakeoffLane=(q,u,v)=>q&&Math.abs(u)<=q.end-.075&&Math.abs(v-q.z)<=q.hw-.12;
+export const OPEN_JUMP_DECK=new Set(['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank']);
 function shoreBoardSupport(D,x,z,side=null,passedSill=false,pose=null,planning=false){
   if(pose)return liveBoardSupport(D,x,z,side,passedSill,pose,planning);
   const S=D?.surface,F=D?.frame,bay=D?.mesh?.userData?.walkInfo?.boardingBay;
   if(!S||!F||!bay)return null;
   const [u,v]=S.local(x,z);
   if(side&&side*u<0&&!passedSill)return null;
-  const bayOpen=Math.abs(v-bay.z)<=bay.half-.09;
-  const closeInboard=Math.abs(u)>=Math.max(.45,bay.rim-1.75);
+  const across=passedSill||planning&&D.mesh.userData.walkInfo.overboard;
+  const opening=Math.abs(v-bay.z)<=bay.half-.09&&Math.abs(u)>=Math.max(.45,bay.rim-1.75);
   let floor=null;
   for(const layer of S.deck.layers(u,v)){
-    if(layer.stage==='plank'&&planning&&!plankTakeoffLane(bay.plank,u,v))continue;
-    if(layer.stage!=='plank'&&!(layer.stage==='deck'&&(passedSill||bayOpen&&closeInboard)))continue;
+    if(!OPEN_JUMP_DECK.has(layer.stage))continue;
+    if(layer.stage==='plank'){
+      if(planning&&!plankTakeoffLane(bay.plank,u,v))continue;
+    }else if(!across&&!(layer.stage==='deck'&&opening))continue;
     if(floor===null||layer.y>floor.y)floor=layer;
   }
-  return floor?{stage:floor.stage,y:S.global(u,floor.y,v)[1]}:null;
+  return floor?{stage:floor.stage,u,v,y:S.global(u,floor.y,v)[1]}:null;
 }
 
 // A shore jumper is in world space until landing. Project onto the same
@@ -566,12 +569,24 @@ function boardProject(p,x,z,localY){
   const y=(localY-p[1]*x-p[9]*z-p[13])/p[5];
   return {y,u:p[0]*x+p[4]*y+p[8]*z+p[12],v:p[2]*x+p[6]*y+p[10]*z+p[14],localY};
 }
+function projectMain(U,p,x,z,v){
+  let height=U.deckY(v);
+  for(let i=0;i<3;i++)height=U.deckY(boardProject(p,x,z,height).v);
+  return boardProject(p,x,z,height);
+}
+// Use the same vertical ray as deck support. On a rolling hull, testing a
+// footprint at the height of the jump leaves a gap at the inboard breech.
+function boardFootprint(D,p,x,z,q){
+  if(!p)return q;
+  return projectMain(D.mesh.userData.walkInfo,p,x,z,D.surface.local(x,z)[1]);
+}
 function liveBoardSupport(D,x,z,side,entered,p,planning){
   const S=D.surface,U=D.mesh.userData.walkInfo,b=U.boardingBay;
   if(!b||!Number.isFinite(p[5])||p[5]<.25)return null;
   // Cheap distant rejection before refining the curved main deck's local z.
   const [u,z0]=S.local(x,z);
-  if(z0<U.z0-2||z0>U.z1+2||Math.abs(u)>(b.plank?.end??U.half(z0))+2)return null;
+  const hull=U.overboard;
+  if(z0<(hull?.stern??U.z0)-2||z0>(hull?.bow??U.z1)+2||Math.abs(u)>(b.plank?.end??U.half(z0))+2)return null;
   let first=null;
   const fits=({u,v},type)=>{
     if(side&&side*u<0&&!entered)return null;
@@ -583,10 +598,28 @@ function liveBoardSupport(D,x,z,side,entered,p,planning){
     for(let i=0;i<4;i++)at=boardProject(p,x,z,boardingPlankY(b.plank,at.u));
     if((!planning||plankTakeoffLane(b.plank,at.u,at.v))&&fits(at,'plank'))first={...at,stage:'plank'};
   }
-  let height=U.deckY(z0);
-  for(let i=0;i<3;i++)height=U.deckY(boardProject(p,x,z,height).v);
-  const at=boardProject(p,x,z,height),floor=fits(at,'deck');
-  if(floor&&Math.abs(floor.y-height)<.002&&(!first||at.y>first.y))return {...at,stage:'deck'};
+  const at=projectMain(U,p,x,z,z0),floor=fits(at,'deck');
+  if(floor&&Math.abs(floor.y-at.localY)<.002&&(!first||at.y>first.y))first={...at,stage:'deck'};
+  // At the bow and stern a vertical ray can cross several floors. Refine
+  // with the actual exterior height and recheck the footprint at that height
+  // so a rolled roof never offers the cabin or hold underneath it.
+  if((entered||planning&&hull)&&(at.v<U.z0+1||at.v>U.z1-1)){
+    const r=S.deck.route,castle=U.forecastle;
+    let raised=at.v<U.z0+1?r?.upper?.top??r?.lower?.top:castle?.deckY(at.v);
+    for(let i=0;i<5&&Number.isFinite(raised);i++){
+      const q=boardProject(p,x,z,raised);
+      if(side&&side*q.u<0&&!entered)break;
+      let high=null;
+      for(const f of S.deck.layers(q.u,q.v))
+        if(OPEN_JUMP_DECK.has(f.stage)&&(!high||f.y>high.y))high=f;
+      if(!high)break;
+      if(Math.abs(high.y-raised)<.002){
+        if(!first||q.y>first.y)first={...q,stage:high.stage};
+        break;
+      }
+      raised=high.y;
+    }
+  }
   return first;
 }
 // Keep world position on the exact first contact when switching to the
@@ -618,15 +651,17 @@ export function planShoreJump(D,W,world,dir,pose=null){
     if(!hit||!leftDock&&hit.y<nextDock+.22)continue;
     // At the first board, allow a little margin for feet, input ramp-up
     // and a slower render frame, while capping the lift to a short leap.
-    const edge=hit.stage==='deck'&&Number.isFinite(hit.v)?shoreSide(D,hit.v):null;
-    const rise=Math.max(hit.y,edge&&!edge.open&&pose?boardProject(pose,x,z,edge.top).y:hit.y)-y0;
+    const edge=hit.stage!=='plank'?shoreSide(D,hit.v):null;
+    const rail=edge&&!edge.open?(pose?boardProject(pose,x,z,edge.top).y:S.global(hit.u,edge.top,hit.v)[1]):hit.y;
+    const rise=Math.max(hit.y,rail)-y0;
     // A directly reached live moored plank can crest a little higher than
     // the static dock. Keep over-height catches confined to its real timber,
     // with the same range, clear path and bounded ballistic takeoff.
     const highTimber=rise>1.85&&hit.stage==='plank'&&pose;
-    // A tall hull can crest 2.65 m above the lower piers. Target the
-    // apex over the moving plank. Never boost a wall or a closed rail.
-    if(rise>(highTimber?2.75:1.85)||rise< -1.2)return null;
+    // The Sloop's open sill can be below the pier by more than 1.2 m.
+    // The inward pace still needs to span the same gap in that lane.
+    const lowSill=edge?.open&&hit.stage==='deck';
+    if(rise>(highTimber?2.75:1.85)||rise<(lowSill?-2.1:-1.2))return null;
     const speed=Math.min(10.4,Math.max(7.6,(d+.26)/.41)+Math.max(0,rise-.72)*1.85);
     const time=(d+.25)/speed+.106;
     const vy=(rise+.16)/time+16*time;
@@ -637,10 +672,8 @@ export function planShoreJump(D,W,world,dir,pose=null){
   return null;
 }
 
-// Only arming from a real dock can contribute this surface. Sample the same
-// board layer that will walk the player after impact; don't catch a foot that
-// arrives below the timber. After entering the opening, keep the open main
-// deck solid on diagonal landings and when crossing the plank/deck seam.
+// Use the exterior layer that will support the walker after impact. Until
+// the rail is cleared, only the open bay and the real plank offer support.
 export function shoreJumpContact(D,W,x,z,jump=null,pose=null){
   if(!W||W.swim||W.body?.swim||!Number.isFinite(W.body?.y))return null;
   const top=shoreBoardSupport(D,x,z,jump?.side,jump?.entered||jump?.railCleared,pose);
@@ -667,7 +700,8 @@ function shoreSide(D,v){
   const U=D.mesh?.userData?.walkInfo,b=U?.boardingBay,R=U?.overboard;
   if(!U?.half||!U.deckY||!b||!R?.sample||v<R.stern||v>R.bow)return null;
   const a=R.sample(v),open=Math.abs(v-b.z)<=b.half-.09;
-  return a&&Number.isFinite(a.x+a.y)?{outer:a.x,top:open?U.deckY(v):a.y,open,walk:U.half(v)-.23}:null;
+  const half=U.forecastle&&v>=U.forecastle.start?U.forecastle.width(v):U.half(v);
+  return a&&Number.isFinite(a.x+a.y)?{outer:a.x,top:open?U.deckY(v):a.y,open,walk:half-.23}:null;
 }
 // Collision tracking is armed by the real hull envelope, not the combat box.
 // A full running leap can originate farther back than the old 5.5m boarding
@@ -705,13 +739,14 @@ export function updateShoreJump(prev,D,W,world,dir){
 }
 // A horizontal step is sampled through the curved, authored bulwark. The
 // open bay still admits the real plank; off-bay entry needs feet above the
-// actual rail, never solely the deck's lower elevation. A narrow airborne
-// edge band is allowed only until there is solid, exterior landing support.
+// actual rail, never solely the deck's lower elevation. Allow the approach
+// over short gear until there is solid, exterior landing support.
 export function shoreHullSweep(D,W,x,z,px,pz,jump,pose){
   if(!Number.isFinite(px+pz)||!D?.mesh?.userData?.walkInfo?.overboard)return {blocked:false,railCleared:!!jump.railCleared};
   const y=W.body.y,pad=shoreBodyPad(D),n=Math.max(1,Math.ceil(Math.hypot(x-px,z-pz)/.11));
-  let prior=shoreLocal(D,pose,px,y,pz),clear=!!jump.railCleared;
+  let prior=shoreLocal(D,pose,px,y,pz),clear=!!jump.railCleared,airRim=false;
   for(let i=1;i<=n;i++){
+    airRim=false;
     const a=px+(x-px)*i/n,b=pz+(z-pz)*i/n,q=shoreLocal(D,pose,a,y,b),edge=shoreSide(D,q.v),prevEdge=shoreSide(D,prior.v);
     if(!edge||Math.abs(q.u)>edge.outer+pad){clear=false;prior=q;continue;}
     const priorInside=!!prevEdge&&Math.abs(prior.u)<prevEdge.outer-.04;
@@ -723,15 +758,34 @@ export function shoreHullSweep(D,W,x,z,px,pz,jump,pose){
       if(!realPlank||Math.abs(q.u)<edge.outer-.025)return {blocked:true,railCleared:clear};
     }
     if(q.feet>=edge.top-.06)clear=true;
-    // Do not sweep across cannons, a hatch or into a cabin just because
-    // the avatar is in the air; only the thin real rail/deck edge can be
-    // crossed before finding a walkable board layer.
-    if(Math.abs(q.u)<edge.walk-.04&&(!support||y<support.y-.06)){
+    // After crossing a narrow bow the opposite rail is still solid. Stop
+    // at the last board if the descending feet no longer clear that rail.
+    if(jump.entered&&!support&&!edge.open&&!toward&&q.feet<edge.top-.06)
       return {blocked:true,railCleared:clear};
+    if(!support||y<support.y-.06){
+      const foot=boardFootprint(D,pose,a,b,q);
+      const walk=pose?shoreSide(D,foot.v)?.walk??edge.walk:edge.walk;
+      if(Math.abs(foot.u)>=walk-.04){
+        // A clear airborne foot can cross the actual narrow rim strip;
+        // the strip itself remains unsupported and retains solid low entry.
+        // Only the incoming side may continue across this strip.
+        // Keep the opposite-side landing guard to prevent overshooting.
+        airRim=!edge.open&&jump.side*q.u>0&&clear&&q.feet>=edge.top-.06;
+        prior=q;continue;
+      }
+      // A cannon's footprint can span the whole side of a compact hull.
+      // Clear its top in live hull space, but never turn it into support.
+      const top=!support&&clear&&!jump.entered?D.surface.deck.propTop?.(foot.u,foot.v):null;
+      if(!Number.isFinite(top)||q.feet<top)return {blocked:true,railCleared:clear};
+      const S=D.surface;
+      if(S.crewBlocked){
+        const [cx,cy,cz]=S.global(q.u,q.feet,q.v),[ax,,az]=S.global(prior.u,prior.feet,prior.v);
+        if(S.crewBlocked(cx,cz,ax,az,cy))return {blocked:true,railCleared:clear};
+      }
     }
     prior=q;
   }
-  return {blocked:false,railCleared:clear};
+  return {blocked:false,railCleared:clear,airRim};
 }
 // If the jump peaks over the narrow rail-to-footprint strip but never clears
 // onto rendered boards, deflect outward before the next falling substep.
@@ -741,13 +795,11 @@ export function shoreAirDeflection(D,W,jump,pose,dt){
   if(!W?.body?.air||W.body.vy>0||!D?.mesh?.userData?.walkInfo?.overboard)return null;
   const y=W.body.y,q=shoreLocal(D,pose,W.x,y,W.z),edge=shoreSide(D,q.v),pad=shoreBodyPad(D);
   if(!edge||Math.abs(q.u)>edge.outer+pad||shoreJumpContact(D,W,W.x,W.z,jump,pose))return null;
-  // A stopped, descending foot can lose a valid deck point as the moored
-  // hull rolls under it (e.g. the mast's rounded obstacle). Keep ONLY that
-  // previously witnessed local timber, by following its small live movement.
-  // No new surface, vertical snap, or movement through a solid obstacle.
+  // Only a stationary foot can follow a shifting board. Rewinding even
+  // a single normal step here traps a diagonal jump on the plank edge.
   const last=jump?.lastSupport;
-  if(pose&&D.deckFrame&&['deck','plank'].includes(last?.stage)&&Number.isFinite(last.u+last.v+last.localY)&&
-     Math.hypot(W.x-last.x,W.z-last.z)<.33&&y>=last.y-.06){
+  if(pose&&D.deckFrame&&OPEN_JUMP_DECK.has(last?.stage)&&Number.isFinite(last.u+last.v+last.localY)&&
+     Math.hypot(W.x-last.x,W.z-last.z)<1e-4&&y>=last.y-.06){
     const p=D.deckFrame.localToWorld(new T.Vector3(last.u,last.localY,last.v));
     if(Math.hypot(p.x-W.x,p.z-W.z)<=.33&&Math.abs(p.y-last.y)<=.25){
       const hit=shoreJumpContact(D,W,p.x,p.z,jump,pose);
@@ -756,9 +808,13 @@ export function shoreAirDeflection(D,W,jump,pose,dt){
     }
   }
   const future=shoreLocal(D,pose,W.x,y+(W.body.vy-.5*PHYS.g*dt)*dt,W.z);
-  if(future.feet>edge.top+.02)return null;
+  // Once past the cap, test the actual gear underfoot. A short jump that
+  // stops above a broad gun mount still needs to fall outside on entry.
+  const foot=boardFootprint(D,pose,W.x,W.z,q);
+  const prop=jump.railCleared&&!jump.entered&&jump.side*q.u>0?D.surface.deck.propTop?.(foot.u,foot.v):null;
+  if(future.feet>(prop??edge.top)+.02)return null;
   const side=Math.sign(q.u)||jump.side,du=side*(edge.outer+pad+.045)-q.u;
-  if(!side||Math.abs(du)>1.45)return null;
+  if(!side||(!Number.isFinite(prop)&&Math.abs(du)>1.45))return null;
   let x,z;
   if(pose){const det=pose[0]*pose[10]-pose[8]*pose[2];if(Math.abs(det)<1e-7)return null;
     x=W.x+du*pose[10]/det;z=W.z-du*pose[2]/det;

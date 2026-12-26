@@ -23,13 +23,14 @@ import { PILLY_ENABLED } from '../features.js';
 //  - animation: the v5 clips are idle / walk / run / cannon / steer only, so the sword swing and the musket aim / fire are
 //    procedural: after the clip each frame the right (and for the musket, left) upper arm + forearm are aimed at key directions
 //    in the pirate's own space (+ a little spine twist), the legs keep their walk / run clip.
-// Network: two small fields in the harbor room state you already send (js/onfoot/net.js / js/transport.js only send what changed):
+// Network: combat fields in the harbor room state you already send (js/onfoot/net.js / js/transport.js only send what changed):
 //   ba = [zone 1 pit | 2 range, hp, life, actSeq, actKind 1 swing | 2 fire, sword index, down 0|1, musket index, team 0 FFA | 1 RED | 2 BLUE]   (0 = not in an area)
 //   [Emerly] while you share an area with another pirate the harbor room sends YOUR state faster (fastHz(): HARBOR_NET.fight, 10 Hz
 //   1v1, 5 Hz for 3-4 fighters; js/transport.js Batcher.boost), so swings / shots / hits land in ~0.1-0.2 s instead of up to ~1 s.
 //   Everyone else in the harbor keeps the 1 Hz room rate.
 //   bh = { victimId: [their life, damage you dealt that life] }  cumulative, so a lost message never loses a hit. The VICTIM applies
 //   it (and checks you were in the same area and close enough): no new service, no new message, older clients ignore both.
+//   bdir = optional last incoming bearing per recent victim in degrees, null for a blade. Cosmetic only.
 import * as THREE from 'three';
 import { SHIP_RANGE } from '../shoreCombat.js'; // [v347] t1821u musket balls reach ships over the water
 import * as CO from '../island/coast.js';
@@ -46,7 +47,7 @@ import { carriedWeapons, getLocalGear } from '../pirateGear.js';
 import { isKey, binds, keyName, anyModalOpen } from '../keybinds.js'; // [v339] weapon key (Q) replaces Tab for stance cycle // [Emerly pitsword] inventory USE AS PRIMARY
 import { swordHand, mirrorTwist, handAxis } from './swordHand.js';
 import { SHORE_MUSKET } from './shoreCrew.js';
-import { createCombatFeedback, pillyFeedback, rifleFeedback, meleeFeedback, isConfirmedFeedback } from './combatFeedback.js';
+import { createIncomingFire, shotBearing, receivedBearing, createCombatFeedback, pillyFeedback, rifleFeedback, meleeFeedback, isConfirmedFeedback } from './combatFeedback.js';
 import { v7SwordPose, makeV7SwordApply } from './v7Sword.js'; // [v7 sword fight] BANKSY t452u / t453u: V7 male + female guard / wind-up / strike / follow-through / recovery
 import { isNetId } from '../safe.js';
 import { ADM } from '../adminState.js'; // [admin-menu] GOD MODE / FREEZE
@@ -90,6 +91,7 @@ html.bt-on #dk-safe{display:none!important}
 #bt-atk:active,#bt-atk.hit{transform:scale(.9)}
 #bt-atk[disabled]{filter:grayscale(.7) brightness(.8)}
 html.dk-touch.bt-on #bt-atk{display:block}
+html:is(.hud-hide,.isle-map-open,.shop-open) #bt-incoming{display:none}
 #bt-flash{position:fixed;inset:0;pointer-events:none;z-index:7;background:radial-gradient(transparent 55%,rgba(216,50,47,.55));opacity:0;transition:opacity .35s}
 #bt-impact{position:fixed;left:50%;top:calc(50% + 42px);transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:6px;max-width:90vw;padding:5px 9px;border:1px solid #93efd096;border-radius:7px;background:#122721ed;color:#c9ffe8;font:800 10px/1.25 system-ui,sans-serif;letter-spacing:.08em;pointer-events:none;white-space:nowrap}
 #bt-impact[hidden]{display:none}
@@ -608,7 +610,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (mineR) mineR.st.act = null;
     me.fireAt = -1;
   }
-  const dealt = new Map();     // victimId -> { life, n }
+  const dealt = new Map();     // victimId -> { life, n, bearing, at }
   const seenHit = new Map();   // attackerId -> { life, n } (what we already applied of their bh[myId])
   const peerR = new Map();     // peerId -> rig + their ba
   let swordId = SWORD_DEFAULT, musketId = MUSKET_DEFAULT;
@@ -626,6 +628,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const el = (tag, id, html = '') => { const e = document.createElement(tag); e.id = id; e.innerHTML = html; document.body.appendChild(e); return e; };
   const hud = el('div', 'bt-hud', '<b></b><button type="button" class="tm"></button><span class="sc"></span><small></small>'), atk = el('button', 'bt-atk', 'SWING'), flash = el('div', 'bt-flash'), msg = mountGameNotice(el('div', 'bt-msg'));
   const feedback = createCombatFeedback(document);
+  const incoming = createIncomingFire(document);
   const pillyHits=pillyFeedback(feedback,(weapon,event)=>{
     if(weapon==='musket')tps?.confirmPilly(event);
     sfx?.hit?.(event.dead ? .95 : event.high ? .83 : .62);
@@ -786,7 +789,11 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   }
   const victimOpen = (p) => !SAFEZONES_ON || canFightOnFoot({}, ...layout.harborToFoot(p.x, p.z), 0); // nobody snipes INTO (or out of) a Safe Zone
   const canHitPeer = (r, p, need, id) => !!r && !r.ba[6] && r.guard <= 0 && !isMate(id, r) && fallsLayerAllowsHit(world,walker.w,p) && (STANCES_ON ? (me.pvpOk && victimOpen(p)) : r.ba[0] === need);
-  function addDmg(id, life, n) { const d = dealt.get(id); if (!d || d.life !== life) dealt.set(id, { life, n }); else d.n += n; }
+  function addDmg(id, life, n, bearing = null) {
+    const prev = dealt.get(id);
+    const total = prev?.life === life ? prev.n + n : n;
+    dealt.set(id, { life, n: total, bearing, at: t });
+  }
   function swordHit(attackStory,practice=null) { // my blade at its hit frame
     const W = walker.w, f = fwd(W.yaw, _v);
     const S = { ...myW('sword'), onPilly:pillyHits.begin('sword'), clearPath: (x, z, y) => clearSwordPath(world, W, x, z, y) };
@@ -921,7 +928,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     R.st.reloadLength = R.st.reloadTime = Math.max(.2,S.reload - ARENA.musket.delay); // [gunacc] stock = less kick
     let shipDamage = 0;
     if (hit?.kind === 'target') { if (mine) { reportVoyage('target'); } hit.t.flip = 1.4; hit.t.t = 2.2; spark(end.x, end.y, end.z); }
-    else if (hit?.kind === 'pirate') { const dm = S.dmg + (S.bayonet && best <= S.bayonet.reach ? S.bayonet.dmg : 0); /* [gunacc] bayonet point-blank */ addDmg(hit.id, hit.r.ba[2], dm); hit.r.hpShown = Math.max(0, (hit.r.hpShown ?? hit.r.ba[1]) - dm); spark(end.x, end.y, end.z); sfx?.hit?.(0.6); try { crewFight?.engage('me', 'gun', hit.id); } catch {} } // [backpack-pvp] you shot a pirate: your crew volley THEIR crew
+    else if (hit?.kind === 'pirate') { const dm = S.dmg + (S.bayonet && best <= S.bayonet.reach ? S.bayonet.dmg : 0); /* [gunacc] bayonet point-blank */ addDmg(hit.id, hit.r.ba[2], dm, shotBearing(-f.x, -f.z)); hit.r.hpShown = Math.max(0, (hit.r.hpShown ?? hit.r.ba[1]) - dm); spark(end.x, end.y, end.z); sfx?.hit?.(0.6); try { crewFight?.engage('me', 'gun', hit.id); } catch {} } // [backpack-pvp] you shot a pirate: your crew volley THEIR crew
     else if (hit?.ship) { shipDamage = me.pvpOk === false ? 0 : ships.hit(hit.ship, end, S.dmg); spark(end.x, end.y, end.z); // [v347] practice shots out of a Safe Zone: 0 damage
       if (hit.kind === 'captain') { for (let i = 0; i < 5; i++) puff(end, 0xb3121a, 0.3, 0.35, new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3)); sfx?.hit?.(0.6); }
       else puff(end, 0x8a6a44, 0.6, 0.5, new THREE.Vector3(0, 0.6, 0)); }
@@ -964,6 +971,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     cancelAttack();walker.cancelCrouch?.();
     const ctf=captureFlag?.();if(ctf?.mine())ctf.ko();
     if(!ctf?.respawn()&&!respawnOnShip?.())return false;
+    incoming.clear();
     me.hp=ARENA.hp;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
     say(ctf?.mine()?'OUT OF AIR<small>Back at your Rook</small>':'OUT OF AIR<small>Respawned aboard your ship</small>',2400);
     return true;
@@ -978,6 +986,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       cancelAttack();walker.cancelCrouch?.();
       const ctf=captureFlag?.();if(ctf?.mine())ctf.ko();
       if(ctf?.respawn()||respawnOnShip?.()){
+        incoming.clear();
         me.hp=ARENA.hp;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
         say(ctf?.mine()?'SHARK ATTACK<small>Back at your Rook · no loot lost</small>':'SHARK ATTACK<small>Back aboard your ship · no loot lost</small>',2400);
       }
@@ -1025,13 +1034,16 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     sfx?.cannon?.(Math.min(.25,vol(a)*.25));
   }
   // Ambient raiders can rout you, but never run the multiplayer KO/loot path.
-  function takePatrolHit(n, attacker='PILLY PATROL') {
+  function takePatrolHit(n, attacker='PILLY PATROL', muzzle=null) {
     const W=walker.w;
     if (ADM.god || !me.onFoot || me.down || me.guard>0 || inHouse?.() || !victimOpen(W)) return;
+    const hpBefore=me.hp;
     me.hp=Math.max(0,me.hp-n); me.lastHitT=t; me.repT=0; me.repairing=false;
+    if (muzzle && me.hp < hpBefore) incoming.hit(shotBearing(muzzle.x - W.x, muzzle.z - W.z));
     sfx?.playerHit?.(.55);
     if (me.hp>0) return;
     cancelAttack(); walker.cancelCrouch?.();
+    incoming.clear();
     me.hp=ARENA.hp; me.guard=3;
     const ctf=captureFlag?.();if(ctf?.mine()){ctf.ko();if(ctf.respawn()){say(attacker+' · BACK AT YOUR ROOK',2200);return;}}
     if(respawnOnShip?.()){
@@ -1049,7 +1061,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     return [x, z, Math.atan2(cx - x, cz - z)];
   }
   function footRegen(dt) { footRegenStep(me, dt, t, ARENA.hp); } // [t1724u]
-  function respawn() { cancelAttack(); const W = walker.w, open = STANCES_ON && !me.downArena;
+  function respawn() { incoming.clear(); cancelAttack(); const W = walker.w, open = STANCES_ON && !me.downArena;
     me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; walker.w.down = false; me.guard = ARENA.guardS * (open ? 2 : 1); me.life = (me.life + 1) % 50000; me.downArena = 0;
     if(captureFlag?.()?.respawn()){setStance(0,true);say('CTF · BACK AT YOUR ROOK',1800);return;}
     if (open) {
@@ -1092,7 +1104,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
         const d = Math.hypot(p.x - walker.w.x, p.z - walker.w.z);
         const ok = STANCES_ON ? me.onFoot && d <= peerReach(ba[0]) && victimOpen(p) // [backpack-pvp] any stance of mine, their weapon's reach, never from inside a Safe Zone
           : me.zone && ba[0] === me.zone && d <= (me.zone === Z_PIT ? 5.5 : 70);
-        if (delta > 0 && ok && !isMate(m.i, r) && fallsLayerAllowsHit(world,walker.w,p)) takeHit(delta, r.name, m.i); } }
+        const hpBefore = me.hp;
+        if (delta > 0 && ok && !isMate(m.i, r) && fallsLayerAllowsHit(world,walker.w,p)) takeHit(delta, r.name, m.i);
+        if (me.hp < hpBefore) {
+          incoming.hit(receivedBearing(m.bdir?.[myId()], ba[4] === Z_RANGE, p, walker.w));
+        }
+      }
+    }
   }
   // HP bars over the pirates you fight (canvas sprite, redrawn only when it changes)
   function hpBar(r) { if (!r.bar) { const c = document.createElement('canvas'); c.width = 128; c.height = 20; const t = new THREE.CanvasTexture(c); r.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); r.bar.scale.set(1.3, 0.2, 1); r.bar.renderOrder = 9; r.bar.position.y = 2.45; r.bar.userData.c = c; r.obj.add(r.bar); r.barV = -1; }
@@ -1185,12 +1203,20 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     glimmers.finish();
     drawHud();
   }
-  function leave() { glimmers.clear(); if (walker?.w) walker.w.down = false; cancelAttack(); pillyHits.reset(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
+  function leave() { incoming.clear(); glimmers.clear(); if (walker?.w) walker.w.down = false; cancelAttack(); pillyHits.reset(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
   function netState() {
     const cw = crewFight?.wire?.('me') || { cm: 0, ct: '' }; // [backpack-pvp] cm 1 gun | 2 sword, ct = the pirate whose crew yours fights
-    if (STANCES_ON ? !me.onFoot : !me.zone) return { ba: 0, cm: cw.cm, ct: cw.ct }; // [backpack-pvp] stances: ba rides whenever you are on foot (ba[0] = held: 0 unarmed)
-    const out = { cm: cw.cm, ct: cw.ct, ba: [me.zone, Math.round(me.hp), me.life, me.seq, me.kind, Math.max(0, SWORD_IDS.indexOf(swordId)), me.down > 0 ? 1 : 0, Math.max(0, MUSKET_IDS.indexOf(musketId)), me.team] };
-    if (dealt.size) { const bh = {}; for (const [id, d] of dealt) if (fnet.peers.has(id)) bh[id] = [d.life, d.n]; out.bh = bh; }
+    if (STANCES_ON ? !me.onFoot : !me.zone) return { ba: 0, cm: cw.cm, ct: cw.ct, bdir: null }; // [backpack-pvp] stances: ba rides whenever you are on foot (ba[0] = held: 0 unarmed)
+    const out = { cm: cw.cm, ct: cw.ct, bdir: null, ba: [me.zone, Math.round(me.hp), me.life, me.seq, me.kind, Math.max(0, SWORD_IDS.indexOf(swordId)), me.down > 0 ? 1 : 0, Math.max(0, MUSKET_IDS.indexOf(musketId)), me.team] };
+    if (dealt.size) {
+      const bh = {};
+      for (const [id, d] of dealt) if (fnet.peers.has(id)) {
+        bh[id] = [d.life, d.n];
+        // Cover missed 1 Hz updates without carrying old headings forever.
+        if (t - d.at < 4) (out.bdir ??= {})[id] = d.bearing;
+      }
+      out.bh = bh;
+    }
     return out;
   }
   // [Emerly] fight sync: while you and at least one other pirate are in the same area, ask the harbor room (js/transport.js Batcher.boost,
@@ -1213,7 +1239,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // shop card renders (tools/battle/weapon_thumbs.html): pose any loaded v5 pirate with a weapon, outside the game loop
   function preview(obj, zone, id, act = null) { const R = { ...rig(obj), obj }; if (!hookBody(R)) return null; R.st.zone = zone; R.st.w = 1; R.st.act = act;
     dress(R, zone, zone === Z_PIT ? id : SWORD_DEFAULT, zone === Z_RANGE ? id : MUSKET_DEFAULT); return R; }
-  return { hpState: () => ({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
+  return { incoming, hpState: () => ({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
     swordTiming: ARENA.sword,
     voyageLine:()=>{const {lanes,line,y}=BA.RANGE;const [x,z]=H(...BA.rangeTown(lanes[Math.floor(lanes.length/2)],line+.65));return {x,z,y};},
     voyageLoadout:slot=>slot==='blade'?SWORD_IDS.includes(swordId):slot==='gun'&&MUSKET_IDS.includes(musketId),

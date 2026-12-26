@@ -1,6 +1,7 @@
 // East coast. Geometry uses the same foot-world metres as the four walkable
 // rectangles. The ship slots, signs, ladders and metal bollards are separate.
 import * as THREE from 'three';
+import {wharfStack,pierCase} from './climbTops.js';
 import {eastPileStations} from '../dock/eastPort.js';
 
 const Y=2.95,UP=[0,1,0],X=[1,0,0];
@@ -276,9 +277,7 @@ export function eastQuay({low=false,texture=null,skull=null,distant=false}={}){
     pennant(533.77,-156+side*6.86,side,7.85,4.04);
     lamp(526.11,-156+side*26.25,2.39);
     barrier([526.29,-156+side*(44.48+extension)],[533.45,-156+side*(44.48+extension)],2);
-    crate(526.56,-156+side*17.23,1.36);
-    crate(526.56,-156+side*18.69,1.25);
-    if(!low)crate(526.56,-156+side*17.72,.935,Y+1.36);
+    for(const q of wharfStack(side))crate(...q);
     barrel(526.88,-156+side*20.14);
     barrel(533.47,-156+side*22.34);
     barrel(533.36,-156+side*23.46,Y,.51);
@@ -294,14 +293,14 @@ export function eastQuay({low=false,texture=null,skull=null,distant=false}={}){
       lamp(561.14,z,1.45);
       lamp(584.11,z,1.45);
       if(side===1) {
-        crate(549.64,mid+side*5.25,1.24);
+        crate(...pierCase(mid,side));
         barrel(551.0,mid+side*5.18);
         barrel(552.09,mid+side*5.29,Y,.49);
         lamp(607.68,mid+4.1,2.38);
       } else {
         pennant(607.98,mid-4.51,1,5.35,2.62);
         barrel(598.3,mid-5.36);
-        crate(599.78,mid-5.31,1.31);
+        crate(...pierCase(mid,side));
         if(!low)barrel(600.99,mid-5.61,Y,.344);
       }
     }

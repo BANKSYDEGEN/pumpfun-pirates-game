@@ -1,3 +1,4 @@
+import { aboveTop, topY, topIndex, roofBand, wharfCrates } from './climbTops.js';
 import { THORN_BRIDGE, thornTrail } from './thornTrail.js';
 import { buildThornBridge } from './thornBridge.js';
 import {walkField,plankPose,gradeWalks} from './walkField.js';
@@ -2336,6 +2337,9 @@ function vantage(q, ty, up, d0, d1) { let best = null;
   return best ? best.p : [q.x + d1, H(q.x + d1, q.z) + 20, q.z]; }
 
 // ---------- colliders (world): circles + oriented boxes, spatial hash ----------
+const tops=topIndex();
+export const climbTopAt=tops.at;
+export {topY};
 const CIRC = [], BOXES = [], CELL = 16, HASH = new Map();
 function hashAdd(o, x, z, r) { for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const k = i * 4096 + j; if (!HASH.has(k)) HASH.set(k, []); HASH.get(k).push(o); } }
 function addCirc(x, z, r, trunk = 0, height) {
@@ -2349,7 +2353,8 @@ function addBox(x, z, w, d, yaw, height) {
   if (!o.retiredCurb && !o.retiredSkullRear && !o.retiredRouteStair && !o.retiredRouteProp) {
     // Thin stone guards can straddle a grid boundary with the player
     // centre in the next cell. Index the full padded box at the fort.
-    const pad = o.fortBody ? .45 : 0;
+    const pad = o.fortBody || o.walkTop ? .45 : 0;
+    if(o.walkTop)tops.add(o);
     hashAdd(o, x, z, Math.hypot(o.hx+pad, o.hz+pad));
   }
 }
@@ -2425,7 +2430,8 @@ export function hitCollider(x, z, rad = 0.45, fromX, fromZ) {
   // Moving bodies use the same padded stone boxes as the walls below.
   if(fromX===undefined&&fortMantleMerlon(x,z,LAYER,rad))return true;
   const list = HASH.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
-  if (list) for (const o of list) { if (o.off || o.sup || (o.y0 !== undefined && !yIn(o, 0, LAYER ?? H(x, z)))) continue; if(o.fortWestSill&&LAYER!=null&&LAYER>=fortWestSillY(z))continue; if (o.t === 0) {
+  if (list) for (const o of list) { if (o.off || o.sup || (o.y0 !== undefined && !yIn(o, 0, LAYER ?? H(x, z)))) continue; if(o.walkTop&&LAYER!=null&&aboveTop(o,x,z,LAYER,fromX,fromZ))continue;
+    if(o.fortWestSill&&LAYER!=null&&LAYER>=fortWestSillY(z))continue; if (o.t === 0) {
       if (o.trunk ? trunkOverlaps(o, x, z, LAYER, H, rad)
         : Math.hypot(x - o.x, z - o.z) < o.r + rad) return true;
     }   // o.sup = removed / moved by the owner (!cdel_ / !cmod_)
@@ -2434,7 +2440,7 @@ export function hitCollider(x, z, rad = 0.45, fromX, fromZ) {
       if (!(Math.abs(lx) < o.hx + rad && Math.abs(lz) < o.hz + rad)) continue;
       // Stepping down beside a wall can put the edge of the capsule in
       // its margin. Permit sliding along that face or backing away.
-      if (o.fortBody && fromX !== undefined) {
+      if ((o.fortBody || o.walkTop) && fromX !== undefined) {
         const u = fromX - o.x, v = fromZ - o.z;
         const px = u*o.c-v*o.s, pz = u*o.s+v*o.c;
         const before = Math.max(Math.abs(px)-o.hx, Math.abs(pz)-o.hz);
@@ -2855,6 +2861,19 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     W(k, box(len * 0.2, 0.2, len * 0.75), WOOD_L, 2, M(0, 1.75, -len * 0.05), false);
     if (sails) for (const [mz, mh] of [[len * 0.15, len * 0.75], [-len * 0.2, len * 0.6]]) { W(k, cyl(0.2, 0.25, mh, 6), WOOD_D, 2, M(0, mh / 2, mz), false); W(k, box(len * 0.34, mh * 0.42, 0.15), CREAM, 12, M(0, mh * 0.6, mz + 0.4), false); } }, 0);
   const shack = (lx, lz, ly, w, d, stilt, c) => at(lx, lz, ly, () => { // wooden shack (on stilts at the waterline)
+    const [wx,wz]=T(lx,lz), angle=CO.t2wYaw(ly);
+    const eave=stilt+3.10,run=d/2+(beachBuild ? .31 : 0);
+    addBox(wx,wz,w,d,angle,{y0:stilt-.12,y1:eave});
+    addBox(wx,wz,w+1.20,run*2,angle,roofBand(eave+(beachBuild ? .085 : .10)/Math.cos(.55),run,.55));
+    // A packing case on the landward side puts the eave within arm's reach.
+    // Keep the sea hut, boardwalk and canoe approaches clear.
+    if(ly===0){
+      const u=w*.23,v=-run-1.04,size=1.38;
+      const x=wx+Math.cos(angle)*u+Math.sin(angle)*v;
+      const z=wz-Math.sin(angle)*u+Math.cos(angle)*v,bed=H(x,z)-.025;
+      k.detail('hut_case_'+lx,()=>crate(k,M(u,bed,v,.08),size));
+      addBox(x,z,size,size,angle+.08,{walkTop:true,y0:bed,y1:bed+size});
+    }
     if(beachBuild){
       k.pn+=9; // four old piles, deck, cabin walls, door and two roof slabs
       k.detail('beach_hut_'+lx,()=>{
@@ -3026,7 +3045,8 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   for (const p of CO.PIERS) { if (PV2 && !PV.keepOldPier(p.lx)) continue; stem(p.lx, p.lz0, p.head0); deck(p.lx, (p.head0 + p.head1) / 2, p.half * 2, p.head1 - p.head0);
     for (const t of [-12, 12]) for (const e of [-8.5, 8.5]) { const [x, z] = T(p.lx + t + e, p.head1 - 0.7); if (KP) kp(k, 'bollard', M(x, PY + 0.16, z)); }
     for (const sx of [-1, 1]) torchPost(k, F, ...(([x, z]) => [x, PY + 0.15, z])(T(p.lx + sx * (p.half - 1), (p.head0 + p.head1) / 2)));
-    { const [x, z] = T(p.lx - 2.2, p.head0 + 1.6); crate(k, M(x, PY + 0.16, z, 0.3 + p.k)); } { const [x, z] = T(p.lx + 2.4, p.head0 + 1.5); barrel(k, M(x, PY + 0.16, z)); }
+    { const [x, z] = T(p.lx - 2.2, p.head0 + 1.6); crate(k, M(x, PY + 0.16, z, 0.3 + p.k));
+      addBox(x,z,1.3,1.3,.3+p.k,{walkTop:true,y0:PY+.16,y1:PY+1.46}); } { const [x, z] = T(p.lx + 2.4, p.head0 + 1.5); barrel(k, M(x, PY + 0.16, z)); }
     // Clear the two west beach side landings for canoe boarding.
     const canoeJetty = p.k === 2 || p.k === 3;
     stem(p.lx - 30, 4, 22, !canoeJetty);
@@ -4398,6 +4418,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return true;
     const surf = waterAt(x, z); if (surf !== null && seaLimit(x, z, h, surf)) return true;       // open sea / the berths stay off limits
     if (fx === undefined) return false;
+    if(tops.at(x,z,LAYER))return false; // solid sides and owner edits were checked above
     const d = Math.hypot(x - fx, z - fz); if (d < 1e-4) return false;
     if (coveTower(fx, fz) && coveDeckAt(x, z) === null) return true;                               // the diving tower's rails (dive off the board)
     const to = groundAt(x, z), fromG = groundAt(fx, fz), fs = waterAt(fx, fz), fromS = fs !== null && fs - fromG > FOOT_SWIM.depth ? fs - FOOT_SWIM.float : fromG;
@@ -4425,10 +4446,18 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const q = INTERACT.find(q => q.id === id); if (q) q.used = false; } // [v122] a dug site fills back in: another map can point here
   function activate(q, t) { if (q.id.startsWith('dig')) { const d = digs.find(d => d.id === q.id); if (d?.wanted && d.t < 0) { mountDig(d);d.t = t; q.used = true; } return 'dig'; } return q.id; }
   const stats = { buildMs: BUILD_MS, chunks: chunks.length, trees: spots.trees.length, palms: spots.palms.length, ferns: spots.ferns.length, rocks: spots.rocks.length, torches: F.length, kitPieces: kitN, kitTris, kitTexBytes: kit ? kit.texBytes : 0, kitKtx2: kit ? kit.ktx2 : false, natPieces: natN, natTris, natTexBytes: nat ? nat.texBytes : 0, natKtx2: nat ? nat.ktx2 : false, cliffs: spots.cliffs.length, groups: groups.map(g => g.name), trailA: Math.round(pathLen(CRIMSON_WALK)), trailB: Math.round(pathLen(TRAILS.B)), street: Math.round(Math.abs(STREET.z1 - STREET.z0)), texBytes: 0 }; // [v348] no foot_shallows height texture by default
-  function jumpCeiling(x,z,y) {
-    return (COASTM && FORT_WALKIN ? fortJumpCeiling(x,z,y) : null) ?? skullJumpCeiling(x,z,y);
+  function walkFloor(x,z,contact=null){
+    const base=groundAt(x,z,contact);
+    const top=tops.at(x,z,LAYER);
+    return top ? Math.max(base,topY(top,x,z)) : base;
   }
-  return { areas, root, update, hideMeadow, battery, lighthouses: lhs, H, groundAt, jumpCeiling, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, setDigMaps, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
+  function jumpCeiling(x,z,y) {
+    const cap=tops.ceiling(x,z,y);
+    return cap ?? (COASTM && FORT_WALKIN ? fortJumpCeiling(x,z,y) : null) ?? skullJumpCeiling(x,z,y);
+  }
+  return { areas, root, update, hideMeadow, battery, lighthouses: lhs, H, groundAt:walkFloor,
+    addWharfCrates(){for(const [x,z,w,y] of wharfCrates)addBox(x,z,w,w,0,{walkTop:true,y0:y,y1:y+w});},
+    jumpCeiling, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, setDigMaps, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
 }
 // ---------- 2D review map (canvas) ----------
 export function drawMap(cv, extraPois = []) {
@@ -4521,7 +4550,17 @@ export function propKit(id, low = false) { const k = new Kit(), kp0 = KP, F = []
   } } finally { KP = kp0; } return k; }
 // placed-prop colliders / decks (foot frame); returns a handle for propUnblock
 export function propBlock(id, x, y, z, ry) { const c = PROP_CAT.find(p => p.id === id)?.col, out = []; if (!c) return out; const n0 = CIRC.length, b0 = BOXES.length;
-  if (c[0] === 'c') addCirc(x, z, c[1]); else if (c[0] === 'b') addBox(x, z, c[1], c[2], ry);
+  if (id==='crate') addBox(x,z,1.3,1.3,ry??0,{walkTop:true,y0:y,y1:y+1.3});
+  else if(id==='hut'||id==='house'){
+    ry??=0;
+    const w=c[1]-.4,d=c[2]-.4,run=d/2+.9,eave=y+.6+(id==='hut'?1:2)*3.4;
+    addBox(x,z,c[1],c[2],ry,{y0:y-.6,y1:eave});
+    const band=roofBand(eave+.14/Math.cos(.6),run,.6,.35);
+    addBox(x,z,w+1.4,run*2,ry,band);
+    const cx=w*.3,cz=-d*.18,base=eave+Math.tan(.6)*run*.6;
+    addBox(x+cx*Math.cos(ry)+cz*Math.sin(ry),z-cx*Math.sin(ry)+cz*Math.cos(ry),1,1,ry,{y0:base-.2,y1:base+2.38});
+  }
+  else if (c[0] === 'c') addCirc(x, z, c[1]); else if (c[0] === 'b') addBox(x, z, c[1], c[2], ry);
   else { const d = { x, z, hw: c[1], hl: c[2] + c[4], yaw: ry, y: y + c[3], pad: c[4] || 0, skirt: c[4] ? ['ground', 'ground'] : null }; addDeck(d); out.push(AREA_DECKS[AREA_DECKS.length - 1]);
     if (id === 'bridge') for (const s of [-1, 1]) addBox(x + Math.cos(ry) * s * 1.5, z - Math.sin(ry) * s * 1.5, 0.2, 10, ry); }
   out.push(...CIRC.slice(n0), ...BOXES.slice(b0)); return out; }

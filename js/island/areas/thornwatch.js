@@ -43,7 +43,7 @@ for(const s of side){
  for(const v of side)thornBoxes.push([s*6.58+v*1.31,-6.46,.22,.22,0,Y,Y+3.35]);
  thornBoxes.push([s*6.58,-7.82,3.62,3.62,0,Y+3.23,Y+3.73]);
  thornBoxes.push([s*4.4,-8.02,.28,.31,0,Y,Y+3.56]);
- thornBoxes.push([s*3.17,-6.08,1.27,1.08,.12*s,Y,Y+(s<0?1.95:1.13)]);
+ thornBoxes.push([s*3.17,-6.08,1.27,1.08,.12*s,Y,Y+(s<0?1.95:1.13),true]);
 }
 thornBoxes.push([0,-8.77,.35,.35,0,Y,Y+8.15]);
 const slate=0x484549,shadow=0x312f2c,base=0x726959,limestone=0xb6a283,cream=0xe6c693,

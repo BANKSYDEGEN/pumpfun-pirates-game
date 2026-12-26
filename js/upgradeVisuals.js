@@ -319,16 +319,28 @@ function rackBlocked(A, cx, z) {
   if (Math.abs(cx) < 0.87 && z < A.masts[0].z) return true;
   if (A.zB == null) return false; // the castle ladders (x 0.6..1.2 off centre) + the shot lockers next to them
   return z>=A.zB-.27&&z<A.zB+A.runB+.34&&Math.abs(cx)>.51; }
-// main-deck boxes [x0, x1, z0, z1] of this build's upgrade parts (body space): the deck walkers keep clear of them
+// Main-deck footprints [x0,x1,z0,z1,top]. Walkers use the footprint, airborne
+// clearance uses the local top of the matching gear in cannons/reload below.
 function deckObstacles(A, lv, ship, crewReserve) {
   const out = [], C = TRAITS.cannons[lv.cannons || 0], R = TRAITS.reload[lv.reload || 0];
-  const sq = (x, z, h) => out.push([x - h, x + h, z - h, z + h]);
+  const sq = (x,z,h,height) => out.push([x-h,x+h,z-h,z+h,ship.userData.walkInfo.deckY(z)+height]);
   out.push(crewReserve);
-  if (C.swivels) A.midT.forEach(t => { if(!clearBoarding(A,A.zAt(t),.45)||!clearLookout(ship,A.zAt(t),.45))return; const w = A.shape.halfW(t) * 0.92, z = A.zAt(t); for (const sx of [1, -1]) out.push([sx * w - 0.4, sx * w + 0.4, z - 0.4, z + 0.4]); }); // rail swivels
-  if (R.racks) A.gunT.forEach((t, i) => { for (const sx of [1, -1]) { const P = rackAt(A, ship, i, sx); if (!P) continue;
-    if (i % 2 === 0) sq(P.x, P.z, 0.36); if (R.linstocks && !LO && i % 2 === 1) sq(P.x, P.z, 0.2); } });
+  if (C.swivels) A.midT.forEach(t=>{
+    const z=A.zAt(t);
+    if(!clearBoarding(A,z,.45)||!clearLookout(ship,z,.45))return;
+    const w=A.shape.halfW(t)*.92;
+    for(const sx of [1,-1])out.push([sx*w-.4,sx*w+.4,z-.4,z+.4,A.shape.top(t)+1.06]);
+  });
+  if (R.racks) A.gunT.forEach((t,i)=>{
+    for(const sx of [1,-1]){
+      const P=rackAt(A,ship,i,sx);
+      if(!P)continue;
+      if(i%2===0)sq(P.x,P.z,.36,LO ? .296 : .444);
+      else if(R.linstocks&&!LO)sq(P.x,P.z,.2,1.09);
+    }
+  });
   if (R.lockers) for (const sx of [1,-1]) { const locker=lockerAt(A,ship,sx);
-    if(locker){const {x,z}=locker;out.push([x-.5,x+.5,z-.3,z+.3]);}
+    if(locker){const {x,y,z}=locker;out.push([x-.5,x+.5,z-.3,z+.3,y+.71]);}
   }
   return out;
 }

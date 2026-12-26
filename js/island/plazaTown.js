@@ -684,7 +684,7 @@ export function buildPlazaV2(h) {
     // colliders: the walls (door gap 4.4 m), the counter, the back bench, the crates
     const box2 = (lx, lz, a, b) => addBox(...T(F0.lx + lx, cz + lz), a, b, yaw0);
     box2(0, -hd + t / 2, w + 0.6, t + 0.6); for (const sx of [-1, 1]) { box2(sx * (hw - t / 2), 0, t + 0.6, d + 0.6); box2(sx * px, hd - t / 2, pier + 0.3, t + 0.6); }
-    box2(0, -hd + 2.3, CL + 0.4, 1.6); box2(0, -hd + t + 0.45, CL + 0.3, 1.0); for (const sx of [-1, 1]) for (const zz of [-1.2, 1.6]) box2(sx * (hw - t - 0.6), zz, 1.0, 1.0);
+    box2(0, -hd + 2.3, CL + 0.4, 1.6); box2(0, -hd + t + 0.45, CL + 0.3, 1.0); for (const sx of [-1, 1]) for (const zz of [-1.2, 1.6]) addBox(...T(F0.lx+sx*(hw-t-.6),cz+zz),.90,.90,yaw0,{walkTop:true,y0:Y0,y1:Y0+.88});
   }
   // [v250] walk-in storefront colliders: walls + door gap (match Blender arch ow), no solid footprint — same pattern as fishHall / marketInside
   function shopWalkInCols(s) {

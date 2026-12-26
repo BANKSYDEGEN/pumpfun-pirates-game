@@ -18,7 +18,7 @@ import { AI_PILLY_CREW } from './features.js';
 import * as THREE from 'three';
 import { pirateFigure } from './pirates.js';
 import { crewGear, CREW_LOOK } from './crewLoadout.js';
-import { applyGear } from './pirateGear.js';
+import { applyGear, SKIN_SWATCHES, HAIR_SWATCHES, EYE_SWATCHES } from './pirateGear.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { wind } from './ships.js';
 import { V4, CREW_H, crewPirateV4, crewPirateV4Dressed, crewFemale, indexSeatShape } from './crewV4.js'; // [v101] Raul's v4 pirates as the crew (baked poses, same single draw call)
@@ -255,7 +255,12 @@ vec3 helmLighting(vec3 albedo, vec3 N, vec3 V, vec3 L, vec2 grain, float surface
   float oil=.017+.022*sky+.017*glint+.08*edge+.065*pow(highlight,34.)*d;
   return wood*(.48+.79*d)+oil*horizon*(.94+.1*lines*sin(t));
 }`;
+const crewDyeGLSL=(name,swatches)=>`vec3 ${name}(float i){const vec3 p[${swatches.length}]=vec3[${swatches.length}](${swatches.map(s=>`vec3(${C(s[1]).toArray().map(v=>v.toFixed(9)).join(',')})`).join(',')});return p[int(clamp(floor(i*${(swatches.length-1).toFixed(1)}+.5),0.,${(swatches.length-1).toFixed(1)}))];}`;
+const CREW_DYES = [crewDyeGLSL('crewSkinDye',SKIN_SWATCHES),crewDyeGLSL('crewHairDye',HAIR_SWATCHES),crewDyeGLSL('crewIrisDye',EYE_SWATCHES)].join('\n');
 const FRAG = `uniform vec3 uSunV;
+uniform float uCrewTint;
+${CREW_DYES}
+vec4 crewStripe(vec2 uv){return vec4(uv.x < .5 && fract(uv.y) >= .5 ? vec3(${C(0x222c4e).toArray().map(v=>v.toFixed(9)).join(',')}) : vec3(1.),1.);}
 uniform float uDeckLight;
 uniform vec3 uDeckKeyDir, uDeckKey, uDeckUp, uDeckSky, uDeckGround; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vK;
 ${HELM_LIGHTING}
@@ -265,9 +270,38 @@ void main(){ vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; /* [v122] doub
   float band = d > 0.35 ? 1.0 : (d > -0.1 ? 0.78 : 0.58);
   float rim = 1.0 - clamp(dot(N, normalize(vV)), 0.0, 1.0);
   vec3 base = vC;
-  if (vK > -0.5) { // [v101] v4 pirate: body atlas (baked light) x tint colour, or the face decal (alpha-tested)
-    vec4 tx = vK < 0.5 ? texture2D(tA0, vUv) : vK < 1.5 ? texture2D(tA1, vUv) : vK < 2.5 ? texture2D(tF0, vUv) : vK < 3.5 ? texture2D(tF1, vUv) : vK < 4.5 ? texture2D(tS, vUv) : vK < 5.5 ? texture2D(tE0, vUv) : texture2D(tE1, vUv); // [crew holes] 5 / 6 = the v5 eyes' own map
-    if ((vK > 1.5 && vK < 3.5) || vK > 4.5) { if (tx.a < 0.5) discard; base = tx.rgb; rim = 0.0; } else base = vC * tx.rgb; // [v106] slot 4 = captain's gear (stripe tex x colour)
+  if (vK > -0.5) { // [v101] v4 body/wardrobe/alpha decals
+    bool maskedBody=uCrewTint>.5 && vK>7.5 && vK<11.5;
+    bool femaleBody=vK>8.5&&vK<9.5;
+    bool pureMaleHair=vK>9.5&&vK<10.5;
+    bool mixedMale=vK>10.5;
+    bool solidBodyHair=uCrewTint>.5 && vK>6.5 && vK<7.5;
+    // The old female-face sampler was redundant with the skull badge on
+    // canonical V9. The stripe is exactly its prior 2x2 nearest lookup.
+    // Reuse both sampler bindings for existing canonical tint textures.
+    vec4 tx = solidBodyHair ? vec4(1.) : maskedBody ? (femaleBody?texture2D(tA1,vUv):texture2D(tA0,vUv))
+      : vK < 0.5 ? texture2D(tA0, vUv) : vK < 1.5 ? texture2D(tA1, vUv) : vK < 2.5 ? texture2D(tF0, vUv)
+      : vK < 3.5 ? (uCrewTint>.5?texture2D(tF0,vUv):texture2D(tF1,vUv))
+      : vK < 4.5 ? (uCrewTint>.5?crewStripe(vUv):texture2D(tS,vUv)) : vK < 5.5 ? texture2D(tE0, vUv) : texture2D(tE1, vUv);
+    if(maskedBody){
+      // Same original atlas RGB, texture masks and dye equations used by
+      // the native compact V9. No baked orange/red base multiplied into
+      // the crew's individual complexion; eyebrows/tattoo/iris edges keep
+      // their authored masks. Female solid hair is handled by its triangles.
+      vec3 mask7=femaleBody?texture2D(tS,vUv).rgb:texture2D(tF1,vUv).rgb;
+      float sourceLuma=dot(tx.rgb,vec3(.2126,.7152,.0722));
+      if(pureMaleHair){
+        // Authored pure-hair triangles cannot show a skin-coloured tear
+        // or iris from a coarsened UV seam. Keep original luminance detail.
+        base=crewHairDye(vC.g)*(sourceLuma/.38);
+      }else{
+        base=mix(tx.rgb,crewSkinDye(vC.r)*(sourceLuma/.43),mask7.r);
+        if(mixedMale)base=mix(base,crewHairDye(vC.g)*(sourceLuma/.38),mask7.g);
+        base=mix(base,crewIrisDye(vC.b)*max(.16,tx.b/.6),mask7.b);
+      }
+    }else if(solidBodyHair){base=vC;}
+    else if ((vK > 1.5 && vK < 3.5) || vK > 4.5) { if (tx.a < 0.5) discard; base = tx.rgb; rim = 0.0; }
+    else base = vC * tx.rgb;
     band = mix(1.0, band, 0.55); }
   vec3 col = base * band * (rim > 0.78 ? 0.25 : 1.0); // inked silhouette edge (bold-outline NFT look) without an outline mesh
   if (vK < -1.5) col = helmLighting(helmAlbedo(vC,vUv,vK), N, normalize(vV),
@@ -311,7 +345,7 @@ function stripeTex() { if (_stripe) return _stripe;
   _stripe.magFilter = _stripe.minFilter = THREE.NearestFilter; _stripe.wrapT = THREE.RepeatWrapping; _stripe.colorSpace = THREE.SRGBColorSpace; _stripe.needsUpdate = true; return _stripe; }
 function crewMaterial() {
   const m = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHuman: { value: new THREE.Vector3(1,1,1) }, uBodyS: { value: PIRATE_STANDING_HEIGHT/(V4?CREW_H:1.14) }, uNativeCrew: { value: 0 }, uShoreAway: { value: 0 }, uWalkFollow:{value:Array.from({length:3},()=>new THREE.Vector4())},uWalkFollowMeta:{value:new THREE.Vector4()}, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 },
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHuman: { value: new THREE.Vector3(1,1,1) }, uBodyS: { value: PIRATE_STANDING_HEIGHT/(V4?CREW_H:1.14) }, uNativeCrew: { value: 0 }, uShoreAway: { value: 0 }, uWalkFollow:{value:Array.from({length:3},()=>new THREE.Vector4())},uWalkFollowMeta:{value:new THREE.Vector4()}, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 }, uCrewTint:{ value: V4?.tintMasks?1:0 },
       uDeckKeyDir: { value: new THREE.Vector3() }, uDeckUp: { value: new THREE.Vector3() },
       uDeckKey: { value: new THREE.Color() }, uDeckSky: { value: new THREE.Color() }, uDeckGround: { value: new THREE.Color() },
       uHelmDeckMap: { value: null }, uHelmTrimMap: { value: null }, uHelmTimber: { value: new THREE.Color() },
@@ -319,7 +353,7 @@ function crewMaterial() {
     vertexShader: V4 ? VERT.replaceAll('vec3(0.0, 0.36, 0.0)', `vec3(0.0, ${V4.hipY.toFixed(3)}, 0.0)`).replaceAll('vec3(0.0, 0.72, 0.0)', `vec3(0.0, ${V4.shY.toFixed(3)}, 0.0)`)
       .replaceAll('vec3(0.0, 0.92, 0.25)', `vec3(0.0, ${(V4.eyeY - 0.05).toFixed(3)}, 0.25)`) : VERT, fragmentShader: FRAG, fog: true, side: THREE.DoubleSide,
   });
-  if (V4) { const [a0, a1, f0, f1, e0, e1] = V4.tex; Object.assign(m.uniforms, { tA0: { value: a0 }, tA1: { value: a1 }, tF0: { value: f0 }, tF1: { value: f1 }, tS: { value: stripeTex() }, tE0: { value: e0 || a0 }, tE1: { value: e1 || a1 } }); }
+  if (V4) { const [a0, a1, f0, f1, e0, e1] = V4.tex;const masks=V4.tintMasks; Object.assign(m.uniforms, { tA0: { value: a0 }, tA1: { value: a1 }, tF0: { value: f0 }, tF1: { value: masks?.[0]||f1 }, tS: { value: masks?.[1]||stripeTex() }, tE0: { value: e0 || a0 }, tE1: { value: e1 || a1 } }); }
   m.uniforms.uT = wind.uTime; // shared clock: every client animates the same way
   return m;
 }
@@ -603,7 +637,7 @@ function crewGeo(seats, chunks, tag, prepared = null) {
     geo.setAttribute('aOrigin', new THREE.BufferAttribute(origins, 3));
     geo.setAttribute('aInfo', new THREE.BufferAttribute(roles, 4));
     recordCrewPropSpans(geo, propSpans);
-    geo.userData.crewPaintSlots=(chunks?.m?.paintTex?1:0)|(chunks?.f?.paintTex?2:0);
+    geo.userData.crewPaintSlots=(chunks?.m?.paintTex?1:0)|(chunks?.f?.paintTex?2:0);geo.userData.crewTintMask=!!V4?.tintMasks;
     return geo;
   } finally {
     // Only the just-merged lookout temporary is ours to dispose.
@@ -738,7 +772,7 @@ export function rebakeCrewV4(root) {
     // Retain live pose/light bindings and add the atlas samplers that the
     // early procedural material did not have. Keep the object identity too.
     for (const [key, uniform] of Object.entries(nm.uniforms)) om.uniforms[key] ??= uniform;
-    om.uniforms.uBodyS.value = nm.uniforms.uBodyS.value;
+    om.uniforms.uBodyS.value = nm.uniforms.uBodyS.value;om.uniforms.uCrewTint.value=nm.uniforms.uCrewTint.value;
     om.vertexShader = nm.vertexShader; om.needsUpdate = true;
     nm.dispose();
     const old = mesh.geometry, geo = crewGeo(lod.userData.seats, null, ''); geo.boundingSphere = old.boundingSphere ? old.boundingSphere.clone() : new THREE.Sphere(new THREE.Vector3(0, 1, 0), 30);
@@ -826,13 +860,13 @@ export function addLookout(ship, body, { at, r = 0.8, size = 0.9, v = 5, aiPilly
   if (lod) { lod.userData.seats?.push(seatRec); lod.userData.nativeV7?.setGear(lod.userData.nativeV7.gear,lod.userData.nativeV7.colors).catch(e=>console.warn('[crew] native lookout',e));
     const mesh = lod.children[0], old = mesh.geometry, geo = mergeCrewLookout(old, seatGeom); if(!shared)g.dispose();
     appendCrewPropSpan(old, geo, seatGeom.index.count);
-    geo.userData.crewPaintSlots=old.userData.crewPaintSlots||0;
+    geo.userData.crewPaintSlots=old.userData.crewPaintSlots||0;geo.userData.crewTintMask=old.userData.crewTintMask||!!V4?.tintMasks;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(old.boundingSphere?.radius || 30, reach));
     mesh.geometry = geo; old.dispose(); return lod;
   }
   const mat = crewMaterial(), mesh = new THREE.Mesh(g, mat); mat.uniforms.uS.value = 1.35; info[3] = size / 1.35;
   g.attributes.aInfo.array.forEach((_, i, a) => { if (i % 4 === 3) a[i] = info[3]; });
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(30, reach)); mesh.userData.crewMesh = true;
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(30, reach));g.userData.crewTintMask=!!V4?.tintMasks; mesh.userData.crewMesh = true;
   recordCrewPropSpans(g, [[0, g.index.count]]);
   mesh.onBeforeRender = (rr, sc, cam) => {
     deckInverseAxes(mesh.matrixWorld,mat.uniforms.uHuman.value);
@@ -916,8 +950,9 @@ export function dressCrew(body, skinId) {
   const lod = crewLodOf(body); if (!lod) return false;
   const geo = lod.children[0].geometry, col = geo.attributes.color; if (!col) return false;
   const a = col.array, base = geo.userData.baseColor || (geo.userData.baseColor = a.slice()), m = outfitMap(skinId);
+  const tintUV=geo.userData.crewTintMask?geo.attributes.uv?.array:null;
   if (!m) a.set(base);
-  else for (let i = 0; i < a.length; i += 3) { const t = m.get(_key(base[i], base[i + 1], base[i + 2]));
+  else for (let i = 0; i < a.length; i += 3) { const u=tintUV?tintUV[i/3*2]:-1;const t=u>=16&&u<24?null:m.get(_key(base[i], base[i + 1], base[i + 2]));
     if (t) { a[i] = t.r; a[i + 1] = t.g; a[i + 2] = t.b; } else { a[i] = base[i]; a[i + 1] = base[i + 1]; a[i + 2] = base[i + 2]; } }
   col.needsUpdate = true; lod.userData.outfit = skinId; return true;
 }

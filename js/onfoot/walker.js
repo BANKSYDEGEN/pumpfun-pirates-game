@@ -28,7 +28,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   const cam = new THREE.Vector3(), tgt = new THREE.Vector3(), drift = { x: 0, z: 0, spill: false }, freeSwim = createFreeSwim({ w,world,camera,low,swimSpeed:PHYS.swim[0],swimMultiplier:()=>adminMovementMul('swim'),canExplore,canDeepDive });
   // Steering velocity belongs to this walker. Clear it whenever another controller
   // takes ownership, and after a teleport, a stopped stick or a blocked move.
-  let spillX=0,spillZ=0,spillTime=0,mantleLaunch=null;
+  let spillX=0,spillZ=0,spillTime=0,mantleLaunch=null,pendingGrab=null;
   let vx = 0, vz = 0, slideYaw = 0, slideLeft = 0, sprintHeld = false, priorAdminMul = 1;
   w.down = false; w.cameraDrop = 0;
   function stance(crouch, slide = false) {
@@ -62,7 +62,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     return true;
   }
   function resetMotion() {
-    spillX=spillZ=spillTime=0;mantleLaunch=null;
+    spillX=spillZ=spillTime=0;mantleLaunch=pendingGrab=null;
     vx = vz = 0;
     cancelCrouch(); sprintHeld = false; w.cameraDrop = 0; w.stairOffset = 0;
     w.body.jumpBuffer = 0; w.body.ledge = false; w.body.ev = null;
@@ -125,21 +125,35 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     const preferred=adminMovementMul('jump');
     const boost=preferred>1&&authoredHeight==null&&groundJump&&!w.crouch&&!w.slide&&!w.carryK&&world.adminJumpAllowed?.(w)!==false?preferred:1;
     if(!jumpBody(b,authoredHeight??JUMP.h*boost))return false;
-    mantleLaunch=groundJump?w.y:null;
+    pendingGrab=null;mantleLaunch=groundJump?w.y:null;
     w.jumps++;w.landT=-9;return true;
   }
   function beginClimb(f,s,mag) {
     const b=w.body;
-    const air=b.air,launch=mantleLaunch;
-    if(air&&launch!==null)mantleLaunch=null; // only one attempt per actual jump
+    const air=b.air,queued=pendingGrab,launch=queued?.launch??mantleLaunch;
+    pendingGrab=null;
+    if(air)mantleLaunch=null; // one input window per actual jump
+    if(queued&&(!air||b.airT>queued.until))return false;
     if(w.carryK||w.moveK||w.crouch||w.slide||w.down||w.ride||w.rest||b.swim||b.hop||b.climb||b.wade>.12||
        w.zipVx!=null||w.freeSwimming||
-       (air?(!world.mantle||launch===null||b.airT>.65||mag<.3||f<.38||f/Math.hypot(f,s)<.76):!world.climb))return false;
+       (air?(!world.mantle||launch===null||b.airT>.65||mag<.3||f<.38||f/Math.hypot(f,s)<.67):!world.climb))return false;
     const yaw=mag>.01?w.camYaw:w.eyeView?w.camYaw:w.yaw;
     const sin=Math.sin(yaw),cos=Math.cos(yaw),n=mag>.01?Math.hypot(f,s):1;
     const dx=mag>.01?(sin*f-cos*s)/n:sin,dz=mag>.01?(cos*f+sin*s)/n:cos;
-    const plan=air?world.mantle(w.x,w.z,w.y,launch,dx,dz):world.climb(w.x,w.z,w.y,dx,dz);
-    if(!plan)return false;
+    if(queued){
+      if(dx*queued.dx+dz*queued.dz<.72)return false;
+      if(b.airT<queued.next){pendingGrab=queued;return false;}
+    }
+    const plan=air?world.mantle(w.x,w.z,w.y,launch,dx,dz,!!queued):world.climb(w.x,w.z,w.y,dx,dz);
+    if(!plan){
+      // An early tap is still one attempt. Recheck only surveyed tops,
+      // at most 30 times/s, without changing impulse or jump sequence.
+      if(air&&world.mantleBuffer>0){
+        pendingGrab=queued||{launch,dx,dz,until:b.airT+world.mantleBuffer};
+        pendingGrab.next=b.airT+1/30-1e-7;
+      }
+      return false;
+    }
     const x=w.x,z=w.z,y=w.y;
     const ease=k=>{ k=Math.min(1,Math.max(0,k));return k*k*(3-2*k); };
     let t=0;
@@ -150,11 +164,16 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     }
     const climb=(dt)=>{
       if(w.down){if(!air){w.x=x;w.z=z;w.y=y;}return release(air);}
-      t=Math.min(1,t+Math.min(dt,.05)/.62);
+      t=Math.min(1,t+Math.min(dt,.05)/(plan.duration??.62));
       w.mantle=t;w.jumpQ=false;
-      const advance=ease((t-.31)/.47);
+      // Let the reach and knee lift lead a tall pull-up. Keep the
+      // existing authored rail and ladder timing for the other plans.
+      const pull=!!plan.duration;
+      const advance=pull?ease((t-.45)/.39):ease((t-.31)/.47);
       const a=x+(plan.x-x)*advance,c=z+(plan.z-z)*advance;
-      const h=y+(plan.top-y)*ease(t/.34)+(plan.land===null?0:(plan.land-plan.top)*ease((t-.78)/.22));
+      const lift=pull?ease((t-.025)/.45):ease(t/.34);
+      const settle=pull?ease((t-.84)/.16):ease((t-.78)/.22);
+      const h=y+(plan.top-y)*lift+(plan.land===null?0:(plan.land-plan.top)*settle);
       if(plan.clear){
         const n=Math.max(1,Math.ceil(Math.hypot(a-w.x,h-w.y,c-w.z)/.075));
         for(let j=1;j<=n;j++){
@@ -304,7 +323,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (w.crouch && !w.slide && sprint && !sprintHeld) cancelCrouch();
     sprintHeld = sprint;
     if (w.crouch) run = false;
-    if(w.jumpQ&&beginClimb(f,s,mag)){w.jumpQ=false;return;}
+    if((w.jumpQ||pendingGrab)&&beginClimb(f,s,mag)){w.jumpQ=false;return;}
     { const B0 = w.body, on = SWIM_SURGE.on && B0.swim; if (on && held('jump', K)) w.surge = Math.max(w.surge || 0, 0.3); w.surge = Math.max(0, (w.surge || 0) - dt);   // [Emerly] swim surge (held jump on keys keeps it)
       const tk = on && w.surge > 0 ? SWIM_SURGE.kOf(run && !w.moveK) : 1; /* [v348] exact old jump-swim speeds */ w.sk = (w.sk || 1) + (tk - (w.sk || 1)) * Math.min(1, dt * (tk > (w.sk || 1) ? 5 : 2.5)); SWIM_SURGE.live = B0.swim ? w.sk : 1; }
     if (w.moveK) run = false; // [Timothy tps] aiming down the sights (js/onfoot/tps.js): no sprint
@@ -401,7 +420,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if(shoreBump){w.x=shoreBump.x;w.z=shoreBump.z;vx=vz=0;w.speed=0;}
     const previousY=B.y, previousTread=B.tread;
     stepBody(B, world, w.x, w.z, dt, w.speed);
-    if(!B.air){spillX=spillZ=spillTime=0;mantleLaunch=null;}
+    if(!B.air){spillX=spillZ=spillTime=0;mantleLaunch=pendingGrab=null;}
     if (B.ev === 'land' || B.ev === 'splash') { w.landT = B.landT; w.falls += B.impact > 9 ? 1 : 0; }
     if (B.jumpBuffer > 0) {
       // Compare against the actual contact time, including on a slow phone frame.

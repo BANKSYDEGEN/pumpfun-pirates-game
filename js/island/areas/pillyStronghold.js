@@ -431,7 +431,8 @@ export const pillyStronghold={
       // Body supports end below the coping so a short ascending stride
       // reaches the wall before its capsule meets the stone fascia.
       const support=q.type==='wall'||q.type==='bridge'||q.type==='bastion';
-      h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h-(support ? .52 : 0)});
+      h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h-(support ? .52 : 0),
+        walkTop:q.type==='cargo'||q.type==='stores'||q.type==='cover'});
     }
     for(const q of battlements)h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h});
   },

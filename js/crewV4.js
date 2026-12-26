@@ -3,7 +3,7 @@
 // Stable generic outfit/dye variants never grant items or alter the player's saved Crew Shop uniform.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { loadPirateGLB, TINTS, femaleHairCover, compactV9BodyProfile } from './pirateGLB.js';
+import { loadPirateGLB, TINTS, femaleHairCover, compactV9BodyProfile, v7MaskImage, v7MaskTexture } from './pirateGLB.js';
 import { sharedBodyClips } from './onfoot/retarget.js';
 import { SKIN_SWATCHES, HAIR_SWATCHES, EYE_SWATCHES } from './pirateGear.js';
 import { skullTexture, ITEM_BY_ID } from './pirateItems.js';
@@ -68,7 +68,7 @@ export function skinCrewMesh(mesh, idx, { pos, nrm, part }, offset = 0, scale = 
     part[dst] = parts[best] || 0;
   }
 }
-function bake(gltf, clipName, time, slot) {
+function bake(gltf, clipName, time, slot, masked = false) {
   const scene = cloneCrewBakeRig(gltf.scene); scene.updateMatrixWorld(true);
   const clip = gltf.animations.find(a => a.name === clipName) || gltf.animations.find(a => a.name === 'idle');
   if (clip) { const mx = new THREE.AnimationMixer(scene); mx.clipAction(clip).play(); mx.update(Math.min(time, clip.duration * 0.999)); }
@@ -103,23 +103,33 @@ function bake(gltf, clipName, time, slot) {
       ? src.geometry.getAttribute('_hairCover') || femaleHairCover(src.geometry) : null;
     const idx = src.geometry.index?.array, hairTag = TINTS.indexOf('hair');
     const { uv: U, color: Cc, _tint: T } = src.geometry.attributes;
-    const count = corners(src), atlas = src === body ? slot : /^v5_tattoo/.test(src.name) ? 6 : slot + 10;
+    const count = corners(src), atlas = src === body ? (masked ? 16 + slot : slot) : /^v5_tattoo/.test(src.name) ? 6 : slot + 10;
     skinCrewMesh(src, idx, out, offset);
-    let hairTriangle = false;
+    let hairTriangle = false, maleAtlas = atlas;
     for (let q = 0; q < count; q++) {
       const i = idx ? idx[q] : q, dst = offset + q;
       // Keep the whole triangle on the same atlas slot, even at hair boundaries.
       if (cover && q % 3 === 0) {
         hairTriangle = cover.getX(i) + cover.getX(idx ? idx[q+1] : q+1) + cover.getX(idx ? idx[q+2] : q+2) > 1.5;
       }
+      // Compact male UV simplification can blend across the sculpted
+      // skin/hair islands. Preserve the *authored* geometry tags on pure
+      // triangles: 8 skin, 10 hair, 11 true mixed/other. The latter still
+      // use the complete canonical mask. No interpolated material slots.
+      if(masked&&slot===0&&src===body&&q%3===0){
+        const j=idx?idx[q+1]:q+1,k=idx?idx[q+2]:q+2;
+        const a=T?Math.round(T.getX(i)):-1,b=T?Math.round(T.getX(j)):-1,c=T?Math.round(T.getX(k)):-1;
+        maleAtlas=a===hairTag&&b===hairTag&&c===hairTag?20:a===0&&b===0&&c===0?16:22;
+      }
       if (hairTriangle) {
-        out.uv[dst * 2] = 8.75;
+        // Solid hair uses its own white slot; no ordinary cloth tint or mask.
+        out.uv[dst * 2] = masked ? 14.75 : 8.75;
         const relief=src.geometry.attributes._plaitRelief;
         const tone=relief?plaitTone(Math.round(relief.getX(i)*255)):1;
         out.col[dst * 3] = out.col[dst * 3 + 1] = out.col[dst * 3 + 2] = tone;
         out.tint[dst] = hairTag;
       } else {
-        out.uv[dst * 2] = U ? U.getX(i) + atlas : -1;
+        out.uv[dst * 2] = U ? U.getX(i) + (masked&&slot===0&&src===body?maleAtlas:atlas) : -1;
         out.uv[dst * 2 + 1] = U ? U.getY(i) : -1;
         out.col[dst * 3] = Cc ? Cc.getX(i) : 1;
         out.col[dst * 3 + 1] = Cc ? Cc.getY(i) : 1;
@@ -190,20 +200,30 @@ let _loading = null;
 export function initCrewV4({ lod = 'lo' } = {}) { // [crew holes] lod from pirateBodyLod({ many: true }) in main.js
   if (_loading) return _loading;
   _loading = (async () => {
+    // Load immutable 256px box-prefiltered canonical masks for distant merged crew only.
+    // Native player/crew keep their exact original mask objects and material keys.
+    const maskKeys=['assets/pirates/v7_male_tint_far256.png','assets/pirates/v7_female_tint_far256.png'];
+    const maskReady=Promise.all(maskKeys.map(v7MaskImage)).catch(()=>null);
     const [gm, gf] = await Promise.all([loadPirateGLB(CREW_BODY_GLB.male), loadPirateGLB(CREW_BODY_GLB.female)]);
+    // Only canonical V7 body-only derivatives may reuse the dormant
+    // female face sampler + old stripe sampler. Preserve legacy assets.
+    const bodyOnly=g=>{let body=0,foreign=0;g.scene.traverse(o=>{if(o.isMesh){if(o.isSkinnedMesh&&o.userData?.v7&&o.geometry?.attributes._tint)body++;else foreign++;}});return body===1&&!foreign;};
+    const images=bodyOnly(gm)&&bodyOnly(gf)?await maskReady:null;
+    const tintMasks=images?.every(im=>im?.width>0&&im?.height>0)?maskKeys.map(v7MaskTexture):null;
     gf.animations = sharedBodyClips(gf, gm);
     // V7 keeps its painted face/hair boundaries. V5 hair-rim expansion must never retint this artwork.
     const tpl = {}, tex = [];
     let hipY = 0.36, shY = 0.72, eyeY = 0.97;
     for (const [sex, g, slot] of [['m', gm, 0], ['f', gf, 2]]) {
-      const idle = bake(g, 'idle', 0, slot), gun = bake(g, 'cannon', 0, slot);
+      const idle = bake(g, 'idle', 0, slot, !!tintMasks), gun = bake(g, 'cannon', 0, slot, !!tintMasks);
       let y0 = Infinity, y1 = -Infinity; for (let i = 1; i < idle.out.pos.length; i += 3) { y0 = Math.min(y0, idle.out.pos[i]); y1 = Math.max(y1, idle.out.pos[i]); }
       const k = CREW_H / (y1 - y0);
       if (sex === 'm') { if (idle.hip) hipY = (idle.hip.y - y0) * k; if (idle.sh) shY = (idle.sh.y - y0) * k; if (idle.head) eyeY = (idle.head.y - y0) * k + 0.12; }
       tpl[sex] = { idle: finish(idle, k, y0), cannon: finish(gun, k, y0), k, y0 }; tex[slot === 0 ? 0 : 1] = idle.tex[0]; tex[2] ||= skullTexture(); tex[3] ||= idle.tex[3] || skullTexture(); tex[slot === 0 ? 4 : 5] = idle.tex[2] || null; // [v123] v5 has no face decal: slot tF0 = the hat skull
     }
     for (const t of tex) if (t) { t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }
-    V4 = { version: 9, ready: false, tpl, tex, hipY, shY, eyeY, generic: [] };
+    if(tintMasks&&tex[2]!==tex[3])throw Error('Unexpected legacy face texture; refusing crew tint sampler reuse');
+    V4 = { version: 9, ready: false, tpl, tex, tintMasks, hipY, shY, eyeY, generic: [] };
     // One-time cached V7 clothing bakes, never live per-seat skeletons. No ownership or wire data changes.
     for (const style of GENERIC_CREW_STYLES) { const chunks = await crewGearV4(style, null, { parallelFit: true }); if (chunks) V4.generic.push(chunks); }
     V4.ready = true; return V4;
@@ -340,7 +360,7 @@ export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { 
       // Bake the actual V7 item hide indices, not a bare body poking through clothing.
       const T = V4.tpl[sex], body = { scene: p.scene, animations: Object.values(p.clips), bodyOnly: true };
       out[sex] = { body: {} };
-      for (const pose of ['idle', 'cannon']) out[sex].body[pose] = finish(bake(body, pose, 0, sex === 'm' ? 0 : 2), T.k, T.y0);
+      for (const pose of ['idle', 'cannon']) out[sex].body[pose] = finish(bake(body, pose, 0, sex === 'm' ? 0 : 2, !!V4.tintMasks), T.k, T.y0);
       out[sex].top = !p.v7 && g.outfit !== 'shirtless';   // [v128] the seat body is pulled in under tops (as the player since v124)
       const paint=Object.values(p.items||{}).find(it=>it.id==='facepaint_retardio'&&it.obj?.material?.map)?.obj;
       const paintSlot=sex==='m'?10:12;
@@ -450,7 +470,7 @@ function seatShape(T, ch, top, compact) {
   // different skin, hair or per-vertex velvet shades after the weld.
   const paint = new Float32Array(g.attributes.position.count);
   const skin = TINTS.indexOf('skin'), hair = TINTS.indexOf('hair');
-  for (let i = 0; i < T.tint.length; i++) paint[i] = T.tint[i] === skin ? SKIN : T.tint[i] === hair ? HAIR * (T.uv[i*2]===8.75 ? T.col[i*3] : 1) : 0;
+  for (let i = 0; i < T.tint.length; i++) paint[i] = T.tint[i] === skin ? SKIN : T.tint[i] === hair ? HAIR * ((T.uv[i*2]===8.75||T.uv[i*2]===14.75) ? T.col[i*3] : 1) : 0;
   if (ch?.vel) paint.set(ch.vel, T.tint.length);
   if (!compact) return { geometry: g, paint };
   const shape = indexSeatShape(g, paint);
@@ -506,7 +526,7 @@ const _colors = crewBufferCache(4 * 1024 * 1024, 64);
 function paintedSeat(v, T, ch, top, helm, compact) {
   const { geometry, paint } = seatShape(T, ch, top, compact);
   const look = crewAppearance(v, helm);
-  const key = geometry.id + '|' + look.skinColor + '|' + look.hairColor;
+  const key = geometry.id + '|' + look.skinColor + '|' + look.hairColor + (V4?.tintMasks?'|'+look.eyeColor:'');
   const g = compact ? new THREE.BufferGeometry() : geometry;
   if (compact) {
     const cached = _colors.get(key);
@@ -517,7 +537,13 @@ function paintedSeat(v, T, ch, top, helm, compact) {
   const C = g.attributes.color.array;
   const skin = _c.set(SKIN_SWATCHES[look.skinColor - 1][1]).clone();
   const hair = _c.set(HAIR_SWATCHES[look.hairColor - 1][1]);
+  const uv=geometry.attributes.uv.array,masked=!!V4?.tintMasks;
+  // Same seat's actual skin, hair, iris IDs in the existing three floats.
+  // Every vertex of a masked body triangle has the identical normalized
+  // palette code. Untinted texture pixels are protected by the real masks.
+  const lookCode=[(look.skinColor-1)/(SKIN_SWATCHES.length-1),(look.hairColor-1)/(HAIR_SWATCHES.length-1),(look.eyeColor-1)/(EYE_SWATCHES.length-1)];
   for (let i = 0; i < paint.length; i++) {
+    if(masked&&uv[i*2]>=16&&uv[i*2]<24){C[i*3]=lookCode[0];C[i*3+1]=lookCode[1];C[i*3+2]=lookCode[2];continue;}
     const t = paint[i];
     if (!t) continue;
     const c = t === SKIN ? skin : hair, k = t > 0 ? t : t===SKIN ? 1 : t/HAIR;

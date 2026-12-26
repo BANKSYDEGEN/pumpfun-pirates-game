@@ -123,18 +123,12 @@ export function sunDir(phase, out = { x: 0, y: 1, z: 0 }) {
 /** Moon opposite the sun arc (visible when sun is below horizon). */
 export function moonDir(phase, out = { x: 0, y: 1, z: 0 }) {
   sunDir((phase + 0.5) % 1, out);
-  // [v345] pitch moon into camera-friendly elevation (~0.35..0.55) so sailing players actually see it
-  if (out.y > 0.55) {
-    const flat = Math.hypot(out.x, out.z) || 1e-6;
-    const ty = 0.45;
-    const s = Math.sqrt(Math.max(1e-6, 1 - ty * ty)) / flat;
-    out.x *= s; out.z *= s; out.y = ty;
-  } else if (out.y > 0 && out.y < 0.28) {
-    const flat = Math.hypot(out.x, out.z) || 1e-6;
-    const ty = 0.35;
-    const s = Math.sqrt(Math.max(1e-6, 1 - ty * ty)) / flat;
-    out.x *= s; out.z *= s; out.y = ty;
-  }
+  // Compress the visible arc continuously. The previous piecewise lift
+  // jumped at the horizon and again at heights .28 and .55.
+  const up=out.y, blend=smoothstep(-.23,.06,up);
+  const altitude=lerp(up,.32+.18*Math.max(0,up),blend);
+  const scale=Math.sqrt(Math.max(0,1-altitude*altitude))/Math.max(1e-6,Math.hypot(out.x,out.z));
+  out.x*=scale; out.z*=scale; out.y=altitude;
   const len = Math.hypot(out.x, out.y, out.z) || 1;
   out.x /= len; out.y /= len; out.z /= len;
   return out;

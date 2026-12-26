@@ -75,7 +75,7 @@ export function peerFallsVisual(p,world){
   return V;
 }
 // A separate optional, quantized visual hint is constrained to the
-// already-surveyed staircase/gallery. Old clients simply omit it.
+// surveyed staircase, gallery or climbable top. Old clients simply omit it.
 export function rookHeightCode(w,ft,world){
  if(!w||w.ride||w.air||w.body?.air||w.swim||w.body?.swim||!Number.isFinite(w.y))return 0;
  const h=world?.rookPoseFloor?.(ft[0],ft[1],w.y);
@@ -243,11 +243,13 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
         B.off = B.vy = B.wade = B.climb = 0; B.ev = null;
       } // [Emerly zipline] pin peer height to the cable
       const st = poseBody(p.pirate.object, visual, p.x, p.z, p.yaw, p.fy != null ? 0 : p.speed, now / 1000, p.fy != null ? 0 : jh);
-      // Only the optic uses validated survey height; no targeting,
-      // collision or combat authority derives from this supplied hint.
+      // Only adjust the displayed model. A normal jump onto a crate
+      // may never have sent a ride pose. The old stair hint is optic-only.
       const target=scopeTarget?.();
-      if(target&&p.rookHeight!=null&&!riding&&!p.cn&&Math.hypot(p.x-target.x,p.z-target.z)<SCOPE_RADIUS){
-        const y=world.rookPoseFloor?.(p.x,p.z,p.rookHeight);
+      if(p.rookHeight!=null&&!riding&&!p.cn){
+        const scope=target&&Math.hypot(p.x-target.x,p.z-target.z)<SCOPE_RADIUS;
+        const y=scope?world.rookPoseFloor?.(p.x,p.z,p.rookHeight):
+          world.ledgePoseFloor?.(p.x,p.z,p.rookHeight);
         if(Number.isFinite(y))p.pirate.object.position.y=y+jh;
       }
       readStance(p.pirate.object.userData, p.footPose, !p.cn && p.fy == null && !visual.swim &&

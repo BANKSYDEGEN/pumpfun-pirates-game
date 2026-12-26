@@ -15,6 +15,7 @@ const mk=new Function('h',`
  const HARBOR_PREFIX_RE=/^pfp-harbor(-[a-z0-9]{1,16})?$/,retryAfterOf=()=>0;
  const fetch=h.fetch,openBatched=h.openBatched,callFleet=h.callFleet;
  ${selector}
+ const captureInventoryOwner=()=>()=>true;
  const fleetQa=true,myId='fixture',HB_CAP=null,name='Fixture',QS=new URLSearchParams();
  const hbNet=createFleetAwareHarborNet({prefix:'pfp-harbor',myId,callFleet});${routeDecl}
  let n=0,hbSeatId='spectator-seat',active=true,where='harbor',room=null,roomIdx=0,isHost=false,hostId=null;

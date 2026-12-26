@@ -29,6 +29,7 @@ import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
 import { createRiverCurrent } from '../island/riverCurrent.js';
 import * as LH_CLIMB from './lighthouseClimb.js';
 import {towerClimb,towerFloor} from '../island/areas/roostSite.js';
+import { ledgeMantle } from './ledgeMantle.js';
 import { fortCameraFraction, fortMantleFloor } from '../island/areas/fort.js';
 import { CAM_ROOMS, HQ_PLAZA_CLEAR, LAMPS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
@@ -375,6 +376,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // same NaN guard for foot.js's own foliage materials (trees / ferns carry a few zero normals): fix those geometries once
   repairHarborNormals(foot.root, MATS, shoreTerrain);
   for(const p of layout.east?.piles||[]) foot.addDockPile(p.x,p.z,p.r,p.y0,p.y1);
+  if(layout.east)foot.addWharfCrates();
   const eastUpdate = layout.east && createEastLanding(footGroup, FM.H, layout.east.ladders, LOW);
   // ---- berth hardware: recovery ladders + fixed iron bollards ----
   const k = new Kit();
@@ -544,7 +546,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     }
     if (d !== null && DECK_COLL && deckAt.railHit(x,z))return true;
     if (d !== null && DECK_COLL) for(const p of paintStands.values())if(paintStandBlocked(p,x,z,lhLayer))return true;
-    if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
+    if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z),.45,...(px===undefined?[]:toF(px,pz)))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
     if (d !== null) return dockStepBlocked(d, px, pz, lhLayer);
     const [fx, fz] = toF(x, z);
     if(openSeaOutsideTerrain(FM,x,z,fx,fz))return false;
@@ -588,7 +590,24 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   }
   // Used only on a new airborne jump edge. Sample the feet, head and
   // a full-width landing before starting; no bypass of ordinary blockers.
-  function mantle(x,z,y,launch,dx,dz){
+  const grab=ledgeMantle({toF,at:FM.climbTopAt,ground,water,layer,getLayer:()=>lhLayer,blocked,
+    clearance(x,h,z){
+      const [fx,fz]=toF(x,z), ceiling=foot.jumpCeiling?.(fx,fz,h);
+      if(ceiling!=null&&h+1.78>=ceiling)return false;
+      const underside=deckAt(x,z,true);
+      if(underside!=null&&h+.03<underside&&h+1.78>underside)return false;
+      if(fortCameraFraction(fx,h+.12,fz,fx,h+1.72,fz)<1)return false;
+      for(const room of weatherShelter.rooms()){
+        if(h>=room.ceil||h+1.78<room.ceil)continue;
+        const u=x-room.x,v=z-room.z;
+        if(Math.abs(u*room.ux+v*room.uz)<=room.hw+.20&&
+           Math.abs(-u*room.uz+v*room.ux)<=room.hd+.20)return false;
+      }
+      return true;
+    }});
+  function mantle(x,z,y,launch,dx,dz,retry=false){
+    const top=grab(x,z,y,launch,dx,dz);
+    if(top||retry)return top;
     if(y<launch+.18||y>launch+1.48)return null;
     const saved=lhLayer, ux=-dz,uz=dx, reach=1.54, width=.195;
     const ceilings=weatherShelter.rooms().filter(r=>y+3>=r.y0&&y<r.ceil&&Math.hypot(x-r.x,z-r.z)<=Math.hypot(r.hw,r.hd)+2);
@@ -776,14 +795,20 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     try { return api[key](x,z); }
     finally { layer(saved); }
   }
+  function ledgePoseFloor(x,z,y){
+    const [fx,fz]=toF(x,z),o=FM.climbTopAt?.(fx,fz,y+.4,true);
+    if(!o)return null;
+    const height=FM.topY(o,fx,fz);
+    return Math.abs(y-height)<=.4?height:null;
+  }
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
   return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor, pierViews,
     get harborLife(){return harborLife;},
     waterAtHeight(x,z,y){return heightProbe(this,'water',x,z,y);},
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},
-    // A cosmetic peer elevation must match a real Rook floor at the
-    // received horizontal pose. Never use this hint for local collision.
-    rookPoseFloor(x,z,y){return towerFloor(...toF(x,z),y,{});},
+    // Cosmetic peer elevation is verified against real surfaces.
+    ledgePoseFloor,
+    rookPoseFloor(x,z,y){return ledgePoseFloor(x,z,y)??towerFloor(...toF(x,z),y,{});},
     swimCeiling(x,z,y){return underRoof(x,z,y);},
     jumpCeiling(x,z,y){return foot.jumpCeiling?.(...toF(x,z),y);},
     diveBlocked(x,y,z,cam=false){
@@ -794,7 +819,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
     get holidayHaze(){return !!display?.haze;},
     hideHolidayMist(v){display?.setBlocked?.(v);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, mantleBuffer:.24, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.
