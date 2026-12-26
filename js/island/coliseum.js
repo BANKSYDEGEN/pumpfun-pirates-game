@@ -363,7 +363,8 @@ export function buildArt(o) {
 
   // Keep all later Build Mode piece keys stable. The retired approach
   // consumed two landings, 65 treads and 34 pairs of cheek segments.
-  k.detail('coli_castle_stair', () => buildCrownStair(o, CASTLE_STAIR));
+  if(!o.low&&k.visualSection)k.visualSection('crown_stair',()=>k.detail('coli_castle_stair',()=>buildCrownStair(o,CASTLE_STAIR)));
+    else k.detail('coli_castle_stair', () => buildCrownStair(o, CASTLE_STAIR));
   k.pn += 2 + 65 + 2 * 34;
   kit.attach();
 

@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1261'; // skip redundant hull mesh clipping setup for untouched triangles
+const VERSION = 'pfp-v1262'; // isolate High crown stair material and preserve coastal normal repair
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -834,12 +834,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1261",
+  "version": "v1262",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "2063412e6b5c835fbe9f4f45f78db7312bcab0c1c745b458e12ca4f7b1b8437b",
+    "./index.html": "6abfbe67fe9a688b9afe892d531c8090b1372b7cbd1e109cc322e21be03246a7",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./js/adminWorld.js": "74429658df9a8f69b82d595676d3d3e94411414b7d5086d39788c2b0d8ffb13d",
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
     "./js/boot.js": "052ed07989fb4c8982dce78b549c0d3ded2356edf50de9e919dbaccbfb0f7e70",
-    "./js/buildVersion.js": "7e69b8448b60f5fdc869c7ca21dc0fb01def32386f3b0ef48668415181f1cab6",
+    "./js/buildVersion.js": "eb0782359afc4a3b3eb2b633c21033eed531e90483a857bacadf40dd17c89a52",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "b1f67bd8d3aaabdf8b333c248f9ec866b35d0fd5f8cf7f56d2e31db84faa05b9",
@@ -905,7 +905,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/thornPractice.js": "8261dc8fa9e8e34929a3007eb31ee0aca9f0473c5bc1edff0c5d5ad6e2c0b39b",
     "./js/dock/treasure.js": "e239ad4ab1c7d5abd60d2a815471624da91918058a4e1de07a832bd852183e40",
     "./js/dock/underwaterLook.js": "93d93ad597689513f3fab6e5e80ffa3dbd9d2965cbd1835d38f2cd2d1c6bc6c3",
-    "./js/dock/world.js": "8e11b08070af5b80684b6d062bb4fd708bcdec6ce09dc5963263e9c43cfeb9f0",
+    "./js/dock/world.js": "db13baa562b9b6a426e7fb2fc9cc62132804e2915395ea8a7f820ad168e91963",
     "./js/dock/zipline.js": "7c62ead555f1202cf1395aa82c3c8bcb4250e1ce96017cc817f2e7c0bd8b8537",
     "./js/emotes.js": "e7f51cbdcf7e9108f992082fce2a66b7a447100bca51889c0e5db08f1eff3055",
     "./js/femalePlait.js": "b6d326b7dbf52c27b82110b932b769e968f76afe2ba5bd76042358af0665ec75",
@@ -949,6 +949,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/casinoLazy.js": "b39413aaed9c7e0dde47c884f57ce898804dec423621755ff4eb1e238599b048",
     "./js/island/casinoLook.js": "2ef8c0cdc6f4ec962576bf4cb6b90b1e356c78d7175391d8d2e9a5761c80d74d",
     "./js/island/climbTops.js": "e296764875bb924f2e9c3de8bfe03c4ed933e487d7173a2d28d97a687be7fcbe",
+    "./js/island/coliseum.js": "3c2ce2e524a8c4f159ef652354ec047e99922d4753b3e7d8bf9ea43f7bd895fe",
     "./js/island/courtFinish.js": "5895aab6ff74d52fd243f7739c0441b0744ef5098246e09f8d77860376b6c780",
     "./js/island/crabSites.js": "b250a66e4ff611541ef3bd874c1bc1d65743137e2c6ac173d65cbcf6379de1e1",
     "./js/island/digSpots.js": "2dd3554be19df441cda08cf6c713758cc32e60dd8aacbd2c9be85c724d71fd3b",

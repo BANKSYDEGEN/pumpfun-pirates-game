@@ -86,7 +86,12 @@ function nanSafe(m) {
 export function repairHarborNormals(root, mats, shoreTerrain) {
   const seen = new Set();
   root.traverse(o => {
-    if (!o.isMesh || o.material === mats.toon || o.material === mats.sway || o.material === shoreTerrain) return;
+    if (!o.isMesh) return;
+    // The High coast's Crown Stair is now a separate visual section. Its
+    // ordinary coast material is restored to base toon, but retain the
+    // normal repair which was applied before the visual split.
+    const splitCoast=o.material===mats.toon&&o.name==='island_toon'&&o.parent?.name==='foot_coast'&&o.parent.children.some(m=>m.userData.visualSection==='crown_stair');
+    if ((o.material === mats.toon&&!splitCoast) || o.material === mats.sway || o.material === shoreTerrain) return;
     const n = o.geometry?.attributes?.normal;
     if (!n || seen.has(n)) return;
     seen.add(n);

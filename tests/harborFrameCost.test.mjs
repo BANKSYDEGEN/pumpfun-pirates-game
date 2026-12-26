@@ -109,3 +109,20 @@ test('shared formatter agrees with native calendar boundaries, including both DS
    assert.throws(()=>dayKey(NaN),RangeError);
  } finally {Intl.DateTimeFormat=saved;}
 });
+
+test('High split crown retains ordinary coast normal repair without touching unsplit base meshes',()=>{
+  const mats={toon:new T.MeshToonMaterial(),sway:new T.MeshToonMaterial()},shore=new T.MeshToonMaterial();
+  const root=new T.Group(), original=[0,0,0, .5,.5,0, NaN,0,0, 0,0,1];
+  const mesh=(parent,name,mat)=>{const n=new T.Float32BufferAttribute(original,3),o=new T.Mesh(new T.BufferGeometry().setAttribute('normal',n),mat);o.name=name;parent.add(o);return{n,o};};
+  const old=new T.Group();old.name='foot_coast';root.add(old);const baseline=mesh(old,'island_toon',mats.toon.clone());
+  const split=new T.Group();split.name='foot_coast';root.add(split);const ordinary=mesh(split,'island_toon',mats.toon);const crown=mesh(split,'island_toon:crown_stair',mats.toon.clone());crown.o.userData.visualSection='crown_stair';
+  const regular=mesh(split,'island_other',mats.toon),sway=mesh(split,'island_sway',mats.sway),terrain=mesh(split,'island_ground',shore);
+  const low=new T.Group();low.name='foot_coast';root.add(low);const unsplit=mesh(low,'island_toon',mats.toon);
+  const unrelated=new T.Group();unrelated.name='not_foot_coast';root.add(unrelated);const outside=mesh(unrelated,'island_toon',mats.toon);const marker=new T.Object3D();marker.userData.visualSection='crown_stair';unrelated.add(marker);
+  repairHarborNormals(root,mats,shore);
+  const repaired=[0,1,0,.5,.5,0,0,1,0,0,0,1];
+  for(const x of [baseline,ordinary,crown]){assert.deepEqual([...x.n.array],repaired);assert.equal(x.n.version,1);}
+  for(const x of [regular,sway,terrain,unsplit,outside]){assert.deepEqual([...x.n.array],original);assert.equal(x.n.version,0);}
+  assert.equal(ordinary.o.material,mats.toon);
+  repairHarborNormals(root,mats,shore);for(const x of [baseline,ordinary,crown])assert.equal(x.n.version,1);
+});
