@@ -245,8 +245,37 @@ export function roostHouse(P,{low=false,far=false,palette,name}={}){
     }
     for(let i=0;i<5;i++)
       pane('wood',board[i],x,.126+i*.108,z-.409,.754,.104);
-    B('brass',brass,x,.593,z-.424,.174,.184,.039);
-    plate('iron',iron,x,.611,z-.454,.045,.047,7);
+    if(fine){
+      // A closed forged hasp visibly joins the existing lid and elm front.
+      // The hardware stays on the face inside the original latch envelope;
+      // nothing alters the lid height, climb support, or locker footprint.
+      B('iron',iron,x,.683,z-.421,.074,.174,.024);
+      R('iron',0x4b4140,[x-.051,.749,z-.432],[x+.051,.749,z-.432],.012,6);
+      // Folded brass body and a continuous, solid bent shackle (no internal
+      // caps), reusing the gallery's single masonry/metal material.
+      B('brass',0x9f6e39,x,.536,z-.435,.132,.106,.034);
+      const bend=(i,r,d)=>{
+        if(i<0||i>5)return [x+(i<0?1:-1)*r,.579,z-d];
+        const a=i*PI/5;
+        return [x+r*Math.cos(a),.601+r*Math.sin(a),z-d];
+      };
+      for(let i=-1;i<6;i++){
+        const a=bend(i,.047,.452),b=bend(i+1,.047,.452);
+        const c=bend(i+1,.029,.452),d=bend(i,.029,.452);
+        const A=bend(i,.047,.434),B0=bend(i+1,.047,.434);
+        const C0=bend(i+1,.029,.434),D0=bend(i,.029,.434);
+        Q('iron',0x4d4947,a,d,c,b);
+        Q('iron',iron,A,B0,C0,D0);
+        Q('iron',iron,a,b,B0,A);
+        Q('iron',iron,d,D0,C0,c);
+      }
+      const tip=z-.453;
+      plate('iron',tar,x,.545,tip,.012,.002,6);
+      T('iron',tar,[x-.009,.504,tip],[x+.009,.504,tip],[x,.543,tip]);
+    }else{
+      B('brass',brass,x,.593,z-.424,.174,.184,.039);
+      plate('iron',iron,x,.611,z-.454,.045,.047,7);
+    }
     if(fine)for(const j of S)for(const y of [.14,.58,.768])stud(x+j*.433,y,z-.454);
   }
   if(far)return;
