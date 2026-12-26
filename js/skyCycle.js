@@ -181,8 +181,10 @@ export function evalSky(phase, storm = 0, nowMs = Date.now()) {
   const dayAmt = smoothstep(-0.12, 0.35, elev);
   const nightAmt = 1 - smoothstep(-0.05, 0.25, elev);
   const golden = smoothstep(0.05, 0.0, Math.abs(elev) - 0.08) * smoothstep(-0.15, 0.05, elev); // near horizon, sun up
-  const sunriseW = name === 'sunrise' ? 1 : (p > 0.14 && p < 0.34 ? smoothstep(0.14, 0.24, p) * smoothstep(0.34, 0.28, p) : 0);
-  const sunsetW = name === 'sunset' ? 1 : (p > 0.60 && p < 0.86 ? smoothstep(0.60, 0.72, p) * smoothstep(0.86, 0.78, p) : 0);
+  // Phase names belong to the UI. Their hard thresholds used to
+  // switch the entire sky palette in one frame.
+  const sunriseW = smoothstep(.119,.214,p)*smoothstep(.344,.271,p);
+  const sunsetW = smoothstep(.589,.714,p)*smoothstep(.888,.786,p);
   const goldenW = Math.max(sunriseW, sunsetW, golden * 0.85);
 
   let zenith = mixC(zenithNight, zenithDay, dayAmt);
@@ -207,12 +209,17 @@ export function evalSky(phase, storm = 0, nowMs = Date.now()) {
   const moonCol = col(0.72, 0.82, 0.98);
 
   // scene lights (readable night!)
-  const sunIntensity = lerp(0.0, 1.85, clamp01(elev * 0.55 + 0.55)) * (1 - 0.55 * st) * (sunVis > 0.05 ? 1 : 0);
+  const sunIntensity = lerp(0.0, 1.85, clamp01(elev * 0.55 + 0.55)) * (1 - 0.55 * st) * smoothstep(.0,.39,sunVis);
   // moonlight fill when sun is down — keep playable
   const moonIntensity = lerp(0, 0.72, moonVis) * (1 - st);
-  const keyIntensity = Math.max(sunIntensity, moonIntensity * 0.85);
-  const keyColor = sunVis > moonVis ? sunCol : moonCol;
-  const keyDir = sunVis > 0.15 ? sd : md;
+  // Crossfade along a short arc over the horizon. Direct interpolation
+  // of opposite solar and lunar vectors can pass through zero.
+  const w=smoothstep(-.143,.057,elev);
+  const keyIntensity = Math.max(.15,sunIntensity,moonIntensity*.85);
+  const keyColor = w===0?moonCol:w===1?sunCol:mixC(moonCol,sunCol,w);
+  const x=lerp(md.x,sd.x,w),y=lerp(md.y,sd.y,w)+2.4*w*(1-w),z=lerp(md.z,sd.z,w);
+  const len=Math.hypot(x,y,z)||1;
+  const keyDir = {x:x/len,y:y/len,z:z/len};
 
   const hemiSky = mixC(hemiSkyDim, hemiSkyBright, dayAmt);
   const hemiGnd = mixC(hemiGroundDim, hemiGroundBright, dayAmt);
@@ -226,7 +233,7 @@ export function evalSky(phase, storm = 0, nowMs = Date.now()) {
   const cloudWarm = goldenW * (1 - st);
 
   // rain only when storming
-  const rainAlpha = st < 0.25 ? 0 : (0.05 + 0.40 * smoothstep(0.25, 1, st));
+  const rainAlpha = .05*smoothstep(.25,.34,st) + .40*smoothstep(.25,1,st);
 
   return {
     phase: p, name, storm: st, elev, dayAmt, nightAmt, goldenW, sunriseW, sunsetW,
@@ -234,7 +241,7 @@ export function evalSky(phase, storm = 0, nowMs = Date.now()) {
     sunVis, moonVis, starVis, cloudWarm, rainAlpha,
     zenith, mid, horiz,
     sunColor: sunCol, moonColor: moonCol,
-    keyDir: { ...keyDir }, keyColor, keyIntensity: keyIntensity || (moonVis > 0.2 ? moonIntensity : 0.15),
+    keyDir: { ...keyDir }, keyColor, keyIntensity,
     hemiSky: hemiSkyF, hemiGround: hemiGnd, hemiIntensity,
     fogColor: horiz, fogDensity: fogDens,
     exposure: lerp(0.92, 1.05, dayAmt) * (1 - 0.12 * goldenW) * (1 - 0.08 * st), // [v384] was 0.92..1.28 (washed out)

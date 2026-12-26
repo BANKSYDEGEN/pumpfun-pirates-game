@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1255'; // macaw flight recovery, wing articulation and coast timing
+const VERSION = 'pfp-v1256'; // smooth sky and coastal lighting transitions
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -834,12 +834,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1255",
+  "version": "v1256",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "dd98362f11f8a06da76071d525e29267ac557d7b3fb3277f9e7e42c642c7970b",
+    "./index.html": "d0276ed71104c492709c310d1742cf37b1f87bc9cf99386e7aa428ff0302caa7",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./js/adminWorld.js": "74429658df9a8f69b82d595676d3d3e94411414b7d5086d39788c2b0d8ffb13d",
     "./js/audio.js": "f5ac0a0b3dcbd21de4ca3abb2dc69cd326392c7bd097c3487a58e2306b1dc63c",
     "./js/boot.js": "052ed07989fb4c8982dce78b549c0d3ded2356edf50de9e919dbaccbfb0f7e70",
-    "./js/buildVersion.js": "2f611b81d20b744face62143e2dd9b5363f2871c2ff205a32ef0a2256011efa9",
+    "./js/buildVersion.js": "188c82c86e49cb9d453bea0db695a233bb831606c212cdae7954d70b37ee4ae9",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "b1f67bd8d3aaabdf8b333c248f9ec866b35d0fd5f8cf7f56d2e31db84faa05b9",
@@ -1079,7 +1079,7 @@ const RELEASE_INTEGRITY = {
     "./js/ships.js": "dc2e721d4772ef9ca192b51fc98a6ff9002b5bd951e3ff3f1e40dde7da748e38",
     "./js/shop.js": "40fa51e8fb44b64cbf195a65c9dceca50098fca495230afd5bce4761eb056d5b",
     "./js/shopCatalog.js": "40d0b7993683162d9bb87a84b6395a0d9046764145aadac287ba178884580588",
-    "./js/skyCycle.js": "2316667abea5cf687cfb923c68e3f0270f1612b16361fff01cb1f757a9a82547",
+    "./js/skyCycle.js": "14fb4dcf08b42f38d87358ea2b60068610e55f26de46193e8c73afdc54798ee7",
     "./js/stingrayForm.js": "1fb57fdf2609441b28dda24b431f7663385ceb06d659146192723a9db5f865d1",
     "./js/swimRig.js": "b51ac753a9e2b0087d2d7f9c95b62be0f7c5267973a1471d2c192c1f80d1cf77",
     "./js/tavern/albedos.js": "0026bf3c5fbd464337e7effe20c81333771cff91bbc1e97bf8fe6daff22a747c",
