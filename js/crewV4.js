@@ -6,7 +6,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { loadPirateGLB, TINTS, femaleHairCover, compactV9BodyProfile, v7MaskImage, v7MaskTexture } from './pirateGLB.js';
 import { sharedBodyClips } from './onfoot/retarget.js';
 import { SKIN_SWATCHES, HAIR_SWATCHES, EYE_SWATCHES } from './pirateGear.js';
-import { skullTexture, ITEM_BY_ID } from './pirateItems.js';
+import { skullTexture, ITEM_BY_ID, fitCrewTemplate } from './pirateItems.js';
 import { plaitTone } from './femalePlait.js';
 import { crewWeapOn, crewWeaponsOf } from './carryRules.js';   // [crew-weapons] // [v123] the hat skull decal texture (crew slot tF0)
 
@@ -345,7 +345,18 @@ export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { 
   const pr = _gearQueue.then(async () => {
     const PG = await gearMod(), out = {};
     if (g.carryCrew) { try { await (await import('./onfoot/swords.js')).loadWeaponModels(true, { sword: g.carrySword, musket: g.carryMusket }); } catch {} }   // [crew-weapons] the real weapon models before the bake
-    const fit = async sex => { const p = await gearPirate(sex); await PG.applyGear(p, g, colors); return p; };
+    // The built-in startup uniform is the only parallel bootstrap entry.
+    // Both skeletons are detached, and no output is consumed until the
+    // complete final coverage pass has finished. Keep every later custom
+    // wardrobe bake on its original immediate fitting path.
+    const bootstrap = parallelFit && GENERIC_CREW_STYLES.length===1 && gear===GENERIC_CREW_STYLES[0] &&
+      g.hat==='none' && g.outfit==='shirt' && g.pants==='canvas_pants' && g.boots==='boots_classic' && !g.carryCrew;
+    const fit = async sex => {
+      const p = await gearPirate(sex);
+      const dress = () => PG.applyGear(p, g, colors);
+      await (bootstrap ? fitCrewTemplate(p, dress) : dress());
+      return p;
+    };
     // The two bootstrap outfits use separate rigs. Download/fit both at once
     // but keep their vertex bakes ordered and later loadouts in this same queue.
     const bootFits = parallelFit ? await Promise.all(['m', 'f'].map(fit)) : null;
