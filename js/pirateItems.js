@@ -626,7 +626,7 @@ function limitV8FrontLock(g, P, T, rep, nb, cur, zb) {
 export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displacements, or null
   // A native braid uses the shared connected shell. Skip the legacy
   // triangle grid and per-ray fit, which split its painted faces apart.
-  if (p.female && !p.forCrew && g.attributes._v8Plait && HAIR_FIX.push) {
+  if (p.female && (!p.forCrew || p._plaitRefit) && g.attributes._v8Plait && HAIR_FIX.push) {
     return drapePlait(p, g, P);
   }
   const K = HAIR_FIX, gar = ['outfit', 'cape', 'base'].map((s) => fitShape(p.items[s]?.obj?.geometry)).filter(Boolean); if (!K.push || !gar.length || !T) return null;

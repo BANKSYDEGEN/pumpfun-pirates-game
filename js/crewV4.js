@@ -7,6 +7,7 @@ import { loadPirateGLB, TINTS, femaleHairCover, compactV9BodyProfile } from './p
 import { sharedBodyClips } from './onfoot/retarget.js';
 import { SKIN_SWATCHES, HAIR_SWATCHES, EYE_SWATCHES } from './pirateGear.js';
 import { skullTexture, ITEM_BY_ID } from './pirateItems.js';
+import { plaitTone } from './femalePlait.js';
 import { crewWeapOn, crewWeaponsOf } from './carryRules.js';   // [crew-weapons] // [v123] the hat skull decal texture (crew slot tF0)
 
 // Authentic V7 crew-only LOD derivatives; original player GLBs are unchanged.
@@ -113,7 +114,9 @@ function bake(gltf, clipName, time, slot) {
       }
       if (hairTriangle) {
         out.uv[dst * 2] = 8.75;
-        out.col[dst * 3] = out.col[dst * 3 + 1] = out.col[dst * 3 + 2] = 1;
+        const relief=src.geometry.attributes._plaitRelief;
+        const tone=relief?plaitTone(Math.round(relief.getX(i)*255)):1;
+        out.col[dst * 3] = out.col[dst * 3 + 1] = out.col[dst * 3 + 2] = tone;
         out.tint[dst] = hairTag;
       } else {
         out.uv[dst * 2] = U ? U.getX(i) + atlas : -1;
@@ -447,7 +450,7 @@ function seatShape(T, ch, top, compact) {
   // different skin, hair or per-vertex velvet shades after the weld.
   const paint = new Float32Array(g.attributes.position.count);
   const skin = TINTS.indexOf('skin'), hair = TINTS.indexOf('hair');
-  for (let i = 0; i < T.tint.length; i++) paint[i] = T.tint[i] === skin ? SKIN : T.tint[i] === hair ? HAIR : 0;
+  for (let i = 0; i < T.tint.length; i++) paint[i] = T.tint[i] === skin ? SKIN : T.tint[i] === hair ? HAIR * (T.uv[i*2]===8.75 ? T.col[i*3] : 1) : 0;
   if (ch?.vel) paint.set(ch.vel, T.tint.length);
   if (!compact) return { geometry: g, paint };
   const shape = indexSeatShape(g, paint);
@@ -517,7 +520,7 @@ function paintedSeat(v, T, ch, top, helm, compact) {
   for (let i = 0; i < paint.length; i++) {
     const t = paint[i];
     if (!t) continue;
-    const c = t === SKIN ? skin : hair, k = t > 0 ? t : 1;
+    const c = t === SKIN ? skin : hair, k = t > 0 ? t : t===SKIN ? 1 : t/HAIR;
     C[i * 3] = c.r * k; C[i * 3 + 1] = c.g * k; C[i * 3 + 2] = c.b * k;
   }
   if (compact) _colors.put(key, g.attributes.color, C.byteLength);

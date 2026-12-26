@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { maleV8Geometry, maleMotion, stepMaleMotion, applyMaleMotion, femaleUltraGeometry, applyFemaleMotion, stepFemaleMotion, createPerformance, stepPerformance, cueFace, cueMouth, applyFaceRig } from './pirateV8Ultra.js';
 import { femaleHairCover, FEMALE_HAIR_DEFAULT } from './femaleHair.js';
+import { refineFemalePlait } from './femalePlait.js';
 export { femaleHairCover };
 import { createV9Motion, v9Ready, v9VisualReady, requireV9 } from './pirateV9.js';
 import { sharedBodyClips } from './onfoot/retarget.js';
@@ -324,9 +325,9 @@ function v7Material(src, p, low, tint) {
   // body-specific hair coverage remains per-rig data, not a compile variant.
   const shareHair=()=>low&&p._compactV9&&p.worldLitWardrobe&&!p.forCrew;
   m.onBeforeCompile = s => {
-    const shared=shareHair();
+    const shared=shareHair(),plaitFinish=p._look===9&&(shared||!!p._plaitRefit);
     if(shared){
-      m.defaultAttributeValues={_hairCover:[0]}; // male has no female cover attribute
+      m.defaultAttributeValues={_hairCover:[0],_plaitRelief:[128/255,0,0]}; // male has no female cover attribute
       s.uniforms.v7SolidHair={value:solid?1:0};
     }
     Object.assign(s.uniforms, p._v7Tint, { v7Mask: { value: _v7Masks[key] } });
@@ -355,7 +356,20 @@ function v7Material(src, p, low, tint) {
       float line7 = smoothstep(1.225,1.229,vBind7.y + .72*vBind7.x*vBind7.x);
       cover7 = mix(cover7,line7,edge7);
       vec3 dye7 = v7On.g > .5 ? v7Hair : vec3(${blondeLinear});
-      diffuseColor.rgb = mix(diffuseColor.rgb, dye7, cover7);
+      ${plaitFinish? `
+      // Two or three soft, interlocking comb ridges per lobe, plus fine
+      // filaments. Ride the original continuous strand coordinate, not the
+      // discarded hair tint texture. At small pixel size fade without noise.
+      float combPlait7=vPlaitRelief7.y*70.0;
+      float fibrePlait7=combPlait7*2.37+.35*sin(combPlait7*.53);
+      float broadPlait7=sin(combPlait7+.27*sin(combPlait7*.43));
+      float broadAA7=1.0-smoothstep(.56,2.45,fwidth(combPlait7));
+      float fineAA7=1.0-smoothstep(.53,2.55,fwidth(fibrePlait7));
+      float combTone7=(.115*smoothstep(.12,.95,broadPlait7)-.135*smoothstep(.03,.87,-broadPlait7))*broadAA7
+        +.044*sin(fibrePlait7)*fineAA7;
+      float plaitTone7=1.0+(vPlaitRelief7.x-128.0/255.0)*.66+combTone7*vPlaitRelief7.z;
+      diffuseColor.rgb = mix(diffuseColor.rgb, dye7*plaitTone7, cover7);
+      ` : 'diffuseColor.rgb = mix(diffuseColor.rgb, dye7, cover7);'}
       mask7.g = 0.0; // disable painted streaks, dark roots and strand gloss
       mask7.rb *= 1.0 - cover7;
       ${shared?'}':''}` : ''}
@@ -376,10 +390,11 @@ function v7Material(src, p, low, tint) {
       }
     `);
     if (solid||shared) {
-      s.vertexShader = 'attribute float _hairCover; varying float vHairCover7;\n' +
-        s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHairCover7 = _hairCover;');
+      if(plaitFinish)m.defaultAttributeValues={...m.defaultAttributeValues,_plaitRelief:[128/255,0,0]};
+      s.vertexShader = 'attribute float _hairCover; varying float vHairCover7;\n'+(plaitFinish?'attribute vec3 _plaitRelief; varying vec3 vPlaitRelief7;\n':'') +
+        s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHairCover7 = _hairCover;'+(plaitFinish?' vPlaitRelief7 = _plaitRelief;':''));
       // Use the sculpted normals on hair, keeping the detail map on the rest.
-      s.fragmentShader = 'varying float vHairCover7;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>',
+      s.fragmentShader = 'varying float vHairCover7;\n'+(plaitFinish?'varying vec3 vPlaitRelief7;\n':'') + s.fragmentShader.replace('#include <normal_fragment_maps>',
         '#include <normal_fragment_maps>\n '+(shared?'if(v7SolidHair>.5) ':'')+'normal = normalize(mix(normal,nonPerturbedNormal,cover7));');
     }
     if (!low && !p._performance) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
@@ -423,7 +438,7 @@ function v7Material(src, p, low, tint) {
       outgoingLight += diffuseColor.rgb * (.88*max(0.,.14-pirateLight));
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (p.worldLitWardrobe&&!p.forCrew?'world-read2-':'')+(p._maleMotion ? 'male-ultra2-' : p._braidMotion ? 'female-ultra2-' : '') + (shareHair()?'compact-shared-hair1-':solid?'solid-hair-':'') + (v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : '')); return m;
+  m.customProgramCacheKey = () => (p.worldLitWardrobe&&!p.forCrew?'world-read2-':'')+(p._maleMotion ? 'male-ultra2-' : p._braidMotion ? 'female-ultra2-' : '') + (shareHair()?'compact-shared-hair3-':solid?(p._plaitRefit?'solid-hair-plait3-':'solid-hair-'):'') + (v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : '')); return m;
 }
 // Real-world wardrobe only: preserve directional highlights and baked color,
  // but keep the shadow side readable under the very dark night sky.
@@ -778,18 +793,23 @@ export function stepFemaleV8Plait(flow, dt, clip, footState, dressed, cape = nul
   flow.offset.value.set(Math.sin(flow.phase)*swing, .010+(.003+.022*flow.energy)*(.5+.5*Math.cos(flow.phase*2)),
     cape?.uLyT?.value || 0, cape?.uLyB?.value?.y || 0);
 }
-function femaleV8HairGeometry(src, motionOnly = false) {
-  const cache = motionOnly ? plaitOnlyGeo : femaleV8HairGeo;
+const refinedFemaleHairGeo=new WeakMap(),refinedPlaitOnlyGeo=new WeakMap();
+function femaleV8HairGeometry(src, motionOnly = false, refine = false) {
+  const cache = refine ? (motionOnly?refinedPlaitOnlyGeo:refinedFemaleHairGeo) : (motionOnly ? plaitOnlyGeo : femaleV8HairGeo);
   if (cache.has(src)) return cache.get(src);
   const { position, normal, _tint } = src.attributes;
   const softened = motionOnly ? null : softenFemaleV8HairNormals(position, normal, _tint);
   const plait = femaleV8PlaitMask(src);
+  // Verify original authored cover before modifying bind positions.
+  const cover = refine ? femaleHairCover(src) : null;
+  const refit = plait && cover ? refineFemalePlait(position, softened || normal, plait, cover) : null;
   if (!softened && !plait) { cache.set(src, src); return src; }
   const geometry = new THREE.BufferGeometry();
   geometry.name = src.name;
   geometry.setIndex(src.index);
-  for (const [name, attr] of Object.entries(src.attributes)) geometry.setAttribute(name, name === 'normal' && softened ? softened : attr);
+  for (const [name, attr] of Object.entries(src.attributes)) geometry.setAttribute(name, name === 'position' && refit ? refit.position : name === 'normal' && (refit || softened) ? refit?.normal || softened : attr);
   if (plait) geometry.setAttribute('_v8Plait', plait);
+  if (refit) { geometry.setAttribute('_hairCover',cover); geometry.setAttribute('_plaitRelief',refit.relief); }
   geometry.morphAttributes = src.morphAttributes;
   geometry.morphTargetsRelative = src.morphTargetsRelative;
   geometry.boundingBox = src.boundingBox; geometry.boundingSphere = src.boundingSphere;
@@ -804,7 +824,7 @@ function femaleV8HairGeometry(src, motionOnly = false) {
 export function compactV9BodyProfile(mesh,female=false) {
   if(!mesh?.isSkinnedMesh||!mesh.userData?.v7)return null;
   if(!female)return mesh.userData.sourceLocked?maleV8Geometry(mesh):null;
-  const g=femaleV8HairGeometry(mesh.geometry,true),cover=femaleHairCover(g);
+  const g=femaleV8HairGeometry(mesh.geometry,true,true),cover=g.getAttribute('_hairCover')||femaleHairCover(g);
   if(!cover)return null;
   g.setAttribute('_hairCover',cover);
   return femaleUltraGeometry(g);
@@ -858,12 +878,13 @@ export class PirateGLB {
         }
         const lowPlait = low && this._lowPlaitLocal && lowPlaitPreview && v8PlaitFlow && this._url === PIRATE_GLB.female.lo;
         if (this.female && (v8HairRefine||wantV9) && o.isSkinnedMesh && (this._url === PIRATE_GLB.female[this.lod] || this._approvedCrewV9)) {
-          o.geometry = femaleV8HairGeometry(o.geometry, low || !this.v8);
+          o.geometry = femaleV8HairGeometry(o.geometry, low || !this.v8, wantV9);
+          if(wantV9&&o.geometry.hasAttribute('_plaitRelief'))this._plaitRefit=true;
           if (!this._compactV9 && ((this.v8 && !low) || lowPlait) && (v8PlaitFlow||wantV9) && o.geometry.hasAttribute('_v8Plait')) this._plaitFlow ||= { phase: 0, energy: 0, offset: { value: new THREE.Vector4(0,.0115,0,0) } };
         }
         if (this.female && o.isSkinnedMesh &&
             (this._url === PIRATE_GLB.female[this.lod] || this._url === 'assets/pirates/pirate_female_v7_crew.glb')) {
-          const cover = femaleHairCover(o.geometry);
+          const cover = o.geometry.getAttribute('_hairCover') || femaleHairCover(o.geometry);
           if (cover) {
             o.geometry.setAttribute('_hairCover', cover);
             this._solidHair = true;
