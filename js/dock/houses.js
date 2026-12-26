@@ -14,6 +14,7 @@ import { getPackPreferences } from '../inventory/packPreferences.js';
 import { createStoragePanel } from '../inventory/storagePanel.js';
 import * as THREE from 'three';
 import { gfxFlags } from '../phoneMode.js';
+import { residentKitTexture } from '../shipKit.js';
 import { invApi } from '../pvpSave.js';
 import { applyChestStore, applyChestTake, createStorageSession, expandWeapons, storageRows } from './houseStorage.js';
 export { isStackable, chestCanAccept, applyChestStore, applyChestTake, filterCat } from './houseStorage.js';
@@ -427,7 +428,7 @@ function preloadCabinAssets({ boot = false } = {}) {
   try {
     const L = new THREE.TextureLoader();
     const load = (path, key, { color = true, rep = 2 } = {}) => {
-      L.load(path, (t) => {
+      const finish = (t) => {
         if (color) t.colorSpace = THREE.SRGBColorSpace;
         else t.colorSpace = THREE.NoColorSpace;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -435,7 +436,10 @@ function preloadCabinAssets({ boot = false } = {}) {
         t.anisotropy = H_ANISO;
         t.needsUpdate = true;
         _shipKit[key] = t;
-      }, undefined, () => {});
+      };
+      const resident = boot ? residentKitTexture(path) : null;
+      if (resident) queueMicrotask(() => finish(resident));
+      else L.load(path, finish, undefined, () => {});
     };
     if (HOUSES_LOW_MEM) { // [v339] phones: 512 px diffuse maps only (deck_d_lo.jpg / hull_d_lo.jpg / sail_d_lo.jpg), no normal maps
       load('assets/ships/kit/deck_d_lo.jpg', 'deck_d', { rep: 4 });

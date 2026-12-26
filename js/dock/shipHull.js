@@ -8,6 +8,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; // [asset-diet] t2514u
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gfxFlags } from '../phoneMode.js';
+import { residentKitTexture } from '../shipKit.js';
 import { createCrewRoomDisplay } from '../crew.js';
 import { syncCrewGear } from '../crewGear.js';
 import { crewGear } from '../crewLoadout.js';
@@ -515,13 +516,16 @@ function preloadQuartersTextures() {
   const L = new THREE.TextureLoader();
   const one = (path, color = true, wrap = true) => new Promise((res) => {
     try {
-      L.load(path, (t) => {
+      const finish = (t) => {
         t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = Q_ANISO; t.needsUpdate = true;
         t.userData = { cached: true };
         res(t);
-      }, undefined, () => res(null));
+      };
+      const resident = !QUARTERS_LOW_MEM && path.startsWith('assets/ships/kit/') ? residentKitTexture(path) : null;
+      if (resident) queueMicrotask(() => finish(resident));
+      else L.load(path, finish, undefined, () => res(null));
     } catch { res(null); }
   });
   const K = ['deck_d', 'deck_n', 'hull_d', 'hull_n', 'sail_d', 'sail_n'];

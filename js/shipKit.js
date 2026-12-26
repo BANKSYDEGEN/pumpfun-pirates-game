@@ -67,6 +67,24 @@ export function initKit(lo) {
 }
 
 export const kitOn = () => KIT.ready;
+// The exact resident JPEG is already decoded for ship materials. Return a
+// separate texture/source so house/quarters sampler changes and disposal
+// cannot affect the ship. No alternate tier or failed kit is substituted.
+export function residentKitTexture(path) {
+  if (!KIT.ready || KIT.lo || typeof document === 'undefined' || !document.baseURI) return null;
+  const url = new URL(path, document.baseURI).href;
+  for (const kind of ['hull', 'deck', 'sail']) {
+    for (const type of ['d', 'n']) {
+      if (url !== DIR + kind + '_' + type + '.jpg') continue;
+      const image = type === 'd' ? KIT.img[kind] : KIT.nrm[kind]?.image;
+      if (!image?.complete || !image.naturalWidth || !image.naturalHeight || image.src !== url) return null;
+      const t = new THREE.Texture(image);
+      t.needsUpdate = true; // same initial update as TextureLoader
+      return t;
+    }
+  }
+  return null;
+}
 // a kit mesh (shared, never disposed by disposeShip: callers clone it into their merge buffers)
 export const geo = (name) => (KIT.ready ? KIT.geos[KIT.lo ? 'lo' : 'hi'].get(name) || null : null);
 
