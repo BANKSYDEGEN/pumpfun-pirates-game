@@ -29,8 +29,8 @@ export function shorePalm(variant=0,tier=0){
   }
   const rings=[[-.85,0,1],[.3,.02,.75]];
   if(close){
-    for(let j=1;j<=15;j++){
-      const y=.42+(H-1.04)*(j+.035*sin(1.7*j+v))/15;
+    for(let j=1;j<=9;j++){
+      const y=.42+(H-1.04)*(j+.035*sin(1.7*j+v))/9;
       rings.push([y-.073,.017,.82],[y,0,1.08]);
     }
     rings.push([H-.36,.038,.61],[H-.14,.073,.49]);
@@ -64,7 +64,7 @@ export function shorePalm(variant=0,tier=0){
     const lateral=L*.23*(r(5)-.5), bank=.43*(r(6)-.5);
     const green=j<2?[0x777537,0x70742d][j]:j>=11?0x88a943:
       [0x487429,0x386a32,0x618838,0x59862d][Math.floor(r(7)*4)];
-    const steps=close?7:distant&&j%2===1?2:3, count=close?13:5, points=[];
+    const steps=close?7:distant&&j%2===1?2:3, count=close?20:5, points=[];
     function xyz(x,h,z){return [lean+x*dx-z*dz,H-.26+.266*a+h,x*dz+z*dx];}
     const spread=t=>L*(.022+.145*sin(PI*t)**.77)*(1-.38*a**4);
     const wind=t=>.155+.785*t*t;
@@ -87,23 +87,28 @@ export function shorePalm(variant=0,tier=0){
     // Their forward sweep and folded tips vary independently on each side.
     for(const side of [-1,1])for(let k=0;k<count;k++){
       const seed=12+5*k+(side>0?100:0);
-      const jitter=.11*(r(seed)-.5)+side*.064;
+      const jitter=close?.26*(r(seed)-.5)+side*.19:.11*(r(seed)-.5)+side*.064;
       const base=.087+.888*(k+.06+jitter)/count;
-      const end=Math.min(.997,base+.888*(close?.986:1.08)/count);
+      const end=Math.min(.997,base+.888*(close?1.16:1.08)/count);
       const t=(base+end)/2,angle=lift-curve*t;
-      const blade=spread(t)*(.88+.22*r(seed+1)),reach=blade*(.225+.4*t+.105*r(seed+2));
-      const drop=blade*(.46+.25*r(seed+3)+side*bank-.17*a);
-      const light=(.67+.34*t)*(.85+.28*r(seed+4));
+      const blade=spread(t)*(close?.72+.36*r(seed+1):.88+.22*r(seed+1)),reach=blade*(close?.25+.59*t+.15*r(seed+2):.225+.4*t+.105*r(seed+2));
+      const drop=blade*(close?.31+.53*r(seed+3)+side*bank-.18*a+.12*sin(k*1.41+j):.46+.25*r(seed+3)+side*bank-.17*a);
+      const light=(close?.77+.43*t:.67+.34*t)*(.85+.28*r(seed+4));
       function add(s,across,fwd,fall,b,u){
         const q=s*steps,n=Math.min(steps-1,Math.floor(q)),f=q-n;
         const [x,h,z]=points[n].map((p,o)=>p+(points[n+1][o]-p)*f);
         const p=xyz(x+fwd*reach*cos(angle),h+fwd*reach*sin(angle)-fall*drop,z+side*across*blade);
         return vertex(p,green,b*light,1,wind(s)+.142*across,u,across);
       }
+      // At close range alternate thin tips and broader folded pairs. Real
+      // geometry gives the depth pass the very same edges without alpha cuts.
+      const fold=close?(k+side)%2===0:k%2===1;
       const A=add(base,0,0,0,.75,0),B=add(end,0,0,0,.84,1);
-      const fold=close||k%2===1;
-      const mid=fold?add(base*.8+end*.2,.64,.55,.11,1.13,.1):null;
-      const tip=add(base*.15+end*.85,1,1,1,1.03,.81);
+      // Staggered, torn pinnae. The two trailing corners carry the bend
+      // with no extra triangles at any distance.
+      const broken=close&&r(seed+331)<.094;
+      const mid=fold?(close?add(base*.88+end*.12,broken?.41:.67,.63,broken?.18:.37,1.18,.08):add(base*.8+end*.2,.64,.55,.11,1.13,.1)):null;
+      const tip=close?add(base*.39+end*.61,broken?.67:1,broken?.59:1,broken?.49:1,1.32,.94):add(base*.15+end*.85,1,1,1,1.03,.81);
       if(fold){
         if(side>0)quad(A,mid,tip,B);else quad(B,tip,mid,A);
       }else if(side>0)faces.push(A,tip,B);else faces.push(B,tip,A);
