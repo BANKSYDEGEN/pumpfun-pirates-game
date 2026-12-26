@@ -1551,6 +1551,8 @@ function pantsPixels(map, snapshot) {
 function cleanPantsTex(map, sash = true, snapshot = null) {
   if (!map?.image || typeof document === 'undefined') return map; const key = sash ? _pantsTex : _holeTex; if (key.has(map)) return key.get(map);
   const { w, h, cv, cx, id } = pantsPixels(map, snapshot), D = id.data, N = w * h;
+  if (sash) {
+  // Hole-only tops need no fabric reference; these values are sash-only.
   const isRed = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2]; return r > 85 && g < r * 0.5 && b < r * 0.55; };
   const isGold = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2]; return r > 150 && g > 110 && b < g * 0.6; };
   // fabric reference: median of the non-red / non-gold / non-black texels
@@ -1565,7 +1567,6 @@ function cleanPantsTex(map, sash = true, snapshot = null) {
     return 90;
   };
   const fr = med(0), fg = med(256), fb = med(512);
-  if (sash) {
   // sash mask = red texels, grown 5 px over the sash's own highlights / dark edges (white or dark-red texels next to it)
   const sm = new Uint8Array(N); for (let i = 0; i < N; i++) if (isRed(i * 4)) sm[i] = 1;
   const sashy = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); return (r > 45 && g < r * 0.7 && b < r * 0.7) || (mx > 160 && mx - mn < 60) || mx < 40; };
