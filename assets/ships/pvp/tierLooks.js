@@ -327,9 +327,10 @@ const PARTS = {
         tip.push(clean(place(new THREE.SphereGeometry(0.16, 8, 6), [0, my + 2.05, z])));
         arcs.push([0, my + 2.05, z]); });
       mastDefs.forEach(([tf, hf]) => { const mh = (ud.baseLen ?? ud.len) * 0.98 * hf, yw = ud.beam * 1.5 * hf * (ud.layout.yardScale || 1); for (const sx of [1, -1]) arcs.push([sx * yw / 2, deckAt(tf) + mh * 0.74, zAt(tf) + 0.22]); });
-      return { s: merge(s), tip: merge(tip), arcs };
+      // A one-mast rig has a flag, not a secondary masthead light.
+      return { s: merge(s), tip: tip.length ? merge(tip) : null, arcs };
     });
-    meshOf(ctx, G.s, ud.art ? slateArt() : slate(), null); meshOf(ctx, G.tip, glow(0xbfe8ff, 2.4), null);
+    meshOf(ctx, G.s, ud.art ? slateArt() : slate(), null); if (G.tip) meshOf(ctx, G.tip, glow(0xbfe8ff, 2.4), null);
     if (!low) { ctx.add(arcPoints(ship, ud, G.arcs)); ctx.add(wake(ud, 'storm'), ship); }
     ship.traverse(o => { if (o.isMesh && o.material?.userData?.tlStorm) seedOnDraw(ship, o); });
   },
