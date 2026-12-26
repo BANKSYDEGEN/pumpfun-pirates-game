@@ -25,13 +25,14 @@ const timberIds = /^(?:bw2_\d+|boardwalk|jetty_|stem\d|head\d)/;
 export function createAmbientLocation(layout, world) {
   const deck = layout.CO ? layout.decks.filter(d=>timberIds.test(d.id)).map(d=>({...d,c:Math.cos(d.yaw),s:Math.sin(d.yaw)})) : [];
   const falls = world.foot?.pois?.find(p=>p.id==='falls') ?? null;
-  const result = { mode:'land', fall:0, shelter:0, timber:false, seaMix:INLAND_SEA_MIX };
+  const result = { mode:'land', fall:0, shelter:0, timber:false, seaMix:INLAND_SEA_MIX, pace:0 };
   return function listener({on, onFoot, inHull, inHouse, canoeing, w} = {}) {
     if (!on) return SEA;
     if (inHull || inHouse) return SHELTER;
     if (canoeing) return CANOE;
     if (!onFoot || !w?.active || !layout.harborToFoot) return SEA;
     const [x,z] = layout.harborToFoot(w.x,w.z), [lx,lz] = w2t(x,z);
+    result.pace=0;
     result.seaMix=shoreSeaMix(layout.FM?.coastSD?.(x,z));
     if(layout.CO && w.y>2.4 && w.y<10)for(const r of rooms){
       const d=Math.min(lx-r.lx0,r.lx1-lx,lz-r.lz0,r.lz1-lz);
@@ -69,6 +70,8 @@ export function createAmbientLocation(layout, world) {
     if (overWood) result.seaMix=1;
     if(onWood) result.mode='deck';
     result.timber=onWood&&w.speed>.85;
+    const b=w.body||{};
+    if(onWood&&!w.air&&!b.air&&!w.ride&&!w.climb&&!b.climb&&!w.swim&&!b.swim&&!b.wade&&!w.slide&&!w.crouch&&!w.rest&&!w.pose&&Number.isFinite(w.speed))result.pace=Math.min(9,Math.abs(w.speed));
     return result;
   };
 }

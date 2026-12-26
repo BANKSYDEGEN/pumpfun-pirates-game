@@ -345,7 +345,13 @@ function woodHit(t, v, k = 1) {
   noise({ t, dur: 0.5, f0: 1300 * k, f1: 90 * k, vol: 0.75 * v, a: 0.002 });
   noise({ t, dur: 0.18, f0: 4200 * k, f1: 1600 * k, vol: 0.32 * v, type: 'bandpass', q: 1.2 });
   tone({ t, dur: 0.22, f0: 190 * k, f1: 70 * k, vol: 0.4 * v, type: 'triangle' }); // plank thud
-  for (let i = 0; i < 4; i++) noise({ t: t + 0.04 + i * 0.035 + Math.random() * 0.03, dur: 0.05, f0: 5000, f1: 2500, vol: 0.12 * v, type: 'bandpass', q: 3 }); // splinters
+  // A sharp crack opens into shorter, quieter dry timber splinters.
+  // Preserve the existing four noise sources on every quality tier.
+  for(let i=0;i<4;i++){
+    const pitch=k*(.88+.23*Math.random());
+    noise({t:t+.019+i*(.022+.01*i)+Math.random()*.013,dur:.081-.009*i,
+      f0:(3370+i*409)*pitch,f1:1170*pitch,vol:(.146-.028*i)*v,type:'bandpass',q:2.44});
+  }
 }
 // damage-scaled impacts: H = tier from hitTier(), k = pitch (bigger hull = lower)
 function impactSound(H, t, v, k = 1) {
@@ -395,15 +401,25 @@ function ironHit(t, v, mix) {
   ring({ t, base: 420 + Math.random() * 60, partials: [1, 2.32, 3.93, 5.41, 6.8], dur: 0.9 + mix * 0.6, vol: 0.16 * v * mix });
   noise({ t, dur: 0.12, f0: 6000, f1: 2500, vol: 0.25 * v * mix, type: 'highpass' });
 }
-function creak(t, k = 1, v = 1) { // hull creak: slow, rough, pitch-bending sawtooth through a narrow band
+function creak(t, k = 1, v = 1) { // timber friction binds, then releases
+  if(!Number.isFinite(k)||!Number.isFinite(v)||k<=0||v<=0)return;
   const { c } = C, o = c.createOscillator(); o.type = 'sawtooth';
-  const f = 70 * k * (0.85 + Math.random() * 0.3), d = 0.5 + Math.random() * 0.5;
-  o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * (1.25 + Math.random() * 0.3), t + d * 0.6); o.frequency.linearRampToValueAtTime(f * 1.05, t + d);
-  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 7; bp.frequency.value = 600 * k;
-  const am = c.createOscillator(); am.frequency.value = 28 + Math.random() * 20; const amg = c.createGain(); amg.gain.value = 0.5;
-  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05 * v, t + d * 0.3); g.gain.linearRampToValueAtTime(0.0001, t + d);
-  am.connect(amg).connect(g.gain);
-  o.connect(bp).connect(g).connect(C.out); o.start(t); o.stop(t + d + 0.05); am.start(t); am.stop(t + d + 0.05);
+  const f=68*k*(.86+Math.random()*.28),d=.56+Math.random()*.44;
+  o.frequency.setValueAtTime(f,t);o.frequency.linearRampToValueAtTime(f*(1.25+Math.random()*.3),t+d*.6);o.frequency.linearRampToValueAtTime(f*1.05,t+d);
+  const bp=c.createBiquadFilter();bp.type='bandpass';bp.Q.value=4.7;
+  const body=f*(6.5+Math.random()*1.6);
+  bp.frequency.setValueAtTime(body*.76,t);bp.frequency.exponentialRampToValueAtTime(body*1.28,t+d*.37);bp.frequency.exponentialRampToValueAtTime(body*.64,t+d);
+  const am=c.createOscillator(),amg=c.createGain(),g=c.createGain();
+  am.frequency.setValueAtTime(19+12*Math.random(),t);am.frequency.exponentialRampToValueAtTime(44+9*Math.random(),t+d*.51);am.frequency.exponentialRampToValueAtTime(12,t+d);
+  // Both envelopes scale with distance and decay to silence together. The
+  // old fixed .5 AM gain bypassed the envelope and could dominate quiet creaks.
+  amg.gain.setValueAtTime(0,t);amg.gain.linearRampToValueAtTime(.055*v,t+d*.3);amg.gain.linearRampToValueAtTime(0,t+d);
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.115*v,t+d*.3);g.gain.linearRampToValueAtTime(.0001,t+d);
+  // A single light dry rub masks the oscillator's onset on desktop only;
+  // phone/Low retain the same original two oscillator source budget.
+  if(!audioQ.phone&&!audioQ.lite)noise({t:t+.024,dur:d*.62,f0:body*1.39,f1:body*.58,vol:.038*v,type:'bandpass',q:3.7,a:d*.19,rate:.78});
+  am.connect(amg).connect(g.gain);o.connect(bp).connect(g).connect(C.out);
+  o.start(t);o.stop(t+d+.05);am.start(t);am.stop(t+d+.05);
 }
 function horn(t, notes, dur, vol, lp = 900) {
   const { c } = C, f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(lp * 0.4, t); f.frequency.linearRampToValueAtTime(lp, t + 0.25); f.Q.value = 1.5;
@@ -414,6 +430,21 @@ function horn(t, notes, dur, vol, lp = 900) {
 function drum(t, v = 1, f = 110) { tone({ t, dur: 0.35, f0: f * 1.6, f1: f * 0.5, vol: 0.55 * v }); noise({ t, dur: 0.12, f0: 2000, f1: 300, vol: 0.18 * v }); }
 function arp(t, notes, step, vol, type = 'triangle', dur = 0.35) { notes.forEach((fr, i) => tone({ t: t + i * step, dur, f0: fr, vol, type, a: 0.008 })); }
 
+// Reuse at most four stereo buses per live/preview mix; never create a
+// panner per footstep or shot. Mono fallback keeps the phone/Low graph lean.
+function bearing(side=0){
+  if(audioQ.phone||audioQ.lite||!C.c.createStereoPanner||!Number.isFinite(side)||Math.abs(side)<.055)return C.out;
+  const pan=Math.sign(side)*(Math.abs(side)<.35?.16:.68);
+  const pool=C.bearings||=new Map();let p=pool.get(pan);
+  if(!p){p=C.c.createStereoPanner();p.pan.value=pan;p.connect(C.out);pool.set(pan,p);}
+  return p;
+}
+function tread(t,side,gain=1){
+  const out=bearing(side*.16),v=gain*(.93+.11*Math.random()),pitch=176;
+  tone({t,dur:.115,f0:pitch,f1:pitch*.45,a:.006,vol:.057*v,out});
+  noise({t:t+.009,dur:.082,f0:1450,f1:264,q:1.25,type:'bandpass',vol:.070*v,out});
+  noise({t:t+.052,dur:.058,f0:718,f1:610,a:.015,vol:.032*v,out,rate:.85+.24*Math.random()});
+}
 export const sfx = {
   // A single story bell strike; scene-local timers cancel on skip.
   mercyBell: (reply=false) => {
@@ -584,7 +615,7 @@ function startAmbient() {
   amb = { seaG, swellG, windG, windBp, hb, nextCreak: 0, nextFlap: 0, nextBeat: 0, low: false, timberSince: null, nextTimber: 0, mixAt: -Infinity, locationAt:-Infinity, locatedBy:null, here:null, mode: null };
 }
 // call every frame: speed (m/s), sail 0..3, playing (bool), hpFrac 0..1, roll (rad)
-export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1, roll = 0, location } = {}) {
+export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1, roll = 0, location, storm = 0 } = {}) {
   if (!amb || !ctx || ctx.state !== 'running') return;
   // Queue recordings only when the current frame is uncovered. This also
   // works on subsequent visits after the one-time playable event has fired.
@@ -622,8 +653,11 @@ export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1
     const outside = mode==='inside'?0:1-shelter;
     const shoreWind = mode==='deck'||mode==='land'?sea*.6:mode==='canoe'?.55:mode==='swim'?.14:0;
     const wind = (atSea?(0.018+sp*.05*S.wind)*(.6+sail*.2):.018*shoreWind)*OCEAN_AMB;
-    amb.windG.gain.setTargetAtTime(wind*outside*(1-.65*falls),t,.43);
-    amb.windBp.frequency.setTargetAtTime(420+sp*380*S.wind,t,.5);
+    // Small wind change only, at the existing parameter update cadence. Do
+    // not alter the proven coast/recording/sea mix or add a rain hiss loop.
+    const squall=Number.isFinite(storm)?Math.max(0,Math.min(1,storm)):0;
+    amb.windG.gain.setTargetAtTime(wind*(1+.30*squall)*outside*(1-.65*falls),t,.43);
+    amb.windBp.frequency.setTargetAtTime(420+sp*380*S.wind+180*squall*outside,t,.5);
     // Without the recording, keep inland falls silent rather than revive a white-noise bed.
     const seaFactor = sea*OCEAN_AMB*outside*(1-falls);
     amb.seaG.gain.setTargetAtTime((.07+sp*.05)*(amb.rec ? .4 : 1)*seaFactor,t,.55);
@@ -635,7 +669,18 @@ export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1
       amb.recLP.frequency.setTargetAtTime(atSea?18500:Math.max(640,6200+12300*coastal-4500*falls-3300*shelter),t,.47);
     }
   }
-  if (!playing) { amb.low = false; amb.timberSince = null; return; }
+  if (!playing) { amb.low = false; amb.timberSince = null; amb.nextStep=0; return; }
+  // Only the proven grounded timber surface gets the new close tread. Do
+  // not synthesize incorrect 'wood' beneath inland stone, swim or jump, and
+  // avoid any additional footsteps on mobile or the Low quality tier.
+  const pace=location?.pace||0;
+  if(!audioQ.phone&&!audioQ.lite&&mode==='deck'&&location?.timber&&shelter<.1&&falls<.1&&Number.isFinite(pace)&&pace>.92&&!muted&&!document.hidden&&settings.master>0&&settings.sfx>0){
+    if(t>=(amb.nextStep||0)){
+      amb.nextStep=t+Math.max(.31,Math.min(.53,.63-.055*pace));amb.foot=-(amb.foot||1);
+      if(voice(0,.22))tread(t,amb.foot,Math.min(.86,.48+pace*.065));
+    }
+  }else amb.nextStep=0;
+
   // Existing wood creak: on ships as before; a quiet, rare creak only while actually crossing
   // a wooden harbor deck on desktop. No distinct authorized rope source, so don't fake one.
   if (atSea && t>amb.nextCreak) { amb.nextCreak=t+2.5+Math.random()*4-Math.min(2,Math.abs(roll)*8);
