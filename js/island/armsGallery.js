@@ -180,6 +180,16 @@ export function armsGallery(P,s,{low=false,far=false}={}){
     R('light',flame,[pl,1.165,z],[pl,1.418,z],.083,7,.118);
     R('iron',iron,[pl,1.418,z],[pl,1.503,z],.142,7,.031);
     P.lamp(pl,1.276,z,.57);
+    // Swordsmith's whetstone and oil tray, kept on the customer
+    // side of the lamp and clear of the sample and invoice.
+    if(!low&&!gun){
+      const tx=x+side*(w/2-.42),tz=z+.312;
+      B('wood',tar,tx,1.063,tz,.718,.058,.237);
+      for(const k of both)B('brass',brass,tx,1.106,tz+.104*k,.736,.055,.024);
+      B('iron',ash,tx-.103,1.139,tz,.381,.088,.136);
+      R('glass',0x32464b,[tx+.197,1.093,tz],[tx+.197,1.261,tz],.078,8,.067);
+      R('brass',brass,[tx+.197,1.261,tz],[tx+.197,1.34,tz],.043,7,.026);
+    }
     // A small raised display stand with one specimen in profile. Leave
     // the space for the customer directly across from the keeper open.
     const u=x-side*(w/2-.824);
