@@ -200,6 +200,16 @@ function strake(out, ud, sx, dy, h = 0.18, t0 = 0.08, t1 = 0.92) {
   const { shape } = ud.layout, zAt = zAtOf(ud), pos = [], idx = [];
   const stations = new Set([0.2, 0.85]);
   for (let i = 0; i <= 20; i++) stations.add(t0 + (t1 - t0) * i / 20);
+  const bay=ud.walkInfo?.boardingBay;
+  // The upper decorative strake used to bridge the missing gunwale.
+  // Add real cut endpoints, keeping the original stations and taper elsewhere.
+  const cut=bay && dy-h*.5<.70 ? [bay.z-bay.half-.025,bay.z+bay.half+.025] : null;
+  if(cut)for(const z of cut){
+    if(z<=zAt(t0)||z>=zAt(t1))continue;
+    let a=t0,b=t1;
+    for(let i=0;i<28;i++){const t=(a+b)*.5;if(zAt(t)<z)a=t;else b=t;}
+    stations.add((a+b)*.5);
+  }
   const ts = [...stations].sort((a, b) => a - b);
   // Cross section from the lower edge to the upper edge.
   const profile = [[0.5, -0.04], [0.29, 0.09], [-0.29, 0.09], [-0.5, -0.04]];
@@ -209,7 +219,7 @@ function strake(out, ud, sx, dy, h = 0.18, t0 = 0.08, t1 = 0.92) {
       const d = dy + k * h * (end ? 0.34 : 1);
       pos.push(sx * (shellX(shape, t, d) + (end ? -0.04 : offset)), shape.top(t) - d, zAt(t));
     }
-    if (i) for (let j = 0; j < 3; j++) {
+    if (i && (!cut || zAt((ts[i-1]+t)*.5)<=cut[0] || zAt((ts[i-1]+t)*.5)>=cut[1])) for (let j = 0; j < 3; j++) {
       const a = (i - 1) * 4 + j, b = a + 4;
       if (sx > 0) idx.push(a, a + 1, b, b, a + 1, b + 1);
       else idx.push(a, b, a + 1, b, b + 1, a + 1);
@@ -223,7 +233,7 @@ const _geo = new Map();
 function cached(id, ud, quality, build) {
   const { mastDefs, sailTop, yardScale } = ud.layout;
   const rig = ['storm', 'arcs', 'admiral', 'pen'].includes(id) ? [mastDefs, sailTop, yardScale] : [];
-  const key = [id, ud.len, ud.baseLen, ud.beam, ud.depth, quality, ...rig].join('|');
+  const key = [id, ud.len, ud.baseLen, ud.beam, ud.depth, quality, ud.walkInfo?.boardingBay?.z,ud.walkInfo?.boardingBay?.half,...rig].join('|');
   if (!_geo.has(key)) _geo.set(key, build());
   return _geo.get(key);
 }

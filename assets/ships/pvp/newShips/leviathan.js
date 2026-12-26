@@ -3,7 +3,7 @@
 // and over the rails, a swaying tail fin under the stern, teal sails with glowing spots, rising bio-light motes and a glowing wake.
 // HULL ANIMATION (shader, shared clock): overlapping scales (object-space cells) with a ripple of light that runs bow -> stern through
 // the hide; spot clusters pulse in a travelling wave. Tentacles + tail fin sway in the vertex shader (aSway weight, no JS per frame).
-import { THREE, Parts, partsMat, addParts, glows, dressShip, frame, cached, dimLights, hash, tube } from './kit.js';
+import { THREE, Parts, partsMat, addParts, glows, dressShip, frame, boardingRailKey, cached, dimLights, hash, tube } from './kit.js';
 import { liftRig, signatureWake } from '../pvpKit.js';
 
 export const LEVIATHAN = {
@@ -164,7 +164,22 @@ function geos(ud, q) {
   });
   // tentacles: rise out of the sea beside the hull, arch over the rail, curl at the tip (sway in the vertex shader)
   const tents = low ? [[0.78, 1], [0.32, -1], [0.55, -1], [0.15, 1]] : [[0.8, 1], [0.58, 1], [0.3, 1], [0.12, 1], [0.7, -1], [0.45, -1], [0.22, -1]];
-  tents.forEach(([t, sx], i) => { const z = F.zAt(t), w = F.halfW(t) + 0.9, top = F.top(t) + 2.6 + hash(i) * 1.8, dz = (hash(i + 7) - 0.5) * 2.0;
+  tents.forEach(([t, sx], i) => {
+    const dz = (hash(i + 7) - 0.5) * 2.0, r = 0.5 + hash(i + 3) * 0.15;
+    const bay=ud.walkInfo?.boardingBay;
+    if(bay?.plank){
+      // Keep the unchanged animated arm on a neighboring hull section,
+      // outside the entire gangway, even when its tip sways astern.
+      const span=1.2*Math.abs(dz)+r+.32*2.25+.10;
+      const left=bay.z-bay.half-span,right=bay.z+bay.half+span,z=F.zAt(t);
+      if(z>left&&z<right){
+        const offsets=[left,right].map(z=>z/F.len+.5).filter(t=>t>=.08&&t<=.91);
+        const neighbors=tents.filter((row,j)=>j!==i&&row[1]===sx).map(row=>row[0]);
+        offsets.sort((a,b)=>(Math.abs(a-t)+neighbors.reduce((sum,n)=>sum+Math.max(0,.12-Math.abs(a-n))*2,0))-(Math.abs(b-t)+neighbors.reduce((sum,n)=>sum+Math.max(0,.12-Math.abs(b-n))*2,0)));
+        if(offsets.length)t=offsets[0];
+      }
+    }
+    const z = F.zAt(t), w = F.halfW(t) + 0.9, top = F.top(t) + 2.6 + hash(i) * 1.8;
     const pts = [[sx * w, -1.2, z], [sx * (w + 0.9), 0.9, z + dz * 0.3], [sx * (w + 0.6), top - 0.6, z + dz * 0.6], [sx * (w - 0.6), top + 0.3, z + dz], [sx * (w - 1.4), top - 0.4, z + dz * 1.1], [sx * (w - 1.2), top - 1.2, z + dz * 1.2]];
     // Keep the stern curl clear during a hard turn as well as at rest.
     // The tip can swing 0.32 * (1 + 1.7) inboard in the wave shader.
@@ -174,7 +189,7 @@ function geos(ud, q) {
       pts[4][0] = sx * limit;
       pts[5][0] = sx * (limit + 0.20);
     }
-    const r = 0.5 + hash(i + 3) * 0.15, { geo } = tube(pts, r, 0.06, low ? 10 : 18, low ? 5 : 7);
+    const { geo } = tube(pts, r, 0.06, low ? 10 : 18, low ? 5 : 7);
     P.add(geo, { color: HIDE, fx: 3, sway: 1, ph: i * 1.7 }); });
   // tail fin under the stern (sways)
   const tz = F.zAt(0.0) - 0.4, { geo: tail } = tube([[0, -0.9, tz + 0.8], [0, -0.6, tz - 1.2], [0, 0.2, tz - 2.8]], 0.55, 0.15, low ? 6 : 10, low ? 5 : 7);
@@ -192,11 +207,11 @@ function geos(ud, q) {
 }
 
 export function leviathanPartsOverride(ship, ctx) {
-  const q = ctx.quality, G = cached('leviathan', ctx.ud, q, () => geos(ctx.ud, q));
+  const q = ctx.quality, G = cached('leviathan'+boardingRailKey(ctx.ud), ctx.ud, q, () => geos(ctx.ud, q));
   // Both LODs author real tentacle silhouettes with different sampling.
   // Keep their exact source geometry in the existing per-hull cache for
   // a deterministic mooring envelope; no second mesh or draw call.
-  const other=q==='low'?'high':'low', canonical=cached('leviathan',ctx.ud,other,()=>geos(ctx.ud,other));
+  const other=q==='low'?'high':'low', canonical=cached('leviathan'+boardingRailKey(ctx.ud),ctx.ud,other,()=>geos(ctx.ud,other));
   ctx.ud.parkCanonicalParts=[G.parts,canonical.parts];
   ctx.ud.parkCanonicalEffects=[...G.glow,...canonical.glow];
   dressShip(ship, ctx, S, { outline: 0x02100e, glow: 0x6affd8, rope: 0x2a3a30 });

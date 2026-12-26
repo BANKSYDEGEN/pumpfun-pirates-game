@@ -158,11 +158,22 @@ export function dressShip(ship, ctx, S, { outline = 0x0b0d10, glow = null, rope 
   return done;
 }
 
+// A rail ornament (including its outline) needs actual rail beneath it,
+// not the permanent opening shared by the two boarding planks.
+export function clearBoardingRail(ud,z,extent=.3) {
+  const bay=ud.walkInfo?.boardingBay;
+  return !bay || Math.abs(z-bay.z)>=bay.half+extent;
+}
+export function boardingRailKey(ud) {
+  const bay=ud.walkInfo?.boardingBay;
+  return bay ? '|bay:'+bay.z+'|'+bay.half : '|closed';
+}
+
 // ---------- body-frame layout helpers (the art hull: +z bow, y up, deck at shape.top - deckDrop) ----------
 // railY(t): the real top of the upper works (castles, bulwarks) at t, sampled once per hull from the hull + hull-dress meshes
 const _rail = new Map(), _rv = new THREE.Vector3(), _rm = new THREE.Matrix4();
 function railProfile(ud) {
-  const k = `${ud.len.toFixed(2)}|${ud.beam.toFixed(2)}`; if (_rail.has(k)) return _rail.get(k);
+  const k = `${ud.len.toFixed(2)}|${ud.beam.toFixed(2)}`+boardingRailKey(ud); if (_rail.has(k)) return _rail.get(k);
   const B = 40, top = new Float32Array(B + 1).fill(-1e9), body = ud.body, len = ud.len;
   const roots = [ud.hullDress, ...body.children.filter(o => o.isMesh && o.material?.isMeshToonMaterial && o.material.side === THREE.DoubleSide)].filter(Boolean);
   body.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(body.matrixWorld).invert();

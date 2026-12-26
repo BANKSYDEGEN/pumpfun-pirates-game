@@ -4,7 +4,7 @@
 // a swirling ring of sea foam round the hull, spray and bubbles, and a white-water wake.
 // HULL ANIMATION (shader, shared clock): two drifting noise fields make moving caustic webs, foam crests run bow -> stern, the sails
 // are glassy water with the same caustics; the trident arcs flicker + jitter in their own vertex shader; the foam ring spirals.
-import { THREE, Parts, partsMat, addParts, glows, dressShip, frame, cached, dimLights, hash, wind } from './kit.js';
+import { THREE, Parts, partsMat, addParts, glows, dressShip, frame, clearBoardingRail, boardingRailKey, cached, dimLights, hash, wind } from './kit.js';
 import { liftRig, signatureWake } from '../pvpKit.js';
 
 export const POSEIDON = {
@@ -128,12 +128,12 @@ function geos(ud, q) {
     P.rod(at(k ? 3.3 : 3.9, k * (k ? 1.55 : 0) + (k || 1) * 0.55), at(k ? 2.7 : 3.3, k * (k ? 1.55 : 0) + (k || 1) * 0.15), 0.16, 0, { color: GOLD, fx: 1, radial: 4 }); // barb
     tips.push(pt, root); }
   // coral clusters on the bow + stern rails, pearls along the rails
-  const reef = (t, sx, n, k) => { const z = F.zAt(t), y = F.railY(t) - 0.2, x = sx * (t < 0.37 ? Math.max(2.56, F.halfW(t)) : F.halfW(t) * 0.95);
+  const reef = (t, sx, n, k) => { const z = F.zAt(t); if (!clearBoardingRail(ud,z,0.85*k+0.05)) return; const y = F.railY(t) - 0.2, x = sx * (t < 0.37 ? Math.max(2.56, F.halfW(t)) : F.halfW(t) * 0.95);
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.28, h = (0.8 + hash(i + t * 9) * 0.9) * k;
       P.add(new THREE.ConeGeometry(0.16 * k, h, 5), { p: [x + Math.cos(a) * 0.35 * k, y + h / 2, z + Math.sin(a) * 0.35 * k], r: [Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5], color: CORAL[i % 3], fx: low && i % 3 === 1 ? 2 : 0 }); } };
   P.mirror(sx => { reef(0.84, sx, low ? 4 : 7, 1.1); reef(0.2, sx, low ? 3 : 6, 0.76); if (!low) reef(0.52, sx, 4, 0.8); });
   const NP = low ? 4 : 7;
-  for (let i = 0; i < NP; i++) { const t = 0.28 + i / (NP - 1) * 0.46; P.mirror(sx => P.add(new THREE.SphereGeometry(0.24, low ? 6 : 10, low ? 4 : 7), { p: [sx * F.halfW(t) * 1.04, F.railY(t) + 0.22, F.zAt(t)], color: 0xf4f8ff, fx: 1 })); }
+  for (let i = 0; i < NP; i++) { const t = 0.28 + i / (NP - 1) * 0.46; if (!clearBoardingRail(ud,F.zAt(t),.29)) continue; P.mirror(sx => P.add(new THREE.SphereGeometry(0.24, low ? 6 : 10, low ? 4 : 7), { p: [sx * F.halfW(t) * 1.04, F.railY(t) + 0.22, F.zAt(t)], color: 0xf4f8ff, fx: 1 })); }
   // A three-pronged throne carved in relief on the outside of the stern.
   // Anchor to the actual bulkhead, independent of deck length and helm height.
   const { cab, zAt } = ud.layout;
@@ -175,7 +175,7 @@ function geos(ud, q) {
 }
 
 export function poseidonPartsOverride(ship, ctx) {
-  const q = ctx.quality, G = cached(ctx.ud.art ? 'poseidon' : 'poseidon-cabin', ctx.ud, q, () => geos(ctx.ud, q));
+  const q = ctx.quality, G = cached((ctx.ud.art ? 'poseidon' : 'poseidon-cabin')+boardingRailKey(ctx.ud), ctx.ud, q, () => geos(ctx.ud, q));
   dressShip(ship, ctx, S, { outline: 0x041a30, glow: 0xbff8ff, rope: 0xc8b070, sail: { transparent: 0.9 } });
   addParts(ctx, G.parts, partsMat(S, q), { outline: 0.04 });
   const a = new THREE.Mesh(G.arcs, _arcMat); a.renderOrder = 4; a.userData.sharedGeo = true; a.userData.nsPart = true; a.frustumCulled = false; ctx.add(a);

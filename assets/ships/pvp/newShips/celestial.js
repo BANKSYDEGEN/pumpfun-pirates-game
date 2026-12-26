@@ -4,7 +4,7 @@
 // and a long golden stardust wake.
 // HULL ANIMATION (shader, shared clock): domain-warped noise nebula that slowly drifts through the planks, a jittered star field whose stars
 // twinkle at their own rates; sails add constellation lines + node stars. Planets orbit (one mesh, rotation on the shared clock).
-import { THREE, Parts, partsMat, addParts, glows, dressShip, frame, cached, dimLights, hash, wind } from './kit.js';
+import { THREE, Parts, partsMat, addParts, glows, dressShip, frame, clearBoardingRail, boardingRailKey, cached, dimLights, hash, wind } from './kit.js';
 import { liftRig, signatureWake } from '../pvpKit.js';
 
 export const CELESTIAL = {
@@ -96,6 +96,7 @@ function geos(ud, q) {
   // gold star lanterns on the rails
   const N = low ? 3 : 5;
   for (let i = 0; i < N; i++) { const t = 0.36 + i / (N - 1) * 0.46, z = F.zAt(t), y = F.railY(t) + 0.45, x = F.halfW(t) * 1.04;
+    if (!clearBoardingRail(ud,z,0.29)) continue;
     P.mirror(sx => { P.add(new THREE.CylinderGeometry(0.07, 0.09, 0.7, 5), { p: [sx * x, y - 0.35, z], color: GOLD, fx: 1 });
       P.add(new THREE.OctahedronGeometry(0.24, 0), { p: [sx * x, y + 0.15, z], s: [1, 1.4, 1], color: 0xfff0c0, fx: 2 }); }); }
   // stern: gold sun-and-moon disc on the taffrail
@@ -133,7 +134,7 @@ function geos(ud, q) {
 }
 
 export function celestialPartsOverride(ship, ctx) {
-  const q = ctx.quality, G = cached('celestial|' + ctx.ud.layout.mastDefs[0][0], ctx.ud, q, () => geos(ctx.ud, q)), pm = partsMat(S, q);
+  const q = ctx.quality, G = cached('celestial|' + ctx.ud.layout.mastDefs[0][0] + boardingRailKey(ctx.ud), ctx.ud, q, () => geos(ctx.ud, q)), pm = partsMat(S, q);
   dressShip(ship, ctx, S, { outline: 0x0a0a2a, glow: 0xffe0a0, rope: 0xb89a5a });
   addParts(ctx, G.parts, pm, { outline: 0.04 });
   const pole = ctx.base.flagPole;

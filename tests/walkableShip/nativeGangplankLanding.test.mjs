@@ -44,7 +44,7 @@ world.groundAtHeight=world.ground; world.waterAtHeight=world.water;
 const flagMap=new T.Texture();
 const group=new T.Group();
 
-for(const quality of ['low','high'])for(const skin of ['classic','golden']){
+for(const quality of ['low','high'])for(const skin of ['classic','golden','opal']){
  test(`${quality} ${skin}: both real planks catch a deliberate jump through the outer deck station margin`,()=>{
   const mesh=compilePreview({hull:6,cannons:8,sails:6},{quality,flagMap,skin:pvpSkin(skin),pvp:true});
   group.add(mesh);
@@ -115,7 +115,7 @@ const game={t:0};
 const floatShip=new Function('game','waveHeight',
   main.slice(main.indexOf('const HULL_LIFT ='),main.indexOf('function moveShip('))+';return floatShip;')(game,waveHeight);
 
-for(const quality of ['low','high'])for(const skin of ['classic','golden'])
+for(const quality of ['low','high'])for(const skin of ['classic','golden','opal'])
 test(`${quality} ${skin}: an aged mooring lands on both live planks without moving world feet or camera at handoff`,()=>{
  const dt=quality==='low'?1/30:1/60;
  const mesh=compilePreview({hull:6,cannons:8,sails:6},{quality,flagMap,skin:pvpSkin(skin),pvp:true});
@@ -131,7 +131,7 @@ test(`${quality} ${skin}: an aged mooring lands on both live planks without movi
   const until=game.t+2.4;while(game.t<until)bob();
   const camera=new T.PerspectiveCamera(),h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,createShipSwimHull);
   pilot=createWalker({camera,canvas:{addEventListener(){}},world:h.world,pirate:{object:new T.Group(),update(){}},low:quality==='low'});
-  const W=pilot.w,z=P.z+.18, aim=s.yaw-side*Math.PI/2,dx=Math.sin(aim),dz=Math.cos(aim);
+  const W=pilot.w,z=P.z+(skin==='opal'?.08:.18), aim=s.yaw-side*Math.PI/2+(skin==='opal'?.06*side:0),dx=Math.sin(aim),dz=Math.cos(aim);
   const [lx,,lz]=S.global(side*(P.end-.18),0,z);let start;
   for(let d=.17;d<4.1;d+=.055){
    const x=lx-dx*d,z=lz-dz*d,y=deckAt(x,z);
@@ -178,7 +178,7 @@ test(`${quality} ${skin}: an aged mooring lands on both live planks without movi
 });
 
 
-for(const quality of ['low','high'])for(const skin of ['classic','golden'])
+for(const quality of ['low','high'])for(const skin of ['classic','golden','opal'])
 test(`${quality} ${skin}: jump off both planks without a dry touchdown camera or feet snap`,()=>{
  const dt=quality==='low'?1/30:1/60;
  const mesh=compilePreview({hull:6,cannons:8,sails:6},{quality,flagMap,skin:pvpSkin(skin),pvp:true});
@@ -268,7 +268,7 @@ test('only an airborne moored-plank exit over real water takes on the wet render
 });
 
 test('visible gangplank edges and nose are solid, without catching outside or below the real timber',()=>{
-  for(const quality of ['low','high'])for(const skin of ['classic','golden']){
+  for(const quality of ['low','high'])for(const skin of ['classic','golden','opal']){
     const mesh=compilePreview({hull:6,cannons:8,sails:6},{quality,flagMap,skin:pvpSkin(skin),pvp:true});group.add(mesh);
     try{
       const P=mesh.userData.walkInfo.boardingBay.plank;
@@ -350,10 +350,10 @@ test('Golden B7 at a high crest gets only a proven dry-to-live-timber takeoff',(
   }finally{disposeShip(mesh);mesh.removeFromParent();}
 });
 
-for(const quality of ['low','high'])test(quality+' actual fitted ship planks permit an ordinary outward walk on both sides; closed rails and crew retain collision',()=>{
+for(const quality of ['low','high'])for(const skin of ['diamond','opal'])test(quality+' '+skin+' actual fitted ship planks permit an ordinary outward walk on both sides; closed rails and crew retain collision',()=>{
   let fitted=0, exits=0;
   for(let hull=0;hull<=6;hull++){
-    const mesh=compilePreview({hull,cannons:8,sails:6,armor:6},{quality,flagMap,skin:pvpSkin('diamond'),pvp:true});
+    const mesh=compilePreview({hull,cannons:8,sails:6,armor:6},{quality,flagMap,skin:pvpSkin(skin),pvp:true});
     group.add(mesh);
     try{
       const p=mesh.userData.walkInfo.boardingBay.plank;if(!p)continue;fitted++;

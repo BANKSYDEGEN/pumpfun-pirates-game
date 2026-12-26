@@ -40,13 +40,26 @@ const _geo = new Map();
 // or the crew) and curl back out to sea. Placed on the stretched hull (layout.zAt). Every sample sphere of the flesh is
 // kept in ud.krakenProbe for tools/ship_tests/kraken_check.py (BVH check against hull, dress, cannons, sails, crew).
 function geos(ud, low, muzX) {
-  const { beam, depth, layout } = ud, { shape, bowY } = layout, zAt = layout.zAt, key = [ud.len, beam, depth, muzX].map(v => v.toFixed(2)).join('|') + low + (ud.art ? 'a' : '');
+  const { beam, depth, layout } = ud, { shape, bowY } = layout, zAt = layout.zAt, bay=ud.walkInfo?.boardingBay, key = [ud.len, beam, depth, muzX].map(v => v.toFixed(2)).join('|') + low + (ud.art ? 'a' : '')+'|'+bay?.z+'|'+bay?.half;
   if (_geo.has(key)) return _geo.get(key);
   const parts = [], eyes = [], probe = [];
   const rail = (t) => ud.art ? ud.art.railY(t) : shape.top(t) + 0.7;
   const spots = low ? [[1, 0.3], [-1, 0.62], [1, 0.74], [-1, 0.2]] : [[1, 0.17], [1, 0.47], [1, 0.75], [-1, 0.27], [-1, 0.57], [-1, 0.8]];
   spots.forEach(([sx, t], i) => {
-    const W = shape.halfW(t) * 1.04 + 0.18, top = shape.top(t), R = rail(t), z0 = zAt(t), lean = (i % 2 ? 1 : -1) * (0.9 + hash(i) * 0.8), c = 0.9 + hash(i + 9) * 0.25;
+    const lean = (i % 2 ? 1 : -1) * (0.9 + hash(i) * 0.8), c = 0.9 + hash(i + 9) * 0.25;
+    if(bay?.plank){
+      // The arm and its suction cups must stay clear of the gangway
+      // through the entire shader sweep (max longitudinal motion 1.32).
+      const span=Math.abs(lean)+.70+1.32+.10,left=bay.z-bay.half-span,right=bay.z+bay.half+span,z=zAt(t);
+      if(z>left&&z<right){
+        const atZ=z=>{let a=.08,b=.91;for(let k=0;k<28;k++){const t=(a+b)*.5;if(zAt(t)<z)a=t;else b=t;}return(a+b)*.5;};
+        const options=[left,right].filter(z=>z>=zAt(.08)&&z<=zAt(.91)).map(atZ);
+        const neighbors=spots.filter((row,j)=>j!==i&&row[0]===sx).map(row=>row[1]);
+        options.sort((a,b)=>(Math.abs(a-t)+neighbors.reduce((sum,n)=>sum+Math.max(0,.12-Math.abs(a-n))*2,0))-(Math.abs(b-t)+neighbors.reduce((sum,n)=>sum+Math.max(0,.12-Math.abs(b-n))*2,0)));
+        if(options.length)t=options[0];
+      }
+    }
+    const W = shape.halfW(t) * 1.04 + 0.18, top = shape.top(t), R = rail(t), z0 = zAt(t);
     const X0 = Math.max(muzX + 1.0, W + 1.25); // clear of the barrels and the open port lids
     const P = [[X0 + 1.6, -2.6, z0 - lean], [X0 + 0.9, -0.9, z0 - lean * 0.6], [X0 + 0.35, top * 0.45, z0 - lean * 0.3], [X0 + 0.15, top + 0.55, z0 - lean * 0.1],
       [W + 1.15, R + 1.15 * c, z0 + lean * 0.1], [W + 1.25, R + 2.0 * c, z0 + lean * 0.3], [W + 2.1, R + 2.35 * c, z0 + lean * 0.45], [W + 2.9, R + 1.7 * c, z0 + lean * 0.55], [W + 2.7, R + 1.0 * c, z0 + lean * 0.5]]

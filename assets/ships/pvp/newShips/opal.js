@@ -1,5 +1,5 @@
 // OPAL EMPEROR · shell nacre over lagoon-blue hulls, champagne gold fittings and an imperial crown.
-import { THREE, Parts, partsMat, addParts, glows, dressShip, frame, cached, dimLights, hash } from './kit.js';
+import { THREE, Parts, partsMat, addParts, glows, dressShip, frame, clearBoardingRail, boardingRailKey, cached, dimLights, hash } from './kit.js';
 import { liftRig, signatureWake } from '../pvpKit.js';
 
 export const OPAL = {
@@ -92,6 +92,7 @@ function geos(ud, q) {
   // opal orbs on gold posts along both rails
   const N = low ? 4 : 6;
   for (let i = 0; i < N; i++) { const t = 0.36 + i / (N - 1) * 0.46, z = F.zAt(t), y = F.railY(t) + 0.3, x = F.halfW(t) * 1.04;
+    if (!clearBoardingRail(ud,z,0.31)) continue;
     P.mirror(sx => { P.add(new THREE.CylinderGeometry(0.09, 0.12, 0.55, 6), { p: [sx * x, y - 0.25, z], color: GOLD, fx: 1 });
       P.add(new THREE.SphereGeometry(0.26, seg, Math.max(4, seg - 3)), { p: [sx * x, y + 0.2, z], color: OPAL_C, fx: 3 }); }); }
   // stern: gold finials with opal orbs on the castle corners + an opal crest on the taffrail
@@ -137,7 +138,7 @@ function geos(ud, q) {
 }
 
 export function opalPartsOverride(ship, ctx) {
-  const q = ctx.quality, G = cached('opal|' + ctx.ud.layout.mastDefs[0][0], ctx.ud, q, () => geos(ctx.ud, q));
+  const q = ctx.quality, G = cached('opal|' + ctx.ud.layout.mastDefs[0][0] + boardingRailKey(ctx.ud), ctx.ud, q, () => geos(ctx.ud, q));
   dressShip(ship, ctx, S, { outline: 0x223547, glow: 0xe9ddd2, rope: 0xa79d8a });
   const pm = partsMat(S, q);
   addParts(ctx, G.parts, pm, { outline: 0.04 });
