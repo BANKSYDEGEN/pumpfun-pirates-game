@@ -155,7 +155,17 @@ export function fishHall(P,{low,far,facade=false,facadeHigh=false}) {
   function windowBay(x,y,up){
     const w=up?1.403:2.176,h=up?1.46:1.596, z=6.1;
     B('wood',up?ivory:deep,x,y,z,w+.232,h+.236,.182);
-    B('window',0x25505b,x,y,z+.109,w,h,.076);
+    const golden=up&&(x>13||x < -9&&x>-11);
+    B('window',golden?0x99633c:up?0x446a71:0x22434a,x,y,z+.109,w,h,.076);
+    if(!far){
+      // The lintel shades the top of the recessed sash. A few shades
+      // are left partway down in the rooms above the counter.
+      const tint=golden?0xeab673:up?0x769194:0x4e727d;
+      const left=x-w/2,right=x+w/2;
+      const pane=(bottom,top,c,d)=>Q('window',c,[left,bottom,d],[right,bottom,d],[right,top,d],[left,top,d]);
+      pane(y+.055,y+h*.474,tint,z+.152);
+      if(up&&Math.abs(x)>10)pane(y+h*.277,y+h*.476,golden?0xcd995f:0x96a8a2,z+.158);
+    }
     B('stone',stone,x,y-h*.5-.12,z+.031,w+.521,.176,.421);
     if(far)return;
     B('paint',chalk,x,y,z+.167,.063,h,.068);

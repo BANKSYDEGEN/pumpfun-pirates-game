@@ -717,7 +717,8 @@ export function buildPlazaV2(h) {
     else if(p.kind==='gable'){geo=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(gableVertices(p),3));geo.computeVertexNormals();}
     else if(p.kind==='cyl'){const n=low?Math.max(8,p.n>>1):p.n;geo=p.half?new THREE.CylinderGeometry(p.r,p.r1,p.h,Math.max(4,n>>1),1,false,-Math.PI/2,Math.PI):cyl(p.r,p.r1,p.h,n);}else geo=box(p.w,p.h,p.d);   // half: exterior half-drum (towers)
     const add=()=>W(k,geo,Number(p.c.replace('#','0x')),p.mat||0,M(x,p.y,z,yaw0+(p.ry||0),p.rx||0,p.rz||0),false);
-    if(p.ladder) k.detail('hq_roof_ladder',add);
+    if(p.gateTrim) k.detail('hq_spandrels',add);
+    else if(p.ladder) k.detail('hq_roof_ladder',add);
     else if(p.kind==='chandelier')k.detail('hq_chandelier_supports',add);
     else add();
   }

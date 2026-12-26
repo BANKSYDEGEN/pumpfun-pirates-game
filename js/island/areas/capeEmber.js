@@ -149,6 +149,18 @@ export function capeEmber(P,{low=false,far=false}={}){
       Q('cloth',i%2?0xf7ddad:wine,[a,5.463,-5.066],roof(a,0),roof(b,0),[b,5.463,-5.066]);
       const end=(p,z)=>[p,5.367-.166*sin((p-x)*PI/strip),z];
       const ab=end(a,-1.405),bb=end(b,-1.405);
+      // A bound outer hem and a weighted point to each scallop.
+      // Neither projects into the four flashing lenses.
+      if(!far){
+        const L=[a,ab[1]-.04,-1.391],D=[b,bb[1]-.04,-1.391];
+        Q('cloth',i%2?wine:0xe0af53,L,D,[b,bb[1]+.024,-1.391],[a,ab[1]+.024,-1.391]);
+        if(j===0){
+          const xx=x+strip*.5;
+          rise('rope',rope,xx,-1.395,5.069,.112,.017,5);
+          rise('brass',0xffba53,xx,-1.395,5.031,.052,.04,6);
+          rise('cloth',i%2?wine:cream,xx,-1.395,4.885,.154,.079,6,.025);
+        }
+      }
       Q('cloth',c,ab,bb,roof(b,1),roof(a,1));
       if(fine)Q('cloth',0xc18843,[a,ab[1]-.024,-1.406],[b,bb[1]-.024,-1.406],bb,ab);
     }

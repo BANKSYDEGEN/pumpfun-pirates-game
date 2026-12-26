@@ -193,6 +193,17 @@ function house(w,far,low) {
       if(!low)for(const s of sides)box('metal',iron,x+s*.13,2.88,z-.78,.033,.5,.04);
     }
   }
+  // Brace the raised eaves over the loading bays. The end grain is
+  // plated to protect the joinery above the still and barrel doors.
+  if(!far&&!low)for(const x of [101.7,105.7,114.3,118.3]){
+    for(const s of sides){
+      if(x+s*1.46<101.6||x+s*1.46>118.4)continue;
+      link('wood',oak,[x,4.41,-318.04],[x+s*1.432,5.915,-318.04],.206,.257);
+      if(!low)link('wood',green,[x,4.78,-318.21],[x+s*1.03,5.92,-318.21],.094,.082);
+    }
+    box('wood',beam,x,4.534,-318.015,.481,.297,.473);
+    box('metal',brass,x,4.552,-318.261,.281,.116,.046);
+  }
   // Continuous rear wall leaves a 4.2 m cart exit at the centre.
   for(const s of sides) {
     const x=110+5.2*s;

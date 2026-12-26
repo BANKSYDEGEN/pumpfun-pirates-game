@@ -164,6 +164,15 @@ export function thornwatch(P,{low=false,far=false}={}){
   const l=arch(A,span,.424),r=arch(D,span,.424),u=arch(A,R,.424),v=arch(D,R,.424);
   Q('stone',i===6?cream:i%2?limestone:0x9f8b6d,l,u,v,r);
   Q('stone',base,l,r,arch(D,span,.083),arch(A,span,.083));
+  // Narrow alternating collars on the outer arch. The two raised
+  // springer stones terminate the course above the jambs.
+  const m=i===6?.132:.086,z=.455;
+  Q('stone',i%2?cream:limestone,arch(A,R-.03,z),arch(A,R+m,z),arch(D,R+m,z),arch(D,R-.03,z));
+  Q('stone',base,arch(A,R+m,z),arch(A,R+m,.071),arch(D,R+m,.071),arch(D,R+m,z));
+  if(fine){
+    const p=arch((A+D)/2,span+.189,.435);
+    P.rod('brass',brass,p,[p[0],p[1],.499],i===6?.121:.051,6);
+  }
   Q('stone',base,u,arch(A,R,.083),arch(D,R,.083),v);
  }
  if(!far){

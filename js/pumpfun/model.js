@@ -261,6 +261,36 @@ export function hqParts() {
   // (BANKSY 1:16 AM: no blind arch / wheel opposite Hill Street; plain damask wall there)
   for(const [x,z,sg] of [[IX0+.1,-49.3,1],[IX1-.1,-47.0,-1]]) { B(x+sg*.6,Y+10.1,z,1.2,.1,.1,iron,true); B(x+sg*.05,Y+10.1,z,.1,.4,.3,iron,true); B(x+sg*1.2,Y+10.1,z,.14,.14,.14,gold,true); }   // flag brackets (cloth: render.js)
   for(const s of [-1,1]) { B(HQ.board.lx+s*(HQ.board.w/2+1.6),Y+5.5,HQ.board.lz,2.2,8.6,.08,'#1b4d36',true); B(HQ.board.lx+s*(HQ.board.w/2+1.6),Y+9.85,HQ.board.lz+.05,2.4,.16,.16,gold,true); B(HQ.board.lx+s*(HQ.board.w/2+1.6),Y+6.6,HQ.board.lz+.06,1.0,1.0,.04,gold,true); }
+  // Gatehouse dress. Keep all courses and lamps outside the walking bore.
+  for(const side of [-1,1]){
+    const x=HQ.door.lx+side*3.6;
+    const add=(u,y,z,w,h,d,c,extra={})=>B(x+u,Y+y,Z1+z,w,h,d,c,true,{gateTrim:true,...extra});
+    for(let j=0;j<9;j++){
+      const y=1.81+.856*j;
+      add(0,y,1.307,j%2?1.32:1.24,.83,.113,['#b4a78d','#968b76','#a3967e'][j%3],{mat:22});
+    }
+    for(const y of [1.47,7.45,8.91])add(0,y,1.29,1.51,.16,.286,stone);
+    add(0,3.64,1.46,.36,.83,.14,iron);
+    for(const sign of [-1,1]){
+      add(0,3.95+sign*.219,1.574,.42,.066,.395,iron);
+      add(sign*.145,3.95,1.687,.034,.405,.036,iron);
+      add(sign*.172,3.95,1.565,.04,.392,.038,iron);
+      add(0,4.246,1.577,.269,.064,.32,'#447266',{rz:sign*.566});
+    }
+    // Deep green enamel cartouches in the spandrels. The recessed
+    // compass roses point toward the entrance without covering the boards.
+    const u=side*2.43;
+    add(u,(8.174+.95),.14,1.46,3.66,.256,darkStone);
+    add(u,(8.174+.95),.294,1.124,3.404,.095,'#15433b');
+    for(const j of [-1,1]){
+      add(u+.514*j,(8.174+.95),.36,.036,3.35,.053,'#cc9947');
+      add(u,(8.174+.95)+j*1.65,.362,1.078,.047,.056,'#cc9947');
+    }
+    for(const angle of [0,Math.PI*.25,Math.PI*.5,Math.PI*.75])
+      add(u,(8.432+.95),.405,.073,angle===0?1.43:.798,.045,'#efc778',{rz:angle});
+    add(u,(8.432+.95),.455,.197,.197,.062,bone,{rz:Math.PI/4});
+    for(const j of [-1,1])add(u+.154*j,(7.28+.95),.406,.411,.071,.056,'#cc9947',{rz:j*.645});
+  }
   return p;
 }
 export const HQ_CHANDELIERS = [-37, -46, -55];
