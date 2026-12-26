@@ -48,9 +48,9 @@ function surface(x,z,top=true) {
 
 export function stingrayForm(low=false,balanced=false) {
   const pos=[],colors=[],index=[],indices=[],blend=[],marks=[];
-  const bronze=tone(0x80603c), honey=tone(0xbc995e), olive=tone(0x655739);
+  const bronze=tone(0x745034), honey=tone(0xb58c52), olive=tone(0x51452a);
   const cream=tone(0xede5cc), margin=tone(0xc5aa79), ink=tone(0x171711);
-  const dusk=tone(0x664836), gold=tone(0xdbac4b), slate=tone(0x26262b);
+  const dusk=tone(0x664836), gold=tone(0xcba047), slate=tone(0x26262b);
   const stripe=tone(0x3488b8), gleam=tone(0xfff6dc), c=new T.Color();
   function vertex(x,y,z,col,mark=0) {
     pos.push(x,y,z); colors.push(col.r,col.g,col.b); marks.push(mark);
@@ -112,12 +112,12 @@ export function stingrayForm(low=false,balanced=false) {
     oval(s*.047,surface(.047,.318,false),.318,.012,.005,.007,dusk,3,6);
 
     const ex=.081*s,ez=.235,ey=surface(ex,ez);
-    oval(ex,ey-.005,ez,.037,.033,.047,olive,low?5:balanced?7:10,low?8:balanced?12:16);
+    oval(ex,ey-.012,ez,.037,.032,.047,olive,low?5:balanced?7:10,low?8:balanced?12:16);
     // A domed iris directed out and up, with a dark horizontal pupil.
     const n=new T.Vector3(.65*s,.71,.27).normalize();
     const h=new T.Vector3(n.z,0,-n.x).normalize();
     const v=h.clone().cross(n);
-    const center=new T.Vector3(ex,ey-.005,ez).addScaledVector(n,.032);
+    const center=new T.Vector3(ex,ey-.012,ez).addScaledVector(n,.032);
     const p=new T.Vector3();
     const rings=[ [1,-.009,bronze],[.92,-.001,ink],[.81,.003,gold],[.56,.006,olive],[.51,.007,ink],[0,.009,ink] ];
     const sides=low?10:balanced?14:20;
@@ -167,11 +167,11 @@ export function stingrayForm(low=false,balanced=false) {
   // Rounded, tapering whip with a lateral blue stripe and dorsal spine.
   const tailY=z=>.01-.033*sin((-z-.238)*PI*.93);
   loft(low?17:balanced?24:34,low?8:balanced?12:16,(u,t,pole)=>{
-    const z=-.238-.882*u, r=pole?0:.029*(1-u)**2.45+.002;
+    const z=-.238-.882*u, r=pole?0:.0275*(1-u)**2.31+.0028;
     const x=r*cos(t),y=tailY(z)+r*.91*sin(t);
     c.copy(olive).lerp(slate,smooth(u,.077,.85));
     c.lerp(stripe,(1-smooth(abs(sin(t)),.02,.44))*smooth(u,.15,.46));
-    c.lerp(cream,.58*smooth(-sin(t),.42,.98));
+    c.lerp(cream,.45*smooth(-sin(t),.42,.98));
     return vertex(x,y,z,c,2);
   });
   loft(low?5:9,low?5:8,(u,t)=>{

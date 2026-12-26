@@ -54,7 +54,7 @@ function setWheel(on) {
   }
 }
 function drawWheel(w){
- const crewAvailable=!!K?.crewAvailable?.(),items=crewPage?CREW_ORDERS:EMOTES;
+ const crewAvailable=!!K?.crewAvailable?.(),items=crewPage?(K?.crewMenu?.()||CREW_ORDERS):EMOTES;
  w.innerHTML='<div class="ew-back"></div><div class="ew-ring">'+items.map((m,i)=>{
   const a=i/items.length*Math.PI*2-Math.PI/2;
   return '<button type="button" role="menuitem" class="ew-opt" data-padpos '+(crewPage?'data-order="'+m.order+'"':'data-e="'+i+'"')+' style="--x:'+Math.cos(a).toFixed(3)+';--y:'+Math.sin(a).toFixed(3)+'"><b>'+m.i+'</b><span>'+m.t+'</span><i>'+(i+1)+'</i></button>';

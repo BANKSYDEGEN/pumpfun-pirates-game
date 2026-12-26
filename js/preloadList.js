@@ -318,6 +318,7 @@ export const HARBOR_MODULES = [
   "js/onfoot/sharkPunchPose.js",
   "js/onfoot/shoreCrew.js",
   "js/onfoot/shoreCrewBlade.js",
+  "js/onfoot/shoreOrders.js",
   "js/onfoot/stanceMotion.js",
   "js/onfoot/stances.js",
   "js/onfoot/swordHand.js",

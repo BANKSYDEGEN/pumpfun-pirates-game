@@ -895,7 +895,7 @@ export async function createDock(ctx) {
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)
   let crewStorage;try{crewStorage=globalThis.localStorage;}catch{}
   const shoreRoster=createShoreRoster({scope:()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';},store:crewStorage,notice:toast});
-  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', shoreRoster, lookSeedOf:i=>deckhandSeed(i,roster),onActive:away=>setDeckCrewAway(P()?.mesh?.userData?.body,away),holdArt:()=>!!(helmFrames||pierBusy()), flagEscort:()=>ctf?.escort(), keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0,shore=null)=>battle?.followerStance(obj,shore&&suppress?0:fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight&&!shore,shore) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
+  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', shoreRoster, lookSeedOf:i=>deckhandSeed(i,roster),onMovementNotice:reason=>toast(reason==='berth'?'CREW · BERTH NO LONGER AVAILABLE':'CREW · PATH BLOCKED · HOLDING HERE',1400),onActive:away=>setDeckCrewAway(P()?.mesh?.userData?.body,away),holdArt:()=>!!(helmFrames||pierBusy()), flagEscort:()=>ctf?.escort(), keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0,shore=null)=>battle?.followerStance(obj,shore&&suppress?0:fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight&&!shore,shore) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
   addEventListener('pfp-xp-identity',()=>crewF?.syncShoreIdentity?.());
   const zip = createZipline({ scene, world, layout, walker, pirate, crew: crewF, toast: (m, ms) => toast(m, ms), low: LOW }); // [Emerly zipline-v2] pirate grip + crew train
   const petF = new URLSearchParams(location.search).get('pets') === '0' ? null : createPetFollower({ scene, world, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Raul items redo 2] ?pets=0 = the pet stays by your boots
@@ -2236,10 +2236,28 @@ export async function createDock(ctx) {
 
   function crewOrderAvailable(){return !!(on&&onFoot&&harborOn()&&!deckWalk&&!ctf?.mine?.()&&crewF?.active&&!battle.me.down&&
     crewF.list.some(c=>!c.spectating)&&!walker.w.swim&&!walker.w.ride&&!restPosed());}
+  function crewMenu(){
+    const items=[{t:'Follow',i:'⚓',order:'follow'},{t:'Hold here',i:'✋',order:'hold'},
+      {t:'Attack',i:'⚔',order:'attack'},{t:'Protect captain',i:'🛡',order:'protect'},{t:'Regroup',i:'⚓',order:'regroup'}];
+    if(docking.mode==='docked'&&docking.berth&&!docking.berth.remote)items.splice(2,0,{t:'Return to berth',i:'↩',order:'return'});
+    return items;
+  }
   function issueCrewOrder(order){
     if(!crewOrderAvailable())return false;
-    // Command is local; it cannot call combat receipts or send an emote.
+    // Movement commands affect the same local bodies only. The existing
+    // combat commands and all weapon/damage decisions remain unchanged.
+    if(order==='follow'||order==='hold'||order==='return'){
+      const s=P(),b=docking.berth;
+      const destination=order==='return'&&docking.mode==='docked'&&b&&!b.remote&&s?.alive?{
+        point:b.ashore,yaw:b.yaw,valid:()=>P()===s&&s.alive&&!s.sinking&&docking.mode==='docked'&&docking.berth===b
+      }:null;
+      if(!crewF.movementOrder(order,destination)){
+        toast(order==='return'?'CREW · NO SAFE ROUTE TO BERTH':'CREW · WAIT UNTIL ASHORE',1400);return false;
+      }
+      toast(order==='follow'?'CREW · FOLLOW':order==='hold'?'CREW · HOLD HERE':'CREW · RETURN TO BERTH',1400);return true;
+    }
     if(!shoreCombat.command(order))return false;
+    crewF.movementOrder('follow');
     toast(order==='attack'?'CREW · ATTACK HOSTILE ENEMIES':order==='protect'?'CREW · PROTECT CAPTAIN':'CREW · REGROUP',1400);return true;
   }
   function replenishOwnCrew(mesh){
@@ -3294,7 +3312,7 @@ export async function createDock(ctx) {
     get voyageFilm(){return story?.showing?.()===true;},
     get story() { return story; }, get idolShards() { return idolShards; }, // [story-missions]
     get tavern() { return tavern?.pub || null; },
-    layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, crewOrderAvailable,issueCrewOrder, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
+    layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, crewOrderAvailable,crewMenu,issueCrewOrder, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },
     getUnderwaterView, getUnderwaterWarmup, isSurfaceSeaSwim,
     presentAura:(eye,first,suppress=false)=>nftAura.presentSelf(eye,first&&game.state==='playing',undefined,suppress),
