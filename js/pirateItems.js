@@ -30,7 +30,8 @@ import { petPose, newPetState, PET_SIT, PET_KIND_ID } from './petMotion.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { worldWardrobeReadFloor, finishGear, v5Fwd, v5Inv, v5Hat, loadPirateGLB, gradient, TINTS } from './pirateGLB.js';
 import { recolorPixels } from './gearRecolor.js';
-import { BOOT_CUT, BOOT5, bootKeep, bootHides, fitV7MaleSole } from './bootPeg.js';   // [Raul items redo] boots x peg legs   // [Raul gear colours] helmet + mask hat colours
+import { gfxFlags } from './phoneMode.js';
+import { BOOT_CUT, BOOT5, bootKeep, bootHides, fitV7MaleSole, fitCavalierBootBinding } from './bootPeg.js';   // [Raul items redo] boots x peg legs   // [Raul gear colours] helmet + mask hat colours
 
 const DIR = 'assets/pirates/items/', HY = 1.12;
 export const ITEM_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'shoulder', 'eyes', 'face', 'base', 'beard', 'ears', 'teeth', 'boots', 'cape','trim'];   // [Raul shop items 2] + beard / ears / teeth / boots / cape
@@ -383,12 +384,12 @@ function applyHide(p) {
 // each boot is its own closed shell on its own side (bind-space x sign of the whole triangle), so the peg-side boot is dropped whole
 // (nothing left over the peg or its knee sleeve). The full index is kept per geometry in a WeakMap (BufferGeometry.clone() SHARES
 // userData between pirates), the peg key per worn item
-const BOOTIX = new WeakMap();
+const BOOTIX = new WeakMap(), CAVALIER_SIDES = new WeakMap();
 function bootsUnderPeg(p) {
   const b = p.items?.boots, g = b?.obj?.geometry; if (!g) return; if (!BOOTIX.has(g)) BOOTIX.set(g, g.index);
   const L = !!p.items.legL, R = !!p.items.legR, key = (L ? 'L' : '') + (R ? 'R' : ''); if (b.pegKey === key) return; b.pegKey = key;
   const I0 = BOOTIX.get(g); if (!key) { g.setIndex(I0); return; }
-  const P = g.attributes.position, out = bootKeep(P, I0.array, L, R);
+  const P = g.attributes.position, out = bootKeep(P, I0.array, L, R, CAVALIER_SIDES.get(g));
   g.setIndex(new THREE.BufferAttribute(P.count > 65535 ? new Uint32Array(out) : new Uint16Array(out), 1));
 }
 // [Raul clothes v5] (v141 tankTop, on the base outfit now) under a worn v5 top her wrap top takes the top's colour: no red rims at the
@@ -2451,6 +2452,10 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   }
   if (!p.female && p.v8 && !p.forCrew && !low && p.lod === 'hi' && def.id === 'boots_gold' && _v5geo.get(artURL)?.geo === g0) fitV8GoldShaft(geo);
   if (p.v7 && !p.forCrew && def.boots) seatBootBuckles(geo,def.id);
+  if (p.v7 && !p.forCrew && !low && p.lod==='hi' && def.id==='boots_cavalier' && gfxFlags.nativeTex && !gfxFlags.phoneMode && !gfxFlags.compact) {
+    const sides=fitCavalierBootBinding(geo,names,g0);
+    if(sides)CAVALIER_SIDES.set(geo,sides);
+  }
   if (def.slot === 'cape' && !def.authoredCapeSkin) capeFollowLegs(g0, geo, skel, names);
   if (p.female && p.v8 && !p.forCrew && !low && def.id === 'suit' && _v5geo.get(artURL)?.geo === g0) shapeV8CaptainSleeve(geo, names);
   if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) skirtFollowLegs(g0, geo, skel, names);   // [clothes v627] her coat skirts follow the thighs
