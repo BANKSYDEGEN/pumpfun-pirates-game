@@ -278,6 +278,14 @@ function blendHipSword(st,p,dt) {
 // hair/capes without deliberately pushing through either.
 const SLING_TRIES=[[0,0,0],[.12,-.04,-.038],[-.12,-.03,-.034],[.15,-.075,.046],[-.08,-.07,.056],[.29,-.08,.025],[-.20,-.015,-.06],[.14,-.025,-.085],
   [-.34,-.08,-.106],[-.45,-.052,-.135],[-.53,-.058,-.15],[-.50,-.122,-.118],[.14,-.12,-.086],[.36,-.11,-.05],[-.71,-.127,-.167],[-.67,-.080,-.185],[-.70,-.16,-.15],[.60,-.08,0],[.65,-.14,0],[.66,-.17,0],[.67,-.195,0],[.58,-.16,.05],[.63,-.15,-.04],[.56,-.175,-.055],[.66,-.11,0],[.68,-.13,.035],[.64,-.10,-.04],[.53,-.06,.095],[.62,-.12,.065],[.65,-.08,-.045],[.67,-.13,-.075],[.52,-.1,.13],[.18,-.12,.095],[-.58,-.095,-.202],[-.60,-.06,.14],[-.71,-.08,.17],[.27,.033,.012],[.43,.067,.008],[.48,.055,-.034],[.34,.06,-.052]];
+// One anatomy-relative line for all crew, including baked stations. Keep the
+// full equipped model: lower the center and lay the muzzle toward the right
+// shoulder, outside the head silhouette. Only the rear clearance may adapt.
+export function crewSlingRoute(bb,H,len){
+  const tilt=1.17,dir=new THREE.Vector3(-Math.sin(tilt),Math.cos(tilt),0);
+  const cy=bb.min.y+.50*H;
+  return {dir,butt:new THREE.Vector3(0,cy,0).addScaledVector(dir,-len/2)};
+}
 function placeMusket(st) {
   // Match the same strapless, coat-aware fit for player and crew, only on initial dress/art changes.
   const body=st.body,m=st.musket,sb=m.parent,sk=body.skeleton,bi=sk.boneInverses[sk.bones.indexOf(sb)];if(!bi)return;
@@ -292,34 +300,46 @@ function placeMusket(st) {
   if(cape)body.skeleton.bones[0]?.updateWorldMatrix(true,true);else sb.updateWorldMatrix(true,false);
   const ref=new THREE.Matrix4().copy(body.bindMatrix).invert().multiply(new THREE.Matrix4().copy(bi).invert())
     .multiply(new THREE.Matrix4().copy(sb.matrixWorld).invert());
-  const model=new THREE.Matrix4(),p0=new THREE.Vector3();
+  const model=new THREE.Matrix4(),p0=new THREE.Vector3(),bindModel=new THREE.Matrix4();
   body.parent.traverse(o=>{
     if(!o.isSkinnedMesh||o.userData.carry||/^pet/.test(o.name)||(!o.visible&&o!==body&&!o.geometry.syncWardrobe))return;
     if(o===body&&st.overlay?.visible)return;
     const P=o.geometry.attributes.position,B=o.geometry.attributes.aBird;
     if(!P)return;
     o.updateMatrixWorld(true);model.copy(ref).multiply(o.matrixWorld);
+    if(st.crew)bindModel.copy(body.bindMatrix).invert().multiply(o.bindMatrix);
     for(let i=0;i<P.count;i++){
-      if((o!==cape&&(P.getY(i)<bb.min.y+.23*H||P.getY(i)>bb.min.y+.995*H))||(B&&B.getX(i)>.5))continue;
-      (o.skeleton&&o.geometry.attributes.skinIndex&&o.geometry.attributes.skinWeight?o.getVertexPosition(i,p0):p0.fromBufferAttribute(P,i)).applyMatrix4(model);
-      if((o!==cape&&(p0.y<bb.min.y+.27*H||p0.y>bb.min.y+.99*H))||p0.z>=-.016)continue;
-      points.push(p0.x,p0.y,p0.z);
+      if(B&&B.getX(i)>.5)continue;
+      if(st.crew){
+        // Full bind silhouette as well as posed vertices. The stable line is
+        // not allowed to chase the braid, hat, head tilt or arm motion.
+        p0.fromBufferAttribute(P,i).applyMatrix4(bindModel);
+        if(p0.y>=bb.min.y+.15*H&&o!==cape)points.push(p0.x,p0.y,p0.z);
+        (o.skeleton&&o.geometry.attributes.skinIndex&&o.geometry.attributes.skinWeight?o.getVertexPosition(i,p0):p0.fromBufferAttribute(P,i)).applyMatrix4(model);
+        if(p0.y>=bb.min.y+.15*H)points.push(p0.x,p0.y,p0.z);
+      }else{
+        if(o!==cape&&(P.getY(i)<bb.min.y+.23*H||P.getY(i)>bb.min.y+.995*H))continue;
+        (o.skeleton&&o.geometry.attributes.skinIndex&&o.geometry.attributes.skinWeight?o.getVertexPosition(i,p0):p0.fromBufferAttribute(P,i)).applyMatrix4(model);
+        if((o!==cape&&(p0.y<bb.min.y+.27*H||p0.y>bb.min.y+.99*H))||p0.z>=-.016)continue;
+        points.push(p0.x,p0.y,p0.z);
+      }
     }
   });
   let pick=null;
-  for(const [dt,dy,dx] of SLING_TRIES){
-    const tl=Math.min(1.19,C.tilt+dt),dir=new THREE.Vector3(-Math.sin(tl),Math.cos(tl),0);
-    const cy=bb.min.y+(C.y+dy)*H,butt=new THREE.Vector3(dx*H,cy,0).addScaledVector(dir,-len/2);
-    if(cy+dir.y*len/2<bb.min.y+.47*H)continue; // below-shoulder routes can avoid the head and braid
+  for(const [dt,dy,dx] of st.crew?[[0,0,0]]:SLING_TRIES){
+    const tl=Math.min(1.19,C.tilt+dt),cy=bb.min.y+(C.y+dy)*H;
+    const route=st.crew?crewSlingRoute(bb,H,len):null;
+    const dir=route?.dir||new THREE.Vector3(-Math.sin(tl),Math.cos(tl),0),butt=route?.butt||new THREE.Vector3(dx*H,cy,0).addScaledVector(dir,-len/2);
+    if(!st.crew&&cy+dir.y*len/2<bb.min.y+.47*H)continue; // below-shoulder routes can avoid the head and braid
     const need=new Array(BINS).fill(Infinity);
     for(let i=0;i<points.length;i+=3){
       const x=points[i]-butt.x,y=points[i+1]-butt.y,t=(x*dir.x+y*dir.y)/len;
       if(t<0||t>=1)continue;
       const k=Math.floor(t*BINS),profile=shape[k],cross=x*dir.y-y*dir.x;
       const width=sectionWidth(profile,s);
-      if(Math.abs(cross)>width+.024)continue;
+      if(Math.abs(cross)>width+(st.crew?.037:.024))continue;
       const toward=sectionFront(profile,s);
-      need[k]=Math.min(need[k],points[i+2]-C.clear-toward);
+      need[k]=Math.min(need[k],points[i+2]-C.clear-toward-(st.crew?.037:0));
     }
     const f=fitSling(need,len,.24);if(!f)continue;
     // Compare overall standoff as well as the residual gaps. Otherwise
@@ -332,8 +352,8 @@ function placeMusket(st) {
     if(!dt&&!dy&&!dx&&f.gap<.015&&center>-.088*H&&muzzleY<bb.min.y+.675*H)break;
   }
   if(!pick){
-    const dir=new THREE.Vector3(-Math.sin(C.tilt),Math.cos(C.tilt),0);
-    pick={dir,butt:new THREE.Vector3(0,bb.min.y+C.y*H,0).addScaledVector(dir,-len/2),slope:0,z0:-.16*H,gap:0,dy:0,dt:0};
+    const route=st.crew?crewSlingRoute(bb,H,len):null,dir=route?.dir||new THREE.Vector3(-Math.sin(C.tilt),Math.cos(C.tilt),0);
+    pick={dir,butt:route?.butt||new THREE.Vector3(0,bb.min.y+C.y*H,0).addScaledVector(dir,-len/2),slope:0,z0:-.16*H,gap:0,dy:0,dt:0};
   }
   const {dir,butt,slope,z0}=pick,dir3=new THREE.Vector3(dir.x*len,dir.y*len,slope).normalize();
   const Xg=new THREE.Vector3(0,0,-1).addScaledVector(dir3,dir3.z).normalize(),Yg=new THREE.Vector3().crossVectors(dir3,Xg);
