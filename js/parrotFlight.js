@@ -51,16 +51,18 @@ export function animateParrot(bird, t, { cage=false, glide:g=null, phase=t*21, e
   // A quicker loaded downstroke, then a flexed, trailing wrist on recovery.
   const cycle=phase+.19*Math.cos(phase);
   const stroke=Math.sin(cycle), recover=(1+Math.cos(cycle))*.5;
+  const coast=glide*(.024*Math.cos(t*3.4)+.018*Math.sin(t*1.83));
+  const camber=power*(.055*Math.sin(cycle*2-.63)-.031*Math.cos(cycle));
   const lean=.28+.78*drive-.22*brake;
   rotateBone(bird,'body','x',lean+.023*power*Math.sin(cycle-.9));
   for (const s of [-1,1]) {
     const lift=-.28+.65*power*stroke+.06*glide+.10*brake;
     foldBone(bird,s<0?'wing_L':'wing_R',s*(.055+.20*recover*power),
-      s*lift-.12*bank, -.14*power*stroke);
+      s*(lift+coast)-.12*bank, -.14*power*stroke+camber);
     foldBone(bird,s<0?'tip_L':'tip_R',s*(.08+.26*power*recover),
-      s*(-.23+.27*power*Math.sin(cycle-.8)-.26*power*recover));
+      s*(-.18+.35*power*Math.sin(cycle-.91)-.29*power*recover+camber-.045*s*bank));
   }
-  foldBone(bird,'tail',-.30*bank,.13*bank,.12+.055*Math.sin(cycle-.65)*power-.25*brake);
+  foldBone(bird,'tail',-.30*bank,.13*bank,.12+.075*Math.sin(cycle-1.06)*power-.25*brake+coast);
   foldBone(bird,'head',-.38*bank+.08*Math.sin(t*1.8),-.7*bank,-.67*lean+.045*Math.cos(t*2.1));
 }
 // The GLB is already Y-up and upright in its rest pose. A large root pitch and
