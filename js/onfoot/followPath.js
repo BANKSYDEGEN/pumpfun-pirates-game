@@ -66,7 +66,7 @@ export function makeMover(blocked, deflect) {
 // never install a dynamic hard blocker on a narrow passage or wet/ship route.
 // Return null for the exact old path unless an actual short sweep encounters
 // a nearby living grounded actor.
-export function dryCrewYield(world,c,leader,mates,tx,tz,dt){
+export function dryCrewYield(world,c,leader,mates,tx,tz,dt,authoredDock=false){
   const active=b=>b&&Number.isFinite(b.x+b.y+b.z)&&!b.shoreDead&&!b.spectating&&!b.deckTransfer&&!b.zip&&!b.ride&&!b.rest&&!b.swim&&!b.air&&!b.freeSwimming&&!(b.wade>.02)&&!b.body?.swim&&!b.body?.air&&!b.body?.climb&&!b.body?.hop&&!(b.body?.wade>.02)&&!b.p?.object?.userData?.canoeSeat&&b.p?.object?.userData?.ladderStep==null;
   if(!active(c)||!active(leader)||!c.p?.object?.visible)return null;
   const near=[];
@@ -91,12 +91,12 @@ export function dryCrewYield(world,c,leader,mates,tx,tz,dt){
     return oldTotal>0&&newTotal>=oldTotal-1e-7;
   }
   if(!blocked(c.x+vx,c.z+vz))return null;
-  const dry=(x,z)=>world.deckAt?.(x,z)==null&&world.water?.(x,z)==null&&Math.abs(world.ground(x,z)-c.y)<.45;
+  const dry=(x,z)=>{if(authoredDock){const h=world.deckAt?.crewDockAt?.(x,z);return Number.isFinite(h)&&Math.abs(h-c.y)<.45&&world.water?.(x,z)==null;}return world.deckAt?.(x,z)==null&&world.water?.(x,z)==null&&Math.abs(world.ground(x,z)-c.y)<.45;};
   world.layer?.(c.y);
   try{
-    if(!dry(c.x,c.z))return null;
+    if(!dry(c.x,c.z)||authoredDock&&!dry(leader.x,leader.z))return null;
     // An eight-point supported pocket means the actor can actually yield.
-    // In doors, narrow ledges, decks and water preserve the normal trail.
+    // In doors, narrow ledges, non-wharf decks and water preserve the normal trail.
     for(let i=0;i<8;i++){const a=i*Math.PI/4,x=c.x+1.05*Math.cos(a),z=c.z+1.05*Math.sin(a);if(!dry(x,z)||world.blocked(x,z,c.x,c.z))return null;}
     const yaw=d>.02?Math.atan2(dx,dz):Math.atan2(c.x-leader.x,c.z-leader.z)+(c.shoreSlot||0)*2.094;
     const sign=c.shoreSlot===1?-1:1,step=.42;

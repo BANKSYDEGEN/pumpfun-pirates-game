@@ -227,7 +227,9 @@ export function shoreCrewBlocks(world,w,contacts,x,z,px,pz){
     !c.p.object.userData?.canoeSeat&&c.p.object.userData?.ladderStep==null&&
     Math.abs(c.y-w.y)<.55&&Math.hypot(c.x-px,c.z-pz)<1.1);
   if(!near.some(c=>crewBodyBlocks([body(c)],x,w.y,z,px,pz)))return false;
-  const dry=(x,z,y)=>Number.isFinite(x+z+y)&&world.deckAt?.(x,z)==null&&world.water?.(x,z)==null&&Math.abs(world.ground(x,z)-y)<.45;
+  const dockAt=(x,z,y)=>{const h=world.deckAt?.crewDockAt?.(x,z);return Number.isFinite(h)&&Math.abs(h-y)<.45&&world.water?.(x,z)==null;};
+  const dockPath=dockAt(px,pz,w.y)&&dockAt(x,z,w.y);
+  const dry=(x,z,y)=>Number.isFinite(x+z+y)&&(dockPath?dockAt(x,z,y):world.deckAt?.(x,z)==null&&world.water?.(x,z)==null&&Math.abs(world.ground(x,z)-y)<.45);
   if(!dry(px,pz,w.y)||!dry(x,z,w.y))return false;
   const open=c=>{
     if(!dry(c.x,c.z,c.y))return false;

@@ -365,7 +365,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       return Math.min(WALK.run,W.speed);
     return want*wadeFactor(b);
   };
-  const env = { trail: TR, move, ko, free, cap, place: snap, deflect: !!DEFLECT, back: 0, side: 0, i: 0, yieldGoal:(c,o,x,z,dt)=>!dryDock&&!recovery?.actors.size&&!recoveryDry?dryCrewYield(world,c,o,base,x,z,dt):null };
+  const env = { trail: TR, move, ko, free, cap, place: snap, deflect: !!DEFLECT, back: 0, side: 0, i: 0, yieldGoal:(c,o,x,z,dt)=>!recovery?.actors.size&&!recoveryDry?dryCrewYield(world,c,o,base,x,z,dt,dryDock):null };
   let lastOrderNotice=-Infinity;
   const orders=createShoreOrders({world,actors:()=>base,leader:()=>walker.w,crumbs:()=>orderTrail.trail,behind:()=>orderTrail.at(3,walker.w.x,walker.w.z),
     allowed:(x,z,px,pz)=>!(keepOut&&!ko(px,pz,0)&&ko(x,z,0)),

@@ -178,12 +178,13 @@ export function createHarborDeckLookup(decks, layer=()=>null) {
     }
   }
   for (const src of decks) addDeck(src);
-  function deckAt(x, z, roof = false) {
+  function deckAt(x, z, roof = false, crewDockOnly = false) {
     const nearby = cells.get(key(cell(x), cell(z)));
     if (!nearby) return null;
     let y = null;
     for (const d of nearby) {
       if (roof && !d.timber) continue;
+      if (crewDockOnly && (d.landing||!/^(?:boardwalk|bw2_\d+|bw_join_\d+|jetty_\w+|jetty\d+|head\d+|stem\d+|plaza_slab)$/.test(d.id||'')))continue;
       const dx = x - d.x, dz = z - d.z;
       const margin = roof ? 0 : .35;
       const along = dx * d.s + dz * d.c, across = dx * d.c - dz * d.s;
@@ -226,6 +227,9 @@ export function createHarborDeckLookup(decks, layer=()=>null) {
     }
     return false;
   };
+  // Only the actual authored wharf/pier support, never a zip landing,
+  // walkable ship hull, arbitrary bridge or other elevated object.
+  deckAt.crewDockAt=(x,z)=>{const top=deckAt(x,z),dock=deckAt(x,z,false,true);return Number.isFinite(top)&&dock===top?dock:null;};
   deckAt.addDeck=addDeck;
   return deckAt;
 }
