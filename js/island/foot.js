@@ -4550,7 +4550,8 @@ export function propKit(id, low = false) { const k = new Kit(), kp0 = KP, F = []
   } } finally { KP = kp0; } return k; }
 // placed-prop colliders / decks (foot frame); returns a handle for propUnblock
 export function propBlock(id, x, y, z, ry) { const c = PROP_CAT.find(p => p.id === id)?.col, out = []; if (!c) return out; const n0 = CIRC.length, b0 = BOXES.length;
-  if (id==='crate') addBox(x,z,1.3,1.3,ry??0,{walkTop:true,y0:y,y1:y+1.3});
+  if(id==='bench'||id==='fence') addBox(x,z,c[1],c[2],ry??0,{walkTop:true,vaultOnly:id==='fence',y0:y,y1:y+(id==='bench'?.55:1.4)});
+  else if (id==='crate') addBox(x,z,1.3,1.3,ry??0,{walkTop:true,y0:y,y1:y+1.3});
   else if(id==='hut'||id==='house'){
     ry??=0;
     const w=c[1]-.4,d=c[2]-.4,run=d/2+.9,eave=y+.6+(id==='hut'?1:2)*3.4;

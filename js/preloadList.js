@@ -306,6 +306,7 @@ export const HARBOR_MODULES = [
   "js/onfoot/crouchInput.js",
   "js/onfoot/dockFollowerFooting.js",
   "js/onfoot/emotePose.js",
+  "js/onfoot/fieldMotion.js",
   "js/onfoot/followers.js",
   "js/onfoot/footMotion.js",
   "js/onfoot/footSkin.js",

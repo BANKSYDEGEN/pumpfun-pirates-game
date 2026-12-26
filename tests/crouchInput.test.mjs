@@ -84,3 +84,15 @@ test('typing, menus, inactive controls, KO, water and special moves block the ac
   assert.equal(button.hidden, false);
   assert.equal(w.crouch, false);
 });
+
+test('new shore context hides ordinary airborne crouch; no unverified ROLL prompt or action',()=>{
+  const {w,walker,button,input}=setup();
+  walker.world.shoreMotionAllowed=()=>true;
+  input.refresh();assert.equal(button.textContent,'CROUCH');
+  walker.jump();for(let i=0;i<29;i++){walker.update(1/60);input.refresh();assert.notEqual(button.textContent,'ROLL');}
+  assert.equal(w.body.air,true);assert.equal(button.hidden,true);assert.equal(input.press(),false);
+  for(let i=0;i<50;i++){walker.update(1/60);input.refresh();assert.notEqual(button.textContent,'ROLL');}
+  assert.equal(w.body.air,false);assert.equal(button.hidden,false);assert.equal(button.textContent,'CROUCH');assert.ok(!w.roll);
+  let pressed=0;w.ride={grip:()=>pressed++};input.refresh();assert.equal(button.textContent,'HANG');assert.equal(input.press(),true);assert.equal(pressed,1);
+  w.hanging=true;input.refresh();assert.equal(button.textContent,'DROP');
+});

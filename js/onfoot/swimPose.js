@@ -108,11 +108,11 @@ function ladder(S, r, sw, scale) {
   const { B, R, dir } = r;
   const top = sm(0,1,sw.over), press = Math.sin(Math.PI * top);
   const step = sw.rung, spacing = sw.spacing;
-  const pitch = .125 * (1-top) + .23 * press;
+  const pitch = sw.grip?.53:.125 * (1-top) + .23 * press;
   const sn = Math.sin(pitch), cs = Math.cos(pitch);
   eul(S,R,'root',0,0,0);
   eul(S,R,'spine',pitch,0,0);
-  eul(S,R,'head',-.29*(1-top)+.08*press,.048*Math.sin(step*Math.PI)*(1-top),0);
+  eul(S,R,'head',sw.grip&&sw.gripMale?.18:-.29*(1-top)+.08*press,.048*Math.sin(step*Math.PI)*(1-top),0);
   for (const s of SIDES) {
     const left = s==='L', side = left ? 1 : -1;
     const upper = 'upperarm.'+s, fore = 'forearm.'+s;
@@ -121,8 +121,8 @@ function ladder(S, r, sw, scale) {
     const shoulderH = (base + cs*shoulder.y - sn*shoulder.z)*scale;
     const q = step + shoulderH/spacing + (left ? 0 : 1);
     const u = q+.5 - 2*Math.floor((q+.5)/2), sweep = Math.sin(Math.PI*Math.max(0,u-1))**2;
-    const lift = rungOffset(q)*spacing*(1-top) - .20*top - .08*press;
-    const forward = ((sw.rungReach??.279) - (sn*shoulder.y+cs*shoulder.z)*scale - .066*sweep)*(1-top) + .08*top;
+    const lift = sw.grip?(sw.lipHeight??1.47)+(sw.gripMale?.06:0)-shoulderH:rungOffset(q)*spacing*(1-top) - .20*top - .08*press;
+    const forward = ((sw.grip?(sw.lipReach??.41)-(sw.gripMale?.035:0):sw.rungReach??.279) - (sn*shoulder.y+cs*shoulder.z)*scale - (sw.grip?0:.066*sweep))*(1-top) + .08*top;
     _reach.set(side*(.009 + .034*sweep),cs*lift+sn*forward,cs*forward-sn*lift);
     const distance = Math.max(Math.abs(armLength-.15)+.001,Math.min(armLength+.149,_reach.length()));
     _reach.normalize();
@@ -178,11 +178,15 @@ export function swimPose(p, state, dt, speed = 0, k = 0, data = null) {
   const wasStool=sw.cabinStool;
   sw.cabinStool=data?.cabinRest==='sit';
   sw.bunkCalves=!!(p.v7&&p.female&&data?.cabinRest==='lie');
-  const on = state === 'swim' || state === 'tread' || state === 'climb' || state === 'hop' || state === 'ladder' || state === 'lie' || state === 'sit' || state === 'canoe'; // [bed-desk] + lie / sit
+  if(data?.plunge&&data.air)state='plunge';
+  const on = state==='plunge'||state === 'swim' || state === 'tread' || state === 'climb' || state === 'hop' || state === 'ladder' || state === 'lie' || state === 'sit' || state === 'canoe'; // [bed-desk] + lie / sit
   // Bed entry/get-up teleports the root between horizontal and vertical.
   // On either edge, do not leave a standing body in the reclined limb pose.
   sw.w = (state === 'lie'||(state==='sit'&&sw.cabinStool)) ? 1 : (sw.st === 'lie'||wasStool) && !on ? 0 : Math.min(1, Math.max(0, sw.w + (on ? 1 : -1) * dt / (state === 'climb' || sw.st === 'climb' || state === 'ladder' || sw.st === 'ladder' ? 0.12 : 0.22)));
-  if (on) { sw.st = state; sw.kk = k; } sw.t += dt;
+  if (on) { sw.st = state; sw.kk = k;sw.grip=state==='climb'&&data?.hanging;
+    if(sw.grip){sw.gripMale=!p.female;sw.over=sw.rung=0;sw.spacing=.29;sw.lipHeight=data.lipHeight;sw.lipReach=data.lipReach;} }
+  if(state==='plunge')sw.w=1;
+  else if(!on&&sw.st==='plunge')sw.w=0; sw.t += dt;
   if (state === 'ladder') {
     const fit=data?.ladderRungFit;
     sw.rung = fit?.step ?? (Number.isFinite(data?.ladderStep) ? data.ladderStep : 6*sm(0,.72,k));
@@ -218,6 +222,14 @@ function postPose() { // after mixer.update: pose the bones (PirateGLB.update)
       if (sw.under > 0) {
         sw.mix ||= table(); submerged(sw.mix,R,dir,sw); blendBones(S,sw.mix,sw.under);
       }
+    }
+  } else if(sw.st==='climb'&&sw.grip){
+    ladder(S,r,sw,this.root?.scale?.x||1);
+  } else if(sw.st==='plunge'){
+    eul(S,R,'root',0,0,0);eul(S,R,'spine',0,0,0);eul(S,R,'head',-.13,0,0);
+    for(const side of ['L','R']){
+      arm(S,R,dir,side,.12,1,.24,.15);
+      leg(S,R,side,0,.08,0);
     }
   } else if (sw.st === 'climb') climb(S, R, dir, sw.kk); else if (sw.st === 'hop') hop(S, R, dir, sw.kk); else if (sw.st === 'ladder') ladder(S, r, sw, this.root?.scale?.x || 1); else if (sw.st === 'lie') lie(S, R, dir, sw.t, sw.bunkCalves); else if (sw.st === 'sit' || sw.st === 'canoe') sit(S, R, dir, sw.t, sw.st==='sit'&&sw.cabinStool); else return;
   const w = sw.w * sw.w * (3 - 2 * sw.w); for (const n of BONES) B[n].quaternion.slerp(S[n], w); }

@@ -1,3 +1,4 @@
+import {travelPose} from './fieldMotion.js';
 import { createFreeSwim, DIVE_LOOK_LIMIT } from './freeSwim.js';
 import { stanceDrop } from './stanceMotion.js';
 import { PILLY_ENABLED } from '../features.js';
@@ -49,7 +50,11 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     return canCrouch() && !w.crouch && !w.moveK && !w.carryK && !!w.running &&
       Math.min(w.speed, Math.hypot(vx, vz)) >= LOW_MOVE.slideMin;
   }
+  let probe=0;
+  const shoreMotion=()=>world.shoreMotionAllowed?.(w)===true;
+  const canTuck=()=>shoreMotion()&&!!(w.active&&!w.down&&!w.rest&&!w.carryK&&!w.moveK&&w.zipVx==null&&!w.freeSwimming&&w.ride?.grip);
   function toggleCrouch() {
+    if(canTuck()){w.ride.grip();return true;}
     if (!canCrouch()) { cancelCrouch(); return false; }
     if (w.crouch) cancelCrouch();
     else if (canSlide()) {
@@ -62,6 +67,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     return true;
   }
   function resetMotion() {
+    probe=0;w.plunge=false;
     spillX=spillZ=spillTime=0;mantleLaunch=pendingGrab=null;
     vx = vz = 0;
     cancelCrouch(); sprintHeld = false; w.cameraDrop = 0; w.stairOffset = 0;
@@ -93,11 +99,12 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   canvas.addEventListener('wheel', (e) => { if (!w.active) return; w.dist = Math.min(WALK.camD[2], Math.max(WALK.camD[0], w.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: true });
   addEventListener('blur', () => { for (const k in w.keys) w.keys[k] = false; w.jumpQ = false; resetMotion(); });
 
-  function clearClimb(){ w.ride?.cancelMapLadder?.(); if(w.ride?.mantle){w.ride=null;w.ridePose=null;w.mantle=0;} }
+  function clearClimb(){ w.ride?.cancelMapLadder?.(); if(w.ride?.mantle){w.ride=null;w.ridePose=null;w.mantle=0;w.hanging=false;delete pirate.object.userData.lipHeight;delete pirate.object.userData.lipReach;} }
   function enter(x, z, yaw) { clearClimb(); pirate.groundFrame?.(null, null); freeSwim.reset(); resetMotion(); Object.assign(w, { x, z, yaw, camYaw: yaw, speed: 0, running: false, active: true, pitch: 0.28, jh: 0, vy: 0, air: false, jumpQ: false }); placeBody(w.body, world, x, z); w.y = w.body.y; w.swim = w.body.swim; w.wade = w.body.wade; for (const k in w.keys) w.keys[k] = false; w.drags.clear(); pirate.object.visible = true; pirate.object.rotation.order = 'YXZ'; pirate.object.rotation.set(0, yaw, 0); place(); snapCam(); }
   function exit() { clearClimb(); pirate.groundFrame?.(null, null); freeSwim.reset(); resetMotion(); fovReset(); w.active = false; pirate.object.visible = false; w.drags.clear(); w.joy.on = false; w.joy.x = w.joy.y = 0; }
   function place(dt = 0, priorDepth = 0) {
     const data = pirate.object.userData;
+    data.hanging=!!w.hanging;data.plunge=!!w.plunge;
     // Depth relative to the moving surface excludes wave heave. Keep the speed
     // of the actual depth change separate from jump velocity and room state.
     if (freeSwim.active) {
@@ -154,38 +161,84 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       }
       return false;
     }
-    const x=w.x,z=w.z,y=w.y;
+    return ridePlan(plan,dx,dz,air);
+  }
+  function ridePlan(plan,dx,dz,air,lower=false){
+    const b=w.body;
+    let x=lower?plan.origin.x:w.x,z=lower?plan.origin.z:w.z,y=lower?plan.origin.y:w.y;
     const ease=k=>{ k=Math.min(1,Math.max(0,k));return k*k*(3-2*k); };
-    let t=0;
+    let t=lower?1:0,hold=lower,drop=false,anchor=lower?plan.hangAnchor?.():null;
+    const special=shoreMotion()&&!!plan.edge;
+    w.hanging=false;
     function release(fall){
       clearClimb();b.y=w.y;b.vy=0;b.air=fall;b.ledge=false;b.airT=0;b.last=null;
       b.jumpBuffer=0;w.air=fall;w.jumpQ=false;
       return fall?'drop':'done';
     }
+    function sweep(a,h,c){
+      if(!plan.clear)return true;
+      const n=Math.max(1,Math.ceil(Math.hypot(a-w.x,h-w.y,c-w.z)/.075));
+      for(let j=1;j<=n;j++){
+        const k=j/n;
+        if(!plan.clear(w.x+(a-w.x)*k,w.y+(h-w.y)*k,w.z+(c-w.z)*k))return false;
+      }
+      return true;
+    }
+    function showGrip(){
+      pirate.object.userData.lipHeight=plan.lip-w.y;
+      pirate.object.userData.lipReach=Math.hypot(plan.lipX-w.x,plan.lipZ-w.z);
+      return 'climb';
+    }
     const climb=(dt)=>{
       if(w.down){if(!air){w.x=x;w.z=z;w.y=y;}return release(air);}
-      t=Math.min(1,t+Math.min(dt,.05)/(plan.duration??.62));
+      if(drop||plan.edge?.off||plan.edge?.sup||((hold||w.hanging||plan.vault)&&!shoreMotion()))return release(true);
+      if(w.hanging){
+        if(w.jumpQ){w.hanging=hold=lower=false;w.jumpQ=false;}
+        else{
+          const k=w.keys,side=w.joy.on?w.joy.x:+!!(k.KeyD||k.ArrowRight)-!!(k.KeyA||k.ArrowLeft);
+          const q=Math.abs(side)>.15&&plan.shift(side*Math.min(dt,.05)*1.85,w.y);
+          if(q){
+            const old=plan,next=q.hangAnchor?.();plan=q;
+            if(next&&sweep(next.x,next.y,next.z)){({x,z,y}=anchor=next);w.x=x;w.y=y;w.z=z;}
+            else plan=old;
+          }
+          if(!plan.clear(x,y,z))return release(true);
+          return showGrip();
+        }
+      }
+      if(hold){
+        if(!anchor)return release(true);
+        const h=anchor.y;
+        if(lower&&t>.03)t=Math.max(0,t-Math.min(dt,.05)/.48);
+        else{
+          t=0;
+          const distance=Math.hypot(anchor.x-w.x,anchor.y-w.y,anchor.z-w.z);
+          const f=distance>1e-6?Math.min(1,dt*5/distance):1;
+          const a=w.x+(anchor.x-w.x)*f,b=w.y+(anchor.y-w.y)*f,c=w.z+(anchor.z-w.z)*f;
+          if(!sweep(a,b,c))return release(true);
+          w.x=a;w.z=c;w.y=b;
+          if(distance*(1-f)>.018)return 'climb';
+          ({x,y,z}=anchor);w.x=x;w.y=y;w.z=z;
+          w.hanging=true;w.mantle=.12;w.jumpQ=false;return showGrip();
+        }
+      }else t=Math.min(1,t+Math.min(dt,.05)/(plan.duration??.62));
       w.mantle=t;w.jumpQ=false;
-      // Let the reach and knee lift lead a tall pull-up. Keep the
-      // existing authored rail and ladder timing for the other plans.
       const pull=!!plan.duration;
       const advance=pull?ease((t-.45)/.39):ease((t-.31)/.47);
       const a=x+(plan.x-x)*advance,c=z+(plan.z-z)*advance;
       const lift=pull?ease((t-.025)/.45):ease(t/.34);
       const settle=pull?ease((t-.84)/.16):ease((t-.78)/.22);
       const h=y+(plan.top-y)*lift+(plan.land===null?0:(plan.land-plan.top)*settle);
-      if(plan.clear){
-        const n=Math.max(1,Math.ceil(Math.hypot(a-w.x,h-w.y,c-w.z)/.075));
-        for(let j=1;j<=n;j++){
-          const k=j/n;
-          if(!plan.clear(w.x+(a-w.x)*k,w.y+(h-w.y)*k,w.z+(c-w.z)*k))
-            return release(true);
-        }
-      }
+      if(!sweep(a,h,c))return release(true);
       w.x=a;w.y=h;w.z=c;
       return t<1?'climb':release(plan.land===null);
     };
     climb.mantle=true;
+    if(special)climb.grip=()=>{
+      if(!shoreMotion())return;
+      if(w.hanging)drop=true;
+      else if(t<.4&&!lower&&plan.lip-y>.6){anchor=plan.hangAnchor?.();hold=!!anchor;}
+    };
     w.ride=climb;w.ridePose='climb';w.mantle=0;
     w.yaw=Math.atan2(dx,dz);vx=vz=0;w.speed=0;b.jumpBuffer=0;
     return true;
@@ -277,6 +330,8 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   }
   function update(dt) {
     if (!w.active) return;
+    probe-=dt;
+    if(!shoreMotion())w.plunge=false;
     if (freeSwim.active && (w.rest || w.ride || w.camHook)) freeSwim.reset();
     if(w.rest&&w.ride?.mantle)clearClimb();
     if (w.rest || w.ride || freeSwim.active) { resetMotion(); pirate.groundFrame?.(null, null); }
@@ -338,6 +393,16 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (w.slide) slideMove(dt, f, s, mag);
     else if (mag > 0.01) {
       const n = Math.hypot(f, s), fx = Math.sin(w.camYaw), fz = Math.cos(w.camYaw), dx = (fx * f - fz * s) / n, dz = (fz * f + fx * s) / n;
+      if(shoreMotion()&&probe<=0&&!w.jumpQ&&canCrouch()&&!w.carryK&&!w.moveK&&f>.45&&f/Math.hypot(f,s)>.86){
+        probe=.045;
+        if(w.crouch&&world.lower){
+          const q=world.lower(w.x,w.z,w.y,dx,dz);
+          if(q){ridePlan(q,-dx,-dz,true,true);return;}
+        }else if(run&&w.speed>4&&world.vault){
+          const q=world.vault(w.x,w.z,w.y,dx,dz);
+          if(q){ridePlan(q,dx,dz,true);return;}
+        }
+      }
       const drySprint = !w.body.wade && !w.body.hop && !w.body.climb && w.zipVx == null;
       want = (w.body.swim ? PHYS.swim[run ? 1 : 0] : (run ? (drySprint ? WALK.run : LEGACY_RUN) : WALK.walk) * wadeFactor(w.body)) * (w.joy.on ? Math.max(0.35, mag) : 1) * (w.body.swim ? (w.sk || 1) * (PILLY_ENABLED ? globalThis.__pfpPillySwim || 1 : 1) : 1); /* [Pilly] companion level = swim speed */ // [Raul] swim / wade slower [Emerly] x the swim surge
       // Only the owner's live walker gets this multiplier: sprint on land, stroke in water.
@@ -399,6 +464,11 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     const B = w.body;
     if (w.jumpQ) {
       w.jumpQ = false;
+      if(shoreMotion()&&!B.air&&run&&w.speed>5&&!w.carryK&&!w.crouch&&!B.swim&&world.waterAtHeight&&world.groundAtHeight){
+        const x=w.x+Math.sin(w.yaw)*4,z=w.z+Math.cos(w.yaw)*4;
+        const surface=world.waterAtHeight(x,z,w.y),bed=Number.isFinite(surface)?world.groundAtHeight(x,z,surface):null;
+        w.plunge=Number.isFinite(surface)&&Number.isFinite(bed)&&w.y-surface>2.4&&bed<surface-1.1;
+      }
       if (!jump() && B.air && B.vy < 0 && !B.hop && !B.climb && w.zipVx == null) B.jumpBuffer = JUMP.buffer;
     }
     if (w.zipVx != null) { // [Emerly zipline-v2] leftover horizontal after a mid-ride drop
@@ -422,6 +492,8 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     stepBody(B, world, w.x, w.z, dt, w.speed);
     if(!B.air){spillX=spillZ=spillTime=0;mantleLaunch=pendingGrab=null;}
     if (B.ev === 'land' || B.ev === 'splash') { w.landT = B.landT; w.falls += B.impact > 9 ? 1 : 0; }
+    const diveOnEntry=shoreMotion()&&w.plunge&&B.swim&&B.ev==='splash';
+    if(!B.air||B.swim)w.plunge=false;
     if (B.jumpBuffer > 0) {
       // Compare against the actual contact time, including on a slow phone frame.
       // Only the regular jump path increments the peer-visible jump sequence.
@@ -439,13 +511,14 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       if(Math.abs(w.stairOffset)<.0005)w.stairOffset=0;
     }
     w.y = B.y; w.air = B.air; w.vy = B.vy; w.swim = B.swim; w.wade = B.wade; w.jh = 0;
+    if(diveOnEntry&&freeSwim.enter())w.pitch=.48;
     if (w.crouch && !canCrouch()) cancelCrouch();
     w.cameraDrop += (stanceDrop(w) - w.cameraDrop) * (1 - Math.exp(-15 * dt));
     fx ||= waterFX(pirate.object.parent, low); bodyFX(fx, B, w.x, w.z, w.speed, dt, world.water); if (fx) fx.update();
-    place(dt); pirate.groundFrame?.(world, w); pirate.update(dt, w.speed, w.pose);
+    place(dt); if(shoreMotion())travelPose(pirate.object,w,dt);pirate.groundFrame?.(world, w); pirate.update(dt, w.speed, w.pose);
     fovPush(dt, Math.min(1, Math.max(0, (w.speed - WALK.walk) / (WALK.run - WALK.walk)))); w.running = !w.crouch && w.speed > WALK.walk + 0.5;
     if (w.camHook) { w.camHook(dt); return; } // [Timothy tps] the musket's over-the-shoulder camera (js/onfoot/tps.js)
     followCam(dt, 10);
   }
-  return { w, world, freeSwim, enter, exit, clearPlanarMotion:()=>{vx=vz=0;},update, onKey, snapCam, canCrouch, canSlide, toggleCrouch, cancelCrouch, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
+  return { w, world, freeSwim, enter, exit, clearPlanarMotion:()=>{vx=vz=0;},update, onKey, snapCam, canCrouch, canTuck, canSlide, toggleCrouch, cancelCrouch, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
 }

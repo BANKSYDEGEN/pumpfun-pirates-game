@@ -39,7 +39,7 @@ export function topIndex(){
     if(!list)return null;
     let best=null,h=-Infinity;
     for(const o of list){
-      if(o.off||o.sup||!onTop(o,x,z))continue;
+      if(o.off||o.sup||o.vaultOnly&&!probe||!onTop(o,x,z))continue;
       const height=topY(o,x,z);
       const threshold=!probe&&o.grade?Math.max(o.eave-.025,height-.91):height-.015;
       if(y>=threshold&&height>h){best=o;h=height;}

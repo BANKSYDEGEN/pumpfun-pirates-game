@@ -13,7 +13,7 @@ import { paintStandReach } from './paintStand.js';
 import { cabinDecorStyle, cabinDecorSaved, setCabinDecorStyle } from '../quartersFinish.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,plankWalkOff,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreHullSweep,shoreAirDeflection,updateShoreJump,rebaseShoreContact,isRopeDeparture,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
+import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,plankWalkOff,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreHullSweep,shoreAirDeflection,updateShoreJump,shoreBoardReach,rebaseShoreContact,isRopeDeparture,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay, deckCrewContacts, deckhandPatrols, setDeckCrewAway, setDeckhandMotion } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats, deckhandSeed } from '../shipCrewRoster.js';
@@ -860,6 +860,11 @@ export async function createDock(ctx) {
   walkWorld.jumpPace=()=>deckWalk?.dockJump?.jumpPace??shoreJump?.plan.pace;
   walkWorld.adminJumpAllowed=()=>!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse&&!zip?.riding&&!ladders?.climbing&&!ADM.frozen;
   walkWorld.climb=(...args)=>!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse?world.climb?.(...args):null;
+  walkWorld.shoreMotionAllowed=W=>!!(on&&onFoot&&!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse&&
+    !ladders?.climbing&&!zip?.riding&&!anyModalOpen()&&!ADM.noclip&&!ADM.frozen&&canoe?.mode!=='canoe'&&
+    (!moored||!shoreBoardReach(moored,W))&&game.state==='playing');
+  walkWorld.vault=(...args)=>walkWorld.shoreMotionAllowed(walker.w)?world.vault?.(...args):null;
+  walkWorld.lower=(...args)=>walkWorld.shoreMotionAllowed(walker.w)?world.lower?.(...args):null;
   walkWorld.mantle=(...args)=>!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse&&
     !ladders?.climbing&&!zip?.riding&&!anyModalOpen()&&!ADM.noclip&&!ADM.frozen?world.mantle?.(...args):null;
   let canDeepDive=()=>false;
@@ -1757,7 +1762,7 @@ export async function createDock(ctx) {
       jump: () => { if (on && (onFoot || deckCanJump()) && game.state === 'playing') walker.jump(); },
       // Keep R3 assigned to movement while jumping. The walker can reject
       // the press without unexpectedly swapping the camera in mid-air.
-      canCrouch: () => on && (onFoot || deckMobility()) && !walker.w.ride && !inCanoe(), crouch: crouchInput.press,
+      canCrouch: () => on && (onFoot || deckMobility()) && (!walker.w.ride||walker.canTuck()) && !inCanoe(), crouch: crouchInput.press,
       noclipActive:()=>ADM.noclip&&on&&onFoot&&!inCanoe()&&walker.active,
       noclipPad:(x,y,rx,ry,up,boost,dt)=>{
         const w=walker.w;

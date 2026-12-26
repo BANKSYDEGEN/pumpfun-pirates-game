@@ -4,8 +4,8 @@ import { isKey } from '../keybinds.js';
 
 export function createCrouchInput({ walker, button, available, blocked }) {
   const w = walker.w;
-  const ready = () => !!(walker.active && !w.down && !w.rest && !w.ride &&
-    !w.swim && !w.freeSwimming && !w.body?.climb && walker.canCrouch?.() !== false && available());
+  const ready = () => !!(walker.active && !w.down && !w.rest && (!w.ride||w.ride.grip) &&
+    !w.swim && !w.freeSwimming && !w.body?.climb && (walker.canCrouch?.() !== false||walker.canTuck?.()) && available());
   const press = () => ready() && !blocked() && walker.toggleCrouch();
   function keyDown(e) {
     if (!isKey('crouch', e.code) || e.defaultPrevented || e.isComposing ||
@@ -32,7 +32,7 @@ export function createCrouchInput({ walker, button, available, blocked }) {
   let previous = '';
   function refresh() {
     if (!button) return;
-    const action = !ready() ? '' : w.crouch ? 'STAND' : walker.canSlide() ? 'SLIDE' : 'CROUCH';
+    const action = !ready() ? '' : w.hanging ? 'DROP' : w.ride?.grip ? 'HANG' : w.crouch ? 'STAND' : walker.canSlide() ? 'SLIDE' : 'CROUCH';
     if (previous === action) return;
     previous = action;
     button.hidden = !action;

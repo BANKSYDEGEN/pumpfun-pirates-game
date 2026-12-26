@@ -29,7 +29,7 @@ import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
 import { createRiverCurrent } from '../island/riverCurrent.js';
 import * as LH_CLIMB from './lighthouseClimb.js';
 import {towerClimb,towerFloor} from '../island/areas/roostSite.js';
-import { ledgeMantle } from './ledgeMantle.js';
+import { ledgeMantle,edgeActions } from './ledgeMantle.js';
 import { fortCameraFraction, fortMantleFloor } from '../island/areas/fort.js';
 import { CAM_ROOMS, HQ_PLAZA_CLEAR, LAMPS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
@@ -797,7 +797,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   }
   function ledgePoseFloor(x,z,y){
     const [fx,fz]=toF(x,z),o=FM.climbTopAt?.(fx,fz,y+.4,true);
-    if(!o)return null;
+    if(!o||o.vaultOnly)return null;
     const height=FM.topY(o,fx,fz);
     return Math.abs(y-height)<=.4?height:null;
   }
@@ -808,6 +808,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},
     // Cosmetic peer elevation is verified against real surfaces.
     ledgePoseFloor,
+    ...edgeActions(grab,toF,FM.climbTopAt,(x,z,y)=>heightProbe({ground},'ground',x,z,y)),
     rookPoseFloor(x,z,y){return ledgePoseFloor(x,z,y)??towerFloor(...toF(x,z),y,{});},
     swimCeiling(x,z,y){return underRoof(x,z,y);},
     jumpCeiling(x,z,y){return foot.jumpCeiling?.(...toF(x,z),y);},
