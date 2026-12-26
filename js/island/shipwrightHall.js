@@ -372,11 +372,59 @@ export function shipwrightHall(P,{low,far,facade=false}){
     if(fine)P.lamp(s*2.07,1.43,z-.04,.67);
   }
   flat('velvet',navy,0,1.13,z,2.31,.821);
+  if(fine){
+    // Small writing and measuring tools sit entirely on Otto's existing
+    // desk. Keep the simplified distant and Low room builds unchanged.
+    const x=-.563;
+    // One continuous lathe with an actual recessed mouth. The shared
+    // cross-sections avoid the buried top and bottom caps of stacked rods.
+    const rings=[[1.132,.113],[1.151,.104],[1.231,.091],[1.264,.067],[1.283,.067],[1.283,.047],[1.273,.047]];
+    const kinds=[['brass',0xa1753f],['glass',0x284759],['glass',navy],['brass',0xb88b49],['brass',0xb88b49],['ink',ink]];
+    const pt=(k,j)=>[x+rings[k][1]*cos(j*2*PI/10),rings[k][0],z+rings[k][1]*sin(j*2*PI/10)];
+    for(let j=0;j<10;j++){
+      for(let k=0;k<kinds.length;k++)
+        Q(...kinds[k],pt(k,j),pt(k+1,j),pt(k+1,j+1),pt(k,j+1));
+      T('ink',ink,[x,1.273,z],pt(6,j+1),pt(6,j));
+    }
+    const feather=t=>[x-.018-.208*t-.028*t*t,1.287+.344*t,z-.017-.086*t];
+    R('wood',oak,feather(0),feather(1),.007,5,.002);
+    const vane=(s,j)=>{
+      const t=.16+.84*j/7, v=feather(t);
+      const w=(.004+.048*Math.sin(Math.PI*j/7))*(s<0?.8:1);
+      return [v[0]+s*w*.84,v[1]+s*w*.52,v[2]+.004*s*Math.sin(j*.9)];
+    };
+    for(const s of sides)for(let j=0;j<7;j++){
+      const a=feather(.16+.84*j/7),b=feather(.16+.84*(j+1)/7);
+      Q('cloth',s>0?cream:0xd6ba89,a,vane(s,j),vane(s,j+1),b);
+    }
+    // Hinge and narrow steel tips make this a chart divider rather than
+    // two unrelated pieces of brass.
+    const pivot=[.951,1.149,z-.153];
+    for(const s of sides){
+      const joint=[.951+s*.084,1.149,z+.157], tip=[.951+s*.106,1.144,z+.238];
+      const dx=tip[0]-pivot[0],dz=tip[2]-pivot[2],l=Math.hypot(dx,dz);
+      // Fitted four-plane metal arms share their middle ring and the
+      // hinge covers the open inner end; no hidden internal facings.
+      const at=(v,r,j)=>[v[0]+dz/l*r*cos(j*PI/2),v[1]+r*.78*sin(j*PI/2),v[2]-dx/l*r*cos(j*PI/2)];
+      for(let j=0;j<4;j++){
+        Q('brass',0xb88d50,at(pivot,.013,j),at(joint,.009,j),at(joint,.009,j+1),at(pivot,.013,j+1));
+        Q('iron',black,at(joint,.009,j),at(tip,.002,j),at(tip,.002,j+1),at(joint,.009,j+1));
+      }
+      Q('iron',black,at(tip,.002,0),at(tip,.002,1),at(tip,.002,2),at(tip,.002,3));
+    }
+    R('brass',gold,[.951,1.139,z-.153],[.951,1.168,z-.153],.027,8,.023);
+  }
   B('wood',tar,.26,1.157,z+.074,1.06,.042,.495,0,.05);
   for(const s of sides){
     B('cloth',cream,.26+.237*s,1.181,z+.075,.453,.03,.449,0,.05,.034*s);
-    for(let i=0;i<(fine?7:4);i++)flat('ink',brown,.26+.237*s,1.213,z-.071+i*.050,.345,.009);
+    for(let i=0;i<(fine?7:4);i++){
+      const line=.26+.237*s;
+      if(!fine){flat('ink',brown,line,1.213,z-.071+i*.050,.345,.009);continue;}
+      const w=i===0?.244:.182+.072*(1+Math.cos(i*2.17+s));
+      flat('ink',i===0?ink:brown,line-.172+w*.5,1.213,z-.071+i*.050,w,i===0?.012:.007);
+    }
   }
+  if(fine)flat('cloth',0x963b2c,.26,1.213,z+.157,.023,.324);
   board('OTTO · SHIPWRIGHT',0,3.12,-5.238,5.68,.878,green);
   for(const s of sides)R('brass',gold,[s*3.13,2.88,-5.188],[s*3.13,3.34,-5.188],.047,5);
   // Yard samples. None of the fixtures are a second checkout point.
