@@ -110,20 +110,26 @@ function artFlames(ud, low) {
   const { layout } = ud, { shape } = layout, zAt = layout.zAt;
   const art = ud.art || { Q: ud.captainRoute.lower.top,
     railY: t => t < 0.37 ? ud.captainRoute.lower.top + 0.68 : shape.top(t) + 0.62 };
-  const key = [ud.len, ud.beam, ud.depth, art.Q, +!!ud.art].map(v => v.toFixed(2)).join('|') + low;
+  const gap=ud.walkInfo?.boardingBay?.edges;
+  const key = [ud.len, ud.beam, ud.depth, art.Q, +!!ud.art].map(v => v.toFixed(2)).join('|') + low +
+    (!low&&gap ? '|' + gap[1] + '|' + gap[2] : '');
   if (_artGeo.has(key)) return _artGeo.get(key);
   const wall = (t, y) => Math.max(0.2, shape.halfW(t) - 0.06 * Math.max(0, y - shape.top(t)));
   const A = [], S = []; let i = 0;
   const push = (x, y, z, sz) => { A.push(x, y, z); S.push(hash(i * 3.1), sz, hash(i * 7.7)); i++; };
   const nR = low ? 18 : 44, nD = low ? 4 : 12, nS = low ? 3 : 5, nB = low ? 3 : 8; // [Timothy v2 fix] a little less overlap on HIGH (bloom washed the hull)
   for (let k = 0; k < nR; k++) { const sx = k % 2 ? 1 : -1, t = 0.12 + (k + hash(k) * 0.8) / nR * 0.82, y = art.railY(t); // rails, waist to castles
-    push(sx * (wall(t, y) + 0.12), y - 0.05, zAt(t), 2.2 + hash(k + 2) * 2.4); }
+    if (!low && t > 0.36 && t < 0.865 && (!gap || t < gap[1]-0.023 || t > gap[2]+0.023)) {
+      // Preserve the tall plume field but stagger the ignition heights.
+      const tuck=0.12+hash(k+19)*0.38;
+      push(sx*(wall(t,y)+0.12),y-tuck,zAt(t),2.2+hash(k+2)*2.4+tuck*0.55);
+    } else push(sx * (wall(t, y) + 0.12), y - 0.05, zAt(t), 2.2 + hash(k + 2) * 2.4); }
   for (let k = 0; k < nD; k++) { const t = 0.395 + hash(k + 40) * 0.405, sx = k % 2 ? 1 : -1; // waist deck fires, against the bulwarks (clear of the gangway + helm)
     push(sx * (wall(t, shape.top(t)) - 0.7), shape.top(t) - layout.deckDrop + 0.1, zAt(t), 2.6 + hash(k + 41) * 2.2); }
   for (let k = 0; k < nS; k++) { const t = 0.006 + hash(k + 60) * 0.03, w = wall(t, art.Q); // stern: tall sheets off the taffrail
     push((hash(k + 61) * 2 - 1) * w * 0.8, art.railY(t), zAt(t) + 0.9, 2.4 + hash(k + 62) * 1.8); } // [Timothy v2 fix] fewer, set in from the taffrail: no glowing block over the transom
   for (let k = 0; k < nB; k++) { const t = 0.9 + hash(k + 80) * 0.08; push((hash(k + 81) * 2 - 1) * wall(t, art.railY(t)) * 0.8, art.railY(t), zAt(t), 2.0 + hash(k + 82) * 1.6); }
-  const out = fireGeometry(A, S, low);
+  const out = fireGeometry(A, S, low, !low);
   _artGeo.set(key, out);
   return out;
 }

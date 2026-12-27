@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { motionOf } from '../../../js/shipMotion.js';
 
-export function fireGeometry(anchors, seeds, low) {
-  const rows = low ? 5 : 10, sparks = low ? 1 : 3;
+export function fireGeometry(anchors, seeds, low, textured = false) {
+  textured=!low&&textured;
+  const rows = low ? 5 : textured ? 8 : 10, sparks = low ? 1 : 3;
   const xyz = [], uv = [], seed = [], indices = [], points = [], phases = [];
   for (let i = 0; i < anchors.length; i += 3) {
     const root = anchors.slice(i, i + 3), params = seeds.slice(i, i + 3);
@@ -29,7 +30,7 @@ export function fireGeometry(anchors, seeds, low) {
   const flames = geometry(xyz, seed);
   flames.setAttribute('corner', new THREE.Float32BufferAttribute(uv, 2));
   flames.setIndex(indices);
-  return { flames, embers: geometry(points, phases) };
+  return { flames, embers: geometry(points, phases), ...(textured ? {textured:true} : {}) };
 }
 
 const FLOW = `
@@ -128,12 +129,75 @@ const COOL = `
     gl_FragColor = vec4(mix(vec3(1.,0.92,0.43),vec3(1.,0.12,0.01),vAge), glow);
   }`;
 
+// A single repeatable, smooth noise field replaces the three hash-based
+// fragment noise evaluations on the detailed High ribbons. The small R8
+// texture is built once, only when a High art ship needs the textured field;
+// its mip chain keeps distant flame detail from pixellating or shimmering.
+let fireNoiseTexture = null;
+function fireNoise() {
+  if (fireNoiseTexture) return fireNoiseTexture;
+  const side=128, cells=16, grid=new Float32Array(cells*cells);
+  let rng=0xb53a91cd;
+  for(let i=0;i<grid.length;i++) {
+    rng ^= rng<<13; rng ^= rng>>>17; rng ^= rng<<5;
+    grid[i]=(rng>>>0)/4294967296;
+  }
+  const at=(x,y)=>grid[((y+cells)%cells)*cells+(x+cells)%cells];
+  const bytes=new Uint8Array(side*side);
+  for(let y=0;y<side;y++)for(let x=0;x<side;x++) {
+    const px=(x+.5)*cells/side,py=(y+.5)*cells/side;
+    const ix=Math.floor(px),iy=Math.floor(py);
+    let a=px-ix,b=py-iy; a=a*a*(3-2*a); b=b*b*(3-2*b);
+    const n0=at(ix,iy)*(1-a)+at(ix+1,iy)*a;
+    const n1=at(ix,iy+1)*(1-a)+at(ix+1,iy+1)*a;
+    bytes[y*side+x]=Math.round(255*(n0+(n1-n0)*b));
+  }
+  const texture=new THREE.DataTexture(bytes,side,side,THREE.RedFormat);
+  texture.colorSpace=THREE.NoColorSpace;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.magFilter=THREE.LinearFilter;
+  texture.minFilter=THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps=true;
+  texture.needsUpdate=true;
+  fireNoiseTexture=texture;
+  return texture;
+}
+
+// The original tall fields remain the only fire layer. Slightly broaden the
+// ignition foot, then taper the upper ribbon to avoid enlarging the moving
+// silhouette or filling the stern with extra blended fragments.
+const TEXTURED_RIBBON=RIBBON.replace('eye.xy += right * corner.x * width * length(modelMatrix[0].xyz);',
+  'eye.xy += right * corner.x * width * mix(1.12,0.94,smoothstep(.12,.66,h)) * length(modelMatrix[0].xyz);');
+const TEXTURED_TONGUES=`
+  uniform float uT;
+  uniform sampler2D uFireNoise;
+  varying vec2 vQ;
+  varying float vPhase;
+  void main() {
+    float h=vQ.y;
+    float envelope=(1.-smoothstep(.74,1.,abs(vQ.x)))*(1.-smoothstep(.82,1.,h))*smoothstep(0.,.085,h);
+    if(envelope<.003) discard;
+    vec2 p=vec2(vQ.x*1.9+vPhase,h*4.2-3.5*uT);
+    float fold=texture2D(uFireNoise,(p*.7+vec2(.24*uT,vPhase))*.0625).r-.5;
+    p.x+=fold*1.6;
+    float n=.64*texture2D(uFireNoise,p*.0625).r
+      +.36*texture2D(uFireNoise,(p*2.3+vec2(vPhase,uT))*.0625).r;
+    float r=abs(vQ.x+.4*fold);
+    float fuel=1.01-1.24*h-r*.92+(n-.5)*(.68+h*.68);
+    float fire=smoothstep(-.11,.18,fuel)*envelope;
+    float smoke=(1.-fire)*envelope*smoothstep(.38,.8,h)*smoothstep(.16,.86,n-r*.4)*.48;
+    vec3 heat=mix(vec3(.87,.032,.004),vec3(1.28,.36,.015),smoothstep(0.,.54,fuel));
+    heat=mix(heat,vec3(1.53,1.04,.36),smoothstep(.45,.95,fuel));
+    gl_FragColor=vec4(heat*fire*.83+vec3(.12,.086,.075)*smoke,min(1.,fire*.74+smoke));
+  }`;
 export function attachFire(ship, ctx, geometry, clock) {
   const state = motionOf(ship);
+  const textured=ctx.quality!=='low'&&geometry.textured===true;
   const uniforms = { uT: clock, uShipMotion: state.flow, uFireTrail: state.trail };
+  if (textured) uniforms.uFireNoise = { value: fireNoise() };
   const common = { uniforms, transparent: true, depthWrite: false };
   const sheet = new THREE.ShaderMaterial({
-    ...common, vertexShader: RIBBON, fragmentShader: TONGUES, side: THREE.DoubleSide,
+    ...common, vertexShader: textured ? TEXTURED_RIBBON : RIBBON, fragmentShader: textured ? TEXTURED_TONGUES : TONGUES, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor
   });
   sheet.forceSinglePass = true;
