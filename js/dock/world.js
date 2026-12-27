@@ -685,7 +685,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     const [fx,fz]=toF(hx,hz);
     return FM.skullTunnelCam(fx,hy,fz,fx,hy,fz)!==null;
   }
-  const indoorWalls=createIndoorWalls({toF,kit:()=>CASINO_KIT});
+  const indoorWalls=createIndoorWalls({toF,kit:()=>CASINO_KIT,rooms:()=>weatherShelter.rooms(),camRooms:CAM_ROOMS});
   function camClamp(out, hx, hy, hz) {
     // Keep the orbit boom on the same side of submerged dock boards as its
     // player pivot. The normal above-deck camera has no new constraint.

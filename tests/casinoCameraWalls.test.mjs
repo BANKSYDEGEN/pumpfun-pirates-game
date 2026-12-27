@@ -39,7 +39,7 @@ for(const low of [false,true])for(const club of [false,true]){
       assert.ok(cast([-9.5,4,-3],[1,4,-3])[0]>.9,'open side between club and hall');
     }else assert.ok(cast([-5,1.5,0],[-15,4,0])[0]>-7.8,'closed side wall');
     const boxCount=casinoCameraBoxes(K).length;
-    assert.ok(boxCount>=9&&boxCount<=26);
+    assert.ok(boxCount>=9&&boxCount<=96);
  });
 }
 test('building wall sweep is no-op far from actual casino and does not clamp absent kit',()=>{
@@ -97,4 +97,18 @@ test('only the rendered foot lens may change; restore retains standard gameplay 
   d.onFoot=true;d.viewSuspended=true;vm.beforeDraw();assert.equal(camera.near,.5);vm.restore();
   d.viewSuspended=false;mode='deck';vm.beforeDraw();assert.equal(camera.near,.5);vm.restore();
   mode='foot';d.world.indoorCameraNear=()=>.5;vm.beforeDraw();assert.equal(camera.near,.5);vm.restore();
+});
+test('the continuous High Seas arch keeps its curved aperture and solid spandrel',()=>{
+  const K=kit(false,true),clip=createIndoorWalls({toF:fromHarbor,kit:()=>K});
+  const cast=(a,b)=>{const p=point(...a),q=point(...b);clip(q,p.x,p.y,p.z);return local(q)};
+  for(let i=-5;i<=5;i++){
+    const h=4.69-1.51*(i/6)**2-.22*(i/6)**8;
+    for(const sign of [-1,1]){
+      assert.ok(Math.abs(cast([i,h-.62,-6.95-sign*1.7],[i,h-.62,-6.95+sign*1.7])[2]-(-6.95+sign*1.7))<.001);
+      assert.ok(Math.abs(cast([i,h+.32,-6.95-sign*1.7],[i,h+.32,-6.95+sign*1.7])[2]-(-6.95+sign*1.7))>.4);
+    }
+  }
+  // An eye standing on the bar's upper deck can't put the orbit under
+  // its physical planks; the horizontal staircase mouth remains separate.
+  assert.ok(cast([-25,4.1,0],[-25,1.5,0])[1]>2.85);
 });

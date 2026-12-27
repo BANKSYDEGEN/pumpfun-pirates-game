@@ -1,8 +1,9 @@
 // Camera-only swept wall clearance. Never changes the capsule, collision
 // registry, interacting feet or visibility of any building.
 import {CASINO_Y,CASINO_HALL} from '../island/casinoData.js';
-import {WALLS,TOP} from '../island/casinoClub.js';
+import {WALLS,TOP,FLATS,BALCONY,RISE} from '../island/casinoClub.js';
 import {w2t} from '../island/coast.js';
+import {GUILD_SITES,activeGuild} from '../island/guildSites.js';
 const M=.28, eps=1e-7;
 function axis(origin,delta,lo,hi,interval){
   if(Math.abs(delta)<eps)return origin>=lo&&origin<=hi;
@@ -38,19 +39,75 @@ export function casinoCameraBoxes(K){
        (Math.abs(q[2]-7.4)<eps&&q[3]===.92)||(Math.abs(q[2]+6.95)<eps&&q[3]===2.45))wall(q,H);
     else if(W&&((Math.abs(q[1])===7.725&&q[3]===.65)||(Math.abs(q[2]+33.2)<eps&&q[3]===16.1)))wall(q,W);
   }
-  // Door headers exist above their clear openings, never across the floor.
-  result.push(makeBox(0,6.9,4.8,.8,K.footprint.archH,H));
+  // Slice the actual curved upper reveals so camera rays through the
+  // open portion remain free, while grazing the spandrel cannot expose
+  // the back of the masonry. Width/height match the bare hall GLB.
+  const arch=(z,half,top,depth,curve,n)=>{
+    for(let i=0;i<n;i++){
+      const a=-half+2*half*i/n,b=-half+2*half*(i+1)/n;
+      result.push([a,b,Math.min(curve(a),curve(b)),top,z-depth/2,z+depth/2]);
+    }
+  };
+  const r=2.4,rise=2.0;
+  arch(6.9,r,H,.8,x=>K.footprint.archH-rise+rise*Math.sqrt(Math.max(0,1-x*x/(r*r))),12);
   if(W&&!K.club)result.push(makeBox(0,-6.95,12,.7,4.4,H));
+  if(K.club){
+    // highSeas() authors a solid 1.2 m reveal at z=-6.95 and spandrel to
+    // 6.18 m, exactly this curve (see highSeasArch.test.mjs).
+    arch(-6.95,6,6.18,1.32,x=>4.69-1.51*(x/6)**2-.22*(x/6)**8,24);
+    result.push(makeBox(0,-6.95,12.87,1.39,6.18,7.62));
+  }
   result.push(makeBox(0,0,16.7,14.5,H,H+.25));
   if(W)result.push(makeBox(0,-20.375,16,26.25,W,W+.25));
   if(K.club){
     for(const [l,r,b,f] of WALLS)result.push([l,r,0,TOP,b,f]);
     result.push([-31.8,-8.35,TOP,TOP+.25,-8.1,7.25],[-20.55,-8,TOP,TOP+.25,-22.4,-8.1]);
+    // The bar/galleries really stand on 526mm planks. Do not extend these
+    // slabs over the stairs or the open landings; balcony top rails are
+    // intentionally open, only the opaque lower gallery skirting is solid.
+    for(const [l,r,b,f] of FLATS)result.push([l,r,RISE-.523,RISE+.003,b,f]);
+    for(const [b,f] of BALCONY)result.push([-8.32,-7.63,-.203,2.607,b,f]);
   }
   return result;
 }
-export function createIndoorWalls({toF,kit}){
+// Guild shells are generated from these exact site dimensions on both
+// tiers (guildArchitecture.js: inner wall .5 thick; ceiling at 4.65).
+// Range and pet are not this architecture; the pet has a plaza camera box.
+export function guildCameraBoxes(site){
+  const {w,d,dx,door,grade}=site,X=w/2-.018,Z=d/2,r=door/2;
+  const lowY=-1.8,top=4.65,boxes=[makeBox(0,-Z+.25,2*X,.5,lowY,top)];
+  for(const side of [-1,1]){
+    const edge=dx+side*r,len=X-side*edge;
+    boxes.push(makeBox(side*(X-.25),0,.5,d-1,lowY,top));
+    boxes.push(makeBox((edge+side*X)*.5,Z-.25,len,.5,lowY,top));
+  }
+  const N=12;
+  for(let i=0;i<N;i++){
+    const l=dx-r+2*r*i/N,h=dx-r+2*r*(i+1)/N;
+    const u=Math.max(Math.abs(l-dx),Math.abs(h-dx))/r;
+    // The authored arch rises 1.365 above its 2.72m springline, with
+    // grade easing out up the spandrel. This conservative interior fit
+    // leaves the collision door and its floor completely untouched.
+    const bot=2.72+1.365*Math.sqrt(Math.max(0,1-u*u))+Math.min(0,grade*l,grade*h);
+    boxes.push([l,h,bot,top,Z-.5,Z]);
+  }
+  boxes.push([-X,X,top,6.42+2.76*(site.storeys-1),-Z,Z]);
+  return boxes;
+}
+function guildFrames(){
+  return GUILD_SITES.filter(s=>activeGuild(s)&&s.style!=null)
+    .map(s=>({s,c:Math.cos(s.yaw),sn:Math.sin(s.yaw),boxes:guildCameraBoxes(s)}));
+}
+function guildLocal(g,lx,lz){
+  const dx=lx-g.s.lx,dz=lz-g.s.lz;
+  return [g.c*dx-g.sn*dz,g.sn*dx+g.c*dz];
+}
+function distanceToBox(a,h,b,q){
+  return Math.hypot(Math.max(q[0]-a,a-q[1],0),Math.max(q[2]-h,h-q[3],0),Math.max(q[4]-b,b-q[5],0));
+}
+export function createIndoorWalls({toF,kit,rooms=()=>[],camRooms=[]}){
   let oldKit=null,oldCols=null,oldCount=0,oldClub=false,oldHall=0,oldWing=0,boxes=[];
+  const guilds=guildFrames();
   function currentBoxes(){
     const K=kit(),cols=K?.colliders,count=cols?.length||0,club=!!K?.club,
       hall=K?.footprint?.ceil,wing=K?.wing?.ceil;
@@ -74,6 +131,34 @@ export function createIndoorWalls({toF,kit}){
         if(t<1)out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);
       }
     }
+    // Active guilds bypass HILL_PLACES, so existing weather and plaza
+    // room registries do not cover these seven real walk-in storefronts.
+    for(const g of guilds){
+      if(Math.abs(lx-g.s.lx)>32||Math.abs(lz-g.s.lz)>32)continue;
+      const [a,b]=guildLocal(g,lx,lz),[tx,tz]=w2t(...toF(out.x,out.z)),[x,z]=guildLocal(g,tx,tz);
+      let t=1;
+      for(const q of g.boxes)t=Math.min(t,fraction(a,hy-g.s.y,b,x,out.y-g.s.y,z,...q));
+      if(t<1)out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);
+    }
+    // Legacy (guilds=0) loaded Main-Street armories and the old Squad
+    // Hall already have surveyed room volumes. Never select replaced or
+    // closed rentals. Skip the former Squad Hall once the club opens.
+    for(const R of rooms()){
+      if(R.id!=='musket_shop'&&R.id!=='sword_shop'&&R.id!=='squad_hall')continue;
+      if(R.id==='squad_hall'&&kit()?.club||guilds.some(g=>g.s.id===R.id))continue;
+      const dx=hx-R.x,dz=hz-R.z;
+      if(Math.abs(dx)>R.hw+R.hd||Math.abs(dz)>R.hw+R.hd)continue;
+      const a=dx*R.ux+dz*R.uz,b=-dx*R.uz+dz*R.ux;
+      if(Math.abs(a)>R.hw||Math.abs(b)>R.hd||hy<R.y0-.2||hy>R.ceil)continue;
+      const X=out.x-R.x,Z=out.z-R.z,c=X*R.ux+Z*R.uz,d=-X*R.uz+Z*R.ux;
+      let t=1;
+      if(Math.abs(c)>R.hw-M&&Math.abs(c-a)>eps)t=Math.min(t,(Math.sign(c)*(R.hw-M)-a)/(c-a));
+      if(Math.abs(d)>R.hd-M&&Math.abs(d-b)>eps)t=Math.min(t,(Math.sign(d)*(R.hd-M)-b)/(d-b));
+      if(out.y>R.ceil-M&&out.y-hy>eps)t=Math.min(t,(R.ceil-M-hy)/(out.y-hy));
+      t=Math.max(0,Math.min(1,t));
+      if(t<1)out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);
+      break;
+    }
     return out;
   }
   // The normal 0.5m orbit near plane is wider than a player's body clearance
@@ -88,8 +173,30 @@ export function createIndoorWalls({toF,kit}){
     let clearance=Infinity;
     if(lx>0&&lx<70&&lz< -25&&lz> -95&&kit()){
       const a=lz-CASINO_HALL.lz,b=CASINO_HALL.lx-lx,h=y-CASINO_Y;
-      for(const q of currentBoxes())clearance=Math.min(clearance,Math.hypot(
-        Math.max(q[0]-a,a-q[1],0),Math.max(q[2]-h,h-q[3],0),Math.max(q[4]-b,b-q[5],0)));
+      for(const q of currentBoxes())clearance=Math.min(clearance,distanceToBox(a,h,b,q));
+    }
+    for(const g of guilds){
+      if(Math.abs(lx-g.s.lx)>g.s.w+2||Math.abs(lz-g.s.lz)>g.s.w+g.s.d+2)continue;
+      const [a,b]=guildLocal(g,lx,lz),h=y-g.s.y;
+      for(const q of g.boxes)clearance=Math.min(clearance,distanceToBox(a,h,b,q));
+    }
+    // Older plaza interiors already clamp their boom to 0.3m from the
+    // shell; the same near-plane corner geometry requires a fitted lens.
+    // Their boom logic and weather volumes remain unchanged.
+    const [fx,fz]=toF(x,z);
+    for(const R of camRooms){
+      const dx=fx-R.x,dz=fz-R.z;
+      if(Math.abs(dx)>R.hw+R.hd||Math.abs(dz)>R.hw+R.hd)continue;
+      const a=dx*R.ux+dz*R.uz,b=dx*R.vx+dz*R.vz;
+      if(Math.abs(a)>R.hw||Math.abs(b)>R.hd||y<R.y0||y>R.ceil)continue;
+      clearance=Math.min(clearance,R.hw-Math.abs(a),R.hd-Math.abs(b),R.ceil-y);
+    }
+    for(const R of rooms()){
+      if(R.id!=='musket_shop'&&R.id!=='sword_shop'&&R.id!=='squad_hall')continue;
+      if(R.id==='squad_hall'&&kit()?.club||guilds.some(g=>g.s.id===R.id))continue;
+      const dx=x-R.x,dz=z-R.z,a=dx*R.ux+dz*R.uz,b=-dx*R.uz+dz*R.ux;
+      if(Math.abs(a)>R.hw||Math.abs(b)>R.hd||y<R.y0||y>R.ceil)continue;
+      clearance=Math.min(clearance,R.hw-Math.abs(a),R.hd-Math.abs(b),R.ceil-y);
     }
     return Math.max(.085,Math.min(original,(clearance-.02)/support));
   };
