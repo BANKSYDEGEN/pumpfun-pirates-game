@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1280'; // Copper Bar fitted bottle finish
+const VERSION = 'pfp-v1281'; // Subtle low-light fish depth optics
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -834,12 +834,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1280",
+  "version": "v1281",
   "files": {
     "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "f4c260ccb413773b2fcd1812a8e94c56d95fa53cbd2b44c886ce4c921cc57a24",
+    "./index.html": "d571adb129eba07e586bb73b603e94c9f9a1003a589040a2b3eaea9b522a0827",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -850,7 +850,7 @@ const RELEASE_INTEGRITY = {
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "b3d45efdaf7428f12327733d01815d5c6dcee908a8c25f131904c8fb3d4d2844",
+    "./js/buildVersion.js": "d79b389d1584974fab305382da87a326178edbfe12ddb1d8cdfb9db3390c526b",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "b1f67bd8d3aaabdf8b333c248f9ec866b35d0fd5f8cf7f56d2e31db84faa05b9",
@@ -1078,7 +1078,7 @@ const RELEASE_INTEGRITY = {
     "./js/pvpSave.js": "5fee8ed11500fb4c2ccdd34974461ec260db1cda9ad5010b861aa4ad88001c44",
     "./js/quartersFinish.js": "99143172f67e890c1e796d3246a310bcac33373d7c8b292e91e27580abbd31fb",
     "./js/raiderMotion.js": "6b35386c6a1f84bb464b8f78f21ebc2ad7ca26cfbb2a536c9c290a0c7c28fa10",
-    "./js/seaLife.js": "2d4bf40fbea3826f54421faeca9aad1a51da181db48863a6f705f7e54272ed82",
+    "./js/seaLife.js": "83f208db689302e8683f967818e5c010894d71caff81baf9b38c5cab8001f81c",
     "./js/serverPicker.js": "f33f956aaa15c6502d78dbfa8a078a5fbe697cba9a080ce9bb898715e0504035",
     "./js/shipAccess.js": "68f5299809d8041a36b36158908bb94e4f3e377815901dac244ae862b7e62851",
     "./js/shipCrewRoster.js": "2d2314cc3fe106761dc0aaf8970d666eb5582bc054c0d7a35ddb685e1595f8af",
@@ -1095,7 +1095,7 @@ const RELEASE_INTEGRITY = {
     "./js/shopCatalog.js": "40d0b7993683162d9bb87a84b6395a0d9046764145aadac287ba178884580588",
     "./js/skyCycle.js": "14fb4dcf08b42f38d87358ea2b60068610e55f26de46193e8c73afdc54798ee7",
     "./js/stingrayForm.js": "1fb57fdf2609441b28dda24b431f7663385ceb06d659146192723a9db5f865d1",
-    "./js/swimRig.js": "b51ac753a9e2b0087d2d7f9c95b62be0f7c5267973a1471d2c192c1f80d1cf77",
+    "./js/swimRig.js": "869c63400e1f0d824b008bd1ce030b2e948dd0277fc3b2753bb7c69fe6130f1f",
     "./js/tavern/albedos.js": "0026bf3c5fbd464337e7effe20c81333771cff91bbc1e97bf8fe6daff22a747c",
     "./js/tavern/albedos.worker.js": "72a4299f13fd99c688c37c724c6cc8b66abde15915a463f5771ab6c74cbc23c0",
     "./js/tavern/furniture.js": "45ca9771708f63b6fd1cadd79253af4f9d3ea1aa1d5aac36e3f851bd9fb4c83f",

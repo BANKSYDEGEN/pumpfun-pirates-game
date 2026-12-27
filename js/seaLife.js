@@ -6,9 +6,23 @@ import * as T from 'three';
 import { seaWildlifeEnvelope } from './ocean.js';
 import {MARINE_SCALE,LENGTH,groupSize,ageScale,podLag,glide,strikeState,strikeMotion,baitSchool} from './marineV9.js';
 import { swimMesh } from './swimRig.js';
+import { waterSampler } from './breachSpray.js';
 import { sharkKinds } from './marineForms.js';
 import { coastalSwimmers } from './coastalSwim.js';
 import {DEEP_TREASURE_SITES,chestXZ} from './dock/deepTreasure.js';
+
+// The display eye's signed water depth, not the swimmer's body or a
+// camera-height heuristic. On the sea use the actual rendered triangle
+// sampler; a calm swim cove uses its own still surface. A solid dry shore
+// or freshwater site is not an immersed saltwater view.
+export function marineEyeDepth(cam,FM,footToHarbor,surface,t,probe={}) {
+  if(!cam||!Number.isFinite(cam.x+cam.y+cam.z))return -1;
+  const y=FM.waterAt(cam.x,cam.z,probe);
+  if(!Number.isFinite(y)||!(probe.k==='sea'||probe.k==='cove'))return -1;
+  if(probe.k==='cove')return y-cam.y;
+  const [wx,wz]=footToHarbor(cam.x,cam.z);
+  return y+surface(wx,wz,t)-cam.y;
+}
 
 export function freshwaterFishMesh(clock,count,eyeDepth={value:0},kind='fish',low=false) {
   const mesh=swimMesh(kind,low,count,clock,{eyeDepth,balanced:!low&&kind!=='leviathan'});
@@ -260,7 +274,7 @@ export function createSharkEncounter(){
 }
 
 export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptics=null,spray=null,{defer=false,balanced=false}={}) {
-  const low=tier==='low', ultra=tier==='ultra',clock={value:0},immersed={value:0};
+  const low=tier==='low', ultra=tier==='ultra',clock={value:0},immersed={value:0},surfaceEye={value:-1};
   const surge={},strike=strikeState(),cloud=baitSchool(),hunter=new T.Vector3();
   let cloudMesh=null,cloudHome=null,lastYaw=0;
   const dummy=new T.Object3D(),groups=[],water={slope:0,grid:0};
@@ -310,7 +324,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
   }
   function makePod(pod) {
     const {kind,count,sharkIndex}=pod;
-    const mesh=swimMesh(kind,low,count+(kind==='fish'?schools.maxCapacity:0),clock,{immersed,balanced:balanced||kind==='fish'});
+    const mesh=swimMesh(kind,low,count+(kind==='fish'?schools.maxCapacity:0),clock,{immersed,balanced:balanced||kind==='fish',surfaceEye:kind==='fish'?surfaceEye:null});
     mesh.name='sea_'+(sharkIndex>0?'shark_':'')+kind;
     mesh.visible=false;mesh.count=0;scene.add(mesh);
     return pod.mesh=mesh;
@@ -324,6 +338,10 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
     const cut=t<previous||t-previous>.5,dt=cut?0:t-previous;
     if(t<previous)nextSound=0;
     previous=t;immersed.value=eye?1:0;clock.value=t;
+    // The confirmed underwater view takes priority at the dive threshold;
+    // otherwise use the existing triangle wave sampler at the displayed eye.
+    const cam=view?.camera;
+    surfaceEye.value=eye?1:active&&cam&&Number.isFinite(cam.x+cam.y+cam.z)?wave(cam.x,cam.z,t)-cam.y:-1;
     let attack=null;
     if(active&&islands.harborZone&&view?.sharkSafe&&view?.shoreGround&&typeof view.sharkHit==='function'){
       sharkGround=view.shoreGround;sharkZone=islands.harborZone;
@@ -411,7 +429,9 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           const bed=Math.max(view.shoreGround(loc.x,loc.z),view.shoreGround(loc.x+dx,loc.z+dz),view.shoreGround(loc.x-dx,loc.z-dz));
           if(!Number.isFinite(bed)||f.y-bed<.19*MARINE_SCALE||(f.x-eye.x)**2+(f.y-eye.y)**2+(f.z-eye.z)**2<.25**2)continue;
           dummy.position.set(loc.x,f.y,loc.z);dummy.rotation.set(0,f.w,0);dummy.scale.setScalar(size);dummy.updateMatrix();
-          mesh.userData.pose(used,i*2.4,11.2);mesh.setMatrixAt(used++,dummy.matrix);
+          // This reserved Ultra shelf lane is underwater-only, where the
+          // transmission gate is explicitly zero. No extra surface probe.
+          mesh.userData.pose(used,i*2.4,11.2,1,0,0,null,f.y);mesh.setMatrixAt(used++,dummy.matrix);
         }
       }
       if(!pod.clear&&!used&&!shoals?.length){mesh.count=0;continue;}
@@ -503,7 +523,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
         }
         const bend=fish?-.23:sharkIndex>=0?-.21-.31*roll:roll;
         const gape=sharkIndex<0?0:.11+.073*Math.sin(t*1.9+seed)+(breaching?.27:0);
-        mesh.userData.pose(used,seed,rate,effort,bend,gape);
+        mesh.userData.pose(used,seed,rate,effort,bend,gape,null,fish?y-lift:undefined);
         mesh.setMatrixAt(used++,dummy.matrix);
       }
       if(shoals)for(const school of shoals) {
@@ -529,7 +549,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           const heading=Math.atan2(dx,dz);
           const scale=MARINE_SCALE*(.91+school.seed*.49)*(1-.055*(i%4));
           const margin=water.grid+scale*(.37+.59*water.slope);
-          const top=wave(x,z,t)-margin;
+          const surface=wave(x,z,t),top=surface-margin;
           // Shallow baitfish, a mid-water lane, and deep offshore schools.
           // Bend the full school upward if the real seabed rises beneath it.
           if(top<floor||!Number.isFinite(top))continue;
@@ -542,7 +562,8 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           if((x!==loc.x||z!==loc.z)&&zone&&view?.shoreGround&&view.shoreGround(loc.x,loc.z)>y-.43*MARINE_SCALE)continue;
           dummy.position.set(loc.x,y,loc.z);dummy.rotation.set(.052*Math.cos(a*2),heading,-.12,'YXZ');
           dummy.scale.setScalar(scale);dummy.updateMatrix();
-          mesh.userData.pose(used,school.yaw+i*.87,10.6+school.seed*2.4,.77+school.rate*.39+.21*alarm,-.21);
+          const opticalSurface=x!==loc.x||z!==loc.z?wave(loc.x,loc.z,t):surface;
+          mesh.userData.pose(used,school.yaw+i*.87,10.6+school.seed*2.4,.77+school.rate*.39+.21*alarm,-.21,0,null,opticalSurface);
           mesh.setMatrixAt(used++,dummy.matrix);
         }
       }
@@ -962,7 +983,9 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
     return { ...q, ci, name: 'chunk_'+ci+'_'+cj };
   });
   let use = null, chunkGeom = null, last = -Infinity, bed = null, reef = null, fish = null, info = null, rev = -1;
-  const W = {}, water = {slope:0,grid:0}, dummy = new T.Object3D(), fishClock={value:0.0};
+  const W = {}, viewerProbe={},water = {slope:0,grid:0}, dummy = new T.Object3D(), fishClock={value:0.0},surfaceEye={value:-1};
+  seaWildlifeEnvelope(quality,water);
+  const viewerSurface=waterSampler(waveHeight,water.cell);
   const optics = !low && typeof setReefSchool === 'function';
   const data = optics ? new Float32Array(8*5) : null;
   const edge = optics ? [[.64,0],[-.64,0],[0,.64],[0,-.64]] : null;
@@ -1005,12 +1028,13 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
     reef.visible=underwaterDraw;
     const count=low?4:8;
     if(!fish){
-      fish=swimMesh('fish',low,count,fishClock);
+      fish=swimMesh('fish',low,count,fishClock,{surfaceEye});
       fish.name='foot_coral_reef_fish';fish.frustumCulled=false;
       fish.instanceMatrix.setUsage(T.DynamicDrawUsage);footRoot.add(fish);
     }
     const waveT=clock?.value ?? t;
     fishClock.value=waveT;seaWildlifeEnvelope(quality,water);
+    surfaceEye.value=marineEyeDepth(cam,FM,footToHarbor,viewerSurface,waveT,viewerProbe);
     let n=0;
     for(let i=0;i<count;i++){
       // Two staggered lanes bank together around the reef, with a breathing
@@ -1029,7 +1053,7 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
       const b=bed(x,z), f=FM.waterAt(x,z,W);
       if(W.k!=='sea'||!Number.isFinite(f)||!Number.isFinite(b))continue;
       const [wx,wz]=footToHarbor(x,z), size=MARINE_SCALE*((optics ? .57 : .48)+(i%4)*.06);
-      const top=seaY+waveHeight(wx,wz,waveT)-water.grid-water.slope*size*.64-.23-size*.19;
+      const surface=seaY+waveHeight(wx,wz,waveT),top=surface-water.grid-water.slope*size*.64-.23-size*.19;
       let floor=Math.max(b,W.h);
       if (optics) {
         let valid=true;
@@ -1051,7 +1075,7 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
       dummy.position.set(x,y,z);
       dummy.rotation.set(0,heading,q.garden ? .10*Math.cos(a*2.0) : 0);
       dummy.scale.setScalar(size);dummy.updateMatrix();
-      fish.userData.pose(n,i*1.9,8.3,.83,-.43);
+      fish.userData.pose(n,i*1.9,8.3,.83,-.43,0,null,surface);
       fish.setMatrixAt(n,dummy.matrix);
       if (optics) {
         data[n*5]=wx;data[n*5+1]=y;data[n*5+2]=wz;
@@ -1078,13 +1102,15 @@ export const GILL_HARBOR_LANES = Object.freeze([
   [98,45,3.4], [98,87,3.4], [117,87,3.4],
   [-224,-44,3.0,'cove'],
 ]);
-export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,timeU}) {
+export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,timeU,sharedSurfaceEye=null}) {
   if (!FM.CO?.t2w) return null;
   const lanes = GILL_HARBOR_LANES.map(([lx,lz,r,kind='sea'],i) => {
     const [x,z]=FM.CO.t2w(lx,lz);
     return {x,z,r,kind,i};
   });
-  const maxFish=low?8:14, W={}, dummy=new T.Object3D();
+  const maxFish=low?8:14, W={},viewerProbe={},dummy=new T.Object3D(),surfaceEye=sharedSurfaceEye||{value:-1};
+  const water={};seaWildlifeEnvelope(low?'low':'high',water);
+  const viewerSurface=waterSampler(waveHeight,water.cell);
   let mesh=null;
   function waterSite(x,z,kind) {
     const y=FM.waterAt(x,z,W);
@@ -1100,6 +1126,7 @@ export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,
       if(d<best){lane=q;best=d;}
     }
     if(!lane||cam.y>18||cam.y< -10)return;
+    if(!sharedSurfaceEye)surfaceEye.value=marineEyeDepth(cam,FM,footToHarbor,viewerSurface,t,viewerProbe);
     const {x:cx,z:cz,r,kind,i:site}=lane;
     let n=0;
     const shoalCount=maxFish-(site%4);
@@ -1109,9 +1136,12 @@ export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,
       let surface=waterSite(x,z,kind);
       if(surface===null)continue;
       const h=W.h, heading=Math.atan2(-Math.sin(a),Math.cos(a)*.69);
+      let opticalSurface=surface;
       if(kind==='sea'){
         const [wx,wz]=footToHarbor(x,z);
-        surface+=waveHeight(wx,wz,t)-grid;
+        const swell=waveHeight(wx,wz,t);
+        opticalSurface=surface+swell;
+        surface+=swell-grid;
       }
       const desired=(kind==='cove'?.64:1.05)+(i%3)*.38+.12*Math.sin(t*1.4+i);
       const y=Math.max(h+.45,surface-desired);
@@ -1121,7 +1151,7 @@ export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,
       if(waterSite(x+dx,z+dz,kind)===null||y<W.h+.25||
          waterSite(x-dx,z-dz,kind)===null||y<W.h+.25)continue;
       if(!mesh){
-        mesh=swimMesh('snapper',low,maxFish,timeU,{balanced:!low});
+        mesh=swimMesh('snapper',low,maxFish,timeU,{balanced:!low,surfaceEye});
         mesh.name='harbor_gill_shoals';
         footRoot.add(mesh);
       }
@@ -1129,7 +1159,7 @@ export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,
       dummy.rotation.set(.05*Math.sin(t+i),heading,.07*Math.cos(a),'YXZ');
       dummy.scale.setScalar(size);
       dummy.updateMatrix();
-      mesh.userData.pose(n,i*1.9,11.5,.77,.13);
+      mesh.userData.pose(n,i*1.9,11.5,.77,.13,0,null,opticalSurface);
       mesh.setMatrixAt(n++,dummy.matrix);
     }
     if(mesh&&n){mesh.count=n;mesh.visible=true;mesh.userData.flush();}
@@ -1146,10 +1176,10 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
   const turtleCount = low ? 1 : ultra ? 5 : 3;
   const schoolCount = low ? 3 : ultra ? 6 : 5;
   const shadowCap = low ? 0 : rayCount + turtleCount + schoolCount * 2;
-  const timeU = { value: 0 };
-  const tickGill = createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,timeU});
+  const timeU = { value: 0 },surfaceEye={value:-1};
+  const tickGill = createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,timeU,sharedSurfaceEye:surfaceEye});
 
-  const fishMesh = swimMesh('fish',low,fishCount,timeU,{balanced:true});
+  const fishMesh = swimMesh('fish',low,fishCount,timeU,{balanced:true,surfaceEye});
   fishMesh.name = 'coastal_tropical_fish'; fishMesh.frustumCulled = false; fishMesh.visible = false;
   fishMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
 
@@ -1171,9 +1201,10 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
   const anchorsX = new Float32Array(MAX_ANCHORS);
   const anchorsZ = new Float32Array(MAX_ANCHORS);
   let anchorCount = 0, lastScanX = Infinity, lastScanZ = Infinity, nextScan = -Infinity, lastTick = -Infinity;
-  const W = {}, water = { slope: 0, grid: 0 }, dummy = new T.Object3D();
+  const W = {},viewerProbe={},water = { slope: 0, grid: 0 }, dummy = new T.Object3D();
 
   seaWildlifeEnvelope(quality, water);
+  const viewerSurface=waterSampler(waveHeight,water.cell);
   const wildlife=coastalSwimmers({ footRoot, FM, footToHarbor, waveHeight, water, low, balanced:!low&&!ultra,
     rayCount, turtleCount, anchorsX, anchorsZ, shadowMesh });
 
@@ -1217,6 +1248,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
     const waveT = clock?.value ?? t;
     timeU.value = waveT;
     seaWildlifeEnvelope(quality, water);
+    surfaceEye.value=marineEyeDepth(cam,FM,footToHarbor,viewerSurface,waveT,viewerProbe);
     tickGill?.(cam, waveT, water.grid);
     if (cam.y > 32 || cam.y < -18) { hideAll(); return; }
     const moved2 = (cam.x - lastScanX) ** 2 + (cam.z - lastScanZ) ** 2;
@@ -1255,7 +1287,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
         bed=Math.max(bed,W.h);
         if(!Number.isFinite(FM.waterAt(x-dx,z-dz,W))||W.k!=='sea'||!Number.isFinite(W.h))continue;
         bed=Math.max(bed,W.h);
-        const top = seaY + waveHeight(wx, wz, waveT) - water.grid - size*.43;
+        const surface = seaY + waveHeight(wx, wz, waveT),top = surface - water.grid - size*.43;
         const floor = bed + size*.42+.12;
         if (top <= floor) continue;
         const midY = floor + (top - floor) * ((s%3===0?.77:s%3===1?.46:.17) + 0.09 * Math.sin(waveT * 0.9 + j * 0.8 + s));
@@ -1264,7 +1296,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
         dummy.rotation.set(0.06 * Math.cos(waveT * 1.1 + j), heading, 0.08 * Math.sin(a));
         dummy.scale.setScalar(size);
         dummy.updateMatrix();
-        fishMesh.userData.pose(fN, s * 1.42 + j * 1.7, 9.5, .85, -.37);
+        fishMesh.userData.pose(fN, s * 1.42 + j * 1.7, 9.5, .85, -.37,0,null,surface);
         fishMesh.setMatrixAt(fN++, dummy.matrix);
         // Drop a soft seabed shadow under the lead fish of each school
         if (shadowMesh && j < 2 && shN < shadowCap) {

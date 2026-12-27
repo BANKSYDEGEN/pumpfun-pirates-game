@@ -22,7 +22,7 @@ const GAIT = {
   leviathan:[3.6,.76,6.7],
 };
 
-function spine(geometry,kind,count,clock) {
+function spine(geometry,kind,count,clock,surfaceOptics=false) {
   const snake=kind==='eel'||kind==='leviathan';
   const [speed,amplitude,lag]=GAIT[kind]||[8.5,.59,4.7];
   const neck=snake?.37:.16, step=(neck+.435)/(JOINTS-1);
@@ -34,7 +34,7 @@ function spine(geometry,kind,count,clock) {
     const f=j/(JOINTS-1);
     gain[j]=snake?.34+.66*f:f*(.32+.68*f);
   }
-  function pose(i,seed=i*2.4,rate=speed,effort=1,bend=0,gape=.14,override=null) {
+  function pose(i,seed=i*2.4,rate=speed,effort=1,bend=0,gape=.14,override=null,surfaceY=-1e5) {
     // The phase travels from the shoulder to the tail. The seed belongs to
     // the swimmer, not its temporary slot after camera and depth culling.
     const t=clock.value;
@@ -54,7 +54,9 @@ function spine(geometry,kind,count,clock) {
     data[k++]=.022*Math.sin(phase*.5+seed)*effort;
     data[k++]=.018*bend;
     data[k++]=.96+.08*Math.sin(seed*8.1);
-    data[k]=T.MathUtils.clamp(gape,0,1);
+    // This lane is gape for every hinged/legacy rig. Opted-in marine
+    // fish do not have a jaw hinge; use its existing slot for sampled Y.
+    data[k]=surfaceOptics?(Number.isFinite(surfaceY)?surfaceY:-1e5):T.MathUtils.clamp(gape,0,1);
   }
   for(let i=0;i<count;i++)pose(i);
   texture.needsUpdate=true;
@@ -62,14 +64,14 @@ function spine(geometry,kind,count,clock) {
   return {pose,texture,neck,step};
 }
 
-function skinShader(rig,vertical) {
+function skinShader(rig,vertical,surfaceOptics) {
   const axis=vertical?'yz':'xz';
   return `
     float joint=clamp((${rig.neck.toFixed(4)}-position.z)/${rig.step.toFixed(7)},0.0,6.99999);
     int slot=int(joint);
     vec4 bone=mix(texelFetch(swimBones,ivec2(slot,gl_InstanceID),0),
                   texelFetch(swimBones,ivec2(slot+1,gl_InstanceID),0),fract(joint));
-    vec3 stroke=texelFetch(swimBones,ivec2(8,gl_InstanceID),0).xyz;
+    ${surfaceOptics?'vec4 opticalStroke=texelFetch(swimBones,ivec2(8,gl_InstanceID),0); vec3 stroke=opticalStroke.xyz;':'vec3 stroke=texelFetch(swimBones,ivec2(8,gl_InstanceID),0).xyz;'}
     mat2 swing=mat2(bone.x,-bone.y,bone.y,bone.x);
     objectNormal.${axis}=swing*objectNormal.${axis};
     vPigment=stroke.z;
@@ -117,7 +119,7 @@ function surfaceDetail(kind,low) {
 
 // Freshwater is drawn after the translucent river. Opaque ocean animals use
 // the normal scene depth buffer. A landed fish can use the same rig on deck.
-export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,landed=false,balanced=false}={}) {
+export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,landed=false,balanced=false,surfaceEye=null}={}) {
   const vertical=['dolphin','whale','orca','blueWhale'].includes(kind), marine=vertical||sharkKinds.includes(kind);
   const white=kind==='shark';
   const g=white?whiteSharkForm(low,balanced):marine?marineForm(kind,low,balanced):fishForm(kind==='bait'?'minnow':kind,low,balanced);
@@ -135,7 +137,11 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
     }
     g.computeVertexNormals();
   }
-  const rig=spine(g,kind,count,clock),fresh=!!eyeDepth;
+  const fresh=!!eyeDepth;
+  // Only opted-in real saltwater schooling fish. Freshwater, landed catches,
+  // all hinged jaws and large animal/breach paths keep their exact program.
+  const surfaceOptics=!!surfaceEye&&!fresh&&!landed&&(kind==='fish'||kind==='snapper');
+  const rig=spine(g,kind,count,clock,surfaceOptics);
   const hinged=sharkKinds.includes(kind);
   const jaw=white?`
     vMouth=step(1.,enamel);
@@ -166,14 +172,15 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
   // material flags and no surface detail. Keep their own geometry/rig
   // textures and uniforms; only remove the redundant program variant.
   const program=white?'whiteShark':marine?(vertical?(low&&kind!=='orca'?'whale':kind==='blueWhale'?'whale':kind):'shark'):kind==='eel'||kind==='leviathan'?'serpent':'fish';
-  mat.customProgramCacheKey=()=>['marine9',program,low,fresh,landed].join('_');
+  mat.customProgramCacheKey=()=>['marine9',program,low,fresh,landed].join('_')+(surfaceOptics?'_surfaceFish':'');
   mat.onBeforeCompile=s=>{
     s.uniforms.swimBones={value:rig.texture};
     s.uniforms.marineTime=clock;
     s.uniforms.marineImmersed=immersed||eyeDepth||{value:0};
-    const vary=(hinged?'varying float vMouth;\n':'')+(marine?'':'varying float vScales;\n')+'varying vec3 vRest, vSeaPoint; varying float vPigment;\n';
+    if(surfaceOptics)s.uniforms.marineSurfaceEye=surfaceEye;
+    const vary=(hinged?'varying float vMouth;\n':'')+(marine?'':'varying float vScales;\n')+'varying vec3 vRest, vSeaPoint; varying float vPigment;\n'+(surfaceOptics?'varying float vMarineDepth;\n':'');
     s.vertexShader=vary+(hinged?'attribute float mandible,enamel;\n':'')+(marine?'':'attribute float scales;\n')+'attribute float fin; uniform highp sampler2D swimBones;\n'+s.vertexShader
-      .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+skinShader(rig,vertical)+(marine?'':'vScales=scales;\n'))
+      .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+skinShader(rig,vertical,surfaceOptics)+(marine?'':'vScales=scales;\n'))
       .replace('#include <defaultnormal_vertex>',white?`
         float driveJaw=texelFetch(swimBones,ivec2(8,gl_InstanceID),0).w;
         float gape=smoothstep(.15,1.,driveJaw);
@@ -190,10 +197,33 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
         transformed.x+=behind*stroke.y*3.8;
         transformed.y+=stroke.x*behind*abs(position.x)*2.6;`:''}
         ${jaw}
-        vSeaPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz;`);
-    s.fragmentShader=vary+'uniform float marineTime,marineImmersed;\n'+s.fragmentShader
+        vSeaPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz;${surfaceOptics?'\n        vMarineDepth=opticalStroke.w-vSeaPoint.y;':''}`);
+    s.fragmentShader=vary+'uniform float marineTime,marineImmersed;\n'+(surfaceOptics?'uniform float marineSurfaceEye;\n':'')+s.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
-        diffuseColor.rgb*=vPigment;
+        diffuseColor.rgb*=vPigment;${surfaceOptics?`
+        // Signed camera depth (positive below the actual surface). Preserve
+        // exact original lighting once the viewer is swimming underwater.
+        float marineThrough=0.;
+        float marinePath=0.;
+        float marineLight=0.;
+        if (marineSurfaceEye<.085 && vMarineDepth>0.) {
+          // Only correct the excess low-light flash. Strong daytime light
+          // leaves the authored body exactly as it was, not a teal cutout.
+          marineLight=dot(ambientLightColor,vec3(.2126,.7152,.0722));
+          #if NUM_HEMI_LIGHTS > 0
+            marineLight+=.45*dot(hemisphereLights[0].skyColor,vec3(.2126,.7152,.0722));
+          #endif
+          #if NUM_DIR_LIGHTS > 0
+            marineLight+=.12*dot(directionalLights[0].color,vec3(.2126,.7152,.0722));
+          #endif
+          float lowLight=1.-smoothstep(.18,.40,marineLight);
+          float dryView=1.-smoothstep(-.14,.085,marineSurfaceEye);
+          marineThrough=dryView*smoothstep(.015,.17,vMarineDepth)*lowLight;
+          if(marineThrough>0.){
+            float down=dot(normalize(vViewPosition),(viewMatrix*vec4(0.,1.,0.,0.)).xyz);
+            marinePath=vMarineDepth*(1.+.55*(1.-clamp(down,0.,1.)));
+          }
+        }`:''}${surfaceOptics&&!low?'\n        vec3 marinePigment=diffuseColor.rgb;':''}
         ${surfaceDetail(kind,low)}
         ${low||landed?'':`
           vec2 ray=vSeaPoint.xz*1.73+vSeaPoint.y*.48;
@@ -205,7 +235,8 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
           float grainV9=sin(grainV.z+sin(1.8*grainV.y+grainV.x))*sin(grainV.y+.77*grainV.z)*cos(1.93*grainV.x+.04*grainV.y);
           diffuseColor.rgb*=.94+.33*sunlight*clamp(marineImmersed*4.0,0.,1.0)*(.26+.74*back)
             +.072*back+.077*nearField*grainV9;
-          diffuseColor.rgb+=vec3(.0,.012,.018)*back;`}`)
+          diffuseColor.rgb+=vec3(.0,.012,.018)*back;`}${surfaceOptics&&!low?`
+        if(marineThrough>0.)diffuseColor.rgb=mix(diffuseColor.rgb,marinePigment,marineThrough*smoothstep(.15,1.9,marinePath)*.24);`:''}`)
       .replace('#include <opaque_fragment>',`
         float rim=pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
         outgoingLight+=vec3(.04,.087,.108)*rim;
@@ -218,7 +249,20 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
           float alpha=mix(above,.97,under);
           diffuseColor.a*=alpha*(1.0-smoothstep(24.,49.,length(vViewPosition)));
           if(diffuseColor.a<.015) discard;`:''}
-        ${hinged?'outgoingLight=mix(outgoingLight,diffuseColor.rgb*(.36+.51*abs(normal.y)),vMouth);':''}
+        ${hinged?'outgoingLight=mix(outgoingLight,diffuseColor.rgb*(.36+.51*abs(normal.y)),vMouth);':''}${surfaceOptics?`
+        if(marineThrough>0.){
+          // Dusk should read as a dimly recognizable fish, not painted
+          // flat water-colored polygon. Suppress only excess specular/rim
+          // energy and a modest portion of warmer transmitted pigment.
+          float specLoss=marineThrough*.64*(1.-exp(-.52*marinePath));
+          outgoingLight=max(vec3(0.),outgoingLight-specLoss*(
+            reflectedLight.directSpecular+reflectedLight.indirectSpecular+
+            vec3(.04,.087,.108)*rim));
+          vec3 transmission=exp(-vec3(.30,.15,.10)*marinePath);
+          vec3 scatter=vec3(.13,.25,.29)*clamp(marineLight,0.,1.4);
+          vec3 throughFish=outgoingLight*transmission+scatter*(1.-transmission);
+          outgoingLight=mix(outgoingLight,throughFish,marineThrough*.62);
+        }`:''}
         #include <opaque_fragment>`)
       .replace('#include <fog_fragment>',T.ShaderChunk.fog_fragment.replace(/\bfogDensity\b/g,
         '(fogDensity * (1.0 - .31 * clamp(marineImmersed,0.,1.)))'));
