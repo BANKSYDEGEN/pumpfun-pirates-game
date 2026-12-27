@@ -82,3 +82,11 @@ test('casino camera walls and temporary lens cannot install as a mixed release',
   assert.equal(h.network.filter(p=>p===path).length,1);
  }
 });
+
+test('deck sandal fit cannot install with older trouser fit logic',async()=>{
+ const h=harness(),old=await h.caches.open('pfp-v1277');await old.put('./js/main.js',new Response('previous coherent app'));
+ for(const path of ['./js/trouserFit.js','./js/pirateItems.js'])assert.ok(h.critical.has(path));
+ h.mix('js/trouserFit.js');await assert.rejects(h.life('install'),/shell integrity mismatch/);
+ assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+ h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1277'));
+});

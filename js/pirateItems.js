@@ -8,7 +8,7 @@ import { fitHeadwear } from './headwearFit.js';
 import { fitLimbs } from './limbFit.js';
 import { fitCape } from './capeFit.js';
 import { tailoredTop } from './pirateTailoring.js';
-import { tailorTrousers, trouserBootFit, seatBootBuckles } from './trouserFit.js';
+import { tailorTrousers, trouserBootFit, seatBootBuckles, refitDeckSandals } from './trouserFit.js';
 import { CREW_ITEM_LODS } from './crewItemLods.js';
 import { V7M_FITS, V7M_SKIP } from './v7mFitData.js';
 import { V7F_FITS, V7F_PANTS_DYE_Y } from './v7fFitData.js';   // [v7f gear] BANKSY t436u: V7 female refits (footwear + peg legs) + her pants dye height
@@ -2452,6 +2452,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   }
   if (!p.female && p.v8 && !p.forCrew && !low && p.lod === 'hi' && def.id === 'boots_gold' && _v5geo.get(artURL)?.geo === g0) fitV8GoldShaft(geo);
   if (p.v7 && !p.forCrew && def.boots) seatBootBuckles(geo,def.id);
+  const sandalCut = p.v7 && p.v9 && !p.forCrew && !low && p.lod==='hi' && def.id==='sandals' && gfxFlags.nativeTex && !gfxFlags.phoneMode && !gfxFlags.compact && refitDeckSandals(geo,names,p.female,g0);
   if (p.v7 && !p.forCrew && !low && p.lod==='hi' && def.id==='boots_cavalier' && gfxFlags.nativeTex && !gfxFlags.phoneMode && !gfxFlags.compact) {
     const sides=fitCavalierBootBinding(geo,names,g0);
     if(sides)CAVALIER_SIDES.set(geo,sides);
@@ -2468,6 +2469,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.paint && p.lod === 'lo' && !(p.v7 && mat?.map)) paintLo(geo);
   const bt = def.backTint || 'shirt', hex = def.v5cloth ? opts.colors?.[bt] ?? def.tint?.[bt] : null;   // [Raul coats v5] coats: the inside in the coat colour   // [Raul clothes v5] single-layer cloth: both sides drawn, the inside in the cloth colour (shaded)
   const m = new THREE.SkinnedMesh(geo, def.v5cloth && !def.base ? clothMat(wardrobeMaterial(mat || {}, low, true), hex, low, def.cream) : def.keyed && def.cream ? clothMat(wardrobeMaterial(mat || {}, low, true), opts.colors?.[1] || '#c8302c', low, def.cream) : wardrobeMaterial(mat || {}, low, (def.slot !== 'outfit' || !!def.v5cloth) && !/^(hook|peg)_/.test(def.id) && !def.single)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [Timothy] hooks + pegs single-sided: their black ink outline shell drew over the whole item when double-sided (black hook / peg)
+  if (sandalCut) { m.material.map=null; m.material.normalMap=null; m.material.side=THREE.DoubleSide; m.userData.deckSandalCut=true; }
   if (p.female && def.id === 'cloth_tshirt') repairFemaleStripeBake(m.material, low);
   if (def.pants && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map, true, pantsSnapshot); }
   else if (p.female && p.v7 && def.slot === 'outfit' && !def.keyed && !def.recolor && def.id !== 'cloth_tshirt' && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map, false); }   // [clothes v627] her tops: unbaked black texel holes filled   // [clothes v626] no red sash, no black texel holes
@@ -2859,7 +2861,7 @@ function crownHairlinePad(p, crown) { return crownHairCap(p, crown); }
 function drop(it) {
   const owned = it.obj?.userData;
   owned?.releaseCabinSeatCloth?.();
-  if (owned?.nativeHookWrist || owned?.fittedLimb || owned?.fittedHeadwear || owned?.fittedFace) {
+  if (owned?.nativeHookWrist || owned?.fittedLimb || owned?.fittedHeadwear || owned?.fittedFace || owned?.deckSandalCut) {
     it.obj.geometry.dispose();
     it.decal?.geometry?.dispose();
   }

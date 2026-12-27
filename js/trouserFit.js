@@ -380,3 +380,112 @@ export function seatBootBuckles(geo,id) {
   }
   geo.computeVertexNormals();
 }
+
+// High deck sandals from the clothing-only handoff. V7/V9 body shape is
+// untouched; the two lasts hug the separate male/female foot measurements.
+// Keep boot-hide and peg-side behavior in the existing item pipeline.
+const deckSandalCuts=new WeakMap();
+export function refitDeckSandals(geo,names,female,source){
+  if(!source||geo===source)return false;
+  const P=source?.attributes?.position, I=source?.index;
+  const size=female?[2738,16428]:[4818,26220];
+  // Only the known stock High native fit, not a future art revision.
+  if(P?.count!==size[0]||I?.count!==size[1]||!source.attributes.skinIndex||!source.attributes.skinWeight)return false;
+  const bones=names.map(n=>n.replace(/[^a-z]/gi,'').toLowerCase());
+  if(bones.indexOf('shinl')<0||bones.indexOf('shinr')<0)return false;
+  const key=female+'/'+bones.join('/');
+  let hit=deckSandalCuts.get(source);
+  if(hit?.key!==key){
+    const model=makeDeckSandals(bones,female);
+    if(!model)return false;
+    hit={key,model};deckSandalCuts.set(source,hit);
+  }
+  const model=hit.model;
+  // Each wearer owns every mutable attribute/index; restore from an
+  // immutable geometry cache on repeated wardrobe changes.
+  for(const k of Object.keys(geo.attributes))geo.deleteAttribute(k);
+  for(const [k,a] of Object.entries(model.attributes))geo.setAttribute(k,a.clone());
+  geo.setIndex(model.index.clone());geo.clearGroups();
+  geo.boundingSphere=model.boundingSphere.clone();geo.boundingBox=model.boundingBox.clone();
+  return true;
+}
+
+function makeDeckSandals(names,f){
+  const g=new THREE.BufferGeometry();
+  const L=names.indexOf('shinl'),R=names.indexOf('shinr');
+  if(L<0||R<0)return false;
+  const at=[],rgb=[],weights=[],joints=[],dye=[],ix=[];
+  const hide=new THREE.Color(0x844021),dark=new THREE.Color(0x3d2219),tan=new THREE.Color(0xcc8642),
+        brass=new THREE.Color(0xedb350),sole=new THREE.Color(0x291a1a);
+  const {sin,cos,PI}=Math;
+  const signed=t=>Math.sign(t)*Math.abs(t)**.78;
+  for(const s of [1,-1]){
+    function v(x,y,z,c,l=1){
+      at.push(s*x*.001,y*.001,z*.001);rgb.push(c.r*l,c.g*l,c.b*l);
+      dye.push(+(c===hide));joints.push(s>0?L:R,0,0,0);weights.push(1,0,0,0);
+      return dye.length-1;
+    }
+    function shell(n,count,pt,closed=true,flip=false){
+      let old;
+      for(let k=0;k<count;k++){
+        const row=Array.from({length:n},(_,j)=>pt(j,k));
+        if(old)for(let i=0;i<(closed?n:n-1);i++){
+          const b=(i+1)%n,A=old[i],B=old[b],C=row[i],D=row[b];
+          if((s>0)!==flip)ix.push(A,B,C,C,B,D);else ix.push(A,C,B,C,D,B);
+        }
+        old=row;
+      }
+    }
+    const last=f?[[0,-10,sole],[.94,-10,sole],[1,-6,sole],[1,-1,dark],[1.009,1,tan],[1,4,dark],[.99,9,hide],[.96,12,tan],[.88,12,hide],[0,12,hide]]:
+      [[0,-9,sole],[.94,-9,sole],[1,-6,sole],[1,0,dark],[1.008,2,tan],[1,5,dark],[.99,9,hide],[.96,12,tan],[.88,12,hide],[0,12,hide]];
+    shell(36,last.length,(i,j)=>{
+      const [r,y,c]=last[j],a=i*PI/18,t=r*signed(cos(a)),u=r*signed(sin(a));
+      const bulge=Math.exp(-5*(t-.47)**2),cx=(f?151:159)+(f?8:18)*t;
+      return v(cx+u*((f?60:81)+(f?18:20)*bulge),y+4*t**4,(f?41:32)+(f?126:144)*t,c,.89+.09*cos(a*2));
+    });
+    // Edges bevel over, with the deeper inner ply closing each side.
+    const lip=[[-1,-3,dark],[-1,1,dark],[-.88,3,tan],[-.68,3,hide],[.70,3,hide],[.87,3,tan],[1,1,dark],[1,-3,dark],[0,-5,dark],[-1,-3,dark]];
+    const cuffX=f?145:134,cuffZ=f?-14:-25;
+    shell(24,lip.length,(i,j)=>{
+      let [y,r,c]=lip[j],a=i*PI/12;
+      return v(cuffX+sin(a)*((f?47:57)+r),(f?101:109)+11*y+4*cos(a),cuffZ+cos(a)*((f?48:62)+r),c);
+    });
+    for(const front of [true,false]){
+      shell(21,lip.length,(i,j)=>{
+        let [d,r,c]=lip[j],a=(i/20-.5)*PI,b=sin(a),h=Math.pow(Math.max(0,cos(a)),.68);
+        const cx=front?(f?164:174):(f?154:160);
+        // The male V9 midfoot is broader toward the sole than the ankle.
+        // Seat the mid strap at the footbed side, not inside his instep.
+        const span=front?(f?65:82):(f?55:90);
+        const rise=front?(f?43:55):(f?81:97);
+        const z=(front?91:42)+(front?-11:6)*b+15*d;
+        return v(cx+(span+r)*signed(b),10+(rise+r-(front?6:14)*d+(front?2:-7)*b)*h,z,c,.86+.12*h);
+      },false,true);
+    }
+    for(const side of [-1,1]){
+      shell(7,lip.length,(i,j)=>{
+        let [d,r,c]=lip[j],u=i/6;
+        const x=cuffX+side*((f?48:61)+r+(1-u)*(f?6:12));
+        return v(x+(1-u)*(f?5:13),10+u*(f?94:100),cuffZ+12*d+u*7,c);
+      },false,side>0);
+    }
+    shell(12,6,(i,j)=>{
+      const a=i*PI/6,h=(j/5-.5)*PI,r=10*cos(h);
+      return v(cuffX+(f?50:60)+6*sin(h),(f?101:109)+r*cos(a),cuffZ+6+r*sin(a),brass,.85+.2*sin(h));
+    });
+  }
+  for(const k of Object.keys(g.attributes))g.deleteAttribute(k);
+  for(const [name,array,size] of [['position',at,3],['color',rgb,3],['skinWeight',weights,4],['_bootdye',dye,1]])
+    g.setAttribute(name,new THREE.BufferAttribute(new Float32Array(array),size));
+  g.setAttribute('skinIndex',new THREE.BufferAttribute(new Uint16Array(joints),4));
+  // Remove zero-area cap triangles (radius-zero end rows meet at one point).
+  const clean=[];
+  for(let i=0;i<ix.length;i+=3){
+    const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
+    const ux=at[b]-at[a],uy=at[b+1]-at[a+1],uz=at[b+2]-at[a+2];
+    const vx=at[c]-at[a],vy=at[c+1]-at[a+1],vz=at[c+2]-at[a+2];
+    if(Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)>1e-10)clean.push(ix[i],ix[i+1],ix[i+2]);
+  }
+  g.setIndex(clean);g.clearGroups();g.computeVertexNormals();g.computeBoundingSphere();g.computeBoundingBox();
+  return g;
+}
