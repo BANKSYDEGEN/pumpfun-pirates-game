@@ -12,6 +12,8 @@ import { createHarborShelter } from './weatherShelter.js';
 import { createSurfaceShelter } from '../island/surfaceShelter.js';
 import { createOutdoorWeather, surfaceWeatherMaterial } from '../island/surfaceWeather.js';
 import {HILL_PLACES,squadHall} from '../island/hillStreet.js';
+import {CASINO_KIT} from '../island/casino.js';
+import {createIndoorWalls} from './indoorWalls.js';
 // [Emerly] PUMPFUN PIRATES: builds the walkable harbor world for a layout (js/dock/layout.js) inside the GAME scene:
 // the main island with Raul's coast town (js/island/foot.js coast mode, placed by the layout's frame) plus berth markers. Exposes the walk API in harbor coordinates (ground / blocked / interact).
 import * as THREE from 'three';
@@ -683,6 +685,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     const [fx,fz]=toF(hx,hz);
     return FM.skullTunnelCam(fx,hy,fz,fx,hy,fz)!==null;
   }
+  const indoorWalls=createIndoorWalls({toF,kit:()=>CASINO_KIT});
   function camClamp(out, hx, hy, hz) {
     // Keep the orbit boom on the same side of submerged dock boards as its
     // player pivot. The normal above-deck camera has no new constraint.
@@ -708,6 +711,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [tx, tz] = toF(out.x, out.z), f = fortCameraFraction(fx, hy, fz, tx, out.y, tz);
       if (f < 1) out.set(hx + (out.x-hx)*f, hy + (out.y-hy)*f, hz + (out.z-hz)*f);
     }
+    indoorWalls(out,hx,hy,hz);
     if (!CAM_ROOMS.length) return out;
     for (const R of CAM_ROOMS) {
       const dx = fx - R.x, dz = fz - R.z, rr = R.hw + R.hd; if (dx > rr || dx < -rr || dz > rr || dz < -rr) continue;   // [v5] AABB reject (runs per frame)
@@ -829,7 +833,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
     get holidayHaze(){return !!display?.haze;},
     hideHolidayMist(v){display?.setBlocked?.(v);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, mantleBuffer:.24, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, mantleBuffer:.24, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, indoorCameraNear:indoorWalls.near, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

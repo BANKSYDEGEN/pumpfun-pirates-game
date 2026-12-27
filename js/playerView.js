@@ -474,7 +474,7 @@ export function createPlayerView(ctx) {
     dir.toArray(eyeRay.direction);
   }
   const lensGuard=createAvatarLensGuard(camera);
-  let applied=false, oldNear, oldFov, oldZoom, oldView, oldActor, wasVisible, hiddenShovel;
+  let applied=false, oldNear, oldFov, oldZoom, oldView, oldActor, wasVisible, hiddenShovel, thirdNear=null;
   function apply(){
     const d=dock(), p=player();
     // Observe the final clamped orbit from this frame, not the previous
@@ -548,6 +548,15 @@ export function createPlayerView(ctx) {
   function beforeDraw(){
     const d=dock();
     if(!applied){
+      // A clipped orbit may sit close to a solid wall. The usual .5 m
+      // near plane can cut a hole into it at a glancing angle. Temporarily
+      // fit only the affected interior lens, leaving gameplay rays intact.
+      if(viewMode(d)==='foot'&&d?.onFoot&&!d?.inHull&&!d?.posed&&!d?.viewSuspended&&!ctx.disabled?.()&&!spectating?.()){
+        const next=d?.world?.indoorCameraNear?.(camera);
+        if(Number.isFinite(next)&&next<camera.near-1e-4){
+          thirdNear=camera.near;camera.near=next;camera.updateProjectionMatrix();
+        }
+      }
       const thirdActor=viewMode(d)!=='helm' && !ctx.disabled?.() && !spectating?.()
         ? d?.pirate?.object : null;
       if(lensGuard(thirdActor)){
@@ -572,6 +581,7 @@ export function createPlayerView(ctx) {
     if(hiddenShovel){hiddenShovel.visible=true;hiddenShovel=null;}
     if(oldActor)oldActor.visible=wasVisible;
     oldActor=null;
+    if(thirdNear!==null){camera.near=thirdNear;thirdNear=null;camera.updateProjectionMatrix();}
     if(!applied)return;
     stations.hide();hands?.hide();
     camera.position.copy(original);camera.quaternion.copy(rotation);

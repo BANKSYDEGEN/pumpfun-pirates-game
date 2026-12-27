@@ -70,3 +70,15 @@ test('localized campaign does not install with a stale translation helper, dicti
  h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1275'));
  assert.equal(h.network.some(path=>path.startsWith('js/languages/')),false);
 });
+
+test('casino camera walls and temporary lens cannot install as a mixed release',async()=>{
+ for(const path of ['js/dock/indoorWalls.js','js/dock/world.js','js/playerView.js']){
+  const h=harness(),old=await h.caches.open('pfp-v1276');await old.put('./js/main.js',new Response('previous coherent app'));
+  assert.ok(h.critical.has('./'+path));
+  h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+  h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');
+  assert.ok(h.deleted.includes('pfp-v1276'));
+  assert.equal(h.network.filter(p=>p===path).length,1);
+ }
+});
