@@ -37,6 +37,25 @@ const GHOST_CLOTH = `
     totalEmissiveRadiance += vec3(0.16, 0.92, 0.68) *
       (foot * (0.21 + 0.42 * smoothstep(0.22, 1.0, wisp)) + 0.78 * fringe + 0.22 * fres);
   #endif`;
+// Detailed haunted hull: preserve its solid hull silhouette and moving
+// phase, concentrate luminance near waterline instead of a uniform mint wash.
+// Same spectral math, no additional varying, texture, draw or fog layer.
+const DROWNED_HULL = SPECTRAL
+  .replace('vec3(0.015, 0.074, 0.085), vec3(0.025, 0.31, 0.23)', 'vec3(0.009,0.020,0.041), vec3(0.012,0.37,0.30)')
+  .replace('0.58 + joint * 0.28', '0.28 + joint * 0.37')
+  .replace('sheet * 0.61 + fres * 0.75', 'sheet * veil * .88 + fres * (.11+.56*veil)')
+  .replace('0.41 + 0.32 * sheet + lift * 0.25', '0.56 + 0.32 * sheet + lift * 0.25');
+// Existing cutout and skull ink stay intact. The two current sin terms
+// produce a moonlit blue/cyan cloth of varied depth, brighter torn hem
+// and a pale, legible emblem. Do not add procedural noise or extra samples.
+const DROWNED_CLOTH=GHOST_CLOTH.replace('totalEmissiveRadiance += vec3(0.16, 0.92, 0.68) *\n      (foot * (0.21 + 0.42 * smoothstep(0.22, 1.0, wisp)) + 0.78 * fringe + 0.22 * fres);',`
+    float ink=smoothstep(.17,.55,diffuseColor.r);
+    float current=smoothstep(-.28,.95,wisp);
+    diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.28,.38,.61), diffuseColor.rgb, ink);
+    totalEmissiveRadiance = mix(vec3(.012,.027,.06)+vec3(.025,.075,.13)*current,
+      vec3(.20,.40,.38),ink) + vec3(.04,.62,.57)*
+      (foot*(.17+.41*current)+.69*fringe+.11*fres);
+  `);
 let _torn = null;
 function tornTex() { // ragged holes + shredded foot (alpha map; white = cloth)
   if (_torn) return _torn;
@@ -99,7 +118,7 @@ function tornSail(m, low) {
   if (cache.has(m)) return cache.get(m);
   const n = m.clone(); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
   n.alphaMap = low ? tornTex() : wornTex(); n.alphaTest = 0.5; n.transparent = true; n.depthWrite = false;
-  injectShine(n, GHOST_CLOTH, {}, 'spectral-cloth');
+  injectShine(n, low ? GHOST_CLOTH : DROWNED_CLOTH, {}, low ? 'spectral-cloth' : 'drowned-cloth');
   cache.set(m, n); return n;
 }
 const _geo = new Map();
@@ -159,28 +178,35 @@ function mist(ud, low, F) {
   p.userData.dispose = () => { delete p.userData.dispose; m.dispose(); };
   return p;
 }
-let _hullMat = null, _ribMat = null;
+let _hullMat = null, _drownedHullMat = null, _ribMat = null;
+function spectralHull(detail) {
+  const m = toon(detail ? 0x253248 : 0x3f6e5c, null, { side: THREE.DoubleSide });
+  m.userData.shipMotion = true;
+  injectShine(m,detail ? DROWNED_HULL : SPECTRAL, {}, detail ? 'drowned-hull' : 'pvp-ghost');
+  const shine = m.onBeforeCompile;
+  m.onBeforeCompile = (s,r) => {
+    shine(s,r);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGhostP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGhostP = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGhostP; uniform vec2 uShipMotion;');
+  };
+  return m;
+}
 export function ghostPartsOverride(ship, ctx) {
   const low = ctx.quality === 'low', F = fxOf(ship);
-  const art = !!(ctx.ud.art || ctx.ud.captainRoute); // [Timothy v2] new hull: keep its shape, make it spectral (no rib cage over the castles)
+  const art = !!(ctx.ud.art || ctx.ud.captainRoute);
   if (!art) { ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline); }
-  _hullMat = _hullMat || (() => { const m = toon(0x3f6e5c, null, { side: THREE.DoubleSide }); // opaque: the sea never shows through the hull
-    m.userData.shipMotion = true;
-    injectShine(m, SPECTRAL, {}, 'pvp-ghost');
-    const shine = m.onBeforeCompile;
-    m.onBeforeCompile = (s, r) => {
-      shine(s, r);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGhostP;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGhostP = position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGhostP; uniform vec2 uShipMotion;');
-    };
-    return m;
-  })();
+  _hullMat = _hullMat || spectralHull(false);
+  const hullMat = !low && art ? (_drownedHullMat ||= spectralHull(true)) : _hullMat;
   _ribMat = _ribMat || (() => { const m = toon(0x2a3a32, null); m.emissive = new THREE.Color(0x0f4a2a); m.emissiveIntensity = 0.5; return m; })();
-  if (art) { if (ctx.base.hull) ctx.base.hull.material = _hullMat; }
+  if (art) { if (ctx.base.hull) ctx.base.hull.material = hullMat; }
   else { const G = geos(ctx.ud, low); meshOf(G.ribs, _ribMat, ctx, { outline: low ? 0 : 0.04 });
-  meshOf(G.hull, _hullMat, ctx, { outline: low ? 0 : 0.05 }); }
-  ship.traverse(o => { if (o.isMesh && o.material?.customProgramCacheKey?.()?.startsWith('sail')) o.material = tornSail(o.material, low); });
+  meshOf(G.hull, hullMat, ctx, { outline: low ? 0 : 0.05 }); }
+  ship.traverse(o => {
+    if (!o.isMesh) return;
+    const m=o.material;
+    if(m?.customProgramCacheKey?.()?.startsWith('sail')) o.material=tornSail(m,low);
+  });
   ctx.add(mist(ctx.ud, low, F), ship); // on the ship (level with the water), not the bobbing body
   signatureWake(ship, ctx, { c0: 0xb0ffd8, c1: 0x20ff80, n: 40, size: 360, rise: 2.4 }); // rising will-o'-wisp wake
   liftRig(ctx, { lift: 0.5, sx: 1.08, sy: 1.18, sz: 1.08 });

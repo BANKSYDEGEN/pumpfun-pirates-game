@@ -95,31 +95,46 @@ function skullCloth(o, w, h, pad) {
 }
 const _built = new Map();
 // buildShip() options for a skin (null for CLASSIC = the game's own textures)
-export function skinBuildOpts(skin) {
-  if (skin.shipOpts) { if (!_built.has(skin.id)) _built.set(skin.id, skin.shipOpts()); return _built.get(skin.id); } // [pvp skins] a skin that IS another ship's look (COMMODORE = the boss build, assets/ships/pvp/unlockSkins.js)
+export function skinBuildOpts(skin, quality = 'low') {
+  if (skin.shipOpts) { if (!_built.has(skin.id)) _built.set(skin.id, skin.shipOpts()); return _built.get(skin.id); }
   if (!skin.palette) return null;
-  if (_built.has(skin.id)) return _built.get(skin.id);
-  const scheme = 'skin_' + skin.id;
-  SCHEMES[scheme] = { ...skin.palette };
-  const o = { scheme, mainSailMap: skullCloth(skin.sail, 512, 400, 0.14), flagMap: skullCloth(skin.flag, 512, 340, 0.1) };
-  _built.set(skin.id, o); return o;
+  // Keep the authored darker drowned-oak palette isolated from the compact
+  // scheme. The skin ID, ownership, geometry, and logo never change.
+  const moonlit = skin.id === 'ghost' && quality !== 'low';
+  const key = moonlit ? 'ghost+moonlit' : skin.id;
+  if (_built.has(key)) return _built.get(key);
+  const scheme = moonlit ? 'skin_ghost_moonlit' : 'skin_' + skin.id;
+  SCHEMES[scheme] = moonlit ? { ...skin.palette, wood:0x324355,
+    artBody:0x253248,artTrim:0xb6ab82,band:0x112039,stripe:0x85c5ca,
+    band2:0x28515a,tar:0x0b1523,trim:0xb6ccb9,sail:0x83aabb,
+    patch:[0x648797,0x9ec5d1],hem:0x477888
+  } : { ...skin.palette };
+  const sail = moonlit ? { ...skin.sail,bg:'#294354',lines:'rgba(205,246,235,0.10)' } : skin.sail;
+  const flag = moonlit ? { ...skin.flag,bg:'#172d45',border:'#94dbc4' } : skin.flag;
+  const o = { scheme, mainSailMap: skullCloth(sail, 512, 400, 0.14), flagMap: skullCloth(flag, 512, 340, 0.1) };
+  _built.set(key, o); return o;
 }
 
 // ---------- material effects (ghost glow / golden gleam), applied to the finished ship ----------
 const _fx = new Map();
-export function skinMaterialFx(skin) {
+export function skinMaterialFx(skin, quality = 'low') {
   if (!skin.fx && !skin.matFx) return null;
   if (!_fx.has(skin.id)) _fx.set(skin.id, new WeakMap());
-  const cache = _fx.get(skin.id);
+  if (skin.id==='ghost'&&quality!=='low'&&!_fx.has('ghost+moonlit'))
+    _fx.set('ghost+moonlit',new WeakMap());
   return (m) => {
     if (!m || m.colorWrite === false) return m; // never touch the depth-only water lid
+    // Only this quality's art-kit materials; leave shared upgrade, crew
+    // and other cached materials on their original path.
+    const moonlit = skin.id==='ghost'&&quality!=='low'&&m.userData.art===true&&m.isMeshToonMaterial;
+    const cache = _fx.get(moonlit?'ghost+moonlit':skin.id);
     if (cache.has(m)) return cache.get(m);
     const n = m.clone(); inheritFlatShipMaterial(m, n); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
     if (skin.matFx) { skin.matFx(n, m, THREE); cache.set(m, n); return n; } // [pvp skins] data-defined material look (js/pvpSkins.js)
     if (skin.fx === 'ghost') {
       if (m.side === THREE.BackSide && m.isMeshBasicMaterial) n.color.set(0x1aff7a); // toon outlines glow green
       else if (m.isMeshToonMaterial) {
-        n.emissive = new THREE.Color(0x1f9a5a); n.emissiveIntensity = 0.55;
+        n.emissive = new THREE.Color(moonlit ? 0x123941 : 0x1f9a5a); n.emissiveIntensity = moonlit ? 0.18 : 0.55;
         if (m.customProgramCacheKey?.() === 'sail') { n.transparent = true; n.opacity = 0.62; n.depthWrite = false; }
       } else if (m.isMeshBasicMaterial) n.color.set(0x5cff8f).multiplyScalar(2.2);
     } else if (skin.fx === 'golden' && m.isMeshToonMaterial) { n.emissive = new THREE.Color(0x5a3a08); n.emissiveIntensity = 0.45; }

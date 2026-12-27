@@ -1151,7 +1151,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   LO = opts.quality === 'low'; PV = !!opts.pvp; // [v95] PV: Battle Royale gun rows
   mats(skin);
   yield;
-  const { H, S, nG, nV, hull } = planHull(lv, opts, skin, skinBuildOpts(skin) || {});
+  const { H, S, nG, nV, hull } = planHull(lv, opts, skin, skinBuildOpts(skin, LO ? 'low' : 'high') || {});
   yield;
   const ship = yield* buildShipSteps(hull, work);
   yield;
@@ -1240,7 +1240,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   const quarters = ud.body.getObjectByName('captain-quarters');
   if (quarters) quarters.removeFromParent();
   try {
-    const fx = skinMaterialFx(skin);
+    const fx = skinMaterialFx(skin, LO ? 'low' : 'high');
     if (fx) ship.traverse(o => { if ((o.isMesh || o.isLineSegments) && !o.userData.waterMask && !o.userData.crewMesh) o.material = fx(o.material); });
     ud.skinId = skin?.id || 'classic';
     classicSloopArt(ship, lv, opts, skin);
