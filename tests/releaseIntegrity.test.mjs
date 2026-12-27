@@ -47,3 +47,15 @@ test('held-ledge receiver cannot install with its old stance module missing the 
  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/onfoot/stanceMotion.js')).text(),'old stance module');
  h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1273'));
 });
+
+
+test('controller journal and portable cast changes reject mixed releases and preserve the current cache',async()=>{
+ const paths=['js/dock/fifthLight.js','js/gamepad.js','js/dock/portableFishing.js','js/dock/index.js'];
+ for(const path of paths){
+  const h=harness(),old=await h.caches.open('pfp-v1274');await old.put('./'+path,new Response('previous coherent app'));
+  assert.ok(h.critical.has('./'+path));
+  h.mix(path);await assert.rejects(h.life('install'),new RegExp('shell integrity mismatch'));
+  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./'+path)).text(),'previous coherent app');
+  h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1274'));
+ }
+});

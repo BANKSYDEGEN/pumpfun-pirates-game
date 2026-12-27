@@ -227,7 +227,7 @@ let _rumble = null; export const padRumble = (w, s, ms) => { if (active) _rumble
 
 // ---------- menus: what is open on top ----------
 // top-most first; the first one that is really on screen is the layer the focus ring walks
-const LAYERS = ['#pad-kb', '#new-wardrobe-preview', '#ship-crew-roster[open]', '#pfp-dom-confirm', '.ship-paint[open]', '#seas-crowded', '.iv-menu', '#hs-split-pop', '#pfp-admin.on', '#pfp-admin-portal.on', '#story-card.on', '#first-voyage-journal[data-offer-open="1"]', '#first-voyage-journal[data-puzzle-pad="1"]', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', 'html.isle-map-open #soc-panel[data-pad-roster]', '#isle-map', '#emote-wheel',
+const LAYERS = ['#pad-kb', '#new-wardrobe-preview', '#ship-crew-roster[open]', '#pfp-dom-confirm', '.ship-paint[open]', '#seas-crowded', '.iv-menu', '#hs-split-pop', '#pfp-admin.on', '#pfp-admin-portal.on', '#story-card.on', '#first-voyage-journal[data-offer-open="1"]', '#first-voyage-journal[data-puzzle-pad="1"]', '#first-voyage-journal[data-campaign-pad="1"]', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', 'html.isle-map-open #soc-panel[data-pad-roster]', '#isle-map', '#emote-wheel',
   '#iv-pick-ok', '#iv-pick', '#inv-panel', '#island-shop', '#shop', '#pumpfun-panel', '#plaza-panel', '#sq-hall', '#sq-note.open', '#profile', '#pvp-menu', '#pvp-entry', '#waves-skins', '.faq', '#pause', '#pvp-dead', '#gameover', '#title']
   // [pad-parity] overlays that were missing (the pad kept steering the game under them, A jumped, B opened the inventory) + any ARIA dialog
   .concat(['#harbor-tut', '#tutorial', '#hs-panel', '#dk-skins', '#srv-modal', '#parrot-cage-panel', '#pet-panel', '#pilly-panel', '#usa250-ui', '#mm-modal', '#waves-entry', '#pvp-offer', '.gp-modal:not(.hidden)', '#pvp-harbor.hb-modal-open', '[role=alertdialog]', '[role=dialog][aria-modal=true]', '[role=dialog]']); // [invite-discreet] #sq-note.open = expanded invite panel (pill alone stays non-blocking)
@@ -244,8 +244,12 @@ export function topLayer() {
   return null;
 }
 function styleShown(el) { if (!el.isConnected) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity >= 0.05; }
-// nearest ancestor (below root) that scrolls vertically and really overflows, or null
-function scrollBox(el, root) { for (let a = el.parentElement; a && a !== root && a !== document.body; a = a.parentElement) { const o = getComputedStyle(a).overflowY; if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 2) return a; } return null; }
+// Nearest scrolling ancestor; the standalone campaign journal scrolls at its root.
+function scrollBox(el, root) { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+  if(a===root&&!root.matches?.('#first-voyage-journal[data-campaign-pad="1"]'))break;
+  const o = getComputedStyle(a).overflowY; if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 2) return a;
+  if(a===root)break;
+} return null; }
 // Blank backpack cells are destinations only while arranging, not inventory actions.
 const emptyBrowseSlot = el => el.matches('#inv-panel .iv-slot[data-i][tabindex="-1"]');
 function focusables(root) {
@@ -288,7 +292,7 @@ export function restorePadFocus(previous,next) {
 }
 function startFocus(list) {
   const active=document.activeElement;
-  if(active?.matches('#iv-pick .gp-row, #iv-pick .gp-x, #island-shop.wardrobe .ishop-look')&&list.includes(active))return active;
+  if(active?.matches('#iv-pick .gp-row, #iv-pick .gp-x, #island-shop.wardrobe .ishop-look, #first-voyage-journal[data-campaign-pad="1"] [data-journal-control]')&&list.includes(active))return active;
   for (const q of FIRST) { const e = list.find(x => x.matches(q)); if (e) return e; } return list.find(e => e.tagName === 'BUTTON') || list[0] || null; } // the main button of each screen first
 function nearestTo(list, p) { let best = null, bd = Infinity; for (const e of list) { const r = e.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - p.x, r.top + r.height / 2 - p.y); if (d < bd) { bd = d; best = e; } } return best; }
 function activate(el) {
@@ -364,7 +368,7 @@ export function initGamepad(opts = {}) {
   }
   function context() { const D = padHooks.dock; return { deckMotion:!!D?.deckMotion?.(),overboard:!!D?.overboard?.(),sharkPunch:!!D?.sharkPunch?.(),fishing:!!D?.fishing?.(),fishingActive:!!D?.fishingActive?.(),prompt: D?.prompts?.() || [false, false], collectSlot:D?.collectSlot?.()??-1,surfaceSlot:D?.surfaceSlot?.()??-1, area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), canCrouch: !!D?.canCrouch?.(), mooredHelm:!!D?.mooredHelm?.(),alternateFoot:!!D?.alternateFoot?.(), quests: !!D?.quests?.() }; }
 
-  function doAction(a, down, m) {
+  function doAction(a, down, m, focus=false) {
     const hold = a.startsWith('+'), n = hold ? a.slice(1) : a, D = padHooks.dock;
     if(n==='viewPreset'){if(down)opts.toggleView?.();return;}
     if(n==='setSailMoored'){if(down)D?.setSailMoored?.();return;}
@@ -372,7 +376,7 @@ export function initGamepad(opts = {}) {
     if(n==='sharkPunch'){if(down)D?.punchShark?.();return;}
     if (n === 'promptA' || n === 'promptB') { if (down) { D?.press?.(n === 'promptA' ? 0 : 1); rumble(0.15, 0, 40); } return; }
     if (n === 'promptC' || n === 'promptD') { if (down) { D?.press?.(n === 'promptC' ? 2 : 3); rumble(0.15, 0, 40); } return; } // [pad-parity] the 3rd prompt (WEIGH ANCHOR, CHANGE SKIN…) had no pad button
-    if (n === 'questLog') { if (down) { D?.questLog?.(); rumble(0.1, 0, 30); } return; }
+    if (n === 'questLog') { if (down) { D?.questLog?.(focus); rumble(0.1, 0, 30); } return; }
     if (n === 'zipTurn') { if (down) { D?.zipTurn?.(); rumble(0.2, 0, 50); } return; }
     if (n === 'goAshore') { if (down) { D?.goAshore?.(); rumble(0.15, 0, 40); } return; }
     if (n === 'enterHull') { if (down) { D?.enterHull?.(); rumble(0.15, 0, 40); } return; } // Cross / A
@@ -419,8 +423,13 @@ export function initGamepad(opts = {}) {
       document.querySelector('#isle-map > canvas')?.focus({preventScroll:true});
       return;
     }
+    if(root.matches?.('#first-voyage-journal[data-campaign-pad="1"]')&&[BTN.B,BTN.START].some(b=>s.b[b]&&!p.b[b])){
+      // Back is not a spatial click; it always works on a short journal.
+      root.querySelector('[data-journal-focus="campaign-close"]')?.click();
+      return;
+    }
     let list = null; // the focus list only when it is needed (big shop grids: elementFromPoint per card)
-    const L = () => { if (!list) { list = focusables(root); if (!list.length && root !== document.body) list = focusables(document.body); } return list; };
+    const L = () => { if (!list) { list = focusables(root); if (!list.length && root !== document.body && !root.matches?.('#first-voyage-journal[data-campaign-pad="1"]')) list = focusables(document.body); } return list; };
     if (ring && !ring.isConnected && ringPos && root !== document.body) { const near = nearestTo(L(), ringPos); if (near) setRing(near); } // [pad-shore] the panel re-rendered (select / equip / tab): keep the cursor where it was
     if (!ring || !ring.isConnected || !root.contains(ring) || ring.disabled || emptyBrowseSlot(ring) || !(scrollBox(ring, root) ? styleShown(ring) : shown(ring))) setRing(startFocus(L()));
     if (ring?.isConnected) { const rr = ring.getBoundingClientRect(); ringPos = { x: rr.left + rr.width / 2, y: rr.top + rr.height / 2 }; }
@@ -514,6 +523,7 @@ export function initGamepad(opts = {}) {
     const g = padGlyph; let t = `${g('A')} SELECT · ${g('B')} BACK`;
     if (ring?.matches('select[data-pad-language]')) t = `← / → ${tr('LANGUAGE')} · ${g('B')} BACK`;
     else if (root?.id === 'ship-crew-roster' && ring?.matches('select')) t = `← / → CHANGE CHOICE · ${g('B')} BACK`;
+    else if(root?.matches?.('#first-voyage-journal[data-campaign-pad="1"]')&&root.scrollHeight>root.clientHeight+2)t+=' · R STICK ↕';
     else if (root?.id === 'tm-map' && ring?.matches('.tm-chart > canvas')) t += ` · ${tr('right stick pan')}`;
     else if (root?.id === 'pad-kb') t = padKbHint(g);
     else if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;
@@ -532,7 +542,7 @@ export function initGamepad(opts = {}) {
     const y = [...root.querySelectorAll('button, [role=button], .ghost, a')].reverse().find(b => shown(b) && !b.disabled && (re.test(b.textContent || '') || re.test(b.getAttribute('aria-label') || '') || re.test(b.title || '')));
     if (y) activate(y); }, 60); }
 
-  let scopeNeedsNeutral=false, noclipMoveNeedsNeutral=false;
+  let scopeNeedsNeutral=false, noclipMoveNeedsNeutral=false,campaignPadNeedsNeutral=false,campaignPadEntering=false,campaignPadWasOpen=false;
   function gameFrame(m, s, p, dt, now) {
     const scope=padHooks.dock;
     const landScoped=m==='foot'&&scope?.landScope?.();
@@ -561,6 +571,15 @@ export function initGamepad(opts = {}) {
       scope.setSailMoored?.();leaveGame();opts.onActivity?.();return;
     }
     const ctx = context(), gameplay = m === 'foot' || m === 'sea';
+    // Give the deliberate standalone journal entry priority over same-frame
+    // jump/attack/movement; existing NPC and side-quest LB paths stay in place.
+    let campaignLB=false;
+    if(m==='foot'&&s.b[BTN.LB]&&!p.b[BTN.LB]&&resolve(padAction(m,BTN.LB,s,ctx),ctx)==='questLog'&&scope?.campaignPadReady?.()){
+      campaignLB=true;doAction('questLog',true,m,true);
+      if(document.getElementById('first-voyage-journal')?.dataset?.campaignPad==='1'){
+        leaveGame();campaignPadNeedsNeutral=campaignPadEntering=true;lastMode='ui';modeT=now;opts.onActivity?.();return;
+      }
+    }
     if (gameplay && opts.onActivity) stickActivity(s, now);
     // A held flight direction must not move the pirate as solid footing returns.
     // Keep the right stick live and let the next deliberate ground input through.
@@ -568,6 +587,7 @@ export function initGamepad(opts = {}) {
     if(waitForWalkNeutral&&Math.hypot(s.lx,s.ly)<=.12&&!s.b[BTN.UP]&&!s.b[BTN.DOWN])noclipMoveNeedsNeutral=false;
     const verticalDpad=waitForWalkNeutral?null:manualLadderDpad(m,s.b,padHooks.dock?.manualLadderPad),onLadderPad=verticalDpad!==null;
     for (let i = 0; i < Math.max(18, s.b.length); i++) {
+      if(campaignLB&&i===BTN.LB)continue;
       if (onLadderPad&&(i===BTN.UP||i===BTN.DOWN))continue;
       const a = padAction(m, +i, s, ctx); if (!a) continue;
       if (s.b[i] && !p.b[i]) { const r = resolve(a, ctx); if (r) {
@@ -627,8 +647,21 @@ export function initGamepad(opts = {}) {
       return;
     }
     // which mode: re-read the page every 120 ms (getComputedStyle / rects), at once on any button change
-    let m = lastMode; if (!m || m==='noclip' || padHooks.dock?.noclipActive?.() || lastPadT === now || now - modeT > 120) { m = mode(); modeT = now; }
+    const campaignOpen=document.getElementById('first-voyage-journal')?.dataset?.campaignPad==='1';
+    // Re-read the layer immediately when the journal opens/closes, even on
+    // a frame with no new button edge. Releasing all pad input is required
+    // before controls resume after the standalone journal.
+    const campaignChanged=campaignOpen!==campaignPadWasOpen;campaignPadWasOpen=campaignOpen;
+    let m = lastMode; if (campaignChanged||!m || m==='noclip' || padHooks.dock?.noclipActive?.() || lastPadT === now || now - modeT > 120) { m = mode(); modeT = now; }
     if (m !== lastMode) { if (lastMode && lastMode !== 'ui' && lastMode !== 'mini') leaveGame(); if (m !== 'ui') { clearFocusRing(); if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); } lastMode = m; }
+    if(campaignOpen){
+      campaignPadNeedsNeutral=true;
+      if(campaignPadEntering){if(anyInput(s)){prev=s;return;}campaignPadEntering=false;}
+    }else if(campaignPadNeedsNeutral){
+      hintOff();
+      if(anyInput(s)){prev=s;return;}
+      campaignPadNeedsNeutral=campaignPadEntering=false;
+    }
     if (m === 'ui') uiFrame(s, p, now, dt);
     else if(m==='noclip'){
       noclipMoveNeedsNeutral=true;

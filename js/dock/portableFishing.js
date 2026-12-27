@@ -4,6 +4,8 @@ import { FISH } from '../inventory/catalog.js';
 
 export const CAST_MIN=1.5, CAST_MAX=18, MAX_SPEED=.35;
 const validNum=x=>Number.isFinite(x);
+const canAim=me=>!!me&&['shore','dock','ship_deck','canoe'].includes(me.platform)&&!me.swimming&&!me.submerged&&!me.moving&&
+  [me.x,me.y,me.z,me.yaw,me.speed].every(validNum)&&Math.abs(me.speed)<=MAX_SPEED;
 export function findPortableCast(me, {water,ground,blocked,toFoot,zone}){
   if(!me||!['shore','dock','ship_deck','canoe'].includes(me.platform)||me.swimming||me.submerged||me.moving||
     ![me.x,me.y,me.z,me.yaw,me.speed].every(validNum)||Math.abs(me.speed)>MAX_SPEED)return null;
@@ -25,11 +27,29 @@ export function findPortableCast(me, {water,ground,blocked,toFoot,zone}){
   }
   return null;
 }
+// Local-only landing preview. Match the station's waterline ring; a single
+// cached mesh (no bloom, light, texture, or per-frame geometry allocation).
+export function createPortableCastMarker(scene,T){
+  let ring,projected;
+  return {inView(p,camera){
+    projected??=new T.Vector3();
+    projected.set(p.x,p.y+.09,p.z).project(camera);
+    return Math.abs(projected.x)<=1.1&&Math.abs(projected.y)<=1.1&&projected.z>=-1&&projected.z<=1;
+  },update(p){
+    if(!p){if(ring)ring.visible=false;return;}
+    if(!ring){ring=new T.Mesh(new T.RingGeometry(.464,.609,24),new T.MeshBasicMaterial({
+      color:0xd9ffea,opacity:.82,transparent:true,depthWrite:false
+    }));ring.name='portable-cast-target';ring.renderOrder=6;ring.rotation.x=-Math.PI/2;scene.add(ring);}
+    ring.visible=true;ring.position.set(p.x,p.y+.09,p.z);
+  }};
+}
+const sameAim=(a,b)=>a&&b&&a.platform===b.platform&&Math.hypot(a.x-b.x,a.z-b.z)<=.005&&Math.abs(a.yaw-b.yaw)<=.0005;
+const aimPose=({x,z,yaw,platform})=>({x,z,yaw,platform});
 // Same skill rules as the legacy dock, but a portable cast always requires a
 // signed pole-mode ticket. No fallback to the old catch endpoint.
 export function createPortableFishing({context,request=requestFishing,toast=()=>{},now=()=>performance.now(),random=Math.random,onCast=()=>{},onClear=()=>{},onFrame=()=>{},onSignal=()=>{},onCatch=()=>{},eligible=()=>false,ready=()=>true,getIdentity=()=>null}){
-  let phase='idle',seq=0,lastScan=-Infinity,preview=null,active=null,ticket=null,started=0,biteAt=0,identity=null,cooldown=0,fight=null,tier=null,lastFrame=0,feedback='',feedbackUntil=0,phaseAt=0;
-  const reset=()=>{seq++;phase='idle';ticket=null;active=null;identity=null;fight=null;tier=null;feedback='';onClear();};
+  let phase='idle',seq=0,lastScan=-Infinity,preview=null,scanPose=null,settledPose=null,settledAt=0,active=null,ticket=null,started=0,biteAt=0,identity=null,cooldown=0,fight=null,tier=null,lastFrame=0,feedback='',feedbackUntil=0,phaseAt=0;
+  const reset=()=>{seq++;phase='idle';ticket=null;active=null;identity=null;fight=null;tier=null;feedback='';settledPose=null;onClear();};
   function activePoseOK(me){
     return !!me&&eligible()&&getIdentity()===identity&&me.platform===active?.platform&&Math.abs(me.speed)<=MAX_SPEED&&!me.moving&&!me.swimming&&!me.submerged&&!me.armed&&Math.abs(me.y-active.y)<1.5;
   }
@@ -51,7 +71,7 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
     const n=now(),c=context();
     if(!c||(phase!=='idle'&&!validActive(c.me))){
       if(phase!=='idle')cancelInvalid(c?.me);
-      preview=null;return;
+      preview=null;settledPose=null;return;
     }
     if(phase==='wait'&&n>=biteAt){setPhase('bite',n);biteAt=n;onSignal('bite');}
     if(phase==='bite'&&n>biteAt+BITE_S*1000){lose('THE FISH GOT AWAY · HOOK FASTER NEXT TIME');return;}
@@ -60,8 +80,23 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
       stepReel(fight,n/1000,Math.max(0,(n-lastFrame)/1000));lastFrame=n;
     }
     if(phase!=='idle')frame(n);
-    if(!eligible()){preview=null;return;}
-    if(phase==='idle'&&n-lastScan>=(preview?300:650)){lastScan=n;preview=findPortableCast(c.me,c);}
+    if(!eligible()){preview=null;settledPose=null;return;}
+    // Rendering is independent of the established prompt cadence. Never
+    // flash a stale ring while the captain or camera is still moving.
+    if(phase!=='idle'||n<cooldown||!canAim(c.me)||c.me.armed)settledPose=null;
+    else if(!sameAim(settledPose,c.me)){settledPose=aimPose(c.me);settledAt=n;}
+    if(phase==='idle'&&n-lastScan>=(preview?300:650)){lastScan=n;preview=findPortableCast(c.me,c);scanPose=c.me?aimPose(c.me):null;}
+  }
+  function aim(c,inView){
+    const n=now(),me=c?.me;
+    if(phase!=='idle'||!eligible()||!preview||n<cooldown||!canAim(me)||me.armed||
+       !sameAim(settledPose,me)||n-settledAt<100||!sameAim(scanPose,me)||
+       (inView&&!inView(preview.render)))return null;
+    // The original resolver also checks candidates earlier in its search,
+    // not just the cached arc. An obstruction may open a better target or
+    // change the first valid choice. The visual never overrules a fresh cast.
+    const point=findPortableCast(me,c)?.render;
+    return point&&(!inView||inView(point))?point:null;
   }
   async function land(){
     if(phase!=='fight'||!ticket||fight?.got!==fight?.need)return;
@@ -79,7 +114,7 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
     const n=now(),c=context();
     if(phase==='idle'){
       if(!eligible()||!c||n<cooldown)return;
-      const found=findPortableCast(c.me,c);if(!found)return;
+      const found=findPortableCast(c.me,c);if(!found){preview=null;settledPose=null;return;}
       if(!ready())return;
       identity=getIdentity();if(!identity)return;
       active={...c.me,cast:{...found.cast,sessionId:'rod_'+Math.random().toString(36).slice(2,13)}};
@@ -105,5 +140,5 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
     feedbackUntil=n+650;frame(n);
     if(result==='land')return land();
   }
-  return {tick,press,reset,get phase(){return phase;},label(){return phase==='idle'?(preview&&eligible()&&now()>=cooldown?'CAST FISHING POLE':null):phase==='casting'?'CASTING…':phase==='wait'?'WAIT FOR A BITE…':phase==='bite'?'HOOK IT!':phase==='fight'?'REEL IN · HIT GREEN':'LANDING FISH…';}};
+  return {tick,press,reset,aim,get phase(){return phase;},label(){return phase==='idle'?(preview&&eligible()&&now()>=cooldown?'CAST FISHING POLE':null):phase==='casting'?'CASTING…':phase==='wait'?'WAIT FOR A BITE…':phase==='bite'?'HOOK IT!':phase==='fight'?'REEL IN · HIT GREEN':'LANDING FISH…';}};
 }

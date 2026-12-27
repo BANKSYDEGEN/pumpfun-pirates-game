@@ -22,7 +22,7 @@ import {createRest} from './bedDesk.js';
 import { quartersRestSpot, quartersRestPrompts, seatedHip } from './quartersRest.js';
 import { ON_PORTAL } from '../config.js';
 import { tidalWeight } from '../ocean.js';
-import { createPortableFishing } from './portableFishing.js';
+import { createPortableFishing,createPortableCastMarker } from './portableFishing.js';
 import { createPortableFishingHud, portableFishingPromptVisible } from './portableFishingHud.js';
 import { confirmedRod } from '../collectionAuthority.js';
 import {createDeepTreasure, deepTreasureActions, diveTelemetry} from './deepTreasure.js';
@@ -1342,8 +1342,10 @@ export async function createDock(ctx) {
     return {me,water:world.water,ground:world.ground,blocked:world.blocked,toFoot:(x,z)=>layout.harborToFoot(x,z),zone:(x,z,y)=>layout.FM.WATER_KIND.k||(Math.abs(y)<2.5?'sea':null)};
   }
   let portableRod=null, fishingVisual=null, fishingHud=null, fishingFrame=null;
-  function clearPortableVisual(){if(fishingVisual?.rigV8)fishingVisual.rigV8.rod=null;fishingFrame=null;if(fishingVisual)fishingVisual.group.visible=false;fishingHud?.clear();}
+  const portableMark=createPortableCastMarker(scene,THREE),castPointInView=p=>portableMark.inView(p,camera);
+  function clearPortableVisual(){portableMark.update(null);if(fishingVisual?.rigV8)fishingVisual.rigV8.rod=null;fishingFrame=null;if(fishingVisual)fishingVisual.group.visible=false;fishingHud?.clear();}
   function showPortableVisual(me,p){
+    portableMark.update(null);
     if(!fishingVisual){
       const group=new THREE.Group();group.name='portable-fishing';scene.add(group);
       const bob=new THREE.Mesh(new THREE.SphereGeometry(.12,8,6),new THREE.MeshBasicMaterial({color:0xf34a37}));group.add(bob);
@@ -1401,6 +1403,10 @@ export async function createDock(ctx) {
     }
     actA = a; actB = b; actC = c; actD = d;
     const actions = [a,b,c,d], pd = padActive();
+    // Only mark the actual portable action. Gilly still owns his own aiming
+    // ring and keyboard/pad routing, even where the two rods can coexist.
+    const showPole=actions.some(s=>s?.tag==='portableFish'&&!s.quietCast)&&!actions.some(s=>s?.tag==='dockFish')&&!story?.showing?.();
+    portableMark.update(showPole?portableRod?.aim(poleContext,castPointInView):null);
     // Presentation only: F and the controller still use actA–actD directly.
     // A touch-only player sees one accessible cast icon rather than two captions.
     const hasDockCast=actions.some(s => s?.quietCast==='dock');
@@ -1778,7 +1784,8 @@ export async function createDock(ctx) {
         const w = walker.w; w.camYaw -= rx * PAD.look[0] * dt; w.pitch = Math.min(w.freeSwimming?DIVE_LOOK_LIMIT:1.1, Math.max(w.freeSwimming?-DIVE_LOOK_LIMIT:-.35, w.pitch + ry * PAD.look[1] * dt)); w.look = performance.now(); },
       camBehind: () => { if (inCanoe()) { canoe.camBehind(); return; } if (on && (onFoot || deckWalk)) { walker.w.camYaw = walker.w.yaw; walker.w.look = 0; } },
       hasInvites: () => !!squadHall?.hasInvites?.(), openInvites: () => squadHall?.openInvites?.(),
-      questLog: () => sideStory?.active?.()?sideStory.padTracker():story?.padTracker?.(), quests: () => !!(story?.active?.()||sideStory?.active?.()),
+      questLog: focus => sideStory?.active?.()?sideStory.padTracker():story?.padTracker?.(focus), quests: () => !!(story?.active?.()||sideStory?.active?.()),
+      campaignPadReady:()=>!sideStory?.active?.()&&!!story?.standalonePadReady?.(),
       manualLadderPad:dy=>{
         const W=walker.w;
         if(!on||game.state!=='playing'||anyModalOpen()||W.rest)return false;
@@ -2645,6 +2652,8 @@ export async function createDock(ctx) {
     }
     tickPiratesOnFoot(dt);
     // prompts
+    // A movement/boarding early return cannot keep last frame's marker.
+    portableMark.update(null);
     if(confirmedRod()||portableRod)portable().tick();
     if (!onFoot) showFreeSwim(false);
     if(deckWalk){
