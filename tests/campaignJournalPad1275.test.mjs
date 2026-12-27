@@ -11,6 +11,7 @@ import {beacons} from '../js/dock/lights.js';
 import {earned} from '../js/dock/drownedBellScenes.js';
 import {binds} from '../js/keybinds.js';
 import {BTN} from '../js/gamepad.js';
+import {campaignTr as ct, language,onLanguageChange,setLanguage} from '../js/i18n.js';
 
 const source=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 
@@ -37,8 +38,8 @@ function journal({stage=21,accepted=false}={}){
   };
  }
  document.body=element('body');document.activeElement=document.body;
- const stubs={...campaign,...rules,document,beacons,earned,cue:()=>null,THREE:{},
-  onPadMode:fn=>{modeListener=fn;return()=>subscribed=false},restorePadFocus:()=>false,
+ const stubs={...campaign,...rules,document,beacons,earned,cue:()=>null,THREE:{},ct,language,onLanguageChange,
+  onPadMode:fn=>{modeListener=fn;return()=>subscribed=false},restorePadFocus:()=>false,padActive:()=>false,
   receiveVoyage:fn=>{receiver=fn;return()=>receiver=null},
   localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},innerHeight:375};
  const code=source('js/dock/fifthLight.js').replace(/^import .*$/gm,'').replace('export function installVoyage','function installVoyage');
@@ -122,4 +123,35 @@ test('actual pad driver: combined entry and held exit input do not jump, attack,
   assert.deepEqual(calls,['entry']);assert.equal(drv.mode,'foot');
   input();input([BTN.A]);assert.deepEqual(calls,['entry','jump']);
  }finally{for(const [k,v] of Object.entries(keep)){if(v)Object.defineProperty(globalThis,k,v);else delete globalThis[k];}}
+});
+
+test('current campaign clue and focused controller controls switch languages without changing the journal',async()=>{
+ await setLanguage('en',false);
+ const j=journal({stage:9,accepted:true}),{ui,panel,w,values,tick,document,click}=j;
+ const key=rules.storyKey('test'),save=values.get(key);
+ ui.padTracker(true);assert.equal(panel.dataset.campaignPad,'1');
+ click('Scenes & playback');
+ await setLanguage('es',false);
+ assert.equal(panel.dataset.campaignPad,'1');
+ assert.equal(document.activeElement.textContent,'Cerrar escenas');
+ assert.equal(values.get(key),save);assert.equal(values.size,1);
+ await setLanguage('ja',false);
+ assert.equal(document.activeElement.textContent,'シーン一覧を閉じる');
+ assert.equal(values.get(key),save);assert.equal(values.size,1);
+ await setLanguage('en',false);assert.equal(document.activeElement.textContent,'Close scenes');
+ ui.dismissOffer();tick();
+ Object.assign(w,{x:285.5,z:107,y:2.73});tick();ui.padTracker(true);
+ assert.equal(panel.dataset.offerOpen,'1');
+ const button=()=>panel.querySelectorAll('button').find(b=>b.dataset.journalControl==='answer:powder');
+ assert.equal(button().textContent,'Powder · broken left wing');button().focus();
+ await setLanguage('es',false);assert.match(panel.children.map(x=>x.textContent).join(' '),/ala izquierda rota/);
+ assert.equal(button().textContent,'Pólvora · ala izquierda rota');assert.equal(document.activeElement,button());
+ click('Ron · ala derecha rota');assert.equal(values.get(key),save);
+ await setLanguage('ja',false);assert.match(panel.children.map(x=>x.textContent).join(' '),/左の翼が折れたカモメ/);
+ assert.equal(button().textContent,'火薬 · 左の翼が折れている');assert.equal(values.get(key),save);
+ await setLanguage('en',false);assert.equal(button().textContent,'Powder · broken left wing');
+ click('Canvas · whole gull');assert.equal(values.get(key),save);
+ await setLanguage('ja',false);click('火薬 · 左の翼が折れている');
+ assert.equal(JSON.parse(values.get(key)).stage,10);assert.equal(values.size,1);assert.ok(!panel.children.some(el=>el.textContent?.includes('証拠と一致しません')));
+ ui.dispose();await setLanguage('en',false);
 });

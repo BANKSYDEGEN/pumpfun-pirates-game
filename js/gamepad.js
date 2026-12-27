@@ -1,4 +1,4 @@
-import { tr } from './i18n.js';
+import { tr,campaignTr,language } from './i18n.js';
 // [Emerly gamepad] PUMPFUN PIRATES · CONTROLLERS (BANKSY 2:31 PM Nov 4: "work on control if they plug one in or try to play from
 // PlayStation / Xbox web browser"). The standard Gamepad API (navigator.getGamepads, polled once per frame from main.js frame()).
 // A pad drives the SAME input paths the keyboard / mouse / touch use: buttons send the bound key (js/keybinds.js binds, as a synthetic
@@ -244,9 +244,13 @@ export function topLayer() {
   return null;
 }
 function styleShown(el) { if (!el.isConnected) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity >= 0.05; }
-// Nearest scrolling ancestor; the standalone campaign journal scrolls at its root.
+// The current campaign journal's localized NPC offers need the same
+// root scrolling as the standalone tracker. English/rollback offers stay as before.
+function localizedCampaignOffer(root){return !!root?.matches?.('#first-voyage-journal[data-campaign-journal="1"][data-offer-open="1"]')&&language()!=='en';}
+function campaignScroll(root){return !!root?.matches?.('#first-voyage-journal[data-campaign-pad="1"]')||localizedCampaignOffer(root);}
+// Nearest scrolling ancestor; campaign controls may scroll at their root.
 function scrollBox(el, root) { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
-  if(a===root&&!root.matches?.('#first-voyage-journal[data-campaign-pad="1"]'))break;
+  if(a===root&&!campaignScroll(root))break;
   const o = getComputedStyle(a).overflowY; if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 2) return a;
   if(a===root)break;
 } return null; }
@@ -429,7 +433,7 @@ export function initGamepad(opts = {}) {
       return;
     }
     let list = null; // the focus list only when it is needed (big shop grids: elementFromPoint per card)
-    const L = () => { if (!list) { list = focusables(root); if (!list.length && root !== document.body && !root.matches?.('#first-voyage-journal[data-campaign-pad="1"]')) list = focusables(document.body); } return list; };
+    const L = () => { if (!list) { list = focusables(root); if (!list.length && root !== document.body && !campaignScroll(root)) list = focusables(document.body); } return list; };
     if (ring && !ring.isConnected && ringPos && root !== document.body) { const near = nearestTo(L(), ringPos); if (near) setRing(near); } // [pad-shore] the panel re-rendered (select / equip / tab): keep the cursor where it was
     if (!ring || !ring.isConnected || !root.contains(ring) || ring.disabled || emptyBrowseSlot(ring) || !(scrollBox(ring, root) ? styleShown(ring) : shown(ring))) setRing(startFocus(L()));
     if (ring?.isConnected) { const rr = ring.getBoundingClientRect(); ringPos = { x: rr.left + rr.width / 2, y: rr.top + rr.height / 2 }; }
@@ -492,6 +496,9 @@ export function initGamepad(opts = {}) {
       else if(root.id==='ship-crew-roster'){
         root.querySelector('[data-crew-done]')?.click();
       }
+      else if(localizedCampaignOffer(root)&&root.querySelector('[data-journal-control="close"]')){
+        root.querySelector('[data-journal-control="close"]').click();
+      }
       else if(root.matches('#first-voyage-journal[data-puzzle-pad="1"]')){
         // Short journals can put the close button below the viewport.
         // Back exits only the active controls, without a spatial hit test.
@@ -523,7 +530,10 @@ export function initGamepad(opts = {}) {
     const g = padGlyph; let t = `${g('A')} SELECT · ${g('B')} BACK`;
     if (ring?.matches('select[data-pad-language]')) t = `← / → ${tr('LANGUAGE')} · ${g('B')} BACK`;
     else if (root?.id === 'ship-crew-roster' && ring?.matches('select')) t = `← / → CHANGE CHOICE · ${g('B')} BACK`;
-    else if(root?.matches?.('#first-voyage-journal[data-campaign-pad="1"]')&&root.scrollHeight>root.clientHeight+2)t+=' · R STICK ↕';
+    else if(campaignScroll(root)){
+      t = `${g('A')} ${campaignTr('SELECT')} · ${g('B')} ${campaignTr('BACK')}`;
+      if(root.scrollHeight>root.clientHeight+2)t+=' · '+campaignTr('R STICK')+' ↕';
+    }
     else if (root?.id === 'tm-map' && ring?.matches('.tm-chart > canvas')) t += ` · ${tr('right stick pan')}`;
     else if (root?.id === 'pad-kb') t = padKbHint(g);
     else if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;

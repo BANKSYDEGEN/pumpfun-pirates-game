@@ -59,3 +59,14 @@ test('controller journal and portable cast changes reject mixed releases and pre
   h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1274'));
  }
 });
+
+
+test('localized campaign does not install with a stale translation helper, dictionaries remain lazy',async()=>{
+ const h=harness(),old=await h.caches.open('pfp-v1275');await old.put('./js/i18n.js',new Response('old helper'));
+ assert.ok(h.critical.has('./js/i18n.js'));
+ assert.ok([...h.critical].every(path=>!path.startsWith('./js/languages/')));
+ h.mix('js/i18n.js');await assert.rejects(h.life('install'),/shell integrity mismatch .\/js\/i18n.js/);
+ assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/i18n.js')).text(),'old helper');
+ h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1275'));
+ assert.equal(h.network.some(path=>path.startsWith('js/languages/')),false);
+});

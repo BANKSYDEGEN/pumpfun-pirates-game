@@ -28,7 +28,7 @@ export function savedLanguage() {
   } catch {} // Private browsing may block storage.
   return 'auto';
 }
-let active = 'en', words = new Map(), request = 0;
+let active = 'en', words = new Map(), campaignWords = new Map(), request = 0;
 const listeners = new Set();
 // First-visit imports may finish before the worker claims this page. On that
 // transition, warm only packs the player has already loaded successfully.
@@ -53,9 +53,13 @@ export async function setLanguage(choice, persist = true) {
   const id = choice === 'auto' ? resolveLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]) : choice;
   const ticket = ++request;
   const uncontrolled = id !== 'en' && sw && !sw.controller;
-  let next;
+  let next, nextCampaign;
   try {
-    next = id === 'en' ? new Map() : new Map((await import('./languages/' + id + '.js')).default);
+    const pack = id === 'en' ? null : await import('./languages/' + id + '.js');
+    next = new Map(pack?.default || []);
+    // Optional named export: old cached dictionaries still fall back to English.
+    // Keep campaign copy separate from the shared UI dictionary.
+    nextCampaign = new Map(pack?.campaign || []);
   } catch (err) {
     if (ticket === request) console.warn('[language] Could not load', id, err);
     return false;
@@ -70,6 +74,7 @@ export async function setLanguage(choice, persist = true) {
   }
   active = id;
   words = next;
+  campaignWords = nextCampaign;
   for (const fn of listeners) fn(id, choice);
   return true;
 }
@@ -80,6 +85,16 @@ export function tr(source) {
   if (!value) return source;
   if (source !== source.toUpperCase()) return value;
   return active === 'tr' ? value.toLocaleUpperCase('tr') : value.toUpperCase();
+}
+// Campaign authored display text only; never use translated values as rule IDs.
+// Whole templates preserve named slots and grammar across writing systems.
+export function campaignTr(source, slots = null) {
+  if (typeof source !== 'string' || !source) return source;
+  const found = campaignWords.get(source.toLowerCase());
+  let value = found ?? tr(source);
+  if (found && source === source.toUpperCase()) value = active === 'tr' ? found.toLocaleUpperCase('tr') : found.toUpperCase();
+  if (slots) value = value.replace(/\{([\w-]+)\}/g, (whole, key) => Object.hasOwn(slots,key) ? String(slots[key]) : whole);
+  return value;
 }
 // Only pass game-authored labels, never a chat message or other free text.
 export function label(source) {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {onPadMode,restorePadFocus} from '../gamepad.js';
+import {campaignTr as ct, language, onLanguageChange} from '../i18n.js';
+import {onPadMode,restorePadFocus,padActive} from '../gamepad.js';
 import {jobs,locate,shirts,near,chapterFor} from './fifthLightCampaign.js';
 import {cue,earned,playScene,drawChart} from './drownedBellScenes.js';
 import {beacons} from './lights.js';
@@ -19,13 +20,13 @@ function evidenceCache(scene){
 }
 export function installVoyage(ctx){
  const {world,walker,scope,live,blocked,foot,toast}=ctx;
- let owner='',state=restoreFifthLight(null),loc={},active=true,epoch=0,open=false,expanded=false,busy=false,playing=null,scenePending=null,last='',timer=0,selected='',error='',replays=false,chart=false,skip=false,wait=false,wasLive=false,padFocus=false;
+ let owner='',state=restoreFifthLight(null),loc={},active=true,epoch=0,open=false,expanded=false,busy=false,playing=null,scenePending=null,last='',timer=0,selected='',error='',replays=false,chart=false,skip=false,wait=false,wasLive=false,padFocus=false,localeRefresh=false;
  const host=document.createElement('div'),panel=document.createElement('section');
  host.style.cssText='position:fixed;left:max(10px,env(safe-area-inset-left,0px));z-index:24;pointer-events:none;top:130px';
- panel.id='first-voyage-journal';panel.setAttribute('aria-label','The Fifth Light · Chapter One');
+ panel.id='first-voyage-journal';panel.dataset.campaignJournal='1';panel.setAttribute('aria-label',ct('The Fifth Light')+' · '+ct('Chapter One'));
  panel.style.cssText='width:min(272px,66vw);font:13px/1.4 system-ui;color:#f8ead1;background:#091c26f5;border-radius:10px;border:1px solid #ba914c99;box-shadow:0 5px 16px #0004;pointer-events:auto;padding:7px;box-sizing:border-box;overflow:auto;overscroll-behavior:contain';
  host.append(panel);document.body.append(host);host.hidden=true;
- const q={id:'voyage_offer',kind:'voyage_offer',r:3.2,x:0,z:0,mapHidden:true,src:{hidden:()=>loc.sea||!canTalk()||busy||wait||!!playing},get label(){return state.accepted?loc.action?.toUpperCase():'TALK TO '+(loc.label||'').toUpperCase()}};
+ const q={id:'voyage_offer',kind:'voyage_offer',r:3.2,x:0,z:0,mapHidden:true,src:{hidden:()=>loc.sea||!canTalk()||busy||wait||!!playing},get label(){return (state.accepted?ct(loc.action):ct('Talk to {name}',{name:ct(loc.label||'')}))?.toLocaleUpperCase(language())}};
  world.footInteract.push(q);
  const cast=ctx.anchors?.scene?watchCast(ctx.anchors,(x,z)=>world.ground(x,z)):null;let cache=null;
  function canTalk(){return active&&live()&&!blocked()&&!!loc.close&&!!loc.op;}
@@ -39,7 +40,9 @@ export function installVoyage(ctx){
  function fitPanel(y=parseFloat(host.style.top)||130){
   // Reserve the controller's bottom hint, including safe-area, only while
   // focused; the passive tracker keeps its existing viewport and placement.
-  panel.style.maxHeight='calc(100dvh - '+(y+(padFocus?56:12))+'px'+(padFocus?' - env(safe-area-inset-bottom,0px)':'')+')';
+  const reserve=padFocus||(open&&language()!=='en'&&padActive());
+  panel.style.maxHeight='calc(100dvh - '+(y+(reserve?56:12))+'px'+(reserve?' - env(safe-area-inset-bottom,0px)':'')+')';
+  if(!padFocus)panel.style.scrollPaddingBlock=reserve?'7px':'';
  }
  function leavePadFocus(){
   if(!padFocus)return;
@@ -47,7 +50,13 @@ export function installVoyage(ctx){
   if(panel.contains(document.activeElement))document.activeElement.blur();
   last='';
  }
- const unsubPad=onPadMode(on=>{if(!on)leavePadFocus();});
+ const unsubPad=onPadMode(on=>{if(!on)leavePadFocus();fitPanel();});
+ const unsubLocale=onLanguageChange(()=>{
+  // Rendering is display-only: don't advance, re-locate, replay or write progress.
+  // Retain the same focused control (including an NPC answer) across repaint.
+  localeRefresh=true;last='';timer=0;fitPanel();
+  if(active&&live()&&scope()===owner&&!blocked()&&!document.hidden&&!playing&&!host.hidden)render();
+ });
  function account(){
   const id=scope();if(id===owner)return;
   leavePadFocus();epoch++;owner=id;busy=false;open=false;expanded=false;wait=false;scenePending=null;chart=false;selected='';error='';last='';loc={};
@@ -56,19 +65,19 @@ export function installVoyage(ctx){
  }
  function apply(event){
   const old=state;state=reduceFifthLight(state,{stage:old.stage,...event});if(old===state)return false;
-  leavePadFocus();
+  error='';leavePadFocus();
   try{localStorage.setItem(storyKey(owner),JSON.stringify(state));}catch{error='Could not save this journal on this device.';}
   if(!skip)scenePending=cue({...old,cycle:0},{...state,cycle:0})||scenePending;
-  if(old.stage!==state.stage){const chapter=chapterFor(state.stage);toast((state.stage===9?'CHAPTER TWO UNLOCKED · ':state.stage===21?'CHAPTER THREE UNLOCKED · ':chapter.title+' · ')+(jobs[state.stage]?.title||'Story complete'),2300);open=false;wait=false;selected='';chart=false;}
+  if(old.stage!==state.stage){const chapter=chapterFor(state.stage);toast((state.stage===9?ct('CHAPTER TWO UNLOCKED'):state.stage===21?ct('CHAPTER THREE UNLOCKED'):ct(chapter.title))+' · '+ct(jobs[state.stage]?.title||'Story complete'),2300);open=false;wait=false;selected='';chart=false;}
   last='';timer=0;return true;
  }
  function current(){return locate(ctx,state,selected);}
  function ask(){
   if(!active||!live()||blocked()||busy||playing)return;
-  account();loc=current();if(!canTalk())return;leavePadFocus();wait=false;open=true;expanded=true;error='';last='';render();
+  account();loc=current();if(!canTalk())return;leavePadFocus();wait=false;open=true;expanded=true;error='';last='';fitPanel();render();
   panel.querySelector('[data-primary]')?.focus({preventScroll:true});
  }
- function close(){leavePadFocus();open=false;expanded=false;replays=false;chart=false;wait=!!loc.close;last='';timer=0;}
+ function close(){leavePadFocus();open=false;expanded=false;replays=false;chart=false;wait=!!loc.close;fitPanel();last='';timer=0;}
  async function act(op,value=null){
   if(!active||!live()||blocked()||!open||busy)return;
   account();const at=current();if(!at.close||at.op!==op||at.key!==loc.key||op==='lamp'&&at.value!==value){close();return;}
@@ -113,52 +122,52 @@ export function installVoyage(ctx){
   b.onclick=e=>{e.preventDefault();e.stopPropagation();if(padFocus&&!focusContext()){leavePadFocus();return;}fn();};return b;
  }
  function render(){
-  const job=jobs[state.stage],action=loc.close&&loc.op,signature=[state.stage,state.step,state.accepted,state.shirt,state.cask,state.lamps.join(),state.fort.join(),loc.label,loc.task,action,selected,open,expanded,padFocus,error,busy,replays,chart,skip,wait,scenePending?.id].join('/');
+  const job=jobs[state.stage],action=loc.close&&loc.op,signature=[language(),state.stage,state.step,state.accepted,state.shirt,state.cask,state.lamps.join(),state.fort.join(),loc.label,loc.task,action,selected,open,expanded,padFocus,error,busy,replays,chart,skip,wait,scenePending?.id].join('/');
   if(last===signature)return;
-  const prior=padFocus&&panel.contains(document.activeElement)?document.activeElement:null;
-  const priorKey=prior?.dataset.journalControl;
+  const prior=(padFocus||localeRefresh||(open&&language()!=='en'&&padActive()))&&panel.contains(document.activeElement)?document.activeElement:null;
+  const priorKey=prior?.dataset.journalControl;localeRefresh=false;
   last=signature;panel.replaceChildren();panel.hidden=false;panel.dataset.offerOpen=open?'1':'0';panel.dataset.campaignPad=padFocus?'1':'0';
-  const chapter=chapterFor(state.stage);panel.setAttribute('aria-label',chapter.title+' · Chapter '+chapter.n);
-  const toggle=button(expanded?'MISSIONS ▴':'MISSIONS ▾',()=>{if(expanded)close();else{expanded=true;last='';}},false,'missions');
+  const chapter=chapterFor(state.stage);panel.setAttribute('aria-label',ct(chapter.title)+' · '+ct('Chapter '+chapter.n));
+  const toggle=button(ct('MISSIONS')+(expanded?' ▴':' ▾'),()=>{if(expanded)close();else{expanded=true;last='';}},false,'missions');
   if(padFocus)toggle.dataset.journalFocus='campaign-close';
   toggle.dataset.missionsToggle='1';toggle.setAttribute('aria-expanded',String(expanded));
   if(!expanded)return;
-  node('div',chapter.title+' · CHAPTER '+chapter.n,'font-weight:750;color:#f3ce83;padding:5px');
-  node('div',job?(state.stage-chapter.start+1)+'/'+chapter.count+' · '+job.title:'All three chapters complete','font-weight:700;padding:5px');
-  node('div','Early access · Device save. Normal activity rewards work. Chapter bonus XP, Booty and free weapon vouchers are pending.','font-size:11px;color:#b8dbec;padding:5px');
-  if(error)node('div',error,'color:#ffbc99;padding:6px');
-  if(busy){node('div','Checking the ship’s log…','padding:7px');return;}
+  node('div',ct(chapter.title)+' · '+ct('CHAPTER '+chapter.n),'font-weight:750;color:#f3ce83;padding:5px');
+  node('div',job?(state.stage-chapter.start+1)+'/'+chapter.count+' · '+ct(job.title):ct('All three chapters complete'),'font-weight:700;padding:5px');
+  node('div',ct('Early access · Device save. Normal activity rewards work. Chapter bonus XP, Booty and free weapon vouchers are pending.'),'font-size:11px;color:#b8dbec;padding:5px');
+  if(error)node('div',ct(error),'color:#ffbc99;padding:6px');
+  if(busy){node('div',ct('Checking the ship’s log…'),'padding:7px');return;}
   if(job){
-   node('div',state.accepted?loc.label:job.name+' · '+job.place,'font-weight:700;color:#ffd189;padding:5px');
-   node('div',state.accepted?loc.task:open?'“'+job.line+'”':'Talk to '+job.name+' to start this mission.','padding:5px');
+   node('div',state.accepted?ct(loc.label):ct(job.name)+' · '+ct(job.place),'font-weight:700;color:#ffd189;padding:5px');
+   node('div',state.accepted?ct(loc.task):open?'“'+ct(job.line)+'”':ct('Talk to {name} to start this mission.',{name:ct(job.name)}),'padding:5px');
    if(state.accepted&&job.id==='lights'){
-    node('div',state.lamps.length+' / 4 lit','padding:5px;color:#a4ebce');
-    for(const b of beacons)if(state.lamps.includes(b.id))node('div','✓ '+b.title,'padding:4px');else button((loc.value===b.id?'◆ ':'◇ ')+b.title,()=>{selected=b.id;last='';timer=0;},false,'beacon:'+b.id);
+    node('div',ct('{done} / {total} lit',{done:state.lamps.length,total:4}),'padding:5px;color:#a4ebce');
+    for(const b of beacons)if(state.lamps.includes(b.id))node('div','✓ '+ct(b.title),'padding:4px');else button((loc.value===b.id?'◆ ':'◇ ')+ct(b.title),()=>{selected=b.id;last='';timer=0;},false,'beacon:'+b.id);
    }
-   if(state.accepted&&job.id==='raid')node('div',state.fort.length+' / 4 different guards defeated','padding:5px;color:#a4ebce');
-   if(state.accepted&&job.steps)node('div','Step '+(state.step+1)+' / '+job.steps.length+(loc.sea?' · From the helm':''),'padding:5px;color:#a4ebce');
-   if(state.accepted&&job.id==='intercept')node('div',state.fort.length+' / 3 escort guards defeated','padding:5px;color:#a4ebce');
+   if(state.accepted&&job.id==='raid')node('div',ct('{done} / {total} different guards defeated',{done:state.fort.length,total:4}),'padding:5px;color:#a4ebce');
+   if(state.accepted&&job.steps)node('div',ct('Step')+' '+(state.step+1)+' / '+job.steps.length+(loc.sea?' · '+ct('From the helm'):''),'padding:5px;color:#a4ebce');
+   if(state.accepted&&job.id==='intercept')node('div',ct('{done} / {total} escort guards defeated',{done:state.fort.length,total:3}),'padding:5px;color:#a4ebce');
    if(action){
-    if(!open&&!wait)button(state.accepted?loc.action:'Talk to '+loc.label,ask,true);
+    if(!open&&!wait)button(state.accepted?ct(loc.action):ct('Talk to {name}',{name:ct(loc.label)}),ask,true,'contact');
     if(open){
-     if(job.id==='shirt'&&state.accepted&&!state.shirt){for(const [key,label] of Object.entries(shirts))button(label+' · Free',()=>act('claim',key),true);}
-     else if(state.accepted&&loc.answers){for(const [value,label] of loc.answers)button(label,()=>act('stamp',value),true);}
-     else button(loc.action,()=>act(loc.op,loc.value),true);
-     button('Close conversation',close);
+     if(job.id==='shirt'&&state.accepted&&!state.shirt){for(const [key,label] of Object.entries(shirts))button(ct(label)+' · '+ct('Free'),()=>act('claim',key),true,'shirt:'+key);}
+     else if(state.accepted&&loc.answers){for(const [value,label] of loc.answers)button(ct(label),()=>act('stamp',value),true,'answer:'+value);}
+     else button(ct(loc.action),()=>act(loc.op,loc.value),true,'action:'+loc.op);
+     button(ct('Close conversation'),close,false,'close');
     }
    }
-  }else node('div','The Mercy’s crew made it home. Kit and his mother are together under the bell at the Gilded Kraken.','padding:7px');
+  }else node('div',ct('The Mercy’s crew made it home. Kit and his mother are together under the bell at the Gilded Kraken.'),'padding:7px');
   if(!open){
-   if(state.stage>=21){button(chart?'Fold the map':'Pilot’s treasure map',()=>{chart=!chart;last='';},false,'chart');if(chart){const canvas=node('canvas','','width:100%;height:auto;border:1px solid #ba914c;border-radius:5px');canvas.width=900;canvas.height=346;const g=canvas.getContext('2d');if(g)drawChart(g,9);}}
-   if(scenePending&&!skip)node('div','Scene ready · watch when safely ashore.','font-size:11px;color:#b8dbec;padding:5px');
-   button(replays?'Close scenes':'Scenes & playback',()=>{replays=!replays;last='';},false,'scenes');
+   if(state.stage>=21){button(ct(chart?'Fold the map':'Pilot’s treasure map'),()=>{chart=!chart;last='';},false,'chart');if(chart){const canvas=node('canvas','','width:100%;height:auto;border:1px solid #ba914c;border-radius:5px');canvas.width=900;canvas.height=346;const g=canvas.getContext('2d');if(g)drawChart(g,9);}}
+   if(scenePending&&!skip)node('div',ct('Scene ready · watch when safely ashore.'),'font-size:11px;color:#b8dbec;padding:5px');
+   button(ct(replays?'Close scenes':'Scenes & playback'),()=>{replays=!replays;last='';},false,'scenes');
    if(replays){
-    button(skip?'Turn cutscenes on':'Skip cutscenes',()=>{skip=!skip;scenePending=null;try{localStorage.setItem(storySkipKey(owner),skip?'1':'0');}catch{}last='';},false,'skip');
-    for(const film of earned(state))button('▶ '+film.title,()=>show(film,true),false,'film:'+film.id);
+    button(ct(skip?'Turn cutscenes on':'Skip cutscenes'),()=>{skip=!skip;scenePending=null;try{localStorage.setItem(storySkipKey(owner),skip?'1':'0');}catch{}last='';},false,'skip');
+    for(const film of earned(state))button('▶ '+ct(film.title),()=>show(film,true),false,'film:'+film.id);
    }
    // The old First Voyage is retained only as rollback data; this is the live campaign.
   }
-  if(priorKey&&padFocus){
+  if(priorKey&&(padFocus||open)){
    const next=[...panel.querySelectorAll('[data-journal-control]')].find(el=>el.dataset.journalControl===priorKey)||toggle;
    if(!restorePadFocus(prior,next))next.focus({preventScroll:true});
    if(priorKey==='chart'&&chart)panel.querySelector('canvas')?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -194,7 +203,7 @@ export function installVoyage(ctx){
   else if(action==='wave'&&state.stage===10)apply({op:'wave',paid:true,step:state.step});
  },()=>scope()+'|'+epoch+'|'+state.stage+'|'+state.step+'|'+state.accepted);
  function painted(){if(active&&live()&&scope()===owner&&ctx.atStand()&&state.stage===3)apply({op:'paint',near:true,applied:true});}
- function dispose(){leavePadFocus();unsubPad();active=false;epoch++;playing?.();cast?.clear();cache?.dispose();unsub();host.remove();const i=world.footInteract.indexOf(q);if(i>=0)world.footInteract.splice(i,1);}
+ function dispose(){leavePadFocus();unsubPad();unsubLocale();active=false;epoch++;playing?.();cast?.clear();cache?.dispose();unsub();host.remove();const i=world.footInteract.indexOf(q);if(i>=0)world.footInteract.splice(i,1);}
  return {tick,dispose,talk:ask,dismissOffer:close,get offerOpen(){return open;},get cardOpen(){return open;},active:()=>active&&live(),showing:()=>false,
   suspend:()=>{leavePadFocus();host.hidden=true;playing?.();cast?.clear();cache?.move(null);open=false;wait=false;wasLive=false;},leg:()=>state.accepted?jobs[state.stage]?.id:null,
   standalonePadReady,
