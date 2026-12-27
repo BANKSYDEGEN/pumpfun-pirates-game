@@ -122,17 +122,23 @@ function batch(low){
   }
   // Swept mouldings have continuous inner, outer and soffit faces. Keep
   // the colour and trim channels identical to those of the built-in solids.
-  function quad(a,b,c,d,color,lightness=1){
+  function quad(a,b,c,d,color,lightness=1,finish=0,smooth=null){
     const j=v.length/3, normal=new T.Vector3().subVectors(bv(b),bv(a))
       .cross(new T.Vector3().subVectors(bv(c),bv(a))).normalize();
     C.setHex(color);
     const wood=color===oak||color===walnut,brass=color===gold||color===copper;
     const lightScale=lightness*(.85+.12*normal.y+.08*normal.z);
-    for(const p of [a,b,c,d]){
-      v.push(...p);normals.push(...normal.toArray());texcoords.push((p[0]+p[2])*.65,p[1]*.45);
-      trim.push(brass?.86:.08,wood?-1:0);rgb.push(C.r*lightScale,C.g*lightScale,C.b*lightScale);
+    let i=0;
+    for(const p of d?[a,b,c,d]:[a,b,c]){
+      const n=smooth?.[i++];
+      v.push(...p);normals.push(...(n||normal.toArray()));
+      if(finish)texcoords.push(.5/256,.5/256);
+      else texcoords.push((p[0]+p[2])*.65,p[1]*.45);
+      trim.push(finish===1?.26:brass?.86:.08,wood?-1:0);
+      const l=n?lightness*(.87+.11*n[0]+.13*n[1]+.06*n[2]):lightScale;
+      rgb.push(C.r*l,C.g*l,C.b*l);
     }
-    idx.push(j,j+1,j+2,j,j+2,j+3);
+    idx.push(j,j+1,j+2);if(d)idx.push(j,j+2,j+3);
   }
   const bv=p=>new T.Vector3(...p);
 
@@ -905,6 +911,49 @@ function salon(low){
     B(x,4.84,-7.1,.15,4.39,.36,oak);B(x,4.84,-6.911,.035,4.4,.026,gold);
   }
   function bottle(x,y,z,k){
+    if(!low){
+      // The Realistic Props study surveyed seven historic glass shapes.
+      // One connected shoulder/neck loft, front labels and painted glints
+      // instead of floating cylinders, spheres and disconnected labels.
+      const id=Math.abs(k)%7,r=[.097,.104,.083,.114,.091,.086,.094][id],
+        h=[.438,.494,.508,.418,.469,.486,.533][id];
+      const hue=[0x1e5642,0x8c471d,0x185159,0x566139,0x653125,0x1f615d,0x75642d][id];
+      const paper=[0xd9b273,0xe7cf98,0xc6b989,0xd2a65e,0xd7c590,0xeddbb2,0xcfba7a][id];
+      const seal=[0x732620,0x263d37,0x203447,0x832921,0x343739,0x892d26,0x472920][id];
+      const neck=[.287,.343,.372,.295,.38,.314,.312][id],shoulder=[.48,.56,.61,.446,.49,.514,.637][id];
+      const n=12,step=TAU/n,yaw=.075*(id-3),profile=[[0,.84],[.056,1],[shoulder,1],
+        [shoulder+.066,.91],[.76,neck],[.907,neck],[.924,neck*1.33],[.971,neck*1.33],[1,neck*.91]];
+      const point=(j,t,w)=>[x+r*w*Math.sin(yaw+j*step),y+h*t,z+r*w*Math.cos(yaw+j*step)];
+      const tint=(c,l)=>Math.min(255,Math.round((c>>16)*l))*65536+
+        Math.min(255,Math.round((c>>8&255)*l))*256+Math.min(255,Math.round((c&255)*l));
+      for(let j=0;j<n;j++){
+        const a=j-.5,b=j+.5;
+        for(let i=1;i<profile.length;i++){
+          const [t,w]=profile[i-1],[u,W]=profile[i];
+          const stop=i===profile.length-1,c=stop?0xa4794b:i===profile.length-2?seal:
+            tint(hue,([.77,1,1.11,1.03,.91,1.23][i-1]||1));
+          const slope=(w-W)*r/((u-t)*h),norm=j=>{const a=yaw+j*step,m=Math.hypot(1,slope);return [Math.sin(a)/m,slope/m,Math.cos(a)/m]};
+          Q(point(a,t,w),point(b,t,w),point(b,u,W),point(a,u,W),c,1.06,stop?2:1,[norm(a),norm(b),norm(b),norm(a)]);
+        }
+        Q(point(a,1,neck*.91),point(b,1,neck*.91),point(0,1,0),null,0xb3885b,.86,2);
+      }
+      const top=shoulder-.059,base=.111+.019*(id%3);
+      const label=(a,b,l,u,w,c)=>Q(point(a,l,w),point(b,l,w),point(b,u,w),point(a,u,w),c,.95,2);
+      for(let i=-2;i<=2;i++){
+        label(i-.5,i+.5,base,top,1.014,paper);
+        if(id===1||id===2)for(const lo of [base+.028,top-.046])label(i-.5,i+.5,lo,lo+.013,1.021,seal);
+      }
+      const dot=(a,t)=>point(a,(base+top)*.5+t,1.03*Math.cos(step*.5)/Math.cos(a*step));
+      if(id%3===0)Q(dot(-.44,0),dot(0,-.081),dot(.44,0),dot(0,.081),seal,.9,2);
+      else if(id%3===1)Q(dot(-.41,-.053),dot(.41,-.053),dot(.41,.056),dot(-.41,.056),seal,.9,2);
+      else Q(dot(-.39,-.066),dot(.39,-.066),dot(0,.081),null,seal,.9,2);
+      for(const i of [4,5]){
+        const [a,w]=profile[i-1],[b,W]=profile[i],j=-.74;
+        const edge=(k,t,v)=>point(k,t,1.023*v*Math.cos(step*.5)/Math.cos((k-Math.round(k))*step));
+        Q(edge(j,a,w),edge(j+.081,a,w),edge(j+.081,b,W),edge(j,b,W),0x8ea783,1,1);
+      }
+      return;
+    }
     const c=[0x379978,0xd17227,0x80afaa,0x782e41,0xdca043][k%5];
     D(x,y+.152,z,.1,.32,c);D(x,y+.384,z,.046,.194,c);
     const label=[0xe7ba79,0xf7dca1,0xd5a15b,0xecc386][k%4];
