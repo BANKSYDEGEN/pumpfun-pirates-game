@@ -39,6 +39,8 @@ for(const low of [true,false])test(`actual ${low?'Low':'High'} plaza sign and ba
   const writes=[];
   const prior=globalThis.document;
   globalThis.document={createElement:()=>({getContext:()=>({
+    scale(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fill(){},arc(){},
+    createRadialGradient(){return {addColorStop(){}};},
     fillRect(){},strokeRect(){},fillText(value){writes.push(value);}
   })})};
   t.after(()=>{if(prior===undefined)delete globalThis.document;else globalThis.document=prior;});
@@ -47,9 +49,18 @@ for(const low of [true,false])test(`actual ${low?'Low':'High'} plaza sign and ba
   const camera={x:2,z:4}, target=new Date(2027,0,1).getTime();
   const device=target-(80*3600+1*60+1)*1000, shared=target+3000;
   const sign=plaza.group.getObjectByName('newyear_clock'), ball=plaza.group.getObjectByName('newyear_ball');
-  assert.ok(sign&&ball);
+  assert.ok(sign?.isMesh&&ball);
+  assert.equal(sign.geometry.attributes.position.count,16,'four permanently mounted dials');
+  assert.equal(sign.geometry.index.count,24);
+  assert.ok(sign.material.depthTest&&sign.material.depthWrite&&!sign.material.transparent);
+  // The new dial paints each digit individually; verify the actual canvas
+  // text sequence, including grouping/units, rather than the retired sprite's
+  // single concatenated text draw. Keep the same remaining-time expectations.
+  const expectedCountdown=(hh,mm,ss)=>[
+    'N E W   Y E A R',...hh,'HOURS',...mm,'MINUTES',...ss,'SECONDS','LOCAL MIDNIGHT','2027'
+  ];
   plaza.update(0,shared,0,camera,device);
-  assert.deepEqual(writes.slice(-3),['LOCAL MIDNIGHT   •   2027','80:01:01','HOURS   :   MINUTES   :   SECONDS']);
+  assert.deepEqual(writes,expectedCountdown('80','01','01'));
   assert.equal(ball.position.y,16.46);
   const count=writes.length;
   plaza.update(1,shared+50,0,camera,device+50);
@@ -57,15 +68,15 @@ for(const low of [true,false])test(`actual ${low?'Low':'High'} plaza sign and ba
   assert.equal(showSeconds('newyear', shared,.5,0,device),-1,'server midnight must not trigger local fireworks');
   plaza.update(2,shared,0,camera,target-30000);
   assert.ok(Math.abs(ball.position.y-11.66)<.001);
-  assert.equal(writes.at(-2),'00:00:30');
+  assert.deepEqual(writes.slice(-expectedCountdown('00','00','30').length),expectedCountdown('00','00','30'));
   assert.equal(showSeconds('newyear',shared,.9,0,target-45000),-1);
   plaza.update(3,shared,0,camera,target+3000);
   assert.ok(Math.abs(ball.position.y-6.86)<.001);
-  assert.deepEqual(writes.slice(-2),['HAPPY NEW YEAR','2027']);
+  assert.deepEqual(writes.slice(-3),['HAPPY NEW YEAR','2027','P U M P F U N   P I R A T E S']);
   assert.equal(showSeconds('newyear',shared,.5,0,target+3000),3);
   // Rehearsal still uses shared clock for timeline even if local date differs.
   plaza.update(4,shared,shared+30000,camera,device);
-  assert.equal(writes.at(-2),'00:00:30');
+  assert.deepEqual(writes.slice(-expectedCountdown('00','00','30').length),expectedCountdown('00','00','30'));
   assert.equal(showSeconds('newyear',shared,.5,shared-1234,device),1.234);
 });
 
