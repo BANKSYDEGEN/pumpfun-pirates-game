@@ -9,6 +9,7 @@
 // at r Hz costs N·r·(N+S) Realtime msgs/s on Supabase (see PVP_NET in config.js), and N·r frames/s on the relay server.
 // Static fields (name, levels, skin, K/D…) are only re-sent when they change or every 3 s (delta); an unchanged, quiet
 // ship is suppressed down to a keepalive. Receivers merge deltas back into a full state before pvp.js sees it.
+import { legacyStanceCode } from './onfoot/stanceMotion.js';
 import { Room } from './net.js';
 import { retryAfterOf } from './netGate.js'; // [cache-queue] Retry-After on 429 / 5xx
 import { isNetId, safeMerge } from './safe.js'; // [security] peer ids are whitelisted, peer JSON is merged without __proto__ keys
@@ -107,7 +108,9 @@ export class Batcher { // exported for tests
       dyn = { ...st };
       for (const k of STATIC) delete dyn[k];
       const prev = this.lastDyn;
-      const moved = !prev || Object.keys(dyn).some(k => DYN_EPS[k]
+      // A shore ledge changes only the visual stance on already-due motion/heartbeat.
+      // Project it back to legacy fp=0 for cadence while retaining raw fp in deltas.
+      const moved = !prev || Object.keys(dyn).some(k => k==='fp' && this.harbor && legacyStanceCode(dyn.fp)===0 && legacyStanceCode(prev.fp)===0 ? false : DYN_EPS[k]
         ? Math.abs((dyn[k] ?? 0) - (prev[k] ?? 0)) > DYN_EPS[k]
         : dyn[k] !== prev[k] && (typeof dyn[k] !== 'object' || JSON.stringify(dyn[k]) !== JSON.stringify(prev[k])));
       // Combine the idle heartbeat with the periodic full snapshot. Two intervals

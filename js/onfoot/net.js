@@ -10,7 +10,7 @@ import { alignRemoteCanoe, seatCanoeRider, CANOE_CREW_BENCHES } from './canoeSea
 import { makeCanoeMesh } from '../dock/canoe.js';
 import { currentFootSkin } from './skinChoice.js';
 import { skinCode, skinName } from './footSkin.js';
-import { ladderWeight, readStance, stanceCode } from './stanceMotion.js';
+import { ladderWeight, readStance, stanceCode, shoreHangCode, shoreHang } from './stanceMotion.js';
 import { loadPirate } from './pirate.js';
 import { jumpArc } from './walker.js';
 import { newBody, placeBody, stepBody, jumpBody, poseBody, waterFX, bodyFX } from './physics.js'; // [Raul] remote pirates fall + swim too
@@ -172,7 +172,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     if (!me.active) {ftLast='';fcLast=rhLast=0;} else if (!ftLast || now - ftAt >= (fast ? 90 : FT_MS)) { ftAt = now; const q = fast ? 10 : 2; ftLast = [Math.round(me.w.x * q) / q, Math.round(me.w.z * q) / q, Math.round(me.w.yaw * 20) * 5, Math.round(me.w.speed * 2) * 5]; fcLast=fallsPoseCode(me.w,ftLast,world);rhLast=rookHeightCode(me.w,ftLast,world); }
     // [v106] fj: your jump counter (changes once per jump; the transport only sends changed fields, older clients ignore it)
     // [weapon-sync] wl: your sword / musket rarity + fitted musket attachments (one int 0..511, js/onfoot/weaponLook.js; STATIC in transport.js)
-    return { fs: skinCode(currentFootSkin()), fp: me.active ? stanceCode(me.w) : 0,
+    return { fs: skinCode(currentFootSkin()), fp: me.active ? (shoreHangCode(me.w) ?? stanceCode(me.w)) : 0,
       dk: docking.berth && docking.mode === 'docked' ? docking.berth.id : '', ds: docking.fresh?.() ? 1 : 0, ft: ftLast, fc:me.active&&Array.isArray(ftLast)?fcLast:0, rh:me.active&&Array.isArray(ftLast)?rhLast:0, ...(WSYNC_ON ? { wl: localWireLook() } : {}),   // [v152] ds = 1 for a few s after the join spawn moored you (older clients ignore it)
       ...(me.active && me.w.jumps ? { fj: me.w.jumps } : {}), ...(me.active && (me.w.ride || me.w.zipSent) ? { fy: (me.w.zipSent = !!me.w.ride) ? Math.round(me.w.y * 10) : 0 } : {}) }; // [Emerly zipline] fy = your height x10 while riding (0 = back on the ground)
   }
@@ -208,6 +208,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       { const lk = decodeWeaponLook(WSYNC_ON ? m.wl : 0); if (lk !== p.look) { p.look = lk; setObjLook(p.pirate.object, lk); } } // [weapon-sync] their look -> held + holstered weapons (battle.js / carryWeapons.js)
       p.cn=validatedPeerCanoe(m.cn,ft,world);
       p.ladder = ladderWeight(m.fp,m.fy);
+      p.shoreHang = !p.cn && shoreHang(m.fp,m.fy);
       p.fy = Number.isFinite(m.fy) && (p.ladder != null || m.fy !== 0) ? m.fy / 10 : null;
       p.fallsHint=!p.cn&&p.fy==null&&validatedPeerFalls(m.fc,ft,world);
       p.rookHeight=m.rh?validatedRookHeight(m.rh,ft,world):null;
@@ -236,7 +237,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       if (p.jt && p.jt !== p.jtH) { p.jtH = p.jt; if (p.body.swim) jumpBody(p.body, 0); }   // [Raul swim-anim] they jumped in deep water: the surface kick here too
       const visual=visualFalls||p.body;
       const jh = p.jt && !visual.swim && !visual.hop ? jumpArc((now - p.jt) / 1000) : 0; if (p.jt && now - p.jt > 900) p.jt = 0;
-      const riding = p.fy != null, ladder = p.ladder != null && riding;
+      const riding = p.fy != null, ladder = p.ladder != null && riding, heldLedge = riding && p.shoreHang;
       if (riding) {
         const B = p.body;
         B.y = p.fy; B.air = B.hop = B.swim = false;
@@ -265,12 +266,22 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
         p.climbY = null;
         delete poseData.ladderStep; delete poseData.ladderSpacing; delete poseData.ladderOver;
       }
-      zipGrip(p.pirate, riding && !ladder, dt); // [Emerly zipline-v2] both arms up on the bar
+      // Display only the surveyed shore hold, not a zipline overhead bar.
+      // Moving pull-ups retain the established legacy animation.
+      if(heldLedge){
+        poseData.swimK=.12;poseData.hanging=true;
+        // Surveyed hang anchors are lip-.90 and .50/.52/.54m from lip.
+        poseData.lipHeight=.90;poseData.lipReach=.52;
+      }else if(poseData.hanging){
+        delete poseData.hanging;delete poseData.lipHeight;delete poseData.lipReach;
+        if(st!=='climb'&&st!=='hop')delete poseData.swimK;
+      }
+      zipGrip(p.pirate, riding && !ladder && !heldLedge, dt); // [Emerly zipline-v2] both arms up on the bar
       p.pirate.object.userData.canoeSeat = !!p.cn;
       if (p.cn) { p.pirate.object.position.y = p.cn[0]; p.pirate.object.rotation.set(p.cn[1], p.yaw, p.cn[2], 'YXZ'); }
       const peerScuba=!!(p.scuba&&!p.cn&&!riding&&(visual.swim||(visual.air&&visual.hop)||visual.wade>=.23));
       p.pirate.setScubaOutfit(peerScuba);
-      p.pirate.update(dt, p.cn || p.fy != null ? 0 : p.speed, p.cn ? 'canoe' : ladder ? 'ladder' : st);
+      p.pirate.update(dt, p.cn || p.fy != null ? 0 : p.speed, p.cn ? 'canoe' : ladder ? 'ladder' : heldLedge ? 'climb' : st);
       if (p.cn) {
         if (!p.canoe) { p.canoe = makeCanoeMesh(); scene.add(p.canoe); }
         alignRemoteCanoe(p.pirate.object, p.canoe);

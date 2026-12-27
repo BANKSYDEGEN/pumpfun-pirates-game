@@ -132,7 +132,7 @@ test('a walking arrival uses the latest pose, respects cancels and never repeats
   let builds=0,claims=0,berthDrops=0;
   const scope={
     arrivals:arrivalQueue(cb=>frames.push(cb),()=>1),nearRank,waterFX:()=>null,
-    isNetId:()=>true,skinName:()=>'',validatedPeerCanoe:()=>null,ladderWeight:()=>null,
+    isNetId:()=>true,skinName:()=>'',validatedPeerCanoe:()=>null,ladderWeight:()=>null,shoreHang:()=>false,
     cleanWire:()=>'',knownGearSkin:()=>false,collectionTrimFromWire:()=>'',gearFromWire:()=>({}),
     applyGear:()=>{},shoreCrewGear:()=>({}),crewGear:()=>({}),crewWeaponsOf:()=>({}),
     crewFromWire:()=>({}),crewColorFromWire:()=>0,decodeWeaponLook:()=>null,

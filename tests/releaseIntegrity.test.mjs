@@ -39,3 +39,11 @@ test('bounded phone and desktop install, newly pinned worker stale rejection and
   for(const path of h.critical)assert.equal(h.network.filter(p=>p===path.slice(2)).length,1,path);
  }
 });
+
+test('held-ledge receiver cannot install with its old stance module missing the new exports',async()=>{
+ const h=harness(),old=await h.caches.open('pfp-v1273');await old.put('./js/onfoot/stanceMotion.js',new Response('old stance module'));
+ assert.ok(h.critical.has('./js/onfoot/stanceMotion.js'));
+ h.mix('js/onfoot/stanceMotion.js');await assert.rejects(h.life('install'),/shell integrity mismatch .\/js\/onfoot\/stanceMotion.js/);
+ assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/onfoot/stanceMotion.js')).text(),'old stance module');
+ h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1273'));
+});
