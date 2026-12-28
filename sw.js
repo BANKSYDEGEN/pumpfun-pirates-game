@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1286'; // Gunsmith presentation and lazy fitted example art
+const VERSION = 'pfp-v1287'; // Fish Hall painted display and optimized High material
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -320,7 +320,7 @@ const SHELL = [
   "./js/island/areas/gillySkiff.js",
   "./js/island/areas/gillyTackle.js",
   "./js/island/areas/index.js", "./js/island/areas/common.js", "./js/island/areas/flags.js", "./js/island/areas/lagoon.js", "./js/island/areas/lagoonDock.js", "./js/island/areas/lagoonArt.js", "./js/island/areas/fishing2.js", "./js/island/areas/fishTune.js", "./js/island/areas/jungle.js", "./js/island/areas/route.js", "./js/island/areas/ropeBridge.js", "./js/island/areas/fort.js", "./js/island/areas/hillRound.js", "./js/island/areas/fountainCourt.js", "./js/island/areas/cottages.js", // [v150] island rework areas (lagoon v150, jungle v151)
-  "./js/island/atelierHall.js", "./js/island/exchangeHall.js", "./js/island/fishHall.js", "./js/island/shipwrightHall.js",
+  "./js/island/atelierHall.js", "./js/island/exchangeHall.js", "./js/island/fishHall.js", "./js/island/fishDisplaySkin.js", "./js/island/shipwrightHall.js",
   "./js/island/armsGallery.js", "./js/island/guildArchitecture.js", "./js/island/guildEvents.js", "./js/island/guildFigures.js", "./js/island/guildFinish.js", "./js/island/guildMark.js", "./js/island/guildRooms.js", "./js/island/guildRow.js", "./js/island/guildSites.js", "./js/island/guildSwitch.js", "./js/island/pirateAviary.js", "./js/island/powderRange.js", "./js/island/prizeRooms.js",
   "./js/island/tradeConfig.js", "./js/island/tradeFigures.js", "./js/island/tradeKit.js", "./js/island/tradeRow.js",
   "./js/island/plazaTown.js", // [Timothy] ?plaza=2 harbor town blockout (foot.js imports it)
@@ -834,12 +834,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1286",
+  "version": "v1287",
   "files": {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "b8262a3da212303b1a3c1258abb92465f080a586e6e35d503f150f69e9c32ad1",
+    "./index.html": "8e13a8969fdfac636b2d2368f12a44c0cd27150ed0be42bd1ec1a5565027b592",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -848,9 +848,10 @@ const RELEASE_INTEGRITY = {
     "./js/adminState.js": "5f077ae3d0c8035a26127b09819a0bd0f7f47af93c6564ab1475c07da02ecfa8",
     "./js/adminWorld.js": "74429658df9a8f69b82d595676d3d3e94411414b7d5086d39788c2b0d8ffb13d",
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
+    "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "11eeffc0a40e4855d44e2e0d006e9bbeadd22a27b93a0f0d44218f3cc3b15a30",
+    "./js/buildVersion.js": "42633e0400d83c35d51b5dcfab73e791ed84fcd28718471e09dbf99109275e45",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "b1f67bd8d3aaabdf8b333c248f9ec866b35d0fd5f8cf7f56d2e31db84faa05b9",
@@ -965,7 +966,8 @@ const RELEASE_INTEGRITY = {
     "./js/island/digSpots.js": "2dd3554be19df441cda08cf6c713758cc32e60dd8aacbd2c9be85c724d71fd3b",
     "./js/island/eastQuay.js": "2a2639d8477974f6fe131d3bf176d9f5e320ccbd6cb93fe4836e177dd32a76a5",
     "./js/island/fallsPassage.js": "6a1b552591b9c058da3aa6573f4a54584837270e9eb80a782d87d070de709d3f",
-    "./js/island/fishHall.js": "152d8cc8886b55739f185cfd988e82750a95da78035c3f92438c48f55849460e",
+    "./js/island/fishDisplaySkin.js": "3999bf2ace67185981310afd3282c01863707094e46a63a2bf0966075a7cd7c8",
+    "./js/island/fishHall.js": "1db1e0ced039f2ac980d17b2be9683e39e49e45fa83b27739bdc84377902af94",
     "./js/island/foot.js": "249b7fb9af2ecebf6d3d7fc65394224847db25e2d289a5ea7cabbcb193fc6cf2",
     "./js/island/forestCanopy.js": "4ea3cbaa59e74845fd101757af7b1a45d10d57f3a1575749c9d9c164ce787b58",
     "./js/island/forestHorizon.js": "c7c056f3f5ec709bda29bda9e1e0fa16d62bf242a1d16085e583e6915f2dd089",
@@ -1008,6 +1010,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/summit.js": "bab7e83f5ef7d7420f521baa5ecb30b55c32e5d7dbe0ca047b3599969d47347e",
     "./js/island/terrainDetail.js": "351f5e85a2fd690791caf1173de37f69f2dab52945f834abf3501d3142deac80",
     "./js/island/terrainDetailWorker.js": "8a8b808f56ee51179de541943524e048d1a1d0dfd7ebd8d6f68abeb0ebb91c5e",
+    "./js/island/tradeKit.js": "788f8f5f92081175788cf25b31e0e0681bda8acf816de3564a7f72a6a36507ac",
     "./js/island/wildCrabs.js": "0d2c1dfad579e5b04f9248313b8155cb93b2c5ed9b294288a9fed661b2aeb13c",
     "./js/island/winterDistricts.js": "4398c2eb71f4db19aba9634eb5df1ff436c210b29658d2eb39de08ed607e82bb",
     "./js/island/winterWonderland.js": "d9fa6853a01ef5af5cd01b94b51fea20ba2132a41ddf5b3f675c72b411c02e6c",
@@ -1071,7 +1074,7 @@ const RELEASE_INTEGRITY = {
     "./js/playerBroadside.js": "063c3cbab0f2be43ca55e6b170ccdd9511d4141cb498491ccf4edc4f28fa84a6",
     "./js/playerView.js": "192aad0d823f4eee159216fc59bf9f6640b6dd6a30c7c532bd7e156f10b46a31",
     "./js/pollScale.js": "3cc6cca4fe14f215fef3b6cf4a704ca60643005fd1d67bdb88ba6957982de184",
-    "./js/preloadList.js": "8e69f97db293c2202eb32d57b439da49a9f0460a7dc2a78a6926f750f7704d48",
+    "./js/preloadList.js": "130e149a56531a134dec0d0e07fc36b91219f7d6b2dcdd05c5b2cfd0514defc2",
     "./js/privateerPreviewRig.js": "e2e769e234b0e1cec0f9e3e626a870d65962f11198dd6260999b96003153de90",
     "./js/props.js": "0617529d8f12554d0015c02d8e6d7a421a2abd4fc7b86f2bbc83ae607abb6a2a",
     "./js/pumpfun/model.js": "5885968dc60b392d2c9b4020e3e65eb4b3ad8b314cd91cbf41d0e5b12e2f0a4d",

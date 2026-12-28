@@ -35,13 +35,20 @@ export function masonryBatch(d) {
     if(tags)tags[n]=code<=2?(stone?2:1):0;
     n++;
   }
-  function face(kind,color,a,b,c,e,shade){
+  let localUV=null;
+  function face(kind,color,a,b,c,e,shade,uv){
     alloc(e?4:3,e?6:3);
     tint.set(color);
     const code=types[kind]??0, first=n;
     vec.fromArray(a);edge.fromArray(b).sub(vec);norm.fromArray(c).sub(vec);
     norm.crossVectors(edge,norm).normalize();
-    for(const p of e?[a,b,c,e]:[a,b,c])vertex(p[0],p[1],p[2],norm.x,norm.y,norm.z,code,shade);
+    if(uv?.[0]?.length===5){
+      let at=0;
+      for(const p of e?[a,b,c,e]:[a,b,c]){
+        const smooth=uv[at++];vertex(p[0],p[1],p[2],smooth[2],smooth[3],smooth[4],code,shade);
+      }
+    }else for(const p of e?[a,b,c,e]:[a,b,c])vertex(p[0],p[1],p[2],norm.x,norm.y,norm.z,code,shade);
+    if(uv){if(!localUV)localUV=[];localUV.push([first,uv]);}
     index[count++]=first;index[count++]=first+1;index[count++]=first+2;
     if(e){index[count++]=first;index[count++]=first+2;index[count++]=first+3;}
   }
@@ -87,9 +94,10 @@ export function masonryBatch(d) {
     g.setAttribute('lhKind',new T.BufferAttribute(codes.slice(0,n),1));
     if(tags)g.setAttribute('lhSurface',new T.BufferAttribute(tags.slice(0,n),1));
     g.setIndex(new T.BufferAttribute(n<65535?new Uint16Array(index.subarray(0,count)):index.slice(0,count),1));
+    if(localUV)g.userData.localUV=localUV;
     g.computeBoundingSphere();return g;
   }
-  return {box,cyl,add,rod,tri:(k,c,a,b,z,s=1)=>face(k,c,a,b,z,null,s),quad:(k,c,a,b,z,e,s=1)=>face(k,c,a,b,z,e,s),finish};
+  return {box,cyl,add,rod,tri:(k,c,a,b,z,s=1)=>face(k,c,a,b,z,null,s),quad:(k,c,a,b,z,e,s=1,uv)=>face(k,c,a,b,z,e,s,uv),finish};
 }
 
 // A shared, repeating 256 KiB field. Its mip chain filters fine pitting at

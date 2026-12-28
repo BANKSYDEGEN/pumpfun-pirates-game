@@ -3,6 +3,7 @@ import * as T from 'three';
 import { workDecks } from './tradeConfig.js';
 import { masonryBatch } from '../beaconSurface.js';
 import { finishMaterial } from './courtFinish.js';
+import { fishDisplaySkin } from './fishDisplaySkin.js';
 
 const layers=[1,0,1,2,4,3,3,3,15,15,5,15,15,6,5,0,0,5,15,15,8,0];
 const size=[3.15,2.64,1.62,1.25,2.17,1.2,.7,.88,1,1,.33,1,1,1.78,.62,2.3,2.54,.81,1,1,.4,1.3];
@@ -28,18 +29,25 @@ function projection(g,lanterns){
   }
   next=stop;
   if(next<p.count)return false;
+  if(g.userData.localUV){
+    for(const [first,uv] of g.userData.localUV)for(let j=0;j<uv.length;j++){
+      st[(first+j)*3]=uv[j][0];st[(first+j)*3+1]=uv[j][1];st[(first+j)*3+2]=16;
+    }
+    delete g.userData.localUV;
+  }
   g.setAttribute('aCourt',new T.BufferAttribute(st,3));
   g.setAttribute('aLamp',new T.BufferAttribute(glow,1,true));
   return true;
   }
   return {step};
 }
-function surface(low){
-  const tag=low?'compact':'full';
+function surface(low,painted=false){
+  const tag=low?'compact':painted?'fish_full':'full';
   if(shared.has(tag))return shared.get(tag);
   const opts={side:T.DoubleSide,vertexColors:true};
   const m=finishMaterial(new T.MeshStandardMaterial({...opts,roughness:.79}),low);
   const finish=m.onBeforeCompile;
+  const paintedSkin=painted?fishDisplaySkin():null;
   m.name='harbor_trade_'+tag;
   m.customProgramCacheKey=()=>m.name;
   m.onBeforeCompile=(s,r)=>{
@@ -48,6 +56,28 @@ function surface(low){
     // only changes the existing blend, with no new map sample or material.
     s.fragmentShader=s.fragmentShader.replace('smoothstep(52.,129.,length(vViewPosition))',
       low?'smoothstep(60.,145.,length(vViewPosition))':'smoothstep(80.,190.,length(vViewPosition))');
+    if(paintedSkin){
+      s.uniforms.fishDisplay={value:paintedSkin};
+      // This module's original court program still calculated both map
+      // reads for untextured enamel/glass, throwing their results away.
+      // Fish-body UV is a different atlas page. Do exactly one texture
+      // read there, and keep every original textured wall/wood calculation.
+      // All derivatives stay outside the per-face conditional.
+      s.fragmentShader='uniform sampler2D fishDisplay;\n'+s.fragmentShader.replace(
+        /vec3 cTex=textureLod\(courtRGB,cUV,cLOD\)\.rgb;[\s\S]*?if\(cLayer<14\.5\)diffuseColor\.rgb\*=mix\(vec3\(1\.\),cMod,cFade\);/,
+        `if(cLayer==16.)diffuseColor.rgb*=textureGrad(fishDisplay,vCourt.xy,cDx,cDy).rgb;
+          else if(cLayer<14.5){
+            vec3 cTex=textureLod(courtRGB,cUV,cLOD).rgb;
+            vec3 cMod=clamp(cTex*cTex*1.676,vec3(.22),vec3(1.58));
+            diffuseColor.rgb*=mix(vec3(1.),cMod,cFade);
+          }`).replace(
+        'vec3 cN=textureLod(courtN,cUV,cLOD).xyz*2.-1.;', '')
+        .replace('vec3 cR1=cross(cQy,normal),cR2=cross(normal,cQx);',
+          'if(cLayer<14.5){vec3 cN=textureLod(courtN,cUV,cLOD).xyz*2.-1.;vec3 cR1=cross(cQy,normal),cR2=cross(normal,cQx);')
+        .replace('if(cLayer<14.5)normal=normalize(normal+(cT*cN.x+cB*cN.y)*cInv*cWeight*reliefFade*cRelief);',
+          'normal=normalize(normal+(cT*cN.x+cB*cN.y)*cInv*cWeight*reliefFade*cRelief);}')
+
+    }
     s.uniforms.shopTime=clock;
     s.vertexShader='attribute float lhKind; attribute float aLamp; varying vec3 vShop;\n'+s.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvShop=vec3(lhKind,aLamp,position.y);');
@@ -150,6 +180,7 @@ function lamps(lights){
 // builder (editor/full-map preview and instant interior teleport) still uses
 // the exact same operations and materials.
 function describe(site,low,far,P,signs,lights){
+  P.localUv=!low&&!far&&site.id==='fishmarket'&&(typeof document==='undefined'||!!fishDisplaySkin());
   P.sign=(...args)=>signs.push(args);
   P.lamp=(x,y,z,intensity=1)=>lights.push([x,y,z,intensity]);
   // High keeps the actual exterior trim and shutters even at sea. The
@@ -164,7 +195,7 @@ function describe(site,low,far,P,signs,lights){
   }
 }
 function finishHall(site,low,far,g,signs,lights){
-  const group=new T.Group(),mesh=new T.Mesh(g,surface(low));
+  const group=new T.Group(),mesh=new T.Mesh(g,surface(low,!low&&!far&&site.id==='fishmarket'&&!!fishDisplaySkin()));
   group.name=site.id+(far?'_distant':'_detail');mesh.name=site.id+'_masonry';
   mesh.castShadow=!low&&!far;mesh.receiveShadow=true;
   group.userData.noMerge=true;group.add(mesh);

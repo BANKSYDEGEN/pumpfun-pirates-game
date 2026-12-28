@@ -1,3 +1,4 @@
+import { fishSkinUv } from "./fishDisplaySkin.js";
 // Tide hall. Street coordinates relative to the old ice counter building.
 // The doorway has no jamb inside its 4.4 m opening, even on the horizon mesh.
 const sides=[-1,1], pi=Math.PI;
@@ -36,8 +37,12 @@ export function fishHall(P,{low,far,facade=false,facadeHigh=false}) {
 
   // Fish are lofted from anatomical sections. The bright stripe comes
   // from the scales along the lateral line. Local +X points to the nose.
-  function catchModel(X,Y,Z,L,kind,angle=0,roll=0,sword=false) {
+  function catchModel(X,Y,Z,L,kind,angle=0,roll=0,sword=false,painted=false) {
+    painted=painted&&fine&&!!P.localUv;
     const [dorsal,flank,line,belly,tail]=palettes[kind];
+    const finTints=painted?[[0x315868,0x4d7780,0x355f71],[0x8c4d3e,0xa46852,0x9c5b49],
+      [0x6c7850,0x927c58,0x647c5a],[0x465f74,0x657d8b,0x4f687b]][kind]:null;
+    const tailColor=finTints?finTints[0]:tail,finColor=finTints?finTints[2]:flank;
     const co=Math.cos(angle),sn=Math.sin(angle),u=Math.cos(roll),v=Math.sin(roll);
     const p=(x,y,z=0)=>{
       const a=(x*u-y*v)*L,b=(x*v+y*u)*L;
@@ -54,22 +59,35 @@ export function fishHall(P,{low,far,facade=false,facadeHigh=false}) {
       return p(x,o+h*Math.cos(a),h*.69*Math.sin(a));
     }));
     const color=n===4?[flank,belly,belly,dorsal]:[dorsal,flank,line,belly,belly,line,flank,dorsal];
+    // Smooth normals from the existing authored ring tangents; seam
+    // vertices share a radial normal. Compute each once, not per face.
+    const skin=painted?rows.map((row,r)=>Array.from({length:n+1},(_,t)=>{
+      const uv=fishSkinUv((row[0]+.34)/.82,t/n,kind);
+      const prev=rows[Math.max(0,r-1)],next=rows[Math.min(rows.length-1,r+1)];
+      const d=next[0]-prev[0],dh=(next[1]-prev[1])/d,offset=(next[2]-prev[2])/d;
+      const a=2*pi*(t%n)/n,ca=Math.cos(a),sa=Math.sin(a);
+      const dy=offset+dh*ca,dz=.69*dh*sa;
+      const nx=-sa*dz-.69*ca*dy,ny=.69*ca,nz=sa;
+      const l=Math.hypot(nx,ny,nz)||1,rx=nx*u-ny*v,ry=nx*v+ny*u;
+      return [...uv,(co*rx+sn*nz)/l,ry/l,(-sn*rx+co*nz)/l];
+    })):null;
     for(let j=1;j<rings.length;j++)for(let i=0;i<n;i++) {
       const a=rings[j-1],b=rings[j],k=(i+1)%n;
-      Q('fish',color[i],a[i],a[k],b[k],b[i],j===4?.9:1);
+      if(skin)Q('fish',0xffffff,a[i],a[k],b[k],b[i],j===4?.9:1,[skin[j-1][i],skin[j-1][i+1],skin[j][i+1],skin[j][i]]);
+      else Q('fish',color[i],a[i],a[k],b[k],b[i],j===4?.9:1);
     }
     for(const i of [0,5]){
       const ring=rings[i];for(let k=1;k<n-1;k++)
-        T('fish',i===0?tail:shadow,ring[0],ring[i?k:k+1],ring[i?k+1:k]);
+        T('fish',i===0?tailColor:shadow,ring[0],ring[i?k:k+1],ring[i?k+1:k]);
     }
     const t=p(-.429,-.021);
     for(const s of sides) {
       const a=p(-.312,-.024+.026*s);
-      part(tail,a,p(-.53,-.021+s*(sword?.185:.122)),t);
-      if(s===1)part(tail,t,p(-.312,-.05),a);
-      part(flank,p(.27,.012,.051*s),p(.18,-.028,.064*s),p(.025,-.119,.117*s));
+      part(finTints&&s<0?finTints[1]:tailColor,a,p(-.53,-.021+s*(sword?.185:.122)),t);
+      if(s===1)part(tailColor,t,p(-.312,-.05),a);
+      part(finColor,p(.27,.012,.051*s),p(.18,-.028,.064*s),p(.025,-.119,.117*s));
     }
-    part(dorsal,p(-.117,.073),p(.113,sword?.253:.167),p(.183,.08));
+    part(finTints?tailColor:dorsal,p(-.117,.073),p(.113,sword?.253:.167),p(.183,.08));
     if(sword) {
       R('brass',brass,p(.43,-.005),p(.768,.046),L*.025,6,.003);
       for(let i=0;i<6;i++) {
@@ -77,7 +95,7 @@ export function fishHall(P,{low,far,facade=false,facadeHigh=false}) {
         R('brass',brass,p(x,.094,.012),p(x+.015,.15+i*.019),L*.004,4);
       }
     }
-    if(fine||sword) {
+    if((fine||sword)&&!painted) {
       R('fish',amber,p(.354,.018,.028),p(.354,.018,.057),.023*L,7);
       R('glass',navy,p(.354,.018,.056),p(.354,.018,.061),.014*L,6);
       if(sword) {
@@ -381,7 +399,7 @@ export function fishHall(P,{low,far,facade=false,facadeHigh=false}) {
     }
     for(let i=0;i<(low?4:8);i++){
       const X=x+(i%4-1.5)*1.199,z=i<4?.269:-.279,L=.908+rand(i+x)*.287;
-      catchModel(X,1.289-.181*z+.105*L,z-2.35,L,(i+(s>0?2:0)+(x0<5?0:1))%4,.31+(.5-rand(i+x))*.302);
+      catchModel(X,1.289-.181*z+.105*L,z-2.35,L,(i+(s>0?2:0)+(x0<5?0:1))%4,.31+(.5-rand(i+x))*.302,0,false,true);
     }
   }
   // A suspended balance above the counter shelf. Its arm and two pans
