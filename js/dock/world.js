@@ -7,6 +7,7 @@ import {createEastLanding} from '../island/eastLanding.js';
 import { createCaveWeather } from '../weatherRoofs.js';
 import { attachHarborHolidayTree, HARBOR_HOLIDAY_SITE } from '../island/harborHolidayTree.js';
 import { hit as tavernHit, clipBoom as tavernBoom } from '../tavern/layout.js';
+import { tavernCameraNear } from '../tavern/cameraLens.js';
 import {createTavernExterior} from '../tavern/exterior.js';
 import { createHarborShelter } from './weatherShelter.js';
 import { createSurfaceShelter } from '../island/surfaceShelter.js';
@@ -833,7 +834,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
     get holidayHaze(){return !!display?.haze;},
     hideHolidayMist(v){display?.setBlocked?.(v);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, mantleBuffer:.24, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, indoorCameraNear:indoorWalls.near, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, mantleBuffer:.24, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, indoorCameraNear(camera){const near=indoorWalls.near(camera);return tavernRoot?Math.min(near,tavernCameraNear(camera,tavernRoot.children.some(o=>o.name==='The Gilded Kraken'&&o.visible))):near;}, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.
