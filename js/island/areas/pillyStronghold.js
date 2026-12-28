@@ -430,10 +430,12 @@ export const pillyStronghold={
       // Body supports end below the coping so a short ascending stride
       // reaches the wall before its capsule meets the stone fascia.
       const support=q.type==='wall'||q.type==='bridge'||q.type==='bastion';
-      h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h-(support ? .52 : 0),
-        walkTop:q.type==='cargo'||q.type==='stores'||q.type==='cover'});
+      // The wall walk and the raised coping are separate floors. Keep the
+      // gate passage underneath and the original cover / gun geometry.
+      const walkTop=['cargo','stores','cover','inner','outer','sill','rail','loot'].includes(q.type);
+      h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h-(support ? .52 : 0),walkTop});
     }
-    for(const q of battlements)h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h});
+    for(const q of battlements)h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h,walkTop:true});
   },
   buildFar(){return position(buildGuildHall(site,true,true));},
   build(ctx){return ready(ctx,position(buildGuildHall(site,ctx.low,false)));},

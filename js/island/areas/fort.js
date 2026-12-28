@@ -641,7 +641,17 @@ export default {
     h.addDeck(gateFlight);
     approach = [firstFlight, turnDeck, gateFlight];
     // stair parapets (colliders): leg 1 both sides, the landing's west + north edges, leg 2 both sides
-    h.addBox(LEG1.x - LEG1.hw - 0.3, (LEG1.z0 + 3 + LEG1.z1) / 2, 0.5, L1 - 3, 0); h.addBox(LEG1.x + LEG1.hw + 0.3, (LEG1.z0 + 3 + LEG1.z1) / 2, 0.5, L1 - 3, 0);
+    // Two treads per visible stone. Keep the same long editor boxes but
+    // let a jumping body pass over each stone at its own elevation.
+    const stairGuard=(profile,first,along)=>({
+      walkTop:true,y0:-100,y1:profile.at(-1)+1,
+      copingY(x,z){
+        const index=first+2*Math.floor((along(x,z)*profile.length-first+.5)/2);
+        return profile[Math.max(first,Math.min(profile.length-1,index))]+1;
+      }
+    });
+    const firstGuard=stairGuard(P1,3,(_,z)=>(z-LEG1.z0)/L1);
+    for(const side of [-1,1])h.addBox(LEG1.x+side*(LEG1.hw+.3),(LEG1.z0+3+LEG1.z1)/2,.5,L1-3,0,firstGuard);
     // The visible cheeks start at tread 3, ahead of the older continuous
     // guards. Cover only their missing lower sections with the real footprint
     // and height, leaving the open bottom approach and old collider IDs alone.
@@ -649,11 +659,14 @@ export default {
       for (let i = 3; i < P1.length; i += 2) {
         const z = LEG1.z0 + (i + 0.5) * d;
         if (z - d - 0.025 >= LEG1.z0 + 3) break;
-        for (const side of [-1,1]) h.addBox(LEG1.x + side * (LEG1.hw + 0.3), z, 0.5, 2 * d + 0.05, 0, { y0:P1[i], y1:P1[i] + 1 });
+        for (const side of [-1,1]) h.addBox(LEG1.x + side * (LEG1.hw + 0.3), z, 0.5, 2 * d + 0.05, 0, { y0:P1[i], y1:P1[i] + 1,walkTop:true });
       }
     }
-    h.addBox(LAND.x - LAND.hw - 0.3, LAND.z, 0.5, LAND.hw * 2 + 0.6, 0); h.addBox(LAND.x, LAND.z + LAND.hw + 0.3, LAND.hw * 2 + 0.6, 0.5, 0);
-    for (const s of [-1, 1]) h.addBox((LEG2.x0 + X0) / 2, LEG2.z + s * (LEG2.hw + 0.3), X0 - LEG2.x0, 0.5, 0);
+    const corner={y0:-100,y1:P1.at(-1)+1,walkTop:true};
+    h.addBox(LAND.x - LAND.hw - 0.3, LAND.z, 0.5, LAND.hw * 2 + 0.6, 0,corner);
+    h.addBox(LAND.x, LAND.z + LAND.hw + 0.3, LAND.hw * 2 + 0.6, 0.5, 0,corner);
+    const gateGuard=stairGuard(P2,0,x=>(x-LEG2.x0)/L2);
+    for (const s of [-1, 1]) h.addBox((LEG2.x0 + X0) / 2, LEG2.z + s * (LEG2.hw + 0.3), X0 - LEG2.x0, 0.5, 0,gateGuard);
     // The rampart above the gate and guard rooms is a suspended floor.
     // Restrict it to the high layer so the gunner above the arch still collides
     // with the gun and defenders below can walk through the same coordinates.
@@ -679,7 +692,8 @@ export default {
       // The body radius reaches the landing while feet are still on the
       // penultimate riser. Leave the last two rises to the step solver.
       const y1=b.kind==='landing'?b.y1-.41:b.y1;
-      h.addBox(b.x,b.z,b.w,b.d,b.a,{y0:b.y0,y1,fortBody:true});
+      h.addBox(b.x,b.z,b.w,b.d,b.a,{y0:b.y0,y1,fortBody:true,
+        walkTop:caps.includes(b)||ledges.includes(b)});
     }
     h.poi('fort','Hilltop Fort',F.x,F.z,{clear:22});
     h.poi('fort_stair','Fort stair',LEG1.x,(LEG1.z0+LEG1.z1)/2,{clear:6});

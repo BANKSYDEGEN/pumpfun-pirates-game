@@ -15,8 +15,8 @@ const { createHouses } = await import('../js/dock/houses.js');
 function fixture() {
   const noop=()=>{};
   const el={
-    appendChild:noop, addEventListener:noop, setAttribute:noop,
-    querySelector:()=>({}), querySelectorAll:()=>[],
+    appendChild:noop, addEventListener:noop, setAttribute:noop, removeAttribute:noop,
+    querySelector:()=>el, querySelectorAll:()=>[], replaceChildren:noop,
     classList:{add:noop,remove:noop},
     getContext:()=>({fillRect:noop,strokeRect:noop,beginPath:noop,arc:noop,fill:noop,
       fillText:noop,measureText:()=>({width:150})}),
@@ -59,6 +59,10 @@ for(const tier of ['cozy','captain','manor']) test(tier+' cottage routes, actual
   houses._forceOwn(door.id).tier=tier;
   houses.enterHouse(door);
   const room=scene.getObjectByName('house_interior'), U=room.userData, origin=room.position;
+  // Reducing the distance to the back wall must not bypass a side wall.
+  const edge=origin.x+U.W/2-.55;
+  assert.equal(world.blocked(edge+.12,origin.z,edge-.05,origin.z+.1),true);
+  assert.equal(world.blocked(edge+.12,origin.z),true);
   const {rest,spots,stillAnchor}=U;
   const prompt=()=>houses.prompts({onFoot:true,W:w})?.tag;
   const wardrobe=room.getObjectByName('hs_wardrobe');

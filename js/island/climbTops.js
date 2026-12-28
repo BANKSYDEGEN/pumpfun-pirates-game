@@ -1,6 +1,23 @@
+// Local coordinates before and after a small movement. Only an existing
+// overlap can slide or retreat. If the centre is inside the solid, require
+// progress toward its closest face, never through the opposite one.
+export function leavingBox(px,pz,x,z,hx,hz,radius){
+  const gx=Math.abs(px)-hx,gz=Math.abs(pz)-hz,before=Math.max(gx,gz);
+  if(before>=radius)return false;
+  // At an outside corner, adjacent segments can have slightly different
+  // rotations. The normal points from the closest corner to the body.
+  if(gx>0&&gz>0)return gx*Math.sign(px)*(x-px)+gz*Math.sign(pz)*(z-pz)>=-1e-9;
+  const eps=before<0?1e-9:-1e-9;
+  return (gx>=gz-1e-9 && (px===0?Math.abs(x):(x-px)*Math.sign(px))>=eps)||
+         (gz>=gx-1e-9 && (pz===0?Math.abs(z):(z-pz)*Math.sign(pz))>=eps);
+}
+
 // Only surveyed, load-bearing tops can be climbed. Keep the collider itself
 // as the handle so deleting or moving an editor prop retires its floor too.
 export function topY(o,x,z){
+  // Long stair guards retain one editor identity. Their collision and
+  // landing height follows the actual flight, including the level turns.
+  if(o.copingY)return o.copingY(x,z);
   if(!o.grade)return o.y1;
   const v=(x-o.x)*o.s+(z-o.z)*o.c;
   const run=o.shed ? o.hz+Math.max(-o.hz,Math.min(o.hz,v)) : Math.min(o.hz,Math.abs(v));

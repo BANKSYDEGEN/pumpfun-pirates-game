@@ -3,7 +3,8 @@
 const {PI,sin,cos}=Math, tau=PI*2, side=[-1,1], Y=6.4, run=10, gate=5.4, risers=32;
 export const thornDecks=[
  {x:0,z:-5,hw:8.6,hl:5,yaw:0,y:Y},
- {x:gate,z:run/2,hw:1.88,hl:run/2,yaw:0,y:Y,y1:0}
+ {x:gate,z:run/2,hw:1.88,hl:run/2,yaw:0,y:Y,y1:0,exactContact:true,
+  contactTreads:Array.from({length:risers},(_,i)=>Y*(risers-i)/risers)}
 ];
 export const thornWalk=[
  [gate,11,0],[gate,run,0],[gate,run/2,Y/2],[gate,0,Y],[gate,-3.5,Y],[-2,-3.5,Y],[-2,-1.55,Y]
@@ -29,14 +30,14 @@ const walls=[
 ];
 const transform=(x,z,a,u,v=0)=>[x+u*cos(a)+v*sin(a),z-u*sin(a)+v*cos(a)];
 for(const [x,z,a,length,merlons] of walls){
- thornBoxes.push([x,z,length,.66,a,Y-.04,Y+.73]);
- for(const u of merlons)thornBoxes.push([...transform(x,z,a,u),1.43,.71,a,Y+.71,Y+2.154]);
+ thornBoxes.push([x,z,length,.66,a,Y-.04,Y+.73,true]);
+ for(const u of merlons)thornBoxes.push([...transform(x,z,a,u),1.43,.71,a,Y+.71,Y+2.154,true]);
 }
 for(const s of side){
  // Solid stone cheeks keep feet and shots from passing through the sides.
  for(let i=0;i<risers;i++){
   const h=(risers-i)*Y/risers;
-  thornBoxes.push([gate+s*1.753,(i+.5)*run/risers,.322,run/risers+.001,0,-1.32,h+.79]);
+  thornBoxes.push([gate+s*1.753,(i+.5)*run/risers,.322,run/risers+.001,0,-1.32,h+.79,true]);
  }
  thornBoxes.push([gate+s*1.753,10,.513,.513,0,-.6,1.94]);
  thornBoxes.push([gate+s*1.753,-.32,.48,.48,0,Y-.08,Y+3.82]);

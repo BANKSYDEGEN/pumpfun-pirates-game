@@ -136,11 +136,17 @@ export function buildCrownStair({k,T,H,addBox,addDeck,low=false},stair) {
   const wing=edge(hinge)-crest;
   const [wx,wz]=at(crest+wing/2,0);
   addDeck?.({id:'coli_castle_turn',x:wx,z:wz,hw:wing/2,hl:hw,yaw,y:yAt(crest)});
-  // Keep the player capsule clear of the end finials and out of the drop.
+  // Use the same rail height and lantern positions as the masonry below.
+  const places=[toe-.04,flights[0][1]+.69,flights[1][1]+.69,crest-.32];
+  const copingY=(x,z)=>{
+    const s=(x-x0)*dx+(z-z0)*dz;
+    for(const p of places)if(Math.abs(s-p)<.4)return yAt(p)+2.309;
+    return yAt(s)+1.066;
+  };
   for(const sign of [-1,1]){
     const start=toe-.46,end=crest+.05;
     const [x,z]=at((start+end)/2,sign*(hw+.295));
-    addBox(x,z,end-start,.66,yaw);
+    addBox(x,z,end-start,.66,yaw,{walkTop:true,y0:-100,y1:yAt(crest)+2.31,copingY});
   }
   const art=masonry(k,matrix,low), {quad,tri,top,band,rose}=art;
   const stone=11, pale=0xe5d6b8, gold=0xd4a355, ivory=0xf6e5bd;
@@ -266,7 +272,6 @@ export function buildCrownStair({k,T,H,addBox,addDeck,low=false},stair) {
         }
       }
     }
-    const places=[toe-.04,flights[0][1]+.69,flights[1][1]+.69,crest-.32];
     for(const [i,s] of places.entries()){
       const y=yAt(s), flag=i===1||i===2;
       const block=(w,a,h,c,m=stone)=>band(s-w/2,s+w/2,off-w/2,off+w/2,y+a,y+a,h,c,m);
@@ -311,7 +316,7 @@ export function buildCrownStair({k,T,H,addBox,addDeck,low=false},stair) {
     // The first left bay meets the gate shoulder. Its base is buried
     // outside the opening. Upper courses still stop jumps from the bank.
     const [x,z]=at(s,side*(inner+outer)/2);
-    addBox(x,z,b-a,outer-inner,yaw,{y0:base,y1:h+.02});
+    addBox(x,z,b-a,outer-inner,yaw,{y0:base,y1:h+.02,walkTop:true});
   }
   art.flush();
   return deck;

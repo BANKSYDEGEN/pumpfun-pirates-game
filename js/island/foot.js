@@ -1,4 +1,4 @@
-import { aboveTop, topY, topIndex, roofBand, wharfCrates } from './climbTops.js';
+import { aboveTop, topY, topIndex, roofBand, wharfCrates, leavingBox } from './climbTops.js';
 import { THORN_BRIDGE, thornTrail } from './thornTrail.js';
 import { buildThornBridge } from './thornBridge.js';
 import {walkField,plankPose,gradeWalks} from './walkField.js';
@@ -2361,15 +2361,14 @@ function hashAdd(o, x, z, r) { for (let i = Math.floor((x - r) / CELL); i <= Mat
 function addCirc(x, z, r, trunk = 0, height) {
   const o = { t: 0, x, z, r, ...height };
   if (trunk) o.trunk = trunk;
-  CIRC.push(o); hashAdd(o, x, z, r + (trunk || height?.dockPile ? 0.45 : 0)); return o;
+  CIRC.push(o); hashAdd(o, x, z, r + .45); return o;
 }
 function addBox(x, z, w, d, yaw, height) {
   const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height };
   BOXES.push(o);
   if (!o.retiredCurb && !o.retiredSkullRear && !o.retiredRouteStair && !o.retiredRouteProp) {
-    // Thin stone guards can straddle a grid boundary with the player
-    // centre in the next cell. Index the full padded box at the fort.
-    const pad = o.fortBody || o.walkTop ? .45 : 0;
+    // Query with the same footprint on either side of a cell boundary.
+    const pad = .45;
     if(o.walkTop)tops.add(o);
     hashAdd(o, x, z, Math.hypot(o.hx+pad, o.hz+pad));
   }
@@ -2449,25 +2448,79 @@ export function hitCollider(x, z, rad = 0.45, fromX, fromZ) {
   if (list) for (const o of list) { if (o.off || o.sup || (o.y0 !== undefined && !yIn(o, 0, LAYER ?? H(x, z)))) continue; if(o.walkTop&&LAYER!=null&&aboveTop(o,x,z,LAYER,fromX,fromZ))continue;
     if(o.fortWestSill&&LAYER!=null&&LAYER>=fortWestSillY(z))continue; if (o.t === 0) {
       if (o.trunk ? trunkOverlaps(o, x, z, LAYER, H, rad)
-        : Math.hypot(x - o.x, z - o.z) < o.r + rad) return true;
+        : Math.hypot(x - o.x, z - o.z) < o.r + rad) {
+        if(fromX!==undefined){
+          const a=fromX-o.x,b=fromZ-o.z;
+          if((a*(x-fromX)+b*(z-fromZ)>=0)&&
+            (o.trunk?trunkOverlaps(o,fromX,fromZ,LAYER,H,rad):a*a+b*b<(o.r+rad)**2))continue;
+        }
+        return true;
+      }
     }   // o.sup = removed / moved by the owner (!cdel_ / !cmod_)
     else {
       const dx = x - o.x, dz = z - o.z, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c;
       if (!(Math.abs(lx) < o.hx + rad && Math.abs(lz) < o.hz + rad)) continue;
       // Stepping down beside a wall can put the edge of the capsule in
       // its margin. Permit sliding along that face or backing away.
-      if ((o.fortBody || o.walkTop) && fromX !== undefined) {
+      if (fromX !== undefined) {
         const u = fromX - o.x, v = fromZ - o.z;
         const px = u*o.c-v*o.s, pz = u*o.s+v*o.c;
-        const before = Math.max(Math.abs(px)-o.hx, Math.abs(pz)-o.hz);
-        // Require the same side so one fast step cannot cross a thin rail.
-        if (before >= 0 && before < rad &&
-          (lx*Math.sign(px)-o.hx >= before-1e-9 || lz*Math.sign(pz)-o.hz >= before-1e-9)) continue;
+        if(leavingBox(px,pz,lx,lz,o.hx,o.hz,rad))continue;
       }
       return true;
     } }
   if (ADMIN_COL.cols.length) for (const c of ADMIN_COL.cols) if (yIn(c, 0) && shapeHit(c, x, z, rad)) return true;   // [v346] owner blockers + moved built-ins
   return false; }
+
+// Resolve a vertical entry into a wall's side padding. Work in each wall's
+// local frame, including both faces at inside corners. Never search through
+// masonry for a free spot. The caller rechecks the move in the live world.
+export function separateWalls(x,z,y) {
+  const startX=x,startZ=z;
+  // Verify each short outward stride. Existing overlap may retreat, but
+  // encountering a second wall, added prop or admin collider is not a
+  // license to tunnel through it to a clear endpoint.
+  const sweep=(a,b)=>{
+    const n=Math.max(1,Math.ceil(Math.hypot(a-x,b-z)/.075));
+    let px=x,pz=z;
+    for(let i=1;i<=n;i++){
+      const qx=x+(a-x)*i/n,qz=z+(b-z)*i/n;
+      if(hitCollider(qx,qz,.45,px,pz))return false;
+      px=qx;pz=qz;
+    }
+    return true;
+  };
+  if(!Number.isFinite(y)||ADMIN_COL.nocs.length&&nocAt(x,z))return null;
+  const bridge=highBridgeAt(x,z,y)??bridgeAt(x,z,y);
+  if(bridge&&!bridge.outer){
+    if(bridge.inside||bridge.clear)return null;
+    const {B,across}=bridge;
+    const step=Math.sign(across)*(B.half-.004)-across;
+    const a=x+step*Math.cos(B.yaw),b=z-step*Math.sin(B.yaw);
+    return sweep(a,b)?{x:a,z:b}:null;
+  }
+  for(let pass=0;pass<5;pass++){
+    const list=HASH.get(Math.floor(x/CELL)*4096+Math.floor(z/CELL));
+    let depth=0,nx=0,nz=0;
+    if(list)for(const o of list){
+      if(o.t!==1||o.off||o.sup||!yIn(o,0,y))continue;
+      const a=x-o.x,b=z-o.z,u=a*o.c-b*o.s,v=a*o.s+b*o.c;
+      const du=o.hx+.45-Math.abs(u),dv=o.hz+.45-Math.abs(v);
+      if(du<=depth||dv<=depth||o.walkTop&&aboveTop(o,x,z,y)||
+         o.fortWestSill&&y>=fortWestSillY(z))continue;
+      depth=Math.min(du,dv);
+      if(du<dv){nx=Math.sign(u)*o.c;nz=-Math.sign(u)*o.s;}
+      else {nx=Math.sign(v)*o.s;nz=Math.sign(v)*o.c;}
+    }
+    if(!depth)return pass?{x,z}:null;
+    if(depth>.84||(!nx&&!nz))return null;
+    const a=x+nx*(depth+.002),b=z+nz*(depth+.002);
+    if(!sweep(a,b))return null;
+    x=a;z=b;
+    if((x-startX)**2+(z-startZ)**2>.87**2)return null;
+  }
+  return null;
+}
 // ---------- [v346] BANKSY t1820u "add remove or move collisions": the owner's collision edits (pvp_terrain.pieces, every player) ----------
 // '!col_*' blocker / '!noc_*' pass zone { s: 'box' | 'cyl', x, z, w, d, yaw | r, y0, y1 } · '!cmod_<ob id>' a built-in moved { s, x, z, w, d, yaw | r } ·
 // '!cdel_<ob id>' a built-in removed. Built-ins get a stable id from their kind + ORIGINAL position (0.1 m): ob_<c|b>_<x36>_<z36>[_n].
@@ -3422,13 +3475,45 @@ function poi(id, label, x, z, extra = {}) { const p = { id, label, x, z, y: H(x,
 export const BRIDGE = {};
 // [path-fix2] HIGH bridges (areas/hillRound.js): walkable only for whoever is up at deck height. The caller says how high the body is
 // (setLayer(feet y) around its ground / blocked queries: physics, walker, followers); null = not up there = the ground below (the valley
-// trail runs on under it). { ax, az, bx, bz, L, yaw, half, yAt(u) }. D3's BRIDGE (bridgeAt) is unchanged: always the floor.
+// trail runs on under it). { ax, az, bx, bz, L, yaw, half, yAt(u) }.
 export const HIGH_BRIDGES = [];
 export function setLayer(y) { LAYER = y === undefined || y === null || !isFinite(y) ? null : y; }
+// The rail is a finite obstacle. Only its narrow physical crown can catch a
+// jump. The outer collision margin must never act as an extra strip of deck.
+function bridgeAt(x,z,ly=LAYER){
+  const B=BRIDGE;
+  if(!B.L)return null;
+  const dx=x-B.ax,dz=z-B.az,sn=Math.sin(B.yaw),cs=Math.cos(B.yaw);
+  const along=dx*sn+dz*cs,across=dx*cs-dz*sn;
+  if(along < -1||along>B.L+1||Math.abs(across)>B.half+.6)return null;
+  const y=B.deckY-Math.sin(Math.min(1,Math.max(0,along/B.L))*Math.PI)*B.sag;
+  if(ly!==null&&ly<y-2)return null;
+  return bridgeBand(B,across,y,ly,along);
+}
+function bridgeBand(B,across,y,ly,along){
+  const dist=Math.abs(across);
+  const thorn=B===THORN_BRIDGE;
+  const rail=thorn?2.72:B===BRIDGE?1.5:B.half+.25;
+  const height=thorn?(along<.45||along>B.L-.45?2.76:1.21):1.115;
+  const clear=ly!==null&&ly>=y+.12+height-.001;
+  if(dist<=B.half)return {y,inside:true,clear,across,rail,B};
+  const outer=dist>rail+.09;
+  const onRail=clear&&!outer&&dist>=rail-.09;
+  return {y:y+(onRail?height:0),inside:false,clear,outer,across,rail,B};
+}
+function bridgeBlocked(b,fx,fz){
+  if(b.clear)return false;
+  if(fx===undefined)return !b.inside;
+  const {B,rail,across}=b;
+  const prev=((fx-B.ax)*Math.cos(B.yaw)-(fz-B.az)*Math.sin(B.yaw))*Math.sign(across);
+  if(b.inside)return prev>rail+.09;
+  // Already in a margin after a descent? Leave on the same side.
+  return prev<rail ? Math.abs(across)>prev+1e-9 : Math.abs(across)<prev-1e-9;
+}
 export function highBridgeAt(x, z, ly = LAYER) { if (ly === null || !HIGH_BRIDGES.length) return null;
   for (const B of HIGH_BRIDGES) { const dx = x - B.ax, dz = z - B.az, sn = Math.sin(B.yaw), cs = Math.cos(B.yaw), along = dx * sn + dz * cs, across = dx * cs - dz * sn;
     if (along < -0.6 || along > B.L + 0.6 || Math.abs(across) > B.half + 0.6) continue; const y = B.yAt(along / B.L); if (ly < y - 2) continue;
-    return { y, inside: Math.abs(across) <= B.half }; } return null; }
+    return bridgeBand(B,across,y,ly,along); } return null; }
 export const DIGS = [];
 // [ruins t2003u] BANKSY: "make it a golden v7 pirate". The real V7 male body, frozen in his idle pose, cast in polished gold, on the altar
 function goldPirateStatue(root, low) {
@@ -4417,10 +4502,6 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     }
   }
   // gameplay hooks (world coords): solid props, water / slope / bridge rules, interact points
-  function bridgeAt(x, z) { const B = BRIDGE; if (!B.L) return null; const dx = x - B.ax, dz = z - B.az, along = dx * Math.sin(B.yaw) + dz * Math.cos(B.yaw), across = dx * Math.cos(B.yaw) - dz * Math.sin(B.yaw);
-    if (along < -1 || along > B.L + 1 || Math.abs(across) > B.half + 0.6) return null; const y = B.deckY - Math.sin(Math.min(1, Math.max(0, along / B.L)) * Math.PI) * B.sag;
-    if (LAYER !== null && LAYER < y - 2) return null; // [v342] BANKSY t1815u: swimming the river UNDER D3's rope bridge (deck ~20 m up) - the deck + its rails are only the floor for whoever is up on it (like highBridgeAt)
-    return { y, inside: Math.abs(across) <= B.half }; }
   // [Raul] dig mounds are walked ON (the beach one outside the plaza sank your feet 0.7 m into it): the mound's dome (r 1.9, 0.855 tall at d.y - 0.1, shrinks as it's dug)
   function moundAt(x, z, h) { for (const d of digs) { if (!d.grp?.visible || !d.mound?.visible) continue; const s = d.mound.scale.x, r = Math.hypot(x - d.x, z - d.z) / (1.9 * s); if (r < 1) h = Math.max(h, d.y - 0.1 + 0.855 * s * Math.sqrt(1 - r * r)); } return h; }
   function skullRockFloor(x,z,terrain){
@@ -4453,7 +4534,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     return BT.stairTreadAt(...worldToTown(x,z));
   }
   const VROAD = !!(COASTM && PV.VILLAGE_ON && PV.villageRoadY);   // [village-opt] false in production (village paused)
-  function groundAt(x, z, contact=null) { const cap=fortMantleFloor(x,z,LAYER);if(cap!==null)return cap;const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) { if (contact&&b.inside) { const apron=ropeApronContact(x,z); if (apron!==null) { contact.y=apron; return apron; } } return b.y + 0.12; } const ad = AREA_DECKS.length ? areaDeckAt(x, z, contact) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
+  function groundAt(x, z, contact=null) { const cap=fortMantleFloor(x,z,LAYER);if(cap!==null)return cap;const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb && !hb.outer) return hb.y + 0.12; const b = bridgeAt(x, z); if (b && !b.outer) { if (contact&&b.inside) { const apron=ropeApronContact(x,z); if (apron!==null) { contact.y=apron; return apron; } } return b.y + 0.12; } const ad = AREA_DECKS.length ? areaDeckAt(x, z, contact) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
     const tread = batteryTreadAt(x,z);
     // An owner may still build terrain above the stair. Lowering the ground
     // beneath freestanding stone must not lower the solid treads with it.
@@ -4470,7 +4551,12 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   function blocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; /* [v346] owner PASS ZONE carves every check (props, rails, slopes, sea limit) */
     const falls=FALLS_PASSAGE?.block(x,z,fx,fz,LAYER);
     if(falls!=null)return falls;
-    if(skullDressingBlocks(x,z,fx,fz,LAYER))return true; const under=skullTunnelBlock(x,z,fx,fz,LAYER);if(under!==null)return under||hitCollider(x,z); if(skullRockBlocks(x,z,fx,fz))return true; const hb = highBridgeAt(x, z); if (hb) return !hb.inside; const b = bridgeAt(x, z); if (b) return !b.inside;          // on the deck: rails bound you
+    if(skullDressingBlocks(x,z,fx,fz,LAYER))return true; const under=skullTunnelBlock(x,z,fx,fz,LAYER);if(under!==null)return under||hitCollider(x,z); if(skullRockBlocks(x,z,fx,fz))return true;
+    const bridge=highBridgeAt(x,z)??bridgeAt(x,z);
+    if(bridge){
+      if(bridgeBlocked(bridge,fx,fz))return true;
+      if(!bridge.outer)return false;
+    }
     if (hitCollider(x, z, .45, fx, fz)) return true; const h = H(x, z);
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return true;
     const surf = waterAt(x, z); if (surf !== null && seaLimit(x, z, h, surf)) return true;       // open sea / the berths stay off limits
@@ -4481,6 +4567,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const to = groundAt(x, z), fromG = groundAt(fx, fz), fs = waterAt(fx, fz), fromS = fs !== null && fs - fromG > FOOT_SWIM.depth ? fs - FOOT_SWIM.float : fromG;
     const toS = surf !== null && surf - to > FOOT_SWIM.depth ? surf - FOOT_SWIM.float : to, rise = toS - fromS;
     if (rise <= 0.02) return false;                                                                  // level / down: walk on, or drop off the edge (gravity)
+    // A jump onto a stair or platform can already clear the destination.
+    // Never compare the valley under an airborne player to the next tread.
+    if (LAYER!==null && LAYER>=toS-.015 && LAYER>fromS+.06 && areaDeckAt(x,z)!==null) return false;
     if (fs !== null && fs - fromG > 0.5 && toS <= fs + FOOT_SWIM.climb) return false;              // climbing out of the water
     if (mainMoleDeckAt(x, z) !== null || mainMoleDeckAt(fx, fz) !== null) return rise > FOOT_SWIM.step;
     if (batteryTreadAt(x,z) !== null || batteryTreadAt(fx,fz) !== null) return rise > FOOT_SWIM.step;
@@ -4493,7 +4582,12 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   function whyBlocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return '';
     const falls=FALLS_PASSAGE?.block(x,z,fx,fz,LAYER);
     if(falls!=null)return falls?'waterfall cave':'';
-    if(skullDressingBlocks(x,z,fx,fz,LAYER))return 'skull treasury'; const underground=skullTunnelBlock(x,z,fx,fz,LAYER);if(underground!==null)return underground||hitCollider(x,z)?'cave rock':''; if(skullRockBlocks(x,z,fx,fz))return 'cave rock'; const hb = highBridgeAt(x, z); if (hb) return hb.inside ? '' : 'rail'; const b = bridgeAt(x, z); if (b) return b.inside ? '' : 'rail';  // [v105] dev: reachability report
+    if(skullDressingBlocks(x,z,fx,fz,LAYER))return 'skull treasury'; const underground=skullTunnelBlock(x,z,fx,fz,LAYER);if(underground!==null)return underground||hitCollider(x,z)?'cave rock':''; if(skullRockBlocks(x,z,fx,fz))return 'cave rock';
+    const bridge=highBridgeAt(x,z)??bridgeAt(x,z);
+    if(bridge){
+      if(bridgeBlocked(bridge,fx,fz))return 'rail';
+      if(!bridge.outer)return '';
+    }
     if (hitCollider(x, z, .45, fx, fz)) return 'prop'; const h = H(x, z);
     if (AREA_DECKS.length && areaDeckAt(x, z) !== null) return blocked(x, z, fx, fz) ? 'deck step' : '';
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return 'edge';

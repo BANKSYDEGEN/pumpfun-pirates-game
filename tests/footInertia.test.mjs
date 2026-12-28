@@ -112,7 +112,9 @@ test('turns respond consistently across frame rates, ADS and carry instantly cap
     const z = w.z;
     w.keys.KeyW = false; w.keys.KeyD = true;
     for (let i = 0; i < hz; i++) a.update(dt);
-    assert.ok(w.z > z && w.z < z + .75);
+    // One second accelerating then one second shedding the previous
+    // direction at the walker's 13/s response, at the current sprint speed.
+    near(w.z-z,WALK.run*(1-Math.exp(-13))**2/13,1e-6);
     ends.push([w.x, w.z]);
     w.moveK = .5; w.carryK = .8; w.faceYaw = 1.45;
     a.update(dt); near(w.yaw, 1.45);
@@ -150,7 +152,10 @@ test('wall sliding keeps tangent speed and collision checks stay within 30 cm', 
     const { w, update } = setup(world);
     w.keys.KeyD = w.keys.KeyW = w.keys.ShiftLeft = true;
     for (let i = 0; i < hz; i++) update(1 / hz);
-    assert.ok(w.x >= -.1); assert.ok(w.z > 6 && w.z < 6.4);
+    assert.ok(w.x >= -.1);
+    const along=WALK.run*Math.SQRT1_2*(1-(1-Math.exp(-13))/13);
+    // The first frame can travel up to .1 before contacting the wall.
+    near(w.z,along,.1);
     assert.ok(longest <= .300001);
   }
 });

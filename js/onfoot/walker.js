@@ -490,6 +490,14 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if(shoreBump){w.x=shoreBump.x;w.z=shoreBump.z;vx=vz=0;w.speed=0;}
     const previousY=B.y, previousTread=B.tread;
     stepBody(B, world, w.x, w.z, dt, w.speed);
+    if(world.separateLanding && !B.swim && !B.climb && !B.hop &&
+       (B.ev==='land'||B.y<previousY-.001) && shoreMotion()){
+      const p=world.separateLanding(w.x,w.z,B.y,B.air);
+      if(p){
+        w.x=p.x;w.z=p.z;
+        if(!B.air){B.y=B.last=p.floor;B.off=0;}
+      }
+    }
     if(!B.air){spillX=spillZ=spillTime=0;mantleLaunch=pendingGrab=null;}
     if (B.ev === 'land' || B.ev === 'splash') { w.landT = B.landT; w.falls += B.impact > 9 ? 1 : 0; }
     const diveOnEntry=shoreMotion()&&w.plunge&&B.swim&&B.ev==='splash';

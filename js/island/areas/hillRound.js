@@ -506,10 +506,23 @@ export default {
     h.addCirc(CX, CZ, FOUNTAIN.basinR + 0.15);
     // [wish] the wishing fountain: an E / tap spot on the rim (shown only while the server's 'wish_fountain' flag is on: inventory/ui.js PFP_INV_FLAGS)
     if (WISH_ON) h.INTERACT?.push(WISH_Q = { id: 'wish_fountain', kind: 'wish', area: 'hill_round', x: WISH_AT.rim.x, z: WISH_AT.rim.z, r: WISH_AT.radius + 1.4, label: 'E · TOSS A COIN (100 Booty)', hidden: wishHidden });
-    for (const pl of WALLS) for (let i = 1; i < pl.length; i++) { const [ax, az] = pl[i - 1], [bx, bz] = pl[i], L = Math.hypot(bx - ax, bz - az); h.addBox((ax + bx) / 2, (az + bz) / 2, 0.5, L + 0.5, Math.atan2(bx - ax, bz - az)); }
+    // The level plaza and both sides of the winding climb share the same
+    // stone coping. Use the stations that built the two wall polylines.
+    for (const pl of WALLS) for (let i = 1; i < pl.length; i++) {
+      const [ax,az]=pl[i-1],[bx,bz]=pl[i],L=Math.hypot(bx-ax,bz-az);
+      let cap;
+      if(RBB_ON){
+        const offset=pl===WALLS[1]?-CLIMB.wall:CLIMB.wall;
+        const height=j=>j<=3?Y+1.016:CLIMB.walkO(Math.min(CLIMB.L,(j-3)*.75),offset)+1.016;
+        const a=height(i-1),b=height(i);
+        cap={walkTop:true,y0:-100,y1:Math.max(a,b)};
+        if(a!==b)cap.copingY=(x,z)=>a+(b-a)*Math.min(1,Math.max(0,((x-ax)*(bx-ax)+(z-az)*(bz-az))/(L*L)));
+      }
+      h.addBox((ax+bx)/2,(az+bz)/2,.5,L+.5,Math.atan2(bx-ax,bz-az),cap);
+    }
     if (RBB_ON) {
       const w=WEST_RETURN;
-      h.addBox(w.x,(w.z0+w.z1)*.5,.5,w.z1-w.z0+.07,0,{y0:westReturnBase(H),y1:Y+.95});
+      h.addBox(w.x,(w.z0+w.z1)*.5,.5,w.z1-w.z0+.07,0,{y0:westReturnBase(H),y1:Y+.95,walkTop:true});
       // The masonry newels project past the slope-side parapets. Use the
       // real body width and yaw, not a catch-all blocker in the landing.
       for (const side of [-1,1]) {
@@ -519,7 +532,7 @@ export default {
       }
     }
     for (const [x, z] of LAMPS) if(!clearCastleDressing(x,z)) h.addCirc(x, z, 0.3);
-    for (const p of wallDress(H).pil) h.addBox(p.x, p.z, 0.62, 1.0, p.yaw);   // [v220] the pilasters on the walls' outer faces
+    for (const p of wallDress(H).pil) h.addBox(p.x,p.z,.62,1,p.yaw,{y0:p.g,y1:p.top,walkTop:true});
     if (RBB_ON && CLIMB.bedEnd) { const b = CLIMB.bedEnd; h.addBox(b.x + 0.25, (b.z0 + b.z1) / 2, 0.5, b.z1 - b.z0 + 0.6, 0); }   // [stairs2] the planted bed's open end: you can't walk into the wedge
     if(COURT_ON&&COURT_DETAIL)for(const [x,z] of treeBases()){
       if(H(x,z)>.55)h.addCirc(x,z,.26);
@@ -528,7 +541,7 @@ export default {
     for (const b of BENCHES) h.addBox(b.x, b.z, 2.0, 0.7, b.yaw);
     for (const [x, z] of PLANTERS) h.addBox(x, z, 1.6, 1.6, 0);
     for (const t of [0, 1]) { const [x, z] = along(t), cs = Math.cos(HB.yaw), sn = Math.sin(HB.yaw); for (const s of [-1, 1]) h.addBox(x + cs * s * 3.25 - sn * (t ? -0.6 : 0.6), z - sn * s * 3.25 - cs * (t ? -0.6 : 0.6), 1.5, 1.5, HB.yaw); }
-    for (const t of HB.piers) { const [x, z] = along(t); h.addBox(x, z, 6.4, 4.4, HB.yaw); }
+    for (const t of HB.piers) { const [x, z] = along(t); h.addBox(x,z,6.4,4.4,HB.yaw,{y0:-100,y1:HB.yAt(t)-.3,walkTop:true}); }
     for (const [x, z] of SIGNS) h.addCirc(x, z, 0.25);
     for (let i = 0; i < 14; i++) { const [x, z, r] = rockfall(i); h.addCirc(x, z, r * 0.9); }
     for (const [x, z] of GPIERS) h.addBox(x, z, 0.9, 0.9, 0); for (const [x, z] of CPLANT) if (!clearCastleDressing(x,z)) h.addBox(x, z, 1.4, 1.4, 0);   // stone piers: solid down in the valley, the deck walks over them

@@ -283,6 +283,36 @@ export function createDockStepCheck({activeDeck, stacks, lighthouse, stand}) {
   };
 }
 
+export function createLandingSeparation({separateWalls,toF,toH,ground,water,blocked,layer,getLayer}){
+  // The horizontal move ran at the previous frame's height. On descent a
+  // parapet or a building can now touch the body even with no input.
+  return function separateLanding(x,z,y,air) {
+    const saved=getLayer();
+    try {
+      layer(y);
+      const [fx,fz]=toF(x,z), p=separateWalls(fx,fz,y);
+      if(!p||!blocked(x,z))return null;
+      const [a,b]=toH(p.x,p.z);
+      if(blocked(a,b))return null;
+      // The island's local wall solver checks geometry; the actual world
+      // also owns deck edges, roofs, indoor props and dry footing rules.
+      // Reject any intermediate stride that those rules would block.
+      let px=x,pz=z;
+      const n=Math.max(1,Math.ceil(Math.hypot(a-x,b-z)/.075));
+      for(let i=1;i<=n;i++){
+        const qx=x+(a-x)*i/n,qz=z+(b-z)*i/n;
+        if(blocked(qx,qz,px,pz))return null;
+        px=qx;pz=qz;
+      }
+      const floor=ground(a,b),surface=water(a,b);
+      if(surface!=null&&surface>floor)return null;
+      if(!Number.isFinite(floor)||(air?floor>y+.025:Math.abs(floor-y)>.26))return null;
+      if(!air&&y!==floor){layer(floor);if(blocked(a,b))return null;}
+      return {x:a,z:b,floor};
+    } finally { layer(saved); }
+  };
+}
+
 export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface = null, skullImg = null, isWinter = null, holiday = null, holidayTime = Date.now, rehearsal = null }) {
   const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, FM = layout.FM;
@@ -567,6 +597,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if (fromDeck !== null) return foot.blocked(fx, fz) || foot.H(fx, fz) - fromDeck > 2.4; // stepping off a deck
     const [pfx, pfz] = toF(px, pz); return foot.blocked(fx, fz, pfx, pfz);
   }
+  const separateLanding=createLandingSeparation({separateWalls:FM.separateWalls,toF,toH:layout.footToHarbor,ground,water,blocked,layer,getLayer:()=>lhLayer});
   function climb(x,z,y,dx,dz) {
     const [fx,fz]=toF(x,z),[nx,nz]=toF(x+dx,z+dz);
     const rail=lighthouse?.climb(x,z,y,dx,dz);
@@ -827,6 +858,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     ledgePoseFloor,
     ...edgeActions(grab,toF,FM.climbTopAt,(x,z,y)=>heightProbe({ground},'ground',x,z,y)),
     rookPoseFloor(x,z,y){return ledgePoseFloor(x,z,y)??towerFloor(...toF(x,z),y,{});},
+    separateLanding,
     swimCeiling(x,z,y){return underRoof(x,z,y);},
     jumpCeiling(x,z,y){return foot.jumpCeiling?.(...toF(x,z),y);},
     diveBlocked(x,y,z,cam=false){

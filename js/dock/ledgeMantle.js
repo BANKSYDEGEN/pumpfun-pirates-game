@@ -18,8 +18,8 @@ export function ledgeMantle({toF,at,ground,water,layer,getLayer,blocked,clearanc
         const d=.12+i*.065,fx=sx+ux*d,fz=sz+uz*d;
         const o=at(fx,fz,reach+.24,true);
         if(!o||o.vaultOnly&&!vault||onTop(o,sx,sz))continue;
-        if(vault && (o.grade||o.y1-y>1.42||o.y1-y<.26))return null;
         const land=topY(o,fx,fz);
+        if(vault && (o.grade||land-y>1.42||land-y<.26))return null;
         if(o!==edge){edge=o;lip=land;lipX=x+dx*d;lipZ=z+dz*d;}
         // Hands must reach the near lip. The boots finish slightly uphill.
         if(lip>reach+.035||land<launch+(vault?.26:.46)||land<y-.44||land>reach+.24||

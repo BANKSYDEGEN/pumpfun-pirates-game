@@ -50,7 +50,8 @@ function register(s,h){
  h.poi(s.id,s.name,s.x,s.z,{clear:s.clear,coast:true});
  for(const [x,z,w,d,r,lo,hi,walkTop] of kit[s.id][1])h.addBox(s.x+x,s.z+z,w,d,r,{y0:s.y+lo,y1:s.y+hi,walkTop});
  if(s===THORN){
-  thornDecks.forEach((d,i)=>h.addDeck({...d,x:d.x+s.x,z:d.z+s.z,id:s.id+'_'+i,y:d.y+s.y,...(d.y1!=null?{y1:d.y1+s.y}:{})}));
+  thornDecks.forEach((d,i)=>h.addDeck({...d,x:d.x+s.x,z:d.z+s.z,id:s.id+'_'+i,y:d.y+s.y,
+    ...(d.y1!=null?{y1:d.y1+s.y,contactTreads:d.contactTreads.map(y=>y+s.y)}:{})}));
   return;
  }
  if(s===EMBER)h.addCirc(s.x,s.z,.43);

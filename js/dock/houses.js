@@ -1,4 +1,5 @@
 import { cottageCamera, cottageStillAnchor } from './cottageView.js';
+import { leavingBox } from '../island/climbTops.js';
 import { cottageHall, cottageKit, finishCottage, seaChest } from './cottageHall.js';
 import { cottageStudy, drawSeaChart } from './cottageStudy.js';
 import { cottageSuite } from './cottageSuite.js';
@@ -800,12 +801,15 @@ export function createHouses({
   const _blocked = world.blocked?.bind(world);
   const inPocket = (x, z) => !!(inHouse && interior && roomOrigin
     && Math.abs(x - roomOrigin.x) < 60 && Math.abs(z - roomOrigin.z) < 60);
-  const hitFurn = (lx, lz, pad = 0.34) => {
+  const hitFurn = (lx, lz, plx, plz) => {
     const cols = interior?.userData?.colliders || [];
     for (const c of cols) {
-      if (Math.abs(lx - c.x) <= c.w / 2 + pad && Math.abs(lz - c.z) <= c.d / 2 + pad) return c;
+      const x=lx-c.x,z=lz-c.z,hx=c.w/2,hz=c.d/2;
+      if(Math.abs(x)>=hx+.34||Math.abs(z)>=hz+.34)continue;
+      if(Number.isFinite(plx)&&Number.isFinite(plz)&&leavingBox(plx-c.x,plz-c.z,x,z,hx,hz,.34))continue;
+      return true;
     }
-    return null;
+    return false;
   };
   if (typeof world.ground === 'function') {
     world.ground = (x, z) => (inPocket(x, z) ? roomOrigin.y + 0.14 : _ground(x, z));
@@ -820,26 +824,13 @@ export function createHouses({
     world.blocked = (x, z, px, pz) => {
       if (!inPocket(x, z)) return _blocked(x, z, px, pz);
       const lx = x - roomOrigin.x, lz = z - roomOrigin.z;
-      const halfW = interior.userData.W / 2 - 0.52, halfD = interior.userData.D / 2 - 0.52;
-      const outside = Math.abs(lx) > halfW || Math.abs(lz) > halfD;
-      if (outside) {
-        // Allow inward steps from a wall-stuck spawn so nobody freezes in a wall
-        if (px !== undefined && pz !== undefined) {
-          const plx = px - roomOrigin.x, plz = pz - roomOrigin.z;
-          const inward = Math.abs(lx) < Math.abs(plx) || Math.abs(lz) < Math.abs(plz)
-            || (Math.abs(lx) <= halfW && Math.abs(lz) <= halfD);
-          if (inward && Math.abs(lx) <= halfW + 0.6 && Math.abs(lz) <= halfD + 0.6) {
-            /* fall through to furniture check */
-          } else return true;
-        } else return true;
-      }
-      const hit = hitFurn(lx, lz, 0.34);
-      if (!hit) return false;
-      if (px === undefined || pz === undefined) return true;
-      // Already overlapping this AABB (spawned inside / sliding along): don't re-block same overlap
+      const halfW = interior.userData.W / 2 - 0.55, halfD = interior.userData.D / 2 - 0.55;
       const plx = px - roomOrigin.x, plz = pz - roomOrigin.z;
-      if (Math.abs(plx - hit.x) <= hit.w / 2 + 0.34 && Math.abs(plz - hit.z) <= hit.d / 2 + 0.34) return false;
-      return true;
+      // Each wall constrains its own axis. Motion along one wall cannot
+      // authorize a diagonal step through the adjoining one.
+      if(Math.abs(lx)>halfW&&(!Number.isFinite(plx)||Math.abs(lx)>Math.abs(plx)))return true;
+      if(Math.abs(lz)>halfD&&(!Number.isFinite(plz)||Math.abs(lz)>Math.abs(plz)))return true;
+      return hitFurn(lx,lz,plx,plz);
     };
   }
 
@@ -1116,10 +1107,27 @@ export function createHouses({
       // Clear indoor flag BEFORE outdoor ground/blocked queries
       inHouse = false; activeId = null; roomOrigin = null;
       w.x = hold.x; w.z = hold.z;
-      w.y = world.ground?.(hold.x, hold.z) || 2;
+      w.y = world.ground?.(hold.x, hold.z) ?? 2;
       // [v320] step out facing the lane (hold.yaw faces the door), not back into the closed door
       const outYaw = hold.yaw + Math.PI; w.yaw = outYaw; w.camYaw = outYaw; w.pitch = 0.12;
-      try { if (world.blocked?.(w.x, w.z)) { w.x += Math.sin(outYaw) * 0.6; w.z += Math.cos(outYaw) * 0.6; w.y = world.ground?.(w.x, w.z) || w.y; } } catch {}
+      if(world.blocked?.(w.x,w.z)){
+        const clear=world.separateLanding?.(w.x,w.z,w.y,false);
+        if(clear){w.x=clear.x;w.z=clear.z;w.y=clear.floor;}
+        else {
+          // Check each short stride toward the lane. A second wall or
+          // another prop can occupy the old fixed exit offset.
+          let px=w.x,pz=w.z;
+          for(let i=1;i<=8;i++){
+            const x=hold.x+Math.sin(outYaw)*i*.15,z=hold.z+Math.cos(outYaw)*i*.15;
+            if(world.blocked(x,z,px,pz))break;
+            px=x;pz=z;
+            if(world.blocked(x,z))continue;
+            const h=world.ground?.(x,z)??w.y;
+            if(Math.abs(h-w.y)<=.55){w.x=x;w.z=z;w.y=h;}
+            break;
+          }
+        }
+      }
       try { pirate.object.rotation.order = 'YXZ'; pirate.object.rotation.set(0, outYaw, 0); } catch {}
       w._hsY = null; w.vy = 0; w.speed = 0; w.air = false; w.swim = false; w.wade = 0;
       if (w.body) {
