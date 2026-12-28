@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1299'; // Receipt-first chest recovery
+const VERSION = 'pfp-v1300'; // Verified starter mission reward
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,12 +835,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1299",
+  "version": "v1300",
   "files": {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "2c0ecee3568eb6e7c2765d0bea525da94e836d15cf00ca24570a6c082881ed11",
+    "./index.html": "e25f115103af0fc4e2b95e30461ae6643a4cfa08057bb73f55fc983e9fe5771c",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -852,7 +852,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "bedb6e2b948e734e261c55d3d912bfa98d4d9be9a8fa8a3dee8d0437228e7548",
+    "./js/buildVersion.js": "06e77262b20f3faf1df86c16008f744af7380982e0e40e8eb5fca9ea0b8fa862",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -879,7 +879,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/digVisual.js": "f0bf7a6b8d528c0804e074fa5bbc8d0262cdb4699741352c31c3a8977676ced9",
     "./js/dock/drownedBellPlayable.js": "49516ec614870386af9a9652d9ba1da6e7c40dbc72c60190425c239fd7a1ce5e",
     "./js/dock/drownedBellScenes.js": "6aea91423ec97f74db27883d15d283a273dbebd4832f94080ada6519ee2eb1df",
-    "./js/dock/fifthLight.js": "01a0dc5929df64104afa6f35facd159c95b5a28570817cbf6205224249098d80",
+    "./js/dock/fifthLight.js": "3f06f8e03d2bc7edbc45df441f033fbeb0ddedb175d2b85b0edbf0ba9b97cdfd",
     "./js/dock/fifthLightCampaign.js": "d1539b2fd4c1d54844e6a27ba057e5765d65958b115999c3ce6e4cfd745bf874",
     "./js/dock/fifthLightCast.js": "093d4423a2fffbd04a084cc81e8ca24304e2b2f426696e458b4a0636b0c2bd08",
     "./js/dock/fifthLightLocal.js": "68b1ce6c33e04b670f646c827de1f0b38927387350b567b45f1d479c271bac55",
@@ -1088,9 +1088,9 @@ const RELEASE_INTEGRITY = {
     "./js/privateerPreviewRig.js": "e2e769e234b0e1cec0f9e3e626a870d65962f11198dd6260999b96003153de90",
     "./js/props.js": "0617529d8f12554d0015c02d8e6d7a421a2abd4fc7b86f2bbc83ae607abb6a2a",
     "./js/pumpfun/model.js": "5885968dc60b392d2c9b4020e3e65eb4b3ad8b314cd91cbf41d0e5b12e2f0a4d",
-    "./js/pvp.js": "6eb32b1c73bb6b8fa3b9e4afc63634540443c386995ef44d409debd0e5ba0674",
+    "./js/pvp.js": "ea929918447557da4e587e23b818854bef9436284e5354a282eea5132f33a8db",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
-    "./js/pvpSave.js": "0f69c02ea22f07673dd73a0979c9fbce4c874a66328c8c10bf5a9e09d9428ae2",
+    "./js/pvpSave.js": "fffa2cfda4f0e5d194e3ead3c589b17c587987d320ab2d02e38caf82eddf393b",
     "./js/quartersFinish.js": "99143172f67e890c1e796d3246a310bcac33373d7c8b292e91e27580abbd31fb",
     "./js/raiderMotion.js": "6b35386c6a1f84bb464b8f78f21ebc2ad7ca26cfbb2a536c9c290a0c7c28fa10",
     "./js/seaLife.js": "83f208db689302e8683f967818e5c010894d71caff81baf9b38c5cab8001f81c",

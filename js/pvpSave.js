@@ -447,23 +447,42 @@ export async function mapDig(map, spot, profile) {
 }
 // Welcome allowance: the server decides and remembers the chosen shirt. The
 // regular shop path is never called to buy it, even after a timeout or an old reply.
+// Validate only the exact authenticated, bounded starter reward contract.
+export function validStarterReward(r){
+ const w=r?.reward;
+ return r?.ok===true&&r.enabled===true&&r.receipt==='first_voyage_redcoat_v1'&&
+  ['gear:outfit:shirt','gear:outfit:tshirt','gear:outfit:tank'].includes(r.item)&&
+  Number.isInteger(r.gold)&&r.gold>=0&&r.gold<=1e7&&Number.isInteger(r.rev)&&r.rev>=0&&typeof r.owner==='boolean'&&
+  w?.protocol==='voyage_starter_reward_v1'&&typeof w.alreadyPaid==='boolean'&&w.paidXp===200&&
+  Number.isInteger(w.paidBooty)&&w.paidBooty>=0&&w.paidBooty<=10&&w.bootyEarned===(w.alreadyPaid?0:w.paidBooty)&&w.xpEarned===(w.alreadyPaid?0:200);
+}
 export async function voyageStarterShirt(profile,item,op='') {
-  if(!PVP_FN_URL)return null;
+  if(!PVP_FN_URL||acctFrozen)return null;
+  const rewardOp=op==='return'||op==='redeem';
   const authSession=session(); if(!authSession)deviceKey();
   const identity=equipIdentity();
   await ownerReady;
   if(equipIdentity()!==identity)return null;
   const s=session();
   try {
-    if((item||op==='accept')&&!ownerAll){
+    if(rewardOp){const flushed=await saveProfile(profile,{now:true});if(!flushed?.ok||flushed.error||flushed.held||flushed.frozen)return null;}
+    else if((item||op==='accept')&&!ownerAll){
       if(s){if(inflight)await inflight;if(pending)await saveProfile(profile,{now:true});}
       else if(!group&&acct())await acctSyncNow(profile,4000);
       else if(!group)await devSyncNow(profile,4000);
     }
-    if(equipIdentity()!==identity)return null;
-    const auth=s?{token:s.token}:{dk:deviceKey()};
-    const reply=await api('voyage_starter_shirt',{...auth,...(item?{item}:op==='return'?{turnIn:true}:op==='accept'?{accept:true}:{})});
-    if(equipIdentity()!==identity)return null;
+    if(acctFrozen||equipIdentity()!==identity)return null;
+    const a=acct(),auth=s?{token:s.token}:{dk:deviceKey(),...(rewardOp&&a?{acct:a.token}:{})};
+    const rewardRequest=op==='redeem'?{rewardVersion:1,redeem:true}:{rewardVersion:1,turnIn:true};
+    const reply=await api('voyage_starter_shirt',{...auth,...(rewardOp?rewardRequest:item?{item}:op==='accept'?{accept:true}:{})},{receiptCurrent:()=>!acctFrozen&&equipIdentity()===identity});
+    if(acctFrozen||equipIdentity()!==identity)return null;
+    if(rewardOp){
+      if(validStarterReward(reply)){signalProgressRefresh();return reply;}
+      // Old/off server: keep the original starter journal route accessible,
+      // never report an unconfirmed payment or use legacy fallback on error.
+      if(op==='redeem'||reply?.enabled===true||reply?.reward!==undefined)return null;
+      return reply;
+    }
     if(!item)return reply;
     if(!reply?.ok||!['gear:outfit:shirt','gear:outfit:tshirt','gear:outfit:tank'].includes(reply.item)||reply.price!==0||reply.receipt!=='first_voyage_shirt_v1'||reply.owned!==true)return null;
     const [slot,id]=reply.item.slice(5).split(':');

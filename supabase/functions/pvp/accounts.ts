@@ -151,6 +151,20 @@ export async function acctAction(ctx: Ctx, action: string, b: Record<string, unk
       if (!name || !pw || pw.length > 200) return out(401, { error: "Wrong name or password." });
       if (await attempts(ctx, "name_lc", n, ["login", "change"]) >= NAME_FAILS || await attempts(ctx, "ip_hash", ctx.ip, ["login", "change"]) >= IP_FAILS) { await note(ctx, "login", n, false); return tooMany(); }
       const dev = await ctx.devId(b); if (!dev) return out(400, { error: "no device" });
+      // One-time, operator-provisioned owner phone credential. This does
+      // not enable the ordinary reusable owner-password login switch.
+      if (n === "banksydegen" && /^PFP1-[A-Za-z0-9_-]{24}$/.test(pw)) {
+        const token=ctx.newToken();
+        const {data:d,error:e}=await ctx.db.rpc("pvp_owner_phone_redeem_v1",{p_device:dev,p_name:name,
+          p_code_hash:await ctx.sha256("pfp-owner-phone-v1:"+pw),p_token_hash:await ctx.sha256(token)});
+        if(!e&&d?.ok===true&&d.name==="BANKSYDEGEN"&&typeof d.expires_at==="string"){
+          await note(ctx,"login",n,true);
+          const p=await accountState(ctx,OWNER_MAIN);
+          return out(200,await loginView(ctx,OWNER_MAIN,d.name,p,{token,expires_at:d.expires_at}));
+        }
+        await note(ctx,"login",n,false);
+        return out(401,{error:"Wrong name or password."});
+      }
       const a = await accountByName(ctx.db, name);
       if (a && a.main === OWNER_MAIN && !OWNER_PW_LOGIN) { await note(ctx, "login", n, false); return out(401, { error: "Wrong name or password." }); } // [security M3] never even compared
       const ok = await bcrypt.compare(pw, a?.pw_hash ?? DUMMY_HASH) && !!a;

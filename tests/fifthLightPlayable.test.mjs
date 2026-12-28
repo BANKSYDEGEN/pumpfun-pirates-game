@@ -31,7 +31,9 @@ test('a malformed local story does not create economic state or consume legacy p
  assert.deepEqual(restoreFifthLight({v:1,stage:8,accepted:true,fort:[39,40,40,41,100,42,43]}).fort,[40,41,42]);
  const old='pfp.chapterOne.harbor.v1.device';assert.notEqual(storyKey('device'),old);assert.notEqual(storyKey('device'),storyKey('account:A'));
  const src=fs.readFileSync(new URL('../js/dock/fifthLight.js',import.meta.url),'utf8');
- assert.doesNotMatch(src,/inv\.call|first_light|xpEarned|serverGold|\.delta|pvp_isl_move|pvp_xp_award/);
+ assert.doesNotMatch(src,/inv\.call|first_light|serverGold|\.delta|pvp_isl_move|pvp_xp_award/);
+ assert.match(src,/r\?\.reward\?\.protocol==='voyage_starter_reward_v1'\)paidStarter\(r.reward\)/);
+ assert.match(src,/ctx.starterShirt\(null,'redeem'\)/);
 });
 const coords={story_redcoat:[270,66],shop_clothes:[293,11],sword_shop:[354,79],musket_shop:[344,79],shop_upgrades:[288,86],story_ned:[317,61],story_goldie:[219,212],cape_ember:[1022,668],mm_rum_works:[1000,-165.7],mm_crate_windmill:[1012.4,-168.25]};
 const towers=beacons.map(({id},i)=>{const [x,z]=[[132,168],[145,-285],[1450,-270],[1310,710]][i];return{id,x:x-890,z:z-150,y:2.4,opts:i?{height:14,yaw:0,base:'apron',sandWalk:{entryY:0}}:{height:20,yaw:0,climbable:true}};});

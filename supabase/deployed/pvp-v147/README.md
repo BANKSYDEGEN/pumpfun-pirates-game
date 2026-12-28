@@ -1,0 +1,10 @@
+# pvp Edge v147 (2026-12-28)
+Exact hosted pvp Edge146 bundle eecc526e683144dc5a9a3f708921174fbd3c8eb9ddbc88ceb2eed1fcb558c495 and Edge147 bundle cd6297854461f1c15af47f18b988e3cb0f897a21a241b2353591a711aed60985 were deployed and read back. JWT setting remains unchanged (custom identity validation). The 36 named runtime sources in `supabase/functions/pvp/` match the v147 manifest; test files are not deployed. No credentials or player data are included.
+
+- Applied migration 20261228050807 prevents a buried map from being consumed when no valid reward can be granted, before marking dug. All existing loot rules are retained.
+- Edge146 updates only wardrobe fields under a conditional row check, so changing clothes cannot overwrite a concurrent debit, credit or ship upgrade. Recent treasure history reads only the current captain's positive inventory ledger for their last five recovered maps.
+- Migration 20261228051211 installs the receipt-only starter mission reward default OFF. Edge147 adds its explicitly versioned action. No existing progress, balances, or inventory are reset. The new route issues 200 XP and up to 10 Booty exactly once on the actual server-issued starter shirt return receipt; no arbitrary mission ID or reward amount. This is an account-receipt milestone, not physical movement certification for later chapters.
+
+Activate only after exact compatible Pages and Edge deployments have succeeded, with the provided explicit flag update. Pause with rollback_pause.sql, without deleting earned rewards. Prior migration SQL is archived in the migrations directory and must not be re-run on the already migrated live database. All integration tests were in disposable native PostgreSQL, not actual player accounts.
+
+- Migration 20261228051602 also installs the replay-safe Gunsmith Parts contract in OFF mode while its compatible Edge/client rollout is pending. Existing legacy purchases remain unchanged in OFF mode. Do not enable it before the corresponding verified release, and do not rerun already applied migration SQL.

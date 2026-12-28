@@ -55,8 +55,20 @@ export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=
  const {data:rate,error:rateError}=await db.rpc("pvp_rl_hit",{p_key:"nft-aura:"+who.pid,p_window_s:60,p_max:7});
  if(rateError||rate!==true)return json(rate===false?429:503,{error:"aura unavailable"});
  const t=Date.now(),ids=[...new Set(Array.isArray(b.peers)?b.peers.slice(0,8).filter((x):x is string=>typeof x==="string"&&x!==net&&NET.test(x)):[])];
+ // Optional peer prestige sharing: current admitted seat is independently
+ // checked by the service-only RPC; never trust declared IDs/levels or leak
+ // canonical player IDs. The private database control is default-off. Explicitly disabled or missing RPC cannot grant peer glow.
+ let prestigePeers:Record<string,number>|undefined;
+ if(Deno.env.get("PFP_XP_ENABLED")==="true"&&(ids.length>0||who.owner===true)){
+  prestigePeers={};
+  try{
+   const {data:seen,error:seenError}=await db.rpc("pvp_prestige_aura_peers_v1",{p_pid:who.pid,p_net:net,p_peers:ids,p_show:!(who.owner===true&&b.showSelf===false)});
+   if(!seenError&&seen&&typeof seen==="object"&&!Array.isArray(seen))
+    for(const id of ids)if(seen[id]===45000)prestigePeers[id]=45000;
+  }catch{/* missing migration / transient errors never grant peer glow */}
+ }
  const {data:own,error}=await db.from("pvp_admin_presence").select(fields).eq("net_id",net).eq("pid",who.pid).maybeSingle();
- if(error||!own||!fresh(own,t)||!HARBOR.test(own.room||""))return json(200,{ok:true,holder:false,selfTtl:0,peers:{}});
+ if(error||!own||!fresh(own,t)||!HARBOR.test(own.room||""))return json(200,{ok:true,holder:false,selfTtl:0,peers:{},...(prestigePeers?{prestigePeers}:{})});
  // Presence room names omit private Harbor prefixes. Check the admitted seat
  // for both sides so a private copy's aura roster never crosses rooms.
  const seenCut=new Date(t-20000).toISOString();
@@ -70,7 +82,7 @@ export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=
    s.copy===copy&&typeof s.prefix==="string"&&/^pfp-harbor(-[a-z0-9]{2,12})?$/.test(s.prefix));
  };
  const ownSeat=seatFor(net,own.room);
- if(!ownSeat)return json(200,{ok:true,holder:false,selfTtl:0,peers:{}});
+ if(!ownSeat)return json(200,{ok:true,holder:false,selfTtl:0,peers:{},...(prestigePeers?{prestigePeers}:{})});
  const wallet=typeof who.wallet==="string"&&WALLET.test(who.wallet)?who.wallet:null;
  let holder=false,selfTtl=0;
  const hidden=who.owner===true&&b.showSelf===false;
@@ -95,7 +107,7 @@ export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=
     peers[row.net_id]=ttl;
   }
  }
- return json(200,{ok:true,holder,selfTtl,peers});
+ return json(200,{ok:true,holder,selfTtl,peers,...(prestigePeers?{prestigePeers}:{})});
 }
 
 // Reuses the signed read-only wallet session; no new proof, signing or transaction.

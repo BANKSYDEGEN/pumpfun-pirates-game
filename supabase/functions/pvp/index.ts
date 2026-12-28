@@ -20,7 +20,7 @@ import { feedAction, FEED_ACTIONS } from "./feed.ts"; // [Emerly casino3d] bysta
 import { rouletteAction, ROULETTE_ACTIONS } from "./roulette.ts"; // [Emerly] LIVE ROULETTE (shared wheel, Booty only)
 import { adminAction, ADMIN_ACTIONS } from "./admin.ts";
 import { describedRoom } from "./roomGen.ts"; // [sims-build] owner "describe a room" -> 2 m kit pieces
-import { isWorldId } from "./adminWorld.ts"; // [v346] owner world overrides: terrain_put keeps the stored ones (only admin_world_put writes them) // [admin-menu] migration 045: the owner Admin Menu (owner-only actions return 403)
+import { isWorldId, saveTerrainAtomically } from "./adminWorld.ts"; // [v346] owner world overrides: terrain_put keeps the stored ones (only admin_world_put writes them) // [admin-menu] migration 045: the owner Admin Menu (owner-only actions return 403)
 import { readPublicHarborDirectory } from "./publicHarbor.ts";
 import { ttlMemo, etagOf, BOARD_TTL_MS, terrainMemo, type TerrainPub } from "./memo.ts"; // [cache-queue] shared reads: one DB read per isolate per TTL
 import { lootAction, LOOT_ACTIONS } from "./loot.ts"; // [backpack-pvp] migration 044: PvP loot bags
@@ -32,6 +32,7 @@ import { pulseAction } from "./pulse.ts"; // [scale-free] batched fr_list + squa
 import { joinGateAction } from "./joinGate.ts"; // [join-queue] title-screen world cap
 import { xpAction, XP_ACTIONS, awardPvpKillXp, awardTreasureMapXp } from "./xp.ts"; // [xp-prestige] account XP + player Prestige (flag-gated)
 import { isXpEnabled, dropXpBoardMemo } from "./xp.ts";
+import { starterRewardAction } from "./starterReward.ts";
 import { trustedIp, siwsMessage, siwsFacts, allowedOrigin, SIWS_STATEMENTS, parseTopic, mintJwt, relayTicket, seatNetOk, NET_RE } from "./security.ts"; // [security] SECURITY_FIXES.md // [Timothy] shop goal progress (read-only)
 
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGINS") ?? "https://game.pumpfunpirates.com,https://banksydegen.github.io,http://localhost:8787,http://127.0.0.1:8787")
@@ -464,9 +465,14 @@ Deno.serve(async (req) => {
         const sw = typeof b.token === "string" ? await sessionWallet(b.token) : null;
         const player = (sw ? `wallet:${sw}` : await devId(b));
         if (!player) return json(401, { error: "no identity" });
-        const { data, error } = await db.rpc("pvp_rename", { p_player: player, p_name: String(b.name ?? "") });
+        const { data: allowedRename, error: rateError } = await db.rpc("pvp_rl_hit", { p_key: "rename-ip:" + ipHash, p_window_s: 60, p_max: 60 });
+        if (rateError) throw rateError;
+        if (allowedRename !== true) return json(429, { error: "slow down" });
+        const { data, error } = await db.rpc(b.registrationOnly === true ? "pvp_register_guest_name" : "pvp_rename", { p_player: player, p_name: String(b.name ?? "") });
         if (error) throw error;
         if (!data?.ok) return json(data?.why === "name taken" ? 409 : 400, { error: playerError(data?.why, "bad name") });
+        if (data.registered === false) return json(503, { error: "profile not ready; name not registered" });
+        if(data.rows!==0)dropXpBoardMemo();
         return json(200, { ok: true, name: data.name });
       }
       // [v76] is this name free for me? (one name = one pirate across BR + Waves). mode "waves": the typed Waves wallet owns its own
@@ -523,6 +529,7 @@ Deno.serve(async (req) => {
         const dp = devProfile(r as DevRow); return json(200, await shopView(who, r.gold, dp.stats, r.shop_rev, {}, dp.gear));
       }
       case "voyage_starter_shirt": {
+        if(b.rewardVersion!==undefined) return await starterRewardAction({db,whoAmI,sha256,json,xpEnabled:isXpEnabled(),progressRefresh:dropXpBoardMemo},b);
         // Only the authenticated player's canonical identity and a shirt from the SQL
         // allowlist. No client price, target identity, purchase path, or arbitrary grant.
         if ((typeof b.token === "string") === (typeof b.dk === "string")) return json(401,{error:"no identity"});
@@ -557,35 +564,54 @@ Deno.serve(async (req) => {
         if (!who.wallet && !data.retry) await acctBump(db, who.raw, -it.price); // [v106] a logged-in device takes the price off its own save too
         return json(200, { ok: true, item, price: it.price, gold: data.gold, rev: data.rev, retry: !!data.retry });
       }
-      case "shop_equip": { // [gilly-portable-fishing] server-authoritative equip/unequip (rod, scuba, cosmetics, skins)
+      case "shop_equip": { // server-confirmed cosmetics only; never rewrite economic/progression fields
         const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
-        const own = who.owner ? new Set<string>() : await ownedSet(who.pid);
-        const res = resolveEquipRequest(b, own, who.owner);
-        if (!res.ok) return json(res.status, { error: res.error });
-        if (who.owner) {
-          const p = cleanProfile(b.profile);
-          if (res.kind === "skin") p.skins.equipped = res.id;
-          else p.gear = cleanGear({ ...p.gear, [res.slot]: res.id });
-          return json(200, await shopView(who, 0, p.stats, 0, { equipped: { skin: p.skins.equipped, gear: p.gear } }, p.gear));
-        }
-        if (who.wallet && who.pid.startsWith("wallet:")) {
-          const row = await getRow(who.wallet), next = toProfile(row);
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const own = who.owner ? new Set<string>() : await ownedSet(who.pid);
+          const res = resolveEquipRequest(b, own, who.owner);
+          if (!res.ok) return json(res.status, { error: res.error });
+          if (who.owner) {
+            const p = cleanProfile(b.profile);
+            if (res.kind === "skin") p.skins.equipped = res.id;
+            else p.gear = cleanGear({ ...p.gear, [res.slot]: res.id });
+            return json(200, await shopView(who, 0, p.stats, 0, { equipped: { skin: p.skins.equipped, gear: p.gear } }, p.gear));
+          }
+          const walletSave = !!who.wallet && who.pid.startsWith("wallet:");
+          const table = walletSave ? "pvp_profiles" : "pvp_dev_profiles";
+          const row = walletSave
+            ? await getRow(who.wallet!)
+            : (await db.from(table).select("*").eq("id", who.pid).maybeSingle()).data;
+          if (!row) return json(409, { error: "no save yet" });
+          if (row.id !== who.pid) return json(409, { error: "Reopen the wardrobe for your current pirate." });
+          const next = walletSave ? toProfile(row as Row) : devProfile(row as DevRow);
           if (res.kind === "skin") next.skins.equipped = res.id;
           else next.gear = cleanGear({ ...next.gear, [res.slot]: res.id });
           fitEquipped(next, own, false);
-          const { error } = await db.from("pvp_profiles").update({ ...toRow(next), updated_at: new Date().toISOString() }).eq("id", row.id);
+          // Old whole-row updates could erase a debit, credit, upgrade or XP/kill
+          // counter committed between read and write. Only write wardrobe fields.
+          // Compare the actual source gear/skin and row version so simultaneous
+          // wardrobe choices (including different slots) are reapplied to the newest row.
+          // Preserve the old ownership check and timestamp update, but ensure monotonic time.
+          const current = await db.rpc("pvp_main", { p_id: who.raw });
+          if (current.error || current.data !== who.pid) return json(409, { error: "Reopen the wardrobe for your current pirate." });
+          const updated = new Date(Math.max(Date.now(), Date.parse(row.updated_at) + 1)).toISOString();
+          const cosmetic = walletSave
+            ? { skins: { owned: [], equipped: next.skins.equipped }, gear: cleanGear(next.gear), updated_at: updated }
+            : { skin: next.skins.equipped, gear: cleanGear(next.gear), updated_at: updated };
+          const skinColumn = walletSave ? "skins" : "skin";
+          const previousSkin = walletSave ? JSON.stringify(row.skins) : row.skin;
+          const { data, error } = await db.from(table).update(cosmetic)
+            .eq("id", row.id).eq("shop_rev", row.shop_rev ?? 0).eq("updated_at", row.updated_at)
+            .eq("gear", JSON.stringify(row.gear)).eq(skinColumn, previousSkin)
+            .select("*").maybeSingle();
           if (error) throw error;
-          return json(200, await shopView(who, row.gold, next.stats, row.shop_rev ?? 0, { equipped: { skin: next.skins.equipped, gear: next.gear } }, next.gear));
+          if (!data) continue;
+          // The receipt is the actual DB row after the conditional update, not
+          // the profile read before a concurrent reward or purchase.
+          const committed = walletSave ? toProfile(data as Row) : devProfile(data as DevRow);
+          return json(200, await shopView(who, data.gold, committed.stats, data.shop_rev ?? 0, { equipped: { skin: committed.skins.equipped, gear: committed.gear } }, committed.gear));
         }
-        const { data: row } = await db.from("pvp_dev_profiles").select("*").eq("id", who.pid).maybeSingle();
-        if (!row) return json(409, { error: "no save yet" });
-        const next = devProfile(row as DevRow);
-        if (res.kind === "skin") next.skins.equipped = res.id;
-        else next.gear = cleanGear({ ...next.gear, [res.slot]: res.id });
-        fitEquipped(next, own, false);
-        const { error } = await db.from("pvp_dev_profiles").update({ ...devCols(next), updated_at: new Date().toISOString() }).eq("id", who.pid);
-        if (error) throw error;
-        return json(200, await shopView(who, row.gold, next.stats, row.shop_rev, { equipped: { skin: next.skins.equipped, gear: next.gear } }, next.gear));
+        return json(409, { error: "Wardrobe changed, try again" });
       }
       // [terrain-edit] BANKSY's island terrain deltas: anyone reads them (every client applies them at startup); only the owner writes
       case "terrain_get": {
@@ -641,13 +667,18 @@ Deno.serve(async (req) => {
           for (const [k, v] of Object.entries(b.paint as Record<string, unknown>)) { const q = Number(k), x = Math.round(Number(v));
             if (!Number.isInteger(q) || q < 0 || q > 400000 || !Number.isFinite(x)) continue; const L = Math.floor(x / 1000), pc = x % 1000;
             if (L < 0 || L > 7 || pc <= 0 || pc > 100) continue; if (++nq > 60000) return json(413, { error: "too much paint" }); paint[String(q)] = L * 1000 + pc; } }
-        const { data: cur } = await db.from("pvp_terrain").select("cells, pieces, paint, rev, log").eq("id", "island").maybeSingle();
-        if (cur && Number.isInteger(b.rev) && b.rev !== cur.rev) return json(409, { error: "terrain changed", cells: cur.cells, pieces: cur.pieces, paint: (cur as any).paint, rev: cur.rev });
-        for (const [id, v] of Object.entries((cur?.pieces as Record<string, any>) || {})) if (isWorldId(id)) pieces[id] = v; // [v346] a Build Mode save never drops the owner's sky / collision edits
-        const log = [...(Array.isArray(cur?.log) ? cur.log : []), ...(cur ? [{ at: new Date().toISOString(), rev: cur.rev, cells: cur.cells, pieces: cur.pieces, paint: (cur as any).paint }] : [])].slice(-20);
-        const rev = (cur?.rev ?? 0) + 1;
-        const { error } = await db.from("pvp_terrain").upsert({ id: "island", cells, pieces, paint: paint ?? (cur as any)?.paint ?? {}, rev, log, updated_at: new Date().toISOString() });
-        if (error) throw error;
+        const buildPieces=pieces;
+        const saved=await saveTerrainAtomically(db,b.rev,cur=>{
+          // Start from only the client-sanitized build pieces on every retry.
+          const pieces={...buildPieces};
+          for (const [id, v] of Object.entries((cur?.pieces as Record<string, any>) || {})) if (isWorldId(id)) pieces[id] = v; // [v346] a Build Mode save never drops the owner's sky / collision edits
+          const log = [...(Array.isArray(cur?.log) ? cur.log : []), ...(cur ? [{ at: new Date().toISOString(), rev: cur.rev, cells: cur.cells, pieces: cur.pieces, paint: (cur as any).paint }] : [])].slice(-20);
+          return { cells, pieces, paint: paint ?? (cur as any)?.paint ?? {}, rev:(cur?.rev??0)+1, log };
+        });
+        const cur=saved.conflict;
+        if(cur)return json(409,{error:"terrain changed",cells:cur.cells,pieces:cur.pieces,paint:cur.paint,rev:cur.rev});
+        if(saved.busy)return json(503,{error:"terrain busy, try again"});
+        const rev=saved.rev;
         terrainMemo.drop(); // [cache-queue] this isolate serves the new island at once
         return json(200, { ok: true, rev, n, np });
       }
@@ -785,7 +816,20 @@ Deno.serve(async (req) => {
         // [v152] chest items in "last finds" (035 pvp_map_loot; not run yet = an error here = no items, nothing else changes)
         const ids = (dug || []).map((d: any) => d.id), { data: loot } = ids.length ? await db.from("pvp_map_loot").select("map_id, item, crew, dup").in("map_id", ids) : { data: [] };
         const lootOf = new Map((loot || []).map((l: any) => [l.map_id, { item: String(l.item).slice(5), crew: !!l.crew, dup: !!l.dup }]));
-        const recent = (dug || []).map((d: any) => ({ tier: d.tier, gold: d.gold, dug_at: d.dug_at, loot: lootOf.get(d.id) ?? null }));
+        // Show actual positive inventory receipts for these five owned maps, not a fresh roll.
+        const gunRefs=ids.map((id:string)=>"m:"+id);
+        const { data: rewards, error: rewardsError } = ids.length ? await db.from("pvp_inv_log").select("ref,item,delta,why").eq("player_id",who.pid).eq("source","chest").in("why",["dig","dig_dup","gun_drop"]).in("ref",[...ids,...gunRefs]).gt("delta",0).limit(100) : { data: [], error: null };
+        if (rewardsError) console.warn("[maps] recent rewards unavailable", rewardsError.code);
+        const itemsOf = new Map<string,Map<string,number>>();
+        for(const row of rewards || []) {
+          const ref=typeof row.ref==="string"?row.ref:"";
+          const mapId=row.why==="gun_drop"&&ref.startsWith("m:")?ref.slice(2):row.why==="dig"||row.why==="dig_dup"?ref:"";
+          if(!ids.includes(mapId)||typeof row.item!=="string"||!Number.isSafeInteger(row.delta)||row.delta<=0)continue;
+          const items=itemsOf.get(mapId)||new Map<string,number>();
+          items.set(row.item,(items.get(row.item)||0)+row.delta);itemsOf.set(mapId,items);
+        }
+        const recent = (dug || []).map((d: any) => ({ tier: d.tier, gold: d.gold, dug_at: d.dug_at, loot: lootOf.get(d.id) ?? null,
+          items:Array.from(itemsOf.get(d.id)||[],([item,qty])=>({item,qty})) }));
         return json(200, { ok: true, new: (sync?.new ?? 0) | 0, maps: rows || [], recent, mapPoolRevision: MAP_POOL_V2 ? 2 : 1, mapPoolUpdateRequired: pool === null });
       }
       // [wish] THE WISHING FOUNTAIN (hidden: the reply says nothing about luck). 100 gold off the SERVER save (039 pvp_wish_toss, same

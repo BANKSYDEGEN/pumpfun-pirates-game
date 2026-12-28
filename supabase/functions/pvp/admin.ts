@@ -7,11 +7,11 @@
 // broadcasts can freeze anyone or move an item.
 import { KEY_RE, itemInfo, isMapExclusiveRelic } from "./invCatalog.ts";
 import { terrainMemo } from "./memo.ts"; // [cache-queue] a world write drops the cached public terrain
-import { mergeWorld, worldOf } from "./adminWorld.ts"; // [v346] owner sky / weather + collision edits (pvp_terrain.pieces)
+import { mergeWorld, worldOf, isDensityId, populationDensityDefault, MINIMAP_ID } from "./adminWorld.ts"; // [v346] owner sky / weather + collision edits (pvp_terrain.pieces)
 import { isXpEnabled, levelProgressFromCycleXp, formatKd } from "./xp.ts";
 
-export const ADMIN_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_spawn_relic", "admin_pocket_gold", "admin_register_net", "admin_my_state", "admin_world_get", "admin_world_put"] as const;
-export const OWNER_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_spawn_relic", "admin_pocket_gold", "admin_world_put"];
+export const ADMIN_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_spawn_relic", "admin_pocket_gold", "admin_register_net", "admin_my_state", "admin_world_get", "admin_world_put", "admin_weapon_upgrade", "admin_parrot_upgrade", "admin_self_booty"] as const;
+export const OWNER_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_spawn_relic", "admin_pocket_gold", "admin_world_put", "admin_weapon_upgrade", "admin_parrot_upgrade", "admin_self_booty"];
 export const PRESENCE_FRESH_S = 45, FREEZE_MAX_S = 3600, FREEZE_DEFAULT_S = 600;
 export const DIRECTORY_DEFAULT_LIMIT = 40, DIRECTORY_MAX_LIMIT = 100, DIRECTORY_CURSOR_TTL_MS = 60 * 60 * 1000;
 export const DIRECTORY_SORTS = ["last_activity", "booty", "kills", "xp", "first_saved", "name"] as const;
@@ -19,6 +19,7 @@ export const DIRECTORY_FILTERS = ["all", "online", "has_pvp", "has_xp"] as const
 
 type Who = { raw: string; pid: string; wallet: string | null; owner: boolean };
 type Ctx = {
+  populationDensityEnabled?: boolean;
   db: any;
   whoAmI: (b: Record<string, unknown>) => Promise<Who | null>;
   json: (status: number, body: Record<string, unknown>, extra?: Record<string, string>) => Response;
@@ -190,13 +191,20 @@ function isRpcMissingError(error: any): boolean {
 
 // one pirate's pockets: stacked items (all sources), undug maps, equipped weapons, gold (save + waiting pot)
 export async function pocketOf(db: any, pid: string) {
-  const [{ data: rows }, { data: maps }, { data: eq }, { data: pot }] = await Promise.all([
+  const [rowResult,mapResult,equipResult,potResult] = await Promise.all([
     db.from("pvp_inv").select("item, source, qty").eq("player_id", pid),
     db.from("pvp_maps").select("id, tier").eq("player_id", pid).is("dug_at", null).limit(100),
     db.from("pvp_inv_equip").select("slot, item").eq("player_id", pid),
     db.from("pvp_inv_owner_pot").select("gold").eq("player_id", pid).maybeSingle(),
   ]);
   const prof = pid.startsWith("wallet:") ? await db.from("pvp_profiles").select("gold").eq("id", pid).maybeSingle() : await db.from("pvp_dev_profiles").select("gold").eq("id", pid).maybeSingle();
+  // Missing rows are legitimate for a new account. A failed query is not.
+  // Never return a successful empty/zero snapshot from a transport/DB error.
+  if (rowResult.error || mapResult.error || equipResult.error || potResult.error || prof.error ||
+      !Array.isArray(rowResult.data) || !Array.isArray(mapResult.data) || !Array.isArray(equipResult.data)) {
+    throw new Error("pocket snapshot unavailable");
+  }
+  const rows=rowResult.data,maps=mapResult.data,eq=equipResult.data,pot=potResult.data;
   const stack = new Map<string, { item: string; qty: number }>();
   for (const r of rows || []) { const s = stack.get(r.item) || { item: r.item, qty: 0 }; s.qty += r.qty | 0; stack.set(r.item, s); }
   const items = [...stack.values()].sort((a, b) => a.item.localeCompare(b.item));
@@ -225,20 +233,83 @@ export async function adminAction(c: Ctx, action: string, b: Record<string, unkn
   return new Response(res.body, { status: res.status, headers: h });
 }
 
+// New admin mutations independently bind the authenticated raw identity to
+// its actual live wallet/password session in SQL. No body target or hash.
+async function adminOwnerProof(who:Who,b:Record<string,unknown>):Promise<{ok:boolean;hash:string|null}>{
+  const wallet=typeof b.token==="string",device=typeof b.dk==="string";
+  if(wallet===device || (wallet&&who.wallet===null) || (device&&who.wallet!==null) ||
+     (wallet&&b.acct!==undefined) || (b.acct!==undefined&&(typeof b.acct!=="string"||!/^[A-Za-z0-9_-]{20,100}$/.test(b.acct)))) return {ok:false,hash:null};
+  const token=wallet?b.token:b.acct;
+  if(typeof token!=="string")return {ok:true,hash:null};
+  if(token.length<20||token.length>100)return {ok:false,hash:null};
+  const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token)));
+  return {ok:true,hash:Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("")};
+}
 async function adminActionInner(c: Ctx, action: string, b: Record<string, unknown>): Promise<Response> {
-  const { db, json } = c; const now = c.now ? c.now() : Date.now();
+  const { db, json } = c; const densityEnabled=c.populationDensityEnabled??populationDensityDefault(typeof Deno!=="undefined"?Deno.env.get("PFP_POPULATION_DENSITY_ENABLED"):undefined); const now = c.now ? c.now() : Date.now();
   const noStoreJson = (status: number, body: Record<string, unknown>) => json(status, body, { "Cache-Control": "private, no-store" });
+  // Public world records have no identity-dependent fields. Preserve the
+  // existing uncached read/freshness; resolve credentials only for other routes.
+  if (action === "admin_world_get") { // [v346] ANY pirate (no identity needed): the owner's sky / weather + collision edits, read from the SERVER (never from a peer)
+    // The projection only excludes non-! keys; worldOf remains the wire allowlist.
+    let {data,error}=await db.rpc("pvp_world_projection_v1").maybeSingle();
+    // The additive SQL may not yet be installed/visible in PostgREST's schema cache.
+    // Never mask authorization, timeout, malformed result, or other DB failures.
+    if(error?.code==="PGRST202")({data,error}=await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle());
+    if (error) return json(503, { ok: false, error: "World settings unavailable." });
+    return json(200, { ok: true, populationV1: true, populationDensityV1:densityEnabled, minimapV1:true, holidayV1: true, serverNow: c.now ? c.now() : Date.now(), world: worldOf(data?.pieces), at: data?.updated_at ?? null });
+  }
   const who = await c.whoAmI(b).catch(() => null);
   if (OWNER_ACTIONS.includes(action) && !who?.owner) return json(403, { error: "Owner only." });
-  if (action === "admin_world_get") { // [v346] ANY pirate (no identity needed): the owner's sky / weather + collision edits, read from the SERVER (never from a peer)
-    const { data, error } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();
-    if (error) return json(503, { ok: false, error: "World settings unavailable." });
-    return json(200, { ok: true, populationV1: true, holidayV1: true, serverNow: c.now ? c.now() : Date.now(), world: worldOf(data?.pieces), at: data?.updated_at ?? null });
-  }
   if (!who) return json(401, { error: "no identity" });
   const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await db.rpc(fn, args); if (error) throw error; return data; };
   try {
     switch (action) {
+      case "admin_weapon_upgrade": {
+        if(typeof b.source!=="string"||b.source.length>64||(b.mode!=="next"&&b.mode!=="max")||
+          Object.keys(b).some(k=>!["action","dk","token","acct","source","mode"].includes(k)))
+          return noStoreJson(400,{ok:false,error:"Choose an owned weapon and upgrade mode."});
+        const proof=await adminOwnerProof(who,b);if(!proof.ok)return noStoreJson(403,{ok:false,error:"Owner session required."});
+        const {data:d,error}=await db.rpc("pvp_admin_weapon_upgrade",{p_raw:who.raw,p_owner:who.pid,p_login_hash:proof.hash,p_source:b.source,p_mode:b.mode});
+        if(error||!d)return noStoreJson(503,{ok:false,pending:true,error:"Weapon upgrade unavailable. Retry the same source."});
+        if(!d.ok)return noStoreJson(d.why==="owner only"?403:409,{ok:false,error:d.why||"Weapon upgrade refused."});
+        if(typeof d.item!=="string"||!isGiveable(d.item)||isMapExclusiveRelic(d.item)||(d.qty!==0&&d.qty!==1)||d.changed!==(d.qty===1))return noStoreJson(503,{ok:false,error:"Upgrade receipt unavailable."});
+        return noStoreJson(200,{ok:true,changed:d.changed,retry:d.retry===true,gave:{item:d.item,qty:d.qty},pid:who.pid,target:await pocketOf(db,who.pid)});
+      }
+      case "admin_parrot_upgrade": {
+        if(typeof b.id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(b.id)||(b.mode!=="next"&&b.mode!=="max")||
+           !Number.isSafeInteger(b.expectedXp)||Number(b.expectedXp)<0||Number(b.expectedXp)>10000||
+           Object.keys(b).some(k=>!["action","dk","token","acct","id","mode","expectedXp"].includes(k)))
+           return noStoreJson(400,{ok:false,error:"Invalid parrot upgrade."});
+        const proof=await adminOwnerProof(who,b);if(!proof.ok)return noStoreJson(403,{ok:false,error:"Owner session required."});
+        const {data,error}=await db.rpc("pvp_admin_parrot_upgrade",{p_raw:who.raw,p_owner:who.pid,p_login_hash:proof.hash,p_id:b.id,p_mode:b.mode,p_expected_xp:b.expectedXp});
+        if(error||!data)return noStoreJson(503,{ok:false,pending:true,error:"Parrot upgrade unavailable."});
+        if(!data.ok)return noStoreJson(data.why==="owner only"?403:data.why==="bad request"?400:409,data);
+        return noStoreJson(200,data);
+      }
+      case "admin_self_booty": {
+        // A separate immutable receipt for the main shared owner balance.
+        // No target field, wallet token or password-login-only equivalence.
+        const { delta, req } = b;
+        if (!/^dev:[0-9a-f]{24}$/.test(who.pid) || who.wallet !== null ||
+            typeof b.dk !== "string" || !/^[A-Za-z0-9_-]{24,64}$/.test(b.dk) ||
+            Object.hasOwn(b, "token") || Object.hasOwn(b, "target_pid") ||
+            Object.keys(b).some(k => !["action","dk","delta","req"].includes(k)))
+          return json(403, { error: "Shared owner device group only." });
+        if (typeof delta !== "number" || !Number.isSafeInteger(delta) ||
+            delta < 1 || delta > 1000000 || typeof req !== "string" ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(req))
+          return json(400, { error: "Enter a whole number from 1 to 1,000,000 Booty." });
+        const { data: d, error } = await db.rpc("pvp_admin_self_booty",
+          { p_raw: who.raw, p_owner: who.pid, p_req: req, p_delta: delta });
+        if (error) return noStoreJson(503,{ ok:false,error:"Self-credit unavailable. Retry the same request." });
+        if (!d?.ok) return noStoreJson(d?.why==="owner_group_only"?403:409,
+          {ok:false,why:d?.why||"refused",error:d?.why==="balance_cap"?"That amount would exceed the 10,000,000 Booty limit.":d?.why==="owner_group_save_not_ready"?"Enter Harbor and finish loading your shared owner save first.":"Self-credit refused."});
+        if (d.req!==req || d.delta!==delta || !Number.isSafeInteger(d.gold) || d.gold<0 || d.gold>10000000 ||
+            !Number.isSafeInteger(d.creditedBalance) || d.creditedBalance<delta || d.creditedBalance>10000000)
+          return noStoreJson(503,{ok:false,error:"Receipt unavailable. Retry the same request."});
+        return noStoreJson(200,{ok:true,req,delta,gold:d.gold,creditedBalance:d.creditedBalance,retry:d.retry===true});
+      }
       case "admin_stats": {
         const { data, error } = await db.rpc("pvp_admin_stats", { p_owner: who.pid });
         if (error) return json(503, { ok: false, pending: true, error: "Server update pending" });
@@ -316,7 +387,7 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
           rows,
         });
       }
-      case "admin_status": return json(200, { ok: true, owner: true, relicSelfSpawn: true });
+      case "admin_status": return json(200, { ok: true, owner: true, relicSelfSpawn: true, weaponUpgradeV1:true,parrotUpgradeV1:true,selfBootyV1:who.wallet===null&&/^dev:[0-9a-f]{24}$/.test(who.pid) });
       case "admin_register_net": { // any pirate: THEIR OWN net id (pid from whoAmI)
         if (!okNet(b.net_id)) return json(400, { error: "bad net" });
         const d = await rpc("pvp_admin_register", { p_net: b.net_id, p_pid: who.pid, p_name: cleanName(b.name), p_room: String(b.room ?? "").slice(0, 24), p_mode: String(b.mode ?? "").slice(0, 12), p_x: num(b.x), p_y: num(b.y), p_z: num(b.z) });
@@ -403,8 +474,18 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
         return json(200, { ok: true, delta, target: await pocketOf(db, pid as string) });
       }
       case "admin_world_put": { // [v346] OWNER: merge { id: record | null } ('!env', '!col_*', '!noc_*', '!cmod_*', '!cdel_*') into pvp_terrain.pieces
+        const keys=b.set&&typeof b.set==="object"?Object.keys(b.set):[];
+        const densityEdit=keys.some(isDensityId);
+        if(densityEdit||keys.includes(MINIMAP_ID)){
+          if(densityEdit&&!densityEnabled)return noStoreJson(409,{error:"Population density not enabled."});
+          const proof=await adminOwnerProof(who,b);
+          if(!proof.ok)return noStoreJson(403,{error:"Owner session required."});
+          const {data:authorized,error}=await db.rpc("pvp_admin_owner_auth_v1",{p_raw:who.raw,p_owner:who.pid,p_login_hash:proof.hash});
+          if(error)return noStoreJson(503,{error:"Owner session unavailable."});
+          if(authorized!==true)return noStoreJson(403,{error:"Owner session required."});
+        }
         for (let tries = 0; tries < 4; tries++) { // optimistic: only writes over the row it read (updated_at), else re-reads; the terrain rev is untouched (Build Mode never 409s)
-          const { data: cur } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();
+          const { data: cur,error:readError } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();if(readError)throw readError;
           const m = mergeWorld(cur?.pieces, b.set, now); if (m.error) return json(400, { error: m.error });
           const at = new Date(Math.max(now + tries, (Date.parse(cur?.updated_at || "") || 0) + 1)).toISOString();
           if (!cur) { const { error } = await db.from("pvp_terrain").insert({ id: "island", cells: {}, pieces: m.pieces, paint: {}, rev: 0, log: [], updated_at: at }); if (error) { if (tries < 3) continue; throw error; } }

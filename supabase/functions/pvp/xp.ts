@@ -50,7 +50,7 @@ export type XpCtx = {
   xpEnabled?: boolean;
 };
 
-const xpBoardMemo = ttlMemo<XpBoardRow[]>(BOARD_TTL_MS);
+let xpBoardMemo = ttlMemo<XpBoardRow[]>(BOARD_TTL_MS);
 
 export function isXpEnabled(override?: boolean): boolean {
   if (typeof override === "boolean") return override;
@@ -120,7 +120,8 @@ export function sanitizeBoardRows(rows: unknown): XpBoardRow[] {
 }
 
 export function dropXpBoardMemo() {
-  xpBoardMemo.drop();
+  // Retire in-flight pre-rename reads too; they cannot repopulate the new memo.
+  xpBoardMemo = ttlMemo<XpBoardRow[]>(BOARD_TTL_MS);
 }
 
 export async function awardTrustedXp(
@@ -249,6 +250,7 @@ export async function xpAction(ctx: XpCtx, action: XpAction, b: Record<string, u
         lifetimeXp: 0,
         nextLevelXp: XP_LEVEL_THRESHOLDS[1],
         prestige: 0,
+        silverAuraEligible: false,
         revision: 0,
         skeletonUnlocked: false,
         rank: null,
@@ -289,6 +291,12 @@ export async function xpAction(ctx: XpCtx, action: XpAction, b: Record<string, u
         lifetimeXp,
         nextLevelXp: lv.nextLevelXp,
         prestige,
+        // One existing authenticated progress RPC supplies both prestige
+        // sources. Old database deployment may omit the boolean; keep its
+        // existing player-prestige cosmetic behavior until it is upgraded.
+        silverAuraEligible: typeof prog.silver_aura_eligible === "boolean"
+          ? prog.silver_aura_eligible
+          : prog.silver_aura_eligible === undefined && Number.isSafeInteger(prog.prestige) && prog.prestige >= 1 && prog.prestige <= 100,
         revision,
         skeletonUnlocked: !!prog.skeleton_unlocked,
         rank: prog.rank == null ? null : Math.max(1, Math.floor(Number(prog.rank))),

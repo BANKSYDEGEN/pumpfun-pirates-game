@@ -20,6 +20,7 @@ function evidenceCache(scene){
 }
 export function installVoyage(ctx){
  const {world,walker,scope,live,blocked,foot,toast}=ctx;
+ let starterStatus='',starterRedeemed=false;
  let owner='',state=restoreFifthLight(null),loc={},active=true,epoch=0,open=false,expanded=false,busy=false,playing=null,scenePending=null,last='',timer=0,selected='',error='',replays=false,chart=false,skip=false,wait=false,wasLive=false,padFocus=false,localeRefresh=false;
  const host=document.createElement('div'),panel=document.createElement('section');
  host.style.cssText='position:fixed;left:max(10px,env(safe-area-inset-left,0px));z-index:24;pointer-events:none;top:130px';
@@ -59,7 +60,7 @@ export function installVoyage(ctx){
  });
  function account(){
   const id=scope();if(id===owner)return;
-  leavePadFocus();epoch++;owner=id;busy=false;open=false;expanded=false;wait=false;scenePending=null;chart=false;selected='';error='';last='';loc={};
+  leavePadFocus();epoch++;owner=id;starterStatus='';starterRedeemed=false;busy=false;open=false;expanded=false;wait=false;scenePending=null;chart=false;selected='';error='';last='';loc={};
   playing?.();cast?.clear();cache?.move(null);state=restoreFifthLight(null);skip=false;
   try{state=restoreFifthLight(JSON.parse(localStorage.getItem(storyKey(id))));skip=localStorage.getItem(storySkipKey(id))==='1';}catch{}
  }
@@ -88,6 +89,7 @@ export function installVoyage(ctx){
    if(!active||stamp!==epoch||scope()!==owner)return;
    busy=false;last='';if(!ownerProof()){error='Your account changed. Confirm the action again.';return;}
    if(!apply({stage,op,near:true,receipt:r})){error='The shirt counter could not confirm this action. Try again when connected.';return;}
+   if(op==='return'&&r?.reward?.protocol==='voyage_starter_reward_v1')paidStarter(r.reward);
    open=false;wait=false;return;
   }
   if(op==='inspectGear'&&value!==at.value)return;
@@ -96,6 +98,23 @@ export function installVoyage(ctx){
   if(op==='stamp'&&at.key==='glass')ctx.bearing?.();
   if(!apply({stage,op,value,near:true,step:state.step,hull:ctx.hull()})){if(op==='stamp'){error='That answer does not fit the evidence. Read the clue and try again.';last='';}return;}
   open=false;wait=false;
+ }
+ function paidStarter(r){
+  starterRedeemed=true;
+  starterStatus=r.alreadyPaid?ct('Starter reward already paid'):ct('Starter mission paid')+' · +'+r.bootyEarned+' '+ct('Booty')+' · +'+r.xpEarned+' XP';
+  last='';timer=0;toast(starterStatus,3500);
+ }
+ async function redeemStarter(){
+  if(!active||!live()||blocked()||busy||playing||state.stage===0||starterRedeemed||scope()!==owner)return;
+  const stamp=epoch,proof=ctx.ownerProof?.()||(()=>true);
+  busy=true;error='';last='';render();
+  let r;try{r=await ctx.starterShirt(null,'redeem');}catch{}
+  if(!active||stamp!==epoch||scope()!==owner)return;
+  busy=false;last='';timer=0;
+  if(!proof()){error='Your account changed. Confirm the action again.';return;}
+  // A later device journal stage is not a payment receipt.
+  if(r?.reward?.protocol==='voyage_starter_reward_v1')paidStarter(r.reward);
+  else starterStatus=ct('No confirmed starter reward to redeem yet.');
  }
  // Cinematics never grant combat immunity. Keep normal progress and
  // journal replay available, and only start/continue in the same existing
@@ -122,7 +141,7 @@ export function installVoyage(ctx){
   b.onclick=e=>{e.preventDefault();e.stopPropagation();if(padFocus&&!focusContext()){leavePadFocus();return;}fn();};return b;
  }
  function render(){
-  const job=jobs[state.stage],action=loc.close&&loc.op,signature=[language(),state.stage,state.step,state.accepted,state.shirt,state.cask,state.lamps.join(),state.fort.join(),loc.label,loc.task,action,selected,open,expanded,padFocus,error,busy,replays,chart,skip,wait,scenePending?.id].join('/');
+  const job=jobs[state.stage],action=loc.close&&loc.op,signature=[language(),starterStatus,starterRedeemed,state.stage,state.step,state.accepted,state.shirt,state.cask,state.lamps.join(),state.fort.join(),loc.label,loc.task,action,selected,open,expanded,padFocus,error,busy,replays,chart,skip,wait,scenePending?.id].join('/');
   if(last===signature)return;
   const prior=(padFocus||localeRefresh||(open&&language()!=='en'&&padActive()))&&panel.contains(document.activeElement)?document.activeElement:null;
   const priorKey=prior?.dataset.journalControl;localeRefresh=false;
@@ -159,6 +178,8 @@ export function installVoyage(ctx){
   }else node('div',ct('The Mercy’s crew made it home. Kit and his mother are together under the bell at the Gilded Kraken.'),'padding:7px');
   if(!open){
    if(state.stage>=21){button(ct(chart?'Fold the map':'Pilot’s treasure map'),()=>{chart=!chart;last='';},false,'chart');if(chart){const canvas=node('canvas','','width:100%;height:auto;border:1px solid #ba914c;border-radius:5px');canvas.width=900;canvas.height=346;const g=canvas.getContext('2d');if(g)drawChart(g,9);}}
+   if(starterStatus)node('div',starterStatus,'font-size:11px;color:#a4ebce;padding:5px');
+   if(state.stage>0&&ctx.starterShirt&&!starterRedeemed)button(ct('Check starter reward'),redeemStarter,false,'starter-reward');
    if(scenePending&&!skip)node('div',ct('Scene ready · watch when safely ashore.'),'font-size:11px;color:#b8dbec;padding:5px');
    button(ct(replays?'Close scenes':'Scenes & playback'),()=>{replays=!replays;last='';},false,'scenes');
    if(replays){

@@ -2874,7 +2874,11 @@ export function createPvp(K) {
   }
 
   async function starterShirt(item,op='') {
-    const r=await voyageStarterShirt(snapshot(),item,op);
+    const same=captureInventoryOwner(),r=await voyageStarterShirt(snapshot(),item,op);
+    if(!same())return null;
+    if(r?.reward?.protocol==='voyage_starter_reward_v1'&&(r.owner||r.rev>=(shopCache().rev??0))){
+      serverGold(r.gold,{rev:r.rev,owner:r.owner});if(!r.reward.alreadyPaid)sfx.coin?.();
+    }
     if(r?.outfit){
       profile.gearOwned=[...new Set([...(profile.gearOwned||[]),'outfit:'+r.outfit])];
       profile.gear=cleanGear({...profile.gear,outfit:r.outfit});
