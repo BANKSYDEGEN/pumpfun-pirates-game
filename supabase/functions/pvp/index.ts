@@ -1,3 +1,4 @@
+import { objectiveDirectAction, objectiveDirectState } from "./objectiveDirect.ts";
 import { gunsmithAction } from "./gunsmithV2.ts";
 import {fleetQaAction,FLEET_QA_ACTIONS} from "./fleetQa.ts";
 // PUMPFUN PIRATES · Supabase Edge Function `pvp`: wallet-signed PvP saves (gold, upgrades, skins, K/D).
@@ -895,6 +896,11 @@ Deno.serve(async (req) => {
         if (ROULETTE_ACTIONS.includes(String(b.action) as any)) return await rouletteAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [Emerly] LIVE ROULETTE
         if (ADMIN_ACTIONS.includes(String(b.action) as any)) return await adminAction({ db, whoAmI, json }, String(b.action), b); // [admin-menu] who.owner checked inside
         if (LOOT_ACTIONS.includes(String(b.action) as any)) return await lootAction({ db, whoAmI, json }, String(b.action), b); // [backpack-pvp]
+        if (b.action==="isl_objective_direct_state") return await objectiveDirectState({db,whoAmI,sha256,json},b);
+        if ((b.action==="isl_crate"||b.action==="isl_horde")&&(b.paymentVersion!==undefined||b.recoverOnly!==undefined)) {
+          if(b.paymentVersion!=="direct-v1")return json(400,{error:"invalid objective protocol"});
+          return await objectiveDirectAction({db,whoAmI,sha256,json},String(b.action),b);
+        }
         if (ISLAND_ACTIONS.includes(String(b.action) as any)) return await islandAction({ db, xpEnabled: isXpEnabled(), whoAmI, json, acctBump }, String(b.action), b); // [v349 money-makers]
         if (FRIEND_ACTIONS.includes(String(b.action) as any)) return await friendAction({ db, whoAmI, json,fleetEnabled:(await fleetMode())?.enabled===true }, String(b.action), b); // [v356 friends]
         if (PET_ACTIONS.includes(String(b.action) as any)) return await petAction({ db, whoAmI, json }, String(b.action), b); // [pets R1]

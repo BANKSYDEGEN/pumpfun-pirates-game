@@ -18,10 +18,10 @@ test('Fight Night is additive in the same real local save, no new chapter reset'
 test('actual cue source sees only real, fresh positive wave and crate receipts',async()=>{
  const W=()=>({x:2,y:1,z:4}), paid=[], legacy=[];
  let response={};
- const args={W,walkerOn:()=>true,houses:null,battle:null,captureVoyage:()=>id=>paid.push(id),
-  horde:{run:'existing',paid:0},api:{call:()=>response,st:{},save(){},onKill(id){legacy.push(id)}},
+ const args={W,objectiveRewardMode:()=>false,haulPayment:null,walkerOn:()=>true,houses:null,battle:null,captureVoyage:()=>id=>paid.push(id),
+  horde:{run:'existing',paid:0,rewardMode:false},api:{call:()=>response,st:{},save(){},onKill(id){legacy.push(id)}},
   say(){},why:String,gfmt:String,deviceXp:{completeHordeWave(){legacy.push('xp');return 0}},
-  carry:{tier:'standard',run:'existing',to:'harbor'},stopCarry(){},SITES:{buyers:{harbor:W()}},C:{CRATE:{deliverR:3},crateGold:()=>5},G:()=>1};
+  carry:{tier:'standard',run:'existing',to:'harbor',rewardMode:false},stopCarry(){},SITES:{buyers:{harbor:W()}},C:{CRATE:{deliverR:3},crateGold:()=>5},G:()=>1};
  const hooks=chunk('async function payWave','function endHorde')+chunk('async function deliver','function tickCrate');
  const [wave,crate]=Function(...Object.keys(args),hooks+'return [payWave,deliver]')(...Object.values(args));
  for(response of [{ok:false},{ok:true,practice:true,delta:8},{ok:true,retry:true,delta:8},{ok:true,delta:0}]){

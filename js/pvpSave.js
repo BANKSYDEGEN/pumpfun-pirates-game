@@ -958,6 +958,39 @@ export const takenByAccount = (n) => !!n && nameAccount.toLowerCase() === String
 // set the password, whose old key was retired).
 const ACCT_KEY = 'pfp_acct_v1', GUEST_KEY = 'pfp_acct_guest_v1', ACCT_NOTE_KEY = 'pfp_acct_note', ACCT_SYNC_MS = 10000;
 function acct() { try { const a = JSON.parse(ls.get(ACCT_KEY) || 'null'); return a && a.token && Date.parse(a.expires_at) > Date.now() ? a : null; } catch { return null; } }
+export function directObjectiveEligible(){
+ if(acctFrozen)return null;
+ if(session())return true;
+ const a=acct();if(a&&!a.owner||!a&&ls.get(ACCT_KEY))return false;
+ if(ownerAll||a?.owner||group)return !!group;
+ return true;
+}
+// An explicit authenticated server OFF enables the preexisting legacy route
+// only before starting an activity. Unknown/expired status never downgrades it.
+let directState=null,directStateRequest=null;
+export function directObjectiveMode(){
+ const eligible=directObjectiveEligible();
+ if(eligible!==true)return eligible;
+ if(directState?.identity===equipIdentity()&&directState.until>Date.now())return directState.enabled;
+ void refreshDirectObjectiveState();return null;
+}
+export async function refreshDirectObjectiveState(){
+ if(directObjectiveEligible()!==true)return directObjectiveEligible();
+ const same=captureInventoryOwner(),identity=equipIdentity();
+ if(directState?.identity===identity&&directState.until>Date.now())return directState.enabled;
+ if(directStateRequest?.identity===identity)return directStateRequest.promise;
+ const request={identity,promise:null};
+ request.promise=(async()=>{
+  const s=session();
+  try{
+   const r=await api('isl_objective_direct_state',s?{token:s.token}:{dk:deviceKey()},{receiptCurrent:same});
+   if(!same()||directObjectiveEligible()!==true||r?.ok!==true||r.protocol!=='island_objective_direct_v1'||typeof r.enabled!=='boolean')return null;
+   directState={identity,enabled:r.enabled,until:Date.now()+60000};return r.enabled;
+  }catch{return null;}
+  finally{if(directStateRequest===request)directStateRequest=null;}
+ })();
+ directStateRequest=request;return request.promise;
+}
 export const accountInfo = () => { const a = acct(); return a ? { name: a.name, owner: !!a.owner, expires_at: a.expires_at } : null; };
 let acctPending = null, acctTimer = 0, acctHeld = 0, acctBought = false;
 // [v106] set when this device switches pirates (log in / log out / logged out elsewhere): the old pirate's in-memory save
@@ -1157,7 +1190,9 @@ export async function invApi(action, body = {}) {
   if(!same())return stale;
   const s = session(), { action: subAct, ...rest } = body || {};
   const needsAdminAccount = action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'||k==='!hud_minimap'));
-  const adminAccount = needsAdminAccount&&!s ? acct()?.token : null;
+  const directObjective=(action==='isl_crate'||action==='isl_horde')&&rest.paymentVersion==='direct-v1';
+  if(directObjective&&directObjectiveEligible()!==true)return {ok:false,status:409,error:'direct objective unavailable'};
+  const adminAccount = (needsAdminAccount||directObjective&&acct()?.owner)&&!s ? acct()?.token : null;
   try {
     const r=await api(action, { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(subAct != null && rest.subAction == null ? { subAction: subAct } : {}), ...rest, ...(action==='inv_state'?{mapPoolRevision:2}:{}), ...(adminAccount?{acct:adminAccount}:{}) },
       {receiptCurrent:same});

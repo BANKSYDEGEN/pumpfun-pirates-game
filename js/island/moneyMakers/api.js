@@ -13,7 +13,7 @@ const PVP_ONLY = new Set(['isl_bounty_post', 'isl_bounty_claim', 'isl_duel_post'
 const rid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 export { rid };
 
-export function createMMApi({ pvp, game, updateHud, sfx } = {}) {
+export function createMMApi({ pvp, game, updateHud, sfx, suppressPendingRead } = {}) {
   let live = null;              // null = not asked yet, true = 053 answered, false = practice mode
   const st = load();
   function load() { let s = null; try { s = JSON.parse(localStorage.getItem(LS) || 'null'); } catch {} s ||= {};
@@ -23,8 +23,10 @@ export function createMMApi({ pvp, game, updateHud, sfx } = {}) {
   function save() { try { localStorage.setItem(LS, JSON.stringify(st)); } catch {} }
   const pv = () => { try { return pvp?.() || null; } catch { return null; } };
   const gold = () => game?.gold | 0;
-  function rebase(r) { // the server moved gold: take its number (owner = his pot)
-    if (!r || r.gold == null || !Number.isFinite(+r.gold)) return; const p = pv();
+  function rebase(r,action) { // the server moved gold: take its number (owner = his pot)
+    if (!r || r.gold == null || !Number.isFinite(+r.gold)) return;
+    if(action==='isl_state'&&suppressPendingRead?.())return; // exact pending objective adopts its own receipt
+    const p = pv();
     if (p?.serverGold) { try { p.serverGold(+r.gold, { rev: r.rev ?? null, owner: !!r.owner }); } catch {} }
     else if (game) game.gold = Math.max(0, Math.floor(+r.gold));
     try { updateHud?.(); } catch {} if ((+r.delta || 0) > 0) sfx?.coin?.();
@@ -40,7 +42,7 @@ export function createMMApi({ pvp, game, updateHud, sfx } = {}) {
     if (/^isl_(bounty_post|duel_post|duel_accept|bet|timer_start)$/.test(action)) { try { await p.flushNow?.(); } catch {} } // sea gold reaches the server before a stake
     let r = null; try { r = await p.inv.call(action, body); } catch { r = null; }
     if (!r) return live === true ? { ok: false, error: 'offline' } : { ok: false, error: 'offline', fallback: true };
-    if (r.ok) { live = true; rebase(r); takeGoods(r); return r; }
+    if (r.ok) { live = true; rebase(r,action); takeGoods(r); return r; }
     if (FALLBACK.test(String(r.error || '')) || (r.status | 0) >= 500 || r.status === 404 || /^pvp isl_\w+ \d+$/.test(String(r.error || ''))) { if (live === true) return { ok: false, error: 'offline' }; live = false; return { ...r, fallback: true }; } // no 053 / no server: practice (never after the live server answered this session)
     live = true; if (r.gold != null) rebase({ gold: r.gold, owner: r.owner }); return r;
   }

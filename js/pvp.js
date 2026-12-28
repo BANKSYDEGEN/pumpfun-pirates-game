@@ -46,7 +46,7 @@ import { isBerthTransfer } from './dock/berthSync.js';
 import { SAIL_ALL, SAIL, clampSail, inSailSea, islandSpawnRing } from './dock/canoe.js'; // [Emerly sail-around]
 import { PVP_DEATH_BONUS, PVP_BR_DEATH_LOSS, PVP_AI_GOLD, PVP_PILE_LIFE, PVP_RESPAWN, PVP_PROTECT, PVP_AI_SHIPS, PVP_ARENA_R, PVP_MAX_CARRY, PVP_AFK, PVP_OFFER } from './config.js';
 import { paintCaptainLevelName } from './accountProgressHud.js';
-import { noteServerGold } from './pvpSave.js'; // [v342] casino: the server already moved the gold
+import { noteServerGold,directObjectiveEligible } from './pvpSave.js'; // [v342] casino: the server already moved the gold
 import { loadProfile, saveProfile, walletSignIn, linkWallet, walletSession, signOut, kd, cleanProfile, blankProfile, claimKill, holderStatus, holderClaim, saveAirdrop, confirmAirdrop, nameToast, pvpTicket, fleetQaApi, fetchMe, clearKillsTopCache, checkName, renameEverywhere, ownerAllSkins } from './pvpSave.js';
 import { setOwnedSkins } from './pvpSkins.js';
 import { BATTERY_GUNS, BATTERY_RANGE, shotRecent as batteryShotRecent } from './dock/battery.js'; // [v171] cliff guns: tagged hit validation
@@ -489,6 +489,18 @@ export function createPvp(K) {
   // [v342] BANKSY t1810u/t1811u casino gold: flush this device's save to the server BEFORE a wager (gold earned at sea is there first) ...
   function flushNow() { if (!profile) return Promise.resolve(null); profile = snapshot(); return saveProfile(profile, { now: true }).catch(() => null); }
   // ... and take the server's balance after it (casino_play moved it there): every sync path re-bases, nothing is debited / credited twice
+  async function adoptDirectObjective(r,baseline){
+    const same=captureInventoryOwner();
+    if(directObjectiveEligible()!==true||r?.syncMode!=='direct'||!Number.isInteger(r.gold)||!Number.isInteger(r.rev))return false;
+    if(r.owner){const saved=await flushNow();return same()&&saved?.ok===true&&saved.group===true;}
+    if(!same()||!profile)return false;
+    if((profile.rev|0)>=r.rev)return true; // a same/newer canonical revision was already adopted
+    // An unrelated local credit/spend during ambiguous payment must never
+    // be overwritten by the stale absolute reply. Wait for normal sync or
+    // re-entry to reconcile the newer revision before counting this receipt.
+    if(!Number.isFinite(baseline)||game.gold!==baseline)return false;
+    serverGold(r.gold,{rev:r.rev,owner:false});return same()&&game.gold===r.gold;
+  }
   function serverGold(g, { rev = null, owner = false } = {}) {
     const v = noteServerGold(g, { rev, owner }); game.gold = v;
     if (profile && rev != null && !owner) profile.rev = Math.max(0, rev | 0);
@@ -2891,7 +2903,7 @@ export function createPvp(K) {
     }
     return r;
   }
-  const api = { prepareBerth,refreshArrivalBerth,consumeBerthPlan,cancelBerthPreparation,abortArrival,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
+  const api = { prepareBerth,refreshArrivalBerth,consumeBerthPlan,cancelBerthPreparation,abortArrival,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, adoptDirectObjective, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,

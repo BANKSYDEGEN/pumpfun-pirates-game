@@ -224,7 +224,14 @@ export function installVoyage(ctx){
   if(action==='haul'&&state.stage===7)apply({op:'haul',paid:true});
   else if(action==='patrol'&&(state.stage===8||state.stage===16))apply({op:'patrol',paid:true,step:state.step,spawn:detail?.spawn});
   else if(action==='wave'&&state.stage===10)apply({op:'wave',paid:true,step:state.step});
- },()=>scope()+'|'+epoch+'|'+state.stage+'|'+state.step+'|'+state.accepted);
+ },()=>scope()+'|'+epoch+'|'+state.stage+'|'+state.step+'|'+state.accepted,action=>{
+   if(!active||!live()||scope()!==owner)return null;
+   const stable=s=>owner+'|'+s.stage+'|'+s.step+'|'+s.accepted;
+   let persisted=null;try{const raw=JSON.parse(localStorage.getItem(storyKey(owner)));if(raw?.v===1&&Number.isInteger(raw.stage))persisted=stable(restoreFifthLight(raw));}catch{}
+   const eligible=state.accepted&&(action==='haul'&&state.stage===7||action==='wave'&&state.stage===10&&state.step===1);
+   return {current:stable(state),persisted,eligible};
+ });
+
  function painted(){if(active&&live()&&scope()===owner&&ctx.atStand()&&state.stage===3)apply({op:'paint',near:true,applied:true});}
  function dispose(){leavePadFocus();unsubPad();unsubLocale();active=false;epoch++;playing?.();cast?.clear();cache?.dispose();unsub();host.remove();const i=world.footInteract.indexOf(q);if(i>=0)world.footInteract.splice(i,1);}
  return {tick,dispose,talk:ask,dismissOffer:close,get offerOpen(){return open;},get cardOpen(){return open;},active:()=>active&&live(),showing:()=>false,

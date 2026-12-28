@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1304'; // Guarded sharper loading montage
+const VERSION = 'pfp-v1305'; // Confirmed island objective payments
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -536,7 +536,7 @@ const SHELL = [
   "./js/island/areas/treasureTrader.js", "./js/island/areas/usa250.js", "./js/island/buildBuildings.js",
   "./js/island/casinoFelt.js", "./js/island/casinoLook.js", "./js/island/clothesLook.js",
   "./js/island/d2Blender.js", "./js/island/gateJunction.js", "./js/island/main.js",
-  "./js/island/moneyMakers/api.js", "./js/island/moneyMakers/config.js", "./js/island/moneyMakers/enemies.js", "./js/island/moneyMakers/pillyHud.js",
+  "./js/island/moneyMakers/api.js", "./js/island/moneyMakers/directObjective.js", "./js/island/moneyMakers/objectivePayment.js", "./js/island/moneyMakers/config.js", "./js/island/moneyMakers/enemies.js", "./js/island/moneyMakers/pillyHud.js",
   "./js/island/moneyMakers/props.js", "./js/island/moneyMakers/shopFronts.js", "./js/island/moneyMakers/staticBatch.js",
   "./js/island/outfitStore.js", "./js/island/paveCover.js", "./js/island/roomGen.js",
   "./js/island/shipStore.js", "./js/island/shopKeepers.js", "./js/island/treeCollision.js",
@@ -835,12 +835,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1304",
+  "version": "v1305",
   "files": {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "06c9ebc1a0e0352174b68f47c21c601dae8c7ee477f91221b6f2aa6c8942197d",
+    "./index.html": "1712205d84daa941a753392fee7445322391d678e906f5d4340d170788eedb03",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -852,7 +852,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "5283d271aab4b1fea9aee8a74638361227008274a8cb08197f0317bbc8fa2200",
+    "./js/buildVersion.js": "cd4875e2c8ea7adf5f4fbe9a078a1163622fd96bdee8468807bd63da0072b655",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -879,7 +879,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/digVisual.js": "f0bf7a6b8d528c0804e074fa5bbc8d0262cdb4699741352c31c3a8977676ced9",
     "./js/dock/drownedBellPlayable.js": "49516ec614870386af9a9652d9ba1da6e7c40dbc72c60190425c239fd7a1ce5e",
     "./js/dock/drownedBellScenes.js": "6aea91423ec97f74db27883d15d283a273dbebd4832f94080ada6519ee2eb1df",
-    "./js/dock/fifthLight.js": "e4f08730075f6138d757e0810e9e3e3cc6de6ed37cedce1dc02db962f2f88a52",
+    "./js/dock/fifthLight.js": "a1c83da1a4d98b8431cc1db03ca3582218fd90fa70e65a9612a42b0258b591d5",
     "./js/dock/fifthLightCampaign.js": "d1539b2fd4c1d54844e6a27ba057e5765d65958b115999c3ce6e4cfd745bf874",
     "./js/dock/fifthLightCast.js": "093d4423a2fffbd04a084cc81e8ca24304e2b2f426696e458b4a0636b0c2bd08",
     "./js/dock/fifthLightLocal.js": "68b1ce6c33e04b670f646c827de1f0b38927387350b567b45f1d479c271bac55",
@@ -889,7 +889,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/harborShipModel.js": "47b0ca759b74291b8d97b2659c915a460f529676cb5c9b0fe5b757f663200dc0",
     "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
     "./js/dock/houses.js": "a02a69af720b42a9182fe4babd65d38e128916c3b5e099beaf9af9211acd8fde",
-    "./js/dock/index.js": "2ac257d2e796ab8e0a95944f4b662e1102492f4d8083dcf85f598cac98129265",
+    "./js/dock/index.js": "f8072d4962c47fa7428f7f182cd9f06aa827fadc97711c68aa0023e8415a252f",
     "./js/dock/indoorWalls.js": "351ab012f792346851c07ed4682b86dfda2e58d5a5326cb77350738e1a74ba32",
     "./js/dock/ladders.js": "011ae0c249b75f87e8cceaed2d44ef6dec2b2561a55adb80d503575d279253aa",
     "./js/dock/ledgeMantle.js": "219a6b049666987ff7da0adfd7766b1fe79f256eae8ad0949746f49e0ee9ee2f",
@@ -914,6 +914,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/thornPractice.js": "8261dc8fa9e8e34929a3007eb31ee0aca9f0473c5bc1edff0c5d5ad6e2c0b39b",
     "./js/dock/treasure.js": "53717ddaa88e42ace3de7b84e996e4c2d422ea8b6c31e7330dd3007752674d29",
     "./js/dock/underwaterLook.js": "93d93ad597689513f3fab6e5e80ffa3dbd9d2965cbd1835d38f2cd2d1c6bc6c3",
+    "./js/dock/voyageEvents.js": "03686c53be440172ac02306238f2acd9a47ad90505b8cf8d9d0dd9dfa8316dd7",
     "./js/dock/world.js": "a4c988c54fc63a6b099f4293821f47058d3e6e102703f38040653440180a7b36",
     "./js/dock/zipline.js": "7c62ead555f1202cf1395aa82c3c8bcb4250e1ce96017cc817f2e7c0bd8b8537",
     "./js/emotes.js": "e7f51cbdcf7e9108f992082fce2a66b7a447100bca51889c0e5db08f1eff3055",
@@ -997,8 +998,11 @@ const RELEASE_INTEGRITY = {
     "./js/island/liveWheel.js": "e7920185f355898ed67c7fdcfadaa70577d8004f01e3de9dfdea9bf2d4346232",
     "./js/island/look.js": "6e15733021edf3502e09f3d095d420ece7fd2ecf2a746dae7a704cefba574339",
     "./js/island/meadow.js": "5b9118ac6c1b31e135cec46544edf0aecb3b37e6a79836ffc0522a6273362d2e",
+    "./js/island/moneyMakers/api.js": "afb0d3cb4750fad7ad547c5f74e5e71800b06e73bb378829cc098ee9187a8160",
+    "./js/island/moneyMakers/directObjective.js": "9a97b81ec949b522a50c1368c5f7d1c681447bbfb5158dca1d3a6caedfcdb88f",
     "./js/island/moneyMakers/enemies.js": "7ce37d4c4e8c2cb74fc88e55d54f40668c242f503e04503ba4871a76e0970110",
-    "./js/island/moneyMakers/index.js": "1a000177190af80172ed15de7ddca2a88ce5596198fd709a33a330fbcf1e08e0",
+    "./js/island/moneyMakers/index.js": "e87d92c9eb22d7b8bb313be70ca947ca1ac8be84f459fe295448108521c84ee2",
+    "./js/island/moneyMakers/objectivePayment.js": "27345c077e55970fdcc63d79ad2070b67be550f79c9027e9d11eedbe97d3622f",
     "./js/island/moneyMakers/pillyHud.js": "1636a207cb966474f975e4c309de6151229f5ad0399d781fd4321b182576f47d",
     "./js/island/moneyMakers/props.js": "c00db65e1847ad92cb0b67e79dc715e52a746487d8e54d8a216523fed6415a32",
     "./js/island/moneyMakers/ui.js": "42a1d9cf98f60bc8b50898f92e5785bd9f3ebdbfde9d00a56a6fc701e8604415",
@@ -1089,9 +1093,9 @@ const RELEASE_INTEGRITY = {
     "./js/privateerPreviewRig.js": "e2e769e234b0e1cec0f9e3e626a870d65962f11198dd6260999b96003153de90",
     "./js/props.js": "0617529d8f12554d0015c02d8e6d7a421a2abd4fc7b86f2bbc83ae607abb6a2a",
     "./js/pumpfun/model.js": "5885968dc60b392d2c9b4020e3e65eb4b3ad8b314cd91cbf41d0e5b12e2f0a4d",
-    "./js/pvp.js": "3989e456ea40a9f0573066d780377daf03e0fe392cfcbac6b0acbf7641024aa0",
+    "./js/pvp.js": "670866366f82138d850e61995b75047a7e59b1a83b53f9e74d36ec91785a5c0e",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
-    "./js/pvpSave.js": "256cf74853f43cdcb1a0a7c991d2d698109821e2052e126b17f499c47dce39e2",
+    "./js/pvpSave.js": "2f6de6b4c51091450025d1a6daa578569fbcc4784ed604c266c50369eb1bf00e",
     "./js/quartersFinish.js": "99143172f67e890c1e796d3246a310bcac33373d7c8b292e91e27580abbd31fb",
     "./js/raiderMotion.js": "6b35386c6a1f84bb464b8f78f21ebc2ad7ca26cfbb2a536c9c290a0c7c28fa10",
     "./js/seaLife.js": "83f208db689302e8683f967818e5c010894d71caff81baf9b38c5cab8001f81c",

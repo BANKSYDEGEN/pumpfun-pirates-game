@@ -1,3 +1,4 @@
+import {voyageRecoveryScope,captureVoyage as captureRecoveredObjectiveVoyage} from './voyageEvents.js';
 import {getRunLevels} from '../shop.js';
 import { gfxFlags } from '../phoneMode.js';
 import {routineActionNotice,mountGameNotice} from '../actionNotices.js';
@@ -117,7 +118,7 @@ import { createShoreRoster,createShoreCrewCombat } from '../onfoot/shoreCrew.js'
 import {createThornPractice} from './thornPractice.js';
 import { healthStrip,updateHp,tickCrewHp,releaseCrewHp } from '../island/moneyMakers/pillyHud.js';
 import { createCrewFight,createCrewSkirmishHud } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
-import { ownerAllSkins, shopCache, accountInfo, invApi, captureInventoryOwner, walletSession, holderStatus } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
+import { ownerAllSkins, shopCache, accountInfo, invApi, captureInventoryOwner, walletSession, holderStatus,directObjectiveMode,directObjectiveEligible,refreshDirectObjectiveState,adminPreferenceScope } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
 
 const CSS = `
 #dk-safe{position:fixed;left:50%;top:calc(var(--safe-t,0px) + 54px);transform:translateX(-50%);z-index:7;pointer-events:none;font:22px 'Just Another Hand',cursive;letter-spacing:.06em;color:#7cff6b;background:rgba(22,22,22,.72);border:2px solid #7cff6b;border-radius:999px;padding:2px 14px 0;white-space:nowrap;display:none}
@@ -1597,7 +1598,10 @@ export async function createDock(ctx) {
     saveGold: () => { try { ctx.pvp?.()?.save?.({ now: true, force: true }); } catch {} },
     inventory: () => inventory, pvp: () => ctx.pvp(), low: LOW, game, ocean, islands, openWardrobe: (from) => openWardrobe(from), // [t408u]
   }); } catch (e) { console.warn('[storage-houses]', e); } // [Emerly storage-houses]
-  const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ voyageLeg:()=>story?.leg?.(), scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms, cue) => toast(m2, ms, cue), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot, oxygen:scubaSnapshot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
+  const mmReady=import('../island/moneyMakers/index.js').then(async m=>{
+    const ownerProof=captureInventoryOwner(),scope=directObjectiveEligible()===true?await adminPreferenceScope():null;
+    void refreshDirectObjectiveState();
+    return m.createMoneyMakers({ directObjectiveReady:directObjectiveMode,directOwnerProof:captureInventoryOwner,directObjective:m.createDirectObjectiveFactory({mode:directObjectiveEligible,identity:()=>ownerProof()?scope:null,captureOwner:captureInventoryOwner,flushLocal:()=>ctx.pvp()?.flushNow?.(),snapshotGold:()=>game.gold,adoptReceipt:(r,b)=>ctx.pvp()?.adoptDirectObjective?.(r,b),call:invApi,uuid:()=>crypto.randomUUID(),storage:localStorage,storageKey:'pfp_pvp_save_v1',recoveryScope:voyageRecoveryScope,captureRecoveryVoyage:captureRecoveredObjectiveVoyage,notify:m=>toast(m,3000)}),voyageLeg:()=>story?.leg?.(), scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms, cue) => toast(m2, ms, cue), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot, oxygen:scubaSnapshot });}).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
   let shipHull = null; try {
     shipHull = createShipHull({
       scene, world, walker, pirate, crewF, petF, fnet, camera, renderer, game,

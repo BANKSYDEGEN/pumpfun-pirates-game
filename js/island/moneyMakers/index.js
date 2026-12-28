@@ -1,3 +1,4 @@
+export {createDirectObjectiveFactory} from './directObjective.js';
 import {wildCrabs} from '../wildCrabs.js';
 import {captureVoyage} from '../../dock/voyageEvents.js';
 import { getPulse } from '../../pulse.js';
@@ -155,7 +156,7 @@ export function createMoneyMakers(ctx) {
   const { scene, world, layout, walker, pirate, battle, houses, fnet, game, toast, sfx, touch } = ctx;
   if (!C.MM_ON) return null;
   const root = new THREE.Group(); root.name = 'mm_money_makers'; world.root.add(root);
-  const api = createMMApi({ pvp: ctx.pvp, game, updateHud: ctx.updateHud, sfx });
+  const api = createMMApi({ pvp: ctx.pvp, game, updateHud: ctx.updateHud, sfx,suppressPendingRead:()=>ctx.directObjective?.pending?.()===true });
   const ui = createMMUi();
   const G = (x, z) => world.ground(x, z);
   const put = (o, x, z, ry = 0, y = null) => { o.position.set(x, y ?? G(x, z), z); o.rotation.y = ry; root.add(o); if(o.isGroup) batchShopFront(o); return o; };
@@ -323,13 +324,30 @@ export function createMoneyMakers(ctx) {
     if (creditSince && cr.length && st.gold != null) { try { ctx.pvp?.()?.serverGold?.(st.gold, { rev: st.rev, owner: !!st.owner }); } catch {} } // a duel / bet win landed on the server: re-base
     creditSince = st.last_id || creditSince;
   }
+  // Direct receipt recovery is opt-in for verified guest/wallet/owner
+  // saves. Ordinary nonowner accounts still use their existing path.
+  const objectiveRewardMode=()=>ctx.directObjectiveReady?ctx.directObjectiveReady():false;
+  let haulPayment=null,wavePayment=null;
+  let recoveryAt=0;
+  async function servicePayment(job,force=false){
+    if(!job||job.busy||job.done||(!force&&performance.now()<job.next)||(force&&job.lastAttempt!=null&&performance.now()-job.lastAttempt<750))return;
+    job.busy=true;job.lastAttempt=performance.now();job.next=job.lastAttempt+5000;
+    let result;try{result=await job.payment.attempt();}catch{result={state:'pending',error:'payment unavailable'};}
+    job.busy=false;
+    if(!result||!['pending','paid','terminal'].includes(result.state))result={state:'pending',error:'payment unavailable'};
+    if(result.state==='pending'){job.error=result.error||'payment pending';say(job.label+' · PAYMENT PENDING<small>Retrying safely; no payment confirmed yet.</small>',2200);return;}
+    job.done=true;job.finish(result);
+  }
   // ---- the Skeleton Horde ----
   const horde = { on: false, run: '', wave: 0, next: 0, kills: 0, paid: 0, cool: 0, xpWave: null };
   function startHorde() {
+    if(wavePayment){servicePayment(wavePayment,true);return;}
+    const rewardMode=objectiveRewardMode();
+    if(rewardMode!==false&&rewardMode!==true){say('PAYMENT STATUS UNAVAILABLE<small>Retry the Fight Master shortly.</small>');return;}
     if (horde.on) return; const now = performance.now() / 1000; if (now < horde.cool) { say(`THE GONG IS STILL RINGING · ${Math.ceil(horde.cool - now)}s`); return; }
     if ((api.st.hordeRuns | 0) >= C.HORDE.runsPerDay) { say('THE HORDE IS SPENT FOR TODAY'); return; }
     const start=hordeArena.start(); if(!start){say('THE ARENA FLOOR IS BLOCKED');return;}
-    Object.assign(horde, { on: true, run: rid('horde'), wave: 0, next: now + 3, kills: 0, paid: 0 }); hordeRing.visible = true;
+    Object.assign(horde, { on: true, run: rid('horde'), wave: 0, next: now + 3, kills: 0, paid: 0, rewardMode,ownerProof:ctx.directOwnerProof?.()||null }); hordeRing.visible = true;
     api.st.hordeRuns = (api.st.hordeRuns | 0) + 1; api.save(); fm.userData.gong.rotation.z = 0.4; try { sfx?.cannon?.(0.25); } catch {}
     const w = W(), [x,z] = start; w.x = x; w.z = z; w.y = G(x, z); walker.snapCam?.(); if (battle?.setStance && !(battle.stance > 0)) try { battle.setStance(1, true); } catch {}
     say('🔔 THE PILLY HORDE RISES<small>5 waves · stay within the glowing sand boundary</small>', 2600);
@@ -352,7 +370,23 @@ export function createMoneyMakers(ctx) {
     return true;
   }
   async function payWave(n, fought) {
-    const voyage=captureVoyage(); const run = horde.run, r = await api.call('isl_horde', { run, wave: n });
+    const voyage=captureVoyage(); const run=horde.run;
+    if(horde.ownerProof&&!horde.ownerProof()){endHorde(false,'captain changed');return;}
+    if(horde.rewardMode!==false){
+      const payment=fought&&horde.rewardMode===true&&horde.ownerProof?.()?ctx.directObjective?.({action:'isl_horde',run,wave:n,voyage}):null;
+      if(!payment){endHorde(false,'wave payout could not be confirmed');return;}
+      const job={payment,run,n,next:0,busy:false,done:false,label:'WAVE '+n,finish(result){
+        if(wavePayment!==job)return;wavePayment=null;
+        if(result.state!=='paid'){if(horde.on&&horde.run===run)endHorde(false,'wave was not paid');if(result.error!=='identity_changed')say(why({error:result.error}));return;}
+        const r=result.receipt,g=r.credited|0;
+        if(horde.run===run)horde.paid+=g;
+        let xp=0;try{xp=deviceXp.completeHordeWave(run,n);}catch{}
+        if(horde.on&&horde.run===run){if(n>=5)endHorde(true);else horde.next=performance.now()/1000+12.5;}
+        say('💀 WAVE '+n+' CLEARED · '+(g?'+'+gfmt(g):'WALLET FULL')+(xp?' · +'+xp+' device XP':''),2600);
+      }};
+      wavePayment=job;return servicePayment(job,true);
+    }
+    const r = await api.call('isl_horde', { run, wave: n });
     if (r?.ok) {
       const g = r.delta | 0; horde.paid += g;
       if (fought && !r.practice && !r.retry && n>=1 && g>0) voyage('wave');
@@ -366,11 +400,13 @@ export function createMoneyMakers(ctx) {
   function tickHorde() { if (!horde.on) return; const now = performance.now() / 1000, w = W();
     hordeRing.material.opacity=.91+.09*Math.sin(now*1.9);
     if (!hordeArena.legal(w.x,w.z,w.y)) { endHorde(false, 'you left the arena floor'); return; }
+    if(wavePayment?.run===horde.run)return;
     const al = pve.alive('horde').length;
     if (horde.wave > 0 && al === 0 && horde.next === 0) {
       const n = horde.wave, proof = horde.xpWave;
       const fought = walkerOn() && !(battle?.me?.down > 0) && !houses?.inHouse && !!proof && proof.defeated === proof.expected;
       horde.xpWave = null; payWave(n, fought);
+      if(wavePayment?.run===horde.run||!horde.on)return;
       if (n >= 5) { endHorde(true); return; } horde.next = now + 12.5;
     }
     if (horde.next && now >= horde.next) { horde.next = 0; horde.wave++; if(!spawnWave(horde.wave)){endHorde(false,'the arena floor is blocked');return;} say(`💀 WAVE ${horde.wave}/5${C.HORDE.waves[horde.wave - 1].cap ? '<small>a CURSED CAPTAIN leads them</small>' : ''}`, 1600); }
@@ -381,24 +417,61 @@ export function createMoneyMakers(ctx) {
   function crateView(from) {
     return { html: () => `<h2>📦 SMUGGLER CRATES</h2><div class="mm-sub">${SITES.crates[from].name} · carry it to the Harbor Fence · 80% speed · weapons and ziplines disabled · drop it if you're KO'd</div>${practiceNote()}`
       + ROUTES.filter(r => r.from === from).map(r => { const b = SITES.buyers[r.to], d = Math.round(Math.hypot(b.x - SITES.crates[from].x, b.z - SITES.crates[from].z));
-        return `<div class="mm-row"><div class="ic">${r.tier === 'cutthroat' ? '☠️' : '📦'}</div><div class="tx">${C.CRATE.tiers[r.tier].name}<small>→ ${b.name} · ${d} m${r.tier === 'cutthroat' ? ` · ${C.CRATE.tiers.cutthroat.pvpMeters} m+ through PvP ground or it pays ${gfmt(C.crateGold('standard'))}` : ''}</small></div><div class="g">${gfmt(C.crateGold(r.tier))}</div><button class="mm-btn ${r.tier === 'cutthroat' ? 'red' : ''}" data-a="take:${r.id}" ${carry ? 'disabled' : ''}>HAUL</button></div>`; }).join('')
+        return `<div class="mm-row"><div class="ic">${r.tier === 'cutthroat' ? '☠️' : '📦'}</div><div class="tx">${C.CRATE.tiers[r.tier].name}<small>→ ${b.name} · ${d} m${r.tier === 'cutthroat' ? ` · ${C.CRATE.tiers.cutthroat.pvpMeters} m+ through PvP ground or it pays ${gfmt(C.crateGold('standard'))}` : ''}</small></div><div class="g">${gfmt(C.crateGold(r.tier))}</div><button class="mm-btn ${r.tier === 'cutthroat' ? 'red' : ''}" data-a="take:${r.id}" ${carry||haulPayment ? 'disabled' : ''}>HAUL</button></div>`; }).join('')
       + `<div class="mm-note">${(api.st.crates | 0)}/${C.CRATE.perDay} paid hauls today</div>`,
       act: (a) => { if (a.startsWith('take:')) { const r = ROUTES.find(x => x.id === a.slice(5)); ui.close(); const w = W(), s = SITES.crates[from]; if (walkerOn() && !houses?.inHouse && !w.freeSwimming && !(battle?.me?.down > 0) && Math.hypot(w.x-s.x,w.z-s.z) <= C.SMUGGLER_DOOR.r && Math.abs(w.y-G(s.x,s.z)) < 2.3) takeCrate(r); else say('RETURN TO THE WINDMILL DOOR'); } } };
   }
   function takeCrate(r, from = null) {
-    if (carry || !r) return; const b = SITES.buyers[r.to]; const w = W();
-    carry = { tier: r.tier, route: r.id, to: r.to, run: from?.run || rid('crate'), t0: performance.now(), pvpM: from?.pvpM || 0, lx: w.x, lz: w.z, buyer: b.name };
+    if (carry || haulPayment || !r || from?.ownerProof&&!from.ownerProof()) return false; const rewardMode=from?.rewardMode??objectiveRewardMode();
+    if(rewardMode!==false&&rewardMode!==true){if(!from)say('PAYMENT STATUS UNAVAILABLE<small>Retry shortly.</small>');return false;}
+    const b = SITES.buyers[r.to]; const w = W();
+    carry = { tier: r.tier, route: r.id, to: r.to, run: from?.run || rid('crate'), t0: performance.now(), pvpM: from?.pvpM || 0, lx: w.x, lz: w.z, buyer: b.name, rewardMode,ownerProof:from?.ownerProof||ctx.directOwnerProof?.()||null };
     pirate.object.add(myCrate); myCrate.visible = true; pirate.object.userData.smugglerCarry = true; w.carryK = C.CRATE.speedK; w.noZipline = true; buyerMk[r.to].ring.visible = buyerMk[r.to].beacon.visible = true;
-    say(`📦 CONTRABAND ABOARD<small>deliver to the ${b.name}</small>`, 2200);
+    say(`📦 CONTRABAND ABOARD<small>deliver to the ${b.name}</small>`, 2200);return true;
   }
   function stopCarry() { const w = W(); if (carry) { buyerMk[carry.to].ring.visible = buyerMk[carry.to].beacon.visible = false; } carry = null; pirate.object.userData.smugglerCarry = false; myCrate.visible = false; myCrate.removeFromParent(); w.carryK = 0; w.noZipline = false; }
   function dropCrate(why2) { if (!carry) return; const w = W(); const key = 'me:' + carry.run; const o = P.crateMesh(1); put(o, w.x + 0.6, w.z + 0.6); const lb = P.label('☠ LOOT CRATE'); lb.position.y = 1.4; o.add(lb);
-    drops.set(key, { o, x: w.x + 0.6, z: w.z + 0.6, tier: carry.tier, route: carry.route, run: carry.run, pvpM: carry.pvpM, until: performance.now() + C.CRATE.dropS * 1000, mine: true });
+    drops.set(key, { o, x: w.x + 0.6, z: w.z + 0.6, tier: carry.tier, route: carry.route, run: carry.run, pvpM: carry.pvpM, rewardMode:carry.rewardMode, ownerProof:carry.ownerProof, until: performance.now() + C.CRATE.dropS * 1000, mine: true });
     stopCarry(); if (why2 === 'ko') say('📦 YOUR CRATE DROPPED<small>anyone can loot it for 3 minutes</small>', 2400); }
-  async function deliver(to) { if (!carry || carry.to !== to) { say(carry ? `THE ${SITES.buyers[to].name.toUpperCase()} DOESN'T WANT THIS ONE<small>take it to the ${carry.buyer}</small>` : `${SITES.buyers[to].name.toUpperCase()}<small>bring a smuggler crate here</small>`); return; }
+  function returnUnpaidCrate(original){
+    const route=ROUTES.find(x=>x.id===original.route);if(!route)return;
+    const site=SITES.buyers[original.to],w=W();
+    if(walkerOn()&&!carry&&!houses?.inHouse&&!(battle?.me?.down>0)&&Math.hypot(w.x-site.x,w.z-site.z)<=C.CRATE.deliverR&&Math.abs(w.y-(site.y??G(site.x,site.z)))<2.5){
+      if(takeCrate(route,{run:original.run,pvpM:original.pvpM,rewardMode:original.rewardMode,ownerProof:original.ownerProof}))return;
+    }
+    const key='me:'+original.run,o=P.crateMesh(1);put(o,site.x,site.z);const lb=P.label('☠ LOOT CRATE');lb.position.y=1.4;o.add(lb);
+    drops.set(key,{o,x:site.x,z:site.z,tier:original.tier,route:original.route,run:original.run,pvpM:original.pvpM,rewardMode:original.rewardMode,ownerProof:original.ownerProof,until:performance.now()+C.CRATE.dropS*1000,mine:true});
+  }
+  async function deliver(to) {
+    if(haulPayment){
+      if(haulPayment.to===to)await servicePayment(haulPayment,true);
+      else say('CONTRABAND PAYMENT PENDING<small>Finish the existing delivery before starting another.</small>');
+      return;
+    }
+    if (!carry || carry.to !== to) { say(carry ? `THE ${SITES.buyers[to].name.toUpperCase()} DOESN'T WANT THIS ONE<small>take it to the ${carry.buyer}</small>` : `${SITES.buyers[to].name.toUpperCase()}<small>bring a smuggler crate here</small>`); return; }
     const w = W(), site = SITES.buyers[to];
     if (!walkerOn() || houses?.inHouse || battle?.me?.down > 0 || Math.hypot(w.x-site.x,w.z-site.z)>C.CRATE.deliverR || Math.abs(w.y-(site.y ?? G(site.x,site.z)))>=2.5) { say('RETURN TO THE HARBOR FENCE COUNTER'); return; }
-    const tier = carry.tier === 'cutthroat' && carry.pvpM < C.CRATE.tiers.cutthroat.pvpMeters ? 'standard' : carry.tier; const run = carry.run; stopCarry();
+    const tier = carry.tier === 'cutthroat' && carry.pvpM < C.CRATE.tiers.cutthroat.pvpMeters ? 'standard' : carry.tier; const run = carry.run;
+    if(carry.ownerProof&&!carry.ownerProof()){stopCarry();return;}
+    if(carry.rewardMode!==false){
+      const voyage=captureVoyage();
+      const payment=carry.rewardMode===true&&carry.ownerProof?.()?ctx.directObjective?.({action:'isl_crate',run,tier,voyage}):null;
+      if(!payment){say('PAYMENT SYNCHRONIZATION PENDING<small>Keep the crate and retry the fence later.</small>');return;}
+      const original={...carry};
+      const job={payment,to,run,next:0,busy:false,done:false,label:'CONTRABAND',finish(result){
+        if(haulPayment!==job)return;haulPayment=null;
+        if(result.state!=='paid'){
+          // Restore only a definite pre-payment refusal; an old/replayed
+          // receipt or identity switch must never create a second crate.
+          if(payment.sameOwner()&&!payment.hasReceipt&&/^(daily cap|no save yet|closed)$/.test(String(result.error)))returnUnpaidCrate(original);
+          if(result.error!=='identity_changed')say(why({error:result.error}));return;
+        }
+        const r=result.receipt,g=r.credited|0;api.st.crates=(api.st.crates|0)+1;api.save();api.onKill('salvage');
+        say('📦 DELIVERED · '+(g?'+'+gfmt(g):'WALLET FULL'),2400);
+      }};
+      stopCarry();haulPayment=job;return servicePayment(job,true);
+    }
+    stopCarry();
     const voyage=captureVoyage(); const r = await api.call('isl_crate', { tier, run }); if (r?.ok) { if (!r.practice && !r.retry && Number(r.delta)>0) { voyage('haul'); } api.st.crates = (api.st.crates | 0) + (r.retry ? 0 : (r.practice ? 0 : 1)); api.save(); api.onKill('salvage'); say(`📦 DELIVERED · +${gfmt(r.delta || C.crateGold(tier))}`, 2400); } else say(why(r)); }
   function tickCrate(dt) { if (!carry) return; const w = W(); const d = Math.hypot(w.x - carry.lx, w.z - carry.lz); if (d < 30 && !ctx.insideSafe?.(w.x, w.z)) carry.pvpM += d; carry.lx = w.x; carry.lz = w.z;
     if (w.ride || w.swim || w.body?.swim) { if (w.body?.swim) { dropCrate('water'); say('📦 THE CRATE SANK TO THE SHALLOWS<small>wade back and grab it</small>'); } } }
@@ -424,9 +497,10 @@ export function createMoneyMakers(ctx) {
       drops.set(key, { o, x: +mc[1], z: +mc[2], tier: mc[3] ? 'cutthroat' : 'standard', run: String(mc[4]), until: performance.now() + 10000, peer: m.i }); } else ex.until = performance.now() + 10000; }
     else if (ex) { root.remove(ex.o); drops.delete(key); } }
   function tickDrops() { const now = performance.now(), w = W(); for (const [k, d] of drops) { if (now > d.until) { root.remove(d.o); drops.delete(k); continue; } d.o.rotation.y += 0.01;
-      if (!carry && !w.freeSwimming && walkerOn() && Math.hypot(w.x - d.x, w.z - d.z) < C.CRATE.pickR) { root.remove(d.o); drops.delete(k); if (d.peer) taken.add(d.run);
+      if (!carry && !haulPayment && !w.freeSwimming && walkerOn() && Math.hypot(w.x - d.x, w.z - d.z) < C.CRATE.pickR) {
         const from = d.mine ? (d.route ? ROUTES.find(r => r.id === d.route) : null) : null; const route = from || ROUTES.find(r => r.tier === d.tier) || ROUTES[0];
-        takeCrate(route, { run: d.mine ? d.run : rid('loot'), pvpM: d.pvpM || 0 }); say(`📦 LOOTED A CONTRABAND CRATE<small>deliver to the ${SITES.buyers[route.to].name}</small>`); } } }
+        if(!takeCrate(route, { run: d.mine ? d.run : rid('loot'), pvpM: d.pvpM || 0, ...(d.mine?{rewardMode:d.rewardMode,ownerProof:d.ownerProof}:{}) }))continue;
+        root.remove(d.o); drops.delete(k); if(d.peer)taken.add(d.run);say(`📦 LOOTED A CONTRABAND CRATE<small>deliver to the ${SITES.buyers[route.to].name}</small>`); } } }
 
   // ======================= 4. CRAB POTS / MINING =======================
   // crab pots
@@ -634,6 +708,7 @@ export function createMoneyMakers(ctx) {
     }
   }
   function tick(dt, onFoot) {
+    if(ctx.directObjective?.recover&&performance.now()>=recoveryAt){recoveryAt=performance.now()+5000;ctx.directObjective.recover().catch(()=>{}); }
     // Only nearby planted plots get a world-space timer; the depth buffer handles real obstructions.
     const w = W();
     beach.tick(dt,w,onFoot,scene.userData?.allowHarborArt);
@@ -645,13 +720,15 @@ export function createMoneyMakers(ctx) {
     if (!onFoot) { if (wasOn) { wasOn = false; if (carry) dropCrate('aboard'); endHorde(false, 'you went aboard'); pve.clear(); ui.setHud(''); } return; }
     syncPeerCrates();
     if (!wasOn) { wasOn = true; api.refresh().then(() => labels()).catch(() => {}); }
+    if(haulPayment)servicePayment(haulPayment);if(wavePayment)servicePayment(wavePayment);
     tickCamps(dt); pve.tick(dt); tickHorde(); tickCrate(dt); tickDrops(); swinging = Math.max(0, swinging - dt);
     acc += dt; if (acc > 0.5) { acc = 0; labels();
       if (ui.view?.stillClock?.()) ui.draw();
     }
     slow += dt; const boardEvery = (duel.id || ui.isOpen) ? ISL_BOARD_OPEN_S : ISL_BOARD_NEAR_S; if (slow > boardEvery) { slow = 0; if (!tabHidden()) { if (duel.id || ui.isOpen) pollDuel(); else if (api.live !== false && Math.hypot(W().x - SITES.wanted.x, W().z - SITES.wanted.z) < 40) pullBoard(false); } }
     const H = carry ? `${C.crateBanner(carry.buyer)}${carry.tier === 'cutthroat' ? `<small>PvP ground ${Math.min(C.CRATE.tiers.cutthroat.pvpMeters, Math.round(carry.pvpM))}/${C.CRATE.tiers.cutthroat.pvpMeters} m · ${Math.round(Math.hypot(W().x - SITES.buyers[carry.to].x, W().z - SITES.buyers[carry.to].z))} m to go</small>` : `<small>${Math.round(Math.hypot(W().x - SITES.buyers[carry.to].x, W().z - SITES.buyers[carry.to].z))} m to go</small>`}`
-      : horde.on ? `💀 PILLY HORDE · WAVE ${Math.max(1, horde.wave)}/5<small>${horde.next ? `next wave in ${Math.ceil(horde.next - performance.now() / 1000)}s` : `${pve.alive('horde').length} left`} · earned ${gfmt(horde.paid)}</small>`
+      : haulPayment ? '📦 CONTRABAND RECEIVED<small>payment pending · retry the fence</small>'
+      : horde.on ? `💀 PILLY HORDE · WAVE ${Math.max(1, horde.wave)}/5<small>${wavePayment?.run===horde.run?'payment pending':horde.next ? `next wave in ${Math.ceil(horde.next - performance.now() / 1000)}s` : `${pve.alive('horde').length} left`} · earned ${gfmt(horde.paid)}</small>`
       : duel.id && duel.status === 'live' ? `⚔ PRIZE FIGHT vs ${esc(duel.opp)}<small>pot ${gfmt(C.duelPot(duel.stake))} · KO them in the Sword Pit</small>` : '';
     ui.setHud(H);
   }
