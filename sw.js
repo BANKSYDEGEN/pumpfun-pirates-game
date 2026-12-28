@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1293'; // New Year fireworks spark color and trail finish
+const VERSION = 'pfp-v1294'; // Camera-only tavern doorway jamb clearance
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,12 +835,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1293",
+  "version": "v1294",
   "files": {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "c38fe3c557bac01a4cb2b1e4d7bcedf4601abac79a7bacf6c358689793a27a49",
+    "./index.html": "5464a3ef164a6d29a2fbcc1610507559791dd2ad8869cd883636becf1ace1e0d",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -852,7 +852,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "5ceb39b0ebe78a2569695f5c3b3d7e94c3318d61d14c38e2c988fcc8426c823b",
+    "./js/buildVersion.js": "02a6f59f01f74b61f06e513da82be0837c7a3da81b81a2ad9828da8275922425",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "b1f67bd8d3aaabdf8b333c248f9ec866b35d0fd5f8cf7f56d2e31db84faa05b9",
@@ -913,7 +913,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/thornPractice.js": "8261dc8fa9e8e34929a3007eb31ee0aca9f0473c5bc1edff0c5d5ad6e2c0b39b",
     "./js/dock/treasure.js": "e239ad4ab1c7d5abd60d2a815471624da91918058a4e1de07a832bd852183e40",
     "./js/dock/underwaterLook.js": "93d93ad597689513f3fab6e5e80ffa3dbd9d2965cbd1835d38f2cd2d1c6bc6c3",
-    "./js/dock/world.js": "77bdea52246c76eb9fcc176d43e9b1ea314fcd720dc1be79b807525e69440281",
+    "./js/dock/world.js": "a4c988c54fc63a6b099f4293821f47058d3e6e102703f38040653440180a7b36",
     "./js/dock/zipline.js": "7c62ead555f1202cf1395aa82c3c8bcb4250e1ce96017cc817f2e7c0bd8b8537",
     "./js/emotes.js": "e7f51cbdcf7e9108f992082fce2a66b7a447100bca51889c0e5db08f1eff3055",
     "./js/femalePlait.js": "b6d326b7dbf52c27b82110b932b769e968f76afe2ba5bd76042358af0665ec75",
@@ -1107,7 +1107,7 @@ const RELEASE_INTEGRITY = {
     "./js/swimRig.js": "869c63400e1f0d824b008bd1ce030b2e948dd0277fc3b2753bb7c69fe6130f1f",
     "./js/tavern/albedos.js": "0026bf3c5fbd464337e7effe20c81333771cff91bbc1e97bf8fe6daff22a747c",
     "./js/tavern/albedos.worker.js": "72a4299f13fd99c688c37c724c6cc8b66abde15915a463f5771ab6c74cbc23c0",
-    "./js/tavern/cameraLens.js": "8f9024f40acf4570b1606c3c190ae940398f6a8640de62e9d114b905d8d65086",
+    "./js/tavern/cameraLens.js": "f5e138b203be63df8c35e3fa615141b8cb98abc46a31206beb15bdd2f80a57bf",
     "./js/tavern/furniture.js": "45ca9771708f63b6fd1cadd79253af4f9d3ea1aa1d5aac36e3f851bd9fb4c83f",
     "./js/tavern/hall.js": "11987b5478c2d57fadecc9d3550c3358c9d07d6d4dc7702ca1fc79038762eb2e",
     "./js/tavern/native.js": "8edce97e767630563fec6187fbdd41571cee05d78c944e211dcaf0b3d0890cc1",

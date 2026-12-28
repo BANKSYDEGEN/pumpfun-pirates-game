@@ -6,6 +6,23 @@ import {walls,doors} from './layout.js';
 import {PARCEL} from './parcel.js';
 const CLEAR=.018,MIN=.085;
 const box=(x,y,z,w,h,d)=>[x-w/2,x+w/2,y-h/2,y+h/2,z-d/2,z+d/2];
+function posts(q,x,z,h,w,detail){
+  q.push(box(x,h/2,z,w,h,w),box(x,.28,z,w+.14,.48,w+.14));
+  for(const y of detail?[.21,.62,h-.58,h-.17]:[.62,h-.58,h-.17])q.push(box(x,y,z,w+.09,.095,w+.09));
+}
+// These are exactly the authored structural jamb posts, trim and feet in
+// hall.js / exterior.js. The open aperture, lamps and furniture are excluded.
+function doorJamb(q,{x,z,w,yaw},s,detail){
+  const side=Math.abs(x)===15,u=Math.cos(yaw),v=-Math.sin(yaw),a=s*w/2;
+  posts(q,x+u*a,z+v*a,5.54,.55,detail);
+  if(detail){
+    for(const [l,r,y,h,th] of [[a-.365,a+.365,3.34,.16,.71],[a-.36,a+.36,.44,.71,.72]])
+      q.push(box(x+u*(l+r)/2,y,z+v*(l+r)/2,side?th:r-l,h,side?r-l:th));
+  }
+}
+export function tavernJambSolids(detail){
+  const q=[];for(const door of doors)for(const s of [-1,1])doorJamb(q,door,s,detail);return q;
+}
 // Each wall's compact list is built once. Real door openings never get a
 // floor-to-header box. The fallback exterior has its own continuous infill.
 export function tavernLensWalls(detail){
@@ -15,10 +32,6 @@ export function tavernLensWalls(detail){
     if(!groups.has(key))groups.set(key,{side,coord,boxes:[]});
     return groups.get(key).boxes;
   };
-  const posts=(q,x,z,h,w)=>{
-    q.push(box(x,h/2,z,w,h,w),box(x,.28,z,w+.14,.48,w+.14));
-    for(const y of detail?[.21,.62,h-.58,h-.17]:[.62,h-.58,h-.17])q.push(box(x,y,z,w+.09,.095,w+.09));
-  };
   for(const [x,z,w,d] of walls){
     const side=w<d,run=Math.max(w,d),u=side?0:1,v=side?1:0,q=group(side,side?x:z);
     const panel=(a,b,y,h,th)=>q.push(box(x+u*(a+b)/2,y,z+v*(a+b)/2,side?th:b-a,h,side?b-a:th));
@@ -27,7 +40,7 @@ export function tavernLensWalls(detail){
     const n=Math.max(1,Math.round(run/4.3)),r=run/n;
     if(!detail)panel(-run/2,run/2,2.68,2.8,.32);
     for(let k=0;k<=n;k++){
-      const a=-run/2+k*r;posts(q,x+a*u,z+a*v,6.92,.39);
+      const a=-run/2+k*r;posts(q,x+a*u,z+a*v,6.92,.39,detail);
       if(k===n)break;
       const m=a+r/2,cx=x+m*u,cz=z+m*v;
       if(!detail){if(r>=1.82)panel(m-r*.31,m+r*.31,2.75,1.8,.44);continue;}
@@ -59,10 +72,7 @@ export function tavernLensWalls(detail){
       const lo=Math.min((1.13)*Math.sin(a),1.13*Math.sin(b)),hi=(1.13+R)*Math.max(Math.sin(a),Math.sin(b));
       plate(Math.min(...p),Math.max(...p),2.9+(lo+hi)/2,hi-lo+.003,detail?.608:.622);
     }
-    for(const s of [-1,1]){
-      const a=s*w/2;posts(q,x+u*a,z+v*a,5.54,.55);
-      if(detail){plate(a-.365,a+.365,3.34,.16,.71);plate(a-.36,a+.36,.44,.71,.72);}
-    }
+    for(const s of [-1,1])doorJamb(q,{x,z,w,yaw},s,detail);
   }
   return [...groups.values()];
 }
@@ -105,4 +115,46 @@ export function tavernCameraNear(camera,detail=true){
     }
   }
   return Math.max(MIN,near);
+}
+
+// Camera-only second sweep of the existing boom, not an additional movement
+// barrier. Only a real center-ray hit on a door post triggers a correction;
+// a valid nonintersecting orbit and the middle of every doorway are exact.
+const detailJambs=tavernJambSolids(true),proxyJambs=tavernJambSolids(false),BOOM_CLEAR=.18,EPS=1e-8;
+function centerInside(x,y,z,q){return x>=q[0]&&x<=q[1]&&y>=q[2]&&y<=q[3]&&z>=q[4]&&z<=q[5];}
+function firstHit(x,y,z,dx,dy,dz,q,pad=0){
+  let t=0,end=1;
+  if(Math.abs(dx)<EPS){if(x<q[0]-pad||x>q[1]+pad)return Infinity;}
+  else {const a=(q[0]-pad-x)/dx,b=(q[1]+pad-x)/dx;t=Math.max(t,Math.min(a,b));end=Math.min(end,Math.max(a,b));if(t>end)return Infinity;}
+  if(Math.abs(dy)<EPS){if(y<q[2]-pad||y>q[3]+pad)return Infinity;}
+  else {const a=(q[2]-pad-y)/dy,b=(q[3]+pad-y)/dy;t=Math.max(t,Math.min(a,b));end=Math.min(end,Math.max(a,b));if(t>end)return Infinity;}
+  if(Math.abs(dz)<EPS){if(z<q[4]-pad||z>q[5]+pad)return Infinity;}
+  else {const a=(q[4]-pad-z)/dz,b=(q[5]+pad-z)/dz;t=Math.max(t,Math.min(a,b));end=Math.min(end,Math.max(a,b));if(t>end)return Infinity;}
+  // A mathematical tangent that never enters the solid and ends in free
+  // space is not a contact. This avoids a padded-edge camera twitch.
+  if(!pad&&!centerInside(x+dx,y+dy,z+dz,q)){
+    const m=(t+end)*.5,X=x+dx*m,Y=y+dy*m,Z=z+dz*m;
+    if(!(X>q[0]+EPS&&X<q[1]-EPS&&Y>q[2]+EPS&&Y<q[3]-EPS&&Z>q[4]+EPS&&Z<q[5]-EPS))return Infinity;
+  }
+  return t;
+}
+export function clipTavernJambs(out,hx,hy,hz,detail=true){
+  const x=hz-178,z=274-hx,y=hy-PARCEL.y,dx=out.z-hz,dy=out.y-hy,dz=hx-out.x;
+  if(!Number.isFinite(x+y+z+dx+dy+dz)||Math.min(x,x+dx)>15.4||Math.max(x,x+dx)< -15.4||
+    Math.min(z,z+dz)>13.4||Math.max(z,z+dz)< -13.4||Math.min(y,y+dy)>5.6||Math.max(y,y+dy)<0)return out;
+  let t=1;
+  for(const q of detail?detailJambs:proxyJambs){
+    // On an unexpected starting pivot already in the post, don't drag a
+    // safe destination back inside it. Let the existing boom escape.
+    if(centerInside(x,y,z,q))return out;
+    const hit=firstHit(x,y,z,dx,dy,dz,q);
+    if(hit>1)continue;
+    const safe=firstHit(x,y,z,dx,dy,dz,q,BOOM_CLEAR);
+    // A pivot already in the padding cannot have the full desired gap;
+    // keep a positive fraction of the available clear path instead of
+    // pinning it exactly to the pivot. The old lens remains a fail-safe.
+    t=Math.min(t,safe>EPS?safe:hit*.5);
+  }
+  if(t<1)out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);
+  return out;
 }

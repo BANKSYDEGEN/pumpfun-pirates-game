@@ -7,7 +7,7 @@ import {createEastLanding} from '../island/eastLanding.js';
 import { createCaveWeather } from '../weatherRoofs.js';
 import { attachHarborHolidayTree, HARBOR_HOLIDAY_SITE } from '../island/harborHolidayTree.js';
 import { hit as tavernHit, clipBoom as tavernBoom } from '../tavern/layout.js';
-import { tavernCameraNear } from '../tavern/cameraLens.js';
+import { tavernCameraNear, clipTavernJambs } from '../tavern/cameraLens.js';
 import {createTavernExterior} from '../tavern/exterior.js';
 import { createHarborShelter } from './weatherShelter.js';
 import { createSurfaceShelter } from '../island/surfaceShelter.js';
@@ -695,7 +695,10 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const t=(roof-.12-hy)/(out.y-hy);
       out.set(hx+(out.x-hx)*t,roof-.12,hz+(out.z-hz)*t);
     }
-    if(tavernRoot)tavernBoom(out,hx,hy,hz);
+    if(tavernRoot){
+      tavernBoom(out,hx,hy,hz);
+      clipTavernJambs(out,hx,hy,hz,tavernRoot.children.some(o=>o.name==='The Gilded Kraken'&&o.visible));
+    }
     lighthouse?.camera(out, hx, hy, hz);
     const [fx, fz] = toF(hx, hz);
     if(FM.skullTunnelCam){
