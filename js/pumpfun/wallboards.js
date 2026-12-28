@@ -1,11 +1,11 @@
 import { liveTag, rowFlash } from './liveui.js';
-import { BOARD_ROWS, WALL_ROW_Y0, WALL_ROW_H, BOOST_STEP_MS, boardRows, wallGrid, wallRow } from './boardgrid.js';
+import { BOARD_ROWS, WALL_ROW_Y0, WALL_ROW_H, BOOST_STEP_MS, boardRows, wallGrid, wallRow, clearDisplayedRows, recordDisplayedRows } from './boardgrid.js';
 // Pure (three-free) board definitions + canvas drawing for Post's 5 remaining panel slots (BANKSY t2262u "Ok now work on all the boards").
 // Same pattern as dexpanel.js: swap the slot mesh's material only (geometry, lighting, decor stay Post's),
 // one canvas each (1280x1024, 640x512 on phones), built lazily with the hall, redrawn on data change / once a minute, no lights.
 // Look: shared pirate board kit (boardkit.js, BANKSY t2275u "Work on board ui").
 import { WATCH_TOKENS } from './market.js';
-import { C, frame, banner, tokenRow, footer, emptyState, txt, rr, logo, pill, bar, tapHint, usd, ago, pct, btxt, compactBanner, compactRow, compactEmpty, compactFooter } from './boardkit.js';
+import { currentFeed, C, frame, banner, tokenRow, footer, emptyState, txt, rr, logo, pill, bar, tapHint, usd, ago, pct, btxt, compactBanner, compactRow, compactEmpty, compactFooter } from './boardkit.js';
 const DEX_PANEL_ROWS = BOARD_ROWS, DEX_PANEL_ROW_Y0 = WALL_ROW_Y0, DEX_PANEL_ROW_H = WALL_ROW_H; // same row grid as dexpanel.js (logical 640x512)
 // slot -> board. rows(state, now) returns [{mint, imageUrl, symbol, spec}] from real feed rows only. east_1 is DEX JUST PAID (dexpanel.js).
 // cv = the phone layout's one key value { value, color, bar }
@@ -27,7 +27,7 @@ const price = v => v == null ? '—' : v >= 1 ? '$' + v.toFixed(2) : '$' + v.toP
 // 24 h hourly line: gradient fill, last-price dot, hi/lo + time axis labels
 function chart(g, c, x0, y0, x1, y1, compact = false) {
   g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, x0, y0, x1 - x0, y1 - y0, 8); g.fill();
-  const px1 = compact ? x1 - 10 : x1 - 74, py0 = y0 + 8, py1 = compact ? y1 - 8 : y1 - 18;   // plot area; right gutter for price labels, bottom for time labels
+  const px1 = compact ? x1 - 10 : x1 - 124, py0 = y0 + 8, py1 = compact ? y1 - 8 : y1 - 18;   // plot area; right gutter for price labels, bottom for time labels
   g.strokeStyle = 'rgba(255,205,119,0.12)'; g.lineWidth = 1; for (let k = 0; k <= 2; k++) { const y = py0 + (py1 - py0) * k / 2; g.beginPath(); g.moveTo(x0 + 8, y); g.lineTo(px1, y); g.stroke(); }
   const t0 = c[0][0], t1 = c[c.length - 1][0], lo = Math.min(...c.map(p => p[1])), hi = Math.max(...c.map(p => p[1])), span = hi - lo || hi * .01 || 1;
   const pts = c.map(([t, v]) => [x0 + 8 + (t - t0) / Math.max(1, t1 - t0) * (px1 - x0 - 8), py1 - (v - lo) / span * (py1 - py0)]);
@@ -37,7 +37,7 @@ function chart(g, c, x0, y0, x1, y1, compact = false) {
   g.beginPath(); pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.strokeStyle = upC; g.lineWidth = 3.5; g.lineJoin = 'round'; g.stroke();
   const [lx, ly] = pts[pts.length - 1]; g.fillStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.arc(lx, ly, 9, 0, 7); g.fill(); g.fillStyle = upC; g.beginPath(); g.arc(lx, ly, 5.5, 0, 7); g.fill();
   if (compact) return;
-  txt(g, price(hi), x1 - 8, py0 + 2, 19, C.muted, 'right', 66); txt(g, price(lo), x1 - 8, py1, 19, C.muted, 'right', 66);
+  txt(g, price(hi), x1 - 8, py0 + 2, 19, C.muted, 'right', 108); txt(g, price(lo), x1 - 8, py1, 19, C.muted, 'right', 108);
   txt(g, '24h ago', x0 + 10, y1 - 8, 17, C.dim); txt(g, 'now', px1, y1 - 8, 17, C.dim, 'right'); }
 // Live trades strip ($AHOY/$SUNK): real swaps pushed by the Helius webhook (server-parsed); newest first, never synthesized.
 const kfmt = v => v == null || !Number.isFinite(v) ? '—' : v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v >= 1 ? v.toFixed(2) : v.toPrecision(2);
@@ -78,26 +78,26 @@ function drawOurs(g, board, state, now = Date.now()) { const W = 640;
   if (c.length >= 2) chart(g, c, x0 + 12, cy0, x1 - 12, cy1);
   else { g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, x0 + 12, cy0, x1 - x0 - 24, cy1 - cy0, 8); g.fill(); txt(g, d ? 'Chart feed offline' : 'Chart loading…', W / 2, (cy0 + cy1) / 2, 26, C.muted, 'center'); } }); }
 export function wallRows(board, state, now = Date.now()) { return board.rows(state, now).slice(0, DEX_PANEL_ROWS); }
-export function drawWallPanel(cv, board, state, now = Date.now(), compact = false) { if (compact) return drawCompact(cv, board, state, now); const g = cv.getContext('2d'), W = 640, H = 512; g.save(); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+export function drawWallPanel(cv, board, state, now = Date.now(), compact = false) { if (compact) return drawCompact(cv, board, state, now); clearDisplayedRows(cv);const g = cv.getContext('2d'), W = 640, H = 512; g.save(); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
  frame(g, W, H);
- if (board.ours) { banner(g, W, board.title, board.icon, { y: 46, h: 56, size: 50 }); drawOurs(g, board, state, now); liveTag(g,state.updated?.prices,now,320,H-13,17,'center'); g.restore(); return; }
- banner(g, W, board.title, board.icon, { sub: board.sub });
+ if (board.ours) { banner(g, W, board.title, board.icon, { live: currentFeed(state,board.key,now,board.ours), y: 46, h: 56, size: 50 }); drawOurs(g, board, state, now); liveTag(g,state.updated?.prices,now,320,H-28,18,'center'); g.restore(); return; }
+ banner(g, W, board.title, board.icon, { live: currentFeed(state,board.key,now,board.ours), sub: board.sub });
  const status = state.status?.[board.key] || 'Loading…', rows = wallRows(board, state, now);
  if (!rows.length) emptyState(g, W, status);
  rows.forEach((r, i) => tokenRow(g, W, i, DEX_PANEL_ROW_Y0 + i * DEX_PANEL_ROW_H, DEX_PANEL_ROW_H - 2, r, r.spec));
  rows.forEach((r,i)=>rowFlash(g,state,board.key,r.mint,28,DEX_PANEL_ROW_Y0+i*DEX_PANEL_ROW_H,584,DEX_PANEL_ROW_H-2,now));
- footer(g, W, H, rows.length ? status : '', state.updated?.[board.key], now); g.restore(); }
+ footer(g, W, H, rows.length ? status : '', state.updated?.[board.key], now); g.restore();recordDisplayedRows(cv,{[board.key]:rows}); }
 // tap: uv -> the row's mint, or null (opens the token hall instead)
 export function wallPanelMint(board, state, uv, now = Date.now(), compact = false) { const y = (1 - uv.y) * 512; if (board.ours) { const i = y >= 80 && y < 480 ? 0 : -1; return i < 0 ? null : (WATCH_TOKENS.find(t => t.sym === board.ours[i]) || board.token)?.ca || null; } const i = wallRow(uv, compact); if (i < 0) return null; return wallRows(board, state, now)[i]?.mint || null; }
 // Phone layout: big title, no subtitle, rank · logo · ticker · one value, ten rows filling the panel, "TAP TO READ" opens the 2D board.
-export function drawCompact(cv, board, state, now = Date.now()) { const g = cv.getContext('2d'), W = 640, H = 512; g.save(); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+export function drawCompact(cv, board, state, now = Date.now()) { clearDisplayedRows(cv);const g = cv.getContext('2d'), W = 640, H = 512; g.save(); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
  frame(g, W, H);
- if (board.ours) { compactBanner(g, W, board.title, board.icon); drawOursCompact(g, board, state, now); liveTag(g,state.updated?.prices,now,32,486,17); btxt(g,'TAP TO READ',W-30,H-25,22,C.gold,'right'); g.restore(); return; }
- compactBanner(g, W, board.title, board.icon);
+ if (board.ours) { compactBanner(g, W, board.title, board.icon,currentFeed(state,board.key,now,board.ours)); drawOursCompact(g, board, state, now); liveTag(g,state.updated?.prices,now,32,484,16); btxt(g,'TAP TO READ',W-30,H-25,22,C.gold,'right'); g.restore(); return; }
+ compactBanner(g, W, board.title, board.icon,currentFeed(state,board.key,now,board.ours));
  const status = state.status?.[board.key] || 'Loading…', rows = wallRows(board, state, now), { y0, h } = wallGrid(true);
  if (!rows.length) compactEmpty(g, W, status);
  rows.forEach((r, i) => compactRow(g, W, i, y0 + i * h, h, r, r.cv || { name: r.spec.name, value: r.spec.mid }));
- rows.forEach((r,i)=>rowFlash(g,state,board.key,r.mint,24,y0+i*h,592,h-2,now)); liveTag(g,state.updated?.[board.key],now,32,486,17); btxt(g,'TAP TO READ',W-30,H-25,22,C.gold,'right'); g.restore(); }
+ rows.forEach((r,i)=>rowFlash(g,state,board.key,r.mint,24,y0+i*h,592,h-2,now)); liveTag(g,state.updated?.[board.key],now,32,484,16); btxt(g,'TAP TO READ',W-30,H-25,22,C.gold,'right'); g.restore();recordDisplayedRows(cv,{[board.key]:rows}); }
 // $AHOY / $SUNK on phones: price + change, then four big stats; chart kept, axis labels dropped. Every figure from a feed; "—" otherwise.
 function drawOursCompact(g, board, state, now = Date.now()) { const W = 640, sym = board.ours[0], t = WATCH_TOKENS.find(t => t.sym === sym) || board.token, p = state.prices?.[sym], d = state.details?.[sym], x0 = 28, x1 = W - 28;
  logo(g, { mint: t.ca, symbol: sym, imageUrl: p?.imageUrl }, x0 + 30, 122, 26);

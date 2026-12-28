@@ -3,7 +3,7 @@ import { gfxFlags } from '../phoneMode.js';
 import { warmBuildingGPU } from './gpuWarmup.js';
 import { boardRefreshDue, boardDataKey } from '../pumpfun/boardRefresh.js';
 import { ageLabel } from '../pumpfun/liveui.js';
-import { BOARD_ROWS, BOOST_STEP_MS, mainBoardRow, boardRows, compactBoards } from '../pumpfun/boardgrid.js';
+import { BOARD_ROWS, BOOST_STEP_MS, mainBoardRow, compactBoards, wallRow, displayedBoardMint } from '../pumpfun/boardgrid.js';
 // Proximity-built PUMPFUN hall + hill L4 pet store. No server writes, wallets, paid services or external images.
 import * as THREE from 'three';
 import { HQ, PET_LOT, PET_SHOP, petFloor, hqDistance } from '../pumpfun/site.js';
@@ -235,9 +235,9 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
  canvas?.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
  canvas?.addEventListener('pointerup',e=>{if(!active||!nearHQ||!hq||!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>8||isOpen())return;const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,camera);const dm=dex?.mesh?[dex.mesh]:[],wm=walls.map(w=>w.mesh);const refs=[hq.referral,hq.referral2].filter(Boolean);const hit=ray.intersectObjects([hq.board,...refs,...hq.squadBoards,...dm,...wm],false)[0];if(!hit)return; const solid=ray.intersectObjects((world.footGroup||world.root).children,true).find(h=>rendered(h.object)&&h.object!==hq.board&&!refs.includes(h.object)&&!hq.squadBoards.includes(h.object)&&!dm.includes(h.object)&&!wm.includes(h.object));if(solid&&solid.distance<hit.distance-.05)return;
   if(compact){const wb2=walls.find(w=>w.mesh===hit.object);if(wb2){open(wb2.board.key);return;}if(dm.includes(hit.object)){open('dexpaid');return;}if(hit.object===hq.board&&hit.uv){const col=Math.min(2,Math.floor(hit.uv.x*3));open(1-hit.uv.y<.31?'prices':['bonding','trending','callouts'][col]);return;}}
-  const wb=walls.find(w=>w.mesh===hit.object);if(wb){const m=hit.uv?mod.wallPanelMint(wb.board,marketFeed.state,hit.uv,wb.at):null;if(m)openPump(m);else open();return;}
-  if(dm.includes(hit.object)){const i=hit.uv?mod.dexPanelRow(hit.uv):-1,entry=(marketFeed.state.dexpaid||[])[i];if(entry)openPump(entry.mint);else open();return;}
-  if(hit.object===hq.referral||hit.object.userData.referral)openReferral();else if(hit.object.userData.pumpAction){const a=hit.object.userData.pumpAction;if(a==='squad')openSquad();else openLeaderboard(a==='daily_ranks');}else if(hit.uv){const x=hit.uv.x,y=1-hit.uv.y;const col=Math.min(2,Math.floor(x*3));if(y<.31)openPump(WATCH_TOKENS[Math.min(WATCH_TOKENS.length-1,Math.floor(x*WATCH_TOKENS.length))].ca);else{const key=['bonding','trending','callouts'][col],row=mainBoardRow(hit.uv),entry=boardRows(marketFeed.state,key,hqBoardAt)[row];if(entry&&row>=0&&row<BOARD_ROWS)openPump(entry.mint);else open();}}
+  const wb=walls.find(w=>w.mesh===hit.object);if(wb){const m=hit.uv?(wb.board.ours?mod.wallPanelMint(wb.board,marketFeed.state,hit.uv,wb.at):displayedBoardMint(wb.cv,wb.board.key,wallRow(hit.uv,compact))):null;if(m)openPump(m);else open();return;}
+  if(dm.includes(hit.object)){const i=hit.uv?mod.dexPanelRow(hit.uv,compact):-1,m=displayedBoardMint(dex.cv,'dexpaid',i);if(m)openPump(m);else open();return;}
+  if(hit.object===hq.referral||hit.object.userData.referral)openReferral();else if(hit.object.userData.pumpAction){const a=hit.object.userData.pumpAction;if(a==='squad')openSquad();else openLeaderboard(a==='daily_ranks');}else if(hit.uv){const x=hit.uv.x,y=1-hit.uv.y;const col=Math.min(2,Math.floor(x*3));if(y<.31)openPump(WATCH_TOKENS[Math.min(WATCH_TOKENS.length-1,Math.floor(x*WATCH_TOKENS.length))].ca);else{const key=['bonding','trending','callouts'][col],row=mainBoardRow(hit.uv),mint=displayedBoardMint(hq.cv,key,row);if(mint)openPump(mint);else open();}}
  });
  async function prepare(renderer,scene){await loadRender();dress();if(!hq)return null;preloadedHQ=true;hq.group.visible=false;
   const now=Date.now(),logos=mod.logoRev?.()||0;try{mod.drawHQBoard(hq.cv,marketFeed.state,now);hq.tex.needsUpdate=true;rev=boardDataKey(marketFeed.state,'main',logos);hqBoardAt=now;}catch(e){}

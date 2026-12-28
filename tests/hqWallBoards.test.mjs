@@ -30,7 +30,7 @@ test('a dead feed reports Feed offline on every wall board key',async()=>{const 
 test('all six wall slots carry a board; taps go through openPump; no DexScreener links or visible code',()=>{
  const w=src('js/pumpfun/wallboards.js')+src('js/pumpfun/wallpanels.js'),d=src('js/dock/pumpfun.js');
  for(const P of HQ_PANELS) assert.ok(P.id==='east_1'||w.includes(`slot: '${P.id}'`),P.id);
- assert.match(d,/wallPanelMint\(wb.board,marketFeed.state,hit.uv,wb.at\):null;if\(m\)openPump\(m\)/);
+ assert.match(d,/wallPanelMint\(wb.board,marketFeed.state,hit.uv,wb.at\)/);assert.match(d,/displayedBoardMint\(wb.cv,wb.board.key,wallRow\(hit.uv,compact\)\)/);assert.match(d,/if\(m\)openPump\(m\)/);
  for(const s of [w,src('js/pumpfun/feeds.js'),d,src('js/pumpfun/render.js')]){assert.ok(!s.includes('PUMPFUNPIRATES')&&!s.includes('BANKSYDEGEN')&&!s.includes('3kDkcoVoJNmrC6fe98SQU7cK1rwvGT77ouBDB871wy34'));assert.ok(!/dexscreener\.com\/solana|PointLight|SpotLight/.test(s));}
  assert.match(src('js/pumpfun/wallpanels.js'),/boardCanvas\(640, 512, low, compact\)/);
  assert.deepEqual(WALL_BOARDS.map(b=>b.key),['bonding','callouts','migrated','volume','prices','prices']);});

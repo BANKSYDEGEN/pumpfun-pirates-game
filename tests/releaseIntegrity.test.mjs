@@ -110,3 +110,13 @@ test('shared fleet arrival cannot install a stale pinned path, model, or timelin
   h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1318'));
  }
 });
+
+test('HQ board display and pointer grids cannot install mixed source',async()=>{
+ for(const path of ['js/pumpfun/boardgrid.js','js/pumpfun/boardkit.js','js/pumpfun/dexpanel.js','js/pumpfun/wallboards.js','js/pumpfun/render.js','js/dock/pumpfun.js']){
+  const h=harness(),old=await h.caches.open('pfp-v1320');await old.put('./js/main.js',new Response('previous coherent app'));
+  assert.ok(h.critical.has('./'+path));
+  h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+  h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1320'));
+ }
+});

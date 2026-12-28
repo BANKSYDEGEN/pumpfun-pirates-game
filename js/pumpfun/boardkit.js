@@ -45,6 +45,17 @@ export function icon(g, kind, x, y, r) {
   else { const s = skullLogo(); if (s) g.drawImage(s, -15, -15, 30, 30); else { g.font = 'bold 22px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('☠', 0, 1); } }
   g.restore(); }
 // emerald LIVE badge (right side of a header strip)
+// A redraw is not an update. Only fresh snapshots get the green header.
+export function currentFeed(state,key,now=Date.now(),symbols) {
+  const at=Number(state.updated?.[key]),fresh=t=>Number.isFinite(t)&&t>0&&t<=now+30000&&!isStale(t,now);
+  if (!Number.isFinite(now)||!fresh(at)||/offline|failed|stale|saved snapshot|last good|refreshing|loading|connecting/i.test(state.status?.[key] || '')) return false;
+  if (key!=='prices') return true;
+  const names=symbols || Object.keys(state.prices || {});
+  return names.length>0&&names.every(sym=>{
+    const p=state.prices?.[sym];
+    return p&&!p.stale&&Number.isFinite(Number(p.price))&&Number(p.price)>0&&fresh(Number(p.updated));
+  });
+}
 export function liveBadgeWidth(g, h, label = 'LIVE') { g.font = Math.round(h * .72) + 'px ' + FONT; return g.measureText(label).width + h * 1.15; }
 export function liveBadge(g, xr, cy, h = 30, label = 'LIVE') {
   g.font = Math.round(h * .72) + 'px ' + FONT; const tw = g.measureText(label).width, w = tw + h * 1.15, x = xr - w, y = cy - h / 2;
@@ -123,32 +134,37 @@ export function emptyState(g, W, status, y = 270) { const st = cleanText(status)
 export function tokenRow(g, W, i, y, h, row, spec) { const x0 = 22, x1 = W - 22, cy = y + h / 2, r = Math.min(19, h * .44);
   rowBg(g, i, x0, y + 1, x1 - x0, h - 3); postBadge(g, i + 1, x0 + 20, cy, Math.min(32, h * .74));
   logo(g, row, x0 + 40 + r + 2, cy, r); const nx = x0 + 40 + 2 * r + 12;
-  if (spec.bar != null) { txt(g, spec.name, nx, cy + 1, 32, '#ffffff', 'left', 150);
+  if (spec.bar != null) { txt(g, spec.name, nx, cy + 1, 29, '#ffffff', 'left', 150);
     const pctW = 92; let bx = nx + 150;
     const mw = txt(g, spec.mid, bx, cy + 1, 24, '#ffffff', 'left', 90); bx += mw + 12;   // MC beside the ticker, clear of the bar
     const bw = x1 - 12 - pctW - 10 - bx;
-    bar(g, bx, cy - Math.max(10, h * .27) / 2, bw, Math.max(10, h * .27), spec.bar); txt(g, spec.right.text, x1 - 12, cy + 1, 30, C.gold, 'right', pctW); return; }
+    bar(g, bx, cy - Math.max(10, h * .27) / 2, bw, Math.max(10, h * .27), spec.bar); txt(g, spec.right.text, x1 - 12, cy + 1, 28, C.gold, 'right', pctW); return; }
   const rx = x1 - 12; let rw = 0;
   if (spec.right?.pill !== undefined) rw = pill(g, spec.right.pill, rx, cy, 25); else if (spec.right) rw = txt(g, spec.right.text, rx, cy + 1, 24, spec.right.color && spec.right.color !== '#c9b48c' ? spec.right.color : '#dbe6ff', 'right', 170);
-  const mx = rx - rw - 16, vw = txt(g, spec.mid, mx, cy + 1, 29, '#ffffff', 'right', 130);
+  const mx = rx - rw - 16, vw = txt(g, spec.mid, mx, cy + 1, 27, '#ffffff', 'right', 130);
   if (spec.midLabel) txt(g, spec.midLabel, mx - vw - 7, cy + 2, 18, '#9fb6e0', 'right');
-  txt(g, spec.name, nx, cy + 1, 32, '#ffffff', 'left', Math.max(60, mx - vw - (spec.midLabel ? 40 : 12) - nx)); }
+  txt(g, spec.name, nx, cy + 1, 29, '#ffffff', 'left', Math.max(60, mx - vw - (spec.midLabel ? 40 : 12) - nx)); }
 export const withUpdated = (status, at, now = Date.now()) => status ? status + (at ? ' · ' + ageLabel(at,now) : '') : '';
-export function footer(g, W, H, status, at, now = Date.now()) { const old = at && (isStale(at, now) || /offline|failed/i.test(status || ''));
-  const s = !at ? cleanText(status) : old ? (/offline/i.test(status || '') ? 'FEED OFFLINE · last good snapshot · ' : 'STALE · ') + ageLabel(at, now).replace(/^STALE · /, '') : ageLabel(at, now);
-  g.fillStyle = 'rgba(255,210,90,0.35)'; g.fillRect(24, H - 24, W - 48, 1.5);
-  if (s) txt(g, s.toUpperCase(), 26, H - 13, 16, old ? '#ffb347' : '#aebde0', 'left', W * .5);
-  txt(g, 'TAP A TOKEN TO OPEN IT ON PUMP.FUN', W - 26, H - 13, 16, '#e8c766', 'right', W * .46); }
+export function footer(g, W, H, status, at, now = Date.now()) { const cached=/saved snapshot|last good|refreshing/i.test(status||'');const old=at&&(isStale(at,now)||/offline|failed/i.test(status||'')||cached);
+  const s = !at ? cleanText(status) : old ? (/offline/i.test(status || '') ? 'FEED OFFLINE · last good snapshot · ' : cached?'SAVED SNAPSHOT · ':'STALE · ') + ageLabel(at, now).replace(/^STALE · /, '') : ageLabel(at, now);
+  g.fillStyle = 'rgba(255,210,90,0.35)'; g.fillRect(24, H - 60, W - 48, 1.5);
+  if (s) txt(g, s.toUpperCase(), 26, H - 33, 20, old ? '#ffb347' : '#aebde0', 'left', W * .46);
+  txt(g, 'VIEW TOKEN ON PUMP.FUN', W - 26, H - 33, 20, '#e8c766', 'right', W * .46); }
 // ---- phone layout: post badge · big silk · ticker · ONE key value ----
 export const SANS = FONT;
 export function btxt(g, s, x, y, n, c = '#ffffff', a = 'left', max = 0, shadow = true) { return txt(g, s, x, y, n, c === '#fff8e6' || c === '#ffe9b8' ? '#ffffff' : c, a, max, shadow); }
-export function compactBanner(g, W, title, kind) { banner(g, W, title, kind, { y: 48, h: 72, size: 64 }); }
+export function compactBanner(g, W, title, kind, live=true) { banner(g, W, title, kind, { live, y: 48, h: 72, size: 64 }); }
 export function compactRow(g, W, i, y, h, row, spec) { const x0 = 22, x1 = W - 22, cy = y + h / 2, r = Math.min(18, h * .44);
   rowBg(g, i, x0, y + 1, x1 - x0, h - 3); postBadge(g, i + 1, x0 + 19, cy, Math.min(30, h * .72));
   logo(g, row, x0 + 38 + r + 2, cy, r); const nx = x0 + 38 + 2 * r + 12;
   const vw = btxt(g, spec.value, x1 - 12, cy + 1, 32, spec.color === C.gold ? C.gold : '#ffffff', 'right', 230);
-  if (spec.bar != null) bar(g, x1 - 12 - Math.max(vw, 120), cy + h * .33, Math.max(vw, 120), 5, spec.bar);
+  if (spec.bar != null) {
+    const start=nx+191;
+    bar(g,start,cy-5,x1-28-Math.max(vw,125)-start,10,spec.bar);
+    btxt(g,spec.name,nx,cy+1,31,'#ffffff','left',174);
+    return;
+  }
   btxt(g, spec.name, nx, cy + 1, 34, '#ffffff', 'left', Math.max(80, x1 - 12 - vw - 18 - nx)); }
 export function compactEmpty(g, W, status) { const st = cleanText(status), off = /offline/i.test(st), load = !st || st === 'Loading…';
   btxt(g, load ? 'LOADING…' : off ? 'FEED OFFLINE' : '—', W / 2, 270, 52, C.parch, 'center', W - 80); if (off) btxt(g, 'RETRYING NEARBY', W / 2, 326, 30, C.muted, 'center', W - 80); }
-export function compactFooter(g, W, H) { btxt(g, 'TAP TO READ', W / 2, H - 22, 26, C.gold, 'center', W - 80); }
+export function compactFooter(g, W, H) { btxt(g, 'TAP TO READ', W - 30, H - 27, 23, C.gold, 'right', W * .44); }
