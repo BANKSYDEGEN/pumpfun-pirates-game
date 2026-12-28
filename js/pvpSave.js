@@ -1,3 +1,4 @@
+import {itemInfo as receiptItemInfo,KEY_RE as receiptKeyRe} from './inventory/catalog.js';
 import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear,rememberSignedAura,clearAuraProof,auraProof,createOwnerAuraPreview} from './collectionAuthority.js';
 // PUMPFUN PIRATES · PvP progress saving.
 //   ALWAYS on this device (localStorage, automatic, no prompt; a new device starts at zero).
@@ -428,9 +429,104 @@ export function collectionEquip(key,profile){
 // [v122] TREASURE MAPS (migration 026, server-side drops): maps_state scans for new maps (boss kills from the stored save, confirmed BR
 // kills) + lists your undug ones; map_dig claims one at its spot. Like a shop buy the server credits the server copy, the CALLER adds the
 // same gold to its save in the same tick (pvp.js), and a logged-in device sends mirror: true so the account save counts it once.
-export async function mapsState(profile) { if (!PVP_FN_URL) return null; await ownerReady; const s = session();
-  try { return await api('maps_state', { mapPoolRevision: 2, ...(s ? { token: s.token } : { dk: deviceKey() }), ...(!s && ownerAll && profile ? { profile: cleanProfile(profile) } : {}) }); }
-  catch (e) { console.warn('[maps] state', e.message); return null; } }
+// Pending item receipts are isolated by the precise session/device scope,
+// with one key per chart (two tabs cannot overwrite one another). Only the
+// SHA-256 scope is persisted, never tokens, gold, inventory, or an award.
+const mapReceiptInFlight=new Map(),mapReceiptReads=new Set(),mapReceiptBackoff=new Map();
+function delayMapReceipt(key){
+ // Only failed background reads are delayed. New/foreground receipts remain
+ // immediate. The clock is per exact hashed scope+UUID, bounded in memory.
+ const n=Math.min(4,(mapReceiptBackoff.get(key)?.n||0)+1);
+ mapReceiptBackoff.delete(key);
+ mapReceiptBackoff.set(key,{n,until:Date.now()+Math.min(600000,120000*2**(n-1))});
+ if(mapReceiptBackoff.size>128)mapReceiptBackoff.delete(mapReceiptBackoff.keys().next().value);
+}
+const MAP_RECEIPT_JOURNAL='pfp_map_receipt_v1:',MAP_RECEIPT_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const mapReceiptPending=(x)=>x?.phase==='sent'&&typeof x.map==='string'&&MAP_RECEIPT_UUID.test(x.map)&&typeof x.spot==='string'&&/^(dig[1-9][0-9]?|cave)$/.test(x.spot);
+async function mapReceiptScope(same){
+ try{
+  const identity=equipIdentity();if(!same()||!identity.replace(/\|/g,''))return null;
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(MAP_RECEIPT_JOURNAL+identity));
+  if(!same())return null;
+  return MAP_RECEIPT_JOURNAL+[...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,'0')).join('')+':';
+ }catch{return null;}
+}
+function rememberMapReceipt(scope,map,spot){
+ const entry={map,spot,phase:'sent'};
+ if(!scope||!mapReceiptPending(entry))return;
+ try{const key=scope+map,raw=JSON.stringify(entry),prior=localStorage.getItem(key);if(prior!=null&&prior!==raw)return false;localStorage.setItem(key,raw);return localStorage.getItem(key)===raw;}catch{return false;}
+}
+function clearMapReceipt(scope,map,spot){
+ if(!scope)return;
+ try{const key=scope+map,entry=JSON.parse(localStorage.getItem(key)||'null');if(mapReceiptPending(entry)&&entry.map===map&&entry.spot===spot){localStorage.removeItem(key);mapReceiptBackoff.delete(key);}}catch{}
+}
+function pendingMapReceipts(scope,undug){
+ if(!scope||!undug)return [];
+ try{
+  const rows=[];
+  for(let i=0;i<localStorage.length;i++){
+   const key=localStorage.key(i);if(typeof key!=='string'||!key.startsWith(scope))continue;
+   let x;try{x=JSON.parse(localStorage.getItem(key)||'null')}catch{continue;}
+   if(!mapReceiptPending(x)||key!==scope+x.map)continue;
+   // An authoritative undug chart cannot have a committed receipt yet.
+   // Retain the journal without a lookup; a later absent chart starts fresh.
+   if(undug.has(x.map)){mapReceiptBackoff.delete(key);continue;}
+   if(!mapReceiptInFlight.has(key)&&!mapReceiptReads.has(key)&&(mapReceiptBackoff.get(key)?.until||0)<=Date.now())rows.push(x);
+  }
+  return rows.slice(0,8);
+ }catch{return [];}
+}
+async function readMapReceipt(auth,map,spot,same){
+ try{
+  const r=await api('map_receipt_v1',{...auth,map,spot},{receiptCurrent:same,signal:AbortSignal.timeout(4000)});
+  return same()&&validMapDigRecovery(r,map,spot)?r:null;
+ }catch{return null;}
+}
+async function recoverPendingMaps(scope,auth,same,maps){
+ // Never repeat map_dig. An absent UUID is only a candidate, not proof:
+ // the list can be truncated or a chart transferred. Verify exact receipt.
+ if(!Array.isArray(maps)||maps.some(m=>typeof m?.id!=='string'||!MAP_RECEIPT_UUID.test(m.id)))return [];
+ const rows=pendingMapReceipts(scope,new Set(maps.map(m=>m.id)));
+ const receipts=await Promise.all(rows.map(async x=>{
+  const key=scope+x.map;if(!same()||mapReceiptInFlight.has(key)||mapReceiptReads.has(key))return null;
+  mapReceiptReads.add(key);
+  try{
+   const r=await readMapReceipt(auth,x.map,x.spot,same);
+   if(!same()||mapReceiptInFlight.has(key))return null;
+   if(!r){delayMapReceipt(key);return null;}
+   mapReceiptBackoff.delete(key);clearMapReceipt(scope,x.map,x.spot);
+   return r;
+  }finally{mapReceiptReads.delete(key);}
+ }));
+ return same()?receipts.filter(Boolean):[];
+}
+export async function mapsState(profile) {
+  if (!PVP_FN_URL) return null;
+  const same=captureInventoryOwner();await ownerReady;if(!same())return null;
+  const s=session(),auth=s?{token:s.token}:{dk:deviceKey()};
+  try{
+    const j=await api('maps_state',{...auth,mapPoolRevision:2,...(!s&&ownerAll&&profile?{profile:cleanProfile(profile)}:{})},{receiptCurrent:same});
+    if(!same())return null;if(!j?.ok)return j;
+    const scope=await mapReceiptScope(same);if(!same())return null;
+    const recovered=await recoverPendingMaps(scope,auth,same,j.maps);if(!same())return null;
+    // A chart may have committed just after the map-list snapshot. A receipt
+    // is authoritative; never leave a consumed UUID available to dig again.
+    if(recovered.length){const done=new Set(recovered.map(r=>r.map));return {...j,maps:(j.maps||[]).filter(m=>!done.has(m.id)),recovered};}
+    return j;
+  }catch(e){console.warn('[maps] state',e.message);return null;}
+}
+// A lost response may follow a committed item-only dig. Read only its exact
+// receipt; do not call map_dig again, adopt old gold, or trust unrelated finds.
+export function validMapDigRecovery(r,map,spot){
+ return r?.ok===true&&r.protocol==='map_receipt_v1'&&r.recovered===true&&r.map===map&&r.spot===spot&&
+   ['common','rare','legendary'].includes(r.tier)&&r.gold===0&&r.dig_gold===0&&typeof r.holder==='boolean'&&typeof r.owner==='boolean'&&
+   r.extrasPending===true&&r.loot===undefined&&Array.isArray(r.items)&&r.items.length>0&&r.items.length<=32&&
+   r.items.every(x=>typeof x?.item==='string'&&/^(val|wpn|dup):/.test(x.item)&&receiptKeyRe.test(x.item)&&!!receiptItemInfo(x.item)&&Number.isSafeInteger(x.qty)&&x.qty>0&&x.qty<=10)&&
+   r.items.some(x=>receiptItemInfo(x.item)?.kind==='valuable')&&
+   new Set(r.items.map(x=>x.item)).size===r.items.length&&
+   (r.historicalLoot===null||(typeof r.historicalLoot?.item==='string'&&/^[a-z]{2,10}:[a-z0-9_]{2,24}$/.test(r.historicalLoot.item)&&
+    typeof r.historicalLoot.crew==='boolean'&&typeof r.historicalLoot.dup==='boolean'));
+}
 export async function mapDig(map, spot, profile) {
   if (!PVP_FN_URL) return { ok: false, error: 'offline' };
   const same=captureInventoryOwner(),stale={ok:false,error:'identity_changed'};
@@ -438,14 +534,36 @@ export async function mapDig(map, spot, profile) {
   const s = session(), ac = !s && !group && !ownerAll && acct();
   if (ac) await acctSyncNow(profile, 4000); else if (!s && !group && !ownerAll) await devSyncNow(profile, 4000);
   if(!same())return stale;
+  const auth=s?{token:s.token}:{dk:deviceKey()},id=String(map),site=String(spot);
+  const scope=await mapReceiptScope(same);if(!same())return stale;
+  const inFlight=scope?scope+id:null;
+  if(inFlight)mapReceiptInFlight.set(inFlight,(mapReceiptInFlight.get(inFlight)||0)+1);
+  rememberMapReceipt(scope,id,site);
+  try{
   if (ac) acctHold();
-  try { const j = await api('map_dig', { ...(s ? { token: s.token } : { dk: deviceKey() }), map: String(map), spot: String(spot), mirror: true, relicMuskets: true },{receiptCurrent:same});
+  let j,failed;
+  try {j=await api('map_dig', {...auth,map:id,spot:site,mirror:true,relicMuskets:true},{receiptCurrent:same});}
+  catch(e){failed={ok:false,error:e.message,status:e.status};}
+  if(!same())return stale;
+  if(ac){if(j?.ok&&(j.gold|0)>0)acctBoughtFor(-(j.gold|0));else acctUnhold();}
+  const incomplete=!!(j?.ok===true&&!(Number.isFinite(j.gold)&&j.gold>0)&&!(j.loot?.item&&!j.loot.dup)&&!(Array.isArray(j.items)&&j.items.some(x=>typeof x?.item==='string'&&Number.isSafeInteger(x.qty)&&x.qty>0)));
+  const alreadyDug=j?.ok===false&&j.error==='already dug'&&(j.status===undefined||j.status===409);
+  if(failed||!j||incomplete||alreadyDug){
+    // Only ambiguous transport/server failures or an already-consumed chart
+    // can recover an existing receipt. Explicit refusals remain refusals.
+    if(alreadyDug||!failed||failed.status==null||failed.status>=500||failed.status===409&&failed.error==='already dug'){
+      const r=await readMapReceipt(auth,id,site,same);
+      if(!same())return stale;
+      if(r){clearMapReceipt(scope,id,site);signalProgressRefresh();return r;}
+    }
     if(!same())return stale;
-    if(ac){if(j?.ok&&(j.gold|0)>0)acctBoughtFor(-(j.gold|0));else acctUnhold();}
-    if (j?.ok && j.loot?.item && !j.loot.dup && shop.gear) shop.gear = normalizeGearOwned([...shop.gear, String(j.loot.item)]);
-    if(j?.ok&&!j.error)signalProgressRefresh();
-    return j; }
-  catch(e){if(!same())return stale;if(ac)acctUnhold();return {ok:false,error:e.message,status:e.status};}
+    return failed||j||{ok:false,error:'treasure receipt unavailable'};
+  }
+  if(j?.ok)clearMapReceipt(scope,id,site);
+  if (j?.ok && j.loot?.item && !j.loot.dup && shop.gear) shop.gear = normalizeGearOwned([...shop.gear, String(j.loot.item)]);
+  if(j?.ok&&!j.error)signalProgressRefresh();
+  return j;
+  }finally{if(inFlight){const n=(mapReceiptInFlight.get(inFlight)||1)-1;if(n>0)mapReceiptInFlight.set(inFlight,n);else mapReceiptInFlight.delete(inFlight);}}
 }
 // Welcome allowance: the server decides and remembers the chosen shirt. The
 // regular shop path is never called to buy it, even after a timeout or an old reply.

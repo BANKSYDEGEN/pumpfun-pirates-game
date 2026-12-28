@@ -154,6 +154,14 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
     tmap.reveal({ title: n > 1 ? `${n} NEW TREASURE MAPS!` : 'TREASURE MAP!', tier: tn, color: tc, sub: `${spotName(m.spot)} · ${SRC[m.source] || 'found'} · tap to open`,
       target: q ? { ...footOf(q), id: m.id } : null, others: maps.filter(x => x !== m && x.spot !== m.spot).map(x => spots.get(x.spot)).filter(Boolean).map(footOf), onView: () => { sel = m; open(); } });
   }
+  function showRecovered(receipts){
+    const names=receipts.map(r=>{
+      const found=rewardNames(r);
+      if(r.historicalLoot?.item&&!r.historicalLoot.dup)found.push(chestItemInfo(r.historicalLoot.item,r.historicalLoot.crew).label);
+      return found.map(escHtml).join(' · ');
+    });
+    if(names.length)toast((names.length===1?'TREASURE RECOVERED!':names.length+' TREASURES RECOVERED!')+'<br>'+names.join('<br>')+'<br><small>Confirmed chest receipt · check inventory for any additional finds</small>',4600);
+  }
   async function refresh() {
     const pv = pvp(); if (!pv?.maps || loading) return; loading = true;
     try { const r = await pv.maps.state(); if (!r || !r.ok) return;
@@ -163,7 +171,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
       if (!warnedNew && (r.maps || []).some(m => !spots.has(m.spot))) { warnedNew = true; toast('A MAP POINTS TO A NEW PART OF THE ISLAND<br><small>reload to update the game</small>', 3200); } // [island-rework] old cached client
       if(sel)sel=maps.find(m=>m.id===sel.id)||null; if (!sel && maps.length) sel = maps[0];
       if ((r.new | 0) > 0) { const fresh = maps.filter(m => !had.has(m.id)).slice(-(r.new | 0)); queueReveal(fresh.length ? fresh : maps.slice(-(r.new | 0))); }
-      renderUi(); inventory()?.refresh?.().then?.(renderUi); } finally { loading = false; } }
+      renderUi(); if(Array.isArray(r.recovered)&&r.recovered.length)showRecovered(r.recovered); inventory()?.refresh?.().then?.(renderUi); } finally { loading = false; } }
   // Only the server receipt can trigger this. Keep normal toasts and
   // cosmetic cards intact, then briefly show the weapon between HUD events.
   let prize = null;
@@ -225,11 +233,12 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
       if (receiptHasReward(r)) {
         if (q.kind === 'dig') { activateDig(q, t); q.used = true; setTimeout(() => world.rearm(q), 9000); }
         maps = maps.filter(x => x.id !== m.id); world.foot?.setDigMaps?.(maps.map(m=>m.spot)); recent = [{ tier: r.tier, gold: r.gold }, ...recent]; if (sel && sel.id === m.id) sel = maps[0] || null;
-        recent[0].loot = r.loot || null; recent[0].items=r.items||[]; renderUi();
-        if (r.loot && r.loot.item) chest.show(r); // [v152] the chest held an item: its card (for you / your crew / already yours)
+        recent[0].loot = r.recovered===true ? r.historicalLoot||null : r.loot||null; recent[0].items=r.items||[]; renderUi();
+        if(r.recovered===true)showRecovered([r]);
+        else if (r.loot && r.loot.item) chest.show(r); // [v152] the chest held an item: its card (for you / your crew / already yours)
         else if (receiptItems(r).length) toast(`TREASURE!<br>${receiptItems(r).map(x => { const i = itemInfo(x.item); return i ? `${itemIconHtml(i, '❔', x.item)} ${escHtml(i.name)}${x.qty > 1 ? ' ×' + x.qty : ''}` : escHtml(x.item); }).join(' · ')}<br><small>in your INVENTORY · sell at the TREASURE TRADER${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3600); // [inventory] items, no chest gold
         else toast(`TREASURE! +${formatGoldAmount((r.gold | 0))} Booty<br><small>${(TIER[r.tier] || TIER.common)[0]}${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3200);
-        if (r.tier === "legendary") queuePrize(r.items,r.tier,r.loot?.item?3400:0);
+        if (r.recovered!==true && r.tier === "legendary") queuePrize(r.items,r.tier,r.loot?.item?3400:0);
         inventory()?.refresh?.();
       } else if(r?.ok===true){ toast('TREASURE RECEIPT NOT READY<br><small>checking your inventory and map</small>',2600); inventory()?.refresh?.(); refresh(); }
       else { toast(WHY[r?.error] || 'THE DIG FAILED<br><small>check your connection and try again</small>', 2600); if (r?.error === 'already dug' || r?.error === 'not your map') refresh(); }
