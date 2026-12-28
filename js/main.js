@@ -428,7 +428,7 @@ function prepareHarborLayout() {
   import('./dock/index.js').catch(() => {});
 }
 function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading = true;
-  import('./dock/index.js').then(m => m.createDock({ onLoadStage: dockStage, scene, camera, controls, renderer, ocean, islands, game, quality, canvas, skullImg, getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
+  import('./dock/index.js').then(m => m.createDock({ onLoadStage: dockStage, scene, camera, controls, renderer, ocean, islands, game, quality, canvas, skullImg, getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, pillyFlagMap:()=>pillTex, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
     marineContacts: updateWildlife.contacts,
     canPunchShark: (target,safe) => updateWildlife.canPunchShark(game.t,target,safe),
     punchShark: (target,safe) => updateWildlife.punchShark(game.t,target,safe),
@@ -2304,7 +2304,7 @@ function frame() {
     setLocalSkin(player.mesh?.userData?.skinId,activeShipPalette(player.mesh)); // [Timothy] your shop clothes follow your ship skin (no-op unless it changed)
     if (game.mode !== 'pvp' && !player.mesh.userData.harborModel) shipTick(player.mesh, { speed: player.speed || 0, alive: player.alive, dt, t: game.t }); // [t1716u] Harbor skins (Flaming/Diamond/Ghost/Golden/Kraken/tierLooks)
     localPerf?.mark('pilly');
-    if(game.mode==='pvp')pillyDetail.tick(enemies,camera.position,quality==='low'||PHONE_MQ.matches,dock?.walker?.w?.spyglass?{fov:camera.fov,direction:camera.getWorldDirection(pillyScopeDirection)}:null);
+    if(game.mode==='pvp'){const arrival=dock?.raidVessels?.();pillyDetail.tick(arrival?.length?enemies.concat(arrival):enemies,camera.position,quality==='low'||PHONE_MQ.matches,dock?.walker?.w?.spyglass?{fov:camera.fov,direction:camera.getWorldDirection(pillyScopeDirection)}:null);}
     for (const e of enemies) updateEnemy(e, dt);
     escorts.update(dt); // [escorts]
     // [ship-collide] t2435u: bounce local ships off each other / remotes / moored hulls (no damage). Skip under NOCLIP.

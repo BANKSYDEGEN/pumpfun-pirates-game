@@ -118,6 +118,7 @@ import { createShoreRoster,createShoreCrewCombat } from '../onfoot/shoreCrew.js'
 import {createThornPractice} from './thornPractice.js';
 import {createSharedRaid,raidGridPoint,RAID_TERMINAL} from './raidAuthority.js';
 import {createRaidView} from './raidView.js';
+import {createRaidArrivalView} from './raidArrivalView.js';
 import {createRaidHud,createRaidRewardHud} from './raidHud.js';
 import {createRaidRewards} from './raidRewards.js';
 import {THORN as LIVE_THORN} from '../island/areas/southSites.js';
@@ -1113,7 +1114,12 @@ export async function createDock(ctx) {
   const raidNear=()=>{if(!raidEligible())return false;const [x,z]=layout.harborToFoot(walker.w.x,walker.w.z);return Math.hypot(x-LIVE_THORN.x,z-LIVE_THORN.z)<48;};
   const raidRewardEnabled=()=>{try{return game.raidRewardV1===true||raidRewardResultKnown||!!localStorage.getItem('pfp_thorn_reward_pending_v1');}catch{return game.raidRewardV1===true;}};
   raidRewards=createRaidRewards({call:invApi,scope:adminPreferenceScope,identity:captureInventoryOwner,enabled:raidRewardEnabled,eligible:directObjectiveEligible,flush:()=>ctx.pvp()?.flushNow?.(),gold:()=>game.gold,adopt:(r,b)=>ctx.pvp()?.adoptDirectObjective?.(r,b),refreshXP:()=>{},storage:localStorage,notify:m=>toast(m,4000),paint:s=>{if(!s.rows.length&&!rewardUi)return;(rewardUi ||=createRaidRewardHud({claim:r=>raidRewards.claim(r),inbox:()=>raidRewards.inbox(true)})).paint(s);}});
-  const raidView=createRaidView({world,layout,low:LOW||touch});
+  const arrivalView=createRaidArrivalView({world,layout,camera,quality,low:LOW||touch,flagMap:ctx.pillyFlagMap,waveHeight:ctx.waveHeight,gameClock:()=>game.t,enabled:()=>raidCapable()&&on&&inHarbor()&&!document.hidden});
+  const raidView=createRaidView({world,layout,low:LOW||touch,takeRaider:arrivalView.takeRaider,observerNear:()=>{
+    if(!on||!inHarbor()||document.hidden||!raidCapable())return false;
+    const [x,z]=layout.footToHarbor(LIVE_THORN.x,LIVE_THORN.z);
+    return Math.hypot(camera.position.x-x,camera.position.z-z)<100;
+  }});
   function selectRaidWeapon(kind){
     if(!sharedRaid?.active)return false;
     raidWeapon=kind==='shot'||kind==='strike'?kind:raidWeapon==='strike'?'shot':'strike';
@@ -1147,7 +1153,7 @@ export async function createDock(ctx) {
       const returnPoint=raidReturn;raidReturn=null;
       if(returnPoint&&reason!=='Identity changed'&&on&&inHarbor()&&onFoot&&P()?.alive&&!P()?.sinking){walker.enter(returnPoint.x,returnPoint.z,returnPoint.yaw);crewF?.enter(paceShoreCrew);petF?.enter(walker.w);}
     },
-    onSnapshot:(s,id)=>{raidView.accept(s,id);if(s?.phase==='won'&&id){raidRewardResultKnown=true;void raidRewards.inbox(true);}}
+    onSnapshot:(s,id)=>{arrivalView.accept(s);raidView.accept(s,id);if(s?.phase==='won'&&id){raidRewardResultKnown=true;void raidRewards.inbox(true);}}
   });
   addEventListener('pfp-xp-identity',()=>{sharedRaid.reset({why:'Identity changed'});raidRewardResultKnown=false;raidRewards.clear();});
   addEventListener('pagehide',()=>sharedRaid.reset());
@@ -2648,7 +2654,7 @@ export async function createDock(ctx) {
     undoWetRopeDraw();
     if (on) tickHarborTutorialStart();
     const want = inHarbor() || (on && game.mode === 'pvp' && ctx.pvp()?.where === 'harbor' && game.state !== 'title'); const was = on; setOn(want);
-    sharedRaid.tick();if(on&&inHarbor()&&!document.hidden)raidRewards.tick();
+    sharedRaid.tick();arrivalView.tick(dt);if(!sharedRaid.active)raidView.tick(dt);if(on&&inHarbor()&&!document.hidden)raidRewards.tick();
     if(sharedRaid?.active){
       const frame=raidView.selfFrame();
       if(frame){walker.raidFrame(frame,dt);battle.raidPresent(dt,pirate,frame,raidWeapon);}
@@ -3340,6 +3346,7 @@ export async function createDock(ctx) {
   const api = {
     arriveBerth(){if(inHarbor()&&game.state==='playing'&&!onFoot)spawnNow(P());},
     sharedRaidStatus:()=>sharedRaid.state(),
+    raidVessels:arrivalView.vessels,
     refreshSharedRaid:()=>sharedRaid.poll(true),
     async startSharedRaid(){const same=captureInventoryOwner(),status=await invApi('admin_status');if(!same()||status?.ok!==true||status.owner!==true)return {ok:false,why:'Owner verification required.'};return sharedRaid.start();},
     async stopSharedRaid(){const same=captureInventoryOwner(),status=await invApi('admin_status');if(!same()||status?.ok!==true||status.owner!==true)return {ok:false,why:'Owner verification required.'};return sharedRaid.stop();},

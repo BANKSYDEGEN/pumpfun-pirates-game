@@ -100,3 +100,13 @@ test('Thornwatch setup cannot install with stale authority, probe or reward modu
   h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1317'));
  }
 });
+
+test('shared fleet arrival cannot install a stale pinned path, model, or timeline',async()=>{
+ for(const path of ['js/dock/raidArrivalManifest.js','js/dock/raidArrivalTimeline.js','js/dock/raidArrivalView.js','js/pillyFleet.js','js/crewAiPilly.js']){
+  const h=harness(),old=await h.caches.open('pfp-v1318');await old.put('./js/main.js',new Response('previous coherent app'));
+  assert.ok(h.critical.has('./'+path));
+  h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+  h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1318'));
+ }
+});

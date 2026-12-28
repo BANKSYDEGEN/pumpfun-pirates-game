@@ -23,13 +23,15 @@ export function createRaidHud({join,leave,choose,attack,weapon=()=> 'strike',acc
   const portrait=innerWidth<=600&&innerHeight>innerWidth;if(portrait!==lastPortrait){lastPortrait=portrait;panel.style.top=portrait?'max(105px,17%)':'max(7px,env(safe-area-inset-top))';panel.style.width=portrait?'min(270px,84vw)':'min(286px,44vw)';}
   const a=snap.actors.find(x=>x.id===s.actor),remaining=snap.enemies.filter(x=>x.hp>0).length;
   const seconds=Math.max(0,Math.ceil(((snap.phase==='waiting'?snap.startsAt:snap.endsAt)-(s.serverNow||snap.serverNow))/1000));
-  const sig=[snap.raidId,snap.phase,snap.doorHp,snap.wave,remaining,a?.hp,s.active,s.eligible,s.busy,s.stale,s.message,seconds,weapon(),accountEligible()].join('|');
+  const elapsed=snap.arrival?Math.max(0,(s.serverNow||snap.serverNow)-snap.arrival.scheduledAt):0;
+  const waitingLine=!snap.arrival?'ASSEMBLING DEFENDERS':elapsed<Math.min(...snap.arrival.lanes.map(l=>l.approachMs))?'PILLY FLEET APPROACHING':elapsed<Math.max(...snap.arrival.lanes.map(l=>l.approachMs+3500+l.swimMs))?'RAIDERS LANDING':elapsed<Math.max(...snap.arrival.lanes.map(l=>l.readyMs))?'RAIDERS MARCHING':'DEFEND THORNWATCH';
+  const sig=[waitingLine,snap.raidId,snap.phase,snap.doorHp,snap.wave,remaining,a?.hp,s.active,s.eligible,s.busy,s.stale,s.message,seconds,weapon(),accountEligible()].join('|');
   if(sig===signature)return;signature=sig;
   const q=k=>panel.querySelector(k);
-  q('[data-raid-line]').textContent=({waiting:'ASSEMBLING DEFENDERS · '+seconds+'s',live:'WAVE '+snap.wave+'/3 · '+remaining+' PILLY LEFT · '+seconds+'s',won:'VICTORY · THORNWATCH HELD',lost:'DEFEAT · DOOR BREACHED',expired:'BATTLE ENDED · TIME EXPIRED',cancelled:'BATTLE STOPPED'})[snap.phase];
+  q('[data-raid-line]').textContent=({waiting:waitingLine+' · '+seconds+'s',live:'WAVE '+snap.wave+'/3 · '+remaining+' PILLY LEFT · '+seconds+'s',won:'VICTORY · THORNWATCH HELD',lost:'DEFEAT · DOOR BREACHED',expired:'BATTLE ENDED · TIME EXPIRED',cancelled:'BATTLE STOPPED'})[snap.phase];
   q('[data-raid-door]').textContent=snap.doorHp+' / 300';q('[data-raid-door-fill]').style.width=(snap.doorHp/3)+'%';
 
-  q('[data-raid-note]').textContent=s.stale?'Connection stalled · waiting for server':s.message||(RAID_TERMINAL.has(snap.phase)?(snap.receipt?'Server outcome recorded':'Battle ended on server'):s.active?(a?.hp<=0?'Defeated · wait for outcome or leave':'R / RT attack · Q switch · move + aim'):accountEligible()!==true?'This account cannot join until wallet/save synchronization is supported.':'Travel to Thornwatch · up to 8 defenders · contribute to earn rewards');
+  q('[data-raid-note]').textContent=s.stale?'Connection stalled · waiting for server':s.message||(RAID_TERMINAL.has(snap.phase)?(snap.receipt?'Server outcome recorded':'Battle ended on server'):s.active?(a?.hp<=0?'Defeated · wait for outcome or leave':snap.phase==='waiting'?'Hold the fort until the raiders arrive':'R / RT attack · Q switch · move + aim'):accountEligible()!==true?'This account cannot join until wallet/save synchronization is supported.':'Travel to Thornwatch · up to 8 defenders · contribute to earn rewards');
   for(const b of panel.querySelectorAll('button')){
    const k=b.dataset.raidAction,selected=(k==='shot'||k==='strike')&&k===weapon();
    b.hidden=k==='join'?s.active||!s.eligible:k==='leave'?(!s.active||!RAID_TERMINAL.has(snap.phase)):!s.active||RAID_TERMINAL.has(snap.phase);

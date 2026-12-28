@@ -93,7 +93,9 @@ export function fleetDetail(){
    // Optical promotion targets a visible hull; preserve physical near hulls
    // and the existing absolute full-detail mesh budget.
    const aim=optics&&d>1&&(dx*optics.direction.x+dz*optics.direction.z)>Math.sqrt(d)*Math.hypot(optics.direction.x,optics.direction.z)*Math.cos(Math.max(12,optics.fov*1.4)*Math.PI/180);
-   const range=(e.mesh.userData.harborModel?near:far)*(aim?zoom:1);
+   const eventNear=Number.isFinite(e.detailRange)?Math.min(near,e.detailRange):near;
+   const eventFar=Number.isFinite(e.detailRange)?Math.min(far,eventNear+30):far;
+   const range=(e.mesh.userData.harborModel?eventNear:eventFar)*(aim?zoom:1);
    return {e,d,range,rank:!optics||d<8100||e.boarded?d:8100+d/(aim?zoom*zoom:1)};
   }).sort((a,b)=>a.rank-b.rank);
   const selected=new Set(nearby.filter(({e,d,range})=>d<range*range||e.boarded).slice(0,max).map(({e})=>e));

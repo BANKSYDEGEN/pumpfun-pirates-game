@@ -487,7 +487,7 @@ const _hand = new THREE.Vector3();
 const PATROL_HAND_R = new THREE.Vector3(-.458,.444,.043);
 const PATROL_HAND_LIFT = new THREE.Vector3(0,0,1), PATROL_HAND_FORWARD = new THREE.Vector3(0,1,0);
 export const PILLY_PATROL_PROP_SCALE = .66;
-export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET, armed = false, horde = false, phase = 0 } = {}) {
+export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET, armed = false, horde = false, phase = 0, arrivalRig = false } = {}) {
   // Locomotion phase only. Actual melee swing, flinch, aim and hit clocks
   // are supplied by the encounter and must never be offset by this seed.
   const cyclePhase=Number.isFinite(phase)?((phase%1)+1)%1:0, phaseAngle=cyclePhase*Math.PI*2;
@@ -501,7 +501,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   // The patrol already caps mobile to one marksman. Only that armed actor
   // uses the existing 8.6k-triangle native rig on Low so its grip can move;
   // the unarmed patrol, horde, and ship presets keep their prior budgets.
-  const staticBody = low && !armed;
+  const staticBody = low && !armed && !arrivalRig;
   if (staticBody) {
     const L = fitted ? T.liteLow : T.raiderLiteLow; if (!L.geo.boundingBox) L.geo.computeBoundingBox();
     const box = L.geo.boundingBox, k = height / Math.max(1e-3, box.max.y - box.min.y);
@@ -583,7 +583,8 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     return bone && { bone, base:bone.quaternion.clone() };
   };
   const arm = joint('arm_R'), free = joint('arm_L'), torso = joint('body');
-  const joints = [arm,free,torso].filter(Boolean), motion = {};
+  const footR=arrivalRig?joint('foot_R'):null,footL=arrivalRig?joint('foot_L'):null;
+  const joints = [arm,free,torso,footR,footL].filter(Boolean), motion = {};
   const delta = new THREE.Quaternion(), angles = new THREE.Euler();
   const rotate = (part,x,y,z) => {
     if (part) part.bone.quaternion.premultiply(delta.setFromEuler(angles.set(x,y,z,'YXZ')));
@@ -591,6 +592,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   let gait = 0, bodyGait = 0, stride = phaseAngle, bank = 0;
   function update(st) {
     const dt = st.dt || 0, t = st.t || 0;
+    const transit=arrivalRig&&['ladder','swim'].includes(st.arrivalMotion)?st.arrivalMotion:null;
     const { coil,drive,follow,flinch } = raiderPose(motion,st.swing,st.windup,st.hitT,st.hitDuration);
     // Keep the feet on their travel rhythm while the upper body tracks
     // the victim. Weapon and arms stay attached to the measured hand.
@@ -602,7 +604,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     const roll=.14*flinch*recoil*direction-.04*drive-.105*bank;
     if (mixer) {
       for (const j of joints) j.bone.quaternion.copy(j.base);
-      play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle',
+      play(st.moving&&!transit ? (st.chase ? 'Run' : 'Walk') : 'Idle',
         !armed&&!st.chase&&!st.swing&&!st.hitT);
       if(smoothTravel){
         const f=Math.min(1,(smoothTravel.time+=dt)/.14);
@@ -625,6 +627,19 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
       // the leading shoulder drives the blade through the target.
       rotate(arm,0,.09-.36*coil+.83*drive+.27*follow,-.12-1.02*coil-.23*drive+.39*follow+.22*flinch);
       rotate(free,0,-.56*coil+.54*drive,.33*coil-.18*drive-.29*flinch);
+      if(transit){
+        // This authored Pilly has stub-arm and foot joints rather than
+        // human elbows/knees. Add a restrained alternating transit pose
+        // over its own idle clip and restore all joints on the next frame.
+        const q=t*(transit==='ladder'?6:7)+phaseAngle, a=Math.sin(q),b=Math.cos(q);
+        if(transit==='ladder'){
+          rotate(arm,-.83+.34*a,0,-.4);rotate(free,-.83-.34*a,0,.4);
+          rotate(footR,.38*b,0,0);rotate(footL,-.38*b,0,0);
+        }else{
+          rotate(arm,-.65+.55*a,.11,-.40);rotate(free,-.65-.55*a,-.11,.40);
+          rotate(footR,.45*b,0,0);rotate(footL,-.45*b,0,0);
+        }
+      }
       if (fit) fit.base.copy(fit.bone.quaternion);
       if (arm) arm.bone.localToWorld(_hand.copy(swordBind));
       v9?.post(dt,st.moving?(st.chase?'run':'walk'):'idle',flinch>.12?'hurt':drive>.28?'shout':coil>.22||st.chase?'focus':'auto');
@@ -645,6 +660,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
       body.localToWorld(_hand.copy(swordBind));
     }
     if (swordBind) socket.position.copy(g.worldToLocal(_hand));
+    if(arrivalRig)socket.visible=!transit;
     const breath = st.still ? .04*Math.sin(t*2.3+phaseAngle) : 0;
     // +Y blade, +Z facing. Local yaw converges toward centre as the pitch
     // crosses horizontal, then the edge carries low across the body.

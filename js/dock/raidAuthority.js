@@ -1,5 +1,7 @@
 // Shared siege transport. Positions, health, waves and confirmed actions are
 // exclusively authoritative snapshots. No local simulation or reward path.
+import {parseArrivalPlan} from './raidArrivalTimeline.js';
+import {ARRIVAL_MANIFEST} from './raidArrivalManifest.js';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export const RAID_MAP='thorn-grid-v1',RAID_DOOR_HP=300,RAID_ACTOR_HP=100;
 export const RAID_PHASES=new Set(['waiting','live','won','lost','expired','cancelled']);
@@ -31,13 +33,16 @@ export function parseRaidSnapshot(v,room){
  !Array.isArray(v.actors)||v.actors.length>8||!Array.isArray(v.enemies)||v.enemies.length>9)return null;
  const serverNow=epoch(v.serverNow),startsAt=epoch(v.startsAt),endsAt=epoch(v.endsAt);
  if(!Number.isFinite(serverNow+startsAt+endsAt)||startsAt>endsAt)return null;
+ const arrival=v.arrival==null?null:parseArrivalPlan(v.arrival,ARRIVAL_MANIFEST,serverNow);
+ // An unknown or malformed prelude must not silently render a different route.
+ if(v.arrival!=null&&(!arrival||startsAt<arrival.battleNotBefore))return null;
  const actors=v.actors.map(x=>unit(x)),enemies=v.enemies.map(x=>unit(x,true));
  if(actors.some(x=>!x)||enemies.some(x=>!x)||new Set(actors.map(x=>x.id)).size!==actors.length||
  new Set(enemies.map(x=>x.id)).size!==enemies.length)return null;
  const receipt=RAID_TERMINAL.has(v.phase)&&v.receipt?.raidId===v.raidId&&v.receipt.phase===v.phase&&v.receipt.version===1
  ?{raidId:v.raidId,phase:v.phase,version:1}:null;
  return {version:1,map:RAID_MAP,raidId:v.raidId,room,phase:v.phase,tick:v.tick,doorHp:v.doorHp,wave:v.wave,
- serverNow,startsAt,endsAt,actors,enemies,receipt};
+ serverNow,startsAt,endsAt,actors,enemies,receipt,arrival};
 }
 const validAdmission=a=>raidRoom(a?.room)&&typeof a.seat==='string'&&a.seat.length>0&&typeof a.net==='string'&&a.net.length>0;
 const sameAdmission=(a,b)=>validAdmission(a)&&a.room===b?.room&&a.seat===b?.seat&&a.net===b?.net;
@@ -67,6 +72,7 @@ export function createSharedRaid({edge,direct,admission,identity,capable,adverti
   if(r.snapshot===null&&!needsActor&&!wantRaid&&!actor){snapshot=null;onSnapshot(null,null);return true;}
   const next=parseRaidSnapshot(r.snapshot,context.room);
   if(!next||(resultOnly&&!RAID_TERMINAL.has(next.phase))||(wantRaid&&next.raidId!==wantRaid)||snapshot?.raidId===next.raidId&&next.tick<snapshot.tick)return false;
+  if(snapshot?.raidId===next.raidId&&snapshot.arrival&&(!next.arrival||snapshot.arrival.routeRev!==next.arrival.routeRev||snapshot.arrival.scheduledAt!==next.arrival.scheduledAt||snapshot.arrival.battleNotBefore!==next.arrival.battleNotBefore))return false;
   if(needsActor&&(!actorId(r.actor)||!next.actors.some(x=>x.id===r.actor)))return false;
   if(actor){const a=next.actors.find(x=>x.id===actor);if(a)seq=Math.max(seq,a.lastSeq);else return false;}
   seenAt=clock();snapshot=next;failures=0;
@@ -94,7 +100,7 @@ export function createSharedRaid({edge,direct,admission,identity,capable,adverti
  async function poll(force=false){
   if(capable()!==true||!visible()||(!force&&clock()<pollAt))return false;
   if(!context&&!bind())return false;if(!valid())return false;
-  pollAt=clock()+(phaseActive(snapshot)?5000:15000);
+  pollAt=clock()+(phaseActive(snapshot)?(snapshot?.arrival&&snapshot.phase==='waiting'?6000:5000):15000);
   return task('state',async alive=>{
    const r=await edge('raid_state_v1',{room:context.room});
    if(!alive())return false;
@@ -136,7 +142,10 @@ export function createSharedRaid({edge,direct,admission,identity,capable,adverti
   const a=snapshot.actors.find(x=>x.id===actor),dir=readInput();
   const sample=snapshot.phase==='live'&&a?.hp>0&&a?.active?raidInput(dir?.dir,dir?.yaw,requestedAct):raidInput(null,dir?.yaw);
   requestedAct='none';const raid=snapshot.raidId,id=actor,body={raid,actor:id,seq:++seq,...sample};
-  inputAt=clock()+250;
+  // Waiting actors have no movement or damage. Reduce the 87s assembly
+  // heartbeat to 1Hz, then resume the existing 4Hz near engagement.
+  const until=snapshot.startsAt-(snapshot.serverNow+Math.max(0,clock()-seenAt));
+  inputAt=clock()+(snapshot.arrival&&snapshot.phase==='waiting'?Math.max(250,Math.min(1000,until)):250);
   return task('input',async alive=>{
    const c=new AbortController();controller=c;const alarm=setTimeout(()=>c.abort(),2500);
    try{

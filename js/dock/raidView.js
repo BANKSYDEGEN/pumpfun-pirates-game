@@ -8,9 +8,9 @@ import {raidGridPoint,RAID_TERMINAL} from './raidAuthority.js';
 import {THORN} from '../island/areas/southSites.js';
 const mix=(a,b,f)=>a+(b-a)*f;
 const yawMix=(a,b,f)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*f;
-export function createRaidView({world,layout,low=false,clock=()=>performance.now(),enemyFactory=null,pirateFactory=loadPirate}){
+export function createRaidView({world,layout,low=false,clock=()=>performance.now(),enemyFactory=null,pirateFactory=loadPirate,observerNear=()=>false,takeRaider=()=>null}){
  const root=new THREE.Group();root.name='server-thornwatch-battle';
- let records=new Map(),snapshot=null,actor=null,marker=null,own=null,sourceTick=-1;
+ let records=new Map(),snapshot=null,actor=null,marker=null,own=null,sourceTick=-1,observerSeenAt=-Infinity,observerSnapshot=null;
  let factoryPromise=null,prepared=null;
  const enemyLoader=()=>factoryPromise||=(enemyFactory?Promise.resolve(enemyFactory):import('../crewAiPilly.js').then(m=>m.makePillyRaider));
  function prepare(){
@@ -31,6 +31,8 @@ export function createRaidView({world,layout,low=false,clock=()=>performance.now
    actAt:at,dead:false,model:null};updateHp(r);
   r.o.visible=false;
   if(enemy){
+   const inherited=snapshot?.wave===1?takeRaider(snapshot.raidId,a.id):null;
+   if(inherited){r.model=inherited;o.add(inherited.root);o.visible=true;return r;}
    const load=enemyLoader();
    load.then(factory=>factory({low,horde:true,phase:(a.id%9)/9})).then(m=>{
     if(r.dead){m.dispose?.();return;}
@@ -47,14 +49,29 @@ export function createRaidView({world,layout,low=false,clock=()=>performance.now
   marker=new THREE.Mesh(new THREE.RingGeometry(.78,.94,32),new THREE.MeshBasicMaterial({color:0xffbe68,side:THREE.DoubleSide,transparent:true,opacity:.9,depthWrite:false}));
   marker.rotation.x=-Math.PI/2;marker.position.set(x,yAt(x,z)+.055,z);root.add(marker);
  }
- function clear(){
+ function clearScene(){
   for(const r of records.values())disposeRecord(r);records.clear();
   if(marker){marker.removeFromParent();marker.geometry.dispose();marker.material.dispose();marker=null;}
   root.removeFromParent();snapshot=null;actor=null;own=null;sourceTick=-1;
  }
+ function clear(){clearScene();observerSnapshot=null;observerSeenAt=-Infinity;}
  function accept(s,id){
-  if(!s||!id){clear();return;}
-  if(snapshot&&s.raidId!==snapshot.raidId)clear();
+  if(!s){clear();return;}
+  // The ordinary remote-player layer already renders defenders. Observers
+  // receive only the canonical event enemies; never a second local AI.
+  if(!id){
+   if(s.phase!=='live'){clear();return;}
+   observerSnapshot=s;observerSeenAt=clock();
+   if(actor)clearScene();
+   if(observerNear()) present(s,null);else if(snapshot)clearScene();
+   return;
+  }
+  observerSnapshot=null;observerSeenAt=-Infinity;
+  if(snapshot&&!actor)clearScene();
+  present(s,id);
+ }
+ function present(s,id){
+  if(snapshot&&s.raidId!==snapshot.raidId)clearScene();
   if(!root.parent)world.root.add(root);markerAt();actor=id;
   const now=clock(),newTick=s.tick!==sourceTick;sourceTick=s.tick;snapshot=s;
   const self=s.actors.find(x=>x.id===id);
@@ -62,7 +79,7 @@ export function createRaidView({world,layout,low=false,clock=()=>performance.now
    const p=hpoint(self);own={from:own?pos(own,now):p,to:p,at:now,a:self};
   }
   const seen=new Set();
-  for(const [list,enemy] of [[s.actors,false],[s.enemies,true]])for(const a of list){
+  for(const [list,enemy] of [[id?s.actors:[],false],[s.enemies,true]])for(const a of list){
    if(a.id===id||!a.hp||a.active===false)continue;const key=(enemy?'e':'p')+a.id;seen.add(key);
    let r=records.get(key);if(!r){r=makeRecord(key,a,enemy,now);records.set(key,r);}
    if(newTick){r.from=pos(r,now);r.to=hpoint(a);r.at=now;}
@@ -73,6 +90,11 @@ export function createRaidView({world,layout,low=false,clock=()=>performance.now
   if(marker){marker.material.color.setHex(s.doorHp>200?0xffbe68:s.doorHp>100?0xff8a37:0xff4a3a);marker.material.opacity=.55+.35*s.doorHp/300;}
  }
  function tick(dt){
+  if(!actor&&observerSnapshot){
+   if(clock()-observerSeenAt>7500){clear();return;}
+   if(!observerNear()){if(snapshot)clearScene();return;}
+   if(!snapshot)present(observerSnapshot,null);
+  }
   if(!snapshot)return;
   dt=Math.min(.1,Math.max(0,dt));const now=clock();
   for(const r of records.values()){
