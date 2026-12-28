@@ -141,7 +141,13 @@ export function buildBowl(o,site){
         const t=v.getX(j)+.5,m=v.getY(j)+.5;
         v.setXYZ(j,(t-.5)*(w-.12-m*.44),12.19-1.43*m-.55*Math.sin(m*pi)-.41*Math.sin(pi*t)+.08*Math.cos(t*6*pi),1.03+4.15*m);
       }
-      g.computeVertexNormals();emit(g,i%2?0xe9c99a:0xba663e,12,f(0,0,0));
+      g.computeVertexNormals();
+      // Existing High awning runs have nine fabric-width cells. Paint whole
+      // cells (two triangles each) before Kit's existing expansion: the cloth
+      // seams stay crisp without subdivisions, a new texture or a new batch.
+      const cloth=i%2?0x28685d:0xa3362c;
+      const stripe=(_vertex,index)=>(Math.floor(index/6)%9)%2?0xffe4b5:cloth;
+      emit(g,low?(i%2?0xe9c99a:0xba663e):stripe,12,f(0,0,0));
       const rod=(a,b,r,c)=>{
         const v=new T.Vector3(...a),t=new T.Vector3(...b),d=t.clone().sub(v);
         const m=new T.Matrix4().compose(v.lerp(t,.5),new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize()),new T.Vector3(1,1,1));
