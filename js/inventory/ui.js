@@ -1019,8 +1019,16 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   });   // [story-missions] read-only echo of the SERVER's answer (quests show the truth: in the bag / found today / not signed in)
   // [ruins] jungle ruin chests: the SERVER rolls the valuable (once per chest per day); idol altar: 21 shards -> Golden Idol
   const lootOf = (k, title) => { const i = infoOf(k); if (!i) return; import('../lootCard.js').then(L => L.showLootCard({ title, items: [{ name: i.name, icon: i.icon, iconImage: itemImg(k, i), qty: 1 }], note: 'sell it at the Treasure Trader' })).catch(() => toast(`${itemIconHtml(i, '❔', k)} ${i.name.toUpperCase()} · IN YOUR INVENTORY`, 2200)); };
-  window.addEventListener('pfp-ruin', async (e) => { let r = null; try { r = await pvp()?.inv?.call('inv_ruin_chest', { spot: e.detail?.spot }); } catch { r = null; }
-    if (r?.ok) { refresh(); lootOf(r.item, 'RUIN CHEST'); } else if (r?.why === 'found today') toast('THE CHEST IS EMPTY<br><small>it refills tomorrow</small>', 1800); else toast('THE CHEST IS STUCK<br><small>sign in to the pirate network to loot it</small>', 2000); });
+  window.addEventListener('pfp-ruin', async (e) => {
+    const same=receiptIsCurrent(), d=e.detail||{};
+    d.start?.(same);
+    let r=null;try{r=await pvp()?.inv?.call('inv_ruin_chest',{spot:d.spot});}catch{}
+    const current=same(),status=d.done?.(current?r:null);
+    if(!current)return;
+    if(status==='collected'){refresh();lootOf(r.item,'RUIN CHEST');}
+    else if(status==='recovered')toast('TREASURE RECOVERED TODAY<br><small>this chest refills tomorrow</small>',1800);
+    else toast('TREASURE NOT RECOVERED<br><small>try opening the chest again</small>',2000);
+  });
   window.addEventListener('pfp-idol', async () => {
     const same=receiptIsCurrent();
     let r = null; try { r = await pvp()?.inv?.call('inv_idol_forge', {}); } catch {}

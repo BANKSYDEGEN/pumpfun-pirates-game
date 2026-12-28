@@ -430,15 +430,21 @@ export async function mapsState(profile) { if (!PVP_FN_URL) return null; await o
   try { return await api('maps_state', { mapPoolRevision: 2, ...(s ? { token: s.token } : { dk: deviceKey() }), ...(!s && ownerAll && profile ? { profile: cleanProfile(profile) } : {}) }); }
   catch (e) { console.warn('[maps] state', e.message); return null; } }
 export async function mapDig(map, spot, profile) {
-  if (!PVP_FN_URL) return { ok: false, error: 'offline' }; await ownerReady; const s = session(), ac = !s && !group && !ownerAll && acct();
+  if (!PVP_FN_URL) return { ok: false, error: 'offline' };
+  const same=captureInventoryOwner(),stale={ok:false,error:'identity_changed'};
+  await ownerReady;if(!same())return stale;
+  const s = session(), ac = !s && !group && !ownerAll && acct();
   if (ac) await acctSyncNow(profile, 4000); else if (!s && !group && !ownerAll) await devSyncNow(profile, 4000);
-  if (ac) acctHold(); // nothing in flight until the caller has added the dig gold to this save (its next save unholds)
-  try { const j = await api('map_dig', { ...(s ? { token: s.token } : { dk: deviceKey() }), map: String(map), spot: String(spot), mirror: true, relicMuskets: true });
-    if (ac) acctBoughtFor(-(j.gold | 0));
-    if (j && j.loot && j.loot.item && !j.loot.dup && shop.gear) shop.gear = normalizeGearOwned([...shop.gear, String(j.loot.item)]); // [v152] chest item = owned now (server-granted)
-    if (j && j.ok !== false && !j.error) signalProgressRefresh();
+  if(!same())return stale;
+  if (ac) acctHold();
+  try { const j = await api('map_dig', { ...(s ? { token: s.token } : { dk: deviceKey() }), map: String(map), spot: String(spot), mirror: true, relicMuskets: true },{receiptCurrent:same});
+    if(!same())return stale;
+    if(ac){if(j?.ok&&(j.gold|0)>0)acctBoughtFor(-(j.gold|0));else acctUnhold();}
+    if (j?.ok && j.loot?.item && !j.loot.dup && shop.gear) shop.gear = normalizeGearOwned([...shop.gear, String(j.loot.item)]);
+    if(j?.ok&&!j.error)signalProgressRefresh();
     return j; }
-  catch (e) { if (ac) acctUnhold(); return { ok: false, error: e.message, status: e.status }; } }
+  catch(e){if(!same())return stale;if(ac)acctUnhold();return {ok:false,error:e.message,status:e.status};}
+}
 // Welcome allowance: the server decides and remembers the chosen shirt. The
 // regular shop path is never called to buy it, even after a timeout or an old reply.
 export async function voyageStarterShirt(profile,item,op='') {

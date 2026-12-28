@@ -15,7 +15,7 @@ import { itemIconHtml } from '../inventory/itemIcon.js';
 import { createTreasureMap, chartBearing } from './treasureMap.js';
 import { validIds, spotById, AREAS } from '../island/digSpots.js'; // [island-rework] the shared dig-spot registry (server lists are generated from it)
 import { BELL } from '../island/areas/southSites.js';
-import { createChestReveal, chestItemInfo } from './chestReveal.js'; // [v152] chest items (server-picked)
+import { createChestReveal, chestItemInfo, receiptHasReward, receiptItems, rewardNames } from './chestReveal.js'; // [v152] chest items (server-picked)
 import { relicForKey } from '../legendary/collection.js';
 import { musketForKey } from '../legendary/firearms.js';
 import { anyModalOpen } from '../keybinds.js';
@@ -29,6 +29,7 @@ const WHY = {
   'slow down': 'CATCH YOUR BREATH<br><small>20 s between digs</small>',
   'daily dig limit': '25 DIGS TODAY<br><small>the sand is yours again tomorrow</small>',
   'wrong spot': 'NOTHING HERE<br><small>this map points somewhere else · tap INVENTORY</small>',
+  'loot unavailable': 'TREASURE NOT READY<br><small>your map is safe · try again</small>',
   'already dug': 'ALREADY DUG UP', 'not your map': 'THAT MAP IS GONE',
 };
 const SRC = { stronghold: 'from the Pilly Island garrison', boss: 'from the Commodore', kill: 'from a battle kill', streak: 'from a 3-kill streak' };
@@ -127,7 +128,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
   function renderUi() {
     const iv = inventory(); paintBadge(iv);
     const chips=maps.map(m=>{const d=describeTreasure(m),active=sel?.id===m.id;return `<button type="button" class="tm-chip${active?' sel':''}" aria-pressed="${active}" data-id="${escHtml(m.id)}"><span style="color:${d.color}">✕ ${d.tier}</span><small>${d.title} · ${d.code}</small></button>`;}).join('');
-    const finds=recent.slice(0,3).map(r=>{const parts=[];if(r.gold>0)parts.push('+'+formatGoldAmount(r.gold|0)+' Booty');if(r.loot?.item&&!r.loot.dup)parts.push(chestItemInfo(r.loot.item,r.loot.crew).label);for(const i of r.items||[])parts.push(itemInfo(i.item)?.name||i.item);return parts.map(escHtml).join(' · ')||'Chest recovered';});
+    const finds=recent.slice(0,3).map(r=>{const parts=[];if(r.gold>0)parts.push('+'+formatGoldAmount(r.gold|0)+' Booty');if(r.loot?.item&&!r.loot.dup)parts.push(chestItemInfo(r.loot.item,r.loot.crew).label);for(const name of rewardNames(r))parts.push(name);return parts.map(escHtml).join(' · ')||'Chest recovered';});
     const hint=(!sel?'No maps yet. Sink the Commodore or win battle kills to find one.':'The stamped X marks the actual dig site. Use the in-world DIG prompt when you reach it.')+(finds.length?'<br><b>Recent finds:</b><br>'+finds.join('<br>'):'');
     const weaponHint=window.PFP_INV_FLAGS?.rare_weapon_drops!==false && canFindLegendary(sel?.tier) ? '<b style="color:#ffd880">Possible legendary sword or musket</b><br>' : '';
     tmap.setUi(chips,weaponHint+hint);renderGuide();
@@ -215,23 +216,23 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
     if (fresh) try { onDigVisual?.(q, t); } catch (e) { console.warn('[dig visual]', e); }
   }
   async function dig(q, t) { // true = handled (else the caller falls back to its old prompt)
-    const pv = pvp(); if (!pv?.maps) { if (q.kind === 'dig') activateDig(q, t); return true; }
+    const pv = pvp(); if (!pv?.maps) { toast('TREASURE UNAVAILABLE<br><small>reconnect to recover your loot</small>',2400); return true; }
     const m = mapFor(q.id);
     if (!m) { if (q.id === 'cave') return false;
       toast(maps.length ? 'NO MAP FOR THIS SITE<br><small>your map points somewhere else · tap INVENTORY</small>' : 'NO TREASURE MAP<br><small>maps drop from Commodore kills + battle kills</small>', 2400); return true; }
     if (busy) return true; busy = true; toast('DIGGING…', 1400);
     try { const r = await pv.maps.dig(m.id, q.id);
-      if (r && r.ok) {
+      if (receiptHasReward(r)) {
         if (q.kind === 'dig') { activateDig(q, t); q.used = true; setTimeout(() => world.rearm(q), 9000); }
         maps = maps.filter(x => x.id !== m.id); world.foot?.setDigMaps?.(maps.map(m=>m.spot)); recent = [{ tier: r.tier, gold: r.gold }, ...recent]; if (sel && sel.id === m.id) sel = maps[0] || null;
         recent[0].loot = r.loot || null; recent[0].items=r.items||[]; renderUi();
         if (r.loot && r.loot.item) chest.show(r); // [v152] the chest held an item: its card (for you / your crew / already yours)
-        else if (r.items && r.items.length) toast(`TREASURE!<br>${r.items.map(x => { const i = itemInfo(x.item); return i ? `${itemIconHtml(i, '❔', x.item)} ${i.name}${x.qty > 1 ? ' ×' + x.qty : ''}` : x.item; }).join(' · ')}<br><small>in your INVENTORY · sell at the TREASURE TRADER${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3600); // [inventory] items, no chest gold
+        else if (receiptItems(r).length) toast(`TREASURE!<br>${receiptItems(r).map(x => { const i = itemInfo(x.item); return i ? `${itemIconHtml(i, '❔', x.item)} ${escHtml(i.name)}${x.qty > 1 ? ' ×' + x.qty : ''}` : escHtml(x.item); }).join(' · ')}<br><small>in your INVENTORY · sell at the TREASURE TRADER${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3600); // [inventory] items, no chest gold
         else toast(`TREASURE! +${formatGoldAmount((r.gold | 0))} Booty<br><small>${(TIER[r.tier] || TIER.common)[0]}${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3200);
-        if (r.items && r.loot && r.loot.item) setTimeout(() => toast(`+ ${r.items.map(x => itemInfo(x.item)?.name || x.item).join(' · ')}<br><small>in your INVENTORY</small>`, 2600), 3400);
         if (r.tier === "legendary") queuePrize(r.items,r.tier,r.loot?.item?3400:0);
         inventory()?.refresh?.();
-      } else { toast(WHY[r?.error] || 'THE DIG FAILED<br><small>check your connection and try again</small>', 2600); if (r?.error === 'already dug' || r?.error === 'not your map') refresh(); }
+      } else if(r?.ok===true){ toast('TREASURE RECEIPT NOT READY<br><small>checking your inventory and map</small>',2600); inventory()?.refresh?.(); refresh(); }
+      else { toast(WHY[r?.error] || 'THE DIG FAILED<br><small>check your connection and try again</small>', 2600); if (r?.error === 'already dug' || r?.error === 'not your map') refresh(); }
     } finally { busy = false; }
     return true; }
   paintBadge(inventory());

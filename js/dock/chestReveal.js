@@ -1,5 +1,5 @@
 import { formatGoldAmount } from '../goldFormat.js';
-// [v152] CHEST ITEMS reveal (BANKSY: "add accessories weapons clothes for character or crew as options for treasure hunt chests").
+// CHEST ITEMS receipt reveal (BANKSY: "add accessories weapons clothes for character or crew as options for treasure hunt chests").
 // The SERVER picks what a dug chest holds (supabase/functions/pvp/chest.ts + migration 035); this only SHOWS it:
 //   gold only        -> TREASURE! +gold (the chest pops open, coins)
 //   item for you     -> CHEST: CAPTAIN'S HAT!  · FOR YOU       + the item card + WEAR IT
@@ -7,6 +7,8 @@ import { formatGoldAmount } from '../goldFormat.js';
 //   duplicate        -> CHEST: TRICORN!        · ALREADY YOURS · +200 GOLD instead
 // Tap anywhere (or wait) to close. Never during a fight: the dig itself only happens on foot on the island.
 import * as CAT from '../shopCatalog.js';
+import { itemInfo } from '../inventory/catalog.js';
+import { escHtml } from '../safe.js';
 const FONT = "'Just Another Hand', cursive";
 const TIER = { common: ['COMMON CHEST', '#e8cf95'], rare: ['RARE CHEST', '#7fd0ff'], legendary: ['LEGENDARY CHEST', '#ffcd3c'] };
 const SLOT = { hat: 'HAT', outfit: 'CLOTHES', eyes: 'EYEWEAR', hook: 'HOOK', leg: 'PEG LEG', face: 'FACE PAINT', parrot: 'PET', ears: 'EARRINGS', teeth: 'TEETH', boots: 'BOOTS', cape: 'CAPE', sword: 'SWORD', musket: 'MUSKET', crewhat: 'CREW HAT', crewoutfit: 'CREW CLOTHES' };
@@ -20,6 +22,22 @@ export function chestItemInfo(key, crew = false) { // key = 'slot:id' ('crewhat:
   const weapon = base === 'sword' || base === 'musket';
   return { slot, base, id, label: label.replace(/^CREW /, ''), kind: SLOT[slot] || 'ITEM', crew: crew || slot.startsWith('crew'), weapon,
     thumb: weapon ? `assets/pirates/thumbs/weapon_${base}_${id}.png` : `assets/pirates/thumbs/${base}_${id}.png`, icon: CHEST_SVG };
+}
+// Never invent loot or display +0 Booty for an item-only receipt.
+export function receiptItems(r) {
+  return (Array.isArray(r?.items)?r.items:[]).filter(x=>typeof x?.item==='string'&&Number.isSafeInteger(x.qty)&&x.qty>0)
+    .map(x=>({...x,name:itemInfo(x.item)?.name||x.item}));
+}
+export const receiptHasReward = r=>r?.ok===true&&((Number.isFinite(r.gold)&&r.gold>0)||receiptItems(r).length>0||
+  (!!r.loot?.item&&!r.loot.dup));
+export const rewardNames = r=>receiptItems(r).map(x=>`${x.name}${x.qty>1?' × '+x.qty:''}`);
+export function chestRewardMarkup(r) {
+  const gold=Number.isFinite(r?.gold)&&r.gold>0?r.gold:0, L=r?.loot, names=rewardNames(r);
+  const x2=r?.holder?' · x2 holder':'';
+  if(names.length)return `<div class="ch-gold">${names.map(escHtml).join(' · ')}<small>Added to inventory · Treasure Trader${x2}</small>${gold?'<small>+'+formatGoldAmount(gold)+' Booty</small>':''}</div>`;
+  if(gold)return `<div class="ch-gold">+${formatGoldAmount(gold)} Booty<small>${L?.dup?'Includes spare item proceeds':'Treasure Booty'}${x2}</small></div>`;
+  if(L?.item&&!L.dup)return '<div class="ch-gold"><small>Added to your collection</small></div>';
+  return '<div class="ch-gold"><small>Reward receipt unavailable · check inventory</small></div>';
 }
 const CHEST_SVG = `<svg viewBox="0 0 120 100" width="1em" height="0.83em"><path d="M10 44 Q60 4 110 44 Z" fill="#8a5527" stroke="#3a1f0a" stroke-width="4"/><rect x="10" y="44" width="100" height="48" rx="4" fill="#a0652e" stroke="#3a1f0a" stroke-width="4"/><rect x="10" y="40" width="100" height="10" fill="#ffcd3c" stroke="#5a2d00" stroke-width="3"/><rect x="24" y="44" width="10" height="48" fill="#ffcd3c" stroke="#5a2d00" stroke-width="2"/><rect x="86" y="44" width="10" height="48" fill="#ffcd3c" stroke="#5a2d00" stroke-width="2"/><rect x="52" y="48" width="16" height="20" rx="3" fill="#ffd76a" stroke="#5a2d00" stroke-width="3"/><circle cx="60" cy="58" r="3" fill="#3a1f0a"/><circle cx="40" cy="30" r="5" fill="#ffd76a"/><circle cx="62" cy="22" r="6" fill="#ffe89a"/><circle cx="82" cy="30" r="5" fill="#ffd76a"/></svg>`;
 const CSS = `
@@ -39,6 +57,7 @@ const CSS = `
 #ch-reveal .ch-for.crew{background:#6a4fb3}
 #ch-reveal .ch-for.dup{background:#4a4a4a}
 #ch-reveal .ch-gold{position:relative;margin-top:10px;font:clamp(26px,6vw,38px)/1 ${FONT};color:#ffd76a;text-shadow:0 2px 0 #5a2d00,0 3px 8px #000;animation:chFade .5s ease-out .8s both;text-align:center}
+#ch-reveal .ch-gold{max-width:min(86vw,520px);overflow-wrap:anywhere;font-size:clamp(22px,5.4vw,32px)}
 #ch-reveal .ch-gold small{display:block;font-size:.6em;color:#f1dfb5}
 #ch-reveal .ch-btns{position:relative;display:flex;gap:10px;margin-top:10px;animation:chFade .5s ease-out 1s both}
 #ch-reveal .ch-btns button{font:22px ${FONT};letter-spacing:.05em;padding:6px 18px 3px;border-radius:13px;border:3px solid #ffcd77;background:#fa0d0d;color:#fff;cursor:pointer}
@@ -60,18 +79,18 @@ export function createChestReveal({ sfx = null, low = false, onWear = null, canW
   // r = the map_dig answer: { gold, dig_gold, tier, holder, loot: { item: 'slot:id', crew, dup, dup_gold, sell } | null }   // sell = the pet sell bonus the server applied to dup_gold
   function show(r, ms = 6500) {
     if (!el) build(); clearTimeout(t); cancelAnimationFrame(raf);
-    const [tn, tc] = TIER[r.tier] || TIER.common, L = r.loot, gold = (r.gold | 0), dig = (r.dig_gold ?? r.gold) | 0, x2 = r.holder ? ' · x2 HOLDER' : '';
+    const [tn, tc] = TIER[r.tier] || TIER.common, L = r.loot;
     let html = `<canvas></canvas><div class="ch-rays"></div>`;
     if (L && L.item) {
       const I = chestItemInfo(L.item, L.crew), who = L.dup ? 'ALREADY YOURS' : I.crew ? 'FOR YOUR CREW' : 'FOR YOU';
       html += `<div class="ch-head">CHEST: ${I.label}!</div><div class="ch-tier" style="color:${tc}">${tn}</div>` +
         `<div class="ch-card"><div class="ch-for${L.dup ? ' dup' : I.crew ? ' crew' : ''}">${who}</div><div class="ch-art"><img alt="" src="${I.thumb}"></div>` +
         `<div class="ch-name">${I.label}</div><div class="ch-kind">${I.kind}${I.weapon ? ' · cosmetic' : ''}</div></div>` +
-        `<div class="ch-gold">+${formatGoldAmount(gold)} Booty<small>${L.dup ? `treasure ${dig.toLocaleString()} + ${(L.dup_gold | 0).toLocaleString()} sold for the spare ${I.kind.toLowerCase()}${L.sell > 0 ? ` (pet +${Math.round(L.sell * 100)}% sell)` : ''}` : 'treasure Booty'}${x2}</small></div>` +
+        chestRewardMarkup(r) +
         `<div class="ch-btns">${!L.dup && onWear && canWear(L.item) ? `<button type="button" class="wear">${I.crew ? 'DRESS CREW' : 'WEAR IT'}</button>` : ''}<button type="button" class="ok">NICE!</button></div>`;
     } else {
       html += `<div class="ch-head">TREASURE!</div><div class="ch-tier" style="color:${tc}">${tn}</div><div class="ch-chest">${CHEST_SVG}</div>` +
-        `<div class="ch-gold">+${formatGoldAmount(gold)} Booty<small>${x2 ? x2.slice(3) : 'dug up from the sand'}</small></div><div class="ch-btns"><button type="button" class="ok">NICE!</button></div>`;
+        chestRewardMarkup(r) + `<div class="ch-btns"><button type="button" class="ok">NICE!</button></div>`;
     }
     el.className = ''; void el.offsetWidth; el.innerHTML = html; el.classList.add('on', 't-' + (r.tier || 'common'));
     const img = el.querySelector('.ch-art img');

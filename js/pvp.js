@@ -425,7 +425,8 @@ export function createPvp(K) {
     } finally { wishBusy = false; } });
   // [v122] treasure maps (js/dock/treasure.js drives the UI): the dig gold lands on THIS save in the same tick, then saves
   const maps = { state: () => mapsState(snapshot()),
-    async dig(id, spot) { const r = await mapDig(id, spot, snapshot());
+    async dig(id, spot) { const same=captureInventoryOwner(),r = await mapDig(id, spot, snapshot());
+      if(!same())return {ok:false,error:'identity_changed'};
       if (r && r.ok && r.loot && r.loot.item && !r.loot.dup) { profile.gearOwned = [...new Set([...(profile.gearOwned || []), r.loot.item])]; } // [v152] a chest item (the server already owns it for you)
       if (r && r.ok && (r.gold | 0) > 0) { game.gold = Math.min(1e7, (game.gold | 0) + (r.gold | 0)); save({ now: true, force: true }); K.updateHud(); sfx.coin?.(); }
       return r || { ok: false, error: 'offline' }; },

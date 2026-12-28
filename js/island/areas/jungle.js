@@ -29,6 +29,35 @@ const trap = { start: [RUN.x, RUN.z0 + 1.2], last: -1, fake: [] };
 const shardsToday = (s) => (s.shardDay === today() ? s.shardsToday || [] : []);
 const dayHash = () => { const d = today(); let h = 0; for (const c of d) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
 
+// Daily chest state is presentation only. Do not burn a local chest on click:
+// only a current captain's server response may mark it recovered.
+const RUIN_LOOT = new Set(['val:silver_ring','val:gold_bar','val:pearl_necklace','val:ruby']);
+export function createRuinClaims(day=today) {
+  const states=new Map();
+  function state(id) {
+    const r=states.get(id);
+    if(r&&(r.day!==day()||(r.same&&!r.same())))states.delete(id);
+    return states.get(id)||null;
+  }
+  function request(id) {
+    if(state(id))return null;
+    const token={day:day(),status:'pending',same:null};states.set(id,token);
+    return {
+      start(same){token.same=same;},
+      finish(r){
+        if(state(id)!==token)return null;
+        if(typeof token.same!=='function'||!token.same()){states.delete(id);return null;}
+        if(r?.ok===true&&RUIN_LOOT.has(r.item)){token.status='collected';return token.status;}
+        if(r?.ok===false&&r.why==='found today'){token.status='recovered';return token.status;}
+        states.delete(id);return null;
+      },
+      cancelIfUnbound(){if(!token.same&&states.get(id)===token)states.delete(id);}
+    };
+  }
+  return {request,status:id=>state(id)?.status||null};
+}
+const ruinClaims=createRuinClaims();
+
 export default {
   id: 'jungle_ruins', name: 'Jungle Trail & Ruins', rect: [-6, 161, -490, -300], loadRadius: [135,235],
   terrain: { pads: [[TEMPLE.x0, TEMPLE.x1, TEMPLE.z0, TEMPLE.z1, TEMPLE.y, 7]], paths: [{ id: 'jungle_trail', pts: PATH, pave: true }, { id: 'gallows_signal_path', pts: GALLOWS_SPUR, grade: false }] },
@@ -125,7 +154,7 @@ export default {
 
     const chests = {}; const rc = openChest(MATS, OUT, { c: 0x8a6a3a, band: C.GOLD, s: 1.1 }); rc.grp.position.set(ALTAR.x, y + 1.4, ALTAR.z - 1.6); near.add(rc.grp); chests.jungle_ruin_chest = rc;
     for (const c of HIDDEN) { const ch = openChest(MATS, OUT, { c: 0x6b4527, band: 0xb0b0b0, s: 0.8 }); ch.grp.position.set(c.x, H(c.x, c.z) + (c.id === 'j_ledge' ? 0 : 0), c.z); near.add(ch.grp); chests[c.id] = ch; }
-    const sv = store.get(); for (const [id, ch] of Object.entries(chests)) if ((sv.chests || {})[id] === today()) ch.open(-10);
+    // Do not trust legacy pfp_isle_v1.chests: earlier clients recorded before a receipt.
     const shardM = SHARDS.map(([x, z]) => new THREE.Matrix4().compose(new THREE.Vector3(x, H(x, z) + 1.1, z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)));
     const shards = instanced(MATS, OUT, (q) => { W(q, new THREE.OctahedronGeometry(0.35, 0), C.GOLD, M(0, 0, 0, 0, 0, 0, [1, 1.6, 1]), false); }, shardM, 'jungle_shards'); if (SHARDS_ON) near.add(shards);
     const pageM = PAGES.map(([x, z], i) => new THREE.Matrix4().compose(new THREE.Vector3(x, H(x, z) + 0.05, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i), new THREE.Vector3(1, 1, 1)));
@@ -143,7 +172,11 @@ export default {
         if (post.near.visible) post.tick(t,cam);
         ruins.tick(t,cam);
         pirate.tick(t,cam);
-        for (const c of Object.values(chests)) c.tick(t);
+        for (const [id,c] of Object.entries(chests)) {
+          if(ruinClaims.status(id)==='collected'){if(!c.isOpen)c.open(t);}
+          else if(c.isOpen)c.reset();
+          c.tick(t);
+        }
         logG.rotation.z = Math.sin(t * 1.6) * 1.05;
         const ph = (t % 3.2) / 3.2; dartG.visible = ph < 0.3; if (dartG.visible) dartG.position.set(RUN.x - RUN.hw + ph / 0.3 * RUN.hw * 2, y, DARTS.z);
         for (const q of tiles) { if (q.t >= 0) { const u = t - q.t; q.g.position.y = y - Math.max(0, u - 0.25) ** 2 * 6; if (u > 3) { q.t = -1; q.g.position.y = y; } } }
@@ -152,7 +185,7 @@ export default {
     return B;
   },
   label(q) { const s = store.get();
-    if (q.id === 'jungle_ruin_chest' || HIDDEN.some(c => c.id === q.id)) return (s.chests || {})[q.id] === today() ? 'OPENED TODAY' : null;
+    if (q.id === 'jungle_ruin_chest' || HIDDEN.some(c => c.id === q.id)) return ruinClaims.status(q.id)==='pending'?'RECOVERING TREASURE…':ruinClaims.status(q.id)?'RECOVERED TODAY':null;
     if (SHARDS_ON && q.id.startsWith('jungle_shard_')) return shardsToday(s).includes(+q.id.slice(13)) ? 'TAKEN TODAY' : null;
     if (q.id.startsWith('jungle_page_')) return (s.pages || []).includes(+q.id.slice(12)) ? 'PAGE READ' : null;
     return null; },
@@ -177,11 +210,17 @@ export default {
     if (q.id.startsWith('jungle_page_')) { const i = +q.id.slice(12); if ((s.pages || []).includes(i)) return null; const o = store.upd(o => { (o.pages = o.pages || []).push(i); }); b?.refresh();
       const T = ['"Day 3. The trail splits at the captain\'s sail. We go north-east."', '"Day 5. The floor bites! The unbroken stones hold. Stay off the ones with a dark split."', '"Day 6. We left Gallows Valley behind. The temple is close."', '"Day 9. From the high ledge I can see the altar. The treasure is real…"'];
       return `JOURNAL PAGE ${o.pages.length}/${PAGES.length}<br><small>${T[i]}</small>`; }
-    if (q.id === JUNGLE_CHEST_ID || HIDDEN.some(c => c.id === q.id)) { if ((s.chests || {})[q.id] === today()) return 'THE CHEST IS EMPTY<br><small>it refills tomorrow</small>';
+    if (q.id === JUNGLE_CHEST_ID || HIDDEN.some(c => c.id === q.id)) {
+      const status=ruinClaims.status(q.id);
+      if(status==='pending')return 'RECOVERING TREASURE…';
+      if(status)return 'TREASURE RECOVERED TODAY<br><small>this chest refills tomorrow</small>';
       if (q.id === JUNGLE_CHEST_ID && !jungleRun.canOpen(t)) return JUNGLE_LOCK_NOTE;
-      b?.chests[q.id]?.open(t); store.upd(o => { (o.chests = o.chests || {})[q.id] = today(); o.found = (o.found || 0) + 1; });
-      window.dispatchEvent?.(new CustomEvent('pfp-ruin', { detail: { spot: q.id } }));   // [ruins] the server rolls a valuable (loot card shows it)
-      return `${q.id === 'jungle_ruin_chest' ? 'THE RUIN CHEST!' : 'HIDDEN CHEST!'}<br><small>treasure for the Treasure Trader · it refills tomorrow</small>`; }
+      const req=ruinClaims.request(q.id);
+      if(!req)return null;
+      window.dispatchEvent?.(new CustomEvent('pfp-ruin', { detail: { spot:q.id, start:req.start, done:req.finish } }));
+      req.cancelIfUnbound();
+      return ruinClaims.status(q.id)==='pending'?'CHECKING TREASURE…':'TREASURE UNAVAILABLE · TRY AGAIN';
+    }
     if (q.id === 'skull_idol_altar') { window.dispatchEvent?.(new CustomEvent('pfp-idol')); return null; }   // [ruins] 21 Idol Shards -> Golden Idol (server)
     return null; },
   onPlayer(p, t, api, b) {
