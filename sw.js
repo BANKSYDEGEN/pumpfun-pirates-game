@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1303'; // Honest pending starter payment
+const VERSION = 'pfp-v1304'; // Guarded sharper loading montage
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,12 +835,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1303",
+  "version": "v1304",
   "files": {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "134e88ce1f785efeea7e194ed1012f7f8f8e1a2e0fc9f3a34a967a5a5c6f41cb",
+    "./index.html": "06c9ebc1a0e0352174b68f47c21c601dae8c7ee477f91221b6f2aa6c8942197d",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -852,7 +852,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "7b295f038386838029f54dc68a5be26af3cf2c78c8d18061fa2fefaf762e43d5",
+    "./js/buildVersion.js": "5283d271aab4b1fea9aee8a74638361227008274a8cb08197f0317bbc8fa2200",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1066,7 +1066,7 @@ const RELEASE_INTEGRITY = {
     "./js/onfoot/v8Motion.js": "9d81e622734e68987e92e36357fe4442529e754fba8ce223c2cc7f5623319929",
     "./js/onfoot/walker.js": "b2dc69b82cdc43227012795b57d7e0bcf11b4a809337d3403755ecb3a135a3dd",
     "./js/parrotFlight.js": "dbd3f04c2a911167b11705fb2ce491debaab88c5f8019fd5fc79ceac16943f57",
-    "./js/passage.js": "5eddfe4741d6de69464799fb1b70da7acbdca357b4782147f2c57c2d82dab7b1",
+    "./js/passage.js": "65c4a48de690776149a3d36aceb883059ddb643c917d07527c324c7fffb45d6c",
     "./js/perfDiagnostic.js": "1da05c5f284fba4623619303a34467cb0116401def3d66d0b28b744c0957a5a7",
     "./js/phoneMode.js": "01f23563e3af52114b585a904b30638497efeb9adb96db6a3eb23986b6745353",
     "./js/pillyBroadside.js": "e88db2b15c584b234246396c31faaf04fde12ee0808f6107f3f39e92d7ab4cbe",
@@ -1287,7 +1287,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   // The browser owns byte ranges for optional loading movies. Let cancellation
   // reach the network, and never substitute the offline HTML shell for video.
-  if (/\/assets\/passage\/(?:sails|harbor|montage(?:-sharp)?)-(?:compact|wide|portrait)\.(?:mp4|webm)$/.test(url.pathname)) return;
+  if (/\/assets\/passage\/(?:sails|harbor|montage(?:-(?:sharp|hd))?)-(?:compact|wide|portrait)\.(?:mp4|webm)$/.test(url.pathname)) return;
   if (/\/assets\/first-voyage\/(?:borrowed-seal|bell-on-the-chart|two-knocks|empty-watch|seventh-bowl|reel-0[0-4]|fight-night\/(?:reel-0[0-4]|three-green-coats))\.mp4$/.test(url.pathname)) return; // Optional cinematic: browser owns range requests.
   const gameNavigation = req.mode === 'navigate' &&
     (url.pathname === scopePath || url.pathname === scopePath+'index.html');

@@ -10,7 +10,14 @@
   const portrait = matchMedia('(orientation: portrait)');
   const connection = navigator.connection;
   let film = null, blocked = false, pending = 0, stage = '';
-  let stallTimer = 0, waiting = false;
+  let stallTimer = 0, waiting = false, priming = false;
+  let primeTimer = 0, starveTimer = 0, still = null;
+  function clearMediaTimers() {
+    clearTimeout(primeTimer); clearTimeout(starveTimer);
+    primeTimer = starveTimer = 0;
+    priming = false;
+  }
+  function releaseStill() { still?.remove(); still = null; }
   const JOIN_STALL_MS = 1500;
   const slowLink=()=>connection?.effectiveType==='3g'||(connection?.downlink>0&&connection.downlink<2.5);
   function compact() {
@@ -41,10 +48,11 @@
     }, JOIN_STALL_MS);
   }
   function stop() {
-    cancelPending(); cancelStall(); waiting = false;
+    cancelPending(); cancelStall(); clearMediaTimers(); releaseStill(); waiting = false;
     const v = film; film = null;
     if (!v) return;
-    v.onplaying = v.onwaiting = v.onstalled = v.onpause = v.onerror = v.onloadeddata = null;
+    v.onplaying = v.onwaiting = v.onstalled = v.onerror = v.onloadeddata = null;
+    v.onprogress = v.oncanplay = v.onloadedmetadata = v.ontimeupdate = null;
     v.pause();
     v.removeAttribute('src');
     v.load();
@@ -61,75 +69,162 @@
     // Query the actual H.264 level, not just the MP4 container: a browser
     // may play the old compact reel without supporting our sharp profile.
     const h264=level=>!!v.canPlayType('video/mp4; codecs="avc1.6400'+level+'"');
-    const variant=small?(portrait.matches?'portrait':'compact'):'wide';
-    // Native H.264 is the normal hardware-decoded path. The remaster uses
-    // the same 24fps timeline, with more source detail rather than 4K decode.
-    // A slower link keeps the original byte-light rendition, and older/low
-    // memory phones were already rejected by the boot guard.
-    const slow=slowLink();
-    let sharp=h264('1f')&&!slow;
-    if(sharp&&handheld.matches){
-      // A phone's network speed alone says nothing about decoder throughput.
-      // Only select the sharper phone profile when the browser confirms this
-      // exact H.264 resolution is supported, smooth and power efficient.
-      sharp=false;
-      const cap=navigator.mediaCapabilities;
-      if(cap?.decodingInfo){
-        let timer;
-        try {
-          const [width,height,bitrate]=variant==='portrait'?[480,854,736379]:[960,480,860012];
-          const info=await Promise.race([
-            cap.decodingInfo({type:'file',video:{contentType:'video/mp4; codecs="avc1.64001f"',width,height,bitrate,framerate:24}}),
-            new Promise(resolve=>{timer=setTimeout(()=>resolve(null),100);})
-          ]);
-          // The network may downgrade while the decoder probe is pending.
-          // Respect the *current* slow-link rule before opening any source.
-          sharp=!!(info?.supported&&info.smooth&&info.powerEfficient&&!slowLink());
-        } catch {} finally {clearTimeout(timer);}
-      }
-      // A quick Enter while probing must not launch a new decoder.
-      if(film!==v||stage!=='title'||!allowed()){if(film===v)stop();return;}
+    let variant=small?(portrait.matches?'portrait':'compact'):'wide';
+    // Measure cover size in physical pixels. Keep a single decoder and the
+    // existing small profiles on constrained connections and older hardware.
+    const mobile = handheld.matches;
+    const framed = typeof v.requestVideoFrameCallback === 'function';
+    const pixels = Math.max(innerWidth, (window.innerHeight || 0) * (portrait.matches ? 9/16 : 2))
+      * Math.min(devicePixelRatio || 1, 2.5);
+    const profile = portrait.matches ? 'portrait' : !mobile && pixels >= 1500 ? 'wide' : 'compact';
+    const [width,height,bitrate,level,minMbps] = {
+      wide: [1920,960,2200000,'28',10],
+      compact: [1280,640,2200000,'1f',7],
+      portrait: [720,1280,1700000,'1f',6]
+    }[profile];
+    const enoughLink = () => !slowLink() &&
+      connection?.downlink >= minMbps;
+    const cap = navigator.mediaCapabilities;
+    async function smooth(w,h,bps,lev) {
+      if (!cap?.decodingInfo) return false;
+      let timer;
+      try {
+        const info = await Promise.race([
+          cap.decodingInfo({type:'file',video:{contentType:'video/mp4; codecs="avc1.6400'+lev+'"',
+            width:w,height:h,bitrate:bps,framerate:24}}),
+          new Promise(resolve => {timer=setTimeout(()=>resolve(null),100);})
+        ]);
+        return !!(info?.supported && info.smooth && (!mobile || info.powerEfficient));
+      } catch { return false; } finally { clearTimeout(timer); }
     }
+    const cancelled = () => film !== v || stage !== 'title' || !allowed();
+    let sharp = h264('1f') && !slowLink(), hd = false;
+    if (sharp && framed && enoughLink() && h264(level) && navigator.hardwareConcurrency >= 6 &&
+        (navigator.deviceMemory == null || navigator.deviceMemory >= 6) &&
+        pixels >= (profile === 'portrait' ? 540 : 1000)) {
+      hd = await smooth(width,height,bitrate,level) && enoughLink();
+      if (cancelled()) { if (film===v) stop(); return; }
+      sharp = sharp && !slowLink();
+    }
+    if (sharp && mobile && !hd) {
+      const previous = variant==='portrait' ? [480,854,736379] : [960,480,860012];
+      sharp = !!cap?.decodingInfo && await smooth(...previous,'1f') && !slowLink();
+      if (cancelled()) { if (film===v) stop(); return; }
+    }
+    if (slowLink() && variant==='wide') {
+      variant='compact';
+      shell.dataset.passageQuality='compact';
+    }
+    if (hd) options.push('assets/passage/montage-hd-'+profile+'.mp4');
     if(sharp) options.push('assets/passage/montage-sharp-'+variant+'.mp4');
     if(h264(variant==='wide'?'1f':variant==='portrait'?'15':'16')) options.push('assets/passage/montage-'+variant+'.mp4');
     if((variant==='portrait'||(variant==='wide'&&!h264('1f'))) && h264('16')) options.push('assets/passage/montage-compact.mp4');
-    // Efficient VP9 remains the no-H264 fallback, never a speculative parallel
-    // decoder. The phone-only bounded probe above runs on the title only.
+    // The existing VP9 file is the last fallback. No parallel decoder.
     if(vp9) options.push('assets/passage/montage-compact.webm');
     let candidate = 0, loadSeq = 0;
     const active = () => film === v && playingStage();
+    const isHD = () => hd && candidate === 0;
+    // A downgrade uses the same element. Keep a single still until the new
+    // source paints so the player doesn't flash black or replay the opener.
+    function holdFrame() {
+      if (still || !v.videoWidth || !v.classList.contains('playing')) return;
+      try {
+        const c = document.createElement('canvas');
+        c.width = Math.min(960,v.videoWidth);
+        c.height = Math.round(c.width*v.videoHeight/v.videoWidth);
+        c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+        c.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover';
+        art.insertBefore(c,v); still=c;
+      } catch {}
+    }
     const fallback = (seq, err) => {
       if (!active() || seq !== loadSeq) return;
-      if (err?.name === 'NotAllowedError' || stage !== 'title') { blocked = true; return stop(); }
+      if (err?.name === 'NotAllowedError' || stage !== 'title' || candidate+1 >= options.length) {
+        blocked = true; return stop();
+      }
+      const resume = v.currentTime || 0;
+      holdFrame();
       v.classList.remove('playing');
-      if (++candidate < options.length) return load();
-      blocked = true; stop();
+      candidate++;
+      load(resume);
     };
-    function load() {
+    function load(resume=0) {
       if (!active()) return;
-      waiting = false; cancelStall();
+      waiting = false; cancelStall(); clearMediaTimers();
       const seq = ++loadSeq;
+      const current = () => seq === loadSeq && active();
+      let shown = false;
+      function reveal() {
+        if (!current() || shown || v.paused || v.readyState < 2) return;
+        shown = true; releaseStill(); v.classList.add('playing');
+      }
+      v.onplaying = () => {
+        if (!current()) return;
+        waiting = false; cancelStall(); clearTimeout(starveTimer); starveTimer = 0;
+        if (!shown && framed) v.requestVideoFrameCallback(reveal);
+        else reveal();
+      };
+      // An actual empty buffer is distinct from a stalled network fetch.
+      // Keep buffered playback alive. Never start a second source on entry.
+      v.onwaiting = () => {
+        if (!current() || priming) return;
+        waiting = true; checkJoinStall();
+        if (isHD() && stage==='title' && !starveTimer) starveTimer = setTimeout(() => {
+          starveTimer = 0;
+          if (current() && stage==='title' && waiting && v.readyState < 3) fallback(seq);
+        },shown ? 750 : 1800);
+      };
+      v.onstalled = () => { if (current()) checkJoinStall(); };
       v.onerror = () => fallback(seq);
+      // Use the browser's counters at timeupdate frequency, never a JS
+      // animation loop. One isolated hitch is not a reason to swap files.
+      let total = 0, dropped = 0, bad = 0;
+      v.ontimeupdate = () => {
+        if (!current() || !shown) return;
+        if (stage!=='title' || !isHD() || !v.getVideoPlaybackQuality) {
+          v.ontimeupdate = null; return;
+        }
+        const q = v.getVideoPlaybackQuality(), frames = q.totalVideoFrames - total;
+        if (frames < 24) return;
+        bad = q.droppedVideoFrames-dropped >= frames*.12 ? bad+1 : 0;
+        total = q.totalVideoFrames; dropped = q.droppedVideoFrames;
+        if (bad >= 2) fallback(seq);
+      };
+      function begin() {
+        if (!current() || !priming) return;
+        clearTimeout(primeTimer); primeTimer=0; priming=false;
+        v.onprogress = v.oncanplay = v.onloadeddata = null;
+        try { v.play()?.catch(err=>fallback(seq,err)); } catch (err) { fallback(seq,err); }
+      }
+      function buffered() {
+        if (!current() || v.readyState < 2 || v.seeking) return;
+        const ranges=v.buffered, t=v.currentTime;
+        for (let i=0; i<ranges.length; i++) {
+          if (ranges.start(i)<=t+.02 && ranges.end(i)-t >= (isHD() ? 0.72 : 0.40)) return begin();
+        }
+      }
+      v.onloadedmetadata = resume ? () => {
+        if (current() && resume < v.duration) v.currentTime = resume;
+      } : null;
+      priming=true;
+      v.preload = isHD() ? 'auto' : 'metadata';
       v.src = options[candidate];
-      try { v.play()?.catch(err => fallback(seq, err)); } catch (err) { fallback(seq, err); }
+      if (!isHD() || !framed || !v.buffered) return begin();
+      // Let a short runway build behind the poster. This timer controls only
+      // the optional video, never the Enter button or the scene's readiness.
+      v.onprogress = v.oncanplay = v.onloadeddata = buffered;
+      primeTimer = setTimeout(begin, isHD()?800:550);
     }
     try {
       if (!options.length) { blocked = true; return stop(); }
-      v.defaultMuted = v.muted = v.playsInline = v.loop = v.autoplay = true;
+      v.defaultMuted = v.muted = v.playsInline = v.loop = true;
       v.setAttribute('muted', '');
       v.setAttribute('playsinline', '');
       v.setAttribute('aria-hidden', 'true');
       v.setAttribute('fetchpriority', 'low');
       v.disablePictureInPicture = true;
       v.preload = 'metadata';
-      v.onplaying = () => { if (active()) { waiting = false; cancelStall(); v.classList.add('playing'); } };
-      // Once a real frame has painted, keep that frame during buffering instead
-      // of flashing back to the still; playback resumes with the same source.
-      v.onwaiting = () => { if (active()) { waiting = true; checkJoinStall(); } };
-      // A stalled network fetch is not necessarily a stalled playback: the
-      // video may still be rendering already-buffered frames.
-      v.onstalled = () => { if (active()) checkJoinStall(); };
-      v.onpause = () => {};
+      if (framed && v.style) v.style.transition = 'none';
       art.appendChild(v);
       load();
     } catch (err) { fallback(loadSeq, err); }
@@ -140,9 +235,16 @@
     // A single commercial continues from title through admission and Harbor
     // preparation. Never make the game wait for decoding or buffering.
     // Keep the last frame through the short dissolve; release at actual entry.
-    if (stage === 'warp') { cancelPending(); cancelStall(); film?.pause(); return; }
+    if (stage === 'warp') { cancelPending(); cancelStall(); clearMediaTimers(); film?.pause(); return; }
     if (!playingStage()) return stop();
-    if (film) { checkJoinStall(); if (film.isConnected && film.paused) film.play()?.catch(() => {}); return; }
+    if (film) {
+      // Enter cancels an unfinished decoder probe. If the source already
+      // opened, honor its buffer gate without restarting or switching it.
+      if (!film.isConnected) { if (stage !== 'title') stop(); return; }
+      checkJoinStall();
+      if (!priming && film.paused) film.play()?.catch(() => {});
+      return;
+    }
     // A fast Enter click should not spin up a new decoder over Harbor's first frame.
     // Keep an already playing commercial; otherwise retain the existing poster.
     if(stage!=='title'){cancelPending();return;}
