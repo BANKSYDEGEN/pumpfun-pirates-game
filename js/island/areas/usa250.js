@@ -58,21 +58,53 @@ export function drawAtlas(cv) { const g = cv.getContext('2d'), L = img(); g.clea
   g.fillStyle = BRAND.navy; g.fillRect(bx, 0, bw, 180); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) star(g, bx + 32 + c * 58, 34 + r * 54, 16, BRAND.gold);
   g.fillStyle = BRAND.gold; g.fillRect(bx, 496, bw, 16);
   return cv; }
-export function drawWalkthrough(cv) { const g = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, k = Wc / 1536, L = img(); g.setTransform(k, 0, 0, k, 0, 0); const W2 = 1536, H2 = Hc / k;
-  g.fillStyle = BRAND.navyD; g.fillRect(0, 0, W2, H2); g.strokeStyle = BRAND.gold; g.lineWidth = 10; g.strokeRect(5, 5, W2 - 10, H2 - 10);
-  g.fillStyle = BRAND.red; g.fillRect(14, 14, W2 - 28, 8); g.fillStyle = BRAND.red; g.fillRect(14, H2 - 22, W2 - 28, 8);
-  if (L && L.complete && L.naturalWidth) g.drawImage(L, 22, 30, 82, 82);
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = BRAND.gold; fit(g, 'USA250 DIGITAL IMPACT NETWORK \u00b7 HOW IT WORKS', 1000, 50); g.fillText('USA250 DIGITAL IMPACT NETWORK \u00b7 HOW IT WORKS', 118, 72);
-  g.textAlign = 'right'; g.fillStyle = BRAND.white; fit(g, 'PRESS E / X / TAP AT THE DESK', 380, 26, 'bold', 'Arial, sans-serif'); g.fillText('PRESS E / X / TAP AT THE DESK', W2 - 26, 72);
-  const cw = (W2 - 60) / 3;
-  STEPS.forEach((s, i) => { const x0 = 20 + i * (cw + 10), y0 = 124, h = H2 - y0 - 34;
-    g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(x0, y0, cw, h); g.strokeStyle = 'rgba(238,176,105,0.5)'; g.lineWidth = 3; g.strokeRect(x0, y0, cw, h);
-    g.fillStyle = BRAND.red; g.beginPath(); g.arc(x0 + 40, y0 + 40, 26, 0, 7); g.fill(); g.fillStyle = BRAND.white; g.textAlign = 'center'; g.font = 'bold 34px Georgia, serif'; g.fillText(String(s.n), x0 + 40, y0 + 42);
-    g.textAlign = 'left'; g.fillStyle = BRAND.gold; fit(g, s.title, cw - 90, 36); g.fillText(s.title, x0 + 78, y0 + 42);
-    g.font = 'bold 19px Arial, sans-serif'; let y = y0 + 86;
-    for (const line of s.lines) { g.fillStyle = BRAND.gold; star(g, x0 + 22, y, 8, BRAND.gold); g.fillStyle = BRAND.white;
-      for (const ln of wrap(g, line, cw - 52)) { if (y > y0 + h - 14) break; g.fillText(ln, x0 + 38, y); y += 23; } y += 7; } });
-  g.setTransform(1, 0, 0, 1, 0, 0); return cv; }
+export function drawWalkthrough(cv){
+  const L=img(),g=cv.getContext('2d');
+  g.save();g.scale(cv.width/1536,cv.height/512);
+  const bg=g.createLinearGradient(0,0,0,512);
+  bg.addColorStop(0,'#112746');bg.addColorStop(1,'#081629');
+  g.fillStyle=bg;g.fillRect(0,0,1536,512);
+  g.strokeStyle='#c79a52';g.lineWidth=3;g.strokeRect(7,7,1522,498);
+  if(L?.complete&&L.naturalWidth)g.drawImage(L,24,19,71,71);
+  g.fillStyle='#ffe1a2';g.textAlign='left';g.textBaseline='middle';
+  const title='USA250 DIGITAL IMPACT NETWORK';
+  fit(g,title,977,48);g.fillText(title,119,57);
+  g.fillStyle='#ede3ce';g.textAlign='right';g.font='bold 24px Arial, sans-serif';
+  g.fillText('AT THE DESK    E   /   X   /   TAP',1501,57);
+  for(const [i,step] of STEPS.entries()){
+    const x=24+i*501;
+    g.fillStyle='#8b2031';g.fillRect(x,106,486,60);
+    g.fillStyle='#ffe5a5';g.font='bold 33px Georgia, serif';g.textAlign='left';
+    g.fillText('0'+step.n,x+14,137);g.fillStyle='#fff3dc';fit(g,step.title,392,33);g.fillText(step.title,x+79,137);
+    g.fillStyle='#d4a757';g.fillRect(x,164,486,3);
+    let size=22,lines;
+    do{
+      g.font='bold '+size+'px Arial, sans-serif';
+      lines=step.lines.map(line=>wrap(g,line,448));
+      if(lines.flat().length*(size+3)+7*(lines.length-1)<=304)break;
+      size--;
+    }while(size>=16);
+    let y=193;
+    for(const list of lines){
+      star(g,x+11,y,7.8,'#f0c375');g.fillStyle='#fff9ea';
+      for(const line of list){g.fillText(line,x+28,y);y+=size+3;}
+      y+=7;
+    }
+  }
+  g.restore();return cv;
+}
+// Avoid a blank chart while the rendering module or the feed is loading.
+function chartStatus(board,text){
+  const {cv,t}=board,g=cv.getContext('2d');
+  g.save();g.setTransform(cv.width/640,0,0,cv.height/512,0,0);
+  g.fillStyle=BRAND.navyD;g.fillRect(0,0,640,512);
+  g.strokeStyle=BRAND.gold;g.lineWidth=3;g.strokeRect(12,12,616,488);
+  star(g,320,148,41,BRAND.gold);
+  g.textAlign='center';g.textBaseline='middle';g.fillStyle='#ffdc95';
+  g.font='bold 61px Georgia, serif';g.fillText(USA250.title,320,247);
+  g.fillStyle=BRAND.white;g.font='bold 26px Arial, sans-serif';g.fillText(text,320,323);
+  g.restore();t.needsUpdate=true;
+}
 let wallMod = null;
 export default {
   id: 'usa250', name: '$USA250 / USA250 DIN hall (village #23)', rect: S.rect,
@@ -100,7 +132,7 @@ export default {
     W(k, box(1.6, .022, 1.75), NV, M(-.8, .137, .125), false);
     const g = k.build(MATS, OUT); g.name = 'usa250_kit'; root.add(g);
     // signs + banners: one shared atlas texture
-    if (typeof document !== 'undefined') { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; drawAtlas(cv); const t = tex(cv);
+    if (typeof document !== 'undefined') { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; drawAtlas(cv); const t = tex(cv); if(!low)t.anisotropy=8;
       const im = img(); if (im && !im.complete) im.addEventListener('load', () => { drawAtlas(cv); t.needsUpdate = true; }, { once: true });
       const sign = (w, h) => { const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * .75, 1 - (1 - uv.getY(i)) * (174 / 512)); return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); };
       const banner = (w, h) => { const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (776 + uv.getX(i) * 240) / 1024, uv.getY(i)); return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, toneMapped: false, side: THREE.DoubleSide })); };
@@ -118,16 +150,24 @@ export default {
       const bm = plane(bt, B.w, B.h); bm.position.set(B.u, B.y, B.v + .09); root.add(bm);
       const cc = document.createElement('canvas'); cc.width = low ? 640 : 1280; cc.height = low ? 512 : 1024; const ct = tex(cc), cm = plane(ct, Cc.w, Cc.h); cm.position.set(Cc.u - .09, Cc.y, Cc.v); cm.rotation.y = -Math.PI / 2; root.add(cm);
       boards.chart = { cv: cc, t: ct }; root.updateMatrixWorld(true);
-      wallMod = wallMod || await import('../../pumpfun/wallboards.js'); };
-    let feed = null;
+      chartStatus(boards.chart, 'Loading chart…'); };
+    let feed = null, loading = false, retryAt = 0;
     return { near, tick(t, cam) {
       if (!cam) return; const dx = cam.x - S.at[0], dz = cam.z - S.at[1], dd = Math.hypot(dx, dz); if (dd > 45) return;
       if (!boards) { makeBoards().catch(() => {}); return; }
-      if (!wallMod || !boards.chart) return;
-      if (!feed) { import('../../usa250/feed.js').then(m => { feed = m.usaFeed(); }).catch(() => {}); return; }
+      if (!boards.chart) return;
+      if (!wallMod || !feed) {
+        if (loading || Date.now()<retryAt) return;
+        loading=true;
+        Promise.all([import('../../pumpfun/wallboards.js'),import('../../usa250/feed.js')])
+          .then(([wall,usa])=>{ wallMod=wall;feed=usa.usaFeed(); })
+          .catch(()=>{ retryAt=Date.now()+30000;chartStatus(boards.chart,'Chart unavailable'); })
+          .finally(()=>{ loading=false; });
+        return;
+      }
       feed.tick(dd < 22);   // reads only inside / at the doors
       const now = Date.now(), r = feed.state.revision + '/' + (feed.state.updated.prices || 0);
-      if (r !== rev || now - drawnAt > 60000) { rev = r; drawnAt = now; try { wallMod.drawWallPanel(boards.chart.cv, USA_BOARD, feed.state, now, low); boards.chart.t.needsUpdate = true; } catch (e) { console.warn('[usa250] board draw', e.message); } } } };
+      if (r !== rev || now - drawnAt > 60000) { rev = r; drawnAt = now; try { wallMod.drawWallPanel(boards.chart.cv, USA_BOARD, feed.state, now, low); boards.chart.t.needsUpdate = true; } catch (e) { chartStatus(boards.chart,'Chart unavailable');console.warn('[usa250] board draw', e.message); } } } };
   },
   label() { return null; },
   activate(q) { if (typeof window === 'undefined') return null; import('../../usa250/ui.js').then(m => m.openUsa250(q.id === 'usa250_chart' ? 'coin' : 'what')).catch(e => console.warn('[usa250] ui', e)); return null; },

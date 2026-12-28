@@ -25,9 +25,9 @@ export const WALL_BOARDS = Object.freeze([
 ]);
 const price = v => v == null ? '—' : v >= 1 ? '$' + v.toFixed(2) : '$' + v.toPrecision(3);
 // 24 h hourly line: gradient fill, last-price dot, hi/lo + time axis labels
-function chart(g, c, x0, y0, x1, y1, compact = false) {
+function chart(g, c, x0, y0, x1, y1, compact = false, tall = false) {
   g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, x0, y0, x1 - x0, y1 - y0, 8); g.fill();
-  const px1 = compact ? x1 - 10 : x1 - 124, py0 = y0 + 8, py1 = compact ? y1 - 8 : y1 - 18;   // plot area; right gutter for price labels, bottom for time labels
+  const px1 = compact ? x1 - 10 : x1 - (tall ? 157 : 124), py0 = y0 + 8, py1 = compact ? y1 - 8 : y1 - 18;   // plot area; right gutter for price labels, bottom for time labels
   g.strokeStyle = 'rgba(255,205,119,0.12)'; g.lineWidth = 1; for (let k = 0; k <= 2; k++) { const y = py0 + (py1 - py0) * k / 2; g.beginPath(); g.moveTo(x0 + 8, y); g.lineTo(px1, y); g.stroke(); }
   const t0 = c[0][0], t1 = c[c.length - 1][0], lo = Math.min(...c.map(p => p[1])), hi = Math.max(...c.map(p => p[1])), span = hi - lo || hi * .01 || 1;
   const pts = c.map(([t, v]) => [x0 + 8 + (t - t0) / Math.max(1, t1 - t0) * (px1 - x0 - 8), py1 - (v - lo) / span * (py1 - py0)]);
@@ -37,7 +37,7 @@ function chart(g, c, x0, y0, x1, y1, compact = false) {
   g.beginPath(); pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.strokeStyle = upC; g.lineWidth = 3.5; g.lineJoin = 'round'; g.stroke();
   const [lx, ly] = pts[pts.length - 1]; g.fillStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.arc(lx, ly, 9, 0, 7); g.fill(); g.fillStyle = upC; g.beginPath(); g.arc(lx, ly, 5.5, 0, 7); g.fill();
   if (compact) return;
-  txt(g, price(hi), x1 - 8, py0 + 2, 19, C.muted, 'right', 108); txt(g, price(lo), x1 - 8, py1, 19, C.muted, 'right', 108);
+  txt(g, price(hi), x1 - 8, py0 + 2, tall ? 17 : 19, C.muted, 'right', tall ? 146 : 108); txt(g, price(lo), x1 - 8, py1, tall ? 17 : 19, C.muted, 'right', tall ? 146 : 108);
   txt(g, '24h ago', x0 + 10, y1 - 8, 17, C.dim); txt(g, 'now', px1, y1 - 8, 17, C.dim, 'right'); }
 // Live trades strip ($AHOY/$SUNK): real swaps pushed by the Helius webhook (server-parsed); newest first, never synthesized.
 const kfmt = v => v == null || !Number.isFinite(v) ? '—' : v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v >= 1 ? v.toFixed(2) : v.toPrecision(2);
@@ -62,7 +62,7 @@ function drawOurs(g, board, state, now = Date.now()) { const W = 640;
  board.ours.forEach((sym, i) => { const t = WATCH_TOKENS.find(t => t.sym === sym) || board.token, p = state.prices?.[sym], d = state.details?.[sym], y0 = 84, x0 = 28, x1 = W - 28;
   g.fillStyle = i % 2 ? 'rgba(0,0,0,0.30)' : 'rgba(255,226,170,0.08)'; rr(g, x0, y0, x1 - x0, 386, 12); g.fill(); g.strokeStyle = 'rgba(255,205,119,0.3)'; g.lineWidth = 1.5; g.stroke();
   logo(g, { mint: t.ca, symbol: sym, imageUrl: p?.imageUrl }, x0 + 34, y0 + 32, 23);
-  txt(g, '$' + sym, x0 + 66, y0 + 32, 46, C.gold, 'left', 150, true);
+  txt(g, '$' + sym, x0 + 66, y0 + 32, board.token ? 27 : 46, C.gold, 'left', 150, true);
   const pw = pill(g, p?.change ?? null, x1 - 12, y0 + 32, 26, p ? (p.change == null ? '24h —' : (p.change >= 0 ? '+' : '') + p.change.toFixed(1) + '% 24h') : '—');
   txt(g, p ? price(p.price) + (p.stale ? ' · old' : p.source === 'chain' ? ' · chain' : '') : state.status?.prices === 'Loading…' ? 'Loading…' : 'Feed offline', x1 - 12 - pw - 14, y0 + 33, 32, C.parch, 'right', 200);
   const stats = [['MC', usd(p?.cap)], ['HOLDERS', d?.holders != null ? Number(d.holders).toLocaleString('en-US') : '—'], ['LIQ', usd(p?.liquidity)], ['VOL 24H', usd(p?.volume)]], cw = (x1 - x0 - 24) / 4;
@@ -75,12 +75,12 @@ function drawOurs(g, board, state, now = Date.now()) { const W = 640;
   }
   const c = (d?.chart || []).filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[1] > 0), cy0 = y0 + 132, cy1 = board.noTrades ? y0 + 372 : y0 + 252;   // [usa250] noTrades: no Helius trade stream, the chart takes the strip's room
   if (!board.noTrades) tradesStrip(g, state, sym, x0 + 12, cy1 + 6, x1 - 12, y0 + 380, now);
-  if (c.length >= 2) chart(g, c, x0 + 12, cy0, x1 - 12, cy1);
+  if (c.length >= 2) chart(g, c, x0 + 12, cy0, x1 - 12, cy1, false, board.noTrades);
   else { g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, x0 + 12, cy0, x1 - x0 - 24, cy1 - cy0, 8); g.fill(); txt(g, d ? 'Chart feed offline' : 'Chart loading…', W / 2, (cy0 + cy1) / 2, 26, C.muted, 'center'); } }); }
 export function wallRows(board, state, now = Date.now()) { return board.rows(state, now).slice(0, DEX_PANEL_ROWS); }
 export function drawWallPanel(cv, board, state, now = Date.now(), compact = false) { if (compact) return drawCompact(cv, board, state, now); clearDisplayedRows(cv);const g = cv.getContext('2d'), W = 640, H = 512; g.save(); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
  frame(g, W, H);
- if (board.ours) { banner(g, W, board.title, board.icon, { live: currentFeed(state,board.key,now,board.ours), y: 46, h: 56, size: 50 }); drawOurs(g, board, state, now); liveTag(g,state.updated?.prices,now,320,H-28,18,'center'); g.restore(); return; }
+ if (board.ours) { banner(g, W, board.title, board.icon, { live: currentFeed(state,board.key,now,board.ours), y: 46, h: 56, size: 50 }); drawOurs(g, board, state, now); liveTag(g,state.updated?.prices,now,320,H-(board.noTrades?34:28),18,'center'); g.restore(); return; }
  banner(g, W, board.title, board.icon, { live: currentFeed(state,board.key,now,board.ours), sub: board.sub });
  const status = state.status?.[board.key] || 'Loading…', rows = wallRows(board, state, now);
  if (!rows.length) emptyState(g, W, status);

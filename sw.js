@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1324'; // Dynamic grass wider coverage and ordinary Pilly Island population restore
+const VERSION = 'pfp-v1325'; // USA250 board clarity and HQ ceiling timber
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,14 +835,14 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1324",
+  "version": "v1325",
   "files": {
     "./assets/ships/pvp/flameFlow.js": "6a5d7ef0c04cb4bd0f459cc5a75b00c2a49b7825badd9ac0a25483c678d38b3d",
     "./assets/ships/pvp/flamingRedesign.js": "6b247a9d011e8b4ec301e3060ea0129f465c5de7920cc62ddf323161725976ef",
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "c0ce75ab6dd37ac2164f38c31199282023992b49e744bee28b3d28a1e1202e16",
+    "./index.html": "28f32573bdbe695d2f7e8ad804851b94621ca2b4f7627c6335e9b910cc704dfe",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "8df24d05bb66348361db478cee87b6a608a94f579527a0d5ce2374af7360c277",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -855,7 +855,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "5c61b41ae8e28213b87d2a1be14b5554cd1558e662677ff6c58712cc24d1a9a8",
+    "./js/buildVersion.js": "55e1f52c4c79be775fa38e8b594b844caa76ff9bbeb07c2a082f4cb9626dca88",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -972,6 +972,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/areas/southSites.js": "768791eeb30d7562e685c9b1fcc5e25633176da1bc61194bea40c28723c0065b",
     "./js/island/areas/summitDetails.js": "c18877844034fc622146961c9edde6e78c1d3fd05c364ca640790599577b10d7",
     "./js/island/areas/thornwatch.js": "9961c9642846d96caaa23264efacf2392486f743b2e383a60e0f286fc4e51946",
+    "./js/island/areas/usa250.js": "18e9f07a3ab162ff4552b1c4109b28119229efc73e55e2e20f621f9cc9a6aabf",
     "./js/island/armsGallery.js": "c98d27dc511a47c9e2396575dc9378ac82fecf40e5700835f1e902c573705346",
     "./js/island/battery.js": "1c7bdbbbf4b755d3e0dd091f7494c676a18c9bd8d752a92d91670fabca27b65c",
     "./js/island/battleAreas.js": "9d5a08784437bcdb97237346e7db3231cbef9a1e1ac3243e2a6a45865406c5a2",
@@ -1110,9 +1111,9 @@ const RELEASE_INTEGRITY = {
     "./js/pumpfun/boardgrid.js": "c05d43e38d585d5088c6caeb27e2707da986080f069611e3d1ffb436dc8a270d",
     "./js/pumpfun/boardkit.js": "c9aa226e2412e84cf039a6f19f5347945ff390fbc7b349b3d1a82be564e2c27b",
     "./js/pumpfun/dexpanel.js": "0d603d9fa50afdb736180fccb6d0c57e84b5325c963529533cff696d3b753519",
-    "./js/pumpfun/model.js": "5885968dc60b392d2c9b4020e3e65eb4b3ad8b314cd91cbf41d0e5b12e2f0a4d",
+    "./js/pumpfun/model.js": "5cf4e3e2037d0be5b703d52b0947f23ed22df5d675254a60e0bb6fe5ad81f5ed",
     "./js/pumpfun/render.js": "e713b14861f46bcf89cf50b0eca1708dc41386f7e28764a34d490d60904585ec",
-    "./js/pumpfun/wallboards.js": "034e2594d1a68193740ed05c538e03f19c035af9cb65965ca51e14ad4e4a16e7",
+    "./js/pumpfun/wallboards.js": "511fc25a2dfaa9344b8bd3bba498394925b766735b0f7e5bc9981a8aecec30f2",
     "./js/pvp.js": "68d0bb4e88b9389307480af862570c11306b5c10279b78504e9dc9bd39ce2966",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
     "./js/pvpSave.js": "fab681b1b4c8a41b24c181a493920c5696769f4e7c3426092dc11ea66038818c",

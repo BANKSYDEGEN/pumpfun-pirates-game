@@ -136,7 +136,7 @@ export function hqParts() {
   for(let z=IZ1-2.2;z>IZ0+1;z-=4.2){ B(centre,CEIL-.35,z,IX1-IX0+.08,.8,.6,wood); B(centre,CEIL-.77,z,IX1-IX0+.08,.06,.65,gold,true);
     for(const s of [-1,1]) { B(CX+s*(IX1-IX0)/2-s*.25,CEIL-1.0,z,.5,.8,.5,darkStone,true); B(CX+s*((IX1-IX0)/2-.9),CEIL-1.3,z,.22,2.0,.22,wood,true,{rz:s*.75}); } }
   for(let z=IZ1-2.2;z>IZ0+1;z-=4.2){ B(CX,CEIL-1.15,z,IX1-IX0-1.2,.35,.4,wood,true); for(const s of [-1,1]) B(CX+s*6.2,CEIL-.8,z,.25,.8,.3,wood,true); B(CX,CEIL-.75,z,.3,.9,.32,wood,true); }   // tie-beam trusses span wall to wall (no columns)
-  for(const x of [-24.5,-12.5]) { B(x,CEIL-.9,CZ,.5,.5,IZ1-IZ0,wood); B(x,CEIL-1.17,CZ,.56,.05,IZ1-IZ0,gold,true); }
+  for(const x of [-24.5,-12.5]) { B(x,CEIL-.9,CZ,.5,.5,IZ1-IZ0,wood); B(x,CEIL-1.17,CZ,.56,.05,IZ1-IZ0,wood,true); }
   for(const q of HQ_PILLARS) { B(q.lx,Y+(HQ.ceil-1.15)/2,q.lz,1.0,HQ.ceil-1.15,1.0,stone); B(q.lx,Y+.3,q.lz,1.3,.6,1.3,darkStone); B(q.lx,CEIL-1.35,q.lz,1.35,.4,1.35,darkStone);
     B(q.lx,Y+1.3,q.lz,1.04,.08,1.04,gold,true); }
   // green-and-gold runner preview from the plaza gate to the dais, cross runner from the Hill Street door
