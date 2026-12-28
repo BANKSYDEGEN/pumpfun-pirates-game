@@ -128,9 +128,10 @@ async function api(action, body = {}, opts = {}) {
 export async function joinGate(op = 'poll', signal) {
   if (!PVP_FN_URL) return { ok: true, state: 'enter', offline: true };
   await ownerReady;
-  const s = session();
+  const s = session(),same=captureInventoryOwner();
   if(signal?.aborted)throw new DOMException('Join stopped','AbortError');
-  return api('join_gate', { ...(s ? { token: s.token } : { dk: deviceKey() }), op: String(op || 'poll') }, {signal,skipPoll:op==='leave'});
+  const r=await api('join_gate', { ...(s ? { token: s.token } : { dk: deviceKey() }), op: String(op || 'poll') }, {signal,skipPoll:op==='leave'});
+  return r?.banned===true&&!same()?{ok:false,state:'error'}:r;
 }
 // ---------- [prestige] PRESTIGE (BANKSY: "Add ability to prestige when max out ship") ----------
 // The level lives on the server (pvp_prestige, migration 031). A HIGHER level than this device knew (prestiged on another device /
@@ -807,14 +808,14 @@ export function claimKill({ side, room, k, v, life, name, keepalive = false }) {
 // [security M1 + H2] Realtime ticket for one channel (arena / harbor copy / party): proves the lobby seat; the server notes it for the
 // kill board and returns { jwt } for a private channel when that is switched on. Any failure = null (the caller joins publicly).
 export async function pvpTicket({ topic, net, seat, name, relay = false }) {
-  if (!PVP_FN_URL) return null; const s = session();
-  try { return await api('ticket', { ...(s ? { token: s.token } : { dk: deviceKey() }), topic, net, seat, name, ...(relay ? { relay: true } : {}) }); } catch { return null; }
+  if (!PVP_FN_URL) return null; const s = session(),same=captureInventoryOwner();
+  try { const r=await api('ticket', { ...(s ? { token: s.token } : { dk: deviceKey() }), topic, net, seat, name, ...(relay ? { relay: true } : {}) },{receiptCurrent:same});if(!same())return null;if(r?.banned===true&&r.state==='banned')globalThis.dispatchEvent?.(new Event('pfp-account-online-ban'));return r; } catch(e) { return same()&&e?.body?.moderationUnavailable===true?{moderationUnavailable:true}:null; }
 }
 // Only explicit QA builds request the separate authenticated fleet cohort.
 export async function fleetQaApi(action,body,opts={}){
  if(!PVP_FN_URL||!['fleet_admit_v4','fleet_ticket_v4','fleet_lookup_v4','fleet_status_v4'].includes(action))return null;
- const s=session(),signal=AbortSignal.timeout(opts.timeout||5000);
- try{return await api(action,{...body,...(s?{token:s.token}:{dk:deviceKey()})},{signal,keepalive:!!opts.keepalive});}catch(e){
+ const s=session(),signal=AbortSignal.timeout(opts.timeout||5000),same=captureInventoryOwner();
+ try{const r=await api(action,{...body,...(s?{token:s.token}:{dk:deviceKey()})},{signal,keepalive:!!opts.keepalive,receiptCurrent:same});if(!same())return null;if(r?.banned===true&&r.state==='banned')globalThis.dispatchEvent?.(new Event('pfp-account-online-ban'));return r;}catch(e){
   // The heartbeat needs to distinguish a real network/HTTP failure from
   // a rejected or malformed admission. Other calls keep their null contract.
   return action==='fleet_admit_v4'?{state:'error',status:Number.isInteger(e?.status)?e.status:0,retryAfter:e?.retryAfter||0}:null;
@@ -1295,13 +1296,17 @@ export async function invApi(action, body = {}) {
   await ownerReady;
   if(!same())return stale;
   const s = session(), { action: subAct, ...rest } = body || {};
-  const needsAdminAccount = action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_pocket_take'&&typeof rest.item==='string'&&rest.item.startsWith('wpn:musket:'))||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'||k==='!hud_minimap'));
+  const needsAdminAccount = action==='admin_account_online_moderation_v1'||action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_pocket_take'&&typeof rest.item==='string'&&rest.item.startsWith('wpn:musket:'))||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'||k==='!hud_minimap'));
   const directObjective=(action==='isl_crate'||action==='isl_horde')&&rest.paymentVersion==='direct-v1';
   if(directObjective&&directObjectiveEligible()!==true)return {ok:false,status:409,error:'direct objective unavailable'};
   const adminAccount = (needsAdminAccount||directObjective&&acct()?.owner)&&!s ? acct()?.token : null;
   try {
     const r=await api(action, { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(subAct != null && rest.subAction == null ? { subAction: subAct } : {}), ...rest, ...(action==='inv_state'?{mapPoolRevision:2}:{}), ...(adminAccount?{acct:adminAccount}:{}) },
       {receiptCurrent:same});
-    return same()?r:stale;
+    if(!same())return stale;
+    // The pulse bus publishes only ok:true replies. A verified moderation
+    // refusal must eject through the actual transport before that filtering.
+    if(action==='pulse'&&r?.banned===true&&r.state==='banned')globalThis.dispatchEvent?.(new Event('pfp-account-online-ban'));
+    return r;
   }catch(e){return same()?{...((action==='deep_treasure_claim'||action==='gunsmith_state_v2'||action==='gunsmith_order_v2'||action==='gunsmith_receipt_v2')&&e.body?e.body:{}),ok:false,error:e.message,status:e.status}:stale;}
 }

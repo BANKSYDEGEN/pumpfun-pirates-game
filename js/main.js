@@ -1945,7 +1945,7 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
     // Start fetching code on the user's click and overlap it with admission;
     // world/account initialization still waits for the existing join gate.
     if (!pvp) loadPvpModule().catch(() => {});
-    const admission = requestJoin({ spectate: watch, enter: (w) => startPvpEnter(w) });
+    const admission = requestJoin({ spectate: watch, enter: (w) => startPvpEnter(w), blocked:()=>showWorldAfkNote(ACCOUNT_ONLINE_NOTE) });
     if (!watch) { warmDockEntry(); prepareHarborArt(); }
     const admitted = await admission;
     restore();
@@ -1983,6 +1983,9 @@ async function startPvpEnter(watch = false) {
   finally { if (b) { b.disabled = false; b.replaceChildren(...label); } if (game.state === 'title'&&!arrivalHardFailed) arrivalState('title'); }
 }
 
+const ACCOUNT_ONLINE_NOTE="This account is suspended from online play. Your saved account is unchanged. Contact the game administrator about access.";
+function moderationToTitle(){if(game.state!=="title")toTitle();else cancelJoin();showWorldAfkNote(ACCOUNT_ONLINE_NOTE);}
+addEventListener("pfp-account-online-ban",()=>{if(pvp?.exitForModeration)pvp.exitForModeration();else moderationToTitle();});
 function toTitle() {
   worldAfk.stop();
   enteredAt = null;
@@ -2870,7 +2873,7 @@ initEmotes({ camera, getPlayer: () => player, canEmote: () => game.state === 'pl
   send: (e) => { if (game.mode === 'pvp') pvp?.emote?.(e); }, foot: (e) => dock?.footEmote?.(e) || null }); // [Raul emotes] on land: body motion + bubble over the head
 // [pvp] what js/pvp.js may touch in the game
 const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock() { return dock; }, getPlayer: () => player, spawnEnemy, refitGuns, damage, floatShip, moveShip, getBall, freeBall, disposeShip, toLocal, popup, banner, updateHud,
-  resetCamera, camera, controls, islands, joinBattle: () => { toTitle(); startPvp(); }, toTitle: () => toTitle(), rebuildShip: (lv) => rebuildPlayerShip(lv), rebuildShipSkin: (lv) => rebuildPlayerShipSkin(lv), prebuildSkin: (lv, skin) => prebuildSkin(lv, { ...shipOpts(), skin }, skin), warmShip: (o) => (typeof renderer.compileAsync === 'function' ? compileShipForScene(renderer, o, camera, scene).catch(() => {}) : Promise.resolve()), get shipOpts() { return PLAYER_SHIP; } };
+  resetCamera, camera, controls, islands, joinBattle: () => { toTitle(); startPvp(); }, toTitle: () => toTitle(), moderatedToTitle: moderationToTitle, rebuildShip: (lv) => rebuildPlayerShip(lv), rebuildShipSkin: (lv) => rebuildPlayerShipSkin(lv), prebuildSkin: (lv, skin) => prebuildSkin(lv, { ...shipOpts(), skin }, skin), warmShip: (o) => (typeof renderer.compileAsync === 'function' ? compileShipForScene(renderer, o, camera, scene).catch(() => {}) : Promise.resolve()), get shipOpts() { return PLAYER_SHIP; } };
 // [ultra] graphics menu (start page + pause): AUTO / LOW / HIGH / ULTRA (desktop only), saved on this device; a reload applies it
 {
   const cur = gfxPick ? gfxPick : 'auto';

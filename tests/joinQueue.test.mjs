@@ -53,7 +53,7 @@ test('createGate passes place-in-line + hides solo for the title join source', (
 test('wiring: same card, startPvp waits on the title, pulse refreshes the lease, edge action, sw + cache', () => {
   const main = src('js/main.js');
   assert.match(main, /import \{ requestJoin, cancelJoin, joinEpoch \} from '\.\/joinQueue\.js'/);
-  assert.match(main, /requestJoin\(\{ spectate: watch, enter: \(w\) => startPvpEnter\(w\) \}\)/);
+  assert.match(main, /requestJoin\(\{ spectate: watch, enter: \(w\) => startPvpEnter\(w\), blocked:.*ACCOUNT_ONLINE_NOTE.*\}\)/);
   assert.match(main, /if \(admitted === 'enter'\) await startPvpEnter\(watch\);/);
   assert.match(main, /cancelJoin\(\);/);
   const save = src('js/pvpSave.js');
@@ -117,4 +117,14 @@ test('ordinary bad/missing endpoint does not offer a slot',async()=>{
  f.ops[0].resolve({ok:false,state:'enter'});
  assert.equal(await admit,'wait');
  assert.equal(f.notifications[0].reason,'offline');
+});
+
+
+test('a confirmed account suspension ends title retry and permits cleanup without entering',async()=>{
+ const f=fakeJoin();let blocked=0,entered=0;
+ const result=f.requestJoin({blocked:()=>blocked++,enter:()=>entered++});
+ f.ops[0].resolve({ok:false,state:'banned',banned:true});
+ assert.equal(await result,'banned');assert.equal(blocked,1);assert.equal(entered,0);assert.equal(f.isJoinWaiting(),false);
+ assert.equal(f.ops[1].op,'leave');f.ops[1].resolve({ok:true,state:'leave'});
+ f.advance(60000);assert.equal(f.ops.length,2);
 });

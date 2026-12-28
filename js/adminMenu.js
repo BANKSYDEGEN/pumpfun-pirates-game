@@ -540,7 +540,7 @@ export function initAdminMenu(ctx) {
     relicEpoch++; relicChecked=mockOn; relicReady=mockOn;
     pocketEpoch++;rosterEpoch++;pocketMutation=null;freezeFlights.clear();st.server=[];st.roster=[];st.pendingGunTake=null;st.pocketNet=null;st.pocketError='';
     upgradeEpoch++;ownTools={weapons:false,weaponNative:false,parrots:false,booty:false};st.mine=null;st.mePid=null;st.pocket=null;st.pocketFor=null;st.birds=null;st.birdMessage='';st.bootyMessage='';
-    paintSpawn();paintPocket();paintRoster();
+    paintSpawn();paintPocket();paintRoster();const bans=panel?.querySelector("[data-ban-list]");if(bans)bans.textContent="Load the verified blocked-account list.";
     if(st.owner&&st.open&&st.tab==='items') refreshRelicCapability();
     else if(!st.owner&&ownerProofPending) queueMicrotask(()=>checkOwner(true).catch(()=>{}));
   });
@@ -609,7 +609,7 @@ export function initAdminMenu(ctx) {
           </div>
           <div class="adm-card" aria-label="Local siege practice"><h4>LOCAL PRACTICE · THIS DEVICE ONLY</h4><div class="adm-row"><div><strong>Thornwatch Pilly raid</strong><small>Play three attacking waves. Private powder-door HP. No XP, Booty, loot or shared damage.</small></div><button type="button" class="act" data-a="thorn-practice-start">START PRACTICE RAID</button></div><div class="adm-row"><small data-thorn-status role="status">Travel to Thornwatch after starting.</small><button type="button" class="act" data-a="thorn-practice-stop">STOP</button></div></div>
           <div class="wa"></div>
-          <details class="adm-details" id="adm-players"><summary>Live players &amp; moderation</summary><div class="adm-details-body"><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros" role="region" aria-label="Live player roster" tabindex="0"></div><div class="pk" hidden></div><div class="adm-card adm-moderation-locked"><h4>ADDITIONAL MODERATION</h4><p>Health, god mode, global voice restriction and account/device/IP bans require verified server enforcement.</p><div class="self-tools"><button type="button" class="act" disabled>Ban player</button><button type="button" class="act" disabled>Revoke voice</button><button type="button" class="act" disabled>Give health</button><button type="button" class="act" disabled>Grant god mode</button></div></div></div></details><details class="adm-details"><summary>Banned players &amp; unban</summary><div class="adm-details-body"><p class="adm-note">Ban records and unban become available when authenticated account, device and IP admission checks are enforced. No active global ban system yet.</p></div></details>
+          <details class="adm-details" id="adm-players"><summary>Live players &amp; moderation</summary><div class="adm-details-body"><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros" role="region" aria-label="Live player roster" tabindex="0"></div><div class="pk" hidden></div><div class="adm-card adm-moderation-locked"><h4>ADDITIONAL MODERATION</h4><p>Use ACCOUNT BAN beside a verified live pirate to suspend its registered account from online admission. This is not a device/IP ban. Health, god mode and global voice restriction remain unavailable.</p><div class="self-tools"><button type="button" class="act" disabled>Revoke voice</button><button type="button" class="act" disabled>Give health</button><button type="button" class="act" disabled>Grant god mode</button></div></div></div></details><details class="adm-details"><summary>Banned accounts &amp; unban</summary><div class="adm-details-body"><button class="act" data-a="ban-list">↻ REFRESH ACCOUNT BANS</button><div data-ban-list role="status" class="adm-note">Load the verified blocked-account list.</div></div></details>
           <p class="adm-note"><b>Collision tools:</b> Settings → Build Mode → Collisions.</p>
         </section>
         <section id="adm-powers" data-page="powers" role="tabpanel" aria-labelledby="adm-tab-powers" hidden>
@@ -827,7 +827,7 @@ export function initAdminMenu(ctx) {
     const me = meNow(), all = roster(); st.roster = all; const f=(st.pf||'').toLowerCase();const list=all.filter(p=>!f||[p.name,p.room,p.mode].join(' ').toLowerCase().includes(f));panel.querySelector('.roster-count').textContent=`${list.length} / ${all.length} LIVE PLAYERS`;
     box.innerHTML = list.length ? list.map(p => `<div class="pl${p.frozen ? ' frozen' : ''}" data-net="${escHtml(p.net)}"><div><div class="n">${p.frozen ? '❄️ ' : ''}${escHtml(p.name)}</div>
       <div class="m">${escHtml(p.room || '')} · ${escHtml(p.frozen ? '❄️ Frozen' : p.mode || '')}${p.here ? ` · ${Math.round(dist2d(p, me))} m` : ''}</div></div>
-      <div class="bt"><button data-a="tp">TP</button><button class="fz" data-a="fz"${p.pid&&!freezeFlights.has(p.pid) ? '' : ' disabled title="Waiting for verified player or pending freeze"'}>${p.frozen ? '🔥 UNFREEZE' : '❄️ FREEZE'}</button><button data-a="pk"${p.pid ? '' : ' disabled'}>🎒 POCKETS</button></div></div>`).join('')
+      <div class="bt"><button data-a="tp">TP</button><button class="fz" data-a="fz"${p.pid&&!freezeFlights.has(p.pid) ? '' : ' disabled title="Waiting for verified player or pending freeze"'}>${p.frozen ? '🔥 UNFREEZE' : '❄️ FREEZE'}</button><button data-a="pk"${p.pid ? '' : ' disabled'}>🎒 POCKETS</button><button data-a="ban-inspect"${/^dev:[0-9a-f]{24}$/.test(p.pid||"") ? '' : ' disabled'}>ACCOUNT BAN</button></div></div>`).join('')
       : f?'<div class="empty">No pirates match your search.</div>':'<div class="empty">No other pirates right now.</div>';
     if (!action) return;
     const next = list.find(p=>p.net===net);
@@ -1169,6 +1169,9 @@ export function initAdminMenu(ctx) {
       b.textContent=min?'+':'–';return;
     }
     if (a === 'ref') return refreshServer();
+    if(a==='ban-list')return refreshAccountBans();
+    if(a==='ban-inspect'&&p)return changeAccountBan(p.pid,true);
+    if(a==='ban-remove')return changeAccountBan(b.dataset.account,false);
     if (a === 'tp' && p) return jumpTo(p);
     if (a === 'fz' && p) return freeze(p, !p.frozen);
     if (a === 'pk' && p) return openPocket(p);
@@ -1197,6 +1200,35 @@ export function initAdminMenu(ctx) {
     if ((a === 't1' || a === 'ta') && it) return take(it, a === 'ta');
     if (a === 'give') { const sel = panel.querySelector('[data-i="sel"]')?.value, q = Math.max(1, Math.min(99, panel.querySelector('[data-i="qty"]')?.value | 0)); if (sel) return give(sel, q); }
     if (a === 'g+' || a === 'g-') { const g = Math.max(1, Math.min(1000000, panel.querySelector('[data-i="gold"]')?.value | 0)); return gold(a === 'g+' ? g : -g); }
+  }
+  let moderationBusy=false,moderationSerial=0;
+  async function refreshAccountBans(){
+    if(!personalAllowed()||mockOn)return toast("Verified owner required.");
+    const same=captureInventoryOwner(),serial=++moderationSerial,box=panel?.querySelector("[data-ban-list]");
+    if(!box)return;box.textContent="Checking account bans…";
+    const r=await call("admin_account_online_moderation_v1",{op:"list"});
+    if(!same()||!personalAllowed()||serial!==moderationSerial)return;
+    if(!r?.ok||!Array.isArray(r.bans)){box.textContent="Account moderation unavailable. No changes made.";return;}
+    const rows=r.bans.filter(v=>/^dev:[0-9a-f]{24}$/.test(v?.target||"")&&typeof v.name==="string"&&Number.isSafeInteger(v.revision));
+    box.innerHTML=rows.length?rows.slice(0,100).map(v=>`<div class="adm-row"><span>${escHtml(v.name)} <small>Online access suspended</small></span><button class="act" data-a="ban-remove" data-account="${escHtml(v.target)}">UNBAN ACCOUNT</button></div>`).join("")+(rows.length>100?"Showing first 100. Refresh after removing an entry.":""):"No registered accounts are suspended.";
+  }
+  async function changeAccountBan(pid,active){
+    if(!personalAllowed()||mockOn||!/^dev:[0-9a-f]{24}$/.test(pid||""))return toast("Verified registered account required.");
+    if(moderationBusy)return;
+    moderationBusy=true;
+    const same=captureInventoryOwner();
+    try{
+      const r=await call("admin_account_online_moderation_v1",{op:active?"inspect_roster":"inspect",target:pid});
+      if(!same()||!personalAllowed())return;
+      if(!r?.ok||r.selected!==pid||!/^dev:[0-9a-f]{24}$/.test(r.target||"")||typeof r.name!=="string"||!Number.isSafeInteger(r.revision)||typeof r.accountEpoch!=="string"||typeof r.active!=="boolean")return toast(r?.error||"A registered account is required.");
+      if(r.active===active){toast(active?"Account already suspended.":"Account is not suspended.");return;}
+      if(!globalThis.confirm?.((active?"Suspend online access for ":"Restore online access for ")+r.name+"? This does not alter saved progress, devices or IP addresses."))return;
+      if(!same()||!personalAllowed())return;
+      const result=await call("admin_account_online_moderation_v1",{op:"set",target:r.target,expected:r.revision,accountEpoch:r.accountEpoch,active});
+      if(!same()||!personalAllowed())return;
+      if(!result?.ok||result.target!==r.target||result.active!==active){toast(result?.error||"Could not confirm moderation change.");return;}
+      toast(active?"Account online access suspended.":"Account online access restored.");
+    }finally{moderationBusy=false;if(same()&&personalAllowed())refreshAccountBans();}
   }
   async function refreshServer() {
     if(!st.owner)return;

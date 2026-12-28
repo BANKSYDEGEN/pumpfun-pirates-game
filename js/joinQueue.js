@@ -13,20 +13,22 @@ export const JOIN_STALE_S = 135; // must match supabase/migrations/2026111422000
 export const WORLD_CAP_DEFAULT = 120; // docs only; the live cap is the server config row
 
 export const JOIN_TIMEOUT_MS=9000;
-let waiting = false, held = false, mayHold = false, timer = 0, onAdmit = null, watch = false, poll = null, leaving = null, epoch = 0;
+let waiting = false, held = false, mayHold = false, timer = 0, onAdmit = null, onBlocked = null, watch = false, poll = null, leaving = null, epoch = 0;
 export const joinEpoch=()=>epoch;
 
 export const isJoinWaiting = () => waiting;
 
-export async function requestJoin({ spectate = false, enter } = {}) {
+export async function requestJoin({ spectate = false, enter, blocked } = {}) {
   if(waiting||poll)return 'wait';
   const generation=++epoch;
   onAdmit = typeof enter === 'function' ? enter : null;
+  onBlocked = typeof blocked === 'function' ? blocked : null;
   watch = !!spectate;
   if(leaving)await leaving;
   if(generation!==epoch)return 'cancelled';
   const r = await ask('poll');
   if(generation!==epoch)return 'cancelled';
+  if(r?.banned===true&&r.state==='banned'){const blocked=onBlocked;cancelJoin();blocked?.();return 'banned';}
   if (r?.state === 'enter') { if (!r.fallback) held = true; clearWait(); return 'enter'; }
   if (r?.state === 'wait') held = true;
   showWait(r);
@@ -36,7 +38,7 @@ export async function requestJoin({ spectate = false, enter } = {}) {
 
 export function cancelJoin() {
   const was=held||mayHold||!!poll;
-  epoch++; held=false;mayHold=false; onAdmit=null; clearWait();
+  epoch++; held=false;mayHold=false; onAdmit=null;onBlocked=null; clearWait();
   poll?.stop();
   if(was&&!leaving)leaving=ask('leave').finally(()=>{leaving=null;});
 }
@@ -62,6 +64,7 @@ async function tick() {
   const generation=epoch;
   const r = await ask('poll');
   if (!waiting||generation!==epoch) return;
+  if(r?.banned===true&&r.state==="banned"){const blocked=onBlocked;cancelJoin();blocked?.();return;}
   if (r?.state === 'enter') {
     if (!r.fallback) held = true;
     const enter = onAdmit;
@@ -99,7 +102,7 @@ async function ask(op) {
   if(op==='poll'){poll=end;mayHold=true;}
   try{
     const r=await Promise.race([joinGateApi(op,abort.signal),deadline]);
-    return r?.ok===true&&['enter','wait','leave'].includes(r.state)?r:{state:'error',status:0};
+    return r?.banned===true&&r.state==='banned'?r:r?.ok===true&&['enter','wait','leave'].includes(r.state)?r:{state:'error',status:0};
   }catch(e){
     // Missing endpoint or an ordinary HTTP error isn't a granted seat.
     // Only an explicit server enter response may start the game.

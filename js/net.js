@@ -18,7 +18,10 @@ export class Room {
   on(ev, fn) { this.handlers.set(ev, fn); return this; }
   async ticket() {
     if (!this.ticketFn || this.forcePublic) return null;
-    try { const t = await this.ticketFn(this.name); return t && typeof t.jwt === 'string' && t.jwt.split('.').length === 3 ? t.jwt : null; } catch { return null; }
+    let t;try { t=await this.ticketFn(this.name); }catch{return null;}
+    if(t?.moderationUnavailable===true)throw new Error('Account admission unavailable');
+    if(t?.banned===true&&t.state==='banned')throw Object.assign(new Error('Account online restriction'),{accountBanned:true});
+    return t && typeof t.jwt === 'string' && t.jwt.split('.').length === 3 ? t.jwt : null;
   }
   async connect() {
     if (!SUPABASE_URL) throw new Error('offline build');
@@ -63,7 +66,7 @@ export class Room {
     });
   }
   async refresh() { // a fresh ticket before the old one expires (also keeps this seat noted for the kill board)
-    if (!this.open || !this.isPrivate) return; const jwt = await this.ticket();
+    if (!this.open || !this.isPrivate) return; let jwt;try{jwt=await this.ticket();}catch(e){if(e?.accountBanned||this.requirePrivate){this.close();this.onStatus("limit");}return;}
     if(this.requirePrivate&&!jwt){this.close();this.onStatus("limit");return;}
     if (jwt) this._raw({ topic: this.topic, event: 'access_token', payload: { access_token: jwt }, ref: String(++this.ref), join_ref: this.joinRef });
   }

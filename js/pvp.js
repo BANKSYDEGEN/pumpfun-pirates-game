@@ -449,7 +449,9 @@ export function createPvp(K) {
       // [syncfix] a sale bumps shop_rev and returns the balance + rev after it: re-base this save (gold + rev) so a refresh right after selling keeps the sale
       if ((action === 'inv_sell' || action === 'inv_pot') && !r.owner && r.balance != null && Number.isFinite(+r.balance)) serverGold(+r.balance, { rev: r.rev ?? null, owner: false });
       return r; } };
+  let moderationExit=false;
   ensurePulse({ call: (a, b) => invApi(a, b) }); // [scale-free] one pulse instead of separate friend / invite / admin / walk polls
+  function exitForModeration(){moderationExit=true;try{K.moderatedToTitle();}finally{moderationExit=false;}}
   function goalToast(before, after) { // a goal reached: that skin can now be BOUGHT at the shop (never free)
     for (const it of SKIN_ITEMS) { if (!it.goal || canUse(it.id)) continue; const a = goalProgress(it.goal, before), b = goalProgress(it.goal, after);
       if (b.done && !a.done) skinToast({ id: it.id, name: it.name, goal: true }); } }
@@ -2875,7 +2877,7 @@ export function createPvp(K) {
     if (!unloading) partyLeave(); sqReset(); sqVis();
     if (spec.on) { net.lobby('leave', lobbyOpts({ keepalive: true })); if (spec.harbor) {const seat=hbSeatId;hbSeatId=newHarborSeat();hbSpectatorNet?.call('leave',{seat,keepalive:true});} specOff(); if (unloading) return; active = false; harborUi(); document.documentElement.classList.remove('pvp'); room?.close(); room = null; clearPeers(); for (const pid of [...piles.keys()]) removePile(pid); isHost = false; hostId = null; return; }
     const pl = P();
-    if (where === 'arena' && !me.dead && pl.alive && inCombat()) combatLog(unloading); // closing / reloading within 10 s of combat = a death
+    if (!moderationExit && where === 'arena' && !me.dead && pl.alive && inCombat()) combatLog(unloading); // closing / reloading within 10 s of combat = a death
     if (where === 'harbor') hbLeave(true); // [v99] free the harbor copy seat; the socket says bye
     save({ now: true, keepalive: unloading, force: true });
     room?.send('bye', { i: myId }, { now: true });
@@ -2903,7 +2905,7 @@ export function createPvp(K) {
     }
     return r;
   }
-  const api = { prepareBerth,refreshArrivalBerth,consumeBerthPlan,cancelBerthPreparation,abortArrival,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, adoptDirectObjective, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
+  const api = { exitForModeration,prepareBerth,refreshArrivalBerth,consumeBerthPlan,cancelBerthPreparation,abortArrival,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, adoptDirectObjective, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,
