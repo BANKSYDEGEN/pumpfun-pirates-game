@@ -22,6 +22,8 @@ import { gearThumbEl, gearLive, releaseGearPreviews } from './gearThumbs.js'; //
 import { chooseHat, getLocalGear, setLocalGear, getLocalColors } from './pirateGear.js';
 import { openGearColorPicker, openWardrobePalette, wardrobePalette, wardrobeToneName } from './gearColorPicker.js';
 
+import { FITTING_ART } from './musketFittingArt.js';
+import { itemImg } from './inventory/itemArt.js';
 import { MUSK_TRACKS, MUSK_SKIN, muskKey, muskLevels, setMuskLevels, muskUpgOn, gunAccOn, GUN_ACC, RANK_CAP } from './musketUpgrades.js'; // The walk-in pet counter has exactly two purchases. Management stays in the hull.
 function renderPetStore() {
   stopPreview();
@@ -236,6 +238,7 @@ const goalLine = (x, g) => `${g.tag && !g.rows.every(r => r.fmt === 'prestige') 
 function build() {
   if (!document.querySelector('link[href$="islandShop.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../css/islandShop.css', import.meta.url).href; document.head.appendChild(l); }
   root = document.createElement('div'); root.id = 'island-shop'; root.className = 'ishop hidden'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Shop'); root.setAttribute('aria-modal', 'true');
+  root.addEventListener('error',workshopImageError,true);
   root.innerHTML = `<div class="ishop-panel">
     <div class="ishop-awning" aria-hidden="true"></div>
     <header class="ishop-head"><div class="ishop-title"><b></b><small id="ishop-counter-info"></small></div><div class="ishop-purse" aria-live="polite"></div><button class="ishop-x faq-x" type="button" aria-label="Close shop">✕</button></header>
@@ -476,6 +479,47 @@ onLanguageChange(paintShopResults);
 
 // [Emerly musket-upgrades + gunacc] the WEAPON STORE's MUSKET UPGRADES tab: 3 tracks x 3 tiers (gold, in order), the GILDED skin once all 9
 // are bought, then the 4 GUN ACCESSORIES (bought into your inventory, fitted from the EQUIPPED musket there). Everything cheapest first.
+// Read-only gunsmith presentation. The illustrated cards use the existing
+// game item art; all purchases, tiers, and fitted effects stay on the old paths.
+const workshopArtBase=new URL('../assets/gunsmith/',import.meta.url).href;
+const workshopMarks = Object.freeze({
+  reload:'M4 13A9 9 0 1 1 11 21M4 6v7h6M13 7v6l4 2',
+  range:'M2 19 21 4M10 4h11v10M2 14v5h5',
+  acc:'M12 1v5m0 12v5M1 12h5m12 0h5M4 12a8 8 0 1 0 16 0 8 8 0 1 0 -16 0M11 12h2',
+  gild:'M12 1l3.2 7.8L23 12l-7.8 3.2L12 23l-3.2-7.8L1 12l7.8-3.2zM12 8l1 3 3 1-3 1-1 3-1-3-3-1 3-1z'
+});
+function workshopMark(id) {
+  return '<svg class="musk-work-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+workshopMarks[id]+'"/></svg>';
+}
+function workshopTiers(level) {
+  return '<span class="musk-work-tier" aria-hidden="true">'+[1,2,3].map(n=>'<i class="'+(n<=level?'earned':'')+'"></i>').join('')+'</span>';
+}
+function workshopCardArt(x, eager=false) {
+  return x.kind==='acc'
+    ? '<img class="musk-work-item" alt="" data-work-icon="'+esc(x.it.icon||'❔')+'" loading="'+(eager?'eager':'lazy')+'" decoding="async" src="'+esc(itemImg(x.key,x.it))+'">'
+    : workshopMark(x.t.id);
+}
+// Image errors do not bubble. The root capture listener is CSP-safe and
+// processes only live artwork in this shop. On a failed example remove its
+// picture source; the browser then selects the canonical img src once.
+function workshopImageError(event) {
+  const image=event.target;
+  if(image?.tagName!=='IMG'||!image.isConnected||!root?.contains(image)||!image.hasAttribute('data-work-icon'))return;
+  const picture=image.closest('.musk-work-picture');
+  if(picture){
+    if(picture.dataset.item!==view.sel)return;
+    const source=picture.querySelector('source');
+    picture.closest('.musk-work-feature')?.querySelector('.musk-work-example')?.setAttribute('hidden','');
+    if(source){
+      const exampleFailed=image.currentSrc===source.srcset||(!image.currentSrc&&matchMedia(source.media).matches);
+      source.remove();
+      // Native picture selection retries the canonical fallback automatically.
+      // If the standalone icon was already selected, go straight to its text fallback.
+      if(exampleFailed)return;
+    }
+  }
+  image.replaceWith(image.ownerDocument.createTextNode(image.getAttribute('data-work-icon')||'❔'));
+}
 function renderMuskUpg() {
   stopPreview();
   const lv = muskLevels(state.owned.gear || [], !!state.owner); setMuskLevels(lv);
@@ -484,18 +528,27 @@ function renderMuskUpg() {
   if (muskUpgOn()) for (const t of MUSK_TRACKS) t.cost.forEach((c, i) => cards.push({ kind: 'upg', t, n: i + 1, price: c, key: muskKey(t.id, i + 1) }));
   if (gunAccOn()) for (const [id, it] of Object.entries(GUN_ITEMS)) if (it.kind === 'gunacc') cards.push({ kind: 'acc', id, it, price: it.price, key: 'val:' + id });
   cards.sort((a, b) => a.price - b.price || (a.n || 0) - (b.n || 0)); // cheapest first (BANKSY's shop rule)
+  if(!cards.some(c=>c.key===view.sel)) view.sel = cards[0]?.key;
   const st = (x) => x.kind === 'acc' ? (state.gold >= x.price || state.owner ? 'buy' : 'poor') : (lv[x.t.id] >= x.n ? 'owned' : lv[x.t.id] === x.n - 1 ? (state.owner || state.gold >= x.price ? 'buy' : 'poor') : 'locked');
-  for (const x of cards) { const k = st(x), c = document.createElement('button'); c.type = 'button'; c.className = `ishop-card ${k}${view.sel === x.key ? ' sel' : ''}`; c.dataset.id = x.key;
+  for (const x of cards) { const k = st(x), c = document.createElement('button'); c.type = 'button'; c.className = `ishop-card ${k}${view.sel === x.key ? ' sel' : ''}`; c.dataset.id = x.key; c.setAttribute('aria-pressed', String(view.sel === x.key));
     const nm = x.kind === 'acc' ? x.it.name : `${x.t.name} ${'I'.repeat(x.n)}`, sub = x.kind === 'acc' ? GUN_ACC.find(a => a.slot === x.it.acc)?.fx : x.t.fmt(x.t.mul[x.n - 1]);
-    c.innerHTML = `<div class="ishop-thumb" style="display:flex;align-items:center;justify-content:center;font-size:44px">${x.kind === 'acc' ? x.it.icon : x.t.icon}</div><b class="ishop-name">${esc(nm)}</b><span class="ishop-badge">${k === 'owned' ? 'OWNED ✓' : k === 'locked' ? `🔒 TIER ${x.n - 1} FIRST` : state.owner ? 'FREE · OWNER' : fmtGold(x.price)}</span><span class="ishop-bst">${esc(sub || '')}</span>`;
+    c.innerHTML = `<div class="ishop-thumb musk-work-art">${workshopCardArt(x)}${x.kind==='upg'?'<span class="musk-work-number">TIER '+x.n+'</span>':''}</div><b class="ishop-name">${esc(nm)}</b><span class="ishop-badge">${k === 'owned' ? 'OWNED ✓' : k === 'locked' ? `🔒 TIER ${x.n - 1} FIRST` : state.owner ? 'FREE · OWNER' : fmtGold(x.price)}</span><span class="ishop-bst">${esc(sub || '')}</span>`;
     c.onclick = () => { view.sel = x.key; renderMuskUpg(); }; grid.appendChild(c); }
   const skinOn = muskUpgOn() && lv.skin;
-  if (muskUpgOn()) { const c = document.createElement('div'); c.className = `ishop-card ${skinOn ? 'owned' : 'locked'}`; c.innerHTML = `<div class="ishop-thumb" style="display:flex;align-items:center;justify-content:center;font-size:44px;filter:${skinOn ? 'none' : 'grayscale(1)'}">✨</div><b class="ishop-name">${MUSK_SKIN.name}</b><span class="ishop-badge">${skinOn ? 'UNLOCKED ✓' : 'BUY ALL 9 TIERS'}</span>`; grid.appendChild(c); }
-  if(!cards.some(c=>c.key===view.sel)) view.sel = cards[0]?.key;
+  if (muskUpgOn()) { const c = document.createElement('div'); c.className = `ishop-card ${skinOn ? 'owned' : 'locked'}`; c.innerHTML = `<div class="ishop-thumb musk-work-art musk-work-gild ${skinOn?'unlocked':''}">${workshopMark('gild')}</div><b class="ishop-name">${MUSK_SKIN.name}</b><span class="ishop-badge">${skinOn ? 'UNLOCKED ✓' : 'BUY ALL 9 TIERS'}</span>`; grid.appendChild(c); }
   const x = cards.find(c => c.key === view.sel);
   grid.scrollTop=prevScroll;
-  det.innerHTML = `<h3>MUSKET UPGRADES</h3><p class="muted">Reload ${lv.reload}/3 · Range ${lv.range}/3 · Accuracy ${lv.acc}/3${skinOn ? ' · ✨ GILDED skin on' : ''}</p><p class="muted">These shop tiers don’t add damage. Your musket’s rank caps the tiers that apply: common ${RANK_CAP.common} · rare ${RANK_CAP.rare} · epic+ ${RANK_CAP.epic}.</p>` +
-    (x ? `<p><b>${esc(x.kind === 'acc' ? x.it.name : x.t.name + ' ' + 'I'.repeat(x.n))}</b> · ${esc(x.kind === 'acc' ? (GUN_ACC.find(a => a.slot === x.it.acc)?.fx || '') + ' · Fit on the equipped musket from Inventory. Appearance styles shown there do not change this effect.' : x.t.fmt(x.t.mul[x.n - 1]))}</p>${st(x) === 'buy' ? `<button type="button" class="ishop-act big" data-mb>${state.owner ? 'GET · FREE' : 'BUY · ' + fmtGold(x.price)}</button>` : ''}` : '<p class="muted">pick an upgrade or accessory</p>');
+  const selectedArt=x?'<div class="musk-work-feature musk-work-art">'+(x.kind==='acc'
+    ? '<picture class="musk-work-picture" data-item="'+esc(x.key)+'"><source media="(min-width:760px) and (min-height:521px) and (orientation:landscape)" srcset="'+workshopArtBase+'gunsmith-fit-v1-'+x.it.acc+'.webp'+'">'+workshopCardArt(x,true)+'</picture><small class="musk-work-example">Shown fitted on the Navy musket</small>'
+    : workshopCardArt(x,true))+'</div>':'';
+  const heading=x?esc(x.kind==='acc'?x.it.name:x.t.name+' '+'I'.repeat(x.n)):'';
+  const finishGuide=x?.kind==='acc'&&FITTING_ART[x.it.acc]?
+    '<div class="musk-work-finishes"><small>Cosmetic finishes · musket level</small>'+
+    FITTING_ART[x.it.acc].map(([,name,level])=>'<span>'+esc(name)+'<b>Lv '+level+'</b></span>').join('')+'</div>':'';
+  const status=x?{owned:'Owned',locked:'Previous tier required',buy:state.owner?'Free · Owner':fmtGold(x.price),poor:fmtGold(x.price)+' · Insufficient Booty'}[st(x)]:'';
+  det.innerHTML = '<div class="musk-work-detail">'+
+    (x?`<div class="musk-work-focus">${selectedArt}<div class="musk-work-copy"><small>${x.kind==='acc'?'ATTACHMENT':'ACCOUNT UPGRADE'}</small><h3>${heading}</h3><span class="musk-work-status">${status}</span><p>${esc(x.kind==='acc'?(GUN_ACC.find(a=>a.slot===x.it.acc)?.fx||''):x.t.fmt(x.t.mul[x.n-1]))}</p></div></div>${st(x)==='buy'? `<button type="button" class="ishop-act big" data-mb>${state.owner?'GET · FREE':'BUY · '+fmtGold(x.price)}</button>` : ''}${x.kind==='acc'?'<p>Fit on the equipped musket from Inventory. Appearance styles do not change the effect.</p>':''}${finishGuide}`:'<p class="muted">Pick an upgrade or accessory.</p>')+
+    `<section class="musk-work-ledger" aria-label="Owned account upgrades"><small>Account upgrades</small>${MUSK_TRACKS.map(t=>'<div class="musk-work-ledger-row">'+workshopMark(t.id)+'<span>'+esc(t.name)+'</span>'+workshopTiers(lv[t.id])+'<b>'+lv[t.id]+'/3</b></div>').join('')}${skinOn?'<small>Gilded finish unlocked</small>':''}</section><p class="muted">Shop tiers don’t add damage. Rank caps the tiers that apply: common ${RANK_CAP.common} · rare ${RANK_CAP.rare} · epic+ ${RANK_CAP.epic}.</p></div>`;
   const b = $('[data-mb]', det); if (b) b.onclick = async () => { b.disabled = true; b.textContent = '…';
     const visit=shopVisit, source=provider, vendor=view.vendor;
     const r = x.kind === 'acc' ? await provider.buyAcc?.(x.key) : await provider.buy('gear', x.key); if (r?.state) state = r.state;

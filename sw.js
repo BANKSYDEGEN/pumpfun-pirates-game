@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1285'; // High moonlit Ghost ship sail and hull material
+const VERSION = 'pfp-v1286'; // Gunsmith presentation and lazy fitted example art
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -834,12 +834,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1285",
+  "version": "v1286",
   "files": {
-    "./css/islandShop.css": "8805dad1e1733cf286ef048f86595607bde493483ed8e96e6630b8d11698e5b2",
+    "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "3f8af2e62f2b994d05e67ddf8776474141eaa2e657a8c0a89ddc285689bbd00e",
+    "./index.html": "b8262a3da212303b1a3c1258abb92465f080a586e6e35d503f150f69e9c32ad1",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -850,7 +850,7 @@ const RELEASE_INTEGRITY = {
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "69c83e4e715622c100f09b15d63ad51bce4d7018d50ee1dc190854bb18da401c",
+    "./js/buildVersion.js": "11eeffc0a40e4855d44e2e0d006e9bbeadd22a27b93a0f0d44218f3cc3b15a30",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "b1f67bd8d3aaabdf8b333c248f9ec866b35d0fd5f8cf7f56d2e31db84faa05b9",
@@ -926,7 +926,9 @@ const RELEASE_INTEGRITY = {
     "./js/headset.js": "69f45b11841b309d198b159fc008a3e6d3662b245bae08baa6f00c69aa8fc84e",
     "./js/holidayCalendar.js": "f3400b978b3545e1a5d83efaf5ac937a88f610b255c6374a92cc8e1d7de75bb7",
     "./js/i18n.js": "eb3f1e4c1f023f76fc24bab24dafa51766148d2cf4fb11de0053e969fa306c12",
+    "./js/inventory/fittingPanel.js": "38398c268f3d2ab5f2e211befb22fc7848923a983b97115f168cd3f3f549765d",
     "./js/inventory/itemGuide.js": "3df7d769575edfe2528275d30eec44a4d636378a8e406ef12424c9631bab244c",
+    "./js/inventory/packStyle.js": "2310bdce8b576e95c3db9ce31977c5f58bda12a3e32a76c5c3f3ce556eceb503",
     "./js/island/areas/capeEmber.js": "87695d9ba3c667db952d203c226a5cad231ffab35b82b5362cfc898c199af957",
     "./js/island/areas/cascade.js": "80c1cfabb53dc10c80d35622183a37d4dba4b4b52ee321237f0ca8489c0869f8",
     "./js/island/areas/coastPanel.js": "1fe9e543a76ab20b57f7a2b70f54fae4f3221603a9fef07edec6cd2d540701f5",
@@ -1010,7 +1012,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/winterDistricts.js": "4398c2eb71f4db19aba9634eb5df1ff436c210b29658d2eb39de08ed607e82bb",
     "./js/island/winterWonderland.js": "d9fa6853a01ef5af5cd01b94b51fea20ba2132a41ddf5b3f675c72b411c02e6c",
     "./js/islandMap.js": "a047c20cf629ce94751ac4903914fae5a1a82c9eddb36bdf9c1a0b04e3a58357",
-    "./js/islandShop.js": "7fbcbcffc2e60c0dc0491f2de4adccc75a2ad2bc6713818475069e78a1290692",
+    "./js/islandShop.js": "38c845934265bca44a8a98712d5cac574c0e92c652fc55f73e5b7b0ad09e92cc",
     "./js/joinQueue.js": "848d93517b572d1be40fef9e56c469fab6cce3bbe24190258e4ca24597630907",
     "./js/leaderboard.js": "336915dab10079f4cc110732286393f4972eaca7c8cc2199057ef373ece18a97",
     "./js/main.js": "1a3aee4bba853f6fce19305d8d435e7ba50477bb0cd856be354d6c0a69000911",

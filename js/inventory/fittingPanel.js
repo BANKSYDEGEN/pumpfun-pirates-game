@@ -21,19 +21,20 @@ export function fittingPanel({gun,info,parts,gold,owner,accessories,loose,ready}
   const effectHeading=gun?.place==='equip'?'Fitted effect':'Effect when equipped';
   const rows=accessories&&gun?.gid?fittingSlots.map(slot=>{
     const label=fittingLabel[slot], key=fittingKey(slot), fitted=gun.acc?.[slot]===key;
-    const image='<img loading="lazy" src="./assets/items/val_acc_'+slot+'.webp" width="30" height="30" alt="">';
+    const image='<img loading="lazy" src="./assets/items/val_acc_'+slot+'.webp" width="48" height="48" alt="">';
     const fallback=fitted?'Original finish':loose(key)>0?'Available in your bag':fmt(GUN_ITEMS['acc_'+slot].price)+' Booty at the Musket Shop';
     const entries=FITTING_ART[slot];
     const active=fittingArtId(gun,slot);
     const select='<select aria-label="'+label+' appearance" data-fit-art="'+slot+'">'+entries.map(([id,name,at])=>
       '<option value="'+id+'"'+(at>lv?' disabled':'')+(id===active?' selected':'')+'>'+name+(at>lv?' · Lv '+at:'')+'</option>').join('')+'</select>';
     const effect=ready&&fitted?GUN_ACC.find(a=>a.slot===slot)?.fx:null;
-    return '<div class="fit-line">'+image+'<b>'+label+'</b>'+(fitted&&styles?select:'<span>'+fallback+'</span>')+'</div>'+
+    return '<div class="fit-line'+(ready&&fitted?' fit-line-fitted':'')+'">'+image+'<b>'+label+(ready&&fitted?'<small class="fit-fitted">Fitted</small>':'')+'</b>'+(fitted&&styles?select:'<span>'+fallback+'</span>')+'</div>'+
       (effect?'<small>'+label+' · '+effectHeading+': '+effect+'</small>':'');
   }).join(''):'';
   return '<section class="fit-panel" aria-label="Musket progression">'+
     '<div class="fit-head"><strong>Level '+lv+' / '+MUSKET_MAX_LV+'</strong><span>'+parts+' musket parts in bag</span></div>'+
     '<progress value="'+lv+'" max="'+MUSKET_MAX_LV+'" aria-label="Musket level"></progress>'+
+    '<div class="fit-rank-strip" aria-hidden="true">'+['common','rare','epic','legendary'].map(r=>'<span class="'+(r===muskTierOf(lv)?'current':'')+'"><i></i>'+r+'</span>').join('')+'</div>'+
     (next?'<span>Next level · '+(owner?'Free':costText(next))+'</span>':'<span>Maximum level reached</span>')+
     (missing.length?'<span class="fit-need">Still need '+missing.join(' and ')+'</span>':'')+milestone+
     (rows?'<div class="fit-rows"><strong>Fittings</strong>'+rows+'<small>'+(styles?'Finish choices don’t change fitting effects. Appearance is saved for this musket on this device.':'Your musket keeps its original fitting finishes.')+'</small></div>':'')+
