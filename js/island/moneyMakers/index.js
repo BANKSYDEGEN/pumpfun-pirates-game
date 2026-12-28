@@ -300,29 +300,50 @@ export function createMoneyMakers(ctx) {
       act: async (a, b, body) => {
         if (a.startsWith('t:')) { cTab = a.slice(2); ui.draw(); return; }
         if (a === 'horde') { ui.close(); startHorde(); return; }
-        if (a === 'cancel') { const r = await api.call('isl_duel_settle', { duel: duel.id, result: 'cancel' }); if (r?.ok) { say('FIGHT CANCELLED · STAKE REFUNDED'); duel.id = null; } else say(why(r)); await pullBoard(true); ui.draw(); return; }
+        if (a === 'cancel') { const r = await api.call('isl_duel_settle', { duel: duel.id, result: 'cancel' }); if (r?.ok) { say(duelSettlementNotice(r,'cancel')); duel.id = null; duel.pendingResult=null; } else say(why(r)); await pullBoard(true); ui.draw(); return; }
         if (a.startsWith('post:')) { b.disabled = true; const s = +a.slice(5); const r = await api.call('isl_duel_post', { stake: s, name: myName() });
-          if (r?.ok) { Object.assign(duel, { id: r.duel, side: 'r', stake: s, status: 'open', opp: '', t: performance.now() }); say(`🏟️ FIGHT POSTED · ${gfmt(s)}<small>waiting for a challenger</small>`); } else say(why(r)); await pullBoard(true); ui.draw(); return; }
+          if (r?.ok) { Object.assign(duel, { id: r.duel, side: 'r', stake: s, status: 'open', opp: '', t: performance.now(), pendingResult:null, settleProof:ctx.directOwnerProof?.()||null }); say(`🏟️ FIGHT POSTED · ${gfmt(s)}<small>waiting for a challenger</small>`); } else say(why(r)); await pullBoard(true); ui.draw(); return; }
         if (a.startsWith('accept:')) { b.disabled = true; const id = a.slice(7); const r = await api.call('isl_duel_accept', { duel: id, name: myName() });
-          if (r?.ok) { Object.assign(duel, { id, side: 'b', stake: r.stake, status: 'live', opp: r.red || '', t: performance.now() }); ui.close(); toPit(); say(`⚔ PRIZE FIGHT vs ${esc(r.red)}<small>pot ${gfmt(C.duelPot(r.stake))} · KO them!</small>`, 2600); } else say(why(r)); await pullBoard(true); if (ui.isOpen) ui.draw(); return; }
+          if (r?.ok) { Object.assign(duel, { id, side: 'b', stake: r.stake, status: 'live', opp: r.red || '', t: performance.now(), pendingResult:null, settleProof:ctx.directOwnerProof?.()||null }); ui.close(); toPit(); say(`⚔ PRIZE FIGHT vs ${esc(r.red)}<small>pot ${gfmt(C.duelPot(r.stake))} · KO them!</small>`, 2600); } else say(why(r)); await pullBoard(true); if (ui.isOpen) ui.draw(); return; }
         if (a.startsWith('bet:')) { const [, id, side] = a.split(':'); const amt = +(body.querySelector('#mm-bet')?.value || 50); b.disabled = true;
           const r = await api.call('isl_bet', { duel: id, side, amount: amt, name: myName() }); if (r?.ok) say(`🎲 BET ${gfmt(amt)} ON ${side === 'r' ? '🔴 RED' : '🔵 BLUE'}`); else say(why(r)); await pullBoard(true); ui.draw(); return; } } };
   }
   function openColiseum() { cTab = 'fights'; ui.open(coliView()); pullBoard(true).then(() => ui.view && ui.draw()); }
   function toPit() { try { const w = W(), x = 351 + (duel.side === 'r' ? -6 : 6), z = 121; w.x = x; w.z = z; w.y = G(x, z); w.yaw = w.camYaw = duel.side === 'r' ? Math.PI / 2 : -Math.PI / 2; walker.snapCam?.(); } catch {} }
-  async function settleDuel(result) { if (!duel.id || duel.settling) return; duel.settling = true; const r = await api.call('isl_duel_settle', { duel: duel.id, result }); duel.settling = false;
-    if (!r?.ok && /confirm/.test(String(r?.error || ''))) { say(`⚔ KO!<small>waiting for ${esc(duel.opp)}'s side to confirm · unconfirmed fights refund after 10 min</small>`, 2600); return; } // [review fix 3]
-    if (r?.ok) { const won = r.you_won ?? result === 'won'; say(won ? `🏆 PRIZE FIGHT WON · +${gfmt(r.pot || C.duelPot(duel.stake))}` : '💀 PRIZE FIGHT LOST<small>better luck in the pit</small>', 3000); duel.id = null; duel.status = ''; pullBoard(true); } }
+  function duelSettlementNotice(r,result){
+    // Terminal replays or a different captain settling do not confirm new
+    // caller money. The actual credited value may be zero at the wallet cap.
+    const paid=Number.isInteger(r.credited)?r.credited:Number.isInteger(r.delta)&&r.gold!=null?r.delta:null;
+    const suffix=paid===null?' · SETTLED':paid>0?' · +'+gfmt(paid):' · WALLET FULL';
+    if(r.status==='cancelled'||result==='cancel')return '⚔ FIGHT CANCELLED'+suffix;
+    if(r.you_won===true||r.you_won==null&&!r.settled&&result==='won')return '🏆 PRIZE FIGHT WON'+suffix;
+    if(r.you_won===false||!r.settled&&result==='lost')return '💀 PRIZE FIGHT LOST<small>better luck in the pit</small>';
+    return '⚔ FIGHT SETTLED';
+  }
+  async function settleDuel(result) {
+    if(!duel.id||duel.settling||duel.settleProof&&!duel.settleProof())return;
+    const id=duel.id;duel.settleProof??=ctx.directOwnerProof?.()||null;duel.settling=true;duel.settlingId=id;
+    let r;try{r=await api.call('isl_duel_settle',{duel:id,result});}catch{r=null;}finally{if(duel.settlingId===id){duel.settling=false;duel.settlingId=null;}}
+    if(duel.id!==id||duel.settleProof&&!duel.settleProof())return;
+    if(!r?.ok&&r?.error==='settlement payment pending'&&(r.pending===true||r.status===409)){
+      duel.pendingResult=result;say('⚔ SETTLEMENT PENDING<small>Retrying safely; no payment confirmed yet.</small>',2600);return;
+    }
+    if(!r?.ok&&/confirm/.test(String(r?.error||''))){duel.pendingResult=null;say(`⚔ KO!<small>waiting for ${esc(duel.opp)}'s side to confirm · unconfirmed fights refund after 10 min</small>`,2600);return;}
+    if(r?.ok){say(duelSettlementNotice(r,result),3000);duel.id=null;duel.status='';duel.pendingResult=null;pullBoard(true);}
+  }
   let creditSince = 0;
   async function pollDuel() { // the challenger arrived / your bets + wins landed (credits since last poll)
     if (api.live !== true) return; await pullBoard(true);
     if (duel.id) { const d = board.duels.find(x => x.id === duel.id); if (d && d.status === 'live' && duel.status !== 'live') { duel.status = 'live'; duel.opp = duel.side === 'r' ? d.blue : d.red; toPit(); say(`⚔ ${esc(duel.opp)} ACCEPTED YOUR FIGHT<small>pot ${gfmt(C.duelPot(duel.stake))} · KO them in the pit!</small>`, 3000); }
-      if (d && d.status === 'done') { duel.id = null; duel.status = ''; }
-      else if (d && d.status === 'live' && (d.live_s | 0) > 605) { const r = await api.call('isl_duel_settle', { duel: d.id, result: 'cancel' }); if (r?.ok) { say('⚔ FIGHT EXPIRED · STAKES REFUNDED', 2400); duel.id = null; duel.status = ''; } } /* [review fix 3] timeout refund */ if (!d && performance.now() - duel.t > 15 * 60e3) duel.id = null; }
+      if (d && d.status === 'done') { duel.id = null; duel.status = ''; duel.pendingResult=null; }
+      else if(d&&d.status==='live'&&duel.pendingResult)await settleDuel(duel.pendingResult);
+      else if (d && d.status === 'live' && (d.live_s | 0) > 605) { const r = await api.call('isl_duel_settle', { duel: d.id, result: 'cancel' }); if (r?.ok) { say(duelSettlementNotice(r,'cancel'), 2400); duel.id = null; duel.status = ''; duel.pendingResult=null; } } /* [review fix 3] timeout refund */ if (!d && performance.now() - duel.t > 15 * 60e3) {duel.id = null;duel.pendingResult=null;} }
     const st = await api.call('isl_state', { since: creditSince }); if (!st?.ok || st.practice) return;
-    const cr = (st.credits || []).filter(c => c.delta > 0); if (creditSince) for (const c of cr) say(`🪙 +${gfmt(c.delta)} · ${String(c.kind).replace('_', ' ').toUpperCase()}`, 2400);
-    if (creditSince && cr.length && st.gold != null) { try { ctx.pvp?.()?.serverGold?.(st.gold, { rev: st.rev, owner: !!st.owner }); } catch {} } // a duel / bet win landed on the server: re-base
-    creditSince = st.last_id || creditSince;
+    const cr = (st.credits || []).filter(c => c.delta > 0&&Number(c.id)>creditSince); if (creditSince) for (const c of cr) say(`🪙 +${gfmt(c.delta)} · ${String(c.kind).replace('_', ' ').toUpperCase()}${st.accountSync?' · SYNCING BALANCE':''}`, 2400);
+    // Ordinary account reads have no absolute balance. Canonical acct_sync
+    // carries drift; never rebase this device's snapshot from async credits.
+    if (creditSince && cr.length && st.gold != null&&!st.accountSync) { try { ctx.pvp?.()?.serverGold?.(st.gold, { rev: st.rev, owner: !!st.owner }); } catch {} }
+    creditSince=Math.max(creditSince,Number(st.last_id)||0);
   }
   // Direct receipt recovery is opt-in for verified guest/wallet/owner
   // saves. Ordinary nonowner accounts still use their existing path.

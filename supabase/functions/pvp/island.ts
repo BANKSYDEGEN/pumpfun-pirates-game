@@ -76,7 +76,20 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
     const pid = who.pid, req = reqOf(b.reqId), name = nameOf(b.name);
     const needReq = () => (req ? null : c.json(400, { error: "bad request" }));
     switch (action as IslandAction) {
-      case "isl_state": return c.json(200, { ...(await rpc(c, "pvp_isl_state", { p_player: pid, p_since: Math.max(0, intOf(b.since)) })), ok: true });
+      case "isl_state": {
+        const data=await rpc(c,"pvp_isl_state",{p_player:pid,p_since:Math.max(0,intOf(b.since))});
+        // An asynchronous recipient has not mirrored this credit to any device.
+        // An ordinary account must receive balance drift via its canonical acct_sync,
+        // never through this absolute snapshot (which it would submit as a new delta).
+        if(!who.wallet&&!who.owner){
+          const {data:login,error}=await c.db.from("pvp_acct_devices").select("main,expires_at").eq("dev",who.raw).maybeSingle();
+          if(error||login&&Date.parse(login.expires_at)>Date.now()){
+            const {gold:_gold,rev:_rev,...rest}=data;
+            return c.json(200,{...rest,ok:true,accountSync:true});
+          }
+        }
+        return c.json(200,{...data,ok:true});
+      }
       case "isl_contract": {
         const id = String(b.contract || ""); if (!CONTRACT_GOLD[id]) return c.json(400, { error: "bad contract" }); if (!req) return needReq()!;
         return goldReply(c, who, await rpc(c, "pvp_isl_contract", { p_player: pid, p_contract: id, p_req: req }));
@@ -107,7 +120,9 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
         const data = await rpc(c, "pvp_isl_duel_settle", { p_player: pid, p_duel: duel, p_result: result });
         // [review fix 3] 'won' only pays on a both-sides-confirmed KO (pvp_kills); else pending until the loser's own client concedes or it expires + refunds
         if (!data?.ok) return c.json(409, { error: playerError(data?.why, "could not"), pending: data?.pending || undefined });
-        return goldReply(c, who, data.gold == null ? { ...data, delta: 0 } : data);
+        // A terminal retry or an expired outsider cleanup has no caller-owned money.
+        if(data.gold==null)return c.json(200,{...data,ok:true});
+        return goldReply(c,who,data);
       }
       case "isl_bet": {
         const duel = uuidOf(b.duel), side = String(b.side || ""), amt = intOf(b.amount);
