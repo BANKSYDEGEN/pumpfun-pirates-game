@@ -21,8 +21,17 @@ export function showSeconds(theme,now,phase,rehearsal=0,localNow=now){
 // samples every comet and burst, so late arrivals see the same show.
 export function createFireworkShow(parent,theme,low,sites){
   const rays=low?32:68, slots=low?5:8, trails=low?3:4, cap=low?2:4;
+  const crystal=!low&&theme==='newyear';
   const colors=(theme==='july'?[0xff1434,0xf4faff,0x236cff,0xff2536,0x93d4ff]:
+    crystal?[0xffc451,0x56daff,0xff69a6,0xa175ff,0xfff3c9,0x74e8bb,0xff934e]:
     [0xffc451,0x56daff,0xff69a6,0xa175ff,0xfff3c9]).map(x=>new T.Color(x));
+  // Existing point slots already sample a short trajectory. Give its hot
+  // leading bead a distinct colored shell, fading toward warmer spent
+  // sparks behind it. Prepare every profile once, not per point per tick.
+  const ember=crystal?new T.Color(0xe4a658):null;
+  const profile=col=>[col,col.clone().lerp(ember,.09),col.clone().lerp(ember,.24),col.clone().lerp(ember,.43)];
+  const styles=crystal?colors.map(profile):null;
+  const comet=crystal?profile(new T.Color(0xffe6b5)):null;
   const near=[], size=cap*slots*rays*trails;
   let sparks=null,p,c;
   function init(){
@@ -40,7 +49,18 @@ export function createFireworkShow(parent,theme,low,sites){
           gl_PointSize=clamp(595./max(8.,-p.z),3.,14.);
           tint=color*(1.-smoothstep(185.,340.,-p.z));
         }`,
-      fragmentShader:`varying vec3 tint;
+      fragmentShader:crystal?`varying vec3 tint;
+        void main(){
+          vec2 uv=2.*gl_PointCoord-1.;
+          float k=max(0.,1.-dot(uv,uv));
+          float core=pow(k,18.);
+          // Compact hot pearl at the center; a dimmer colored halo retains
+          // the shell hue without washing the whole bead into white bloom.
+          float hot=max(tint.r,max(tint.g,tint.b));
+          vec3 glow=tint*(.135*k*k*k+1.02*core)+vec3(hot)*(.28*core);
+          gl_FragColor=vec4(glow,0.);
+          #include <colorspace_fragment>
+        }`:`varying vec3 tint;
         void main(){
           vec2 uv=2.*gl_PointCoord-1.;
           float k=max(0.,1.-dot(uv,uv));
@@ -77,11 +97,14 @@ export function createFireworkShow(parent,theme,low,sites){
         const height=site.y+site.rise*(.85+.26*Math.cos(seed*4.1));
         const ring=seed%4===1, willow=seed%5===2;
         const color=colors[seed%colors.length];
+        const colorStyle=crystal?styles[seed%colors.length]:null;
+        const accentStyle=crystal?styles[(seed+1)%colors.length]:null;
         for(let i=0;i<rays;i++){
           const h=ring?.072*Math.cos(i*2):2*(i+.5)/rays-1;
           const w=Math.sqrt(1-h*h),spin=ring?i*tau/rays:i*2.39996+id;
           const ux=w*Math.cos(spin),uz=w*Math.sin(spin);
           const shade=i%8===0?colors[(seed+1)%colors.length]:color;
+          const style=i%8===0?accentStyle:colorStyle;
           for(let j=0;j<trails;j++){
             const t=age-j*.051, u=t-(id===0?0:.83);
             if(t<0||u>2.32)continue;
@@ -90,7 +113,8 @@ export function createFireworkShow(parent,theme,low,sites){
             const rise=u<0?(height-site.y)*u/.83:(ring?uz*.94:h)*r-(willow?.39:.23)*site.radius*u*u;
             const v=(1-j/trails)*(1-Math.max(0,u)/2.32)**2*(j?1.09:2.25);
             p.setXYZ(k,x+ux*r, height+rise, z+(ring?h:uz)*r);
-            c.setXYZ(k++,shade.r*v,shade.g*v,shade.b*v);
+            const pigment=crystal?(u<0?comet[j]:style[j]):shade;
+            c.setXYZ(k++,pigment.r*v,pigment.g*v,pigment.b*v);
           }
         }
       }
