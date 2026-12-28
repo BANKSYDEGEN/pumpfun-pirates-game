@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { motionOf } from '../../../js/shipMotion.js';
 
-export function fireGeometry(anchors, seeds, low, textured = false) {
+export function fireGeometry(anchors, seeds, low, textured = false, fitted = false) {
   textured=!low&&textured;
   const rows = low ? 5 : textured ? 8 : 10, sparks = low ? 1 : 3;
   const xyz = [], uv = [], seed = [], indices = [], points = [], phases = [];
@@ -30,7 +30,7 @@ export function fireGeometry(anchors, seeds, low, textured = false) {
   const flames = geometry(xyz, seed);
   flames.setAttribute('corner', new THREE.Float32BufferAttribute(uv, 2));
   flames.setIndex(indices);
-  return { flames, embers: geometry(points, phases), ...(textured ? {textured:true} : {}) };
+  return { flames, embers: geometry(points, phases), ...(textured ? {textured:true} : {}), ...(fitted ? {fitted:true} : {}) };
 }
 
 const FLOW = `
@@ -190,19 +190,64 @@ const TEXTURED_TONGUES=`
     heat=mix(heat,vec3(1.53,1.04,.36),smoothstep(.45,.95,fuel));
     gl_FragColor=vec4(heat*fire*.83+vec3(.12,.086,.075)*smoke,min(1.,fire*.74+smoke));
   }`;
+
+// Fitted ship fires: a narrow turbulent hot core and broken tongues gather
+// into translucent, charcoal smoke. Shared noise and two existing FX draws;
+// no additional lights, billboards, textures, or draw calls.
+const FITTED_RIBBON=RIBBON.replace('varying float vPhase;','varying float vPhase; varying float vViewZ;').replace('vQ = corner;','vQ = corner; vViewZ = -eye.z;').replace('plume(h + 0.035) - offset','plume(1.0)').replace(
+  'float width = seed.y * (0.235 + 0.095 * seed.z) * (1.0 - 0.37 * h);',
+  'float width = seed.y * (0.218 + 0.065 * seed.z) * mix(.98,1.12,smoothstep(.44,.83,h)) * (1.-.52*smoothstep(.73,1.,h));'
+);
+const FITTED_FIELD=`
+  uniform float uT;
+  varying vec2 vQ;
+  varying float vPhase;
+  varying float vViewZ;
+  FIRE_NOISE
+  void main() {
+    float h=vQ.y, x=vQ.x;
+    float edge=(1.-smoothstep(.55,1.,abs(x)))*(1.-smoothstep(.72,1.,h))*smoothstep(0.,.06,h)*smoothstep(.60,3.45,vViewZ);
+    if(edge<.003) discard;
+    // Advection stretches cells vertically. Irregular per-plume local
+    // phase prevents every sheet from flaring in lockstep.
+    vec2 p=vec2(x*2.7+vPhase,h*4.7-uT*2.55);
+    float fold=sampleNoise(p*.61+vec2(.12*uT,2.17))-.5;
+    p.x += fold*(.7+1.4*h);
+    float n=fold+.5, detail=sampleNoise(p*2.65+vec2(vPhase, .31*uT));
+    float neck=abs(x+.52*fold+(detail-.5)*.14);
+    float fuel=1.05-1.44*h-neck*.87+(n-.5)*(.78+h*.9)+(detail-.5)*.37;
+    float hot=smoothstep(-.12,.19,fuel)*edge*(1.-smoothstep(.70,.90,h));
+    float core=smoothstep(.38,.80,fuel)*(.70+.30*detail);
+    vec3 flame=mix(vec3(.42,.021,.004),vec3(.92,.18,.015),smoothstep(-.08,.48,fuel));
+    flame=mix(flame,vec3(.99,.63,.19),core);
+    // Internal pockets of transparent dark flow avoid the uniformly opaque yellow slab.
+    float alpha=hot*mix(.52,.86,smoothstep(.02,.64,fuel))*(.77+.23*n);
+    float smoke=edge*smoothstep(.24,.58,h)*smoothstep(.23,.81,.68*n+.32*detail-neck*.24);
+    smoke*=.29*(1.-hot*.78)*(1.-smoothstep(.69,1.,h));
+    vec3 soot=mix(vec3(.055,.042,.035),vec3(.20,.165,.13),detail);
+    // Strict premultiplied contribution for the existing blend equation.
+    gl_FragColor=vec4(flame*alpha+soot*smoke*(1.-alpha),alpha+smoke*(1.-alpha));
+  }`;
+const FITTED_HIGH=FITTED_FIELD.replace('FIRE_NOISE',
+  'uniform sampler2D uFireNoise; float sampleNoise(vec2 p){return texture2D(uFireNoise,p*.0625).r;}');
+const FITTED_LOW=FITTED_FIELD.replace('FIRE_NOISE',
+  TONGUES.slice(TONGUES.indexOf('float hash('),TONGUES.indexOf('  void main()'))+'float sampleNoise(vec2 p){return noise(p);}');
+const FITTED_SPARKS=SPARKS.replace('(160. + 185. * seed.z)', '(105. + 130. * seed.z)').replace('1.2, 8.', '1.0, 5.');
+
 export function attachFire(ship, ctx, geometry, clock) {
   const state = motionOf(ship);
   const textured=ctx.quality!=='low'&&geometry.textured===true;
+  const fitted=geometry.fitted===true;
   const uniforms = { uT: clock, uShipMotion: state.flow, uFireTrail: state.trail };
   if (textured) uniforms.uFireNoise = { value: fireNoise() };
   const common = { uniforms, transparent: true, depthWrite: false };
   const sheet = new THREE.ShaderMaterial({
-    ...common, vertexShader: textured ? TEXTURED_RIBBON : RIBBON, fragmentShader: textured ? TEXTURED_TONGUES : TONGUES, side: THREE.DoubleSide,
+    ...common, vertexShader: fitted ? FITTED_RIBBON : textured ? TEXTURED_RIBBON : RIBBON, fragmentShader: fitted ? (textured ? FITTED_HIGH : FITTED_LOW) : textured ? TEXTURED_TONGUES : TONGUES, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor
   });
   sheet.forceSinglePass = true;
   const sparks = new THREE.ShaderMaterial({
-    ...common, vertexShader: SPARKS, fragmentShader: COOL, blending: THREE.AdditiveBlending
+    ...common, vertexShader: fitted ? FITTED_SPARKS : SPARKS, fragmentShader: COOL, blending: THREE.AdditiveBlending
   });
   const flames = new THREE.Mesh(geometry.flames, sheet);
   const embers = new THREE.Points(geometry.embers, sparks);

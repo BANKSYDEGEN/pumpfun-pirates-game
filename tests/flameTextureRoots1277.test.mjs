@@ -21,7 +21,7 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<4e-5,`${x} !== ${y}`);
 const max={hull:6,armor:6,sails:6,cannons:8,reload:6,range:6,rudder:6};
 
 let sharedTexture;
-test('flaming tall roots keep two FX draws, exact original Low and fitted High roots',()=>{
+test('flaming fitted roots keep two FX draws at High and Low, with clear boarding bay',()=>{
   for(const pvp of [true,false])for(const levels of [{},max])for(const quality of ['high','low']){
     setShipDetail(quality==='low');
     const ship=compilePreview(levels,{quality,pvp,skin:getSkin('flaming'),flagMap:new Texture(),light:false,shadows:false});
@@ -36,7 +36,8 @@ test('flaming tall roots keep two FX draws, exact original Low and fitted High r
     assert.equal(fl.material.forceSinglePass,true);assert.equal(fl.material.depthWrite,false);
     const seed=fl.geometry.attributes.seed.array;
     assert.ok(seed.every((v,i)=>i%3!==2||v>=0));
-    assert.equal(fl.material.vertexShader.includes('mix(1.12,0.94,smoothstep(.12,.66,h))'),!low);
+    assert.ok(fl.material.vertexShader.includes('mix(.98,1.12,smoothstep(.44,.83,h))'));
+    assert.match(fl.material.fragmentShader,/float smoke=edge\*smoothstep/);
     assert.equal(fl.material.fragmentShader.includes('uniform sampler2D uFireNoise'),!low);
     if(low) assert.equal(fl.material.uniforms.uFireNoise,undefined);
     else {
@@ -46,20 +47,28 @@ test('flaming tall roots keep two FX draws, exact original Low and fitted High r
       assert.equal(texture.wrapS,RepeatWrapping); assert.equal(texture.wrapT,RepeatWrapping);
       assert.equal(texture.format,RedFormat); assert.equal(texture.colorSpace,NoColorSpace); assert.equal(texture.generateMipmaps,true);
       assert.equal(texture.minFilter,LinearMipmapLinearFilter);
-      assert.equal(fl.material.fragmentShader.match(/texture2D\(uFireNoise/g).length,3);
+      assert.equal(fl.material.fragmentShader.match(/texture2D\(uFireNoise/g).length,1);
+      assert.equal(fl.material.fragmentShader.match(/sampleNoise\(/g).length,3);
       assert.doesNotMatch(fl.material.fragmentShader,/float noise\(/);
       assert.equal(texture,sharedTexture ||= texture);
     }
     const nR=low?18:44, gap=ship.userData.walkInfo?.boardingBay?.edges;
     const art=ship.userData.art || {railY:t=>t<.37?ship.userData.captainRoute.lower.top+.68:shape.top(t)+.62};
     for(let k=0;k<nR;k++){
-      const t=.12+(k+hash(k)*.8)/nR*.82,sx=k%2?1:-1,y=art.railY(t);
-      const stagger=!low&&t>.36&&t<.865&&(!gap||t<gap[1]-.023||t>gap[2]+.023);
-      const tuck=stagger?.12+hash(k+19)*.38:.05;
-      const x=sx*(Math.max(.2,shape.halfW(t)-.06*Math.max(0,y-shape.top(t)))+.12);
+      const sx=k%2?1:-1;let t=.10+(Math.floor(k/2)+.15+hash(k)*.73)/(nR/2)*.79;
+      if(gap && t>gap[1]-.025 && t<gap[2]+.025)t=t<(gap[1]+gap[2])/2?gap[1]-.031:gap[2]+.031;
+      const y=art.railY(t),tuck=.23+hash(k+19)*.32;
+      const x=sx*(Math.max(.2,shape.halfW(t)-.06*Math.max(0,y-shape.top(t)))+.07);
       close(pos[k*samples*3],x);close(pos[k*samples*3+1],y-tuck);close(pos[k*samples*3+2],zAt(t));
-      close(seed[k*samples*3+1],2.2+hash(k+2)*2.4+(stagger?tuck*.55:0));
+      close(seed[k*samples*3+1],2.05+hash(k+2)*1.35);
+      if(gap)assert.ok(t<=gap[1]-.025||t>=gap[2]+.025,'boarding bay clearance');
     }
+    const nD=low?4:12;
+    for(let k=0;k<nD;k++){
+      let t=.4+hash(k+40)*.39;if(gap&&t>gap[1]-.025&&t<gap[2]+.025)t=t<(gap[1]+gap[2])/2?gap[1]-.032:gap[2]+.032;
+      const root=(nR+k)*samples*3;close(Math.abs(pos[root]),shape.halfW(t)+.05);close(pos[root+2],zAt(t));assert.ok(pos[root+1]<shape.top(t)-.49);
+    }
+    for(let k=0;k<n;k++)assert.ok(seed[k*samples*3+1]<3.41,'no oversized plume');
     disposeShip(ship);
   }
 });

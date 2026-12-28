@@ -21,13 +21,13 @@ function objSpace(m, key, frag) {
   return m;
 }
 // obsidian + lava: dark glassy planks, ridged-noise seams that pulse along the hull, heat glow at the waterline
-const LAVA = (k, hk = '0.22', fk = '0.35') => `{ float n = fzN(vFzP * 0.7), r = 1.0 - abs(n * 2.0 - 1.0);
-  float seam = smoothstep(0.93, 0.99, r) * smoothstep(0.35, 0.65, fzN(vFzP * 1.9 + 5.0));
+const LAVA = (k, hk = '0.22', fk = '0.35') => `{ float n = fzN(vFzP * vec3(2.0,3.2,1.65)), r = 1.0 - abs(n * 2.0 - 1.0);
+  float seam = smoothstep(0.963, 0.997, r) * smoothstep(0.46, 0.72, fzN(vFzP * 4.1 + 5.0));
   float pulse = 0.68 + 0.32 * sin(uKT * 2.2 + vFzP.z * 0.5 + vFzP.y * 1.3) + 0.18 * uShipMotion.x;
-  vec3 lava = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.72, 0.2), seam * pulse);
+  vec3 lava = mix(vec3(0.72, 0.055, 0.008), vec3(0.98, 0.33, 0.035), seam * pulse);
   float heat = (1.0 - smoothstep(-0.6, 1.6, vFzP.y)) * (0.55 + 0.45 * sin(uKT * 3.1 + vFzP.z * 0.8));
   diffuseColor.rgb *= 1.0 - seam * 0.6;
-  totalEmissiveRadiance = lava * seam * pulse * ${k} + vec3(1.0, 0.3, 0.04) * heat * ${k} * ${hk}
+  totalEmissiveRadiance = lava * seam * pulse * ${k} * 0.64 + vec3(1.0, 0.3, 0.04) * heat * ${k} * ${hk}
     + vec3(0.9, 0.45, 0.25) * pow(max(dot(Rw, normalize(vec3(0.4, 0.8, 0.45))), 0.0), 30.0) * 0.12 + vec3(1.0, 0.35, 0.05) * fres * ${fk}; }`;
 // burning sails: fire climbing from the foot in rising noise tongues, charred cloth, glowing burnt-through holes
 const SAIL = `#ifdef USE_MAP
@@ -92,7 +92,7 @@ function geos(ud, low) {
     if (u < 0.72) { const sx = i % 2 ? 1 : -1, t = 0.06 + hash(i + 1) * 0.9, q = ring(t)[0]; push(sx * q[0] * 1.02, q[1] - 0.1, zAt(t), 1.3 + hash(i + 2) * 1.6, i); }
     else if (u < 0.88) { const t = 0.03 + hash(i) * 0.06, w = shape.halfW(t); push((hash(i + 4) * 2 - 1) * w, top(t) + 0.2, zAt(t), 2.0 + hash(i + 5) * 1.6, i); }
     else { const t = 0.93 + hash(i) * 0.06; push((hash(i + 6) * 2 - 1) * 0.7, top(t), zAt(t), 1.4 + hash(i + 3), i); } }
-  const out = { hull, spikes: merge(sp), ...fireGeometry(A, S, low) };
+  const out = { hull, spikes: merge(sp), ...fireGeometry(A, S, low, !low, true) };
   _geo.set(key, out);
   return out;
 }
@@ -112,24 +112,39 @@ function artFlames(ud, low) {
     railY: t => t < 0.37 ? ud.captainRoute.lower.top + 0.68 : shape.top(t) + 0.62 };
   const gap=ud.walkInfo?.boardingBay?.edges;
   const key = [ud.len, ud.beam, ud.depth, art.Q, +!!ud.art].map(v => v.toFixed(2)).join('|') + low +
-    (!low&&gap ? '|' + gap[1] + '|' + gap[2] : '');
+    (gap ? '|' + gap[1] + '|' + gap[2] : '');
   if (_artGeo.has(key)) return _artGeo.get(key);
   const wall = (t, y) => Math.max(0.2, shape.halfW(t) - 0.06 * Math.max(0, y - shape.top(t)));
   const A = [], S = []; let i = 0;
   const push = (x, y, z, sz) => { A.push(x, y, z); S.push(hash(i * 3.1), sz, hash(i * 7.7)); i++; };
-  const nR = low ? 18 : 44, nD = low ? 4 : 12, nS = low ? 3 : 5, nB = low ? 3 : 8; // [Timothy v2 fix] a little less overlap on HIGH (bloom washed the hull)
-  for (let k = 0; k < nR; k++) { const sx = k % 2 ? 1 : -1, t = 0.12 + (k + hash(k) * 0.8) / nR * 0.82, y = art.railY(t); // rails, waist to castles
-    if (!low && t > 0.36 && t < 0.865 && (!gap || t < gap[1]-0.023 || t > gap[2]+0.023)) {
-      // Preserve the tall plume field but stagger the ignition heights.
-      const tuck=0.12+hash(k+19)*0.38;
-      push(sx*(wall(t,y)+0.12),y-tuck,zAt(t),2.2+hash(k+2)*2.4+tuck*0.55);
-    } else push(sx * (wall(t, y) + 0.12), y - 0.05, zAt(t), 2.2 + hash(k + 2) * 2.4); }
-  for (let k = 0; k < nD; k++) { const t = 0.395 + hash(k + 40) * 0.405, sx = k % 2 ? 1 : -1; // waist deck fires, against the bulwarks (clear of the gangway + helm)
-    push(sx * (wall(t, shape.top(t)) - 0.7), shape.top(t) - layout.deckDrop + 0.1, zAt(t), 2.6 + hash(k + 41) * 2.2); }
-  for (let k = 0; k < nS; k++) { const t = 0.006 + hash(k + 60) * 0.03, w = wall(t, art.Q); // stern: tall sheets off the taffrail
-    push((hash(k + 61) * 2 - 1) * w * 0.8, art.railY(t), zAt(t) + 0.9, 2.4 + hash(k + 62) * 1.8); } // [Timothy v2 fix] fewer, set in from the taffrail: no glowing block over the transom
-  for (let k = 0; k < nB; k++) { const t = 0.9 + hash(k + 80) * 0.08; push((hash(k + 81) * 2 - 1) * wall(t, art.railY(t)) * 0.8, art.railY(t), zAt(t), 2.0 + hash(k + 82) * 1.6); }
-  const out = fireGeometry(A, S, low, !low);
+  // Keep the existing count and budget. Place smaller roots on the timber,
+  // away from deck circulation, helm and mast ladder. The visible plume
+  // above these includes smoke, not a full-height opaque fire sheet.
+  const nR = low ? 18 : 44, nD = low ? 4 : 12, nS = low ? 3 : 5, nB = low ? 3 : 8;
+  for (let k = 0; k < nR; k++) {
+    const sx = k % 2 ? 1 : -1;
+    let t = .10 + (Math.floor(k/2) + .15 + hash(k)*.73) / (nR/2) * .79;
+    if(gap && t>gap[1]-.025 && t<gap[2]+.025) t=t<(gap[1]+gap[2])/2 ? gap[1]-.031 : gap[2]+.031;
+    const y=art.railY(t), tuck=.23+hash(k+19)*.32;
+    push(sx*(wall(t,y)+.07),y-tuck,zAt(t),2.05+hash(k+2)*1.35);
+  }
+  // Burning exterior hull strakes just below the bulwarks instead of deck blobs.
+  for (let k=0;k<nD;k++) {
+    const sx=k%2?1:-1;let t=.40+hash(k+40)*.39;
+    if(gap && t>gap[1]-.025 && t<gap[2]+.025) t=t<(gap[1]+gap[2])/2 ? gap[1]-.032 : gap[2]+.032;
+    const y=shape.top(t)-.5-hash(k+43)*.33;
+    push(sx*(shape.halfW(t)+.05),y,zAt(t),2.15+hash(k+41)*1.18);
+  }
+  // Stern corners: not across the wheel or the central transom.
+  for (let k=0;k<nS;k++) {
+    const t=.018+hash(k+60)*.045, y=art.railY(t), sx=k%2?1:-1;
+    push(sx*wall(t,y)*(.86+.12*hash(k+61)),y-.37,zAt(t)+.12,1.65+hash(k+62)*.90);
+  }
+  for (let k=0;k<nB;k++) {
+    const t=.88+hash(k+80)*.085,y=art.railY(t),sx=k%2?1:-1;
+    push(sx*(wall(t,y)+.05),y-.25,zAt(t),2.0+hash(k+82)*1.2);
+  }
+  const out = fireGeometry(A, S, low, !low, true);
   _artGeo.set(key, out);
   return out;
 }

@@ -19,7 +19,7 @@ function harness(phone=true, delay=false){
 test('manifest matches the release stamp and actual critical source bytes; no art or duplicated network reads',()=>{
  const h=harness();
  assert.equal(h.manifest.version,h.version.slice(4));assert.ok(h.critical.size>=20);
- for(const p of h.critical){assert.ok(p==='./index.html'||p.startsWith('./js/')||p.startsWith('./css/'));assert.equal(h.manifest.files[p],createHash('sha256').update(readFileSync(new URL(p,root))).digest('hex'),p);}
+ for(const p of h.critical){assert.ok(p==='./index.html'||p.startsWith('./js/')||p.startsWith('./css/')||p==='./assets/ships/pvp/flameFlow.js'||p==='./assets/ships/pvp/flamingRedesign.js');assert.equal(h.manifest.files[p],createHash('sha256').update(readFileSync(new URL(p,root))).digest('hex'),p);}
 });
 test('matching new index stamp with a stale shared cave module cannot install; previous cache survives, coherent retry succeeds',async()=>{
  const h=harness(),old=await h.caches.open('pfp-v1000');await old.put('./js/main.js',new Response('previous coherent app'));
@@ -118,5 +118,16 @@ test('HQ board display and pointer grids cannot install mixed source',async()=>{
   h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
   assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
   h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1320'));
+ }
+});
+
+
+test('Flaming Ship shader and root definitions cannot install as a mixed release',async()=>{
+ for(const path of ['assets/ships/pvp/flameFlow.js','assets/ships/pvp/flamingRedesign.js']){
+  const h=harness(),old=await h.caches.open('pfp-v1321');await old.put('./js/main.js',new Response('previous coherent app'));
+  assert.ok(h.critical.has('./'+path));h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+  h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1321'));
+  assert.equal(h.network.filter(p=>p===path).length,1);
  }
 });
