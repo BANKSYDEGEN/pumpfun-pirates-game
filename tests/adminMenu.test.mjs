@@ -26,6 +26,7 @@ function fakeDb() {
   const add = (pid, item, qty, source = 'gift') => { const r = T.pvp_inv.find(x => x.player_id === pid && x.item === item && x.source === source); r ? r.qty += qty : T.pvp_inv.push({ player_id: pid, item, source, qty }); };
   const pot = (pid, d) => { const r = T.pvp_inv_owner_pot.find(x => x.player_id === pid); r ? r.gold += d : T.pvp_inv_owner_pot.push({ player_id: pid, gold: d }); return (r || T.pvp_inv_owner_pot.at(-1)).gold; };
   const rpc = async (fn, a) => {
+    if (fn === 'pvp_admin_gun_take_mode_v2') return { data: 'legacy', error: null };
     if (fn === 'pvp_admin_pocket_take') { if (a.p_owner !== OWNER) return { data: { ok: false, why: 'owner only' } };
       const rows = T.pvp_inv.filter(r => r.player_id === a.p_target && r.item === a.p_item), have = rows.reduce((s, r) => s + r.qty, 0); if (!have) return { data: { ok: false, why: 'not there' } };
       let need = a.p_qty > 0 ? Math.min(a.p_qty, have) : have; const k = need;
@@ -257,7 +258,7 @@ test('dedicated relic spawn grants exactly one existing SKU to the authenticated
   for(const qty of [0,2,1.5,'1',null,undefined]) assert.equal((await A.adminAction(owner,'admin_spawn_relic',{item:items[0],qty})).status,400);
   for(const item of ['wpn:sword:unknown:legendary','wpn:musket:relic_blunder:legendary:16','wpn:musket:relic_blunder:legendary:21','wpn:musket:navy:legendary:20','val:diamond'])
     assert.equal((await A.adminAction(owner,'admin_spawn_relic',{item,qty:1})).status,400);
-  assert.equal(calls.length,0,'rejection never writes inventory');
+  assert.deepEqual(calls,[['pvp_admin_gun_take_mode_v2']],'only the verified owner status read ran; rejection never writes inventory');
   for(const item of items) {
     const r=await res(await A.adminAction(owner,'admin_spawn_relic',{item,qty:1}));
     assert.equal(r.status,200,item);

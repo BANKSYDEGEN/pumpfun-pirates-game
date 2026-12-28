@@ -44,14 +44,14 @@ const isoOrNull = (v: unknown): string | null => {
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 };
 
-function dirSecret(override?: string): string {
+function dirSecret(override?: string): string | null {
   if (typeof override === "string" && override.length >= 8) return override;
   try {
     const env = (globalThis as any).Deno?.env;
     const s = env?.get?.("ADMIN_DIR_SECRET") || env?.get?.("SUPABASE_SERVICE_ROLE_KEY") || env?.get?.("PFP_SESSION_SECRET");
     if (typeof s === "string" && s.length >= 8) return s;
   } catch { /* ignore */ }
-  return "pfp-admin-directory-dev-secret";
+  return null;
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -325,6 +325,7 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
         if (!(DIRECTORY_FILTERS as readonly string[]).includes(filter)) return noStoreJson(400, { error: "bad filter" });
         const query = typeof b.query === "string" ? b.query.trim().slice(0, 40) : "";
         const secret = dirSecret(c.cursorSecret);
+        if (!secret) return noStoreJson(503, { error: "Player directory temporarily unavailable." });
         let asOf = new Date(now).toISOString();
         let cursorVal: string | null = null;
         let cursorKey: string | null = null;
@@ -387,7 +388,10 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
           rows,
         });
       }
-      case "admin_status": return json(200, { ok: true, owner: true, relicSelfSpawn: true, weaponUpgradeV1:true,parrotUpgradeV1:true,selfBootyV1:who.wallet===null&&/^dev:[0-9a-f]{24}$/.test(who.pid) });
+      case "admin_status": {
+        const {data:mode,error}=await db.rpc("pvp_admin_gun_take_mode_v2").catch(()=>({data:null,error:true}));
+        return json(200,{ok:true,owner:true,relicSelfSpawn:true,weaponUpgradeV1:true,parrotUpgradeV1:true,selfBootyV1:who.wallet===null&&/^dev:[0-9a-f]{24}$/.test(who.pid),adminGunTakeMode:!error&&["legacy","active","paused"].includes(mode)?mode:null});
+      }
       case "admin_register_net": { // any pirate: THEIR OWN net id (pid from whoAmI)
         if (!okNet(b.net_id)) return json(400, { error: "bad net" });
         const d = await rpc("pvp_admin_register", { p_net: b.net_id, p_pid: who.pid, p_name: cleanName(b.name), p_room: String(b.room ?? "").slice(0, 24), p_mode: String(b.mode ?? "").slice(0, 12), p_x: num(b.x), p_y: num(b.y), p_z: num(b.z) });
@@ -440,6 +444,24 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
       case "admin_pocket_take": {
         const pid = b.target_pid, item = b.item, all = b.all === true, qty = all ? 0 : qtyOf(b.qty, 100000);
         if (!okPid(pid) || pid === who.pid || !okItem(item) || (!all && !qty)) return json(400, { error: "bad take" });
+        if(typeof item==="string"&&item.startsWith("wpn:musket:")){
+          const req=typeof b.req==="string"?b.req:"";
+          const {data:mode,error:modeError}=await db.rpc("pvp_admin_gun_take_mode_v2");
+          if(modeError||!["legacy","active","paused"].includes(mode))return noStoreJson(503,{ok:false,error:"Musket transfer unavailable."});
+          if(mode==="legacy"){
+            // Pre-cutover old client uses exactly its previous route. A new
+            // durable intent must never be sent through an unreceipted writer.
+            if(req)return noStoreJson(409,{ok:false,error:"Musket transfer not active yet."});
+          }else{
+          if(!/^[A-Za-z0-9_-]{16,64}$/.test(req))return noStoreJson(409,{ok:false,error:"Refresh game before taking muskets."});
+          const proof=await adminOwnerProof(who,b);if(!proof.ok)return noStoreJson(403,{ok:false,error:"Owner session required."});
+          const {data:d,error}=await db.rpc("pvp_admin_pocket_take_gun_v2",{p_raw:who.raw,p_owner:who.pid,p_login_hash:proof.hash,p_target:pid,p_item:item,p_qty:qty,p_req:req});
+          if(error||!d)return noStoreJson(503,{ok:false,error:"Musket transfer not confirmed. Retry same request."});
+          if(!d.ok)return noStoreJson(d.why==="owner only"?403:409,{ok:false,error:d.why||"refused",why:d.why});
+          if(d.protocol!=="admin-gun-take-v2"||d.req!==req||d.target!==pid||d.item!==item||!Number.isSafeInteger(d.qty)||d.qty<1||!Array.isArray(d.gids)||d.gids.length!==d.qty||new Set(d.gids).size!==d.qty)return noStoreJson(503,{ok:false,error:"Musket receipt unavailable. Retry same request."});
+          return noStoreJson(200,{ok:true,protocol:d.protocol,req,retry:d.retry===true,took:{item,qty:d.qty,gids:d.gids},target:await pocketOf(db,pid as string),mine:await pocketOf(db,who.pid)});
+          }
+        }
         const d = await rpc("pvp_admin_pocket_take", { p_owner: who.pid, p_target: pid, p_item: item, p_qty: qty });
         if (!d?.ok) return json(409, { error: d?.why || "refused" });
         return json(200, { ok: true, took: { item, qty: d.qty | 0 }, target: await pocketOf(db, pid as string), mine: await pocketOf(db, who.pid) });

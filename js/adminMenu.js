@@ -533,7 +533,7 @@ export function initAdminMenu(ctx) {
   let upgradeEpoch=0, ownTools={weapons:false,weaponNative:false,parrots:false,booty:false};
   addEventListener('pfp-xp-identity', () => {
     relicEpoch++; relicChecked=mockOn; relicReady=mockOn;
-    pocketEpoch++;rosterEpoch++;pocketMutation=null;freezeFlights.clear();st.server=[];st.roster=[];st.pocketNet=null;st.pocketError='';
+    pocketEpoch++;rosterEpoch++;pocketMutation=null;freezeFlights.clear();st.server=[];st.roster=[];st.pendingGunTake=null;st.pocketNet=null;st.pocketError='';
     upgradeEpoch++;ownTools={weapons:false,weaponNative:false,parrots:false,booty:false};st.mine=null;st.mePid=null;st.pocket=null;st.pocketFor=null;st.birds=null;st.birdMessage='';st.bootyMessage='';
     paintSpawn();paintPocket();paintRoster();
     if(st.owner&&st.open&&st.tab==='items') refreshRelicCapability();
@@ -805,9 +805,11 @@ export function initAdminMenu(ctx) {
     const cat = spawnCatalog().filter(c=>!c.locked&&!mapExclusive(c.key)), f = st.filter.toLowerCase(), opts = cat.filter(c => !f || (c.name + ' ' + c.key + ' ' + c.group).toLowerCase().includes(f));
     const groups = [...new Set(opts.map(o => o.group))];
     const locked=!P||!!pocketMutation||!personalAllowed(),disabled=locked?' disabled':'';
+    const gunPending=st.pendingGunTake?.pid===st.pocketFor?st.pendingGunTake:null;
     const rows = P ? (P.items || []).map(it => { const i = itemInfo(it.item) || { name: it.item, icon: '❔', rarity: 'common' }, rc = RARITY_COLOR[i.rarity] || '#ccc';
       return `<div class="it" data-item="${escHtml(it.item)}"><span class="q">${it.qty | 0}×</span><span class="nm">${itemIconHtml(i, '', it.item)} ${escHtml(i.name)}</span><span class="rb" style="color:${escHtml(rc)}">${escHtml(i.rarity || '')}</span><button data-a="t1"${disabled}>TAKE 1</button><button data-a="ta"${disabled}>TAKE ALL</button></div>`; }).join('') || '<div class="empty">empty pockets</div>' : `<div class="empty" role="status">${escHtml(st.pocketError||'Opening pockets…')}</div>`;
     box.innerHTML = `<div class="ph"><span>🎒 ${escHtml(who.name)}'s Pockets · 💰 ${P?formatGoldAmount(P.gold|0)+' Booty':'— Booty'}${P?.pending ? ` <small>(${(P.pending | 0) > 0 ? '+' : ''}${formatGoldAmount(P.pending | 0)} waiting)</small>` : ''}</span><span><button data-a="pref">↻ Refresh</button> <button data-a="pclose">✕</button></span></div>
+      ${gunPending?`<div class="empty" role="status">Pending musket transfer: ${escHtml(itemLabel(gunPending.item))} · ${gunPending.all?'ALL':gunPending.qty}. <button data-a="gun-retry"${disabled}>RETRY EXACT TRANSFER</button></div>`:''}
       <div class="items">${rows}</div>
       <h4>SPAWN / GIVE ITEMS &amp; BOOTY</h4>
       <div class="give"><input class="full" data-i="filter" placeholder="search items (ruby, koi, legendary…)" value="${escHtml(st.filter)}">
@@ -1130,7 +1132,8 @@ export function initAdminMenu(ctx) {
     if (a === 'fz' && p) return freeze(p, !p.frozen);
     if (a === 'pk' && p) return openPocket(p);
     if (a === 'pref') return openPocket(st.roster.find(r => r.pid === st.pocketFor && r.net===st.pocketNet) || { pid: st.pocketFor, net:st.pocketNet, name: st.pocketName });
-    if (a === 'pclose') { pocketEpoch++;st.pocketFor = null; st.pocket = null;st.pocketNet=null;st.pocketError=''; return paintPocket(); }
+    if(a==='gun-retry'){const p=st.pendingGunTake;if(p?.pid===st.pocketFor)return take(p.item,p.all);return;}
+    if (a === 'pclose') { pocketEpoch++;st.pendingGunTake=null;st.pocketFor = null; st.pocket = null;st.pocketNet=null;st.pocketError=''; return paintPocket(); }
     if(a==='smode'){st.sm=['browse','upgrades','parrots','booty'].includes(b.dataset.mode)?b.dataset.mode:'browse';paintSpawn();panel.querySelector('.bd').scrollTop=0;if(st.sm==='parrots'&&!st.birds)loadAdminBirds();return;}
     if(a==='spage'||a==='upage'){
       const f=a==='spage'?'spawnPage':'upgradePage';
@@ -1179,6 +1182,20 @@ export function initAdminMenu(ctx) {
     }finally{if(freezeFlights.get(p.pid)===flight){freezeFlights.delete(p.pid);paint();}}
   }
   function validPocket(r){return !!r&&Array.isArray(r.items)&&Number.isFinite(r.gold);}
+  const pendingGunTakeKey="pfp_admin_gun_take_pending_v2";
+  function pendingGunTake(){try{return JSON.parse(localStorage.getItem(pendingGunTakeKey)||"null")}catch{return {unreadable:true}}}
+  function setPendingGunTake(value){try{if(value){const raw=JSON.stringify(value);localStorage.setItem(pendingGunTakeKey,raw);return localStorage.getItem(pendingGunTakeKey)===raw;}localStorage.removeItem(pendingGunTakeKey);return localStorage.getItem(pendingGunTakeKey)===null;}catch{return false}}
+  async function gunTakeRequest(pid,body,same){
+    const scope=await adminPreferenceScope();if(!scope||!same())return null;
+    let old=pendingGunTake(),args={pid,item:body.item,all:body.all===true,qty:body.all===true?0:body.qty};
+    if(old&&(old.scope!==scope||old.pid!==args.pid||old.item!==args.item||old.all!==args.all||old.qty!==args.qty)){toast("Recover the previous pending musket transfer first.");return null;}
+    const status=await call('admin_status');
+    if(!same()||!personalAllowed()||status?.ok!==true||status.owner!==true)return null;
+    // Never send a durable request to an old Edge that would ignore req.
+    if(status.adminGunTakeMode!=="active"&&!(old&&status.adminGunTakeMode==="paused")){toast("Musket transfer upgrade not active yet. No item taken.");return null;}
+    if(!old){old={...args,scope,req:crypto.randomUUID()};if(!setPendingGunTake(old)){toast("Could not save retry receipt. No item taken.");return null;}}
+    st.pendingGunTake=old;return old;
+  }
   async function openPocket(p) {
     if (!p?.pid||!personalAllowed()) return;
     const selected=++pocketEpoch,same=captureInventoryOwner();
@@ -1188,23 +1205,28 @@ export function initAdminMenu(ctx) {
     if(r?.ok&&validPocket(r)&&(mockOn||r.target===p.pid))st.pocket=r;
     else st.pocketError='Pockets unavailable. Refresh to try again.';
     paintPocket();
+    const pending=pendingGunTake();st.pendingGunTake=null;if(!mockOn&&st.pocket&&pending?.pid===p.pid&&pending.item?.startsWith("wpn:musket:")){const scope=await adminPreferenceScope();if(scope===pending.scope&&same()&&selected===pocketEpoch){st.pendingGunTake=pending;paintPocket();}}
   }
   async function pocketAction(action,body,success,refreshMine=false) {
     if(!personalAllowed()||!st.pocketFor||!st.pocket||pocketMutation)return;
     const selected=pocketEpoch,same=captureInventoryOwner(),pid=st.pocketFor,net=st.pocketNet,name=st.pocketName;
     const flight={};pocketMutation=flight;paintPocket();
     try{
-      const r=await call(action,{target_pid:pid,...body});
+      const gunTake=!mockOn&&action==="admin_pocket_take"&&body.item?.startsWith("wpn:musket:");
+      let pending=null;if(gunTake){pending=await gunTakeRequest(pid,body,same);if(!pending||!same()||!personalAllowed())return;}
+      const r=await call(action,{target_pid:pid,...body,...(pending?{req:pending.req}:{})});
       if(!same()||!personalAllowed()||pocketMutation!==flight)return;
       const current=selected===pocketEpoch&&st.pocketFor===pid;
-      const receipt=action==='admin_pocket_take'?r?.took?.item===body.item&&Number.isSafeInteger(r.took.qty)&&r.took.qty>0
+      const receipt=action==='admin_pocket_take'?r?.took?.item===body.item&&Number.isSafeInteger(r.took.qty)&&r.took.qty>0&&(!pending||(r.protocol==='admin-gun-take-v2'&&r.req===pending.req&&Array.isArray(r.took.gids)&&r.took.gids.length===r.took.qty&&new Set(r.took.gids).size===r.took.qty))
         :action==='admin_pocket_give'?r?.gave?.item===body.item&&r.gave.qty===body.qty
         :action==='admin_pocket_gold'?r?.delta===body.delta:false;
       if(!r?.ok||!receipt||!validPocket(r.target)){
+        if(pending&&r?.status===409&&["Musket transfer not active yet.","not there","bad request","refresh both inventories; musket custody changed","take fewer copies at once","musket custody changed","musket fitting state changed","inventory capacity or custody changed"].includes(r.error)&&setPendingGunTake(null))st.pendingGunTake=null;
         if(st.pocketFor===pid){pocketEpoch++;st.pocket=null;st.pocketError='Result not confirmed. Refresh pockets before trying again.';}
         toast(r?.error||'Result not confirmed. Refresh before retrying.');
         return;
       }
+      if(pending){if(!setPendingGunTake(null)){toast('Musket transfer saved. Retry receipt recovery before another transfer.');return;}st.pendingGunTake=null;}
       if(current)st.pocket={...st.pocket,...r.target};
       else if(st.pocketFor===pid){
         // A fresh read may have finished before this write. Do not let a stale

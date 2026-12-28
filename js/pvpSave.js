@@ -1292,7 +1292,7 @@ export async function invApi(action, body = {}) {
   await ownerReady;
   if(!same())return stale;
   const s = session(), { action: subAct, ...rest } = body || {};
-  const needsAdminAccount = action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'||k==='!hud_minimap'));
+  const needsAdminAccount = action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_pocket_take'&&typeof rest.item==='string'&&rest.item.startsWith('wpn:musket:'))||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'||k==='!hud_minimap'));
   const directObjective=(action==='isl_crate'||action==='isl_horde')&&rest.paymentVersion==='direct-v1';
   if(directObjective&&directObjectiveEligible()!==true)return {ok:false,status:409,error:'direct objective unavailable'};
   const adminAccount = (needsAdminAccount||directObjective&&acct()?.owner)&&!s ? acct()?.token : null;
