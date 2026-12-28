@@ -266,11 +266,102 @@ function crystal(materials,low){
 }
 
 
-// Keep the original animated crystal and timing. Only the fixed timepiece
-// and its fitted tower casing are part of this release candidate.
+// Barycentric facets give the globe narrow metal joints without drawing
+// hundreds of separate frame pieces. The cell borders fade at a distance.
+function facetedCrystal(materials){
+  const group=new T.Group();group.name='newyear_ball';
+  const geo=new T.IcosahedronGeometry(1.862,7);
+  const pos=geo.attributes.position,uv=[],seed=[];
+  for(let i=0;i<pos.count;i++){
+    uv.push(i%3===0?1:0,i%3===1?1:0);
+    const a=Math.sin(56.281*Math.floor(i/3))*83271.542;
+    seed.push(a-Math.floor(a));
+  }
+  geo.setAttribute('cell',new T.Float32BufferAttribute(uv,2));
+  geo.setAttribute('spark',new T.Float32BufferAttribute(seed,1));
+  const clock={value:0},midnight={value:0};
+  const material=new T.ShaderMaterial({
+    uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),clock,midnight},toneMapped:false,fog:true,
+    vertexShader:`
+      attribute vec2 cell;
+      attribute float spark;
+      varying vec3 vCell,local,eye;
+      varying float key;
+      #include <fog_pars_vertex>
+      void main(){
+        vCell=vec3(cell,1.-cell.x-cell.y);key=spark;
+        local=position/1.862;
+        vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+        eye=-mvPosition.xyz;
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader:`
+      varying vec3 vCell,local,eye;
+      varying float key;
+      uniform float clock,midnight;
+      #include <fog_pars_fragment>
+      void main(){
+        vec3 plane=cross(dFdx(eye),dFdy(eye));
+        vec3 n=plane*inversesqrt(max(dot(plane,plane),1.e-10));
+        vec3 v=eye*inversesqrt(max(dot(eye,eye),1.e-10));
+        vec3 ray=reflect(-v,n);
+        float rim=pow(1.-clamp(dot(v,n),0.,1.),3.);
+        float h=local.y*3.45+local.x*1.94+local.z*1.58;
+        float w=.5+.5*cos(h*2.-clock*7.+key*.96);
+        float gleam=pow(max(0.,sin(31.41*key+clock*13.)),8.);
+        float white=pow(max(0.,dot(ray,normalize(vec3(.45,.48,.68)))),8.);
+        vec3 ocean=mix(vec3(.009,.055,.23),vec3(.035,.83,.97),w);
+        vec3 amber=mix(vec3(.69,.202,.029),vec3(1.,.92,.51),w);
+        float band=1.-smoothstep(.055,.27,abs(local.y));
+        float warm=clamp(band*.89+smoothstep(.8,.89,key)+midnight*.64,0.,1.);
+        vec3 col=mix(ocean,amber,warm)*(.35+.59*key+.41*gleam);
+        float edge=min(min(vCell.x,vCell.y),vCell.z);
+        float d=max(.0001,fwidth(edge));
+        float line=(1.-smoothstep(.017-d*.5,.017+d*.5,edge))*(1.-smoothstep(.046,.166,d));
+        float bevel=1.-smoothstep(.01,.095,edge);
+        float cut=abs(max(vCell.x,max(vCell.y,vCell.z))-.58);
+        col=col*(1.+.16*bevel)+vec3(.15,.26,.28)*rim+vec3(.63,.87,1.)*white;
+        col+=vec3(.26,.19,.11)*(1.-smoothstep(0.,.043,cut))*gleam;
+        col=mix(col,vec3(.066,.035,.018)+vec3(.14,.086,.025)*white,line*.91);
+        gl_FragColor=vec4(col,1.);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`
+  });
+  const globe=new T.Mesh(geo,material);globe.name='newyear_faceted_globe';globe.userData.noMerge=true;group.add(globe);
+  const b=createTrimmings(false);
+  for(const s of [-1,1]){
+    b.rod([0,s*1.77,0],[0,s*1.878,0],.628,brass,.553,24);
+    b.rod([0,s*1.875,0],[0,s*1.905,0],.568,gold,.325,24);
+    for(let j=0;j<12;j++)b.bulb(point(j,12,s*1.813,.627),gold,.044,.58);
+  }
+  const m=16;
+  for(let i=0;i<m;i++){
+    for(const s of [-1,1]){
+      const a=point(i,m,0,1.901),c=point(i+.5,m,.314*s,1.881),d=point(i+1,m,0,1.901);
+      b.rod(a,c,.021,brass);b.rod(c,d,.021,gold);
+      const r=3;
+      for(let j=1;j<=r;j++){
+        const t=j*1.27/r;
+        b.bulb(point(i+.5+j*.19,m,s*1.884*Math.sin(t),1.884*Math.cos(t)),j%2?0xebffff:0xffda89,.032,.5,i*.42+j*.93);
+      }
+    }
+    b.bulb(point(i,m,0,1.924),0xffeebf,.061,.77,i*.35);
+  }
+  group.add(b.finish('crystal',materials));
+  return {group,update(now,state){
+    // Cosmetic phase only, a common period for all integer-frequency shader
+    // terms. The physical carriage position and rotation remain unchanged.
+    clock.value=(now%36000)*tau/36000;
+    midnight.value=state.celebrating?Math.min(1,-state.seconds*2,25+state.seconds):0;
+  },dispose(){material.dispose();}};
+}
+// High receives the faceted crystal finish. Low keeps the original globe,
+// and both tiers retain exactly the established local ball-drop trajectory.
 export function createBallDrop(b,materials,low){
   tower(b,low);
-  const group=new T.Group(),ball=crystal(materials,low),sign=board(low);
+  const group=new T.Group(),rich=low?null:facetedCrystal(materials),ball=rich?.group??crystal(materials,true),sign=board(low);
   group.name='newyear_timepiece';
   group.add(ball);if(sign)group.add(sign.mesh);
   return {group,update(now,rehearsal,_camera,localNow=now){
@@ -278,6 +369,7 @@ export function createBallDrop(b,materials,low){
     const state=ballState(rehearsal?target+(now-rehearsal):localNow,target);
     ball.position.y=16.46-9.60*state.drop;
     ball.rotation.y=(now%60000)*tau/30000;
+    rich?.update(now,state);
     sign?.update(state);
-  },dispose(){sign?.dispose();}};
+  },dispose(){sign?.dispose();rich?.dispose();}};
 }
