@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1287'; // Fish Hall painted display and optimized High material
+const VERSION = 'pfp-v1288'; // High facade material relief correction
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -834,12 +834,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1287",
+  "version": "v1288",
   "files": {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "8e13a8969fdfac636b2d2368f12a44c0cd27150ed0be42bd1ec1a5565027b592",
+    "./index.html": "9e85a4dd79289ff405850e4c689ef894fb453434ab22dba8c8ef387ec28afc67",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -851,7 +851,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "42633e0400d83c35d51b5dcfab73e791ed84fcd28718471e09dbf99109275e45",
+    "./js/buildVersion.js": "01904cab47ae635444a5a66c272762e194e4a41dabe0cc50b3c67f68adf9aff8",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "b1f67bd8d3aaabdf8b333c248f9ec866b35d0fd5f8cf7f56d2e31db84faa05b9",
@@ -986,8 +986,9 @@ const RELEASE_INTEGRITY = {
     "./js/island/holidayPlaza.js": "5d4b3b6f099787711a1babe43642628b06991965e329c92b77c02e4b781fc175",
     "./js/island/holidayRoutes.js": "c5dc843c58703a402a1de6b1d77769affb11d51b56e52093ee24eddd1614a48a",
     "./js/island/holidaySanta.js": "5e4c263d48dbd027574e8c2c0b3801d17dad86a2a4c2ed4658d8b1194f4bd2c6",
+    "./js/island/libTex.js": "66d09b9cdba80d532d266276afb2943eb5b2e85146944bc0f34b1f172ad4ad25",
     "./js/island/liveWheel.js": "e7920185f355898ed67c7fdcfadaa70577d8004f01e3de9dfdea9bf2d4346232",
-    "./js/island/look.js": "0b751bb16f0de729ad935fc482df0de31ca12c1add00ec5b412f716bd0b79794",
+    "./js/island/look.js": "6e15733021edf3502e09f3d095d420ece7fd2ecf2a746dae7a704cefba574339",
     "./js/island/meadow.js": "5b9118ac6c1b31e135cec46544edf0aecb3b37e6a79836ffc0522a6273362d2e",
     "./js/island/moneyMakers/enemies.js": "9b6854fdd730ecfda12195736343985024c101080b170b7742dca2941d5c884d",
     "./js/island/moneyMakers/index.js": "1a000177190af80172ed15de7ddca2a88ce5596198fd709a33a330fbcf1e08e0",
@@ -1010,6 +1011,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/summit.js": "bab7e83f5ef7d7420f521baa5ecb30b55c32e5d7dbe0ca047b3599969d47347e",
     "./js/island/terrainDetail.js": "351f5e85a2fd690791caf1173de37f69f2dab52945f834abf3501d3142deac80",
     "./js/island/terrainDetailWorker.js": "8a8b808f56ee51179de541943524e048d1a1d0dfd7ebd8d6f68abeb0ebb91c5e",
+    "./js/island/townHouses.js": "cf8cf8bb10657bea963416dcd279a280e706aec80511b16008d996b50ddfa921",
     "./js/island/tradeKit.js": "788f8f5f92081175788cf25b31e0e0681bda8acf816de3564a7f72a6a36507ac",
     "./js/island/wildCrabs.js": "0d2c1dfad579e5b04f9248313b8155cb93b2c5ed9b294288a9fed661b2aeb13c",
     "./js/island/winterDistricts.js": "4398c2eb71f4db19aba9634eb5df1ff436c210b29658d2eb39de08ed607e82bb",

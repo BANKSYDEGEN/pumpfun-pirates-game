@@ -60,6 +60,11 @@ export const catalog=()=>[
 // A face writer avoids a temporary BoxGeometry and a draw call for each
 // shutter, sill and roof tile. Local UV.x codes match the shared town library.
 const STONE=1,TRIM=2,PLASTER=4,TIMBER=6,PLANK=7,TILE=9,METAL=10;
+// Generated vacant-house High-only material selectors. 17..21 retain the
+// existing atlas sample but flag millimetre-scale relief (libTex/look).
+// UV.x > 1 cannot alias normalized GLB codes (including casino 13..15).
+// Compact and distant houses retain their original 0..12 codes.
+const FACADE_RELIEF={ [STONE]:17,[TRIM]:18,[PLASTER]:19,[TIMBER]:20,[PLANK]:21 };
 const shade=new THREE.Color(),cache=new Map();
 function rgb(c){
   let v=cache.get(c);
@@ -74,7 +79,7 @@ export function houseGeometry(spec,low=false){
   const xh=w/2,z=d/2,ground=h-3.36*(floors-1), stone=seed%2?0xa79880:0xbba889;
   const pos=[],uv=[],col=[],ix=[];
   function face(c,mat,a,b,e,f){
-    const n=pos.length/3,code=(2*mat+.5)/32,t=rgb(c);
+    const n=pos.length/3,code=(2*(low?mat:(FACADE_RELIEF[mat]??mat))+.5)/32,t=rgb(c);
     pos.push(...a,...b,...e);col.push(...t,...t,...t);uv.push(code,.5,code,.5,code,.5);
     ix.push(n,n+1,n+2);
     if(f){pos.push(...f);col.push(...t);uv.push(code,.5);ix.push(n,n+2,n+3);}

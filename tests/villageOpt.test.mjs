@@ -122,7 +122,8 @@ for (const low of [false, true]) test('sealed village fronts render at their ori
     const [mesh, first, count] = item.ranges[0];
     const { color, aMat } = mesh.geometry.attributes;
     const layers = new Set(aMat.array.subarray(first, first + count));
-    assert.ok(layers.size > 1 && [...layers].every(m => m === 0 || (m >= 21 && m <= 32)), 'material library ' + lot.n);
+    assert.ok(layers.size > 1 && [...layers].every(m => m === 0 || ((m >= 21 && m <= 32) || (!low && m >=37 && m <=41))), 'material library ' + lot.n);
+    if (!low) assert.ok(layers.has(39), 'closed home keeps explicit shallow plaster selector ' + lot.n);
     assert.ok(color.array.subarray(first * 3, (first + count) * 3).every(Number.isFinite));
     const f = V.lotFrame(lot);
     const ray = new THREE.Raycaster(new THREE.Vector3(f.door.lx, V.floorOf(lot) + 1.5, f.door.lz),

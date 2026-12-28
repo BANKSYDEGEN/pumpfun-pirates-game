@@ -112,9 +112,16 @@ vec4 libTri(int L, vec3 p, vec3 n, float swap, vec2 walkXZ) {
 }
 `;
 // apply: id (1-based float), p / n object space; sets libH (height) + libL (layer) for the bump
-export const libApply = (id, p, n, swap) => `
+export const libApply = (id, p, n, swap, facade = false) => `
 float libH = -1.0; int libL = 0;
-if (uLibOn > 0.5 && ${id} > 0.5) { libL = int(${id} + 0.5) - 1; vec3 Nlib = normalize(${n});
+if (uLibOn > 0.5 && ${id} > 0.5) { libL = int(${id} + 0.5) - 1; vec3 Nlib = normalize(${n});${facade ? `
+  // The vacant-home selectors preserve the original atlas colour and
+  // convert normalized displacement to shallow metre-space relief.
+  float facadeRelief=1.0;
+  if(libL>=16 && libL<=20){
+    facadeRelief=libL==16?.045:libL==17?.014:libL==18?.016:libL==19?.008:.012;
+    libL=libL==16?0:libL==17?1:libL==18?3:libL==19?5:6;
+  }` : ''}
   vec4 lt = libTri(libL, ${p}, Nlib, ${swap}, vWalkPlane);
   float cap = smoothstep(.66,.92,Nlib.y);
   if (libL == 4 && cap > .0) {
@@ -122,7 +129,7 @@ if (uLibOn > 0.5 && ${id} > 0.5) { libL = int(${id} + 0.5) - 1; vec3 Nlib = norm
     libH = mix(lt.a,.5,cap*.72);
   } else {
     diffuseColor.rgb *= lt.rgb * 2.0;
-    libH = mix(lt.a,.5,(libL==0||libL==1||libL==6)?cap*.49:0.);
+    libH = mix(lt.a,.5,(libL==0||libL==1||libL==6)?cap*.49:0.);${facade ? ' if(facadeRelief<1.0) libH=mix(.5,libH,facadeRelief);' : ''}
   }
 }
 `;
@@ -137,12 +144,12 @@ export function libMaterial(mat, low) {
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => { if (base) base(s, r); Object.assign(s.uniforms, LIB_U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLibP; varying vec3 vLibN; varying vec2 vLibC;' + WALK_VDECL)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLibP = position; vLibN = normal; { float c = floor(uv.x * 32.0); vLibC = vec2(floor(c * 0.5), mod(c, 2.0)); }\nvWalkPlane = walkPlane(position, vLibC.x == 7.0);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLibP = position; vLibN = normal; { float c = floor(uv.x * 32.0); vLibC = vec2(floor(c * 0.5), mod(c, 2.0)); }\nvWalkPlane = walkPlane(position, vLibC.x == 7.0' + (low ? '' : ' || vLibC.x == 21.0') + ');');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLibP; varying vec3 vLibN; varying vec2 vLibC;' + WALK_FDECL + LIB_FDECL)
-      .replace('#include <color_fragment>', '#include <color_fragment>' + libApply('vLibC.x', 'vLibP', 'vLibN', 'vLibC.y'))
+      .replace('#include <color_fragment>', '#include <color_fragment>' + libApply('vLibC.x', 'vLibP', 'vLibN', 'vLibC.y', !low))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : LIB_BUMP)); };
   const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
-  mat.customProgramCacheKey = () => key() + '_lib_walk_' + (low ? 'l' : 'h');
+  mat.customProgramCacheKey = () => key() + '_lib_walk_' + (low ? 'l' : 'h_facade1');
   return mat;
 }
 // ---------- island kit pieces (Post's area modules): re-tag a built group's aMat per triangle by its palette colour ----------

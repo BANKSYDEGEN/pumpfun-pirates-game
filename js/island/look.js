@@ -123,7 +123,14 @@ const SHORE_SWASH_COLOR = `
 `;
 function fragColor(low, cards = false, road = null, cinematic = false, swash = null) {
   return `
-float isH = 0.0; float laid = 0.; int isM = int(vMat + 0.5);
+float isH = 0.0; float laid = 0.; int isM = int(vMat + 0.5);${low ? '' : `
+// Reserved generated-vacant-house selectors 37..41 from village replay.
+// Match the original atlas colours, with physically shallow relief.
+float facadeRelief=1.0;
+if(isM>=37 && isM<=41){
+  facadeRelief=isM==37?.090:isM==38?.018:isM==39?.014:isM==40?.012:.020;
+  isM=isM==37?21:isM==38?22:isM==39?24:isM==40?26:27;
+}`}
 if (isM > 0) {
   vec3 tw = pow(abs(normalize(vON)), vec3(4.0)); tw /= (tw.x + tw.y + tw.z);
   vec2 d;
@@ -372,7 +379,7 @@ if (isM > 0) {
       d=vec2(.5,mix(lt.a,.5,laid*.72+((li==0||li==1||li==6)?cap*.49:0.)));
     } else {
       d=isTri(LIB_PL[li],vOP,tw);
-    }
+    }${low ? '' : ' if(facadeRelief<1.0) d.y=mix(.5,d.y,facadeRelief);'}
   }
   else d = isTri(min(isM, 12), vOP, tw);
   ${low ? '' : `
@@ -519,7 +526,7 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
     if (!low && uTime) s.uniforms.uCausticTime = uTime;
     if (swash) Object.assign(s.uniforms,swash);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (s.islandGround ? '' : WALK_VDECL) + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : '') + (swash ? '\nvarying vec3 vSwashWorld;\n' : ''))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (s.islandGround ? '' : 'vWalkPlane=walkPlane(position,abs(aMat-27.)<.5);\n') + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : '') + (swash ? 'vSwashWorld = (modelMatrix * vec4(position, 1.0)).xyz;\n' : ''));
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (s.islandGround ? '' : 'vWalkPlane=walkPlane(position,abs(aMat-27.)<.5' + (low ? '' : ' || abs(aMat-41.)<.5') + ');\n') + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : '') + (swash ? 'vSwashWorld = (modelMatrix * vec4(position, 1.0)).xyz;\n' : ''));
     const diveFloor=!!uTime&&(!!s.islandGround||!!road);
     if(diveFloor){
       Object.assign(s.uniforms,seabedUniforms);
@@ -541,7 +548,7 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
       .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + (plaza?.light || '') + shallowLight + diveLight + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_walk_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}${!low && uTime ? '_caustics' : ''}${uTime ? '_divefloor' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_walk_${road ? "road_" : ""}${low ? 'l' : 'h_facade1'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}${!low && uTime ? '_caustics' : ''}${uTime ? '_divefloor' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)
