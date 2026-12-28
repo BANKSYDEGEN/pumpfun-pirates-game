@@ -46,7 +46,7 @@ function street(on) {
   const COLI={COLISEUM_ON:on,MAIN_GATE:gate,mainY:(x,z)=>3+(-z-50)*.11};
   let mesh,deck;
   const build=section('foot','const STREET_GRAVEL =','export function buildStreet(',{
-    THREE,PV,STREET,sm,COLI,RB_ON:on,townToWorld:T,H,Htri:(x,z)=>H(x,z)+.01,
+    THREE,PV,STREET,sm,COLI,RB_ON:on,townToWorld:T,G:4,X0:-940,Z0:-820,H,Htri:(x,z)=>L(x,z)[1]>=-54-1e-6?Y-.03:H(x,z)+.01,
     W:(_,g)=>mesh=g,addDeck:d=>deck=d
   },'buildStreetGravel');
   const stats=build({});

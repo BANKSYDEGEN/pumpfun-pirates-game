@@ -113,3 +113,45 @@ function checkHomes(K,low){
     for(const x of [-1,0,6,12,13])assert(!blocked(x,lz),'Hill Street paving '+[x,lz]);
   }
 }
+
+for(const low of [true,false])test('both jambs clear a rising street without accumulating elevation, low='+low,async()=>{
+  const K=await loadHill(low);
+  HILL_PLACES.length=0;
+  const homes=Object.entries(K.lots).filter(([k,l])=>l.home&&/^[LR](?:[6-9]|1[0-2])$/.test(k));
+  assert.equal(homes.length,14);
+  for(const [i,[key]] of homes.entries()){
+    const yaw=key[0]==='L'?Math.PI/2:-Math.PI/2;
+    HILL_PLACES.push({key,m:new THREE.Matrix4().makeRotationY(yaw).setPosition(i*16,4,0)});
+  }
+  const road=(x,z)=>5.186+.11*z+.019*Math.max(0,z)**2;
+  for(let run=0;run<2;run++){
+    const group=buildHill(road,()=>-3);
+    for(const {key,m} of HILL_PLACES){
+      const {empty,profile}=K.lots[key],p=empty.position;
+      const fitted=group.getObjectByName('hill_'+key);
+      assert.equal(m.elements[13],4,key+' source matrix changed');
+      assert.equal(m.elements[12],fitted.position.x);
+      let least=Infinity;
+      for(const side of [-1,0,1]){
+        const q=p.clone();q.x+=side*(profile.opening+.1)/2;q.z+=.34;q.applyMatrix4(m);
+        least=Math.min(least,fitted.position.y+p.y-road(q.x,q.z));
+      }
+      assert.ok(Math.abs(least-.06)<1e-5,key+' lip '+least);
+      // The new base reaches the underlying slope while the original
+      // authored house geometry and every triangle remain reusable.
+      const base=K.lots[key].lods[0].children[0],old=base.geometry.attributes.position;
+      const expected=old.count;
+      let floor=Infinity,count;
+      if(low){
+        const merged=group.getObjectByName('hill_street_merged_solid'),p=merged.geometry.attributes.position;
+        const [,start,n]=group.userData.editRanges['hill_'+key].find(r=>r[0]===merged.name);
+        count=n;for(let j=start;j<start+n;j++)floor=Math.min(floor,p.getY(j));
+      }else{
+        const mesh=fitted.getObjectByName('hill_'+key+'_LOD0_solid'),p=mesh.geometry.attributes.position;
+        count=p.count;for(let j=0;j<count;j++)floor=Math.min(floor,p.getY(j)+fitted.position.y+mesh.position.y);
+      }
+      assert.equal(count,expected,key+' base uses same vertex count');
+      assert.ok(floor<=-3.23,key+' foundation gap '+floor);
+    }
+  }
+});

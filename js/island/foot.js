@@ -2593,7 +2593,12 @@ const STREET_GRAVEL = { col: 0xc9bfae, mat: 10, lift: 0.04, step: 1.25, half: ST
 export function streetGravelY(lx, lz) {
   const [x, z] = townToWorld(lx, lz), Gv = STREET_GRAVEL;
   let y = Math.max(H(x, z), Htri(x, z)) + Gv.lift;
-  if (lz > -58) y += ((PV.STREET_Y || 2.73) - y) * sm(-58, -54, lz);
+  if (lz > -58) {
+    y = Math.max(Htri(x,z)+.012, y + ((PV.STREET_Y || 2.73) - y) * sm(-58, -54, lz));
+    // The urban terrain refines its shoulder to 2 m. Give that short
+    // transition clearance without lifting the last seam at the plaza.
+    y += .025*sm(-58,-57,lz)*(1-sm(-57,-54,lz));
+  }
   if (lz < Gv.end + 4) y += (Gv.fountainY - y) * (1 - sm(Gv.end, Gv.end + 4, lz));
   // Shared crossfall at Rum Row and the coliseum arcade.
   if (lx < 3 && lz < -108 && lz > -122) y = 3 + (-lz - 50) * .11 + Gv.lift;
@@ -2612,21 +2617,35 @@ function buildStreetGravel(k) {
     const extra = gate ? Math.max(0, gate.lx - S.x - hw) : 0;
     const lo = gate ? start - gate.lz - gate.w / 2 : run;
     const hi = gate ? start - gate.lz + gate.w / 2 : run;
-    const stations = [0];
-    for (const end of [lo, hi, run]) {
-      const a = stations[stations.length - 1], n = Math.ceil((end - a) / Gv.step);
-      for (let j = 1; j <= n; ++j) stations.push(a + (end - a) * j / n);
+    // At the casino the street crosses a steep change in the terrain.
+    // Put paving vertices on the terrain grid and follow Htri's diagonal.
+    // Otherwise thin wedges of ground poke through between samples.
+    const [west,south]=townToWorld(S.x-hw,start);
+    function cuts(origin,grid,size,extraCuts=[]){
+      const ends=new Set([size,...extraCuts]);
+      for(let i=Math.floor((origin-grid)/G)+1;grid+i*G<origin+size-1e-6;i++){
+        const u=grid+i*G-origin;
+        if(u>1e-6)ends.add(u);
+      }
+      const out=[0];
+      for(const end of [...ends].sort((a,b)=>a-b)){
+        const a=out[out.length-1], n=Math.ceil((end-a)/Gv.step);
+        for(let j=1;j<=n;j++)out.push(a+(end-a)*j/n);
+      }
+      return out;
     }
-    const nx = Math.ceil(2 * hw / Gv.step), dx = 2 * hw / nx, stride = nx + 1 + (extra > 0);
+    const stations=cuts(west,X0,run,[lo,hi]),cols=cuts(south,Z0,2*hw);
+    const nx=cols.length-1,stride=cols.length+(extra>0);
+    if(extra)cols.push(2*hw+extra);
     const pos = [], index = [];
     for (let j = 0; j < stations.length; ++j) {
       const s = stations[j], lz = start - s;
       for (let i = 0; i < stride; ++i) {
-        const lx = i <= nx ? S.x - hw + dx * i : gate.lx, [x,z] = townToWorld(lx, lz);
+        const lx = S.x - hw + cols[i], [x,z] = townToWorld(lx, lz);
         pos.push(x, streetGravelY(lx, lz), z);
         if (j && i && (i <= nx || (stations[j-1] >= lo && s <= hi))) {
           const d = j * stride + i, a = d - stride - 1;
-          index.push(a, d, d-1, a, a+1, d);
+          index.push(a, a+1, d-1, d-1, a+1, d);
         }
       }
     }
@@ -2646,10 +2665,14 @@ function buildStreetGravel(k) {
         const m = (b + j) >> 1;
         if (stations[m] <= s) j = m; else b = m;
       }
-      const i = u > 2 * hw && extra ? nx : Math.max(0, Math.min(nx - 1, Math.floor(u / dx)));
-      const tx = (u - i * dx) / (i === nx ? extra : dx), tz = (s - stations[j]) / (stations[b] - stations[j]);
-      const a = j * stride + i, A = heights[a], D = heights[a + stride + 1];
-      return A + Math.min(tx, tz) * (D - A) + (tx > tz ? (tx - tz) * (heights[a+1] - A) : (tz - tx) * (heights[a+stride] - A));
+      let i=0, end=cols.length-1;
+      while(end-i>1){
+        const mid=(i+end)>>1;
+        if(cols[mid]<=u)i=mid;else end=mid;
+      }
+      const tx=(u-cols[i])/(cols[i+1]-cols[i]),tz=(s-stations[j])/(stations[b]-stations[j]);
+      const a=j*stride+i,A=heights[a],B=heights[a+1],C=heights[a+stride],D=heights[a+stride+1];
+      return tx+tz<=1 ? A+tx*(B-A)+tz*(C-A) : D+(1-tx)*(C-D)+(1-tz)*(B-D);
     }
     const path = [townToWorld(S.x, start), townToWorld(S.x, Gv.end)], [[x0,z0],[x1,z1]] = path;
     addDeck({ id: 'street_gravel', path, ps: [0,run], hw: hw + extra + 1e-6, yAt: yAtO, yAtO,
@@ -3902,7 +3925,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const battery = coast ? BT.createGuns(root, MATS, OUT, low, FORT_WALKIN ? FORT_BATTERY : [], PILLY_BATTERY) : null;
   if (coast && PLAZA_V2_SIGNS) { const sg = PV.buildPlazaSigns(PLAZA_V2_SIGNS); if (sg) root.add(sg); const sh = PV.buildBerthPreview(); if (sh) root.add(sh); } // [Timothy] v2 sign labels (1 draw call)
   if (coast && PLAZA_V2_SIGNS && PV.buildVillagePools) { const vp = PV.buildVillagePools(); if (vp) root.add(vp); } if (coast && PV.buildVillageArt) { const va = PV.buildVillageArt(MATS, OUT, { low, sync: typeof location !== "undefined" && /[?&]villagesync=1/.test(location.search) }); if (va) { root.add(va.group); va.done.then(g => { globalThis.__villageArt = g.userData.build; }); } }   // [village-opt] village art + near-only interiors, built in time slices after the coast // [post-village v3] painted light pools
-  if (coast && PLAZA_V2_SIGNS) { const ps = PV.buildPlazaShops((x,z) => streetGravelY(...worldToTown(x,z))); if (ps) root.add(ps); } // [Timothy] Blender storefront models (plazaShops.js; null = blockout shells)
+  if (coast && PLAZA_V2_SIGNS) { const ps = PV.buildPlazaShops((x,z) => streetGravelY(...worldToTown(x,z)), (x,z)=>Math.min(H(x,z),Htri(x,z))); if (ps) root.add(ps); } // [Timothy] Blender storefront models (plazaShops.js; null = blockout shells)
   // kit groups (one merged mesh each, distance-culled): town kit (street, lighthouse, bridge, cove...) + nature kit (skull, rocks)
   const groups = []; let kitN = 0, kitTris = 0, natN = 0, natTris = 0;
   // High: the coast kit group (the waterfront runs ~700 m) is cut into KIT_TILE m tiles so each tile frustum-culls (main + shadow pass)

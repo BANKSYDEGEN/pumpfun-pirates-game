@@ -1,6 +1,6 @@
 import {finishMaterial,dressPoker} from './doubloonFinish.js';
 import * as T from 'three';
-import {WALLS,FLATS,LANDINGS,BALCONY,STAIRS,LIFT,RISE,POKER,BANK} from './casinoClub.js';
+import {WALLS,FLATS,LANDINGS,BALCONY,STAIRS,LIFT,RISE,POKER,BANK,CLUB_ACTORS} from './casinoClub.js';
 
 // Keep the walking surface, doors and game furniture at their original heights.
 // Lift the upper storey, following the roof line on the Hill Street elevation.
@@ -583,20 +583,30 @@ function house(low){
     const n=18,z=(b+f)/2,w=(r-l)/n,h=RISE/n;
     for(let i=0;i<n;i++){
       const x=r-(i+.5)*w,y=(i+.5)*h;
-      B(x,y/2-.105,z,w+.001,y+.21,f-b,oak);
-      B(x,y-.036,z,w+.035,.072,f-b,stone);
-      B(x,y+.01,z,w,.021,1.65,red);
-      B(x+w/2-.012,y+.021,z,.027,.023,1.71,gold);
-      for(const s of [-1,1])B(x,y+.022,z+s*.742,w,.008,.029,gold);
+      // Single exposed tread. The oak riser ends at the underside of the
+      // stone cap instead of competing with it across both visible margins.
+      B(x,(y-.072-.21)/2,z,w,y-.072+.21,f-b-.014,oak);
+      B(x+.009,y-.036,z,w+.018,.072,f-b,i%3?0xcbb28e:0xc8af8b);
+      // Wrap the velvet over each nosing. The brass rods sit above
+      // the braid and the return conceals the back edge of the next pad.
+      const nose=x+w/2,drop=i?h:h*.5;
+      B(x+.015,y+.009,z,w+.03,.018,1.65,red);
+      B(nose+.024,y-drop/2+.012,z,.014,drop,1.65,0x771827);
+      for(const s of [-1,1]){
+        const edge=z+s*.742;
+        B(x+.015,y+.022,edge,w+.03,.008,.029,gold);
+        if(!low)B(nose+.034,y-drop/2+.013,edge,.007,drop,.029,copper);
+      }
+      B(nose+.008,y+.031,z,.032,.011,1.71,gold);
     }
     for(const u of [b-.065,f+.065]){
+      B((l+r)/2,RISE/2-.011,u,r-l,RISE+.018,.104,walnut);
       B((l+r)/2,RISE/2-.06,u,r-l,.122,.14,walnut);
       B((l+r)/2,RISE/2+.044,u,r-l,.073,.12,gold);
       for(let i=0;i<n;i++){
         const x=r-(i+.5)*w,y=RISE+.03;
         // The open stair has a guard on the level side as well as a
         // separate sloping handrail, with its posts bedded into each tread.
-        B(x,RISE/2-.011,u,w+.002,RISE+.018,.104,walnut);
         D(x,y+.45,u,.021,.93,gold);
         D(x,(i+.5)*h+.48,u+(z>u?.106:-.106),.024,.95,gold);
       }
@@ -1005,7 +1015,7 @@ function salon(low){
   B(-15,6.61,-21.8,7.2,1.9,.19,walnut);
   // Old banks keep their fitted decoration only in legacy static-table mode.
   // Standing 3D cabinets have their own sign and brass furniture.
-  const oldSlots=typeof location!=='undefined' && new URLSearchParams(location.search).get('table3d')==='0';
+  const oldSlots=legacySlots();
   if(oldSlots)for(let k=0;k<3;k++){
     const x=BANK[0]+(k-1)*1.3,z=BANK[1];
     B(x,Y+2.764,z,1.227,.43,.79,walnut);
@@ -1015,8 +1025,8 @@ function salon(low){
     B(x,2.773,z,.47,.179,3.957,walnut);
     for(let k=-7;k<=7;k++)ball(x-Math.sign(x)*.26,2.784,z+k*.25,.047,k%2?light:warm);
   }
-  // The two narrower machines at the ends of the bank belong to NPCs.
-  for(const x of [-18.7,-10.75]){
+  // Only the legacy GLB bank needs stand-ins. Live cabinets share one batch.
+  if(oldSlots)for(const x of [-18.7,-10.75]){
     const z=-21.32;
     B(x,Y+1.19,z,1.32,2.34,1.01,walnut);
     B(x,Y+.63,z+.518,1.16,1.02,.075,teal);
@@ -1308,6 +1318,7 @@ function salon(low){
   return mesh('Doubloon furnishings');
 }
 
+const legacySlots=()=>typeof location!=='undefined' && new URLSearchParams(location.search).get('table3d')==='0';
 // Two independent, purely local reels. Never call the live feed or
 // a table renderer. Update a single batch only while the gallery is on screen.
 function houseReels(){
@@ -1350,7 +1361,8 @@ function houseReels(){
 function contactShadows(placements){
   const spans=[[0,-31.398,4.58,1.151,.038],...POKER.flatMap(([x,z])=>[-1,1].map(s=>[x+s*1.04,z-2.17,.623,.62,RISE+.065])),
     ...POKER.map(([x,z])=>[x,z,2.55,1.72,RISE+.097]),[-26,-5.13,6.5,2.3,RISE+.051],
-    ...[-29.65,-28.25,-22.65].map(x=>[x,-4.61,.64,.51,RISE+.056]),[-15,-20.8,4.6,1.5,RISE+.06]];
+    ...[-29.65,-28.25,-22.65].map(x=>[x,-4.61,.64,.51,RISE+.056]),[-15,-20.8,4.6,1.5,RISE+.06],
+    ...CLUB_ACTORS.filter(a=>a[4]===4).map(([x])=>[x,-20.8,1.4,1.48,RISE+.06])];
   // The local positions are the plinths and seats of the static GLB kit.
   const bases={
     blackjack:[[0,.5,1.72,.925],[-1.34,1.41],[-.72,1.81],[.72,1.81],[1.34,1.41]],
@@ -1387,7 +1399,7 @@ export function buildDoubloon(low,probe,placements=[]){
   const jobs=[
     ()=>near.add(salon(low),contactShadows(placements)),
     ...POKER.map(([x,z])=>()=>dressPoker(near,x,z,RISE+1.074,low,x>-20)),
-    ()=>{const reels=houseReels();if(reels)near.add(reels);}
+    ()=>{if(legacySlots()){const reels=houseReels();if(reels)near.add(reels);}}
   ];
   let pending=false;
   function step(){

@@ -6,7 +6,7 @@
 // drawn once, nothing runs off screen. ?table3d=0 = the old static tables.
 import * as THREE from 'three';
 import { machines, order, PITCH, stopAngle, displayedKeys } from '../casino/slotCabinet.js';
-import { CLUB_SLOTS } from './casinoClub.js';
+import { CLUB_SLOTS, CLUB_ACTORS } from './casinoClub.js';
 import { readCard, TABLE_CHIP_COLORS } from '../casino/engine.js';
 import { CASINO_TABLES, CASINO_WING_TABLES } from './casinoData.js';
 
@@ -308,6 +308,25 @@ function buildSlots(T) {
   T.focus=[.033,1.38,.23];
 }
 
+// Guests use the same hardware and reel motion, without a playable table,
+// stake, network result or timer running while the room is off screen.
+function seatSlotGuest(group,K,index) {
+  const guest={group};
+  buildSlots(guest);
+  group.userData.live=true;
+  let next=performance.now()+550+index*1760, moving=false;
+  group.userData.treasure.reels[1].onBeforeRender=()=>{
+    if(K.allowLiveTables && !K.allowLiveTables())return;
+    const now=performance.now();
+    if(now>=next){
+      guest.show({reels:Array.from({length:3},()=>order[Math.floor(Math.random()*order.length)])});
+      moving=true;
+      next=now+5900+Math.random()*3700;
+    }
+    if(moving){guest.step(now);moving=now<guest.busyUntil;}
+  };
+}
+
 // the hall calls this once (after the kit is placed): one 3D table per blackjack / dice / slots station
 export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: return one build job per table
   if (!TABLE3D_ON || (TABLES.size && !(opts && opts.jobs))) return TABLES.size;
@@ -340,8 +359,17 @@ export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: ret
     });
     const slots=list.filter(s=>s.game==='slots'&&!TABLES.has(s.id));
     if(slots.length)jobs.unshift(()=>{
-      const bank=casinoCabinetBank=machines(parent||K.lods[0],slots.map(cabinetPose),low);
-      for(const root of bank.children)if(root.userData.treasure)groups.set(root.name,root);
+      const poses=slots.map(cabinetPose);
+      const center=K.club&&poses.find(p=>p.id===CLUB_SLOTS[1].id);
+      if(center)for(const [x,,,,role] of CLUB_ACTORS){
+        if(role===4)poses.push({...center,x,id:'house_slot_'+(poses.length-slots.length)});
+      }
+      const bank=casinoCabinetBank=machines(parent||K.lods[0],poses,low);
+      poses.forEach(({id},i)=>{
+        const group=bank.getObjectByName(id);
+        if(i<slots.length)groups.set(id,group);
+        else seatSlotGuest(group,K,i-slots.length);
+      });
     });
     if (opts && opts.jobs) return jobs;
     for (const j of jobs) j();

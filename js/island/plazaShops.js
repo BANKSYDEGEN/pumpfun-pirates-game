@@ -623,8 +623,8 @@ export function plazaShopsReady(low, renderer = null) {
 // [Timothy] the casino hall rides in the hill street group (null when it did not load / &casino=0)
 function withCasino(hill, roadY) { const c = buildCasino(roadY); if (!c) return hill; if (!hill) { const g = new THREE.Group(); g.name = 'hill_street'; g.add(c); return g; } hill.add(c); return hill; }
 // one THREE.LOD per storefront placed by SHOP_PLACES (call after buildPlazaV2)
-export function buildPlazaShops(roadY) {
-  const hill = withCasino(buildHill(roadY), roadY);   // [Timothy] the hill street buildings (null = the colonial houses) + the casino hall
+export function buildPlazaShops(roadY, terrainY) {
+  const hill = withCasino(buildHill(roadY,terrainY), roadY);   // [Timothy] the hill street buildings (null = the colonial houses) + the casino hall
   if ((!SHOPS_KIT || !SHOP_PLACES.length) && !DOCK_PLACES.length && !SHIP_STORE_PLACES.length) return hill;
   const root = new THREE.Group(); root.name = 'plaza_v2_shops'; const d = SHOPS_KIT?.low ? DIST.low : DIST.high; let tris = 0; if (hill) root.add(hill);
   for (const { id, m } of SHOPS_KIT ? SHOP_PLACES : []) { const s = SHOPS_KIT.shops[id]; if (!s) continue;

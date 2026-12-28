@@ -30,7 +30,7 @@ export function hillDoorProfile(lot, empty, colliders=[]) {
 }
 
 // Geometry uses the same 12-layer town shader as the GLBs, no new texture or light resources.
-export function dressHillDoor(profile, { sample, small = false } = {}) {
+export function dressHillDoor(profile, { sample, small = false, house = false } = {}) {
   const { lot, opening, boxWidth, boxCenter = 0, doorOffset = 0, slope = 0, kind = 'shop' } = profile;
   const pos=[], colors=[], uv=[], ix=[], shade = new THREE.Color();
   const copper = CUSTOM[lot] ?? QUIET[(+lot.slice(1) * 3 + (lot[0]==='R' ? 2 : 0)) % QUIET.length];
@@ -60,6 +60,12 @@ export function dressHillDoor(profile, { sample, small = false } = {}) {
   for(let i=0;i<zRows.length-1;i++) for(let j=0;j<xNum;j++){
     const a=-padHalf+j*padHalf*2/xNum, b=a+padHalf*2/xNum, c=zRows[i], d=zRows[i+1];
     quad(vertex(a,d),vertex(b,d),vertex(b,c),vertex(a,c),[apronTone[i+1],apronTone[i+1],apronTone[i],apronTone[i]],5);
+  }
+  // A level dressed sill closes the wedge below the horizontal leaves.
+  // Keep it in the same merged lot and out of the walking lane.
+  if(house){
+    box(0,-.407,.289,opening+.056,.694,.386,0x918272);
+    box(0,-.03,.315,opening+.10,.060,.41,0xbcae94);
   }
   // Dressed-stone apron sides tuck below the grade and cap the dark bases, but stop outside the door.
   const lint=kind==='hall'?0xc3b192:kind==='trader'?0xb19a79:0xb2a18b;
