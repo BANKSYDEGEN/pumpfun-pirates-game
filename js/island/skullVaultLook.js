@@ -272,7 +272,18 @@ export function vaultMaterial(low,uTime,origin){
         if(id==8.)result=base*(.34+.55*N.y+.31*grainA.r)+vec3(.003,.066,.082)*fres*1.9+result*.56;
         if(id==9.)result+=base*.77;
         result*=.79+.21*ao;
-        if(stone)result*=.88;
+        if(stone)result*=.88;${low?'':`
+        // High-only stone finish: the existing sediment bands supply pale
+        // calcite, while damp rock darkens and catches the existing light.
+        // Use the generated grain and current floor distance; no new
+        // texture lookup, lamp, trigonometry, geometry or route state.
+        if(id==0.||id==11.){
+          float mineral=(1.-smoothstep(.012,.095,abs(fract(sediment)-.5)))*(1.-w.y)*smoothstep(.26,.65,grainA.r);
+          float damp=wet*(1.-smoothstep(.12,1.25,max(0.,yBed)))*smoothstep(.12,.80,N.y);
+          result*=mix(vec3(1.),vec3(.52,.73,.88),damp*.90);
+          result*=mix(vec3(1.),vec3(1.46,1.33,1.19),mineral*.76);
+          result+=spec*tint*damp*vec3(.042,.085,.107);
+        }`}
         if(id==0.||id==11.)result*=mix(.76,1.,smoothstep(.22,.95,grainA.r));
         if(id==2.)result=mix(result,result*vec3(1.,.76,.52),.25);
         result*=1./(1.+.24*result);
