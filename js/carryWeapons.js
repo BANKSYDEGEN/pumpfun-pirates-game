@@ -297,7 +297,13 @@ function placeMusket(st) {
   // Capture the displayed silhouette in the gun's own reference pose.
   // Long animated hair and fitted clothing no longer act like their bind
   // mesh sits in a different place from the body seen by the player.
-  if(cape)body.skeleton.bones[0]?.updateWorldMatrix(true,true);else sb.updateWorldMatrix(true,false);
+  // A shore follower may have moved or turned since its last rendered
+  // frame (initial spawn, regroup, or wardrobe change). Its posed envelope
+  // samples every limb, not just the spine. Refresh that skeleton once
+  // before fitting, otherwise stale limb world matrices may displace the
+  // entire mount by the distance travelled. Keep the station bake and
+  // captain's existing path unchanged.
+  if(cape||(st.crew&&!st.stationBake))body.skeleton.bones[0]?.updateWorldMatrix(true,true);else sb.updateWorldMatrix(true,false);
   const ref=new THREE.Matrix4().copy(body.bindMatrix).invert().multiply(new THREE.Matrix4().copy(bi).invert())
     .multiply(new THREE.Matrix4().copy(sb.matrixWorld).invert());
   const model=new THREE.Matrix4(),p0=new THREE.Vector3(),bindModel=new THREE.Matrix4();
