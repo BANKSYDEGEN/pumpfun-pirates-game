@@ -4,7 +4,7 @@ import { pillyApproach } from '../npc/encounter.js';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { pointInPoly } from '../island/safeZones.js';
 import * as THREE from 'three';
-import { musketGeo } from '../onfoot/swords.js';
+import { musketGeo, musketMuzzle, weaponEmpty } from '../onfoot/swords.js';
 import { SHORE_MUSKET } from '../onfoot/shoreCrew.js';
 
 import {populationDensity,populationBudget} from '../worldPopulation.js';
@@ -13,6 +13,26 @@ export { PATROL_SITES };
 export const PATROL_SITE = PATROL_SITES[0];
 export const PATROL_TOTAL = ALL_PATROL_SITES.reduce((n,s)=>n+s.stops.length,0);
 export const PATROL_SHOT = Object.freeze({ min:5.4, max:19, aim:.82, cooldown:3.8, halfWidth:.48, dmg:8 });
+const FLASH = .17, RELOAD = .78;
+const defaultGrip = new THREE.Vector3(0,-.014,.365);
+const hand = new THREE.Vector3(), toMark = new THREE.Vector3(), offset = new THREE.Vector3();
+
+// Rotate about the grip. The hand is off the centre line
+// and the bore sits above the grip. Both meshes use the rusty flintlock.
+function pointMusket(gun, anchor, mark, weight) {
+  if (!gun.parent) return;
+  const grip=weaponEmpty('musket','rusty','grip_r') || defaultGrip;
+  if (anchor) gun.parent.worldToLocal(anchor.getWorldPosition(hand));
+  else hand.copy(grip).multiply(gun.scale).applyQuaternion(gun.quaternion).add(gun.position);
+  if (weight>0 && mark) {
+    gun.parent.worldToLocal(toMark.copy(mark)).sub(hand);
+    const above=((weaponEmpty('musket','rusty','muzzle')?.y ?? .06)-grip.y)*gun.scale.y;
+    const pitch=Math.asin(THREE.MathUtils.clamp(above/Math.max(.01,toMark.length()),-1,1))
+      -Math.atan2(toMark.y,Math.hypot(toMark.x,toMark.z));
+    gun.rotation.set(gun.rotation.x+pitch*weight,gun.rotation.y+Math.atan2(toMark.x,toMark.z)*weight,gun.rotation.z,'YXZ');
+  }
+  gun.position.copy(hand).sub(offset.copy(grip).multiply(gun.scale).applyQuaternion(gun.quaternion));
+}
 export const PILLY_PATROL_ON = typeof location === 'undefined' || !/[?&]patrol=0(?:&|$)/.test(location.search);
 const STIR = 9, WINDUP = .48, TIMEOUT = 6.5;
 export const PATROL_STREAM = Object.freeze({wake:88,sleep:104,lowWake:70,lowSleep:86,highMax:6,lowMax:4});
@@ -110,23 +130,57 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     e.alertUntil=now+TIMEOUT;
     if (now >= nextWarning) { nextWarning=now+10; say?.('PILLY PATROL ALERTED',1700); }
   }
-  // One aimed shot at a time; lock the line at the warning, not on release.
+  // Snapshot the target at the warning so a later sidestep still works.
   function aimMusket(e,p,d) {
     e.reloadMove=null;
     e.yaw=Math.atan2(p.x-e.x,p.z-e.z);
     const dx=(p.x-e.x)/d,dz=(p.z-e.z)/d, y=world.ground(e.x,e.z)+1.27;
     const dy=((p.y??world.ground(p.x,p.z))+1.15-y)/d;
     e.aim={dx,dz,dy,x:e.x,z:e.z,at:now+PATROL_SHOT.aim,target:p.p?p:null};
+    e.flashUntil=0;
+    (e.aimPoint ??= new THREE.Vector3()).set(p.x,(p.y??world.ground(p.x,p.z))+1.15,p.z);
     e.fireAfter=now+PATROL_SHOT.aim+PATROL_SHOT.cooldown;
-    if (!e.pilly?.setWeaponPose && !e.musket) {
+    say?.('PILLY TAKING AIM · MOVE OR TAKE COVER',1200);
+  }
+  // One weapon choice after movement for both the rig and its temporary
+  // replacement. A model finishing a load uses this same state immediately.
+  function poseWeapon(e) {
+    if (!e.marksman || e.dead) return;
+    const rig=e.pilly, until=(e.flashUntil||0)-now;
+    const releasing=!!e.shotVisual;
+    let mode='melee', progress=0, weight=0;
+    if (!e.wind && !e.swing && !e.hitT) {
+      if (releasing || until>0) {
+        mode='fire'; progress=releasing?0:1-until/FLASH; weight=1;
+      } else if (e.aim) {
+        mode='aim'; progress=1-(e.aim.at-now)/PATROL_SHOT.aim;
+        weight=THREE.MathUtils.smoothstep(progress,0,.53);
+      } else if (e.flashUntil && until>-RELOAD) {
+        mode='reload'; progress=-until/RELOAD;
+        weight=1-THREE.MathUtils.smoothstep(progress,0,.28);
+      } else if (e.flashUntil && e.alertUntil>now) mode='carry';
+    }
+    if (rig?.setWeaponPose && rig.musket) {
+      if (e.musket) e.musket.visible=false;
+      if (e.o.userData.wrist) e.o.userData.wrist.visible=false;
+      rig.setWeaponPose({mode,progress});
+      if (weight>0) pointMusket(rig.musket,null,e.shotVisual||e.aimPoint,weight);
+      return rig.musket;
+    }
+    const anchor=rig?.socket || e.o.userData.wrist;
+    const draw=mode!=='melee' && !!anchor;
+    if (rig?.sword) rig.sword.visible=!draw;
+    if (e.o.userData.wrist) e.o.userData.wrist.visible=!draw;
+    if (!draw) { if (e.musket) e.musket.visible=false; return; }
+    if (!e.musket) {
       gunMat ||= new THREE.MeshLambertMaterial({vertexColors:true});
       e.musket=new THREE.Mesh(musketGeo(),gunMat);
       e.musket.name='patrol-musket'; e.musket.scale.setScalar(.70); e.o.add(e.musket);
     }
-    if (e.musket) { e.musket.position.set(0.06,1.25,0); e.musket.rotation.x=-Math.atan(dy); e.musket.visible=!e.pilly?.setWeaponPose; }
-    e.visualPitch=-Math.atan(dy);
-    if (e.pilly?.sword) e.pilly.sword.visible=false;
-    say?.('PILLY TAKING AIM · MOVE OR TAKE COVER',1200);
+    e.musket.visible=true;
+    e.musket.rotation.set(.42*(1-weight),0,0);
+    pointMusket(e.musket,anchor,e.shotVisual||e.aimPoint,weight);
+    return e.musket;
   }
   function fireMusket(e,p,aim) {
     if (!openActor(p) || !ring(e.x,e.z) || !outside(e.x,e.z)) return;
@@ -144,11 +198,14 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     e.flashUntil=now+.17;
     e.reloadSerial=(e.reloadSerial||0)+1;
     e.reloadMove={from:now+1.0,until:Math.min(now+2.25,e.fireAfter-.2),target:p.p||null,px:p.x,pz:p.z,attempted:false,goal:null};
-    shot?.(x,y,z,x+dx*end,y+dy*end,z+dz*end);
+    // Keep the established simulation line and damage origin unchanged.
+    // Effects sample the fitted gun at the end of this same render tick.
+    (e.shotVisual ??= new THREE.Vector3()).set(x+dx*end,y+dy*end,z+dz*end);
     if (hit&&!e.practice) {if(p.p)crewHurt?.(p,PATROL_SHOT.dmg);else hurt?.(PATROL_SHOT.dmg, {x,z});}
   }
   const pve = enemies({
     root:world.root, ground:world.ground, low, emitKills:false, me:actor,
+    poseWeapon,
     blocked:(x,z,e)=>!walk(x,z,e),
     separation: expanded ? PATROL_SEPARATION : undefined,
     directive(e,cap,dt) {
@@ -165,10 +222,8 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         if (e.hitT>0 || dd<PATROL_SHOT.min*.78 || Math.hypot(e.x-e.aim.x,e.z-e.aim.z)>.3) e.aim=null; // hit or close pressure interrupts aim
         else if (now>=e.aim.at) { const aim=e.aim; e.aim=null; fireMusket(e,p,aim); }
       }
-      if(e.pilly?.root&&e.hitT>0){e.aim=null;e.wind=e.swing=0;e.flashUntil=0;e.reloadMove=null;if(e.musket)e.musket.visible=false;return {x:e.x,z:e.z,chase:false,hold:true};}
+      if(e.pilly?.root&&e.hitT>0){e.aim=null;e.wind=e.swing=0;e.flashUntil=0;e.reloadMove=null;return {x:e.x,z:e.z,chase:false,hold:true};}
       const readying=!!e.aim || e.flashUntil>now;
-      if (e.musket) e.musket.visible=readying && !e.pilly?.setWeaponPose;
-      if (e.pilly?.sword) e.pilly.sword.visible=!readying;
       if (readying) return { x:e.x, z:e.z, chase:false, hold:true };
       if (e.wind > 0) {
         e.wind -= dt;
@@ -241,6 +296,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
       return { x:q[0], z:q[1], chase:false };
     },
     windup(e) {
+      e.flashUntil=0; // Keep the sword between swings until the next ranged attack.
       e.wind=WINDUP;e.windTarget=e.nextVictim?.p?e.nextVictim:null;
       if (now >= nextSwingNotice) { nextSwingNotice=now+2; say?.('PILLY WINDING UP · STEP BACK',900); }
       return WINDUP;
@@ -275,9 +331,10 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     for (const i of ids) {
       const q=stops[i];
       if (distance(p,...q)<(expanded?8:site.minSpawn) || (respawnBySlot.get(i)||0)>now || !walk(...q) || pve.list.some(e=>e.slot===i||distance(e,...q)<4)) continue;
-      const e=pve.spawn('raider',...q,{home:[hx,hz],leash:radius,tag:'local_patrol'});
+      const marksman=!pve.list.some(n=>n.marksman && !n.dead);
+      const e=pve.spawn('raider',...q,{home:[hx,hz],leash:radius,tag:'local_patrol',marksman});
       if(!e)return false;
-      Object.assign(e, { slot:i, spawnId:practice?null:site.firstId+i, practice, route:expanded?1:(i+1)%stops.length, turnAt:now+7+i*1.1, alertUntil:0, wind:0, aim:null, fireAfter:now+1.25, marksman:!pve.list.some(n=>n!==e && n.marksman && !n.dead) });
+      Object.assign(e, { slot:i, spawnId:practice?null:site.firstId+i, practice, route:expanded?1:(i+1)%stops.length, turnAt:now+7+i*1.1, alertUntil:0, wind:0, aim:null, fireAfter:now+1.25, marksman });
       if(practice){e.o.name='pilly_practice_local';e.o.userData.practice=true;}
       return true;
     }
@@ -304,15 +361,23 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     if (pve.list.length) pve.tick(Math.min(.05,dt),now);
     if(drops.length)tickDrops(dt);
     for(const e of pve.list) {
-      if(e.dead || !e.pilly?.setWeaponPose) continue;
-      const until=(e.flashUntil || 0)-now;
-      const pose=e.aim ? {mode:'aim',progress:1-(e.aim.at-now)/PATROL_SHOT.aim}
-        : until>0 ? {mode:'fire',progress:1-until/.17}
-        : until>-.78 && e.flashUntil ? {mode:'reload',progress:-until/.78}
-        : {mode:'carry'};
-      if(e.wind>0 || e.swing>0)pose.mode='melee';
-      pose.pitch=e.visualPitch||0;
-      e.pilly.setWeaponPose(pose);
+      if(e.dead || !e.marksman) continue;
+      // Sample only the effect after the current frame's arm and gun are final.
+      const gun=poseWeapon(e);
+      if(e.shotVisual){
+        const end=e.shotVisual;
+        let visible=!!gun;
+        if(gun) for(let part=gun;part;part=part.parent) {
+          if(!part.visible){visible=false;break;}
+          if(part===e.o)break;
+          if(!part.parent)visible=false;
+        }
+        if(visible && e.o.parent){
+          const {x,y,z}=gun.localToWorld(musketMuzzle());
+          if(Number.isFinite(x+y+z)) shot?.(x,y,z,end.x,end.y,end.z);
+        }
+        e.shotVisual=null;
+      }
     }
   }
   function hearShot(x,z) {

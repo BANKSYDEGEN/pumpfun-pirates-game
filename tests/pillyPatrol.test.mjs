@@ -124,14 +124,15 @@ test('Pilly marksman fires a telegraphed bounded shot; sidestep, cover and safe 
     step(10);assert.equal(shots.length,0);
     step(7);assert.equal(shots.length,1);
     assert.deepEqual(hp,[PATROL_SHOT.dmg]);
-    assert.deepEqual(muzzles,[{x:shots[0][0],z:shots[0][2]}]);
+    assert.deepEqual(muzzles,[{x:hx+.87,z:hz}],'damage direction retains the established logical origin');
+    assert.ok(Math.hypot(shots[0][0]-(hx+.87),shots[0][2]-hz)>.05,'visual starts at fitted muzzle, not logical origin');
     assert.ok(shots[0][3]-shots[0][0]<=PATROL_SHOT.max);
     step(10);assert.equal(shots.length,1,'cannot spam on the next frame');
 
     prime(); p.z+=2;step(18);
     assert.equal(shots.length,2);assert.deepEqual(hp,[PATROL_SHOT.dmg],'sidestep beats a locked line');
     prime();trees=true;step(18);trees=false;
-    assert.equal(shots.length,3);assert.ok(shots[2][3]-shots[2][0]<=1.8+1e-5);assert.equal(hp.length,1);
+    assert.equal(shots.length,3);assert.ok(shots[2][3] <= hx+.87+1.8+1e-5);assert.equal(hp.length,1);
     prime();terrain=true;step(18);terrain=false;
     assert.equal(shots.length,4);assert.ok(shots[3][3]-shots[3][0]<5);assert.equal(hp.length,1);
 

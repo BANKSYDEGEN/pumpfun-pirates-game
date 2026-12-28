@@ -651,8 +651,8 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     chop.rotation.set(.36 + breath - 1.06*coil + 1.02*drive + .62*follow - .32*flinch,
       .11 - .58*coil + .28*drive + .49*follow, .14 + .43*coil - .12*drive - .32*follow,'YXZ');
   }
-  // Applied after locomotion each frame. No simulation or hit origin is
-  // sampled from this pose; the existing enemy attack decides when to play it.
+  // The encounter owns timing. It finishes the barrel alignment after this
+  // pose, then samples the fitted musket's muzzle on the release frame.
   function setWeaponPose({ mode='carry', progress=0, pitch=0 } = {}) {
     if(!fit)return;
     const { hand,prop,bind,weaponEmpty,bone,base,pose,lift,forward,point,fallback }=fit;
@@ -667,7 +667,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     bone.quaternion.copy(pose);
     bone.localToWorld(point.copy(bind)); g.worldToLocal(point); hand.position.copy(point);
     prop.rotation.set(.42*(1-shoulder) + Math.max(-.28,Math.min(.28,pitch))*shoulder - .31*recoil + .50*load,
-      -.44*load, -.10*(1-shoulder));
+      -.44*load, -.10*(1-shoulder), 'YXZ');
     const grip=weaponEmpty('musket','rusty','grip_r') || fallback;
     prop.position.copy(hand.position).sub(point.copy(grip).multiplyScalar(PILLY_PATROL_PROP_SCALE).applyQuaternion(prop.quaternion));
     prop.visible=!melee; sw.visible=melee;

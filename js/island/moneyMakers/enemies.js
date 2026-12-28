@@ -27,11 +27,12 @@ function dressPilly(e, ctx) {
   e.pilly = { pending: true };
   pillyLoad().then(m => m.makePillyRaider({ low: !!isLow(ctx), horde: e.tag === 'horde', armed: e.tag === 'local_patrol' && e.marksman === true, phase:pillyVisualPhase(e.id,e.hx,e.hz) })).then(P => {
     if (!e.o.parent || e.dead) { P.dispose?.(); return; }   // already gone
-    if (e.musket) e.musket.visible = false;
+    if (e.musket) { e.musket.removeFromParent(); e.musket = null; }
     // Retire the whole fallback branch once the real rig takes over.
     e.o.userData.hips.removeFromParent();
     e.o.userData = {};
     e.o.add(P.root); e.pilly = P; e.o.userData.pilly = P;
+    ctx.poseWeapon?.(e);
   }).catch(err => { e.pilly = null; console.warn('[pilly-raiders] fallback to the bone raider', err); });
 }
 
@@ -151,11 +152,16 @@ function poseSkeleton(e, moving, chase, dt, t) {
   elbows[0].rotation.x = -.53 - .65*coil + .40*drive;
   arms[1].rotation.x = -.19 + .42*sway - .77*coil + .60*drive;
   elbows[1].rotation.x = -.46 - .48*rig.gait;
+  // Keep the temporary marksman's wrist up while the native rig streams.
+  if (e.aim || (e.flashUntil > t && !e.swing)) {
+    arms[0].rotation.x = -1.12;
+    elbows[0].rotation.x = -.73;
+  }
   // +Y blade, aimed about the wrist rather than rotating the entire arm
   // through the floor. The tip crosses +Z on the contact frame.
   wrist.rotation.x = .5 - 1.28*coil + .96*drive + .62*follow - arms[0].rotation.x - elbows[0].rotation.x;
   wrist.rotation.z = .17 + .35*coil + .05*drive - .62*follow;
-  wrist.visible = !e.musket?.visible;
+  if (!e.marksman) wrist.visible = !e.musket?.visible;
 }
 // ctx: { scene/root (THREE.Group to add to), ground(x,z), blocked(x,z), me() -> {x,z,y,alive}, hurt(n, kind), say(msg) }
 export function createEnemies(ctx) {
@@ -168,6 +174,7 @@ export function createEnemies(ctx) {
     const hpBar = healthStrip(o); hpBar.position.y = 2.25 * (K.scale || 1) / (o.scale.x || 1);
     const e = { id: ++uid, kind, K, o, x, z, hx: opt.home?.[0] ?? x, hz: opt.home?.[1] ?? z, leash: opt.leash ?? 16, hp: opt.hp ?? K.hp, max: opt.hp ?? K.hp, cool: 0.6 + Math.random(), yaw: Math.random() * 6.28,
       dead: 0, walk: 0, swing: 0, windup: RAIDER_WINDUP, tag: opt.tag || '', aggro: opt.aggro ?? 13, bar: hpBar, hitT: 0 };
+    if (opt.marksman === true) e.marksman = true;
     if (typeof opt.onDefeat === 'function') e.onDefeat = opt.onDefeat;
     updateHp(e); list.push(e); if ((kind === 'stalker' || kind === 'raider' || kind === 'captain' || kind === 'gladiator') && PILLY_RAIDERS && typeof document !== 'undefined' && opt.pilly !== false) dressPilly(e, ctx); return e;
   }
