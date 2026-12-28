@@ -275,10 +275,11 @@ export function nativeViewHook(obj,side,female){
   out.userData.hookFit={cup,bx,by,aperture:new T.Vector3(px/Math.max(1,c)*.76,py/Math.max(1,c)*.76,cup-(hi-lo)+.025)};
   hooks.set(src,out);return out;
 }
-export function viewArmAtlas(mesh){
+export function viewArmAtlas(mesh,detail=false){
   const source=Array.isArray(mesh?.material)?mesh.material[0]:mesh?.material;
   // Vertex colors on Costume meshes are their real original material, not a skin dye.
   const map=source?.map;
+  detail=!!(detail&&map);
   const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.79,side:T.DoubleSide});
   const uniforms={armWet:{value:0},armAtlas:{value:map||null},armDye:{value:new T.Color()},armDyeOn:{value:0}};
   m.userData.armUniforms=uniforms;
@@ -300,7 +301,9 @@ export function viewArmAtlas(mesh){
       float fibers=sin(1030.*weave.x+2.*sin(85.*weave.y))*sin(890.*weave.y);
       float folds=sin(141.*weave.y+2.2*sin(42.*weave.x));
       float cloth=1.-vNativeMask.x;
-      float hem=abs(vNativeMask.y-.022);
+      ${detail?`float cuffTrim=cloth*step(1.5,vNativeMask.y);
+      float roll=vNativeMask.y-2.*cuffTrim;
+      float hem=abs(roll-.022);`:'float hem=abs(vNativeMask.y-.022);'}
       float thread=cloth*(1.-smoothstep(.00045,.0016+footprint,hem))*smoothstep(-.45,.33,sin(843.*weave.y));
       diffuseColor.rgb+=vec3(.20,.13,.062)*thread*detail;
       float skin=vNativeMask.x*vNativeMask.y;
@@ -308,8 +311,18 @@ export function viewArmAtlas(mesh){
       seed+=dot(seed,seed.yxz+33.33);
       float grain=fract((seed.x+seed.y)*seed.z)-.5;
       float warmth=.5+.5*sin(46.*weave.x+sin(68.*weave.y));
-      diffuseColor.rgb*=1.+cloth*(.068*fibers*detail+.026*folds)+skin*grain*detail*.033;
+      diffuseColor.rgb*=1.+cloth*(.068*fibers*detail+.026*folds)+skin*grain*detail*${detail?'.055':'.033'};
       diffuseColor.rgb*=mix(vec3(1.),vec3(1.014,.981,.955),warmth*skin);
+      ${detail?`// Woven jacquard in the real accent-dyed cuff, filtered before
+      // the stitch gets smaller than a pixel. Use the original dye and
+      // no geometry, attachment, skin pigment or extra material.
+      float phi=atan(vHandGrain.y+0.00001,vHandGrain.x+0.00001);
+      float ring=phi*9.;
+      float band=cuffTrim*(1.-smoothstep(.039,.047,abs(roll-.102)));
+      float braided=abs(abs(roll-.102)-.024*abs(cos(ring)));
+      float trimPiping=abs(abs(roll-.102)-.034);
+      float stitch=band*(1.-smoothstep(.0028,.0054+footprint,min(braided,trimPiping)))*detail;
+      diffuseColor.rgb*=1.-band*.30+stitch*.72;`:""}
       diffuseColor.rgb*=1.-armWet*(.06*skin+.16*cloth);
       // Fit a continuous leather lining in local coordinates. Interpolating
       // darkened skin vertices across long triangles left streaks up the arm.
@@ -318,12 +331,12 @@ export function viewArmAtlas(mesh){
       vec3 lining=mix(vec3(.067,.029,.014)*(1.+.13*grain),vec3(.52,.25,.075),piping);
       diffuseColor.rgb=mix(diffuseColor.rgb,lining,socket);`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=clamp(.81-.14*skin+.06*cloth+grain*.048*detail-armWet*(.14+.11*skin),.36,.96);`)
+        roughnessFactor=clamp(.81-${detail?'.105':'.14'}*skin+.06*cloth+grain*.048*detail-armWet*(.14+.11*skin),.36,.96);`)
       .replace('#include <opaque_fragment>',`
         float wrap=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.);
         outgoingLight+=diffuseColor.rgb*vec3(.13,.065,.036)*wrap*skin;
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey=()=>map?'v9-arm-atlas-2':'v9-arm-colour-2';
+  m.customProgramCacheKey=()=>map?(detail?'v9-arm-atlas-cuff2':'v9-arm-atlas-2'):'v9-arm-colour-2';
   return m;
 }

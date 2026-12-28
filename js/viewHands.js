@@ -2,6 +2,7 @@ import * as T from 'three';
 import {createDigGrip,seatGrip,sealWrist} from './viewGripV9.js';
 import {groundPose,swimPose,swimElbow,swimForearmLength,freeWrist,bladeIndex,braceWeight,offGuard,swimSwordPose} from './viewMotion.js';
 import {nativeViewArms,nativeViewHook,viewArmAtlas} from './nativeViewArm.js';
+import {gfxFlags} from './phoneMode.js';
 import {suitMaterial} from './onfoot/scubaSuit.js';
 import {weaponEmpty} from './onfoot/swords.js';
 import { musketDisplay } from './onfoot/musketDisplay.js';
@@ -306,14 +307,14 @@ function paintedTone(avatar){
 // Refit the actual worn top from bind space. Forearm panels, cuff edges,
 // studs, dyes and privateer trim are copied together. Never parent, skin,
 // recolour or dispose the world pirate's mesh. The player keeps ownership of the source.
-function wornSleeve(item,side,female,base){
+function wornSleeve(item,side,female,base,detail=false){
   const src=item?.obj?.geometry,bones=item?.obj?.skeleton?.bones;
   const id=item?.id||'';
   const tee=id==='cloth_tshirt',linen=id==='shirt';
   if(!item?.nativeCut||!src?.index||!bones||
      !(tee||linen||id==='suit'||id==='cloth_coat'||id.startsWith('privateer_')))return null;
   const bone=bones.findIndex(b=>b.name.replace(/\W/g,'')===(side<0?'forearmL':'forearmR'));
-  const {position:p,color:c,normal:n,skinIndex:j}=src.attributes;
+  const {position:p,color:c,normal:n,skinIndex:j,_tint:trimTag}=src.attributes;
   if(bone<0||!p||!c||!n||!j)return null;
   const cuff=female?(tee?.227:linen?.327:.358):(tee?.258:linen?.315:.346);
   const start=tee?.445:linen?.149:.070;
@@ -350,7 +351,13 @@ function wornSleeve(item,side,female,base){
     norm.push(nx/len,ny/len,nz/len);
     const fold=1+2.1*pleat;
     rgb.push(c.getX(i)*fold,c.getY(i)*fold,c.getZ(i)*fold);roles.push(255);tones.push(1);
-    if(atlas){atlas.push(0,0);areas.push(0,Math.abs(z-start));}
+    if(atlas){
+      atlas.push(0,0);
+      // The native tailor's actual coat cuff is accent dye slot 3. Mark only
+      // its existing surfaces for a woven trim finish; no extra accessory.
+      const cuffTrim=detail&&(id==='suit'||id==='cloth_coat')&&trimTag?.getX(i)===3;
+      areas.push(0,Math.abs(z-start)+(cuffTrim?2:0));
+    }
     map.set(i,index);return index;
   }
   const keep=i=>(j.getY(i)===bone||j.getX(i)===bone)&&-side*p.getX(i)>.145&&p.getY(i)>.53;
@@ -745,7 +752,7 @@ export function createViewHands(scene) {
   const wristOffset=new T.Vector3();
   let wetness=0;
   const palette=Array.from({length:4},()=>new T.Color());
-  let lastAvatar,lastNative,lastTint,lastRed,lastGreen,lastBlue,lastGear,lastColors,lastDiving,lastSkin,lastCut,lastVersion,lastSkinIndex,lastDye,lastTop,lastBody,styled=false;
+  let lastAvatar,lastNative,lastTint,lastRed,lastGreen,lastBlue,lastGear,lastColors,lastDiving,lastSkin,lastCut,lastVersion,lastSkinIndex,lastDye,lastTop,lastBody,lastArmDetail,styled=false;
   const locked=[false,false],localZ=new T.Vector3(),bone=new T.Vector3();
   const deltaQ=new T.Quaternion(),correction=new T.Quaternion();
   function sabreGrip(root,side){
@@ -807,11 +814,12 @@ export function createViewHands(scene) {
     const female=!!(avatar?.female??gear?.body);
     const active=avatar?._v7Tint;
     const tint=active?.v7On?.value?.x?active.v7Skin?.value:null;
-    const refit=atlasMesh!==real||lastNative!==real?.geometry||lastCut!==cut||lastVersion!==version||lastBody!==female||lastTop!==gear?.outfit;
+    const armDetail=!!(body&&real===standard&&(Array.isArray(real?.material)?real.material[0]:real?.material)?.map&&avatar.lod==='hi'&&!avatar._compactV9&&gfxFlags.nativeTex&&!gfxFlags.compact&&!gfxFlags.phoneMode&&!avatar.footMesh&&data?.pirateSkin!=='skeleton'&&data?.pirateSkin!=='pilly');
+    const refit=lastArmDetail!==armDetail||atlasMesh!==real||lastNative!==real?.geometry||lastCut!==cut||lastVersion!==version||lastBody!==female||lastTop!==gear?.outfit;
     if(!styled||refit||avatar!==lastAvatar||tint!==lastTint||tint?.r!==lastRed||tint?.g!==lastGreen||tint?.b!==lastBlue||
        gear!==lastGear||colors!==lastColors||diving!==lastDiving||data?.pirateSkin!==lastSkin||
        lastSkinIndex!==gear?.skinColor||lastDye!==gear?.outfitColor){
-      lastNative=real?.geometry;lastCut=cut;lastVersion=version;lastBody=female;lastTop=gear?.outfit;
+      lastArmDetail=armDetail;lastNative=real?.geometry;lastCut=cut;lastVersion=version;lastBody=female;lastTop=gear?.outfit;
       lastSkinIndex=gear?.skinColor;lastDye=gear?.outfitColor;
       styled=true;lastGear=gear;lastColors=colors;lastDiving=diving;lastSkin=data?.pirateSkin;
       const cloth=outfitColors(gear?.outfit,clothColors(gear,colors));
@@ -826,7 +834,7 @@ export function createViewHands(scene) {
       palette[2].set(diving?'#5daab0':bare?skin:cloth.trim);
       palette[3].set('#92959b');
       if(refit||atlasMesh!==real){
-        atlasMesh=real;atlasMat?.dispose();diveMat?.dispose();atlasMat=real?viewArmAtlas(real):null;
+        atlasMesh=real;atlasMat?.dispose();diveMat?.dispose();atlasMat=real?viewArmAtlas(real,armDetail):null;
         diveMat=real&&diving?suitMaterial(female,avatar?.lod==='lo',true):null;
       }
       if(!diving&&diveMat){diveMat.dispose();diveMat=null;}
@@ -842,7 +850,7 @@ export function createViewHands(scene) {
         style.native=native;style.skinMat=native?(diving?diveMat:atlasMat):mat;
         if(refit){
           style.fitted?.dispose();
-          style.fitted=cut&&(!avatar?.footMesh||skeleton)?wornSleeve(item,i?1:-1,female,native?.bare||style.bare):null;
+          style.fitted=cut&&(!avatar?.footMesh||skeleton)?wornSleeve(item,i?1:-1,female,native?.bare||style.bare,armDetail&&!!native):null;
         }
         const fore=diving?(native?.bare||style.dive):style.fitted||native?.bare||((bare||avatar?.footMesh)?style.bare:style.coat);
         style.fore=fore;h.children[1].geometry=fore;
