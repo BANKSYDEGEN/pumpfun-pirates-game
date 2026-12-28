@@ -1575,7 +1575,26 @@ export function createPvp(K) {
   }
   // [cannon-snake t2437u]: ball hits hull+deck only (not sails/spyglass). Mirror js/broadsideAim.js hullHitY1.
   const ballY1 = (s) => { const ud = s.mesh?.userData || {}, deck = ud.deckY, depth = ud.depth || 3, top = Number.isFinite(deck) ? deck + 1.2 : depth * 0.75 + 1.4; return (s.y || 0) + Math.max(2.2, Math.min(top, 6.5)); };
-  const inside = (s, p) => { const [lx, lz] = K.toLocal(s, p.x, p.z), u = s.mesh.userData; return Math.abs(lx) < u.beam / 2 + 0.7 && Math.abs(lz) < (u.hitLen || u.len) / 2 + 0.6 && p.y > s.y - 1.5 && p.y < ballY1(s); };
+  // Harbor Pilly hulls are rendered with a longer profile, body lift and
+  // wave pitch/roll. Keep the legacy hit volume and add only the physical
+  // hull/deck where it extends beyond that volume; never extend player PvP.
+  const hullHitPoint = new THREE.Vector3();
+  function pillyHullHit(s,p) {
+    const u=s.mesh?.userData, h=u?.swimHull, body=u?.body;
+    if(!h||!body||Math.hypot(p.x-s.x,p.z-s.z)>Math.hypot(u.len||0,u.beam||0)*.6+(u.depth||3)+1)return false;
+    const scale=Math.abs(s.mesh.scale.x)||1, pad=.34/scale;
+    body.worldToLocal(hullHitPoint.copy(p));
+    const {x,y,z}=hullHitPoint;
+    if(z<h.z0-pad||z>h.z1+pad)return false;
+    const t=h.tAt(Math.max(h.z0,Math.min(h.z1,z)));
+    const rim=h.rim(t,z), keel=h.shape.keel(t), top=h.shape.top(t);
+    if(y<keel-pad||y>top+.6/scale+pad)return false;
+    // Match the rounded cross-section in ships.js; on deck use gunwale width.
+    const d=Math.max(0,Math.min(1,(rim-y-pad)/Math.max(.001,rim-keel))), v=Math.pow(d,1/1.1);
+    const hw=h.shape.halfW(t)*Math.pow(Math.sqrt(Math.max(0,1-v*v)),.42)*(1-.08*Math.pow(1-v,3));
+    return Math.abs(x)<=hw+pad;
+  }
+  const inside = (s, p) => { const [lx, lz] = K.toLocal(s, p.x, p.z), u = s.mesh.userData; return (Math.abs(lx) < u.beam / 2 + 0.7 && Math.abs(lz) < (u.hitLen || u.len) / 2 + 0.6 && p.y > s.y - 1.5 && p.y < ballY1(s)) || (where==='harbor'&&s.net?.kind==='bot'&&pillyHullHit(s,p)); };
   // [backpack-pvp] Option B helpers
   const unmannedLocal = () => { const d = K.dock; return !!(d?.on && (d.docking?.mode === 'docked' || d.ownerAway())); };
   function shipProtectedHarbor(s) {
