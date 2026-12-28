@@ -3,7 +3,7 @@ import {getRunLevels} from '../shop.js';
 import { gfxFlags } from '../phoneMode.js';
 import {routineActionNotice,mountGameNotice} from '../actionNotices.js';
 import {coastContacts} from '../wildlifeContact.js';
-import { populationEnabled } from '../worldPopulation.js';
+import { populationEnabled, strongholdPopulationEnabled } from '../worldPopulation.js';
 import {pointInPoly} from '../island/safeZones.js';
 import {prepareLowerGunners,setLowerGunnersVisible} from '../crew.js';
 import {cargoControl,commandBulkhead,advanceBulkhead} from '../gunDeck.js';
@@ -1274,14 +1274,21 @@ export async function createDock(ctx) {
     peerPosition:id=>{const p=fnet.peers.get(id),o=p?.pirate?.object;if(!o?.visible)return null;return{x:o.position.x,y:o.position.y,z:o.position.z,yaw:o.rotation.y,ground:true};},
     respawnAt:(p,yaw)=>{walker.enter(p.x,p.z,yaw);crewF?.enter(paceShoreCrew);petF?.enter(walker.w);},
     toast:(m,ms)=>toast(m,ms),gold:r=>{try{ctx.pvp()?.serverGold?.(r.gold,{rev:r.rev??null,owner:!!r.owner});ctx.sfx?.coin?.();}catch{}}});
+  // The ordinary garrison should still be visible during a protected visit.
+  // Separate streaming position from combat eligibility; no owner god/frozen,
+  // downed, respawn guard or grace state can attack, fight crew or earn Booty.
+  const patrolStreamActor=()=>{
+    const w=walker.w;
+    if(!harborOn()||!onFoot||!w.active||w.swim||zip?.riding||ladders?.climbing)return null;
+    return {x:w.x,y:w.y,z:w.z,alive:true};
+  };
   patrol = createPillyPatrol({ world, layout, low: LOW || touch, say: toast, reward:patrolRewards,
-    strongholdEnabled:()=>window.PFP_INV_FLAGS?.bell_stronghold===true,
+    strongholdEnabled:strongholdPopulationEnabled, streamActor:patrolStreamActor,
     actor: () => {
-      const w=walker.w;
-      if (!harborOn() || !onFoot || !w.active || w.swim || zip?.riding || ladders?.climbing ||
-          battle.me.down > 0 || battle.me.guard > 0 || ADM.god || ADM.frozen ||
+      const p=patrolStreamActor();
+      if (!p || battle.me.down > 0 || battle.me.guard > 0 || ADM.god || ADM.frozen ||
           graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)>0) return null;
-      return {x:w.x, y:w.y, z:w.z, alive:true};
+      return p;
     },
     hurt: (n, muzzle) => battle.takePatrolHit(n, undefined, muzzle),
     crewDefender:(e,p,allow)=>shoreCombat.defender(e,p,allow),crewHurt:(c,n)=>shoreCombat.hurt(c,n),

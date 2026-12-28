@@ -1,4 +1,4 @@
-// Local, opaque close-range meadow. Shared with the already-rendered flower
+// Optional two-density opaque meadow. Shared with the already-rendered flower
 // program: no shader variant, texture, shadow, collision or network state.
 import * as THREE from 'three';
 const SPACING=.52;
@@ -36,87 +36,139 @@ export function meadowBlades(){
  g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(idx);g.computeVertexNormals();
  return g;
 }
-// Fixed world grid, bounded staged placement. Only touch instance buffers
-// when placement, distance fade, contact or weather really changes; standing
-// still no longer incurs 10Hz whole-field CPU matrix/colour reuploads.
-// The shared vertex program continuously sways each visible blade instead.
+// The close field keeps its original 7 curved blades/21 triangles and
+// physical contact. Five wider, simpler opaque leaves cover the distance
+// where that detail cannot be resolved. No billboards, texture or new shader.
+export function meadowDistantBlades(){
+ const p=[],c=[],idx=[],col=new THREE.Color();
+ const push=(x,y,z,t)=>{p.push(x,y*WIND_HEIGHT,z);col.setHex(t);c.push(col.r,col.g,col.b);};
+ const heights=[.32,.47,.39,.51,.29],tips=[0x81974c,0x94a359,0x84934e,0xa6aa6d,0x788f45];
+ for(let i=0;i<5;i++){
+   const a=i*2.39996+(rand(i,17,23)-.5)*.9,dx=Math.cos(a),dz=Math.sin(a);
+   const r=.23+.13*rand(i,17,9),rx=Math.cos(a)*r,rz=Math.sin(a)*r;
+   const bend=.13+.22*rand(i,17,4),w=.026+.012*rand(i,17,3),base=p.length/3;
+   push(rx-dz*w,0,rz+dx*w,0x344d22);push(rx+dz*w*.76,0,rz-dx*w*.76,0x405a29);
+   push(rx+dx*bend,heights[i],rz+dz*bend,tips[i]);idx.push(base,base+1,base+2);
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+ g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(idx);g.computeVertexNormals();
+ return g;
+}
+const radius=(size,spacing)=>(size*.5-.35)*spacing;
+export function meadowCoverage(ultra,xr=false){
+ const near=radius(meadowTier(false,ultra,xr),SPACING);
+ // High: 11.8m, Ultra: 17m. XR retains the original budget and near field.
+ return xr?{near,far:0,spacing:0,side:0}:ultra?{near,far:radius(33,1.05),spacing:1.05,side:33}:{near,far:radius(25,.97),spacing:.97,side:25};
+}
+// Each tier owns a stationary world lattice. Placement work is shared below,
+// including the original 3 rendered-terrain height reads per eligible root.
 export function createMeadow({root,material,low=false,ultra=false,allow,height}){
  const sizeMax=meadowTier(low,ultra,false);if(!sizeMax||!material)return null;
- const cap=sizeMax*sizeMax,g=meadowBlades(),mesh=new THREE.InstancedMesh(g,material,cap);
- mesh.name='island_meadow';mesh.frustumCulled=false;mesh.visible=false;mesh.count=0;mesh.raycast=()=>{};root.add(mesh);
- mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
- const white=new THREE.Color(0xffffff);mesh.setColorAt(0,white);mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+ const coverage=meadowCoverage(ultra);
  const pos=new THREE.Vector3(),rot=new THREE.Quaternion(),heading=new THREE.Quaternion(),normal=new THREE.Vector3(),up=new THREE.Vector3(0,1,0),scaleV=new THREE.Vector3(),mat=new THREE.Matrix4(),color=new THREE.Color();
- const cache=new Map();let queue=[],cx,cz,side=0,revision,lastUpdate=-Infinity,lastClock=-Infinity,settlesAt=-Infinity,dirty=true;
- let lastX=NaN,lastY=NaN,lastZ=NaN,lastStorm=NaN,lastWinter=NaN;
- function hide(){mesh.visible=false;mesh.count=0;if(side){side=0;queue=[];cache.clear();}lastUpdate=-Infinity;settlesAt=-Infinity;dirty=true;}
- function refresh(x,z,size,rev){
-   if(rev!==revision||side!==size){cache.clear();revision=rev;settlesAt=-Infinity;}
-   else for(const [k,a] of cache)if(Math.abs(a.i-x)> (size>>1)||Math.abs(a.j-z)> (size>>1))cache.delete(k);
-   cx=x;cz=z;side=size;queue=[];
-   for(let j=-(size>>1);j<= (size>>1);j++)for(let i=-(size>>1);i<= (size>>1);i++){
-      const gx=x+i,gz=z+j,key=gx+','+gz;if(!cache.has(key))queue.push({i:gx,j:gz,key,d:i*i+j*j});
+ function layer(name,g,cap,spacing,distant){
+   const mesh=new THREE.InstancedMesh(g,material,cap);
+   mesh.name=name;mesh.frustumCulled=false;mesh.visible=false;mesh.count=0;mesh.raycast=()=>{};root.add(mesh);
+   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+   mesh.setColorAt(0,new THREE.Color(0xffffff));mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+   const cache=new Map();let queue=[],cx,cz,side=0,revision,lastUpdate=-Infinity,settlesAt=-Infinity,dirty=true;
+   let lastX=NaN,lastY=NaN,lastZ=NaN,lastStorm=NaN,lastWinter=NaN;
+   function hide(){mesh.visible=false;mesh.count=0;if(side){side=0;queue=[];cache.clear();}lastUpdate=-Infinity;settlesAt=-Infinity;dirty=true;}
+   function prepare(w,size,rev){
+     const x=Math.floor(w.x/spacing),z=Math.floor(w.z/spacing);
+     if(x===cx&&z===cz&&size===side&&rev===revision)return;
+     const reset=rev!==revision||side!==size;
+     // A cell's jittered root cannot enter this disk from *any* position
+     // in the current player grid cell once both axis gaps exceed it.
+     // Skip those invisible square-grid corners without changing any
+     // visible root, even right at a grid boundary.
+     const reach=radius(size,spacing)/spacing,reachSq=reach*reach;
+     const pastEdge=(i,j)=>{
+       if(!distant)return false;
+       const dx=Math.max(0,Math.abs(i)-.90),dz=Math.max(0,Math.abs(j)-.90);
+       return dx*dx+dz*dz>reachSq;
+     };
+     if(reset){cache.clear();revision=rev;settlesAt=-Infinity;mesh.visible=false;mesh.count=0;}
+     else for(const [k,a] of cache)if(Math.abs(a.i-x)>(size>>1)||Math.abs(a.j-z)>(size>>1)||pastEdge(a.i-x,a.j-z))cache.delete(k);
+     cx=x;cz=z;side=size;queue=[];
+     for(let j=-(size>>1);j<=(size>>1);j++)for(let i=-(size>>1);i<=(size>>1);i++){
+       const gx=x+i,gz=z+j,key=gx+','+gz,d=i*i+j*j;
+       // The sparse ring's hidden centre is last in its placement queue.
+       if(!pastEdge(i,j)&&!cache.has(key))queue.push({i:gx,j:gz,key,d:d+(distant&&Math.sqrt(d)*spacing<coverage.near*.50?size*size:0)});
+     }
+     queue.sort((a,b)=>b.d-a.d);dirty=true;
+     if(reset||!distant)lastUpdate=-Infinity;
    }
-   queue.sort((a,b)=>b.d-a.d);dirty=true;
+   function fill(budget,t){
+     for(;budget>0&&queue.length;budget--){
+       const {i,j,key}=queue.pop(),px=(i+.12+.76*rand(i,j,159))*spacing,pz=(j+.12+.76*rand(j,i,831))*spacing;
+       const record={i,j};cache.set(key,record);
+       if(!allow(px,pz))continue;
+       const y=height(px,pz),right=height(px+.16,pz),front=height(px,pz+.16);
+       if(!Number.isFinite(y)||!Number.isFinite(right)||!Number.isFinite(front))continue;
+       const dx=(right-y)/.16,dz=(front-y)/.16;if(dx*dx+dz*dz>.49)continue;
+       normal.set(-dx,1,-dz).normalize();rot.setFromUnitVectors(up,normal);
+       heading.setFromAxisAngle(up,(rand(i,j,8921)-.5)*2.0);rot.multiply(heading);
+       Object.assign(record,{x:px,y,z:pz,baseRot:rot.clone(),
+         size:(.84+.19*Math.sin(px*.91+pz*.27))*(.75+.53*rand(i,j,452)),born:t,
+         radius:.83+.17*rand(i,j,901),tint:.86+.14*rand(i,j,123)});
+       settlesAt=Math.max(settlesAt,t+.35);dirty=true;
+     }
+     return budget;
+   }
+   function draw(w,t,opts){
+     const storm=clamp(opts.storm||0),winter=opts.winter?1:0;
+     const moved=Math.abs(w.x-lastX)+Math.abs(w.z-lastZ)>(distant?.35:.022)||(!distant&&Math.abs(w.y-lastY)>.03);
+     const changed=moved||Math.abs(storm-lastStorm)>.018||winter!==lastWinter;
+     if(!dirty&&!changed&&lastUpdate>=settlesAt)return;
+     if(t-lastUpdate<(distant?.20:.1))return;
+     lastUpdate=t;lastX=w.x;lastY=w.y;lastZ=w.z;lastStorm=storm;lastWinter=winter;dirty=false;
+     const outer=radius(side,spacing),inner=outer*(distant?.48:.56);
+     let n=0;
+     for(const a of cache.values()){
+       if(a.x===undefined)continue;
+       const dx=a.x-w.x,dz=a.z-w.z,d=Math.hypot(dx,dz),r=outer*a.radius;
+       // Overlap the near fade rather than exposing a ring seam. Decrease
+       // both dimensions smoothly over half the distant radius (with
+       // deterministic variation in each root's outer limit).
+       const handoff=distant?smooth((d-coverage.near*.46)/(coverage.near*.52)):1;
+       const grow=handoff*(1-smooth((d-inner)/Math.max(.15,r-inner)))*smooth((t-a.born)/.35);
+       if(grow<.035)continue;
+       const contact=distant?0:(1-smooth((d-.10)/.57))*(1-smooth((Math.abs(w.y-a.y)-.3)/.65));
+       const s=a.size*grow;
+       scaleV.set(s,s*(1-.23*winter)*(1-.32*contact)/WIND_HEIGHT,s);
+       pos.set(a.x,a.y-.018,a.z);mat.compose(pos,a.baseRot,scaleV);
+       const press=d>.0001?contact*.93/d:0,wind=storm*.34;
+       // Bend the height column only; the root plane remains planted.
+       mat.elements[4]+=scaleV.y*(.8*wind+dx*press);
+       mat.elements[6]+=scaleV.y*(.6*wind+dz*press);
+       mesh.setMatrixAt(n,mat);
+       color.setRGB(a.tint*(1-.12*winter),a.tint*(1-.05*winter),a.tint*(1+.02*winter));mesh.setColorAt(n,color);n++;
+     }
+     mesh.count=n;mesh.visible=n>0;
+     if(n){for(const attr of [mesh.instanceMatrix,mesh.instanceColor]){attr.clearUpdateRanges();attr.addUpdateRange(0,n*attr.itemSize);attr.needsUpdate=true;}}
+   }
+   return {mesh,hide,prepare,fill,draw,get pending(){return queue.length;},get sampled(){return cache.size;},
+     dispose(){hide();mesh.removeFromParent();g.dispose();mesh.dispose();}};
  }
+ const near=layer('island_meadow',meadowBlades(),sizeMax*sizeMax,SPACING,false);
+ let far=null,lastClock=-Infinity;
+ function hide(){near.hide();far?.hide();}
  function update(w,t,opts={},rev=0,xr=false){
    const size=meadowTier(low,ultra,xr);
    if(!size||opts.all||!w||!Number.isFinite(w.x+w.y+w.z+t)){hide();return;}
    if(t<lastClock)hide();lastClock=t;
-   const x=Math.floor(w.x/SPACING),z=Math.floor(w.z/SPACING);
-   if(x!==cx||z!==cz||size!==side||rev!==revision){refresh(x,z,size,rev);lastUpdate=-Infinity;}
-   for(let budget=xr?6:10;budget>0&&queue.length;budget--){
-      const cell=queue.pop(),{i,j,key}=cell;
-      const px=(i+.12+.76*rand(i,j,159))*SPACING,pz=(j+.12+.76*rand(j,i,831))*SPACING;
-      const record={i,j};cache.set(key,record);
-      if(!allow(px,pz))continue;
-      const y=height(px,pz),right=height(px+.16,pz),front=height(px,pz+.16);
-      if(!Number.isFinite(y)||!Number.isFinite(right)||!Number.isFinite(front))continue;
-      const dx=(right-y)/.16,dz=(front-y)/.16;if(dx*dx+dz*dz>.49)continue;
-      normal.set(-dx,1,-dz).normalize();rot.setFromUnitVectors(up,normal);
-      // Directional families vary the silhouettes but keep shader breeze
-      // mostly coherent, instead of spinning each clump through a full turn.
-      heading.setFromAxisAngle(up,(rand(i,j,8921)-.5)*2.0);rot.multiply(heading);
-      Object.assign(record,{x:px,y,z:pz,baseRot:rot.clone(),
-        size:(.84+.19*Math.sin(px*.91+pz*.27))*(.75+.53*rand(i,j,452)),born:t,
-        radius:.83+.17*rand(i,j,901),tint:.86+.14*rand(i,j,123)});
-      settlesAt=Math.max(settlesAt,t+.35);dirty=true;
-   }
-   const storm=clamp(opts.storm||0),winter=opts.winter?1:0;
-   const moved=Math.abs(w.x-lastX)+Math.abs(w.z-lastZ)>.022||Math.abs(w.y-lastY)>.03;
-   const changed=moved||Math.abs(storm-lastStorm)>.018||winter!==lastWinter;
-   // Include the final fade completion frame even if the preceding update
-   // landed just before settlesAt. The timestamp is game-time, not camera.
-   if(!dirty&&!changed&&lastUpdate>=settlesAt)return;
-   if(t-lastUpdate<.1)return;
-   lastUpdate=t;lastX=w.x;lastY=w.y;lastZ=w.z;lastStorm=storm;lastWinter=winter;
-   dirty=false;
-   const outer=(size*.5-.35)*SPACING,inner=outer*.56;
-   let n=0;
-   for(const a of cache.values()){
-      if(a.x===undefined)continue;
-      const dx=a.x-w.x,dz=a.z-w.z,d=Math.hypot(dx,dz);
-      const radius=outer*a.radius;
-      const grow=(1-smooth((d-inner)/Math.max(.15,radius-inner)))*smooth((t-a.born)/.35);
-      if(grow<.035)continue;
-      const contact=(1-smooth((d-.10)/.57))*(1-smooth((Math.abs(w.y-a.y)-.3)/.65));
-      // Align to actual grade; preserve the entire root plane as the
-      // physical blade bends, rather than pivoting the root ring into the air.
-      const s=a.size*grow;
-      // Winter is a shorter, muted tussock; local wind height is compensated
-      // after weather/contact scale, preserving all roots.
-      scaleV.set(s,s*(1-.23*winter)*(1-.32*contact)/WIND_HEIGHT,s);
-      pos.set(a.x,a.y-.018,a.z);mat.compose(pos,a.baseRot,scaleV);
-      const press=d>.0001?contact*.93/d:0,wind=storm*.34;
-      // Bend along the height column only: y=0 root vertices are invariant
-      // under storm or foot contact, including downhill roots.
-      mat.elements[4]+=scaleV.y*(.8*wind+dx*press);
-      mat.elements[6]+=scaleV.y*(.6*wind+dz*press);
-      mesh.setMatrixAt(n,mat);
-      color.setRGB(a.tint*(1-.12*winter),a.tint*(1-.05*winter),a.tint*(1+.02*winter));mesh.setColorAt(n,color);n++;
-   }
-   mesh.count=n;mesh.visible=n>0;
-   if(n){for(const attr of [mesh.instanceMatrix,mesh.instanceColor]){attr.clearUpdateRanges();attr.addUpdateRange(0,n*attr.itemSize);attr.needsUpdate=true;}}
+   near.prepare(w,size,rev);
+   if(xr){far?.hide();near.fill(6,t);near.draw(w,t,opts);return;}
+   if(!far)far=layer('island_meadow_distance',meadowDistantBlades(),coverage.side**2,coverage.spacing,true);
+   far.prepare(w,coverage.side,rev);
+   // Never scan more cells or do more ground reads per update than the
+   // original 10. Let close contact settle first, then reserve a little
+   // work for the sparse ring even while the player keeps moving.
+   const reserve=far.pending&&near.sampled>=size*2?3:0;
+   far.fill(near.fill(10-reserve,t)+reserve,t);
+   near.draw(w,t,opts);far.draw(w,t,opts);
  }
- return {mesh,update,hide,dispose(){hide();mesh.removeFromParent();g.dispose();mesh.dispose();}};
+ return {mesh:near.mesh,get farMesh(){return far?.mesh;},coverageRadius:xr=>xr?meadowCoverage(ultra,true).near:coverage.far,
+   update,hide,dispose(){near.dispose();far?.dispose();}};
 }

@@ -89,7 +89,7 @@ export function marksmanReloadLeg(e,p,walk,mates,clear=()=>true){
   return null;
 }
 
-function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded, crewDefender=null, crewHurt=null }) {
+function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded, streamActor=null, crewDefender=null, crewHurt=null }) {
   if (!PILLY_PATROL_ON) return null;
   const [hx, hz] = layout.footToHarbor(...site.home);
   const stops = site.stops.map(p => layout.footToHarbor(...p));
@@ -344,9 +344,18 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     const p=actor();
     return !!(openActor(p)&&Math.abs((p.y??world.ground(p.x,p.z))-world.ground(p.x,p.z))<1.5&&spawnSlot(p,capacity,true));
   }
+  let streamOnly=false;
   function tick(dt, active, capacity=expanded?4:low?1:2) {
     now+=dt;
-    const p=active?actor():null;
+    const eligible=active?actor():null;
+    const p=eligible||(active&&site.stronghold?streamActor?.():null);
+    // The old protected transition despawned every encounter. Preserve that
+    // boundary: visual-only guards must not carry a queued paid encounter
+    // into (or back out of) protection. Refill immediately within the cap.
+    const viewing=!!(p&&!eligible);
+    if(site.stronghold&&streamActor&&viewing!==streamOnly){
+      clear();nextSpawn=now;streamOnly=viewing;
+    }
     if (!p || !p.alive || distance(p,hx,hz)>sleep) { clear(); return; }
     const d=distance(p,hx,hz);
     // Trim only untouched, idle actors when density drops. Never erase a
@@ -409,7 +418,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   }
   function defeated(e){spawnIn=now+48;respawnBySlot.set(e.slot,now+48);}
   function hit({e,high=false,side=1,recoilSide,recoilForward,report},dmg,from='musket') {
-    if(!pve.list.includes(e)||e.dead)return false;
+    if(!pve.list.includes(e)||e.dead||(site.stronghold&&streamActor&&!actor()?.alive))return false;
     alert(e);
     const impact={high,side,recoilSide,recoilForward,report};
     if(!reward||e.practice){if(pve.damage(e,dmg,from,impact)&&e.dead)defeated(e);return true;}
@@ -534,10 +543,13 @@ export function createPillyPatrol(opts) {
   }
   function clear(){for(const c of camps.values())c.clear();active=[];current=-1;}
   function tick(dt,on){
-    const p=on?opts.actor():null;
+    const a=on?opts.actor():null;
+    const p=a||(on?opts.streamActor?.():null);
     if(!p?.alive){clear();return;}
     const d=centers.map(([x,z])=>distance(p,x,z));
-    const ranked=d.map((_,i)=>i).filter(i=>!sites[i].stronghold||opts.strongholdEnabled?.()!==false).sort((a,b)=>d[a]-d[b]);
+    // A protected viewer may only stream the fort; preserve mainland patrol
+    // eligibility. The camp's combat target remains actor(), never this view.
+    const ranked=d.map((_,i)=>i).filter(i=>sites[i].stronghold?opts.strongholdEnabled?.()!==false:!!a?.alive).sort((a,b)=>d[a]-d[b]);
     let nearest=ranked[0];
     if(nearest===undefined){clear();return;}
     if(current>=0&&ranked.includes(current)&&d[current]<sleep&&

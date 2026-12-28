@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { HOLIDAYS, holidayChoice, resolveHoliday, holidayHint } from './holidayCalendar.js';
 import { phaseClock, phaseName } from './skyCycle.js';
 import { escHtml } from './safe.js';
-import { POPULATION, POP_DENSITY, DENSITY_STEPS, applyPopulationWorld, populationEnabled, populationDensity, localMarineDensity, setLocalMarineDensity } from './worldPopulation.js';
+import { POPULATION, POP_DENSITY, DENSITY_STEPS, applyPopulationWorld, applyStrongholdStatus, populationEnabled, populationDensity, localMarineDensity, setLocalMarineDensity } from './worldPopulation.js';
 
 // ---------------- pure helpers (tests/v346AdminSkyAndCollisions.test.mjs) ----------------
 export const TIME_PRESETS = [['auto', '🔄 AUTO', null], ['sunrise', '🌅 SUNRISE', 0.2604], ['noon', '☀️ NOON', 0.5], ['sunset', '🌇 SUNSET', 0.7396], ['night', '🌌 NIGHT', 0.9167], ['midnight', '🌑 MIDNIGHT', 0]];
@@ -175,6 +175,7 @@ export function createWorldAdmin(o) {
       const end=Date.now();
       if(Number.isFinite(r.serverNow) && end-began>=0 && end-began<4000)
         game.holidayOffset=Math.round(r.serverNow-(began+end)/2);
+      applyStrongholdStatus(r.strongholdV1,r.serverNow,performance.now(),r.strongholdGoldV1);
       game.raidRoleProbeV1=r.raidRoleProbeV1===true;game.raidRoleCertifiedV1=r.raidRoleCertifiedV1===true;game.raidRewardV1=r.raidRewardV1===true;game.raidV1=r.raidV1===true;game.raidV1Until=performance.now()+90000;
       game.raidEventRoom=typeof r.raidEventRoom==="string"?r.raidEventRoom:null;
       minimapReady=r.minimapV1===true;populationReady=r.populationV1===true;densityReady=r.populationDensityV1===true;holidayReady=r.holidayV1===true;st.at=r.at;applyWorld(r.world,true);

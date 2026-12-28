@@ -4,7 +4,7 @@ import {buildGuildHall,beginGuildHall,tickGuild,disposeGuildHall} from '../guild
 import * as T from 'three';
 import {makePillTexture} from '../../commodoreCloth.js';
 import {hitBox} from './roostSite.js';
-import {populationEnabled} from '../../worldPopulation.js';
+import {strongholdTreasuryEnabled} from '../../worldPopulation.js';
 
 const X=-452,Y=6.5,Z=596, sides=[-1,1], pad=[-524,-380,556,636,Y,12];
 const insideCourt=(x,z)=>x>=pad[0]&&x<=pad[1]&&z>=pad[2]&&z<=pad[3];
@@ -413,8 +413,7 @@ function ready(ctx,near){
     player(p,api){
       const entered=insideCourt(...p);
       if(!inside&&entered){
-        const flags=globalThis.window?.PFP_INV_FLAGS;
-        const active=flags?.bell_stronghold===true&&flags?.island_gold===true&&populationEnabled('land');
+        const active=strongholdTreasuryEnabled();
         api.toast?.('PILLY ISLAND · FORT'+(active?'<br><small>Defeat 4 different guards in 5 minutes for a daily treasury chart.</small>':''),4600);
       }
       inside=entered;

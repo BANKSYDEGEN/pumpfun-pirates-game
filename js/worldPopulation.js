@@ -16,6 +16,35 @@ let density=Object.freeze({land:100,residents:100}),localMarine=100;
 export const populationEnabled=id=>value[id]===true;
 export const populationDensity=id=>density[id]??100;
 export const localMarineDensity=()=>localMarine;
+// Stronghold status comes from the ordinary shared world read, not the bag
+// panel or the separate shared raid. Cache only a confirmed Boolean briefly;
+// an unavailable/older response never flips a verified Off back on.
+const fortState={population:{known:false,enabled:null,version:-Infinity,until:0},gold:{known:false,enabled:null,version:-Infinity,until:0}};
+function applyFortFlag(state,enabled,serverNow,now){
+  if((typeof enabled!=='boolean'&&enabled!==null)||!Number.isFinite(serverNow)||!Number.isFinite(now)||serverNow<state.version)return false;
+  state.known=true;state.version=serverNow;
+  // Explicit null means the new projection is temporarily unavailable. It
+  // must never enable old inventory fallback or extend a confirmed TTL.
+  if(enabled===null)return false;
+  state.enabled=enabled;state.until=now+90000;return true;
+}
+export function applyStrongholdStatus(enabled,serverNow,now=performance.now(),goldEnabled=undefined){
+  const populationUpdated=applyFortFlag(fortState.population,enabled,serverNow,now);
+  applyFortFlag(fortState.gold,goldEnabled,serverNow,now);
+  return populationUpdated;
+}
+function fortFlagEnabled(state,now,legacy){
+  // Mixed-version compatibility until the first explicit world reply; do
+  // not fall back to old inventory flags once the new projection is known.
+  return !state.known ? legacy===true : state.enabled===true&&now<=state.until;
+}
+export function strongholdPopulationEnabled(now=performance.now(),legacy=globalThis.window?.PFP_INV_FLAGS){
+  return populationEnabled('land')&&fortFlagEnabled(fortState.population,now,legacy?.bell_stronghold);
+}
+export function strongholdTreasuryEnabled(now=performance.now(),legacy=globalThis.window?.PFP_INV_FLAGS){
+  return strongholdPopulationEnabled(now,legacy)&&fortFlagEnabled(fortState.gold,now,legacy?.island_gold);
+}
+
 // Local fish appearance only: never a server flag, animal contact or reward.
 export function setLocalMarineDensity(v,ownerConfirmed=false){
   if(ownerConfirmed!==true||!DENSITY_STEPS.includes(v))return false;

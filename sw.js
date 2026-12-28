@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1323'; // Pilly ship visible-hull cannon impact fit
+const VERSION = 'pfp-v1324'; // Dynamic grass wider coverage and ordinary Pilly Island population restore
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,14 +835,14 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1323",
+  "version": "v1324",
   "files": {
     "./assets/ships/pvp/flameFlow.js": "6a5d7ef0c04cb4bd0f459cc5a75b00c2a49b7825badd9ac0a25483c678d38b3d",
     "./assets/ships/pvp/flamingRedesign.js": "6b247a9d011e8b4ec301e3060ea0129f465c5de7920cc62ddf323161725976ef",
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "325f51bf3ce46c31eaaac1eabe715bfac1e68a740210b40d718b083f3840ac6e",
+    "./index.html": "c0ce75ab6dd37ac2164f38c31199282023992b49e744bee28b3d28a1e1202e16",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "8df24d05bb66348361db478cee87b6a608a94f579527a0d5ce2374af7360c277",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -850,12 +850,12 @@ const RELEASE_INTEGRITY = {
     "./js/adminPortal.js": "79e65882df95ac2e173c657145ce8f15e54e7c00509f0376d59cc7aabefc7a13",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "66c135f82d2edcbc0808643807571864bc4dff90cd37d46b488ec6c77664ba03",
-    "./js/adminWorld.js": "8bd46a0f083b224af146209d5ea8ccc2802a2c5ac0fdf9cc505ec5a228028305",
+    "./js/adminWorld.js": "41eff4ee525f661843879dd4cbf66069dc2346ff3883cfac269f0e7b708ae587",
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "974b57e39c6c6b9efbe203b9ee8d96b38399e836c3c8632af182f0131671b8bc",
+    "./js/buildVersion.js": "5c61b41ae8e28213b87d2a1be14b5554cd1558e662677ff6c58712cc24d1a9a8",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -895,13 +895,13 @@ const RELEASE_INTEGRITY = {
     "./js/dock/harborShipModel.js": "47b0ca759b74291b8d97b2659c915a460f529676cb5c9b0fe5b757f663200dc0",
     "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
     "./js/dock/houses.js": "a02a69af720b42a9182fe4babd65d38e128916c3b5e099beaf9af9211acd8fde",
-    "./js/dock/index.js": "4bbffb550471140255dcfcd695b8ac983dc443440437cdaf6ef30d0152bec18f",
+    "./js/dock/index.js": "b1e4566d1097a0bdf9f859fae8df604409941f432f45b92ee8dfc7b9b46bd3ff",
     "./js/dock/indoorWalls.js": "351ab012f792346851c07ed4682b86dfda2e58d5a5326cb77350738e1a74ba32",
     "./js/dock/ladders.js": "011ae0c249b75f87e8cceaed2d44ef6dec2b2561a55adb80d503575d279253aa",
     "./js/dock/ledgeMantle.js": "219a6b049666987ff7da0adfd7766b1fe79f256eae8ad0949746f49e0ee9ee2f",
     "./js/dock/missionTracker.js": "07e7489ace532d96ac19368793a8a303cfe01c392280baf6ff58297d3d7849ac",
     "./js/dock/nftAura.js": "0f64ee174053666a0a397cfb25c9e4cb4e74bf47e0eec488616c3d52f8d65490",
-    "./js/dock/pillyPatrol.js": "f18e63a02e4248895464e4d068ced999ea91297186785a34a7bf1b88eb4a88f4",
+    "./js/dock/pillyPatrol.js": "a50779fa23998144751247ac9ac4c89c5efc56d115a81fc1e78b4fefdfff2651",
     "./js/dock/pillyRewards.js": "84f95b79ed59aea06257240860d52a008f50cabfb686b5427c0413ffd1ec841b",
     "./js/dock/pillySites.js": "1082d49c9e8f067631cc972755334ec537058ebf69a3ca191375df042fcdf89e",
     "./js/dock/plaza.js": "42bb6b8f0645ed1b4586454b3ce8262ba8d0dd18fb705d566bc424fa411d2117",
@@ -959,7 +959,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/areas/jungle.js": "32b739ae46d8f0f17f5a6edcff7f46ec4b1b70c7364141ff243b269074024308",
     "./js/island/areas/lagoon.js": "ca28e101db23d9fa320b5c129405463bf0a30f863e4788ce1c45aecd7508ad17",
     "./js/island/areas/lagoonArt.js": "12947562e74bf5b38271d89c11a2728bcdc23ae86f4d2d2285cf2b16c9d88f62",
-    "./js/island/areas/pillyStronghold.js": "e275b9a6478ffb00e47e23dbdb893fff899265aad39345066f2ba230384a27a0",
+    "./js/island/areas/pillyStronghold.js": "4422cb898fa524fe85c1d58c0ac69607b06ebdaf85d947961a13d674a7c47317",
     "./js/island/areas/roost.js": "76f1ed9aac798d98dad58a962d36f8f6183b9c03114ff70c5d0a2974150d4729",
     "./js/island/areas/roostDeck.js": "482e04bfc39a5290e78ab877f042e6e07f10f6d19f4c96328226222732422376",
     "./js/island/areas/roostHouse.js": "71f8054cdb2cf335fcfc2d0e84f3448c2764863de01a05f3adc684f4b5cf9a93",
@@ -989,7 +989,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/fallsPassage.js": "6a1b552591b9c058da3aa6573f4a54584837270e9eb80a782d87d070de709d3f",
     "./js/island/fishDisplaySkin.js": "3999bf2ace67185981310afd3282c01863707094e46a63a2bf0966075a7cd7c8",
     "./js/island/fishHall.js": "1db1e0ced039f2ac980d17b2be9683e39e49e45fa83b27739bdc84377902af94",
-    "./js/island/foot.js": "5f1649ecf0337a2201ea6e85bddd7c30b01d48dfe2b0903025b2b52ec1d3b890",
+    "./js/island/foot.js": "2848ede2510f39e0bab669a1d04201e55bc2e1c953f38c225649fca293d8193e",
     "./js/island/forestCanopy.js": "4ea3cbaa59e74845fd101757af7b1a45d10d57f3a1575749c9d9c164ce787b58",
     "./js/island/forestHorizon.js": "c7c056f3f5ec709bda29bda9e1e0fa16d62bf242a1d16085e583e6915f2dd089",
     "./js/island/ground.js": "9d5c14df86d007ea7fe07f466391a38fb63b7f467f49966fc0172d0bdec5ee78",
@@ -1012,7 +1012,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/libTex.js": "66d09b9cdba80d532d266276afb2943eb5b2e85146944bc0f34b1f172ad4ad25",
     "./js/island/liveWheel.js": "e7920185f355898ed67c7fdcfadaa70577d8004f01e3de9dfdea9bf2d4346232",
     "./js/island/look.js": "6e15733021edf3502e09f3d095d420ece7fd2ecf2a746dae7a704cefba574339",
-    "./js/island/meadow.js": "5b9118ac6c1b31e135cec46544edf0aecb3b37e6a79836ffc0522a6273362d2e",
+    "./js/island/meadow.js": "594d760f08f2aedef06618d97aa6196fd6022c5ced95fdeb0cc952037712ae91",
     "./js/island/moneyMakers/api.js": "afb0d3cb4750fad7ad547c5f74e5e71800b06e73bb378829cc098ee9187a8160",
     "./js/island/moneyMakers/directObjective.js": "9a97b81ec949b522a50c1368c5f7d1c681447bbfb5158dca1d3a6caedfcdb88f",
     "./js/island/moneyMakers/enemies.js": "7ce37d4c4e8c2cb74fc88e55d54f40668c242f503e04503ba4871a76e0970110",
@@ -1048,7 +1048,7 @@ const RELEASE_INTEGRITY = {
     "./js/islandShop.js": "7cd33fc1e83c16ea4be2407c6e9a4f27bff08478c4306825efced4d0680e6276",
     "./js/joinQueue.js": "fd371afffb985e3c269588ae558a42814f96550b57e8895498a98ef0c8d65b96",
     "./js/leaderboard.js": "336915dab10079f4cc110732286393f4972eaca7c8cc2199057ef373ece18a97",
-    "./js/main.js": "e2f5e100b38ba8ce8435f0f1e26591575f14e06a707eaab2b62be5555043c278",
+    "./js/main.js": "eeaa7d2fd1dec733848ddab6bda3f2e925ae92d08c67f3f873edbd1b5908db74",
     "./js/mapAtlas.js": "93bbf109c9f2f7f87d0768355b713006d7c87253be6c8881addc040092a516c2",
     "./js/mapBuildings.js": "9805eb88a0463b0ba511806f543928b1a04fbe22b5aca48df4d1810a9c8d4a46",
     "./js/mapIcons.js": "afd3af44f3db6b69b8089ec02bb3d03a47b606f52472d98be2d9d62c27ea91eb",
@@ -1162,7 +1162,7 @@ const RELEASE_INTEGRITY = {
     "./js/weatherRoofs.js": "0994e2ac161a8390e6a6b084f4f806938467e1ff08dbfc70303b488c9b46cdef",
     "./js/whiteSharkForm.js": "bad8a9b63fc614049b72cbab8ad341167f2a507ee956d666eaf5ebd30e7cbb06",
     "./js/wildlifeContact.js": "6396adfb8dbeedd6fb23fe6d33683a93c463e005918a5682afcb8344b427f3df",
-    "./js/worldPopulation.js": "fd7856cb29e91c098bf22ba2bb944a5acef44eca4149995ff70eae6703f878ed"
+    "./js/worldPopulation.js": "e9a972c8c85cb6891bed2124c24e5b46bf20f59e7c741463b55f8ee1e1c62871"
   }
 };
 // END GENERATED RELEASE INTEGRITY

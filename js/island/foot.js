@@ -2290,22 +2290,22 @@ export function makeFoliageIndex() {
   } };
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
-const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
+const grassOK = (x, z, pathAnchor=false) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
   if(SKULL_DESCENT&&portalClear(x,z))return 0;
   if(FALLS_PASSAGE&&northClear(x,z))return 0;
   if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),.5)) return 0;
   if (EAST_SPUR.length && x>294 && x<504 && z> -166 && z< -136 && Math.abs(crimsonSide(x,z))<3.7)return 0;
   if (inSummit(x,z) && (summitDistance(x,z)<1.5||Math.abs(lakeSide(x,z))<2.6)) return 0;
-  if(TRg[q]<8&&(Math.abs(doubloonSide(x,z))<3.65||Math.abs(crimsonSide(x,z))<3.65||
+  if(!pathAnchor&&TRg[q]<8&&(Math.abs(doubloonSide(x,z))<3.65||Math.abs(crimsonSide(x,z))<3.65||
       Math.abs(thornSide(x,z))<3.65||waterfallWalkDistance(x,z)<3.65))return 0;
-  if (h < 3.2 || TRP_G[q] < 3.2 || STg[q] < STREET.half + 3.5 || slopeAt(fx, fz) > 0.65 || (RVg[q] < 9) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) return 0;
+  if (h < 3.2 || (!pathAnchor&&TRP_G[q] < 3.2) || STg[q] < STREET.half + 3.5 || slopeAt(fx, fz) > 0.65 || (RVg[q] < 9) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) return 0;
   if (grottoFloorAt(x, z, h)) return 0;
   if (RB_ON && x > -440 && x < -405 && z > -130 && z < -60 && areaDeckAt(x, z) !== null) return 0;   // [v220] no grass tufts through the fountain plaza / Climb paving
   if (COTTAGES_ON && cottagePadAt(x, z)) return 0; // [post/cottages] no grass through cottage floors / porches / aprons / well pad
   if (Math.abs(x-SKULL.x)<6.65 && z>SKULL.z-5.5 && z<SKULL.z+12.6) return 0; // Skull Peak room only, not the surrounding approach
   const [lx, lz] = worldToTown(x, z); if (Math.hypot(lx, lz) < 100) return 0; if (PV.hillClear && PV.hillClear(lx, lz)) return 0; if (PV.villageClear && PV.villageClear(lx, lz)) return 0; if (PV.casinoClear && PV.casinoClear(lx, lz)) return 0; if (COASTM && BT.pave(lx, lz) > 0.2) return 0; if (COASTM && CO.coveQ(lx, lz) < 1.3) return 0; return 1; };
 
-// Local-only opt-in meadow: reuse terrain paint and authored exclusions.
+// Opt-in meadow: both detail tiers reuse terrain paint and authored exclusions.
 export function meadowGroundAllowed(x,z,weight=new Float32Array(8),probe={}){
   if(!grassOK(x,z)||onWalkway(x,z,.65)||waterAt(x,z,probe)!==null||
     areaDeckAt(x,z)!==null||hitCollider(x,z,.45)||mainMoleDeckAt(x,z)!==null||
@@ -2318,6 +2318,22 @@ export function meadowGroundAllowed(x,z,weight=new Float32Array(8),probe={}){
   if(x>=40&&x<=153&&z>=118&&z<=241)dressSkullTerrain(x,z,slopeAt(i,j),weight);
   const mix=paint?Math.min(1,paint[1]):0;
   return weight[2]*(1-mix)+(paint?.[0]===2?mix:0)>.44;
+}
+
+// Keep rendering the adjacent meadow while walking on a verified outdoor
+// authored dirt trail. Only the FIELD anchor may be a path, never a blade
+// root. Reuse every other grassOK exclusion plus stricter building/roof,
+// cave and editable-paint checks; a plaza or newly painted road cannot opt
+// the field in merely by satisfying the broad onWalkway helper.
+export function meadowOutdoorPathAnchor(x,z,y,probe={}){
+  if(!Number.isFinite(x+z+y)||Math.abs(y-H(x,z))>1.25||
+    !onWalkway(x,z,.65)||!grassOK(x,z,true)||
+    !(Math.abs(doubloonSide(x,z))<=4.35||Math.abs(crimsonSide(x,z))<=4.35||Math.abs(thornSide(x,z))<=4.35||waterfallWalkDistance(x,z)<=4.35)||
+    waterAt(x,z,probe)!==null||areaDeckAt(x,z)!==null||hitCollider(x,z,.45)||
+    mainMoleDeckAt(x,z)!==null||coveDeckAt(x,z)!==null||inStronghold(x,z)||
+    (COTTAGES_ON&&cottageClearAt(x,z))||skullTunnelGround(x,z,y)!==null)return false;
+  const i=Math.round((x-X0)/G),j=Math.round((z-Z0)/G),q=IDX(i,j),paint=PAINTM.get(q);
+  return !(paint&&paint[0]!==2&&paint[1]>.3);
 }
 
 // [v122] the six dig sites (server lib.ts MAP_SPOTS dig1..dig6; a treasure map names one of them, the legendary one the cave)
@@ -4185,7 +4201,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const w=opts.walker,xr=!!renderer?.xr?.isPresenting;
     if(!gfxFlags.meadow||low||!w||opts.all||!Number.isFinite(w.x+w.y+w.z)||Math.abs(w.y-H(w.x,w.z))>1.25){hideMeadow();return;}
     if(!meadowTiles){meadowTiles=new Map();meadowWeight=new Float32Array(8);meadowProbe={};}
-    if(!meadowAllow(w.x,w.z)){hideMeadow();return;}
+    if(!meadowAllow(w.x,w.z)&&!meadowOutdoorPathAnchor(w.x,w.z,w.y,meadowProbe)){hideMeadow();return;}
     // Wait for an actual draw of the existing flower program and three
     // eligible foot updates. Do not use game time as a loading gate on a
     // stalled renderer, nor wait for unrelated far terrain chunks to swap.
@@ -4200,8 +4216,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if(meadowTerrain!==TERRAIN.rev||meadowCollider!==ADMIN_COL.ver||meadowDecks!==AREA_DECKS.length){
       meadowTerrain=TERRAIN.rev;meadowCollider=ADMIN_COL.ver;meadowDecks=AREA_DECKS.length;meadowRev++;meadowTiles.clear();
     }else{
+      const meadowReach=meadow.coverageRadius(xr)+2; // slope probes and adjacent streamed roots
       for(const [tile,id] of meadowTiles){
-        if(Math.abs(tile.cx-w.x)>CH*G*.5+8||Math.abs(tile.cz-w.z)>CH*G*.5+8){meadowTiles.delete(tile);continue;}
+        if(Math.abs(tile.cx-w.x)>CH*G*.5+meadowReach||Math.abs(tile.cz-w.z)>CH*G*.5+meadowReach){meadowTiles.delete(tile);continue;}
         if((tile.streamVisible?tile.mesh.geometry?.id:undefined)!==id){meadowRev++;meadowTiles.clear();break;}
       }
     }
