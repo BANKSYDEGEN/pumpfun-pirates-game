@@ -90,3 +90,13 @@ test('deck sandal fit cannot install with older trouser fit logic',async()=>{
  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
  h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1277'));
 });
+
+test('Thornwatch setup cannot install with stale authority, probe or reward modules',async()=>{
+ for(const path of ['js/dock/raidAuthority.js','js/dock/raidProbe.js','js/dock/raidRewards.js']){
+  const h=harness(),old=await h.caches.open('pfp-v1317');await old.put('./js/main.js',new Response('previous coherent app'));
+  assert.ok(h.critical.has('./'+path));
+  h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+  h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1317'));
+ }
+});

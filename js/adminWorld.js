@@ -175,9 +175,11 @@ export function createWorldAdmin(o) {
       const end=Date.now();
       if(Number.isFinite(r.serverNow) && end-began>=0 && end-began<4000)
         game.holidayOffset=Math.round(r.serverNow-(began+end)/2);
+      game.raidRoleProbeV1=r.raidRoleProbeV1===true;game.raidRoleCertifiedV1=r.raidRoleCertifiedV1===true;game.raidRewardV1=r.raidRewardV1===true;game.raidV1=r.raidV1===true;game.raidV1Until=performance.now()+90000;
+      game.raidEventRoom=typeof r.raidEventRoom==="string"?r.raidEventRoom:null;
       minimapReady=r.minimapV1===true;populationReady=r.populationV1===true;densityReady=r.populationDensityV1===true;holidayReady=r.holidayV1===true;st.at=r.at;applyWorld(r.world,true);
     } return r; }
-  function poke(m) { if (!m || typeof m !== 'object' || !['env','col','population','navigation'].includes(m.k)) return false;
+  function poke(m) { if (!m || typeof m !== 'object' || !['env','col','population','navigation','raid'].includes(m.k)) return false;
     const wait = Math.max(0, 600 - (performance.now() - st.lastFetch)); clearTimeout(st.fetchT); st.fetchT = setTimeout(() => fetchWorld(), wait + Math.random() * 250); return true; }
   async function toggleMinimap(){
     if(!isOwner()||!minimapReady||minimapBusy)return;

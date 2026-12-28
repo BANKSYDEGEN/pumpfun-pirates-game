@@ -1296,7 +1296,7 @@ export async function invApi(action, body = {}) {
   await ownerReady;
   if(!same())return stale;
   const s = session(), { action: subAct, ...rest } = body || {};
-  const needsAdminAccount = action==='admin_account_online_moderation_v1'||action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_pocket_take'&&typeof rest.item==='string'&&rest.item.startsWith('wpn:musket:'))||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'||k==='!hud_minimap'));
+  const needsAdminAccount = ['raid_join_v1','raid_leave_v1','admin_raid_start_v1','admin_raid_stop_v1','raid_reward_v1','raid_reward_inbox_v1','raid_result_v1','admin_raid_role_probe_v1'].includes(action)||action==='admin_account_online_moderation_v1'||action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_pocket_take'&&typeof rest.item==='string'&&rest.item.startsWith('wpn:musket:'))||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'||k==='!hud_minimap'));
   const directObjective=(action==='isl_crate'||action==='isl_horde')&&rest.paymentVersion==='direct-v1';
   if(directObjective&&directObjectiveEligible()!==true)return {ok:false,status:409,error:'direct objective unavailable'};
   const adminAccount = (needsAdminAccount||directObjective&&acct()?.owner)&&!s ? acct()?.token : null;
@@ -1306,7 +1306,8 @@ export async function invApi(action, body = {}) {
     if(!same())return stale;
     // The pulse bus publishes only ok:true replies. A verified moderation
     // refusal must eject through the actual transport before that filtering.
+    if(action==='raid_reward_v1'&&r?.ok===true&&r.protocol==='thorn_raid_reward_v1')signalProgressRefresh();
     if(action==='pulse'&&r?.banned===true&&r.state==='banned')globalThis.dispatchEvent?.(new Event('pfp-account-online-ban'));
     return r;
-  }catch(e){return same()?{...((action==='deep_treasure_claim'||action==='gunsmith_state_v2'||action==='gunsmith_order_v2'||action==='gunsmith_receipt_v2')&&e.body?e.body:{}),ok:false,error:e.message,status:e.status}:stale;}
+  }catch(e){return same()?{...((action==='admin_raid_role_probe_v1'||action==='raid_reward_v1'||action==='deep_treasure_claim'||action==='gunsmith_state_v2'||action==='gunsmith_order_v2'||action==='gunsmith_receipt_v2')&&e.body?e.body:{}),ok:false,error:e.message,status:e.status}:stale;}
 }

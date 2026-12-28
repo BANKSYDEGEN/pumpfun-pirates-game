@@ -1,4 +1,5 @@
 import { restorePadFocus } from './gamepad.js';
+import {createRaidProbe} from './dock/raidProbe.js';
 import { formatGoldAmount } from './goldFormat.js';
 import { itemIconHtml } from './inventory/itemIcon.js';
 // PUMPFUN PIRATES · [admin-menu] BANKSY's owner-only ADMIN MENU (t1700u / t1701u / t1702u). Kill switch: &admin=0.
@@ -386,6 +387,7 @@ export function initAdminMenu(ctx) {
   const send = (ev, m) => { try { pvp()?.room?.send(ev, m, { now: true }); return true; } catch { return false; } };
   let personalProof=null,personalScope=null,personalPrefs=cleanPersonalAdmin(null),personalRetry=false,restorePending=false;
   const personalAllowed=()=>st.owner&&(mockOn||personalProof?.()===true);
+  const raidProbe=createRaidProbe({allowed:()=>personalAllowed()&&!mockOn&&st.how==='server'&&ctx.game?.raidRoleProbeV1===true&&ctx.game?.raidRoleCertifiedV1!==true&&dock()?.sharedRaidStatus?.().supported!==true,identity:captureInventoryOwner,call:invApi,onChange:()=>paintSharedRaid()});
   function savePersonal(k,v){if(mockOn||!personalAllowed())return;personalPrefs=cleanPersonalAdmin({...personalPrefs,[k]:v});writePersonalAdmin(personalScope,personalPrefs);}
   const st = { owner: false, open: false, tab: 'world', esp: false, roster: [], server: [], pocket: null, pocketFor: null, pendingTp: null, lastCheck: -Infinity, lastBeat: 0, lastMine: 0, filter: '', sel: '' };
 
@@ -605,9 +607,11 @@ export function initAdminMenu(ctx) {
           <div class="adm-server-head"><div class="adm-intro"><b>Server Actions</b><p>World-wide controls · all Harbor servers</p></div><button class="act adm-portal-link" type="button" data-a="portal">⚓ Admin Portal<small>Live map &amp; stats</small></button></div>
           <div class="adm-card" aria-label="Server protection and events"><h4>PROTECTION &amp; LIVE EVENTS</h4>
             <div class="adm-row"><div><strong>Safe zones</strong><small>Server-wide switching awaits combat authority. Existing protection unchanged.</small></div><button type="button" class="adm-state" disabled aria-pressed="true" title="Global disabling is not available">ON (DEFAULT) · LOCKED</button></div>
-            <div class="adm-row"><div><strong>Thornwatch Pilly siege</strong><small>Live event not yet available on this server.</small></div><button type="button" class="adm-state adm-unavailable" disabled>START EVENT</button></div>
+            <div class="adm-row"><div><strong>Thornwatch Pilly siege</strong><small data-live-raid-status>Checking shared battle availability…</small></div><button type="button" class="act" data-a="shared-raid-start" disabled>START EVENT</button></div>
+            <div class="adm-row"><small>Server-run waves · up to 8 in this public Harbor</small><div><button type="button" class="act" data-a="shared-raid-refresh" disabled>REFRESH</button> <button type="button" class="act" data-a="shared-raid-stop" disabled>STOP EVENT</button></div></div>
+            <div class="adm-row" data-raid-probe hidden><small data-raid-probe-status role="status">One-time hosted server connection verification. Does not start a raid.</small><button type="button" class="act" data-a="shared-raid-verify">VERIFY RAID SERVER</button></div>
           </div>
-          <div class="adm-card" aria-label="Local siege practice"><h4>LOCAL PRACTICE · THIS DEVICE ONLY</h4><div class="adm-row"><div><strong>Thornwatch Pilly raid</strong><small>Play three attacking waves. Private powder-door HP. No XP, Booty, loot or shared damage.</small></div><button type="button" class="act" data-a="thorn-practice-start">START PRACTICE RAID</button></div><div class="adm-row"><small data-thorn-status role="status">Travel to Thornwatch after starting.</small><button type="button" class="act" data-a="thorn-practice-stop">STOP</button></div></div>
+          <div class="adm-card" data-thorn-practice-card aria-label="Local siege practice"><h4>LOCAL PRACTICE · THIS DEVICE ONLY</h4><div class="adm-row"><div><strong>Thornwatch Pilly raid</strong><small>Play three attacking waves. Private powder-door HP. No XP, Booty, loot or shared damage.</small></div><button type="button" class="act" data-a="thorn-practice-start">START PRACTICE RAID</button></div><div class="adm-row"><small data-thorn-status role="status">Travel to Thornwatch after starting.</small><button type="button" class="act" data-a="thorn-practice-stop">STOP</button></div></div>
           <div class="wa"></div>
           <details class="adm-details" id="adm-players"><summary>Live players &amp; moderation</summary><div class="adm-details-body"><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros" role="region" aria-label="Live player roster" tabindex="0"></div><div class="pk" hidden></div><div class="adm-card adm-moderation-locked"><h4>ADDITIONAL MODERATION</h4><p>Use ACCOUNT BAN beside a verified live pirate to suspend its registered account from online admission. This is not a device/IP ban. Health, god mode and global voice restriction remain unavailable.</p><div class="self-tools"><button type="button" class="act" disabled>Revoke voice</button><button type="button" class="act" disabled>Give health</button><button type="button" class="act" disabled>Grant god mode</button></div></div></div></details><details class="adm-details"><summary>Banned accounts &amp; unban</summary><div class="adm-details-body"><button class="act" data-a="ban-list">↻ REFRESH ACCOUNT BANS</button><div data-ban-list role="status" class="adm-note">Load the verified blocked-account list.</div></div></details>
           <p class="adm-note"><b>Collision tools:</b> Settings → Build Mode → Collisions.</p>
@@ -690,7 +694,7 @@ export function initAdminMenu(ctx) {
     if(ADM.invisible){ADM.invisible=false;ghostAll(false);}
     if(ADM.noclip){ADM.noclip=false;const w=dock()?.walker?.w;if(w)w.flyPad=null;landHere();}
     ADM.god=false;st.esp=false;dropEsp();
-    personalProof=null;personalScope=null;personalPrefs=cleanPersonalAdmin(null);restorePending=false;
+    personalProof=null;personalScope=null;personalPrefs=cleanPersonalAdmin(null);restorePending=false;raidProbe.clear();
     skinReq++;setOwnerFootSkin(null);localOwnerAura.clear?.();resetMovementPowers();
   }
   function hidePersonal(){
@@ -805,7 +809,24 @@ export function initAdminMenu(ctx) {
     else toast('Local aura requires a verified owner device.');
   }
   function pills() { const a = []; if (ADM.noclip) a.push('🕊️ NOCLIP'); if (ADM.god) a.push('⚡ GOD'); if (ADM.invisible) a.push('👻 CLOAKED'); if (st.esp) a.push('👁️ ESP'); if (ADM.runMul > 1) a.push(`RUN ${ADM.runMul}×`); if (ADM.swimMul > 1) a.push(`SWIM ${ADM.swimMul}×`); if(ADM.jumpMul>1)a.push(`JUMP ${ADM.jumpMul}×`); if(ADM.noclipMul>1)a.push(`FLY ${ADM.noclipMul}×`);return a; }
+  function paintSharedRaid(){
+    if(!panel)return;
+    const status=dock()?.sharedRaidStatus?.(),snapshot=status?.snapshot,enabled=status?.supported===true&&personalAllowed()&&!mockOn;
+    const active=snapshot?.phase==='waiting'||snapshot?.phase==='live',blocked=!!status?.busy;
+    const q=k=>panel.querySelector('[data-a="'+k+'"]');
+    if(q('shared-raid-start'))q('shared-raid-start').disabled=!enabled||active||blocked;
+    if(q('shared-raid-stop'))q('shared-raid-stop').disabled=!enabled||!active||blocked;
+    if(q('shared-raid-refresh'))q('shared-raid-refresh').disabled=!enabled||blocked;
+    const line=panel.querySelector('[data-live-raid-status]');
+    if(line){const text=!enabled?'Live shared battle not enabled':active?(snapshot.phase==='waiting'?'Assembling defenders in '+snapshot.room:'Wave '+snapshot.wave+'/3 · Door '+snapshot.doorHp+'/300 HP'):'Ready to schedule in your public Harbor';if(line.textContent!==text)line.textContent=text;}
+    const setup=panel.querySelector('[data-raid-probe]'),probe=raidProbe.state(),certified=ctx.game?.raidRoleCertifiedV1===true,canVerify=personalAllowed()&&!mockOn&&st.how==='server'&&!enabled&&(ctx.game?.raidRoleProbeV1===true||certified);
+    if(setup){setup.hidden=!canVerify;const button=q('shared-raid-verify');if(button)button.disabled=!canVerify||probe.busy||certified||ctx.game?.raidRoleProbeV1!==true;
+     const line=setup.querySelector('[data-raid-probe-status]'),msg=probe.busy?'Verifying hosted role and no-lease denial…':certified?'Hosted raid connection verified · release checks still required · no battle started':probe.verified?'Probe passed · waiting for server certificate status':probe.result===false?'Verification failed · raid remains disabled · retry after a minute':'One-time hosted server connection verification. Does not start a raid.';
+     if(line.textContent!==msg)line.textContent=msg;}
+    const practice=panel.querySelector('[data-thorn-practice-card]');if(practice)practice.hidden=enabled;
+  }
   function paint() {
+    paintSharedRaid();
     const raid=panel?.querySelector('[data-thorn-status]'),rs=dock()?.thornPracticeStatus?.();
     if(raid&&rs)raid.textContent=rs.state==='idle'?'Travel to Thornwatch after starting.':rs.state==='waiting'?'Waiting near Thornwatch · '+rs.distance+' m':rs.state==='fighting'?'Wave '+rs.wave+'/3 · Door '+rs.hp+'/300 HP':rs.state.toUpperCase()+' · no rewards';
     if (!panel) return;
@@ -1146,6 +1167,18 @@ export function initAdminMenu(ctx) {
     if (b.dataset.ms) return setMovementPower(b.dataset.ms, +b.dataset.mv);
     if (b.dataset.s) return setMovementPower('fly',+b.dataset.s);
     const a = b.dataset.a, row = b.closest('.pl'), net = row?.dataset.net, p = net ? st.roster.find(r => r.net === net) : null;
+    if(a==='shared-raid-verify'){if(b.disabled||!personalAllowed()||mockOn||st.how!=='server')return;const ok=await raidProbe.run();if(ok){await WA.fetchWorld();if(ctx.game?.raidRoleCertifiedV1!==true)raidProbe.clear();}if(personalAllowed())toast(ok&&ctx.game?.raidRoleCertifiedV1===true?'Hosted raid server verified. Raid remains disabled pending release checks.':'Server verification not confirmed. Raid remains disabled.');return;}
+    if(['shared-raid-start','shared-raid-stop','shared-raid-refresh'].includes(a)){
+      if(!personalAllowed()||mockOn||st.how!=='server'||b.disabled)return toast('Verified owner account required.');
+      b.disabled=true;
+      try{
+        const d=dock(),r=a==='shared-raid-start'?await d?.startSharedRaid?.():a==='shared-raid-stop'?await d?.stopSharedRaid?.():{ok:await d?.refreshSharedRaid?.()};
+        toast(r?.ok?(a==='shared-raid-start'?'Shared siege scheduled. Travel to Thornwatch.':a==='shared-raid-stop'?'Shared siege stopped.':'Shared siege refreshed.'):r?.why||'Shared battle unavailable.');
+        if(r?.ok&&(a==='shared-raid-start'||a==='shared-raid-stop'))send('adm',{k:'raid'}); // peers re-read server projection, never the poke
+        if(r?.ok&&a==='shared-raid-start')setOpen(false);
+      }finally{paintSharedRaid();}
+      return;
+    }
     if(a==='thorn-practice-start'||a==='thorn-practice-stop'){
       if(!st.owner||mockOn||st.how!=='server')return toast('Verified owner account required.');
       if(a==='thorn-practice-stop'){dock()?.stopThornPractice?.();return toast('Local practice stopped.');}
@@ -1391,7 +1424,7 @@ export function initAdminMenu(ctx) {
         if (ADM.god) { const s = player(); if (s && s.alive) s.hp = s.maxHp; }
         if (ADM.invisible && now - look > 500) { look = now; ghostAll(true); }
         if (st.pendingTp) { const t = liveRoster().find(r => r.net === st.pendingTp.net); if (t) { const p = st.pendingTp; st.pendingTp = null; jumpTo({ ...t, here: true }); } else if (now > st.pendingTp.until) st.pendingTp = null; }
-        drawEsp(); if (st.open && st.tab==='world' && panel?.querySelector('#adm-players')?.open && now - paintT > 1000) { paintT = now; const ae = document.activeElement; if (!panel.contains(ae) || ae.tagName === 'BUTTON') paintRoster(); }
+        if(st.open&&st.tab==='world'&&now-(frame._raidPaint||0)>500){frame._raidPaint=now;paintSharedRaid();}drawEsp(); if (st.open && st.tab==='world' && panel?.querySelector('#adm-players')?.open && now - paintT > 1000) { paintT = now; const ae = document.activeElement; if (!panel.contains(ae) || ae.tagName === 'BUTTON') paintRoster(); }
       }
       if (now - (frame._ice || 0) > 400) { frame._ice = now; tintFrozenPeers(); }
       WA.frame(now);

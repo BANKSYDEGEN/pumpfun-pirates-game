@@ -520,5 +520,16 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (w.camHook) { w.camHook(dt); return; } // [Timothy tps] the musket's over-the-shoulder camera (js/onfoot/tps.js)
     followCam(dt, 10);
   }
-  return { w, world, freeSwim, enter, exit, clearPlanarMotion:()=>{vx=vz=0;},update, onKey, snapCam, canCrouch, canTuck, canSlide, toggleCrouch, cancelCrouch, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
+  // Shared raid owns transforms. Do not step local collision, jump, water,
+  // or movement; use the native rig/camera solely to display a server frame.
+  function raidFrame(frame,dt){
+    if(!w.active||!frame||!Number.isFinite(frame.x+frame.y+frame.z+frame.yaw))return;
+    const beforeX=w.x,beforeZ=w.z;
+    const speed=Math.min(8,Math.hypot(frame.x-beforeX,frame.z-beforeZ)/Math.max(.016,dt));
+    Object.assign(w,{x:frame.x,y:frame.y,z:frame.z,yaw:frame.yaw,speed:frame.hp>0?speed:0,air:false,swim:false,wade:0,vy:0,jh:0,jumpQ:false,ride:null,rest:null,stairOffset:0,cameraDrop:0,running:speed>4.5});
+    Object.assign(w.body,{y:frame.y,last:frame.y,air:false,swim:false,wade:0,vy:0,climb:0,hop:false,jumpBuffer:0,ev:null});
+    cancelCrouch();place(dt);pirate.groundFrame?.(world,w);pirate.update(dt,w.speed,w.pose);
+    if(w.camHook){w.camHook(dt);return;}followCam(dt,10);
+  }
+  return { w, world, freeSwim, enter, exit, raidFrame, clearPlanarMotion:()=>{vx=vz=0;},update, onKey, snapCam, canCrouch, canTuck, canSlide, toggleCrouch, cancelCrouch, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
 }

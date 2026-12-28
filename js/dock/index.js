@@ -21,7 +21,7 @@ import { cleanRoster, changeRoster, rosterSeats, deckhandSeed } from '../shipCre
 import { openCrewRosterPanel } from './crewRosterPanel.js';
 import {createRest} from './bedDesk.js';
 import { quartersRestSpot, quartersRestPrompts, seatedHip } from './quartersRest.js';
-import { ON_PORTAL } from '../config.js';
+import { ON_PORTAL, SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 import { tidalWeight } from '../ocean.js';
 import { createPortableFishing,createPortableCastMarker } from './portableFishing.js';
 import { createPortableFishingHud, portableFishingPromptVisible } from './portableFishingHud.js';
@@ -116,6 +116,11 @@ import { buildSafeZoneMarks, buildDockBoundaryBuoys } from './safeZoneMarks.js';
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
 import { createShoreRoster,createShoreCrewCombat } from '../onfoot/shoreCrew.js';
 import {createThornPractice} from './thornPractice.js';
+import {createSharedRaid,raidGridPoint,RAID_TERMINAL} from './raidAuthority.js';
+import {createRaidView} from './raidView.js';
+import {createRaidHud,createRaidRewardHud} from './raidHud.js';
+import {createRaidRewards} from './raidRewards.js';
+import {THORN as LIVE_THORN} from '../island/areas/southSites.js';
 import { healthStrip,updateHp,tickCrewHp,releaseCrewHp } from '../island/moneyMakers/pillyHud.js';
 import { createCrewFight,createCrewSkirmishHud } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
 import { ownerAllSkins, shopCache, accountInfo, invApi, captureInventoryOwner, walletSession, holderStatus,directObjectiveMode,directObjectiveEligible,refreshDirectObjectiveState,adminPreferenceScope } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
@@ -207,6 +212,7 @@ export async function createDock(ctx) {
   // Register an outside-world probe before any harbor warm-up can render the casino.
   setCasinoFootProbe(() => null);
   const { scene, camera, controls, renderer, ocean, islands, game, quality, canvas } = ctx;
+  let sharedRaid=null;
   const mobileDev = !CONSOLE && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, $ = (id) => document.getElementById(id);
   globalThis.PFP_PVE_LOW = LOW; // [pilly-raiders] enemies.js: the static ~3k-tri Pilly raider on LOW
@@ -1096,6 +1102,57 @@ export async function createDock(ctx) {
       raidHud.textContent=status.state==='waiting'?'LOCAL THORNWATCH PRACTICE · Travel to Thornwatch ('+status.distance+' m) · no rewards':status.state==='fighting'?'LOCAL PRACTICE · WAVE '+status.wave+'/3 · POWDER DOOR '+status.hp+'/300 HP · '+status.remaining+' PILLY LEFT':status.state==='won'?'PRACTICE WON · THORNWATCH HELD · NO REWARDS':status.state==='lost'?'PRACTICE LOST · POWDER DOOR BREACHED · NO REWARDS':status.state==='timeout'?'PRACTICE ENDED · TIME EXPIRED · NO REWARDS':'PRACTICE CANCELLED · APPROACH OR MODEL UNAVAILABLE';
     }});
   addEventListener('pfp-xp-identity',()=>practiceRaid.stop());
+  // Dedicated authoritative battle owns the captain only after the actual
+  // server-issued seat/actor/lease handshake. Default off: no new calls/models.
+  let raidReturn=null,raidWeapon='strike',raidUi=null,rewardUi=null,raidRewards=null,raidRewardResultKnown=false;
+  const raidCapable=()=>game.raidV1===true&&performance.now()<game.raidV1Until;
+  const raidEligible=()=>!!(directObjectiveEligible()===true&&on&&inHarbor()&&ctx.pvp()?.where==='harbor'&&!ctx.pvp()?.spectating&&
+    onFoot&&!deckWalk&&!shipHull?.inHull&&!houses?.inHouse&&!landScope&&P()?.alive&&!P()?.sinking&&
+    walker.w.active&&!walker.w.swim&&!walker.w.ride&&!walker.w.air&&!walker.w.carryK&&!restPosed()&&
+    !ctf?.mine?.()&&!ADM.frozen&&!ADM.god&&!ADM.noclip&&!ADM.invisible&&!battle?.me?.down);
+  const raidNear=()=>{if(!raidEligible())return false;const [x,z]=layout.harborToFoot(walker.w.x,walker.w.z);return Math.hypot(x-LIVE_THORN.x,z-LIVE_THORN.z)<48;};
+  const raidRewardEnabled=()=>{try{return game.raidRewardV1===true||raidRewardResultKnown||!!localStorage.getItem('pfp_thorn_reward_pending_v1');}catch{return game.raidRewardV1===true;}};
+  raidRewards=createRaidRewards({call:invApi,scope:adminPreferenceScope,identity:captureInventoryOwner,enabled:raidRewardEnabled,eligible:directObjectiveEligible,flush:()=>ctx.pvp()?.flushNow?.(),gold:()=>game.gold,adopt:(r,b)=>ctx.pvp()?.adoptDirectObjective?.(r,b),refreshXP:()=>{},storage:localStorage,notify:m=>toast(m,4000),paint:s=>{if(!s.rows.length&&!rewardUi)return;(rewardUi ||=createRaidRewardHud({claim:r=>raidRewards.claim(r),inbox:()=>raidRewards.inbox(true)})).paint(s);}});
+  const raidView=createRaidView({world,layout,low:LOW||touch});
+  function selectRaidWeapon(kind){
+    if(!sharedRaid?.active)return false;
+    raidWeapon=kind==='shot'||kind==='strike'?kind:raidWeapon==='strike'?'shot':'strike';
+    raidUi?.paint(sharedRaid.state());return true;
+  }
+  const fireRaid=()=>!anyModalOpen?.()&&sharedRaid.queueAttack(raidWeapon);
+  sharedRaid=createSharedRaid({
+    edge:invApi,direct:async(jwt,b,signal)=>{
+      // Dedicated short-lived signed actor lease only. No service secret or
+      // localStorage, no raw account credentials in this high-rate RPC.
+      const response=await fetch(SUPABASE_URL+'/rest/v1/rpc/pvp_raid_input_v1',{
+        method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+jwt},
+        body:JSON.stringify({p_raid:b.raid,p_actor:b.actor,p_seq:b.seq,p_dx:b.dx,p_dz:b.dz,p_aim:b.aim,p_act:b.act}),signal});
+      return response.ok?await response.json():{ok:false,status:response.status};
+    },admission:()=>ctx.pvp()?.raidAdmission?.(),identity:captureInventoryOwner,capable:raidCapable,
+    advertised:room=>game.raidEventRoom===room,preflight:()=>raidView.prepare(),
+    eligible:raidEligible,near:raidNear,visible:()=>!document.hidden,
+    readInput:()=>({dir:game.state==='playing'&&!anyModalOpen?.()?moveDir(walker.w):null,yaw:walker.w.camYaw}),
+    paint:s=>{if(!s.snapshot&&!raidUi)return;(raidUi ||=createRaidHud({join:()=>sharedRaid.join(),leave:()=>sharedRaid.leave(),choose:selectRaidWeapon,attack:fireRaid,weapon:()=>raidWeapon,accountEligible:directObjectiveEligible})).paint(s);},
+    onEnter:(state,id)=>{
+      const a=state.actors.find(x=>x.id===id);if(!a)return;
+      const W=walker.w;raidReturn={x:W.x,z:W.z,yaw:W.yaw};raidWeapon='strike';
+      practiceRaid.stop();battle.raidStart();portableRod?.reset();shoreCombat.clear();crewFight.clear();
+      crewF?.exit();petF?.exit();pillyF?.exit();patrol?.clear();story?.suspend();
+      const [x,z]=layout.footToHarbor(...raidGridPoint(a.ix,a.iz));
+      walker.enter(x,z,a.aim*Math.PI/4);
+      document.documentElement.classList.add('pfp-shared-raid');setActs(null,null);
+    },
+    onExit:({reason})=>{
+      raidView.clear();battle.raidEnd();document.documentElement.classList.remove('pfp-shared-raid');
+      const returnPoint=raidReturn;raidReturn=null;
+      if(returnPoint&&reason!=='Identity changed'&&on&&inHarbor()&&onFoot&&P()?.alive&&!P()?.sinking){walker.enter(returnPoint.x,returnPoint.z,returnPoint.yaw);crewF?.enter(paceShoreCrew);petF?.enter(walker.w);}
+    },
+    onSnapshot:(s,id)=>{raidView.accept(s,id);if(s?.phase==='won'&&id){raidRewardResultKnown=true;void raidRewards.inbox(true);}}
+  });
+  addEventListener('pfp-xp-identity',()=>{sharedRaid.reset({why:'Identity changed'});raidRewardResultKnown=false;raidRewards.clear();});
+  addEventListener('pagehide',()=>sharedRaid.reset());
+  canvas?.addEventListener('pointerdown',e=>{if(sharedRaid?.active&&e.pointerType==='mouse'&&e.button===0&&!anyModalOpen()){fireRaid();e.preventDefault();e.stopImmediatePropagation();}},true);
+
   const npcEnabled = !/[?&]npcai=0(?:&|$)/.test(location.search);
   let mm = null;
   const shoreCombat=createShoreCrewCombat({world,followers:()=>crewF,player:()=>walker.w,
@@ -1106,7 +1163,7 @@ export async function createDock(ctx) {
       graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)<=0,
     targets:()=>[...(populationEnabled('land')?(patrol?.crewTargets?.()||[]):[]),...(populationEnabled('residents')?(islandPirates?.fights?.crewTargets?.()||[]):[])]});
 
-  const battle = createBattle({ scene, world, layout, walker, fnet, practiceRaid:()=>practiceRaid, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => populationEnabled('land') ? patrol : null, residents: () => populationEnabled('residents') ? islandPirates?.fights : null, prizeFightActive: () => mm?.prizeFightActive?.(),
+  const battle = createBattle({ scene, world, layout, walker, fnet, practiceRaid:()=>practiceRaid, sharedRaidAction:fireRaid, sharedRaidWeapon:selectRaidWeapon, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => populationEnabled('land') ? patrol : null, residents: () => populationEnabled('residents') ? islandPirates?.fights : null, prizeFightActive: () => mm?.prizeFightActive?.(),
     lootBags: { dropHaul: (...a) => lootBags?.dropHaul?.(...a) },
     inHouse: () => !!houses?.inHouse,
     posed: () => restPosed(), // [bed-desk] lying in a bunk / seated at a desk: holstered, no attacks
@@ -1381,15 +1438,16 @@ export async function createDock(ctx) {
   const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,ready:()=>{if(battle?.stance)battle.setStance(0,true);return !battle?.stance;},getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual,onFrame:s=>{fishingFrame=s;portableHud().show(s);updatePortableVisual(s);},onSignal:portableSignal,onCatch:c=>{portableHud().catch(c);ctx.sfx?.fish?.('catch',Math.max(0,['common','uncommon','rare','epic','legendary'].indexOf(c.rarity)));padRumble(.35,.22,150);}});
   const castIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 16 4c2-2 5-1 5 2v9m0 0v3a3 3 0 0 1-6 0v-2m0 0-2 2m2-2 2 2M3 21l3-2"/></svg>';
   function setActs(a, b, c = null, d = null) {
+    if(sharedRaid?.active){a={label:'LEAVE BATTLE',key:'E',pad:'Y',primary:true,fn:()=>sharedRaid.leave()};b=c=d=null;}
     if(!d&&(padActive()||P()?.anchor)&&!firstDockHelm()&&!deckWalk&&seaDeck()&&!anyModalOpen())d={label:'EXIT HELM',key:'Z',pad:'Y',primary:true,fn:()=>startControllerSeaDeck()};
     // Keep Surface / Dive and boarding actions intact. The third prompt is
     // controller-accessible and the punch is also available with F or tap.
     if(c?.tag==='sharkPunch')c=null;
     if(d?.tag==='sharkPunch')d=null;
-    const punch=opticalPrompt(a)?null:sharkPunchPrompt();
+    const punch=sharedRaid?.active||opticalPrompt(a)?null:sharkPunchPrompt();
     if(punch){if(!c)c=punch;else if(!d){d={...punch,pad:'RT'};}else if(!b)b=punch;else if(!a)a=punch;}
     if(a?.tag==='portableFish')a=null;if(b?.tag==='portableFish')b=null;if(c?.tag==='portableFish')c=null;if(d?.tag==='portableFish')d=null;
-    const label=opticalPrompt(a)?null:portableRod?.label();
+    const label=sharedRaid?.active||opticalPrompt(a)?null:portableRod?.label();
     const poleContext=label&&portableContext();
     if(poleContext){
       const {me,toFoot}=poleContext;
@@ -1765,12 +1823,12 @@ export async function createDock(ctx) {
       // [v350 t1838u] Triangle / Y (or A) leaves only when standing at the exit door prompt
       canLeaveHullDoor: () => !!(shipHull?.inHull && actA && !actA.disabled && actA.tag === 'leave' && actA.fn),
       leaveHullDoor: () => { if (game.state === 'playing' && actA?.tag === 'leave') press(actA); },
-      zone: () => !!battle?.zone, armed: () => (battle?.stance || 0) > 0, // [t1734u] RT attack outside pit/range when a weapon is drawn
-      cycleWeapon: () => dockWeaponStanceAllowed(on, onFoot, walker.active, inCanoe()) && battle?.cycleStance?.(), // [t1734u] Square / X cycles Unarmed → Musket → Sword ([bed-desk] battle.setStance refuses while in bed / at the desk)
+      zone: () => sharedRaid?.active||!!battle?.zone, armed: () => sharedRaid?.active||(battle?.stance || 0) > 0, // [t1734u] RT attack outside pit/range when a weapon is drawn
+      cycleWeapon: () => sharedRaid?.active?selectRaidWeapon():dockWeaponStanceAllowed(on, onFoot, walker.active, inCanoe()) && battle?.cycleStance?.(), // [t1734u] Square / X cycles Unarmed → Musket → Sword ([bed-desk] battle.setStance refuses while in bed / at the desk)
       posed: () => restPosed(), standUp: () => standUp('pad'), // [bed-desk] B = GET UP while lying / seated
       tps: () => battle?.tps || null,
       ads: (v) => { const t = battle?.tps; if (t?.st) t.st.adsHeld = !!v && t.on; },
-      jump: () => { if (on && (onFoot || deckCanJump()) && game.state === 'playing') walker.jump(); },
+      jump: () => { if (!sharedRaid?.active&&on && (onFoot || deckCanJump()) && game.state === 'playing') walker.jump(); },
       // Keep R3 assigned to movement while jumping. The walker can reject
       // the press without unexpectedly swapping the camera in mid-air.
       canCrouch: () => on && (onFoot || deckMobility()) && (!walker.w.ride||walker.canTuck()) && !inCanoe(), crouch: crouchInput.press,
@@ -2425,6 +2483,17 @@ export async function createDock(ctx) {
   }
   // capture-phase keys: E = the main prompt, W = SET SAIL while moored; on foot the walker eats movement / fire keys
   const onKeyDown = (e) => {
+    if(sharedRaid?.active){
+      const target=e.target;if(target?.closest?.('input,textarea,select,[role="textbox"]')||target?.isContentEditable||anyModalOpen?.()||(target?.closest?.('button')&&['Space','Enter'].includes(e.code)))return;
+      if(e.ctrlKey||e.metaKey||e.altKey)return;
+      if(e.code==='KeyE'){if(!e.repeat)sharedRaid.leave();}
+      else if(e.code==='KeyR'){if(!e.repeat)fireRaid();}
+      else if(isKey('weapon',e.code)||e.code==='KeyQ'){if(!e.repeat)selectRaidWeapon();}
+      else if(e.code==='Digit1'){selectRaidWeapon('strike');}
+      else if(e.code==='Digit2'){selectRaidWeapon('shot');}
+      else if(!walker.onKey(e,true))return;
+      walker.w.jumpQ=false;e.preventDefault();e.stopImmediatePropagation();return;
+    }
     if (e.target?.closest?.('.pfp-language')) return;
     if (e.isTrusted && (e.code==='Space'||e.code==='Enter') && e.target?.closest?.('#dk-acts button:not([hidden]):not(:disabled)')) {
       if(e.repeat)e.preventDefault();
@@ -2579,6 +2648,14 @@ export async function createDock(ctx) {
     undoWetRopeDraw();
     if (on) tickHarborTutorialStart();
     const want = inHarbor() || (on && game.mode === 'pvp' && ctx.pvp()?.where === 'harbor' && game.state !== 'title'); const was = on; setOn(want);
+    sharedRaid.tick();if(on&&inHarbor()&&!document.hidden)raidRewards.tick();
+    if(sharedRaid?.active){
+      const frame=raidView.selfFrame();
+      if(frame){walker.raidFrame(frame,dt);battle.raidPresent(dt,pirate,frame,raidWeapon);}
+      raidView.tick(dt);pill(safeTag,false);pill(isleSafeTag,false);setActs(null,null);fnet.tick(dt);
+      return; // NO normal local movement/combat/loot/mission/crew simulation in raid.
+    }
+
     if(landScope){
       const q=landScope,W=walker.w;
       if(!shoreScopeAvailable()||deckScopeXR()||battle.me.hp<q.hp||Math.hypot(W.x-q.sx,W.y-q.sy,W.z-q.sz)>.25)leaveLandScope(false);
@@ -2932,6 +3009,7 @@ export async function createDock(ctx) {
   }
   // camera: true = we drove it this frame (main.js skips its ship camera)
   function footNetState(fast = false) {
+    if(sharedRaid?.active)return {...fnet.netState({active:false}),cn:null,sc:0};
     if (canoe?.mode !== 'canoe') return { ...fnet.netState(deckWalk?{active:false}:walker, fast), cn: null, sc: scubaLook&&onFoot&&!deckWalk?1:0 };
     const o = pirate.object, c = canoe.state;
     return { ...fnet.netState({ active: true, w: { x: o.position.x, z: o.position.z, yaw: c.cyaw, speed: 0 } }, true),
@@ -3142,7 +3220,7 @@ export async function createDock(ctx) {
   function atEastMooring(s){
     return s===P() && !!docking.berth?.remote && docking.mode==='docked';
   }
-  function handlePeer(m) { receiveCabin(m); if (m && typeof m.n === 'string') peerNames.set(m.i, m.n); battery?.onPeer(m); const r = fnet.onPeerState(m); tavern?.onPeer(m); battle?.onPeer(m); houses?.onPeerState?.(m); mm?.onPeer?.(m); /* [v349] */
+  function handlePeer(m) { if(sharedRaid?.active){fnet.onPeerState(m);return;} receiveCabin(m); if (m && typeof m.n === 'string') peerNames.set(m.i, m.n); battery?.onPeer(m); const r = fnet.onPeerState(m); tavern?.onPeer(m); battle?.onPeer(m); houses?.onPeerState?.(m); mm?.onPeer?.(m); /* [v349] */
     if(r?.eastBusy){
       const s=P(),b=r.eastBusy;
       s.x=b.x+96;s.z=b.z;s.yaw=b.yaw;s.anchor=true;s.speed=0;s.turn=0;s.sail=0;
@@ -3261,7 +3339,12 @@ export async function createDock(ctx) {
   const sharkWarn=(message)=>{if(getSharkTarget())toast(message?.includes('ATTACK')?'SHARK ATTACK · SWIM AWAY':'SHARK APPROACHING · GET TO SAFETY',1700);};
   const api = {
     arriveBerth(){if(inHarbor()&&game.state==='playing'&&!onFoot)spawnNow(P());},
+    sharedRaidStatus:()=>sharedRaid.state(),
+    refreshSharedRaid:()=>sharedRaid.poll(true),
+    async startSharedRaid(){const same=captureInventoryOwner(),status=await invApi('admin_status');if(!same()||status?.ok!==true||status.owner!==true)return {ok:false,why:'Owner verification required.'};return sharedRaid.start();},
+    async stopSharedRaid(){const same=captureInventoryOwner(),status=await invApi('admin_status');if(!same()||status?.ok!==true||status.owner!==true)return {ok:false,why:'Owner verification required.'};return sharedRaid.stop();},
     async startThornPractice(){
+      if(sharedRaid?.active||raidCapable())return {ok:false,why:'Use the shared Thornwatch event instead.'};
       const same=captureInventoryOwner(),pv=ctx.pvp();
       const valid=()=>same()&&harborOn()&&!ctf?.mine?.()&&!ADM.frozen&&!ADM.god&&!ADM.noclip;
       if(!pv?.inv?.call||!valid())return {ok:false,why:'Enter Harbor outside a match; turn off admin powers first.'};
@@ -3379,7 +3462,7 @@ export async function createDock(ctx) {
     invuln: (s) => on && !!s && (atEastMooring(s) || zone.inside(s.x, s.z) || (s===P()&&ownerAway())),
     isSafe: (s) => on && !!s && (atEastMooring(s) || zone.inside(s.x, s.z)),
     aiSteer: (e, desired) => on ? zone.steer(e, desired) : desired,
-    netState: () => (on ? { cqVisit:allowVisitors&&docking.mode==='docked'&&P()?.alive&&!P()?.sinking?1:0, ...footNetState((battle?.fastHz?.() || 0) > 1), ...tavern?.netState(), ...(battery?.netState() || {}), ...(battle?.netState() || {}), ...(houses?.netState?.() || {}), ...(mm?.netState?.() || {}) } : {}), // [v349] + mc (smuggler crate) // [Timothy] + 'bc'/'ba'/'bh' · [storage-houses] + ih
+    netState: () => (on ? sharedRaid?.active?{...footNetState(false),ba:0,bh:null,cm:0,ct:'',bdir:null}: { cqVisit:allowVisitors&&docking.mode==='docked'&&P()?.alive&&!P()?.sinking?1:0, ...footNetState((battle?.fastHz?.() || 0) > 1), ...tavern?.netState(), ...(battery?.netState() || {}), ...(battle?.netState() || {}), ...(houses?.netState?.() || {}), ...(mm?.netState?.() || {}) } : {}), // [v349] + mc (smuggler crate) // [Timothy] + 'bc'/'ba'/'bh' · [storage-houses] + ih
     onPeerState: (m) => { if (on) handlePeer(m); else if (m && typeof m.i === 'string' && typeof m.dk === 'string') docking.onPeer(m.i, m.dk, m.ds === 1 ? 1 : 0); }, // [v157] off: just note their berth (spawnPick skips it)
     // [v339] Harbor session auto-resume helpers (js/main.js pfp_harbor_resume_v1)
     resumeState: () => { const W = walker?.w, s = P?.(); return { onFoot: !!onFoot && !shipHull?.inHull && canoe?.mode !== 'canoe', inHull: !!shipHull?.inHull, moored: docking.mode === 'docked', x: +(onFoot ? W?.x : s?.x) || 0, z: +(onFoot ? W?.z : s?.z) || 0, yaw: +(onFoot ? W?.yaw : s?.yaw) || 0 }; },
