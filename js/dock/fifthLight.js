@@ -88,6 +88,7 @@ export function installVoyage(ctx){
    let r;try{r=await ctx.starterShirt(op==='claim'?value:null,op==='claim'?'':op);}catch{}
    if(!active||stamp!==epoch||scope()!==owner)return;
    busy=false;last='';if(!ownerProof()){error='Your account changed. Confirm the action again.';return;}
+   if(op==='return'&&r?.ok===false&&r.reason==='account_reward_waiting_sync'){error='Starter payout awaiting account sync. Retry later; no payment confirmed.';return;}
    if(!apply({stage,op,near:true,receipt:r})){error='The shirt counter could not confirm this action. Try again when connected.';return;}
    if(op==='return'&&r?.reward?.protocol==='voyage_starter_reward_v1')paidStarter(r.reward);
    open=false;wait=false;return;
@@ -114,6 +115,7 @@ export function installVoyage(ctx){
   if(!proof()){error='Your account changed. Confirm the action again.';return;}
   // A later device journal stage is not a payment receipt.
   if(r?.reward?.protocol==='voyage_starter_reward_v1')paidStarter(r.reward);
+  else if(r?.ok===false&&r.reason==='account_reward_waiting_sync')error='Starter payout awaiting account sync. Retry later; no payment confirmed.';
   else starterStatus=ct('No confirmed starter reward to redeem yet.');
  }
  // Cinematics never grant combat immunity. Keep normal progress and

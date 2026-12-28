@@ -498,7 +498,13 @@ export async function voyageStarterShirt(profile,item,op='') {
     for(const q of [pending,devPending,acctPending,gPending])if(q?.gear)q.gear={...q.gear,[slot]:id};
     takeShop(equipped);
     return {...reply,outfit:id};
-  }catch{}
+  }catch(e){
+    // The server temporarily holds ordinary logged-in account payouts until
+    // safe save/receipt reconciliation is available. Never adopt error data.
+    if(rewardOp&&!s&&acct()&&!acct()?.owner&&!acctFrozen&&equipIdentity()===identity
+      &&e?.status===409&&e?.body?.error==='account reward awaiting sync')
+      return {ok:false,reason:'account_reward_waiting_sync'};
+  }
   return null;
 }
 export async function shopBuy(item, profile) {
