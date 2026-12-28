@@ -343,7 +343,7 @@ export function initGamepad(opts = {}) {
   const pads = () => { try { return hasApi ? NAV.getGamepads() : []; } catch { return []; } };
   const recount = () => { connected = [...pads()].filter(p => p && p.connected !== false).length; doc.classList.toggle('pfp-padc', connected > 0); };
   addEventListener('gamepadconnected', (e) => { recount(); lastIdx = e.gamepad?.index ?? lastIdx; console.info('[pad] connected', e.gamepad?.id); });
-  addEventListener('gamepaddisconnected', () => { recount(); prev = null; releaseAll(); if (!connected) setActive(false); });
+  addEventListener('gamepaddisconnected', () => { recount(); prev = null; leaveGame(); if (!connected) setActive(false); });
   // back to keyboard / mouse / touch prompts on a REAL key / click / touch (not ours, not the click Xbox mouse mode makes from the A button)
   const human = (e) => { if (!e.isTrusted || !active) return; if (performance.now() - lastPadT < 250) return; setActive(false); };
   addEventListener('keydown', human, true); addEventListener('pointerdown', human, true); addEventListener('touchstart', human, { capture: true, passive: true });

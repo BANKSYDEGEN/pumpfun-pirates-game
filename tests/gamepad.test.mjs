@@ -153,6 +153,44 @@ test('driver at sea: hot-plug, RT fires starboard (MOUSE R), stick steers (A key
     unplug(0); drv.tick(0.016); assert.ok(D.sent.includes('-KeyA'), 'unplugging releases held keys'); assert.equal(G.padActive(), false);
   });
 });
+test('driver at sea: disconnect releases each held analog steering direction immediately, including rebound keys', async () => {
+  for(const [axis,code] of [[-1,'KeyY'],[1,'KeyO']]){
+    const liveBinds=id=>id==='left'?['KeyY']:id==='right'?['KeyO']:binds(id);
+    await withDriver(async ({G,D,drv,plug,unplug,mk})=>{
+      plug(mk({axes:[axis,0,0,0]}));drv.tick(.016);
+      assert.deepEqual(D.sent.splice(0),['+'+code]);
+      unplug(0);assert.deepEqual(D.sent.splice(0),['-'+code],'disconnect must release before the next poll');
+      for(let i=0;i<90;i++)drv.tick(.016);
+      assert.deepEqual(D.sent.splice(0),[]);assert.equal(G.padActive(),false);
+      plug(mk());drv.tick(.016);
+      plug(mk({axes:[axis,0,0,0]}));drv.tick(.016);
+      plug(mk());drv.tick(.016);
+      assert.deepEqual(D.sent.splice(0),['+'+code,'-'+code],'reconnect preserves intentional steering');
+    },{binds:liveBinds});
+  }
+});
+test('driver at sea: unplugging selected analog controller with another pad connected releases old input', async ()=>{
+  await withDriver(async ({D,drv,plug,unplug,mk})=>{
+    plug(mk({index:1}));drv.tick(.016);
+    plug(mk({index:0,axes:[-1,0,0,0]}));drv.tick(.016);
+    assert.deepEqual(D.sent.splice(0),['+KeyA']);
+    unplug(0);assert.deepEqual(D.sent.splice(0),['-KeyA']);
+    drv.tick(.016);assert.deepEqual(D.sent.splice(0),[]);
+    plug(mk({index:1,axes:[1,0,0,0]}));drv.tick(.016);
+    plug(mk({index:1}));drv.tick(.016);
+    assert.deepEqual(D.sent.splice(0),['+KeyD','-KeyD']);
+  });
+});
+test('driver at sea: polling-only loss still releases analog steering', async ()=>{
+  await withDriver(async ({D,drv,plug,pads,mk})=>{
+    plug(mk({axes:[1,0,0,0]}));drv.tick(.016);
+    assert.deepEqual(D.sent.splice(0),['+KeyD']);
+    pads[0]=null;drv.tick(.016);
+    assert.deepEqual(D.sent.splice(0),['-KeyD']);
+    for(let i=0;i<90;i++)drv.tick(.016);
+    assert.deepEqual(D.sent.splice(0),[]);
+  });
+});
 test('driver on foot: stick walk/look, Cross jumps, Triangle interacts, Square cycles weapon, RT attacks when armed or in area', async () => {
   await withDriver(async ({ G, D, drv, plug, mk }) => {
     const log = []; let prompt = [false, false], area = false, armed = false;
@@ -201,7 +239,7 @@ test('wiring: main.js polls in frame(), consoles are never phones, touch sticks 
   const body=main.slice(begin,stop)+'}';
   for(const film of [false,true]) {
     const calls=[],dock={voyageFilm:film},frame=runInNewContext(body+'; frame',{
-      dock,pad:{tick:dt=>calls.push(dt)},clock:{getDelta:()=>.08},game:{state:'playing'},console
+      dock,pad:{tick:dt=>calls.push(dt)},clock:{getDelta:()=>.08},game:{state:'playing'},localPerf:null,console
     });
     frame();
     assert.deepEqual(calls,film?[]:[.05], 'gamepad ticks before the frame can be skipped except in a playing film');
