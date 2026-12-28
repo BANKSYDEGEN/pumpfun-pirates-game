@@ -114,6 +114,30 @@ export function loadCasinoReady(low) {
       const g = new THREE.Group(); g.name = c.name;
       c.traverse(mm => { if (!mm.isMesh) return; const mat = /glow/.test(mm.material?.name || '') ? glow : solid, mesh = new THREE.Mesh(mm.geometry, mat);
         rel.multiplyMatrices(inv, mm.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale); mesh.name = c.name + '_' + mat.name.replace('casino_', '');
+        // The entrance's stone masonry is the exterior material reference.
+        // Recolour only the original outward plaster triangles, before existing arch cuts/raise.
+        if(mat===solid){
+          const geo=mesh.geometry,{position,normal,uv,color}=geo.attributes,n=position.count,ix=geo.index?.count;
+          if((n===169931&&ix===308463||n===40285&&ix===71541)&&color?.itemSize===3&&color.normalized&&uv&&normal){
+            const p=new THREE.Vector3(),nn=new THREE.Vector3(),nm=new THREE.Matrix3().getNormalMatrix(rel),selected=[];
+            for(let i=0;i<n;i++){
+              if(Math.floor(uv.getX(i)*16)!==4)continue;
+              p.fromBufferAttribute(position,i).applyMatrix4(rel);
+              if(p.y<5.99||p.y>9.61||Math.abs(p.z-7.25)>=.01)continue;
+              nn.fromBufferAttribute(normal,i).applyNormalMatrix(nm);
+              if(nn.z>.9)selected.push(i);
+            }
+            if(selected.length===48){
+              for(const i of selected){
+                const wear=Math.floor(uv.getX(i)*32)%2;
+                uv.setX(i,(2+wear+.5)/32); // shared library ashlar, same as entrance
+                color.setXYZ(i,color.getX(i)*.70,color.getY(i)*.73,color.getZ(i)*.81);
+              }
+              color.needsUpdate=true;uv.needsUpdate=true;
+            }
+          }
+        }
+
         mesh.castShadow = !low && mat === solid; mesh.receiveShadow = !low && mat === solid; g.add(mesh); });
       lods[low ? lv - 1 : lv] = g; }
     const J = (s, d) => { try { return JSON.parse(s || d); } catch { return JSON.parse(d); } };
