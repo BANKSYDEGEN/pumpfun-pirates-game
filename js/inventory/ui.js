@@ -9,6 +9,7 @@ import { marketLimits, normalizeListings } from './trade.js';
 import { getPackPreferences, setPackPreferences } from './packPreferences.js';
 import { escHtml } from '../safe.js';
 import { itemGuide } from './itemGuide.js';
+import {gunsmithLevelParts} from '../gunsmithContract.js';
 import { packStyle } from './packStyle.js';
 import { icon, panelHtml, paintHeader, tabsHtml, itemCard, numberControls, validateFields } from './packPanel.js';
 import { cleanText, shownSlots, bindCopies, stackCopies, intInRange, available } from './pack.js';
@@ -403,8 +404,12 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const rk = (info) => info?.kind === 'parrot' ? `<i class="iv-rk" title="Parrot level ${info.lv}" style="background:${RARITY_COLOR[info.rarity] || '#3fd16a'}">L${info.lv}</i>` : info?.kind === 'weapon' && info.slot === 'musket' && info.level && LV_ON() ? `<i class="iv-rk" title="${info.rarity} · level ${info.level}" style="background:${RARITY_COLOR[info.rarity] || '#c9c9c9'}">L${info.level}</i>`
     : RANK_ON && info?.kind === 'weapon' && info.slot === 'musket' && RK_BG[info.rarity] ? `<i class="iv-rk" style="background:${RK_BG[info.rarity]}">${info.rarity[0].toUpperCase()}</i>` : '';
   function lvUi(info) { // [musket-levels] the LEVEL UP button + the level line for one musket (bag slot or the EQUIPPED slot)
-    const lv = info.level, c = muskLevelCost(lv), gold=pvp()?.gold??pvp()?.profile?.gold, parts = qtyOf(PARTS_KEY), own = !!data.owner, nx = lv + 1, nt = c && muskTierOf(nx);
-    return { btn: c ? `<button data-a="level"${own || (parts>=c.parts&&(!Number.isFinite(gold)||gold>=c.gold)) ? '' : ' disabled'}>LEVEL UP → LV ${nx}${nt !== info.rarity ? ` · ${nt.toUpperCase()}` : ''} · ${own ? 'FREE' : `${formatGoldAmount(c.gold)} Booty${c.parts ? ` + ${c.parts} 🔩` : ''}`}</button>` : '<button disabled>MAX LEVEL</button>',
+    const lv=info.level, mode=data.gunsmith?.mode, active=mode==='active';
+    const c=active?(gunsmithLevelParts(lv)==null?null:{gold:0,parts:gunsmithLevelParts(lv)}):muskLevelCost(lv);
+    const gold=pvp()?.gold??pvp()?.profile?.gold, parts=active?data.gunsmith.parts:qtyOf(PARTS_KEY), own=active?data.gunsmith.owner:!!data.owner,nx=lv+1,nt=c&&muskTierOf(nx);
+    if(!['active','off'].includes(mode))return {btn:'<button disabled>GUNSMITH UNAVAILABLE</button>',note:''};
+    if(active&&!((selI>=0?gunOfBag(selI):selI===-2?eqGun():null)?.gid))return {btn:'<button disabled>REFRESH YOUR MUSKET COPY</button>',note:''};
+    return { btn: c ? `<button data-a="level"${own || (parts>=c.parts&&(active||!Number.isFinite(gold)||gold>=c.gold)) ? '' : ' disabled'}>LEVEL UP → LV ${nx}${nt !== info.rarity ? ` · ${nt.toUpperCase()}` : ''} · ${own ? 'FREE' : `${active?`${c.parts} Musket Parts`:`${formatGoldAmount(c.gold)} Booty${c.parts ? ` + ${c.parts} 🔩` : ''}`}`}</button>` : '<button disabled>MAX LEVEL</button>',
       note: '' }; }
   const qtyOf = (k) => slots().find(x => x.key === k)?.qty | 0;
   const freeBag = () => (order || []).findIndex(e => !e);
@@ -483,7 +488,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     try {
       await manualDrop()?.syncManual?.();
       if(stale())return null;
-      const r=await pvp()?.inv?.call('inv_state',STARTER_WPN?{}:{starter:false});
+      const [r,gs]=await Promise.all([pvp()?.inv?.call('inv_state',STARTER_WPN?{}:{starter:false}),pvp()?.inv?.call('gunsmith_state_v2',{contract:2})]);
       if(stale())return null;
       if(!r?.ok||!Array.isArray(r.items)||!Array.isArray(r.maps)) {failed=true;return r;}
       let rows=[];
@@ -497,7 +502,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if(dataFor!==identity||dataOwner&&!dataOwner()){restored=false;legacyMigrated=false;setGunInstances([]);confirmFittingArt(null);resetAction();}
       else if(arranging()||dr||menu)resetAction();
       dataFor=identity;dataOwner=same;revision++;
-      data={...r,flags:r.flags||{},equipped:r.equipped||{}};
+      data={...r,flags:r.flags||{},equipped:r.equipped||{},gunsmith:gs?.mode?gs:{mode:'unavailable',parts:0}};
       listings=rows;
       window.dispatchEvent(new CustomEvent('pfp-parrot-state',{detail:{parrots:r.parrots||[],equipped:r.parrotEquipped||null}}));
       syncW(data);
@@ -695,7 +700,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if(s.info.slot==='musket'&&s.info.level&&LV_ON()){
         const box=document.createElement('div');
         box.innerHTML=fittingPanel({gun,info:s.info,parts:qtyOf(PARTS_KEY),gold:pvp()?.gold??pvp()?.profile?.gold,
-          owner:!!data.owner,accessories:ACC_ON,loose:qtyOf,ready:canAct()&&dataFor===who()});
+          owner:!!data.owner,gunsmith:data.gunsmith,accessories:ACC_ON,loose:qtyOf,ready:canAct()&&dataFor===who()});
         const panel=box.firstElementChild;
         a.insertBefore(panel,buttons);
         const level=buttons.querySelector('[data-a="level"]');
@@ -767,7 +772,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         if (RANK_ON) h += `<button data-a="salvage"${s.tradeable ? '' : ' disabled'}>SALVAGE · +${SALVAGE_PARTS[s.info.rarity] | 0} 🔩</button>`;
         note += L.note; }
       else if (RANK_ON && s.info.kind === 'weapon' && s.info.slot === 'musket') { const up = RANK_UP[s.info.rarity], nx = RANKS[RANKS.indexOf(s.info.rarity) + 1], parts = qtyOf(PARTS_KEY), own = !!data.owner;
-        h += up ? `<button data-a="rank"${(own || parts >= up.parts) && s.tradeable ? '' : ' disabled'}>RANK UP → ${nx.toUpperCase()} · ${own ? 'FREE' : `${formatGoldAmount(up.gold)} Booty + ${up.parts} 🔩`}</button>` : '<button disabled>MAX RANK</button>';
+        h += up ? `<button data-a="rank"${data.gunsmith?.mode==='off' && (own || parts >= up.parts) && s.tradeable ? '' : ' disabled'}>RANK UP → ${nx.toUpperCase()} · ${own ? 'FREE' : `${formatGoldAmount(up.gold)} Booty + ${up.parts} 🔩`}</button>` : '<button disabled>MAX RANK</button>';
         h += `<button data-a="salvage"${s.tradeable ? '' : ' disabled'}>SALVAGE · +${SALVAGE_PARTS[s.info.rarity] | 0} 🔩</button>`;
         note += `<small class="iv-note">rank ${s.info.rarity} · upgrade tiers up to ${RANK_CAP[s.info.rarity]} apply · you have ${parts} musket parts</small>`; }
       if (s.info.kind === 'parrot') { const P = parrotLvUi(s.info); h += P.btn; note += P.note; h += `<button data-a="parrotequip">${data.parrotEquipped === s.key.slice(4) ? '✓ EQUIPPED PARROT' : 'EQUIP PARROT'}</button>`; note += '<small class="iv-note">Name & choose unlocked colors at the cage inside your ship hull. List this bird at the Marketplace; its name, XP & colors travel with it.</small>'; }
@@ -779,7 +784,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     bind(a, { move: () => { moveFrom = selI >= 0 && order?.[selI]?.k === s.key ? selI : (order || []).findIndex(e => e?.k === s.key); moveAmt = 0; render(); }, // [inv-arrange] tap-then-tap (phones, controller A)
       split: () => { splitAsk = true; splitTo = -1; render(); },
       fit: () => dropOn({ i: selI }, { e: 'acc:' + s.info.acc }), // [gunacc] tap-to-equip (phone / pad)
-      rank: () => run('inv_musk_rank', { item: s.key }, (r) => `RANKED UP · ${String(r.item || '').split(':')[3]?.toUpperCase() || ''} MUSKET`), // [musket-rank] server: gold + parts -> the next rarity (this one copy)
+      rank: () => data.gunsmith?.mode==='off'&&run('inv_musk_rank', { item: s.key }, (r) => `RANKED UP · ${String(r.item || '').split(':')[3]?.toUpperCase() || ''} MUSKET`), // [musket-rank] server: gold + parts -> the next rarity (this one copy)
       salvage: async () => {
         const warning=s.qty>1?' The server chooses a matching unequipped copy. Its fittings return to your bag.':' This cannot be undone.';
         if(await confirmCurrent(`Salvage one ${cleanText(s.info.name)} for ${SALVAGE_PARTS[s.info.rarity]} parts?${warning}`,s))
@@ -861,8 +866,12 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   }
   // [musket-levels] LEVEL UP this exact copy (bag slot or EQUIPPED): its attachments + equipped place follow it; it keeps its bag slot
   function levelUp(s) { const eqd = selI === -2 && selE === 'musket', at = selI, g = at >= 0 ? gunOfBag(at) : eqd ? eqGun() : null;
-    return run('inv_musk_level', { item: s.key, ...(g?.gid ? { gid: g.gid } : {}) }, (r) => { const i = infoOf(r.item); if (at >= 0 && order?.[at]?.k === s.key) { order[at] = { ...order[at], k: r.item, n: 1 }; saveOrder(); }
-      return `LEVEL UP · ${shortName(i || s.info).toUpperCase()}<br><b style="color:${RARITY_COLOR[r.rarity] || '#fff'}">LV ${r.level | 0}${r.rarity !== s.info.rarity ? ` · NOW ${String(r.rarity).toUpperCase()}!` : ''}</b>`; }); }
+    const mode=data.gunsmith?.mode;
+    if(mode!=='off'&&(mode!=='active'||!g?.gid))return false;
+    const feedback=(r) => { const i = infoOf(r.item); if (at >= 0 && order?.[at]?.k === s.key) { order[at] = { ...order[at], k: r.item, n: 1 }; saveOrder(); }
+      return `LEVEL UP · ${shortName(i || s.info).toUpperCase()}<br><b style="color:${RARITY_COLOR[r.rarity] || '#fff'}">LV ${r.level | 0}${r.rarity !== s.info.rarity ? ` · NOW ${String(r.rarity).toUpperCase()}!` : ''}</b>`; };
+    if(mode==='off')return run('inv_musk_level',{item:s.key,...(g?.gid?{gid:g.gid}:{})},feedback);
+    return run('gunsmith_order_v2',{item:s.key,gid:g.gid,op:'level',scope:data.gunsmith.scope},feedback); }
   // [eqslots + gunacc] one place for every EQUIPPED move. src/tgt: { i } bag slot | { e: 'sword' | 'musket' | 'acc:<sub>' }
   function dropOn(src, tgt) {
     if(!canAct())return;

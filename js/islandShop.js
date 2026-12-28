@@ -24,6 +24,7 @@ import { openGearColorPicker, openWardrobePalette, wardrobePalette, wardrobeTone
 
 import { FITTING_ART } from './musketFittingArt.js';
 import { itemImg } from './inventory/itemArt.js';
+import {GUNSMITH_TIER_PARTS,GUNSMITH_ATTACHMENT_PARTS} from './gunsmithContract.js';
 import { MUSK_TRACKS, MUSK_SKIN, muskKey, muskLevels, setMuskLevels, muskUpgOn, gunAccOn, GUN_ACC, RANK_CAP } from './musketUpgrades.js'; // The walk-in pet counter has exactly two purchases. Management stays in the hull.
 function renderPetStore() {
   stopPreview();
@@ -524,15 +525,23 @@ function renderMuskUpg() {
   stopPreview();
   const lv = muskLevels(state.owned.gear || [], !!state.owner); setMuskLevels(lv);
   const grid = $('.ishop-grid', root), det = $('.ishop-detail', root), prevScroll=grid.scrollTop; grid.innerHTML = ''; $('.ishop-actbar',root).innerHTML='';
+  if(state.source!=='mock'&&!state.gunsmith){
+    const visit=shopVisit,src=provider,current=state;
+    state.gunsmith={mode:'loading',parts:0};
+    Promise.resolve(src.loadGunsmith?.()).then(gs=>{if(open&&visit===shopVisit&&src===provider&&state===current){state.gunsmith=gs||{mode:'unavailable',parts:0};if(view.tab==='muskupg')renderMuskUpg();}},()=>{if(open&&visit===shopVisit&&state===current){state.gunsmith={mode:'unavailable',parts:0};if(view.tab==='muskupg')renderMuskUpg();}});
+  }
+  const mode=state.source==='mock'?'off':state.gunsmith?.mode,active=mode==='active',available=mode==='off'||active;
+  const money=active?state.gunsmith.parts:state.gold;const owner=active?state.gunsmith.owner:state.owner;
+  const fmtPrice=n=>active?`${n} Musket Parts`:fmtGold(n);
   const cards = [];
-  if (muskUpgOn()) for (const t of MUSK_TRACKS) t.cost.forEach((c, i) => cards.push({ kind: 'upg', t, n: i + 1, price: c, key: muskKey(t.id, i + 1) }));
-  if (gunAccOn()) for (const [id, it] of Object.entries(GUN_ITEMS)) if (it.kind === 'gunacc') cards.push({ kind: 'acc', id, it, price: it.price, key: 'val:' + id });
+  if (muskUpgOn()) for (const t of MUSK_TRACKS) t.cost.forEach((c, i) => cards.push({ kind: 'upg', t, n: i + 1, price: active?GUNSMITH_TIER_PARTS[i]:c, key: muskKey(t.id, i + 1) }));
+  if (gunAccOn()) for (const [id, it] of Object.entries(GUN_ITEMS)) if (it.kind === 'gunacc') cards.push({ kind: 'acc', id, it, price: active?GUNSMITH_ATTACHMENT_PARTS['val:'+id]:it.price, key: 'val:' + id });
   cards.sort((a, b) => a.price - b.price || (a.n || 0) - (b.n || 0)); // cheapest first (BANKSY's shop rule)
   if(!cards.some(c=>c.key===view.sel)) view.sel = cards[0]?.key;
-  const st = (x) => x.kind === 'acc' ? (state.gold >= x.price || state.owner ? 'buy' : 'poor') : (lv[x.t.id] >= x.n ? 'owned' : lv[x.t.id] === x.n - 1 ? (state.owner || state.gold >= x.price ? 'buy' : 'poor') : 'locked');
+  const st = (x) => !available?'paused':x.kind === 'acc' ? (money >= x.price || owner ? 'buy' : 'poor') : (lv[x.t.id] >= x.n ? 'owned' : lv[x.t.id] === x.n - 1 ? (owner || money >= x.price ? 'buy' : 'poor') : 'locked');
   for (const x of cards) { const k = st(x), c = document.createElement('button'); c.type = 'button'; c.className = `ishop-card ${k}${view.sel === x.key ? ' sel' : ''}`; c.dataset.id = x.key; c.setAttribute('aria-pressed', String(view.sel === x.key));
     const nm = x.kind === 'acc' ? x.it.name : `${x.t.name} ${'I'.repeat(x.n)}`, sub = x.kind === 'acc' ? GUN_ACC.find(a => a.slot === x.it.acc)?.fx : x.t.fmt(x.t.mul[x.n - 1]);
-    c.innerHTML = `<div class="ishop-thumb musk-work-art">${workshopCardArt(x)}${x.kind==='upg'?'<span class="musk-work-number">TIER '+x.n+'</span>':''}</div><b class="ishop-name">${esc(nm)}</b><span class="ishop-badge">${k === 'owned' ? 'OWNED ✓' : k === 'locked' ? `🔒 TIER ${x.n - 1} FIRST` : state.owner ? 'FREE · OWNER' : fmtGold(x.price)}</span><span class="ishop-bst">${esc(sub || '')}</span>`;
+    c.innerHTML = `<div class="ishop-thumb musk-work-art">${workshopCardArt(x)}${x.kind==='upg'?'<span class="musk-work-number">TIER '+x.n+'</span>':''}</div><b class="ishop-name">${esc(nm)}</b><span class="ishop-badge">${k === 'owned' ? 'OWNED ✓' : k === 'locked' ? `🔒 TIER ${x.n - 1} FIRST` : k==='paused'?'UNAVAILABLE':owner ? 'FREE · OWNER' : fmtPrice(x.price)}</span><span class="ishop-bst">${esc(sub || '')}</span>`;
     c.onclick = () => { view.sel = x.key; renderMuskUpg(); }; grid.appendChild(c); }
   const skinOn = muskUpgOn() && lv.skin;
   if (muskUpgOn()) { const c = document.createElement('div'); c.className = `ishop-card ${skinOn ? 'owned' : 'locked'}`; c.innerHTML = `<div class="ishop-thumb musk-work-art musk-work-gild ${skinOn?'unlocked':''}">${workshopMark('gild')}</div><b class="ishop-name">${MUSK_SKIN.name}</b><span class="ishop-badge">${skinOn ? 'UNLOCKED ✓' : 'BUY ALL 9 TIERS'}</span>`; grid.appendChild(c); }
@@ -545,16 +554,16 @@ function renderMuskUpg() {
   const finishGuide=x?.kind==='acc'&&FITTING_ART[x.it.acc]?
     '<div class="musk-work-finishes"><small>Cosmetic finishes · musket level</small>'+
     FITTING_ART[x.it.acc].map(([,name,level])=>'<span>'+esc(name)+'<b>Lv '+level+'</b></span>').join('')+'</div>':'';
-  const status=x?{owned:'Owned',locked:'Previous tier required',buy:state.owner?'Free · Owner':fmtGold(x.price),poor:fmtGold(x.price)+' · Insufficient Booty'}[st(x)]:'';
+  const status=x?{owned:'Owned',locked:'Previous tier required',paused:'Gunsmith unavailable',buy:owner?'Free · Owner':fmtPrice(x.price),poor:fmtPrice(x.price)+(active?' · Insufficient Musket Parts':' · Insufficient Booty')}[st(x)]:'';
   det.innerHTML = '<div class="musk-work-detail">'+
-    (x?`<div class="musk-work-focus">${selectedArt}<div class="musk-work-copy"><small>${x.kind==='acc'?'ATTACHMENT':'ACCOUNT UPGRADE'}</small><h3>${heading}</h3><span class="musk-work-status">${status}</span><p>${esc(x.kind==='acc'?(GUN_ACC.find(a=>a.slot===x.it.acc)?.fx||''):x.t.fmt(x.t.mul[x.n-1]))}</p></div></div>${st(x)==='buy'? `<button type="button" class="ishop-act big" data-mb>${state.owner?'GET · FREE':'BUY · '+fmtGold(x.price)}</button>` : ''}${x.kind==='acc'?'<p>Fit on the equipped musket from Inventory. Appearance styles do not change the effect.</p>':''}${finishGuide}`:'<p class="muted">Pick an upgrade or accessory.</p>')+
+    (x?`<div class="musk-work-focus">${selectedArt}<div class="musk-work-copy"><small>${x.kind==='acc'?'ATTACHMENT':'ACCOUNT UPGRADE'}</small><h3>${heading}</h3><span class="musk-work-status">${status}</span><p>${esc(x.kind==='acc'?(GUN_ACC.find(a=>a.slot===x.it.acc)?.fx||''):x.t.fmt(x.t.mul[x.n-1]))}</p></div></div>${st(x)==='buy'? `<button type="button" class="ishop-act big" data-mb>${owner?'GET · FREE':'BUY · '+fmtPrice(x.price)}</button>` : ''}${x.kind==='acc'?'<p>Fit on the equipped musket from Inventory. Appearance styles do not change the effect.</p>':''}${finishGuide}`:'<p class="muted">Pick an upgrade or accessory.</p>')+
     `<section class="musk-work-ledger" aria-label="Owned account upgrades"><small>Account upgrades</small>${MUSK_TRACKS.map(t=>'<div class="musk-work-ledger-row">'+workshopMark(t.id)+'<span>'+esc(t.name)+'</span>'+workshopTiers(lv[t.id])+'<b>'+lv[t.id]+'/3</b></div>').join('')}${skinOn?'<small>Gilded finish unlocked</small>':''}</section><p class="muted">Shop tiers don’t add damage. Rank caps the tiers that apply: common ${RANK_CAP.common} · rare ${RANK_CAP.rare} · epic+ ${RANK_CAP.epic}.</p></div>`;
   const b = $('[data-mb]', det); if (b) b.onclick = async () => { b.disabled = true; b.textContent = '…';
     const visit=shopVisit, source=provider, vendor=view.vendor;
-    const r = x.kind === 'acc' ? await provider.buyAcc?.(x.key) : await provider.buy('gear', x.key); if (r?.state) state = r.state;
+    const r=active?await provider.buyParts?.(x.kind==='acc'?x.key:'gear:'+x.key,state.gunsmith.scope):await (x.kind==='acc'?provider.buyAcc?.(x.key):provider.buy('gear',x.key)); if(visit!==shopVisit||source!==provider||vendor!==view.vendor)return;if (r?.state) state = r.state;
     if (r?.ok) keeperReceipt(visit,source,vendor);
     if (!r?.ok) toast(String(({ 'not enough gold': 'not enough Booty', 'not enough Booty': 'not enough Booty' }[r?.error] || r?.error || 'could not buy')).toUpperCase()); else toast(x.kind === 'acc' ? `${x.it.name} · IN YOUR INVENTORY` : 'UPGRADED'); renderMuskUpg(); };
-  $('.ishop-foot', root).textContent = state.source === 'mock' ? 'PREVIEW · mock data, nothing is spent' : 'Paid from your Battle Royale Booty · musket upgrades work in the MUSKET RANGE';
+  $('.ishop-foot', root).textContent = state.source === 'mock' ? 'PREVIEW · mock data, nothing is spent' : active?'Paid with earned Musket Parts · '+money+' available':mode==='off'?'Paid from your Battle Royale Booty · musket upgrades work in the MUSKET RANGE':'Gunsmith unavailable · no purchase submitted';
 }
 function openUpgrades() { // [Timothy] UPGRADES tab: hand over to the ship upgrades panel (js/shop.js, opened in island mode)
   let ok = false; try { ok = !!window.PFP_OPEN_UPGRADES(); } catch (e) { console.warn('[shop] upgrades', e); }

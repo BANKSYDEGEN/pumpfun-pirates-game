@@ -1,3 +1,4 @@
+import { gunsmithAction } from "./gunsmithV2.ts";
 import {fleetQaAction,FLEET_QA_ACTIONS} from "./fleetQa.ts";
 // PUMPFUN PIRATES · Supabase Edge Function `pvp`: wallet-signed PvP saves (gold, upgrades, skins, K/D).
 // Deploy: supabase functions deploy pvp --no-verify-jwt   (tables: migrations/005_pvp.sql)
@@ -259,6 +260,7 @@ Deno.serve(async (req) => {
   // [security M3] the caller's IP from a header the platform sets (the first x-forwarded-for entry is client-typed)
   const ipHash = (await sha256("pfp-ip:" + trustedIp(req.headers, TRUSTED_IP_HEADER))).slice(0, 32);
   try {
+    if(b.action==="gunsmith_order_v2"||b.action==="gunsmith_state_v2"||b.action==="gunsmith_receipt_v2") return await gunsmithAction({db,devId,sessionWallet,sha256,json},b);
     // [v106] PLAYER ACCOUNTS: acct_set / acct_login / acct_sync / acct_change / acct_logout (accounts.ts)
     if (typeof b.action === "string" && b.action.startsWith("acct_")) {
       const r = await acctAction({ db, ip: ipHash, devId, sha256, newToken: () => b64url(rand(32)), whoAmI, sessionWallet, devSync, devProfile, devCols, shopView, ownedSet, upgValue, prestigeOf }, b.action, b);

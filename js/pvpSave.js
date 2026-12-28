@@ -16,6 +16,7 @@ import { findProvider, sigBytes } from './pirateAccount.js';
 import { netGate, gateCall, retryAfterOf } from './netGate.js'; // [cache-queue] join gate / backoff
 
 const DEVICE_KEY = 'pfp_pvp_save_v1', SESSION_KEY = 'pfp_pvp_session_v1';
+import {gunsmithIntent,gunsmithView,recoverGunsmithIntent} from './gunsmithContract.js';
 const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 
 // [v85] OWNER-ONLY one-off (BANKSY, game owner): his two no-wallet devices (one merged BATTLE ROYALE account, BANKSYDEGEN)
@@ -119,7 +120,7 @@ async function api(action, body = {}, opts = {}) {
     throw Object.assign(new Error('identity_changed'),{status:409,staleCollection:true});
   if (opts.receiptCurrent&&!opts.receiptCurrent())throw new Error('identity_changed');
   // Account Prestige is a separate cycle. It must never trigger a legacy ship-upgrade reset.
-  if (r.ok && j && Number.isFinite(j.prestige) && !['prestige', 'campaign_prestige', 'player_progress', 'player_prestige'].includes(action)) notePrestige(j.prestige);
+  if (r.ok && j && Number.isFinite(j.prestige) && !['prestige', 'campaign_prestige', 'player_progress', 'player_prestige','gunsmith_state_v2','gunsmith_order_v2','gunsmith_receipt_v2'].includes(action)) notePrestige(j.prestige);
   if (!r.ok) { const e = new Error(j?.error || `pvp ${action} ${r.status}`); e.status = r.status; e.retryAfter=retryAfterOf(r); e.body = j; throw e; }
   return j;
 }
@@ -1119,17 +1120,41 @@ export const localOwnerAura=createOwnerAuraPreview({
  notify:()=>globalThis.dispatchEvent?.(new Event('pfp-owner-aura-preview')),
 });
 addEventListener('pfp-xp-identity',localOwnerAura.clear);
+// Contract state is never inferred from a stale inventory receipt or old API.
+async function gunsmithLocalKey(same,scope){
+ const s=session(),dk=ls.get(DK_KEY);
+ if(!same()||(!s?.wallet&&!dk)||!scope)return null;
+ const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pfp-gunsmith2:'+(s?.wallet?'wallet:'+s.wallet:'device:'+dk)+':'+scope)));
+ return same()?'pfp_gunsmith_order_v2:'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''):null;
+}
+export async function gunsmithState(){
+ const same=captureInventoryOwner();
+ let st=gunsmithView(await invApi('gunsmith_state_v2',{contract:2}));
+ if(!same())return gunsmithView(null);
+ try{
+  const key=await gunsmithLocalKey(same,st.scope);
+  if(await recoverGunsmithIntent({storage:localStorage,key,scope:st.scope,current:same,read:b=>invApi('gunsmith_receipt_v2',b)}))st=gunsmithView(await invApi('gunsmith_state_v2',{contract:2}));
+ }catch{}
+ return same()?st:gunsmithView(null);
+}
+export async function gunsmithOrder(intent){
+ const same=captureInventoryOwner();
+ try{
+  const key=await gunsmithLocalKey(same,intent.scope);
+  return await gunsmithIntent({storage:localStorage,key,intent,current:same,send:b=>invApi('gunsmith_order_v2',b)});
+ }catch{return {ok:false,error:'could not save order'};}
+}
 export async function invApi(action, body = {}) {
   if (!PVP_FN_URL) return { ok: false, error: 'offline' };
   const same=captureInventoryOwner(), stale={ok:false,error:'identity_changed'};
   await ownerReady;
   if(!same())return stale;
   const s = session(), { action: subAct, ...rest } = body || {};
-  const needsAdminAccount = action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'||k==='!hud_minimap'));
+  const needsAdminAccount = action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>k==='!pop_density_land'||k==='!pop_density_residents'||k==='!hud_minimap'));
   const adminAccount = needsAdminAccount&&!s ? acct()?.token : null;
   try {
     const r=await api(action, { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(subAct != null && rest.subAction == null ? { subAction: subAct } : {}), ...rest, ...(action==='inv_state'?{mapPoolRevision:2}:{}), ...(adminAccount?{acct:adminAccount}:{}) },
       {receiptCurrent:same});
     return same()?r:stale;
-  }catch(e){return same()?{...(action==='deep_treasure_claim'&&e.body?e.body:{}),ok:false,error:e.message,status:e.status}:stale;}
+  }catch(e){return same()?{...((action==='deep_treasure_claim'||action==='gunsmith_state_v2'||action==='gunsmith_order_v2'||action==='gunsmith_receipt_v2')&&e.body?e.body:{}),ok:false,error:e.message,status:e.status}:stale;}
 }

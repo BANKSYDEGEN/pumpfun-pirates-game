@@ -1,20 +1,26 @@
 import { FITTING_ART, fittingSlots, fittingKey, fittingLabel, fittingArtId, supportsFittingArt } from '../musketFittingArt.js';
 import { GUN_ITEMS, MUSKET_MAX_LV, muskTierOf, muskTierStart, muskLevelCost } from './catalog.js';
+import { gunsmithLevelParts, GUNSMITH_ATTACHMENT_PARTS } from '../gunsmithContract.js';
 import { GUN_ACC } from '../musketUpgrades.js';
 import { formatGoldAmount as fmt } from '../goldFormat.js';
 
 const costText=c=>fmt(c.gold)+' Booty'+(c.parts?' + '+c.parts+' musket part'+(c.parts===1?'':'s'):'');
-export function fittingPanel({gun,info,parts,gold,owner,accessories,loose,ready}) {
-  const lv=info.level, next=muskLevelCost(lv);
+const partsText=n=>n+' musket part'+(n===1?'':'s');
+export function fittingPanel({gun,info,parts,gold,owner,accessories,loose,ready,gunsmith={mode:'off'}}) {
+  const mode=gunsmith.mode, active=mode==='active', available=active||mode==='off';
+  if(active){parts=gunsmith.parts; owner=gunsmith.owner;}
+  const step=active?(lv=>{const n=gunsmithLevelParts(lv);return n==null?null:{gold:0,parts:n};}):muskLevelCost;
+  const display=active?(c=>partsText(c.parts)):costText;
+  const lv=info.level, next=available?step(lv):null;
   const target=muskTierStart(info.rarity)+5;
   let milestone='';
-  if(target<=MUSKET_MAX_LV){
+  if(available&&target<=MUSKET_MAX_LV){
     const total={gold:0,parts:0};
-    for(let l=lv;l<target;l++){const c=muskLevelCost(l);total.gold+=c.gold;total.parts+=c.parts;}
-    milestone='<span>Lv '+target+' · '+muskTierOf(target).toUpperCase()+(target===lv+1?'':' · '+(owner?'Free':costText(total))+' total from here')+'</span>';
+    for(let l=lv;l<target;l++){const c=step(l);total.gold+=c.gold;total.parts+=c.parts;}
+    milestone='<span>Lv '+target+' · '+muskTierOf(target).toUpperCase()+(target===lv+1?'':' · '+(owner?'Free':display(total))+' total from here')+'</span>';
   }
   const missing=next&&!owner?[
-    ...(Number.isFinite(gold)&&next.gold>gold?[fmt(next.gold-gold)+' Booty']:[]),
+    ...(!active&&Number.isFinite(gold)&&next.gold>gold?[fmt(next.gold-gold)+' Booty']:[]),
     ...(next.parts>parts?[next.parts-parts+' musket part'+(next.parts-parts===1?'':'s')]:[])
   ]:[];
   const styles=ready&&supportsFittingArt(gun);
@@ -22,20 +28,20 @@ export function fittingPanel({gun,info,parts,gold,owner,accessories,loose,ready}
   const rows=accessories&&gun?.gid?fittingSlots.map(slot=>{
     const label=fittingLabel[slot], key=fittingKey(slot), fitted=gun.acc?.[slot]===key;
     const image='<img loading="lazy" src="./assets/items/val_acc_'+slot+'.webp" width="48" height="48" alt="">';
-    const fallback=fitted?'Original finish':loose(key)>0?'Available in your bag':fmt(GUN_ITEMS['acc_'+slot].price)+' Booty at the Musket Shop';
+    const fallback=fitted?'Original finish':loose(key)>0?'Available in your bag':!available?'Gunsmith unavailable':active?(owner?'Free at the Musket Shop':partsText(GUNSMITH_ATTACHMENT_PARTS[key])+' at the Musket Shop'):fmt(GUN_ITEMS['acc_'+slot].price)+' Booty at the Musket Shop';
     const entries=FITTING_ART[slot];
-    const active=fittingArtId(gun,slot);
+    const finishId=fittingArtId(gun,slot);
     const select='<select aria-label="'+label+' appearance" data-fit-art="'+slot+'">'+entries.map(([id,name,at])=>
-      '<option value="'+id+'"'+(at>lv?' disabled':'')+(id===active?' selected':'')+'>'+name+(at>lv?' · Lv '+at:'')+'</option>').join('')+'</select>';
+      '<option value="'+id+'"'+(at>lv?' disabled':'')+(id===finishId?' selected':'')+'>'+name+(at>lv?' · Lv '+at:'')+'</option>').join('')+'</select>';
     const effect=ready&&fitted?GUN_ACC.find(a=>a.slot===slot)?.fx:null;
     return '<div class="fit-line'+(ready&&fitted?' fit-line-fitted':'')+'">'+image+'<b>'+label+(ready&&fitted?'<small class="fit-fitted">Fitted</small>':'')+'</b>'+(fitted&&styles?select:'<span>'+fallback+'</span>')+'</div>'+
       (effect?'<small>'+label+' · '+effectHeading+': '+effect+'</small>':'');
   }).join(''):'';
   return '<section class="fit-panel" aria-label="Musket progression">'+
-    '<div class="fit-head"><strong>Level '+lv+' / '+MUSKET_MAX_LV+'</strong><span>'+parts+' musket parts in bag</span></div>'+
+    '<div class="fit-head"><strong>Level '+lv+' / '+MUSKET_MAX_LV+'</strong><span>'+(active?partsText(parts)+' available':mode==='off'?parts+' musket parts in bag':'Parts balance unavailable')+'</span></div>'+
     '<progress value="'+lv+'" max="'+MUSKET_MAX_LV+'" aria-label="Musket level"></progress>'+
     '<div class="fit-rank-strip" aria-hidden="true">'+['common','rare','epic','legendary'].map(r=>'<span class="'+(r===muskTierOf(lv)?'current':'')+'"><i></i>'+r+'</span>').join('')+'</div>'+
-    (next?'<span>Next level · '+(owner?'Free':costText(next))+'</span>':'<span>Maximum level reached</span>')+
+    (!available?'<span>Gunsmith unavailable</span>':next?'<span>Next level · '+(owner?'Free':display(next))+'</span>':'<span>Maximum level reached</span>')+
     (missing.length?'<span class="fit-need">Still need '+missing.join(' and ')+'</span>':'')+milestone+
     (rows?'<div class="fit-rows"><strong>Fittings</strong>'+rows+'<small>'+(styles?'Finish choices don’t change fitting effects. Appearance is saved for this musket on this device.':'Your musket keeps its original fitting finishes.')+'</small></div>':'')+
     '</section>';
