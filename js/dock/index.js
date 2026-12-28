@@ -1189,6 +1189,7 @@ export async function createDock(ctx) {
   setInterval(sampleScuba,1000);
   const harborOn = () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse;
   const patrolRewards=createPatrolRewards({
+    captureOwner:captureInventoryOwner,
     onChart:()=>treasure.soon(250),
     call:(a,b)=>ctx.pvp()?.inv?.call?.(a,b),
     refreshPresence:()=>getPulse()?.kick(),

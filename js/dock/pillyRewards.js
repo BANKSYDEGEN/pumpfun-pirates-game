@@ -4,17 +4,24 @@ import {PATROL_LAYOUT} from './pillySites.js';
 // server encounter and retried only with its original idempotency key.
 const rid=()=>globalThis.crypto?.randomUUID?.()||('patrol_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2));
 const retryable=r=>!r || (!r.ok && ((r.status|0)>=500 || /offline|network|failed to fetch|timeout/i.test(String(r.error||''))));
-export function createPatrolRewards({call,refreshPresence,netId,credit,notify,onChart,now=Date.now}){
+export function createPatrolRewards({call,refreshPresence,netId,credit,notify,onChart,captureOwner,now=Date.now}){
   let lastAt=-Infinity,lastPoint=null,refresh=null,lastNotice=-Infinity,chain=Promise.resolve(),live=false;
   const tell=(m)=>{if(now()-lastNotice>=2500){lastNotice=now();notify?.(m);}};
-  async function request(action,b){
+  const changed=()=>({ok:false,error:'identity_changed'});
+  async function request(action,b,same){
     const body={...b,patrol_layout:PATROL_LAYOUT,reqId:rid()};const net=netId?.();if(net)body.net_id=net;
-    let r;
+    let r,retried=false;
+    if(!same())return {reply:changed(),recovered:false};
     try{r=await call?.(action,body);}catch{}
+    if(!same())return {reply:changed(),recovered:false};
     if(retryable(r)){
+      retried=true;
       try{r=await call?.(action,body);}catch{}
     }
-    return r||{ok:false,error:'offline'};
+    if(!same())return {reply:changed(),recovered:false};
+    // Only a retry we ourselves just made can recover this exact operation.
+    // A first-response historical replay never qualifies as a new mission event.
+    return {reply:r||{ok:false,error:'offline'},recovered:retried&&r?.ok===true&&r.retry===true};
   }
   async function presence(s){
     if(!refreshPresence)return;
@@ -23,14 +30,16 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,on
     refresh=Promise.resolve().then(()=>refreshPresence()).then(()=>{lastAt=now();lastPoint={x:s.x,z:s.z};}).catch(()=>{}).finally(()=>{refresh=null;});
     return refresh;
   }
-  async function perform(e,s){
-    const voyage=captureVoyage();
+  async function perform(e,s,same,voyage){
+    if(!same())return changed();
     // Snapshot only the existing hit path, not UI or a client death event.
     if(e.o&&!e.o.parent)return {ok:false,error:'despawned'};
     let startHp;
     if(!e.encounter){
       await presence(s);
-      const r=await request('isl_patrol_v2_start',{spawn:s.spawn,x:s.x,z:s.z});
+      if(!same())return changed();
+      const {reply:r}=await request('isl_patrol_v2_start',{spawn:s.spawn,x:s.x,z:s.z},same);
+      if(!same())return changed();
       if(!r.ok){
         if(/respawn|cooldown/i.test(String(r.error||'')))return {cooldown:r.left_s||48};
         if(!live && (retryable(r)||/unknown action|bad action|closed/i.test(String(r.error||'')))){tell('PATROL · OFFLINE PRACTICE, NO BOOTY');return {practice:true};}
@@ -41,12 +50,17 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,on
       if(Number.isFinite(r.hp))startHp=r.hp;
       if(e.o&&!e.o.parent)return {ok:false,error:'despawned'};
     }
-    const r=await request('isl_patrol_v2_hit',{...s,encounter:e.encounter});
+    const encounter=e.encounter;
+    const {reply:r,recovered}=await request('isl_patrol_v2_hit',{...s,encounter},same);
+    if(!same())return changed();
     if(r.ok){
       if(r.gold!=null&&Number.isFinite(+r.gold))credit?.(r);
       if(r.dead&&Number(r.delta)===50&&!e.rewardShown){
         e.rewardShown=true;
-        if(!r.practice&&!r.retry&&e.encounter)voyage('patrol',{key:String(e.encounter),spawn:s.spawn});
+        // A durable kill receipt from this exact same-operation retry can
+        // count the original guard. Do not count unrelated/historical replays.
+        const recoveredKill=recovered&&r.encounter===encounter&&r.receipt===encounter;
+        if(!r.practice&&(!r.retry||recoveredKill)&&encounter&&e.encounter===encounter)voyage('patrol',{key:String(encounter),spawn:s.spawn});
         if(r.fort_chart==='legendary'||r.fort_chart==='rare'){
           onChart?.(r.fort_chart);
           notify?.('+50 BOOTY · '+r.fort_chart.toUpperCase()+' TREASURY MAP · CHECK YOUR CHARTS',4800);
@@ -64,6 +78,10 @@ export function createPatrolRewards({call,refreshPresence,netId,credit,notify,on
     else if(/presence|position|stale|movement/i.test(String(r.error||''))){lastAt=-Infinity;tell('PATROL · WAITING FOR HARBOR SYNC');await presence(s);}
     return r;
   }
-  function hit(e,s){const work=chain.then(()=>perform(e,s));chain=work.catch(()=>{});return work;}
+  function hit(e,s){
+    // Capture at the actual hit, not when a delayed queue item eventually runs.
+    const same=captureOwner?.()||(()=>true),voyage=captureVoyage();
+    const work=chain.then(()=>perform(e,s,same,voyage));chain=work.catch(()=>{});return work;
+  }
   return {hit};
 }
