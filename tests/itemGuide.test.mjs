@@ -49,3 +49,10 @@ test('parrot unlocks and map tips respond to the selected copy and ignore arbitr
   assert.deepEqual(itemGuide(null), {effect: '', tip: '', tags: []});
   assert.deepEqual(itemGuide({kind: 'future'}), itemGuide(null));
 });
+
+test('Musket Parts guide includes all active award categories without changing the existing upgrade effect', () => {
+  const {effect,tip,tags}=itemGuide(slot('val:musket_parts'));
+  assert.equal(effect, 'Spend parts to raise a musket to a new rarity.');
+  for (const source of ['Pilly patrols','naval sinks','Horde','Storm Hunt','deep wrecks','story missions','daily contracts','fishing','buried treasure','salvaging spare muskets']) assert.ok(tip.includes(source),source);
+  for(const tag of ['pilly','ship','wreck','mission','fishing','contract','horde','storm hunt','treasure','salvage']) assert.ok(tags.includes(tag),tag);
+});

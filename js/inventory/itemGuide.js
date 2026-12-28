@@ -120,7 +120,8 @@ export function itemGuide(item) {
     }
     case 'part':
       return guide('Spend parts to raise a musket to a new rarity.',
-        'Find parts while fishing, digging up treasure or salvaging spare muskets.', 'musket', 'upgrade', 'salvage');
+        'Earn parts from eligible Pilly patrols, naval sinks, Horde and Storm Hunt runs, deep wrecks, story missions, daily contracts, fishing, buried treasure and salvaging spare muskets.',
+        'musket', 'upgrade', 'salvage', 'pilly', 'ship', 'wreck', 'mission', 'fishing', 'contract', 'horde', 'storm hunt', 'treasure');
     case 'gunacc':
       return guide(...(Object.hasOwn(attachment, info.acc) ? attachment[info.acc] : ['A fitting for your musket.', '']),
         'attachment', 'musket', 'Musket Shop');
