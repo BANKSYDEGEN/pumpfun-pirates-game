@@ -2064,7 +2064,8 @@ function wavesBank() { // one payout per run (wavesClaim forgets the run id afte
   const w = game.wave | 0, sc = Math.max(0, Math.floor(game.score || 0)); // [stormhunt 10%] the score this run is paid on
   game.claimP = wavesClaim({ run: game.runId, score: game.score, wave: w, sunk: game.sunk }).then(r => { const el = $('go-pay');
     if (r && typeof r === 'object') r.stormScore = sc;
-    if (el) { if (r?.ok && r.gold > 0) { const gf = +r.goldFind || 0;
+    if (el) { if (r?.ok && r.creditProtocol === 'waves-actual-credit-v1' && r.capLimited === true) { el.hidden = false; el.innerHTML = `<b>+${formatGoldAmount(Math.max(0,+r.gold|0))} Booty banked</b><br><small class="muted">BOOTY LIMIT · ${formatGoldAmount(Math.max(0,(+r.nominalGold|0)-(+r.gold|0)))} could not fit. Storm score and earned Parts remain recorded.</small>`; }
+      else if (r?.ok && r.gold > 0) { const gf = +r.goldFind || 0;
         el.innerHTML = `${formatGoldAmount(sc)} score × 10% → <b>+${formatGoldAmount((+r.gold | 0))} Booty banked</b>${r.holder ? ` <span class="muted">(${r.owner ? 'owner' : 'holder'} 2×: ${formatGoldAmount(+r.base | 0)} × 2)</span>` : ''}${gf > 0 ? ` <span class="muted">(pet Gold Find +${Math.round(gf * 100)}%)</span>` : ''}<br><small class="muted">10% of your score · holder 2× and pet Gold Find still apply · run Booty stays in the storm</small>`; }
       else if (r && r.ok === false && r.error) el.textContent = `No Booty banked: ${r.error}`; else if (Math.floor(sc * 0.10) < 1) el.textContent = 'Score under 10: no Booty banked'; else el.hidden = true; }
     return r; }, () => null);

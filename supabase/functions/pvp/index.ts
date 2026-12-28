@@ -738,7 +738,7 @@ Deno.serve(async (req) => {
         if (error) throw error;
         if (!data?.ok) return json(409, { error: playerError(data?.why, "no payout") });
         if (!who.wallet && !who.owner) await acctBump(db, who.raw, data.gold | 0); // [v106] the device adds it to its own save too
-        return json(200, { ok: true, gold: data.gold, base: data.base, holder, owner: who.owner, score, wave, perWave: WAVES_GOLD.perWave, perScore: 0.10, goldFind: gfind });
+        return json(200, { ok: true, gold: data.gold, base: data.base, holder, owner: who.owner, score, wave, perWave: WAVES_GOLD.perWave, perScore: 0.10, goldFind: gfind, ...(data.creditProtocol==='waves-actual-credit-v1'?{creditProtocol:data.creditProtocol,nominalGold:data.nominalGold,capLimited:data.capLimited===true,creditMode:data.creditMode}:{}) });
       }
       // [security H1] WAVES LEADERBOARD ROW through the server (the anon key can no longer insert into `scores`, migration 030).
       // The run must be one waves_start noted for this pirate; the score is checked against the SERVER-timed run length (the same
