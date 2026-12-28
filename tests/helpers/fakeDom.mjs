@@ -20,6 +20,7 @@ export class El {
 }
 export function fakeDom({ host = '127.0.0.1', search = '' } = {}) {
   const doc = { ids: new Map() }; doc.documentElement = new El('html', doc); doc.head = new El('head', doc); doc.body = new El('body', doc);
+  doc.addEventListener = () => {};
   doc.createElement = (t) => new El(t, doc); doc.getElementById = (id) => doc.ids.get(id) || null;
   const pause = new El('div', doc); pause.id = 'pause'; pause.classList.add('overlay', 'hidden'); const panel = new El('div', doc); panel.classList.add('panel'); pause.appendChild(panel);
   const resume = new El('button', doc); resume.id = 'btn-resume'; panel.appendChild(resume); doc.body.appendChild(pause);

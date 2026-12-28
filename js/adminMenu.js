@@ -13,6 +13,7 @@ import { itemIconHtml } from './inventory/itemIcon.js';
 import { IS_PROD_HOST, DEV } from './env.js';
 import { escHtml, isNetId } from './safe.js';
 import { ADM, MOVEMENT_SPEEDS, cleanPersonalAdmin, readPersonalAdmin, writePersonalAdmin } from './adminState.js';
+import { AURA_COLORS, auraPreference, auraProof, setAuraPreference } from './collectionAuthority.js';
 import { ownerFootSkin,setOwnerFootSkin } from './onfoot/skinChoice.js';
 import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache, localOwnerAura, captureInventoryOwner, adminPreferenceScope } from './pvpSave.js';
 import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, RARITY_COLOR } from './inventory/catalog.js';
@@ -272,6 +273,10 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
 #pfp-admin .spd-label{min-width:90px}
 #pfp-admin .self-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #pfp-admin .self-tools button{min-height:52px;padding:8px 5px;font-weight:700;white-space:normal}
+#pfp-admin .aura-colors button{display:grid;justify-items:center;align-content:center;gap:5px;min-height:54px}
+#pfp-admin .aura-colors .aura-swatch{width:20px;height:20px;border-radius:50%;background:var(--aura);border:1px solid #fff8;box-shadow:0 0 9px var(--aura)}
+#pfp-admin .aura-colors button[aria-pressed=true]{border-color:#f4d194;background:#463820;color:#fff1c5}
+#pfp-admin .aura-colors button:disabled .aura-swatch{box-shadow:none}
 #pfp-admin .adm-item-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 #pfp-admin .adm-item-tabs button{min-width:0;white-space:normal}
 #pfp-admin #adm-items .spawn-parrots:not([hidden]){display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:10px;justify-content:flex-start}
@@ -613,6 +618,7 @@ export function initAdminMenu(ctx) {
             <button data-p="noclip">🕊️ NOCLIP</button><button data-p="god">⚡ GOD MODE</button>
             <button data-p="invisible">👻 INVISIBLE</button><button data-p="esp">👁️ 3D ESP</button></div>
           <button type="button" class="act" style="width:100%;margin-top:7px" data-a="self-aura" aria-pressed="false">MY LOCAL AURA: OFF</button>
+          <h4>AURA COLOR</h4><div class="self-tools aura-colors" role="group" aria-label="Personal aura color">${Object.entries(AURA_COLORS).map(([key,preset])=>`<button type="button" class="act" data-a="self-aura-color" data-color="${key}" aria-pressed="false"><span aria-hidden="true" class="aura-swatch" style="--aura:#${preset.rgb.toString(16).padStart(6,"0")}"></span>${preset.label}</button>`).join("")}</div><p class="adm-note" data-aura-color-note>Color is local to this device.</p>
           <h4>MOVEMENT</h4>
           ${['run','jump','swim','fly'].map(kind => `<div class="spd" data-movement="${kind}" role="group" aria-label="${kind} ${kind==='jump'?'height':'speed'}"><span class="spd-label">${kind.toUpperCase()} ${kind==='jump'?'HEIGHT':'SPEED'}</span>${(kind==='fly'?SPEEDS:MOVEMENT_SPEEDS).map(v => `<button type="button" data-ms="${kind}" data-mv="${v}" aria-label="${kind} ${kind==='jump'?'height':'speed'} ${v} times" aria-pressed="false">${v}×</button>`).join('')}</div>`).join('')}
           <p class="adm-note">Run is sprint speed. Jump boosts regular land jumps, not swimming or ship boarding. Fly uses Noclip. Aura is your local owner preview. Personal settings stay saved on this device.</p>
@@ -720,7 +726,10 @@ export function initAdminMenu(ctx) {
     if(personalPrefs.invisible&&!ADM.invisible){const id=myNet();if(id)send('bye',{i:id});ADM.invisible=true;ghostAll(true);}
     if(ADM.god){const s=player();if(s)s.hp=s.maxHp;}
     for(const k of Object.keys(speedReq))ADM[speedKey(k)]=personalPrefs[k];
-    if(personalPrefs.aura&&localOwnerAura.available())void localOwnerAura.restore?.(true);
+    if(localOwnerAura.available()){
+      localOwnerAura.setColor?.(personalPrefs.auraColor||'gold');
+      if(personalPrefs.aura)void localOwnerAura.restore?.(true);
+    }
     setOwnerFootSkin(personalPrefs.skin||'profile',personalAllowed);
     paint();
   }
@@ -748,19 +757,50 @@ export function initAdminMenu(ctx) {
     if(!setOwnerFootSkin(id,personalAllowed))return false;
     savePersonal('skin',id);paintOwnerSkin();toast(id==='profile'?'Using profile skin':id[0].toUpperCase()+id.slice(1)+' skin active');return true;
   }
+  function paintAuraColor(){
+    const wallet=walletSession()?.wallet||'',verified=!!wallet&&auraProof(wallet)==='held',privatePreview=localOwnerAura.available();
+    const canChoose=personalAllowed()&&!mockOn&&st.how==='server'&&(verified||privatePreview);
+    const selected=verified?auraPreference(wallet,{owner:true}).color:personalPrefs.auraColor||'gold';
+    panel?.querySelectorAll('[data-a="self-aura-color"]').forEach(b=>{
+      const on=b.dataset.color===selected;b.disabled=!canChoose;
+      b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
+    });
+    const note=panel?.querySelector('[data-aura-color-note]');
+    if(note)note.textContent=verified?'Personal NFT aura tint; other players see the default aura.':
+      'Personal preview tint. Turn My Local Aura on to see it; other players cannot see this preview.';
+  }
+  function selectOwnerAuraColor(key){
+    if(!personalAllowed()||mockOn||st.how!=='server'||!Object.hasOwn(AURA_COLORS,key))return false;
+    const wallet=walletSession()?.wallet||'';
+    if(wallet&&auraProof(wallet)==='held'){
+      if(!setAuraPreference(wallet,{color:key},{owner:true,verified:true}))return false;
+    }else{
+      if(!localOwnerAura.available()||!localOwnerAura.setColor?.(key))return false;
+      savePersonal('auraColor',key);
+    }
+    paintAuraColor();return true;
+  }
   function paintLocalAura() {
     const b=panel?.querySelector('[data-a="self-aura"]');if(!b)return;
     const on=localOwnerAura.visible(), pending=localOwnerAura.pending(), wanted=personalPrefs.aura;
     b.disabled=mockOn||pending||!personalAllowed()||!localOwnerAura.available();
     b.textContent=!localOwnerAura.available()?'MY AURA: USE CLOTHING':pending&&!on?'MY LOCAL AURA: CHECKING…':wanted&&!on?'MY LOCAL AURA: ON · VERIFYING':`MY LOCAL AURA: ${on?'ON':'OFF'}`;
-    b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(wanted||on));
+    b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(wanted||on));paintAuraColor();
   }
   addEventListener('pfp-owner-aura-preview',paintLocalAura);
+  addEventListener('pfp-aura-proof',()=>{
+    // A linked owner's private tint survives a held-proof transition without
+    // ever projecting the private preview as a signed wallet aura.
+    if(personalAllowed()&&!mockOn&&st.how==='server'&&(!ctx.game?.state||ctx.game.state==='playing')&&localOwnerAura.available()&&personalPrefs.aura&&!localOwnerAura.wanted?.()&&!localOwnerAura.pending()){
+      localOwnerAura.setColor?.(personalPrefs.auraColor||'gold');void localOwnerAura.restore?.(true);
+    }
+    paintLocalAura();
+  });
   addEventListener('pfp-xp-identity',paintLocalAura);
   async function toggleLocalAura() {
     if(!personalAllowed()||mockOn||st.how!=='server'||!localOwnerAura.available()||localOwnerAura.pending())return;
     if(personalPrefs.aura||localOwnerAura.visible()){localOwnerAura.clear?.();savePersonal('aura',false);paintLocalAura();return;}
-    const same=personalProof;
+    const same=personalProof;localOwnerAura.setColor?.(personalPrefs.auraColor||'gold');
     if(await localOwnerAura.toggle()&&same===personalProof&&personalAllowed()){savePersonal('aura',true);paintLocalAura();}
     else toast('Local aura requires a verified owner device.');
   }
@@ -1117,6 +1157,7 @@ export function initAdminMenu(ctx) {
       return;
     }
     if (a === 'self-aura') return toggleLocalAura();
+    if(a==='self-aura-color')return selectOwnerAuraColor(b.dataset.color);
     if(a==='self-skin')return selectOwnerSkin(b.dataset.skin);
     if (a === 'shop') return openAdminShop(b.dataset.shop);
     if (a === 'self-tool') return openAdminSelfTool(b.dataset.tool);

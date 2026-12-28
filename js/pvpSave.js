@@ -1,4 +1,4 @@
-import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear,rememberSignedAura,clearAuraProof,createOwnerAuraPreview} from './collectionAuthority.js';
+import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear,rememberSignedAura,clearAuraProof,auraProof,createOwnerAuraPreview} from './collectionAuthority.js';
 // PUMPFUN PIRATES · PvP progress saving.
 //   ALWAYS on this device (localStorage, automatic, no prompt; a new device starts at zero).
 //   OPTIONAL "Connect wallet to save": READ-ONLY wallet sign-in (signMessage of a plain-text message, NEVER a
@@ -1259,6 +1259,9 @@ export async function readPlayerProgress({ board = false } = {}) {
 // hold, prices, the sell multiplier, recipients); this only carries the request. inv_pot = the owner's sales landing on his save.
 export const localOwnerAura=createOwnerAuraPreview({
  verify:()=>invApi('admin_status'),capture:captureInventoryOwner,hasWallet:()=>!!walletSession(),
+ // Admin-only, private tint fallback for a linked owner without held NFT proof.
+ // The same owner status and identity-capture gate still applies.
+ allowLinkedPreview:()=>{const wallet=walletSession()?.wallet;return !!wallet&&auraProof(wallet)!=='held';},
  notify:()=>globalThis.dispatchEvent?.(new Event('pfp-owner-aura-preview')),
 });
 addEventListener('pfp-xp-identity',localOwnerAura.clear);

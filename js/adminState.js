@@ -20,6 +20,8 @@ export function cleanPersonalAdmin(raw){
  const out={...PERSONAL_ADMIN_DEFAULTS};
  for(const k of ['noclip','god','invisible','esp','aura'])out[k]=raw?.[k]===true;
  if(['pirate','pilly','skeleton'].includes(raw?.skin))out.skin=raw.skin;
+ // Optional for backward-compatible saves; the default remains Sun Gold.
+ if(['gold','tide','sapphire','violet','ember','pearl'].includes(raw?.auraColor))out.auraColor=raw.auraColor;
  for(const k of ['run','jump','swim','fly'])if((k==='fly'?[1,2.5,5]:MOVEMENT_SPEEDS).includes(raw?.[k]))out[k]=raw[k];
  return out;
 }

@@ -60,6 +60,22 @@ test('the wallet-free owner preview uses gold and reuses its mesh on login',()=>
  assert.equal(preview.name,'local-owner-aura-preview');assert.equal(tint(preview),AURA_COLORS.gold.rgb);
  w='wallet';h.tick();assert.equal(h.show(),preview);assert.equal(tint(preview),AURA_COLORS.tide.rgb);
 });
+test('owner preview tints both body and periphery; wallet and peer colors stay independent',()=>{
+ let w='',key='violet',owner=true;
+ const h=fixture({wallet:()=>w,ownerPreview:()=>owner,ownerPreviewColor:()=>key,selfColor:()=>'tide'});
+ h.tick();const m=h.show();assert.equal(m.name,'local-owner-aura-preview');
+ for(const [name,val] of Object.entries(AURA_COLORS)){key=name;assert.equal(tint(h.show()),val.rgb);h.show(true);assert.equal(tint(h.scene.getObjectByName('personal-nft-aura-periphery')),val.rgb);}
+ key='__proto__';assert.equal(tint(h.show()),AURA_COLORS.gold.rgb);
+ owner=false;assert.equal(h.show(),undefined);
+ owner=true;key='ember';assert.equal(tint(h.show()),AURA_COLORS.ember.rgb);
+ w='wallet';h.tick();assert.equal(tint(h.show()),AURA_COLORS.tide.rgb);
+});
+test('linked owner preview is local fallback only, yields to held proof and requires owner visibility',()=>{
+ let proof='none',owner=true;
+ const h=fixture({wallet:()=>'wallet',signedProof:()=>proof,ownerPreview:()=>owner,linkedOwnerPreview:()=>true,ownerPreviewColor:()=>'violet',selfColor:()=>'tide'});
+ h.tick();const m=h.show();assert.equal(m.name,'local-owner-aura-preview');assert.equal(tint(m),AURA_COLORS.violet.rgb);
+ owner=false;assert.equal(h.show(),undefined);owner=true;proof='held';assert.equal(h.show(),m);assert.equal(m.name,'local-verified-pirate-aura');assert.equal(tint(m),AURA_COLORS.tide.rgb);
+});
 test('near camera and cave suppression hide the mesh, first person keeps the existing periphery',()=>{
  const h=fixture();h.tick();const aura=h.show();
  assert.ok(aura.visible);assert.equal(h.show(true),undefined);

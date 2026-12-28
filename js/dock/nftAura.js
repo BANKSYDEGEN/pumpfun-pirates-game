@@ -227,7 +227,7 @@ function viewGlow(scene){
  m.frustumCulled=false;m.visible=false;scene.add(m);return m;
 }
 export function createNftAura({low=false,local,peers,net,wallet,room,enabled,showSelf=()=>true,selfColor=()=> 'gold',
- signedProof=()=> 'checking',ownerPreview=()=>false,prestigeSelf=()=>false,acceptProof=null,verifySelf=null,scene=null,call,now=()=>performance.now(),makeMaterial=makeGlow}){
+ signedProof=()=> 'checking',ownerPreview=()=>false,ownerPreviewColor=()=> 'gold',linkedOwnerPreview=()=>false,prestigeSelf=()=>false,acceptProof=null,verifySelf=null,scene=null,call,now=()=>performance.now(),makeMaterial=makeGlow}){
  let key='', selfOn=true, ownUntil=0, remote=new Map(),remotePrestige=new Map(), pending=false,next=-Infinity,asked=[],epoch=0,geometry,haloGeometry,ornaments=new Map();
  let localGlow=null,screen=null,active=false,proofWallet='',proofNext=0,proofPending=false;
  const origin=new THREE.Vector3(),far2=(low?24:42)**2;
@@ -273,14 +273,15 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
  function presentSelf(camera,first=false,t=now(),suppress=false){
   hideSelf();
   if(suppress||!scene||!active||!enabled())return;
-  const w=wallet(), preview=!w&&ownerPreview()===true;
+  const w=wallet(), walletVerified=verified(w,t);
+  const preview=ownerPreview()===true&&(!w||linkedOwnerPreview()===true&&!walletVerified);
   // An already selected NFT aura wins if both rewards are present. Otherwise
   // Prestige 1+ gains distinct, account-proven cool silver, with no perk changes.
-  const nft=preview||(showSelf()&&verified(w,t)),silver=!nft&&showSelf()&&prestigeSelf()===true;
+  const nft=preview||(showSelf()&&walletVerified),silver=!nft&&showSelf()&&prestigeSelf()===true;
   if(!nft&&!silver)return;
   const o=local();
   if(!o?.visible||!camera)return;
-  const colorKey=preview?'gold':selfColor();
+  const colorKey=preview?ownerPreviewColor():selfColor();
   const color=silver?PRESTIGE_SILVER:(Object.prototype.hasOwnProperty.call(AURA_COLORS,colorKey)?AURA_COLORS[colorKey]:AURA_COLORS.gold).rgb;
   if(first){
    screen??=viewGlow(scene);

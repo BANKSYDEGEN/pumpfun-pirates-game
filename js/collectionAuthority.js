@@ -115,11 +115,11 @@ export const canShowPersonalAura=(vendor,reply,verified=false)=>
  (verified&&['clothes','wardrobe'].includes(vendor));
 // Local render permission, never the signed-holder proof or an admin grant.
 // A fresh same-identity server reply is required to turn on or refresh.
-export function createOwnerAuraPreview({verify,capture,hasWallet,now=()=>performance.now(),notify=()=>{}}){
- let current=null, until=0, refreshAt=0, generation=0, pending=false, wanted=false;
- const available=()=>!hasWallet();
+export function createOwnerAuraPreview({verify,capture,hasWallet,allowLinkedPreview=()=>false,now=()=>performance.now(),notify=()=>{}}){
+ let current=null, until=0, refreshAt=0, generation=0, pending=false, wanted=false, color='gold';
+ const available=()=>!hasWallet()||allowLinkedPreview()===true;
  const visible=()=>until>now()&&available()&&current?.()===true;
- function clear(){const changed=until>0||pending||wanted;generation++;until=refreshAt=0;current=null;pending=false;wanted=false;if(changed)notify();}
+ function clear(){const changed=until>0||pending||wanted;generation++;until=refreshAt=0;current=null;pending=false;wanted=false;color='gold';if(changed)notify();}
  function unavailable(){until=0;current=null;refreshAt=now()+60000;}
  async function check(){
   const same=capture(), epoch=++generation;pending=true;notify();
@@ -151,7 +151,9 @@ export function createOwnerAuraPreview({verify,capture,hasWallet,now=()=>perform
   if(!available()||(current&&!current())){clear();return;}
   if(!pending&&now()>=refreshAt)void check();
  }
- return {available,visible,pending:()=>pending,toggle,restore,wanted:()=>wanted,tick,clear};
+ // Choosing a tint never enables the preview or grants a wallet/NFT entitlement.
+ function setColor(key){if(!available()||safeColor(key)!==key)return false;color=key;return true;}
+ return {available,visible,pending:()=>pending,toggle,restore,wanted:()=>wanted,tick,clear,setColor,color:()=>color};
 }
 
 const SELF_AURA_KEY='pfp-admin-my-aura-v1';

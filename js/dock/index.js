@@ -891,7 +891,7 @@ export async function createDock(ctx) {
   const nftAura=createNftAura({low:LOW,scene,local:auraActor,peers:()=>fnet.peers,net:myId,
     wallet:()=>{if(performance.now()-auraWalletRead>=3000)auraWalletWritten();return auraWallet;},
     room:()=>ctx.pvp()?.harborInstance||'',enabled:()=>!ON_PORTAL,showSelf:()=>auraOptions().on,
-    selfColor:()=>auraOptions().color,ownerPreview:localOwnerAura.visible,prestigeSelf:prestigeAura.visible,signedProof:auraProof,acceptProof:rememberSignedAura,verifySelf:()=>holderStatus(),call:invApi});
+    selfColor:()=>auraOptions().color,ownerPreview:localOwnerAura.visible,ownerPreviewColor:localOwnerAura.color,linkedOwnerPreview:localOwnerAura.available,prestigeSelf:prestigeAura.visible,signedProof:auraProof,acceptProof:rememberSignedAura,verifySelf:()=>holderStatus(),call:invApi});
   addEventListener('pfp-xp-identity',()=>{auraWalletWritten();prestigeAura.invalidate();nftAura.recheck();});
   addEventListener('pfp-prestige-accepted',()=>prestigeAura.invalidate());
 
