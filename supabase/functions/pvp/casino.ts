@@ -134,6 +134,10 @@ async function storedResult(db: any, pid: string, key: string) {
 
 // [v342] every reply carries the shop rev + the owner flag so the client re-bases its save (no second debit, no 409 / 422)
 const meta = (who: any, deb: any, cred: any) => ({ rev: cred?.rev ?? deb?.rev ?? null, owner: !!(who?.owner || deb?.owner || cred?.owner) });
+const creditV1=(r:any)=>r?.creditProtocol==="casino-actual-credit-v1";
+const actualCredit=(r:any)=>Number.isSafeInteger(r?.credited)&&r.credited>=0?r.credited:0;
+const mirrorCredit=(r:any,nominal:number)=>creditV1(r)?actualCredit(r):nominal;
+const paidFields=(nominal:number,nominalDelta:number,r:any)=>creditV1(r)?({creditProtocol:r.creditProtocol,credited:actualCredit(r),capLimited:actualCredit(r)<nominal,nominalPayout:nominal,nominalDelta,payout:actualCredit(r),delta:nominalDelta-nominal+actualCredit(r)}):{};
 
 function newReq() {
   const a = new Uint8Array(16); crypto.getRandomValues(a);
@@ -264,14 +268,14 @@ export async function oneShot(c: Ctx, who: any, b: Record<string, unknown>, game
     if (deb.game && deb.game !== game) return c.json(409, { error: "that request id was already used" });
     if (deb.result) return replay(c, who, game, deb.result);   // the same round again: same outcome, nothing paid twice
   }
-  if (!who.wallet && !who.owner && !deb.owner && !deb.retry) await c.acctBump?.(c.db, who.raw, -asked);
+  if (!who.wallet && !who.owner && !deb.owner && !deb.retry) await c.acctBump?.(c.db, who.raw, -Math.floor(Number(deb.debited)||0));
   const bet = Math.floor(Number(deb.debited)) || asked;   // the ORIGINAL debit decides the stake
   const r = await fountainRound(c.wishLucky, who, deb, game, bet, roll);
   const body = { ok: true, game, delta: r.payout - bet, payout: r.payout, outcome: r.outcome ?? (r.payout > 0 ? "win" : "lose"), detail: r.detail, state: null, ...tagOf(b) };
   const st = await settle(c.db, who.pid, req, game, bet, r.payout, r.note, body);
   if (!st?.ok) { if (st?.why === "settled") return st.stored ? replay(c, who, game, st.stored) : busy(c); return c.json(409, { error: st?.why || "could not" }); }
-  if (!who.wallet && !who.owner && !st.owner && r.payout > 0) await c.acctBump?.(c.db, who.raw, r.payout);
-  return c.json(200, { ...body, ...meta(who, deb, st), gold: st.gold ?? deb.gold });
+  if (!who.wallet && !who.owner && !st.owner && mirrorCredit(st,r.payout) > 0) await c.acctBump?.(c.db, who.raw, mirrorCredit(st,r.payout));
+  return c.json(200, { ...body, ...paidFields(body.payout,body.delta,st), ...meta(who, deb, st), gold: st.gold ?? deb.gold });
 }
 
 export const rollRoulette = (b: Record<string, unknown>): Roll => (bet) => {
@@ -335,8 +339,8 @@ async function bjSettle(c: Ctx, who: any, key: string, bet: number, player: numb
   const { o, body } = bjDone(bet, player, dealer, stateId); Object.assign(body, who?._tag || {});   // [Emerly casino3d] feed tag
   const st = await settle(c.db, who.pid, key, "blackjack", bet, o.payout, o.outcome, body);
   if (!st?.ok) { if (st?.why === "settled") return st.stored ? replay(c, who, "blackjack", st.stored) : busy(c); return c.json(409, { error: st?.why || "could not" }); }
-  if (!who.wallet && !who.owner && !st.owner && o.payout > 0) await c.acctBump?.(c.db, who.raw, o.payout);
-  return c.json(200, { ...body, ...meta(who, deb, st), gold: st.gold ?? deb?.gold });
+  if (!who.wallet && !who.owner && !st.owner && mirrorCredit(st,o.payout) > 0) await c.acctBump?.(c.db, who.raw, mirrorCredit(st,o.payout));
+  return c.json(200, { ...body, ...paidFields(body.payout,body.delta,st), ...meta(who, deb, st), gold: st.gold ?? deb?.gold });
 }
 
 async function playBlackjack(c: Ctx, who: any, b: Record<string, unknown>) {
@@ -352,7 +356,7 @@ async function playBlackjack(c: Ctx, who: any, b: Record<string, unknown>) {
       if (deb.game && deb.game !== "blackjack") return c.json(409, { error: "that request id was already used" });
       if (deb.result) return replay(c, who, "blackjack", deb.result);
     }
-    if (!who.wallet && !who.owner && !deb.owner && !deb.retry) await c.acctBump?.(db, who.raw, -asked);
+    if (!who.wallet && !who.owner && !deb.owner && !deb.retry) await c.acctBump?.(db, who.raw, -Math.floor(Number(deb.debited)||0));
     const bet = Math.floor(Number(deb.debited)) || asked;
     const deck = shuffleDeck();
     const player = [deck.pop()!, deck.pop()!];
@@ -364,8 +368,8 @@ async function playBlackjack(c: Ctx, who: any, b: Record<string, unknown>) {
       const st = await settle(db, pid, req, "blackjack", bet, o.payout, o.outcome, body);
       if (!st?.ok) { if (st?.why === "settled") return st.stored ? replay(c, who, "blackjack", st.stored) : busy(c); return c.json(409, { error: st?.why || "could not" }); }
       await db.from("pvp_casino_hands").upsert({ player_id: pid, state_id: stateId, game: "blackjack", bet, player, dealer, deck, doubled: false, status: "done", updated_at: new Date().toISOString() });
-      if (!who.wallet && !who.owner && !st.owner && o.payout > 0) await c.acctBump?.(db, who.raw, o.payout);
-      return c.json(200, { ...body, ...meta(who, deb, st), gold: st.gold ?? deb.gold });
+      if (!who.wallet && !who.owner && !st.owner && mirrorCredit(st,o.payout) > 0) await c.acctBump?.(db, who.raw, mirrorCredit(st,o.payout));
+      return c.json(200, { ...body, ...paidFields(body.payout,body.delta,st), ...meta(who, deb, st), gold: st.gold ?? deb.gold });
     }
     const body = { ok: true, game: "blackjack", delta: -bet, payout: 0, outcome: "deal",
       detail: { player: fmtHand(player), dealer: [fmtCard(dealer[0]), null], total: handTotal(player), playerTotal: handTotal(player) },
@@ -375,7 +379,7 @@ async function playBlackjack(c: Ctx, who: any, b: Record<string, unknown>) {
     if (!st?.ok) { if (st?.why === "settled") return st.stored ? replay(c, who, "blackjack", st.stored) : busy(c); return c.json(409, { error: st?.why || "could not" }); }
     const { error: he } = await db.from("pvp_casino_hands").upsert({ player_id: pid, state_id: stateId, game: "blackjack", bet, player, dealer, deck, doubled: false, status: "open", updated_at: new Date().toISOString() });
     if (he) throw he;
-    return c.json(200, { ...body, ...meta(who, deb, st), gold: st.gold ?? deb.gold });
+    return c.json(200, { ...body, ...paidFields(body.payout,body.delta,st), ...meta(who, deb, st), gold: st.gold ?? deb.gold });
   }
 
   // hit / stand / double on the open hand
@@ -421,7 +425,7 @@ async function playBlackjack(c: Ctx, who: any, b: Record<string, unknown>) {
     deb = await debit(db, pid, baseBet, dreq, "blackjack");
     if (!deb?.ok) return c.json(deb?.why === "not enough gold" ? 402 : 409, { error: playerError(deb?.why), gold: deb?.gold });
     if (deb.retry) return lost();   // this double was already sent: its hand result (or nothing yet), never a second double
-    if (!who.wallet && !who.owner && !deb.owner) await c.acctBump?.(db, who.raw, -baseBet);
+    if (!who.wallet && !who.owner && !deb.owner) await c.acctBump?.(db, who.raw, -Math.floor(Number(deb.debited)||0));
     player.push(deck.pop()!);
     bet = baseBet * 2;
   }
@@ -430,7 +434,7 @@ async function playBlackjack(c: Ctx, who: any, b: Record<string, unknown>) {
   if (!won) {
     if (deb) { // another call moved the hand first: give the double's stake back (once, keyed by the hand) and answer like it
       const back = await settle(db, pid, "bjr:" + dreq, "blackjack", baseBet, baseBet, "double refund", { refund: true });
-      if (back?.ok && !who.wallet && !who.owner && !back.owner) await c.acctBump?.(db, who.raw, baseBet);
+      if (back?.ok && !who.wallet && !who.owner && !back.owner && mirrorCredit(back,baseBet)>0) await c.acctBump?.(db, who.raw, mirrorCredit(back,baseBet));
     }
     return lost();
   }

@@ -98,9 +98,12 @@ export function readResult(raw, game) {
   const st = r.state && typeof r.state === 'object' ? r.state : {}, dt = r.detail && typeof r.detail === 'object' ? r.detail : {}, d = { ...st, ...dt };
   const ok = r.ok !== false && !r.error;
   const gold = num(first(r.gold, r.balance, r.newGold, d.gold, d.balance));
-  const delta = num(first(r.delta, r.net, r.change, d.delta, d.net, r.payout !== undefined && r.bet !== undefined ? num(r.payout) - num(r.bet) : undefined));
+  const legacyDelta = num(first(r.delta,r.net,r.change,d.delta,d.net,r.payout !== undefined && r.bet !== undefined ? num(r.payout) - num(r.bet) : undefined));
+  const nominalDelta = num(r.nominalDelta);
+  const nominalPayout=num(first(r.nominalPayout,r.payout)),credited=num(r.credited),hasCredit=r.creditProtocol==='casino-actual-credit-v1'&&Number.isSafeInteger(credited)&&credited>=0&&Number.isSafeInteger(nominalPayout)&&credited<=nominalPayout&&Number.isSafeInteger(nominalDelta)&&nominalPayout-nominalDelta>=0;
+  const delta=hasCredit?credited-(nominalPayout-nominalDelta):legacyDelta;
   let outcome = String(first(r.outcome, d.outcome, r.result && typeof r.result === 'string' ? r.result : undefined, '') || '').toLowerCase();
-  const out = { ok, error: r.error ? String(r.error) : null, game: first(r.game, d.game, game), gold, delta, outcome, detail: d, raw };
+  const out = { ok, error: r.error ? String(r.error) : null, game: first(r.game, d.game, game), gold, delta, outcome, detail: d, raw,...(hasCredit?{credited,nominalPayout,capLimited:credited<nominalPayout}:{}) };
   if (game === 'roulette') { const n = num(first(d.number, d.pocket, d.n, d.result, r.number, r.pocket)); out.number = n; out.color = first(d.color, n !== undefined ? pocketColor(n) : undefined); }
   if (game === 'dice') { let dice = first(d.dice, d.roll, r.dice, r.roll); if (!Array.isArray(dice)) { const a = num(first(d.d1, d.die1, r.d1)), b = num(first(d.d2, d.die2, r.d2)); dice = a && b ? [a, b] : undefined; }
     out.dice = dice ? dice.map(Number) : undefined; out.sum = out.dice ? out.dice[0] + out.dice[1] : num(d.sum); }

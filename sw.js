@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1309'; // Preserve exact admin musket custody
+const VERSION = 'pfp-v1310'; // Truthful casino actual credit
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,12 +835,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1309",
+  "version": "v1310",
   "files": {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "e6089703c9eacf530839abb387d880d40a559235b0253bf839287a175b6a8289",
+    "./index.html": "ba5a30d5b2a443d3ce6ae02e376543caf2cae0d2e7375639a2d8df51f75433cd",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "8df24d05bb66348361db478cee87b6a608a94f579527a0d5ce2374af7360c277",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -853,10 +853,13 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "1b6e840dea02e920f5e168b2c7d9a8e90be1a3dc659644893ba85af76de96044",
+    "./js/buildVersion.js": "0a9a9404e3d1d19df873395245fa46ef2b964214325b14bcb43ab779726318cb",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
+    "./js/casino/engine.js": "f67f8986128abe73749f364582e60d84e3298c611907d4466c5e07adf7439e70",
+    "./js/casino/liveTable.js": "56ee6b7c64405b365a9f6bf50f200e0081ab7d1712bee9ebed6553da45ebeb6b",
+    "./js/casino/ui.js": "1ccb559521f84328a7d988e4bbae833090ae042a5164f6cc94c5d40d79601645",
     "./js/coastalRig.js": "c14aa0118352baa1cd60aae8e6a143b442dc3425f27c94e1f4c6421f868be27c",
     "./js/coastalSwim.js": "093bf5152be660f6b339d2b1bcef1e180b6678599ede12506352b4b17b0b9f6a",
     "./js/collectionAuthority.js": "2af8363140954bc47f11c6123604a46ff59ddfc0011452db984c25ead7c2f3d5",

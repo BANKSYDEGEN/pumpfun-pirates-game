@@ -78,7 +78,8 @@ async function settleRows(c: Ctx, rows: any[], nowRound: number, t: number) {
     try {
       const { data: st, error } = await c.db.rpc("pvp_casino_settle", { p_player: r.player_id, p_key: key, p_game: "roulette", p_bet: bet, p_payout: payout, p_note: "live n=" + n, p_body: body });
       if (error) throw error;
-      if (st?.ok && payout > 0 && r.body?.bump) await c.acctBump?.(c.db, r.body.bump, payout);
+      const delivered=st?.creditProtocol==="casino-actual-credit-v1"?(Number.isSafeInteger(st.credited)?st.credited:0):payout;
+      if (st?.ok && delivered>0 && r.body?.bump) await c.acctBump?.(c.db,r.body.bump,delivered);
       out.set(key, { ...body, st });
     } catch (e: any) { console.error("[roulette] settle", key, e?.message || e); }
   }
@@ -109,7 +110,7 @@ export async function rouletteAction(c: Ctx, action: string, b: Record<string, u
         const myKeys = [...rows, ...prev].filter((r) => r.player_id === who.pid).map((r) => "rs" + String(r.req).slice(2));
         if (myKeys.length && t >= SETTLE_AT) {
           const { data: res } = await c.db.from("pvp_casino_results").select("req, body").in("req", myKeys);
-          out.results = (res ?? []).map((r: any) => ({ round: r.body?.round, number: r.body?.number, bet: r.body?.bet, payout: r.body?.payout }));
+          out.results = (res ?? []).map((r: any) => ({ round: r.body?.round, number: r.body?.number, bet: r.body?.bet, payout:r.body?.payout,nominalPayout:r.body?.nominalPayout,...(Number.isSafeInteger(r.body?.credited)&&r.body.credited>=0?{credited:r.body.credited,capLimited:r.body.capLimited===true}: {}) }));
           const { data: cur } = await c.db.rpc("pvp_casino_credit", { p_player: who.pid, p_payout: 0, p_game: "roulette", p_note: "read" });
           if (cur?.ok !== false && typeof cur?.gold === "number") Object.assign(out, { gold: cur.gold }, meta(cur));
         }
@@ -131,14 +132,15 @@ export async function rouletteAction(c: Ctx, action: string, b: Record<string, u
       if (de) throw de;
       if (!deb?.ok) return c.json(deb?.why === "not enough gold" ? 402 : 409, { error: deb?.why === "not enough gold" ? "Not enough Booty" : String(deb?.why || "could not"), gold: deb?.gold });
       const bump = !who.wallet && !who.owner && !deb.owner ? who.raw : null;
-      if (bump) await c.acctBump?.(c.db, bump, -sum);
+      if (bump) await c.acctBump?.(c.db, bump, -Math.floor(Number(deb.debited)||0));
       const body = { t: "rlbet", r: round, n: cleanName(b.name), bets: lay, ...(bump ? { bump } : {}) };
       const { error: ie } = await c.db.from("pvp_casino_results").insert({ req, player_id: who.pid, game: "roulette_bet", bet: sum, payout: 0, body });
       if (ie) {   // never keep a stake without its chips: pay it straight back
         console.error("[roulette] commit insert", ie.message);
         const { data: back } = await c.db.rpc("pvp_casino_credit", { p_player: who.pid, p_payout: sum, p_game: "roulette", p_note: "refund " + req });
-        if (bump) await c.acctBump?.(c.db, bump, sum);
-        return c.json(500, { error: "The dealer could not take that bet. Your Booty is back.", gold: back?.gold, ...meta(back) });
+        const returned=back?.creditProtocol==="casino-actual-credit-v1"?(back?.ok&&Number.isSafeInteger(back.credited)?back.credited:0):sum;
+        if (bump&&returned>0) await c.acctBump?.(c.db,bump,returned);
+        return c.json(500,{error:returned===sum?"The dealer could not take that bet. Your Booty is back.":"The dealer could not take that bet. Refund limited or pending.",...(back?.creditProtocol==="casino-actual-credit-v1"?{credited:returned,capLimited:returned<sum}:{}),gold:back?.gold,...meta(back)});
       }
       return c.json(200, { ok: true, round, key: req, bet: sum, gold: deb.gold, ...meta(deb), now });
     }

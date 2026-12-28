@@ -467,6 +467,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   function hist(delta, stake) { receipt(delta, stake); S.hist.unshift(delta); S.hist.length = Math.min(S.hist.length, 10);
     q('hist').innerHTML = S.hist.map(d => `<span class="${d > 0 ? 'w' : d < 0 ? 'l' : ''}">${d > 0 ? '+' : ''}${fmtG(d)}</span>`).join(''); }
   function settleText(res, bet) { const d = res.delta || 0;
+    if(res.capLimited===true&&Number.isSafeInteger(res.credited))return ['BALANCE CAP · '+fmtGold(res.credited)+' PAID',d>0?'win':d<0?'lose':'push'];
     if (res.outcome === 'blackjack') return ['BLACKJACK! +' + fmtGold(d), 'win'];
     if (d > 0) return ['YOU WIN +' + fmtGold(d), 'win']; if (d < 0) return [(res.outcome === 'bust' ? 'BUST · ' : 'YOU LOSE −') + fmtGold(-d), 'lose']; return ['PUSH · NO BOOTY LOST', 'push']; }
 

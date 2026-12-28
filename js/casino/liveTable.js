@@ -201,8 +201,8 @@ function createLiveTable() {
     if (S.settledRound === c.round && lastResultRound !== c.round && placed.has(c.round) && L.ballSettled()) {
       const mine = (S.results || []).filter(r => r.round === c.round);
       if (mine.length) { lastResultRound = c.round;
-        const bet = mine.reduce((a, r) => a + (r.bet || 0), 0), pay = mine.reduce((a, r) => a + (r.payout || 0), 0);
-        say(pay > 0 ? 'YOU WON ' + fmtGold(pay) : 'No luck this spin (' + fmtGold(bet) + ')', 4000); if (pay > 0) { o.sfx?.('win'); pop('+' + fmtGold(pay), true); }
+        const bet = mine.reduce((a, r) => a + (r.bet || 0), 0), pay = mine.reduce((a,r)=>a+(Number.isSafeInteger(r.credited)&&r.credited>=0?r.credited:(r.payout||0)),0),capLimited=mine.some(r=>r.capLimited===true);
+        say(capLimited?'BALANCE CAP · '+fmtGold(pay)+' PAID':pay>0?'YOU WON '+fmtGold(pay):'No luck this spin ('+fmtGold(bet)+')',4000); if (pay > 0) { o.sfx?.('win'); pop('+' + fmtGold(pay), true); }
         if (S.meta) o.setGold?.(S.meta.gold, { fromServer: true, rev: S.meta.rev, owner: S.meta.owner }); } }
     // [v658] balance popups: a drop when chips are placed, a rise when a win is paid
     const shown = gold(); if (shownPrev != null && shown < shownPrev && c.phase === 'bets') pop('-' + fmtGold(shownPrev - shown), false); shownPrev = shown;
