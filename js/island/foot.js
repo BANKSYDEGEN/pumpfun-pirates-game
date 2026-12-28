@@ -3152,8 +3152,13 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   if (!PV2) for (const sp of PLAZA_SHOPS) { const [x, z] = T(sp.lx, sp.lz); addBox(x, z, 7.6, 4.8, yaw0); }
   for (const tb of PLAZA_TOKENS_ON) at(tb.lx, tb.lz, tb.ly || 0, () => {   // [v5] tb.wall: flush on a wall (no posts, no back flag)
     if (!tb.wall) for (const sx of [-1, 1]) W(k, box(0.26, 5.8, 0.26), WOOD_D, 2, M(sx * 2.05, 2.9, 0));
-    W(k, box(4.5, 4.0, 0.24), WOOD_D, 2, M(0, 3.75, 0)); if (A['bb' + tb.sym]) atlasQuad(k, 4.2, 3.8, A['bb' + tb.sym], M(0, 3.95, 0.13));
-    if (A['tokLive' + tb.sym]) atlasQuad(k, 3.8, 1.0, A['tokLive' + tb.sym], M(0, 1.55, 0.13));                // live price strip (atlas.drawTokenBoard)
+    W(k, box(4.5, 4.0, 0.24), WOOD_D, 2, M(0, 3.75, 0));
+    const faces=()=>{
+      if (A['bb' + tb.sym]) atlasQuad(k, 4.2, 3.8, A['bb' + tb.sym], M(0, 3.95, 0.13));
+      if (A['tokLive' + tb.sym]) atlasQuad(k, 3.8, 1.0, A['tokLive' + tb.sym], M(0, 1.55, 0.13));
+    };
+    // Only the three mounted Powder Lane quote signs need daylight-independent readability.
+    if (!low && tb.wall && k.visualSection) k.visualSection('powderQuotes', faces); else faces();
     W(k, box(4.2, 1.2, 0.2), 0x161616, 0, M(0, 1.55, 0.02), false);
     if (A.ppflag && !tb.wall) atlasQuad(k, 4.2, 3.0, A.ppflag, M(0, 3.75, -0.13, Math.PI));                                  // back: the PUMPFUN PIRATES flag
   }, tb.y ?? Y0);
@@ -3190,6 +3195,18 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   guildFloors(addDeck,addBox);
   BA.buildArt({ k, W, box, cyl, T, H, addBox, addCirc, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Timothy] battle areas: range + pit (static art, colliders)
   COLI.buildArt({ low, rentLot: PV.rentLot, squadOverlap: (a, b, c, d) => !!(PV.squadOverlap?.(a, b, c, d) || PV.casinoOverlap?.(a, b, c, d)), /* [Timothy] + the casino */ k, W, box, cyl, T, H, addBox, addCirc, addDeck, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Emerly] intact colosseum shell + gates + stores
+  if(!low && k.visualSection){
+    const previous=k.finishBeds;
+    k.finishBeds=group=>{
+      previous?.(group);
+      for(const mesh of group.children){
+        if(mesh.userData.visualSection!=='powderQuotes')continue;
+        const src=mesh.material, map=src?.map;
+        if(map)mesh.material=new THREE.MeshBasicMaterial({map,side:src.side,transparent:src.transparent,opacity:src.opacity,alphaTest:src.alphaTest,depthWrite:src.depthWrite,toneMapped:false});
+      }
+    };
+  }
+
   return k;
 }
 // [Raul] SWIM COVE art (merged into the coast kit: 0 extra draw calls): jetty on posts + 4 steps up to a diving tower with rails and

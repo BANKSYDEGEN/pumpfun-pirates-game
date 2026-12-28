@@ -44,7 +44,7 @@ function makeMaterial(tex,kind,low){
   const [ox,oz]=t2w(0,0),angle=t2wYaw(0);
   const m=new T.MeshStandardMaterial({color:0xffffff,roughness:kind==='seal'?.68:.89,
     metalness:kind==='seal'?.14:.014,vertexColors:true,side:T.DoubleSide});
-  m.customProgramCacheKey=()=> 'port-coliseum-3-'+kind+(low?'Lo':'Hi');
+  m.customProgramCacheKey=()=> (low?'port-coliseum-3-':'port-coliseum-3-hallfill-')+kind+(low?'Lo':'Hi');
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,tex);
     s.vertexShader='attribute float aMat;\n'+shared+s.vertexShader.replace('#include <begin_vertex>',`
@@ -119,7 +119,7 @@ function makeMaterial(tex,kind,low){
       float streetFace=(1.-smoothstep(.45,3.2,abs(hall.x)))*(1.-smoothstep(4.9,5.5,hall.y));
       // The open gate is beyond the bowl. Keep the base contact but don't
       // lay the stands' shadow across the entire face of the stone arch.
-      diffuseColor.rgb*=1.-.52*edgeFade*(1.-.88*streetFace);
+      diffuseColor.rgb*=1.-${low?'.52':'.381'}*edgeFade*(1.-.88*streetFace);
       diffuseColor.rgb*=1.-.22*(1.-smoothstep(.0,.38,abs(p.y-2.29)))*(1.-N.y)*smoothstep(.58,.83,wall);
       if(am>10.5&&am<11.5){
         // Rain streaks underneath the courses and a stained waterline.
@@ -141,7 +141,7 @@ function makeMaterial(tex,kind,low){
         float drop=(.925-.11*clamp(p.z+114.761,-3.41,3.41))*(1.-smoothstep(0.,21.,hall.x));
         vec3 d=vec3(hall.x-.65-4.57*along,hall.y-2.65,p.y-2.76-drop);
         lightPool=1./(.31+dot(d,d));
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.37,.39,.42),tunnel);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(${low?'.37,.39,.42':'.49,.48,.47'}),tunnel);
         totalEmissiveRadiance+=tunnel*lightPool*vec3(1.73,.66,.135)*diffuseColor.rgb;
       }
     `);
