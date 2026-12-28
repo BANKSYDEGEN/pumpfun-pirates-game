@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1305'; // Confirmed island objective payments
+const VERSION = 'pfp-v1306'; // Preserve inventory sale and marketplace proceeds
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,12 +835,12 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1305",
+  "version": "v1306",
   "files": {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "dcdc8b1a4c253c2f120abc50e8c241e5a599a5a6a55b6f4fb3693b51be87fd75",
-    "./index.html": "1712205d84daa941a753392fee7445322391d678e906f5d4340d170788eedb03",
+    "./index.html": "e9ac27804986ed4abcb648cdd23de8786f895bb4a0c7909506f10bb5b0378169",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
     "./js/adminMenu.js": "51da7b0cf470da1f9db0253975a80e2b699f33a4b089f9ab2cb59f2a083b4c04",
@@ -852,7 +852,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "cd4875e2c8ea7adf5f4fbe9a078a1163622fd96bdee8468807bd63da0072b655",
+    "./js/buildVersion.js": "d2fa4f0b583f8bf787f323f7b09a0d7d675be08403cb07f25450b5dc9501e1e8",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -934,7 +934,7 @@ const RELEASE_INTEGRITY = {
     "./js/inventory/fittingPanel.js": "ec7174a53a279ac41663beb532ff99d20a8436df633164782e3512ef6e89348d",
     "./js/inventory/itemGuide.js": "5a43bc02dcd1eb63d8c0f6b1c0d249e25a08e99dd21b67bcc5b649e85ef3c3f3",
     "./js/inventory/packStyle.js": "2310bdce8b576e95c3db9ce31977c5f58bda12a3e32a76c5c3f3ce556eceb503",
-    "./js/inventory/ui.js": "7ee4b6606d07f4e9d831008b1581cc4e408d8a725153d89ed8ad7fa756f4dea6",
+    "./js/inventory/ui.js": "217821dbbe29e5d96e1bccef4fa3c7cdffdfaa005027523086a68ef5fd16eb6e",
     "./js/island/areas/capeEmber.js": "87695d9ba3c667db952d203c226a5cad231ffab35b82b5362cfc898c199af957",
     "./js/island/areas/cascade.js": "80c1cfabb53dc10c80d35622183a37d4dba4b4b52ee321237f0ca8489c0869f8",
     "./js/island/areas/coastPanel.js": "1fe9e543a76ab20b57f7a2b70f54fae4f3221603a9fef07edec6cd2d540701f5",
