@@ -1418,6 +1418,18 @@ function paintSoundButton(off) {
   quick.setAttribute('aria-pressed', String(off));
 }
 onLanguageChange(() => paintSoundButton(muted));
+function paintTitleSound(off) {
+  const t = $('btn-sound-title');
+  if (!t) return;
+  // Keep the same SVG and tap target through audio unlock and rebinds.
+  t.classList.toggle('off', off);
+  t.setAttribute('aria-pressed', String(off));
+  t.setAttribute('aria-label', off ? 'Unmute sound' : 'Mute sound');
+  const code = binds('sound').find(Boolean);
+  const hint = code ? ', ' + keyName(code) : '';
+  t.title = off ? `Sound OFF (tap to turn on${hint})` : `Sound ON (tap to mute${hint})`;
+}
+onBindsChange(() => paintTitleSound(muted));
 onAudioState((a) => {
   paintSoundButton(a.muted);
   const b = $('btn-sound'); { const ic = a.muted ? '🔇' : '🔊'; if (b.textContent !== ic) b.textContent = ic; }
@@ -1425,10 +1437,7 @@ onAudioState((a) => {
   b.title = a.muted ? `Sound OFF (tap to turn on, ${keyName(binds('sound')[0])})` : a.running ? `Sound ON (tap to mute, ${keyName(binds('sound')[0])})` : 'Tap anywhere to enable sound';
   b.setAttribute('aria-pressed', a.muted ? 'true' : 'false');
   b.setAttribute('aria-label', a.muted ? 'Unmute game sound' : 'Mute game sound');
-  const t = $('btn-sound-title'); // [start mute] start-page button mirrors the same state
-  if (t) { const ic = a.muted ? '🔇' : '🔊'; if (t.textContent !== ic) t.textContent = ic; // only on change: swapping the text node mid-press cancels the click in Chrome
-    t.classList.toggle('off', a.muted); t.setAttribute('aria-pressed', a.muted ? 'true' : 'false');
-    t.setAttribute('aria-label', a.muted ? 'Unmute sound' : 'Mute sound'); t.title = a.muted ? 'Sound OFF (tap to turn on, M)' : 'Sound ON (tap to mute, M)'; }
+  paintTitleSound(a.muted);
   for (const k of ['master', 'sfx', 'music']) { const el = $('vol-' + k); if (!el) continue; if (document.activeElement !== el) el.value = Math.round(a[k] * 100);
     const out = $('vol-' + k + '-value'); if (out) out.value = el.value + '%'; }
 });

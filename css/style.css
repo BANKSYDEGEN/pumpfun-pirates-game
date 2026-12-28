@@ -3129,7 +3129,7 @@ html:not(.pvp) #hud #hud-inv-row { width:100%; }
   #title .col-a > .skull { width:30px; }
   #title .col-a > .wordmark { width:100px; }
   #title .title-panel > .faq-btn { width:28px; height:28px; top:5px; }
-  #title #btn-ctl-title { left:36px; }
+  #title #btn-ctl-title { left:40px; }
   #title .token-row.tk2 .soc { width:28px; height:28px; }
   #title .token-row.tk2 { gap:3px; }
   #title .start-row button.big.mode-btn { min-height:40px; font-size:25px!important; }
@@ -3174,6 +3174,20 @@ html:not(.pvp) #hud #hud-inv-row { width:100%; }
 }
 /* The native lists are vertical scrollers, not multicolumn newspaper flow. */
 #title #home-board .board { columns:auto!important; overflow-x:hidden; overflow-y:auto; }
+
+/* The three title controls share the social links' ink, keyline and disc. */
+#title .title-panel > .faq-btn {
+  display:grid; place-items:center; padding:0; border-width:1px;
+}
+#title .title-glyph { display:block; width:64%; height:64%; pointer-events:none; }
+#title #btn-ctl-title .title-glyph { width:70%; height:70%; }
+#title #btn-sound-title[aria-pressed="true"] .sound-waves,
+#title #btn-sound-title:not([aria-pressed="true"]) .sound-cross { display:none; }
+@media (max-width:600px) and (orientation:portrait) {
+  #title #btn-faq::after { right:-2px; }
+  #title #btn-ctl-title::after { left:-3px; }
+}
+#title .title-panel > .faq-btn:focus-visible { outline:2px solid #ffe1a6; outline-offset:2px; }
 
 /* Classic glass title polish. Keep the existing responsive layout, original
    wordmark, typography and continuous commercial; no video blur or opacity on text. */

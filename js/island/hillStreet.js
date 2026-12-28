@@ -1,5 +1,6 @@
 import { CLUB_ON } from './casinoData.js';
 import { guildLot } from './guildSites.js';
+import { STREET_BOUNCE } from './courtFinish.js';
 import { GUILD_ON } from './guildSwitch.js';
 import { t2w } from './coast.js';
 import { dressHillDoor, hillDoorProfile, HILL_DOOR_ART } from './hillDoorDress.js';
@@ -101,6 +102,29 @@ const HOME_DOORS = {
 export function loadHill(low) {
   if (!HILL_GLB_ON) return Promise.resolve(null);
   const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low); solid.name = 'hill_solid'; armoryFillMaterial(solid);   // shop floors lie 1 cm over the terrain
+  // With the guilds and club present, this solid batch contains only
+  // street houses and paving. Leave the older mixed interior batch alone.
+  if (GUILD_ON && CLUB_ON) {
+    const compile = solid.onBeforeCompile, key = solid.customProgramCacheKey();
+    solid.onBeforeCompile = function(shader,renderer) {
+      compile.call(this,shader,renderer);
+      const offset = 'varying vec2 vSconce;\n';
+      shader.vertexShader = offset + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        float code=max(0.,uv.y-2.);
+        vSconce=(vec2(floor(code/1024.),mod(code,1024.))-512.)/32.;
+      `);
+      shader.fragmentShader = offset + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        ${STREET_BOUNCE}
+        float plaster=smoothstep(.52,.91,dot(diffuseColor.rgb,vec3(.3,.6,.1)));
+        float spill=1.-smoothstep(.0,2.55,dot(vSconce,vSconce));
+        vec3 warmth=vec3(.30,.123,.033)*spill*spill*mix(.27,1.,streetNight);
+        totalEmissiveRadiance += diffuseColor.rgb*(streetFill*(1.-.2*plaster)+warmth);
+      `);
+    };
+    solid.customProgramCacheKey = () => key + '_street';
+  }
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'hill_glow';
   let armorySolid;
   const makeArmorySolid = () => {

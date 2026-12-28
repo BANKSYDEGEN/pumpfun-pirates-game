@@ -150,3 +150,13 @@ export function dressDistrict(root,low,mode){
     else if(o.name==='rb_court_inlay'||o.parent?.name==='rb_fountain_glb'||o.name==='fort_walk_floor')coat(o,low,'basin');
   });
 }
+
+// Shared street-side indirect light in linear units. Sample the same hemisphere
+// on every LOD so sunset, moonlight and storms move the whole frontage together.
+export const STREET_BOUNCE = `
+  float streetNight=0.;
+  #if NUM_HEMI_LIGHTS > 0
+    streetNight=1.-smoothstep(.17,.66,hemisphereLights[0].skyColor.r);
+  #endif
+  vec3 streetFill=mix(vec3(.042,.039,.035),vec3(.103,.096,.097),streetNight);
+`;

@@ -78,11 +78,25 @@ export function houseGeometry(spec,low=false){
   const [,paint,trim,roof,accent,wood,cream]=finishes[spec.color];
   const xh=w/2,z=d/2,ground=h-3.36*(floors-1), stone=seed%2?0xa79880:0xbba889;
   const pos=[],uv=[],col=[],ix=[];
+  const lampSide=du>0?-1:1;
+  const lampX=du+lampSide*(doorW/2+.64), lampY=slope*du+2.26;
+  // Phone merges bake the house transforms. Preserve the in-plane distance
+  // to the lantern on front faces only. Two 10-bit coordinates at 1/32 m
+  // fit exactly in one UV float. V <= 1 keeps the original material meaning.
+  const channel=d=>Math.max(0,Math.min(1023,512+Math.round(32*d)));
+  const offset=p=>2+1024*channel(p[0]-lampX)+channel(p[1]-lampY);
   function face(c,mat,a,b,e,f){
     const n=pos.length/3,code=(2*(low?mat:(FACADE_RELIEF[mat]??mat))+.5)/32,t=rgb(c);
-    pos.push(...a,...b,...e);col.push(...t,...t,...t);uv.push(code,.5,code,.5,code,.5);
+    // Hill's material reads negative UV.y as warm fill. Carry just the
+    // lantern glass and lit panes through the phone merge and both LODs.
+    const v = village || mat !== 0 ? .5 : c === light ? -1.45 :
+      c === 0xe2ac5f || c === 0xaf6432 ? -.43 : .5;
+    const front=!village && v>0 && Math.min(a[2],b[2],e[2],f?f[2]:z)>=z-.03;
+    pos.push(...a,...b,...e);col.push(...t,...t,...t);
+    if(front)uv.push(code,offset(a),code,offset(b),code,offset(e));
+    else uv.push(code,v,code,v,code,v);
     ix.push(n,n+1,n+2);
-    if(f){pos.push(...f);col.push(...t);uv.push(code,.5);ix.push(n,n+2,n+3);}
+    if(f){pos.push(...f);col.push(...t);uv.push(code,front?offset(f):v);ix.push(n,n+2,n+3);}
   }
   // Front plates are used only against solid surfaces. Trims casting a
   // silhouette have returns. The building and eaves are closed on all sides.
@@ -177,8 +191,7 @@ export function houseGeometry(spec,low=false){
     block(du,doorTop+.739,z+.14,doorW+.54,.19,.39,wood,TIMBER);
     block(du,doorTop+.882,z+.17,doorW+.79,.114,.54,accent);
   }
-  const lampSide=du>0?-1:1;
-  pendant(du+lampSide*(hw+.64),sill+2.26,z+.405);
+  pendant(lampX,lampY,z+.405);
   if(village&&!low)pendant(du-lampSide*(hw+.64),sill+2.26,z+.405);
 
   function window(x,cy,a,b,upper,i){

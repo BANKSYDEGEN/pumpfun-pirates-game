@@ -2,6 +2,7 @@
 // All pieces retain Kit transforms, bounds and editor ranges. There is no per-frame CPU update.
 import * as T from 'three';
 import { M } from './kit.js';
+import { STREET_BOUNCE } from './courtFinish.js';
 import { t2w, t2wYaw } from './coast.js';
 
 const cache=new Map();
@@ -114,14 +115,26 @@ function makeMaterial(tex,kind,low){
       vec2 normBowl=abs((p.xz-vec2(61.,-136.))/vec2(27.,64.));
       float wall=pow(normBowl.x,2.7)+pow(normBowl.y,2.7);
       float edgeFade=smoothstep(.38,1.07,wall)*(1.-smoothstep(1.5,8.,p.y));
-      diffuseColor.rgb*=1.-.52*edgeFade;
+      vec2 hall=vec2(p.x-14.,abs(p.z+114.761));
+      float streetFace=(1.-smoothstep(.45,3.2,abs(hall.x)))*(1.-smoothstep(4.9,5.5,hall.y));
+      // The open gate is beyond the bowl. Keep the base contact but don't
+      // lay the stands' shadow across the entire face of the stone arch.
+      diffuseColor.rgb*=1.-.52*edgeFade*(1.-.88*streetFace);
       diffuseColor.rgb*=1.-.22*(1.-smoothstep(.0,.38,abs(p.y-2.29)))*(1.-N.y)*smoothstep(.58,.83,wall);
       if(am>10.5&&am<11.5){
         // Rain streaks underneath the courses and a stained waterline.
         float rain=${low?'.57':'tile(uvA*vec2(.48,.079),vec2(1.,1.)).g'};
         diffuseColor.rgb*=mix(vec3(.55,.64,.5),vec3(1.),smoothstep(.28,.71,rain));
       }
-      vec2 hall=vec2(p.x-14.,abs(p.z+114.761));
+      if(streetFace>0.){
+        ${STREET_BOUNCE}
+        float base=.925-.11*clamp(p.z+114.761,-3.41,3.41);
+        vec3 source=vec3(hall.x-.65,hall.y-2.65,p.y-2.76-base);
+        float spill=1./(1.22+dot(source,source));
+        float footing=mix(.60,1.,smoothstep(-.24,.95,p.y-base));
+        vec3 reflected=streetFill+vec3(.71,.36,.14)*spill*mix(.48,1.,streetNight);
+        totalEmissiveRadiance+=diffuseColor.rgb*streetFace*footing*reflected;
+      }
       tunnel=smoothstep(-.2,2.8,hall.x)*(1.-smoothstep(20.,24.,hall.x))*(1.-smoothstep(3.31,3.9,hall.y))*(1.-smoothstep(6.8,8.25,p.y));
       if(tunnel>.001){
         float along=clamp(floor((hall.x-.65)/4.57+.5),0.,5.);

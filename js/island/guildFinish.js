@@ -4,7 +4,7 @@ import { powderTarget } from './powderRange.js';
 import { guildArchitecture } from './guildArchitecture.js';
 import { onGuildMark,drawGuildMark } from './guildMark.js';
 import { masonryBatch } from '../beaconSurface.js';
-import { finishMaterial } from './courtFinish.js';
+import { finishMaterial, STREET_BOUNCE } from './courtFinish.js';
 
 const layers=[1,0,1,2,4,3,3,3,15,15,5,15,15,6,5,0,0,5,15,15,8,0];
 const size=[3.15,2.64,1.62,1.25,2.17,1.2,.7,.88,1,1,.33,1,1,1.78,.62,2.3,2.54,.81,1,1,.4,1.3];
@@ -12,7 +12,14 @@ const clock={value:0}, shared=new Map();
 export function tickGuild(t){clock.value=t%4096;}
 function project(g,lanterns,site){
   const {position:p,normal:n,lhKind:k}=g.attributes;
-  const st=new Float32Array(3*p.count), glow=new Uint8Array(p.count), motion=new Int8Array(p.count);
+  const st=new Float32Array(3*p.count), glow=new Uint8Array(4*p.count), motion=new Int8Array(p.count);
+  // Keep the original room spill in R. The other bytes locate the two
+  // carriage lamps in shop space, even across a single wide plaster quad.
+  // The range, aviary and practice target have no street-facing portal.
+  const portal=site?.style!=null;
+  const center=portal?Math.round(128+site.dx*16):0;
+  const facadeDepth=portal?Math.round(site.d*8):0;
+  const arm=portal?Math.round((site.door*.5+.414)*32):0;
   for(let i=0;i<p.count;i++){
     const kind=k.getX(i), m=size[kind], flat=Math.abs(n.getY(i))>.71, front=Math.abs(n.getZ(i))>=Math.abs(n.getX(i));
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
@@ -37,11 +44,15 @@ function project(g,lanterns,site){
       const r2=dx*dx+dy*dy+dz*dz;
       if(r2<15)lit+=l[3]*(1-r2/15)/(1+1.3*r2);
     }
-    glow[i]=Math.min(255,lit*255);
+    const j=i*4;
+    glow[j]=Math.min(255,lit*255);
+    glow[j+1]=center;
+    glow[j+2]=facadeDepth;
+    glow[j+3]=arm;
   }
   g.setAttribute('aCourt',new T.BufferAttribute(st,3));
   g.setAttribute('aGust',new T.BufferAttribute(motion,1,true));
-  g.setAttribute('aLamp',new T.BufferAttribute(glow,1,true));
+  g.setAttribute('aLamp',new T.BufferAttribute(glow,4,true));
 }
 function surface(low,far){
   const tag=far?'distant':low?'compact':'full';
@@ -56,8 +67,12 @@ function surface(low,far){
   m.onBeforeCompile=(s,r)=>{
     finish(s,r);
     s.uniforms.shopTime=clock;
-    s.vertexShader='uniform float shopTime; attribute float aGust; attribute float lhKind; attribute float aLamp; varying vec3 vShop;\n'+s.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvShop=vec3(lhKind,aLamp,position.y);'+ `
+    s.vertexShader='uniform float shopTime; attribute float aGust; attribute float lhKind; attribute vec4 aLamp; varying vec3 vShop; varying vec3 vEntry;\n'+s.vertexShader
+      .replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vShop=vec3(lhKind,aLamp.x,position.y);
+        vec3 jamb=aLamp.yzw*255.;
+        vEntry=vec3(position.x-(jamb.x-128.)/16.,position.z-jamb.y/16.,jamb.z/32.);
         if(aGust>0.){
           float phase=4.23*shopTime-6.4*aGust+position.x*.12;
           transformed.z+=aGust*(.13*sin(phase)+.039*sin(1.8*phase+position.y*.4));
@@ -67,7 +82,7 @@ function surface(low,far){
           transformed.y+=aGust*.105*sin(13.*shopTime+position.z*13.);
         }
       `);
-    s.fragmentShader='uniform float shopTime; varying vec3 vShop;\n'+s.fragmentShader
+    s.fragmentShader='uniform float shopTime; varying vec3 vShop; varying vec3 vEntry;\n'+s.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         float sku=floor(vShop.x+.5);
@@ -83,9 +98,16 @@ function surface(low,far){
       .replace('#include <emissivemap_fragment>',`
         #include <emissivemap_fragment>
         float flame=1.+.054*sin(shopTime*5.2+vShop.z)+.028*sin(shopTime*13.);
-        totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.19,.141,.107)+vec3(1.75,.89,.34)*vShop.y*flame);
-        if(sku==11.)totalEmissiveRadiance+=diffuseColor.rgb*2.6*flame;
-        if(sku==8.)totalEmissiveRadiance+=diffuseColor.rgb*.72;
+        ${STREET_BOUNCE}
+        vec3 room=vec3(.19,.141,.107)+vec3(1.75,.89,.34)*vShop.y*flame;
+        float outside=step(.1,vEntry.z)*max(smoothstep(-.64,-.08,vEntry.y),smoothstep(4.55,5.2,vShop.z));
+        // The falloff is evaluated on the wall, not across the triangle.
+        vec3 delta=vec3(abs(vEntry.x)-vEntry.z,vEntry.y-.494,vShop.z-2.861);
+        float pool=1./(1.+1.46*dot(delta,delta));
+        vec3 frontage=streetFill+vec3(.68,.331,.110)*pool*flame*mix(.48,1.,streetNight);
+        totalEmissiveRadiance+=diffuseColor.rgb*mix(room,frontage,outside);
+        if(sku==11.)totalEmissiveRadiance+=diffuseColor.rgb*mix(2.6,1.55,outside)*flame;
+        if(sku==8.)totalEmissiveRadiance+=diffuseColor.rgb*mix(.72,.54,outside);
         if(castMetal||enamel){
           float fres=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
           totalEmissiveRadiance+=vec3(.83,.9,1.)*clamp(fres,0.,1.)*(enamel?.21:.09);
