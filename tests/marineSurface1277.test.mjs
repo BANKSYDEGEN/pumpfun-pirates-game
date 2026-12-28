@@ -1,6 +1,7 @@
 import './helpers/threeRegister.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 const T=await import('three');
 const {swimMesh}=await import('../js/swimRig.js');
 const {marineEyeDepth,createCoastalMarineLife,createHarborGillShoals,seaLife}=await import('../js/seaLife.js');
@@ -85,14 +86,15 @@ for(const quality of ['low','high','ultra'])test('actual producer surface sample
  const shark=openRoot.getObjectByName('sea_shark');if(shark)assert.ok(!shader(shark).uniforms.marineSurfaceEye);
 });
 
-test('low-light correction follows actual sky illumination smoothly, preserves bright noon and moderated dusk',async()=>{
+test('low-light transmission follows actual sky illumination smoothly, with separate above-surface daylight correction',async()=>{
  const {evalSky}=await import('../js/skyCycle.js');
  const luma=c=>c.r*.2126+c.g*.7152+c.b*.0722;
  const smooth=(lo,hi,x)=>{const j=Math.max(0,Math.min(1,(x-lo)/(hi-lo)));return j*j*(3-2*j);};
  const lowLight=(phase,storm=0)=>{const s=evalSky(phase,storm,0);const lit=.45*luma(s.hemiSky)*s.hemiIntensity+.12*luma(s.keyColor)*s.keyIntensity;return 1-smooth(.18,.40,lit);};
  const o=shader(swimMesh('fish',false,1,{value:8},{surfaceEye:{value:-1}})).fragmentShader;
  assert.match(o,/float lowLight=1\.-smoothstep\(\.18,\.40,marineLight\)/);
- assert.match(o,/marineThrough=dryView\*smoothstep\(\.015,\.17,vMarineDepth\)\*lowLight/);
+ assert.match(o,/marineVisibility=dryView\*smoothstep\(\.015,\.17,vMarineDepth\)/);
+ assert.match(o,/marineThrough=marineVisibility\*lowLight/);
  assert.match(o,/reflectedLight\.directSpecular\+reflectedLight\.indirectSpecular/);
  assert.match(o,/marineThrough\*\.62/);
  assert.equal(lowLight(.5),0);assert.equal(lowLight(.4),0);assert.equal(lowLight(.65),0);
@@ -102,4 +104,26 @@ test('low-light correction follows actual sky illumination smoothly, preserves b
  // Bright noon may be appreciably darker during storms, but only the
  // physically measured source luminance drives the optional correction.
  assert.ok(lowLight(.5,1)>lowLight(.5,0));
+});
+
+// The new bright-fragment correction uses the existing per-pixel wave and
+// displayed-eye gate. The entire compact shader is byte-identical to v1313
+// for both schooling species; no added Low shader workload.
+test('above-surface brightness pass is desktop only; no new depth path, no changed Low shader',()=>{
+ for(const kind of ['fish','snapper'])for(const balanced of [false,true]){
+  const opts={surfaceEye:{value:-.25},balanced},clock={value:14};
+  const high=shader(swimMesh(kind,false,1,clock,opts)).fragmentShader;
+  const low=shader(swimMesh(kind,true,1,clock,opts)).fragmentShader;
+  assert.equal(createHash('sha256').update(low).digest('hex'),'5a8ef10d4ff243919b0ba2debee453c74832909ae176f010a1cdf19ae044aea9');
+  assert.match(high,/if \(marineSurfaceEye<\.085 && vMarineDepth>0\.\)/);
+  assert.match(high,/marineVisibility=dryView\*smoothstep\(\.015,\.17,vMarineDepth\)/);
+  assert.match(high,/if\(marineThrough>0\.\)\{\s*float down=/);
+  assert.match(high,/if\(marineVisibility>0\.\)\{\s*float excess=smoothstep\(\.065,\.30,dot\(outgoingLight,vec3\(\.2126,\.7152,\.0722\)\)\)/);
+  assert.match(high,/outgoingLight\*=1\.-\.48\*marineVisibility\*smoothstep\(\.09,1\.30,vMarineDepth\)\*excess/);
+  assert.doesNotMatch(low,/marineVisibility|float excess=/);
+  for(const other of [['fish',{eyeDepth:{value:1}}],['fish',{landed:true}],['shark',{}],['orca',{}],['eel',{}],['bait',{}]]){
+   const s=shader(swimMesh(other[0],false,1,clock,{...other[1],surfaceEye:opts.surfaceEye})).fragmentShader;
+   assert.doesNotMatch(s,/marineVisibility|float excess=/);
+  }
+ }
 });

@@ -203,12 +203,13 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
         diffuseColor.rgb*=vPigment;${surfaceOptics?`
         // Signed camera depth (positive below the actual surface). Preserve
         // exact original lighting once the viewer is swimming underwater.
-        float marineThrough=0.;
+        float marineThrough=0.;${!low?'\n        float marineVisibility=0.;':''}
         float marinePath=0.;
         float marineLight=0.;
         if (marineSurfaceEye<.085 && vMarineDepth>0.) {
-          // Only correct the excess low-light flash. Strong daytime light
-          // leaves the authored body exactly as it was, not a teal cutout.
+          ${!low?`// Keep the original low-light transmission. Suppress excess
+          // brightness from above water without imposing a new pigment.`:`// Only correct the excess low-light flash. Strong daytime light
+          // leaves the authored body exactly as it was, not a teal cutout.`}
           marineLight=dot(ambientLightColor,vec3(.2126,.7152,.0722));
           #if NUM_HEMI_LIGHTS > 0
             marineLight+=.45*dot(hemisphereLights[0].skyColor,vec3(.2126,.7152,.0722));
@@ -218,7 +219,8 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
           #endif
           float lowLight=1.-smoothstep(.18,.40,marineLight);
           float dryView=1.-smoothstep(-.14,.085,marineSurfaceEye);
-          marineThrough=dryView*smoothstep(.015,.17,vMarineDepth)*lowLight;
+          ${!low?`marineVisibility=dryView*smoothstep(.015,.17,vMarineDepth);
+          marineThrough=marineVisibility*lowLight;`:'marineThrough=dryView*smoothstep(.015,.17,vMarineDepth)*lowLight;'}
           if(marineThrough>0.){
             float down=dot(normalize(vViewPosition),(viewMatrix*vec4(0.,1.,0.,0.)).xyz);
             marinePath=vMarineDepth*(1.+.55*(1.-clamp(down,0.,1.)));
@@ -262,7 +264,14 @@ export function swimMesh(kind,low,count,clock,{eyeDepth=null,immersed=null,lande
           vec3 scatter=vec3(.13,.25,.29)*clamp(marineLight,0.,1.4);
           vec3 throughFish=outgoingLight*transmission+scatter*(1.-transmission);
           outgoingLight=mix(outgoingLight,throughFish,marineThrough*.62);
-        }`:''}
+        }${!low?`
+        // The existing surface gate already tracks actual local waves and
+        // the displayed eye. Leave dark body values and underwater optics
+        // unchanged; only dim excess transmitted brightness from above.
+        if(marineVisibility>0.){
+          float excess=smoothstep(.065,.30,dot(outgoingLight,vec3(.2126,.7152,.0722)));
+          outgoingLight*=1.-.48*marineVisibility*smoothstep(.09,1.30,vMarineDepth)*excess;
+        }`:''}`:''}
         #include <opaque_fragment>`)
       .replace('#include <fog_fragment>',T.ShaderChunk.fog_fragment.replace(/\bfogDensity\b/g,
         '(fogDensity * (1.0 - .31 * clamp(marineImmersed,0.,1.)))'));
