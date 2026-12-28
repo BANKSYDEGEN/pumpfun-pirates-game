@@ -176,8 +176,13 @@ export async function acctAction(ctx: Ctx, action: string, b: Record<string, unk
       return out(200, await loginView(ctx, a.main, a.name, p, s));
     }
     case "acct_logout": {
-      const d = await acctDevice(ctx, b); if (d) await ctx.db.from("pvp_acct_devices").delete().eq("dev", d.dev).eq("token_hash", d.token_hash);
-      return out(200, { ok: true });
+      // Confirm exact token and device absence rather than treating errors as success.
+      const dev=await ctx.devId(b);if(!dev||typeof b.acct!=="string"||b.acct.length<20||b.acct.length>100)return out(401,{error:"Account identity required."});
+      const th=await ctx.sha256(b.acct);
+      const {data:d,error:readError}=await ctx.db.from("pvp_acct_devices").select("dev,token_hash").eq("dev",dev).eq("token_hash",th).maybeSingle();
+      if(readError)return out(503,{error:"Could not confirm logout. Retry."});
+      if(d){const {error:deleteError}=await ctx.db.from("pvp_acct_devices").delete().eq("dev",dev).eq("token_hash",th);if(deleteError)return out(503,{error:"Could not confirm logout. Retry."});}
+      return out(200,{ok:true,loggedOut:true});
     }
     case "acct_change": {
       const d = await acctDevice(ctx, b); if (!d) return out(401, { error: "Logged out. Log in again." });

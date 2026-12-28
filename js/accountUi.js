@@ -84,7 +84,7 @@ export function renderProfile(sec) {
       busy(b, true, 'SAVING…'); const r = await A().changePassword(o, n); busy(b, false, 'SAVE NEW PASSWORD');
       if (r.ok) { $('pa-old').value = ''; $('pa-new').value = ''; $('pa-chg-f').hidden = true; m.textContent = `Password changed.${r.loggedOut ? ` ${r.loggedOut} other device${r.loggedOut > 1 ? 's' : ''} logged out.` : ''}`; }
       else m.textContent = r.status === 401 ? 'Current password is wrong.' : (r.error || 'Could not reach the server.'); };
-    $('pa-out-go').onclick = async () => { const b = $('pa-out-go'); if (b.disabled) return; busy(b, true, 'LOGGING OUT…'); await A().logout(); try { sessionStorage.setItem('pfp_acct_bye', '1'); } catch {} location.reload(); };
+    $('pa-out-go').onclick = async () => { const b = $('pa-out-go'),m=$('pa-msg'); if (b.disabled) return; busy(b, true, 'LOGGING OUT…'); const r=await A().logout(); if(!r?.ok){busy(b,false,r?.recovery?'RETRY LOGOUT':'LOG OUT');m.textContent=r?.error||'Logout not confirmed. Retry.';if(r?.recovery){try{sessionStorage.setItem('pfp_logout_pending','1')}catch{}location.reload();}else if(r?.reload)location.reload();return;} try { sessionStorage.setItem('pfp_acct_bye', '1'); } catch {} location.reload(); };
   } else {
     sec.innerHTML = `<h4>ACCOUNT · SET PASSWORD <em>optional · no email</em></h4>
       <p class="pf-note">Progress is saved on this device. Set a password for your pirate name to log in and play on any device.</p>
@@ -119,15 +119,17 @@ function homeRow() {
   let row = $('acct-home'); if (!row) { row = document.createElement('div'); row.id = 'acct-home'; row.className = 'row acct-home'; after.after(row); }
   const info = A()?.info();
   row.innerHTML = info ? `<span class="acct-who">⚓ Logged in as <b>${esc(info.name)}</b></span>` : `<span class="acct-who">Already a pirate?</span> <button id="btn-acct-login" type="button" class="wallet-link">LOG IN</button>`;
+  if(info?.logoutPending){row.innerHTML='<span class="acct-who">Logout pending. Progress saved.</span> <button id="btn-acct-logout-retry" type="button" class="wallet-link">RETRY LOGOUT</button>';const retry=$('btn-acct-logout-retry');retry.onclick=async()=>{if(retry.disabled)return;busy(retry,true,'LOGGING OUT…');const r=await A().logout();if(r?.ok||r?.reload){location.reload();return;}busy(retry,false,'RETRY LOGOUT');toast(r?.error||'Logout not confirmed. Retry.');if(!A()?.info()?.logoutPending)homeRow();};return;}
   $('btn-acct-login')?.addEventListener('click', (e) => { e.stopPropagation(); openLogin(); });
 }
 function boot() {
   if (!A()) return setTimeout(boot, 200);
   homeRow();
   let note = A().note(); try { const w = sessionStorage.getItem('pfp_acct_welcome'), bye = sessionStorage.getItem('pfp_acct_bye'); sessionStorage.removeItem('pfp_acct_welcome'); sessionStorage.removeItem('pfp_acct_bye');
+    if(sessionStorage.getItem('pfp_logout_pending')){sessionStorage.removeItem('pfp_logout_pending');if(A()?.info()?.logoutPending)note='Logout awaiting confirmation. Retry before playing.';}
     if (w && !note) note = `Logged in as ${w}. Your progress is here.`; else if (bye && !note) note = 'Logged out. This device is back to its own save.'; } catch {}
   if (note) setTimeout(() => toast(note), 600);
-  A().check(); // logged out elsewhere (password changed)? -> back to this device's own save
+  Promise.resolve(A().check()).then(()=>homeRow()).catch(()=>{}); // logged out elsewhere (password changed)? -> back to this device's own save
 }
 addEventListener('pfp-acct', (e) => { if (e.detail?.out) location.reload(); else homeRow(); });
 if (document.readyState === 'complete') setTimeout(boot, 0); else addEventListener('load', () => setTimeout(boot, 0), { once: true });

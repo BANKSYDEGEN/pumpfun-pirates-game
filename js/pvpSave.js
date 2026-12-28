@@ -628,6 +628,7 @@ export async function loadProfile(ticket,entry) {
 }
 async function loadProfile0(entry) {
   await ownerReady; requireEntryCurrent(entry);
+  if(legacyLogoutPresent()){const r=await recoverLegacyLogout();if(r.ok||r.reload){location.reload();throw Error("Account state changed. Reloading.");}if(legacyLogoutPresent())throw Error("Logout not confirmed. Retry before entering Harbor; saved progress is preserved.");requireEntryCurrent(entry);}
   const dev = readDevice(), s = session(); group = null;
   if (!s && ownerAll) { // [v92] owner-only shared save: first sync adds this device's gold once (max of each upgrade)
     try { const j = await api('group_sync', { dk: deviceKey(), profile: dev, delta: 0 },entryRequest(entry)); requireEntryCurrent(entry); const g = cleanProfile({ ...dev, gold: j.gold, levels: j.levels });
@@ -769,6 +770,7 @@ function flushWalletSave(keepalive=false) {
 }
 export function saveProfile(profile, { now = false, keepalive = false, background = false } = {}) {
   const walletIdentity=observeWalletSaveIdentity();
+  if (legacyLogoutPresent()) return Promise.resolve({ok:false,error:"Logout pending; retry before playing."});
   if (acctFrozen) return Promise.resolve({ ok: true, frozen: true }); // [v106] this device just switched pirates: nothing more is saved until the reload
   const p = cleanProfile(profile);
   if (canSkipIdleSave(p,now,keepalive,background)) return Promise.resolve({ok:true,idle:true});
@@ -991,7 +993,7 @@ export async function refreshDirectObjectiveState(){
  })();
  directStateRequest=request;return request.promise;
 }
-export const accountInfo = () => { const a = acct(); return a ? { name: a.name, owner: !!a.owner, expires_at: a.expires_at } : null; };
+export const accountInfo = () => { const pendingLogout=legacyLogoutPresent(),a=acct()||(pendingLogout?legacyRawAccount():null); return a||pendingLogout ? { name:a?.name||'Saved pirate',owner:!!a?.owner,expires_at:a?.expires_at,...(pendingLogout?{logoutPending:true}:{}) } : null; };
 let acctPending = null, acctTimer = 0, acctHeld = 0, acctBought = false;
 // [v106] set when this device switches pirates (log in / log out / logged out elsewhere): the old pirate's in-memory save
 // (e.g. the page-close save) must never land on the new one, so every save / device write stops until the page reloads
@@ -1005,6 +1007,7 @@ const newDk = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); r
 function acctFlush(keepalive = false) {
   clearTimeout(acctTimer); acctTimer = 0;
   return (devChain = devChain.then(async () => {
+    if(legacyLogoutPresent())return {ok:false,error:'Logout pending; retry before playing.'};
     const a = acct(); if (!a || a.owner || !PVP_FN_URL || acctFrozen) { acctPending = null; return { ok: true }; }
     if (acctHeld && Date.now() - acctHeld < 4000) { if (!acctTimer) acctTimer = setTimeout(acctFlush, 1000); return { ok: true, held: true }; }
     const body = acctPending || readDevice(); acctPending = null;
@@ -1022,6 +1025,7 @@ function acctFlush(keepalive = false) {
       return { ok: true, account: true, shop: j };
     } catch (e) {
       if(e.staleCollection)return {ok:false,status:409};
+      if (e.status===401&&legacyLogoutSyncing) { if(!acctPending)acctPending=body;return {ok:false,status:401,error:'Account save not acknowledged.'}; }
       if (e.status === 401) { acctDrop('You were logged out (the password was changed or the session ended). This device is back to its own save.'); return { ok: false, status: 401 }; }
       if (!acctPending) acctPending = body; if (!acctTimer) acctTimer = setTimeout(acctFlush, 5000); return { ok: false, error: e.message, status: e.status };
     } }));
@@ -1038,6 +1042,7 @@ function acctDrop(why) { adoptCollection(null); acctRestore(); if (why) ls.set(A
 export const acctNote = () => { const n = ls.get(ACCT_NOTE_KEY); if (n) ls.set(ACCT_NOTE_KEY, null); return n || ''; };
 // SET PASSWORD for this pirate's name (the device that owns the name). Returns { ok, name } or { ok: false, error, taken }.
 export async function acctSetPassword(pw, name = ls.get('pfp_name') || '') {
+  if(legacyLogoutPresent())return {ok:false,error:"Recover pending logout first."};
   if (!PVP_FN_URL) return { ok: false, error: 'offline' }; if (acct()) return { ok: false, error: 'already logged in' };
   await ownerReady; const s = session(), nd = ownerAll ? null : newDk();
   if (!s && !ownerAll) await devSyncNow(readDevice(), 4000).catch(() => {}); // the server copy is current first
@@ -1051,6 +1056,7 @@ export async function acctSetPassword(pw, name = ls.get('pfp_name') || '') {
 }
 // LOG IN on this device: keeps this device's own save aside, takes the account's save. The caller reloads the page.
 export async function acctLogin(name, pw) {
+  if(legacyLogoutPresent())return {ok:false,error:"Recover pending logout first."};
   if (!PVP_FN_URL) return { ok: false, error: 'offline' };
   if (acct()) return { ok: false, error: 'Log out first.' };
   try { const j = await api('acct_login', { dk: deviceKey(), name: String(name || '').trim().slice(0, 20), pw });
@@ -1064,20 +1070,117 @@ export async function acctLogin(name, pw) {
     return { ok: true, name: j.name, owner: !!j.owner };
   } catch (e) { return { ok: false, error: e.message, status: e.status }; }
 }
-export async function acctLogout() {
-  const a = acct(); if (!a) return { ok: true };
-  try { dispatchEvent(new CustomEvent('pfp-save-now')); } catch {} // pvp.js saves its live state first
-  if (!a.owner) await acctSyncNow(null, 4000).catch(() => {});
-  await api('acct_logout', { dk: deviceKey(), acct: a.token }).catch(() => {});
-  acctRestore(); return { ok: true };
+// Explicit logout is a two-phase local operation: acknowledge latest save,
+// persist the exact session commitment, and retry only that logout on ambiguity.
+const LEGACY_LOGOUT_KEY='pfp_legacy_logout_v1';
+let legacyLogoutFlight=null,legacyLogoutSyncing=false;
+const legacyGet=key=>localStorage.getItem(key);
+const legacyLogoutPresent=()=>{try{return legacyGet(LEGACY_LOGOUT_KEY)!==null}catch{return true}};
+function legacyRawAccount(){try{return JSON.parse(legacyGet(ACCT_KEY)||"null")}catch{return null}}
+async function legacyDigest(value){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function legacyLogoutScope(a,dk=legacyGet(DK_KEY)){if(typeof dk!=='string'||!a?.token)throw Error('Account identity unavailable');return legacyDigest([dk,a.token])}
+const LEGACY_RESTORE_FIELDS=()=>[DEVICE_KEY,'pfp_name',SESSION_KEY,DK_KEY,ACCT_KEY,GUEST_KEY,'pfp_pvp_airdrop_sent'];
+const legacyReadFields=()=>Object.fromEntries(LEGACY_RESTORE_FIELDS().map(k=>[k,legacyGet(k)]));
+const legacySameFields=values=>LEGACY_RESTORE_FIELDS().every(k=>legacyGet(k)===values[k]);
+async function legacyFieldHashes(values){const result={};for(const k of LEGACY_RESTORE_FIELDS())result[k]=await legacyDigest([values[k]]);return result;}
+function legacyVerifiedSet(key,value){if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);if(legacyGet(key)!==value)throw Error("Could not persist logout restoration. Retry.");}
+function legacyGuestTarget(guestRaw,source,newKey){
+ if(guestRaw!==null){
+  const g=JSON.parse(guestRaw);
+  if(!g||typeof g.dk!=="string"||!/^[A-Za-z0-9_-]{24,64}$/.test(g.dk)||(g.save!=null&&typeof g.save!=="string")||(g.name!=null&&typeof g.name!=="string")||(g.session!=null&&typeof g.session!=="string"))throw Error("Guest backup is unreadable; account save kept.");
+  return {[DEVICE_KEY]:g.save??null,'pfp_name':g.name??null,[SESSION_KEY]:g.session||source[SESSION_KEY],[DK_KEY]:g.dk,[ACCT_KEY]:null,[GUEST_KEY]:null,'pfp_pvp_airdrop_sent':null};
+ }
+ if(typeof newKey!=="string"||!/^[A-Za-z0-9_-]{24,64}$/.test(newKey))throw Error("Fresh device target unavailable.");
+ return {[DEVICE_KEY]:null,'pfp_name':null,[SESSION_KEY]:source[SESSION_KEY],[DK_KEY]:newKey,[ACCT_KEY]:null,[GUEST_KEY]:null,'pfp_pvp_airdrop_sent':null};
+}
+async function prepareLegacyRestore(mark){
+ const source=legacyReadFields(),guestRaw=source[GUEST_KEY],freshDK=guestRaw===null?newDk():null;
+ const target=legacyGuestTarget(guestRaw,source,freshDK),sourceHashes=await legacyFieldHashes(source),targetHashes=await legacyFieldHashes(target);
+ if(!legacySameFields(source)||legacyGet(LEGACY_LOGOUT_KEY)!==JSON.stringify(mark))throw Error("Account changed during logout restoration. Saved progress kept.");
+ const restore={version:2,phase:"restore",scope:mark.scope,sourceHashes,targetHashes,freshDK};
+ const raw=JSON.stringify(restore);legacyVerifiedSet(LEGACY_LOGOUT_KEY,raw);
+ return restore;
+}
+async function finishLegacyRestore(mark){
+ const raw=JSON.stringify(mark),source=legacyReadFields(),current=await legacyFieldHashes(source),fields=LEGACY_RESTORE_FIELDS();
+ if(mark.version!==2||mark.phase!=="restore"||!mark.sourceHashes||!mark.targetHashes||!fields.every(k=>typeof mark.sourceHashes[k]==="string"&&typeof mark.targetHashes[k]==="string"))throw Error("Logout restoration record unreadable.");
+ if(!legacySameFields(source)||legacyGet(LEGACY_LOGOUT_KEY)!==raw)throw Error("Logout restoration changed. Retry.");
+ if(fields.some(k=>current[k]!==mark.sourceHashes[k]&&current[k]!==mark.targetHashes[k]))throw Error("Different account state detected. Restore backup left untouched.");
+ const verified=fields.every(k=>current[k]===mark.targetHashes[k]);
+ if(!verified){
+  // Once the guest backup has gone, only a fully verified target may finalize.
+  if(source[GUEST_KEY]===null&&current[GUEST_KEY]!==mark.sourceHashes[GUEST_KEY])throw Error("Guest restoration needs recovery. Backup state kept.");
+  const target=legacyGuestTarget(source[GUEST_KEY],source,mark.freshDK);
+  const th=await legacyFieldHashes(target);
+  // A target using the original wallet session cannot be re-derived from a
+  // replaced session value. Never accept an inconsistent partial target.
+  if(fields.some(k=>th[k]!==mark.targetHashes[k])||!legacySameFields(source)||legacyGet(LEGACY_LOGOUT_KEY)!==raw)throw Error("Logout target changed. Guest backup kept.");
+  acctFreeze();
+  // Persist and read back target profile/name/wallet/device before clearing
+  // account identity. The backup stays until all target writes are verified.
+  const targetFirst=[DEVICE_KEY,'pfp_name',SESSION_KEY,DK_KEY,ACCT_KEY,'pfp_pvp_airdrop_sent'];
+  for(const k of targetFirst){if(legacyGet(LEGACY_LOGOUT_KEY)!==raw)throw Error('Logout restoration changed. Retry.');legacyVerifiedSet(k,target[k]);}
+  if(targetFirst.some(k=>legacyGet(k)!==target[k])||legacyGet(LEGACY_LOGOUT_KEY)!==raw)throw Error('Guest restore not fully verified. Backup kept.');
+  legacyVerifiedSet(GUEST_KEY,null);
+ }
+ const final=legacyReadFields(),fh=await legacyFieldHashes(final);
+ if(!legacySameFields(final)||fields.some(k=>fh[k]!==mark.targetHashes[k])||legacyGet(LEGACY_LOGOUT_KEY)!==raw)throw Error("Logout restoration not yet verified. Retry.");
+ clearCollectionAccount();acctFreeze();claimAuth=null;
+ legacyVerifiedSet(LEGACY_LOGOUT_KEY,null);
+ return {ok:true};
+}
+const logoutWait=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(()=>resolve(null),ms))]);
+function recoverLegacyLogout(){
+ if(legacyLogoutFlight)return legacyLogoutFlight;
+ const work=async()=>{try{
+   const mark=JSON.parse(legacyGet(LEGACY_LOGOUT_KEY)||"null");
+   if(mark?.phase==="restore")return await finishLegacyRestore(mark);
+   const a=legacyRawAccount(),dk=legacyGet(DK_KEY);
+   if(!mark||mark.version!==2||mark.phase!=="logout"||!a?.token||typeof dk!=="string")return {ok:false,recovery:true,error:"Logout identity unavailable. Saved progress kept."};
+   if(mark.scope!==await legacyLogoutScope(a,dk)){
+    // A different confirmed local session superseded this exact logout
+    // intent. Never apply old logout to the new identity. Retire only the
+    // old marker, not the current account/profile.
+    if(legacyRawAccount()?.token!==a.token||legacyGet(DK_KEY)!==dk)return {ok:false,recovery:true,error:"Account changed. Saved progress kept."};
+    legacyVerifiedSet(LEGACY_LOGOUT_KEY,null);
+    if(legacyLogoutPresent())return {ok:false,recovery:true,error:"Could not clear stale logout marker. Retry."};
+    return {ok:false,recovery:false,reload:true,error:"Previous logout belonged to another session; current account kept."};
+   }
+   if(legacyRawAccount()?.token!==a.token||legacyGet(DK_KEY)!==dk)return {ok:false,recovery:true,error:"Account changed. Saved progress kept."};
+   const r=await logoutWait(api('acct_logout',{dk,acct:a.token}),5000);
+   if(r?.ok!==true||r.loggedOut!==true)return {ok:false,recovery:true,error:"Logout not confirmed. Retry before playing; progress saved."};
+   if(legacyRawAccount()?.token!==a.token||legacyGet(DK_KEY)!==dk)return {ok:false,recovery:true,error:"Account changed. Saved progress kept."};
+   const restore=await prepareLegacyRestore(mark);return await finishLegacyRestore(restore);
+ }catch(e){return {ok:false,recovery:true,error:"Logout not confirmed. Retry before playing; progress saved."}}};
+ legacyLogoutFlight=work().finally(()=>{legacyLogoutFlight=null});return legacyLogoutFlight;
+}
+export async function acctLogout(){
+ if(legacyLogoutPresent())return recoverLegacyLogout();
+ const a=acct();if(!a)return {ok:true};
+ if(legacyLogoutSyncing)return {ok:false,error:"Still syncing progress. Retry shortly."};
+ legacyLogoutSyncing=true;let syncChain=null;
+ try{dispatchEvent(new CustomEvent('pfp-save-now'));}catch{}
+ if(!a.owner){
+  syncChain=acctFlush();const save=syncChain.finally(()=>{legacyLogoutSyncing=false});
+  let r;try{r=await logoutWait(save,4000)}catch{}
+  if(r?.ok!==true||!Number.isSafeInteger(r.shop?.acct?.gold)||r.shop.acct.pend!==0||acctPending||devChain!==syncChain)return {ok:false,error:"Progress not fully synced. Wait a moment and retry logout."};
+ }else legacyLogoutSyncing=false;
+ try{
+  const current=acct();if(!current||current.token!==a.token)return {ok:false,error:"Account changed; saved progress kept."};
+  const dk=legacyGet(DK_KEY),scope=await legacyLogoutScope(a,dk);if(!a.owner&&(acctPending||devChain!==syncChain))return {ok:false,error:"Progress changed; retry logout."};
+  if(acct()?.token!==a.token||legacyGet(DK_KEY)!==dk||legacyLogoutPresent())return {ok:false,error:"Account changed; retry logout."};
+  const raw=JSON.stringify({scope,version:2,phase:"logout"});legacyVerifiedSet(LEGACY_LOGOUT_KEY,raw);if(legacyGet(LEGACY_LOGOUT_KEY)!==raw)return {ok:false,error:"Could not preserve logout state. Retry."};
+  acctFreeze();return recoverLegacyLogout();
+ }catch(e){return {ok:false,error:"Could not preserve logout state. Retry."}}
 }
 export async function acctChangePassword(old, pw) {
+  if(legacyLogoutPresent())return {ok:false,error:"Recover pending logout first."};
   const a = acct(); if (!a) return { ok: false, error: 'Logged out. Log in again.' };
   try { const j = await api('acct_change', { dk: deviceKey(), acct: a.token, old, pw }); return { ok: true, loggedOut: j.logged_out | 0 }; }
   catch (e) { if (e.status === 401 && /log in/i.test(e.message)) acctDrop(''); return { ok: false, error: e.message, status: e.status }; }
 }
 // the session is still alive (owner devices and page start): 401 = logged out elsewhere (password changed)
-export async function acctCheck() { const a = acct(); if (!a || !PVP_FN_URL) return null;
+export async function acctCheck() { if(legacyLogoutPresent()){const r=await recoverLegacyLogout();if(r.ok||r.reload){location.reload();return r;}return r;} const a = acct(); if (!a || !PVP_FN_URL) return null;
   if (!a.owner) return acctSyncNow(null, 5000);
   try { const j = await api('acct_sync', { dk: deviceKey(), acct: a.token }); if (j.expires_at) ls.set(ACCT_KEY, JSON.stringify({ ...a, expires_at: j.expires_at })); return j; }
   catch (e) { if (e.status === 401) acctDrop('You were logged out (the password was changed or the session ended). This device is back to its own save.'); return null; } }
