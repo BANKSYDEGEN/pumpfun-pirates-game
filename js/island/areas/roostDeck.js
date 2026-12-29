@@ -77,6 +77,193 @@ for(const [x,z,a,w,d,h,,y=0] of cargos){
 const screens=both.map(s=>[s*5.34,-s*1.16,.308,1.52,0,0,1.99]);
 roostDeckBoxes.push(...screens);
 
+// Reconciled producer casework/cooperage, local to the three Roost decks.
+// No new shared shader, dependency, or asset-load work is required.
+const {casework,cooper,roomFaces}=(()=>{
+// Small cooperage and joinery shared by the island's different room builders.
+// Emit faces into the caller's own finish batches. No material, tick or collider
+// is allocated here. Lengths are actual metres, including the rims and feet.
+const {cos,sin,PI,sqrt,min,max}=Math, tau=2*PI;
+const oak=[0xaa7040,0x895032,0xb5804b,0x915b34,0x9c683d,0x805333,0xa96b3d,0x9c5c32,0xb7794a];
+const iron=[0x343437,0x444446,0x4c4038,0x3d4240,0x403833,0x363537,0x473f3d];
+const tint=(ink,l)=>{
+ const ch=i=>min(255,Math.round((ink>>i&255)*l));
+ return ch(16)<<16|ch(8)<<8|ch(0);
+};
+const random=i=>{const u=sin(i*23.293+87.32)*5271.71;return u-Math.floor(u)};
+function roomFaces(P){
+ return (m,c,a,b,d,e)=>e?P.quad(m,c,a,b,d,e):P.tri(m,c,a,b,d);
+}
+
+// A barrel is rolled along its axle. Positive t points at the display head.
+// Keep the stave edges continuous through the bulge, with the hoops outside.
+function cooper(put,x,y,z,r,h,{low=false,rack=false,laid=false,closed=true,seed=0,mark=true}={}){
+ const n=low?8:rack?11:laid?14:16, u=tau/n, k=Math.floor(71*random(seed+2*x-z));
+ const offset=.076+.122*random(k), scale=t=>.818+.154*(1-(2*t-1)**2);
+ const p=(a,b,t)=>laid?[x+a*r,y+b*r,z+(t-.5)*h]:[x+a*r,y+t*h,z-b*r];
+ const ring=(j,t,w=scale(t))=>p(w*cos(j*u+offset),w*sin(j*u+offset),t);
+ const wall=(j,a,b,c,d,kind,col)=>put(kind,col,ring(j,a,c),ring(j+1,a,c),ring(j+1,b,d),ring(j,b,d));
+ const steps=low?[0,.5,1]:rack?[0,.27,.73,1]:[0,.17,.5,.83,1];
+ for(let j=0;j<n;j++){
+  const wood=oak[(j*5+k+Math.floor(j/3))%oak.length];
+  for(let i=1;i<steps.length;i++){
+   const a=steps[i-1],b=steps[i],ca=scale(a),cb=scale(b);
+   const light=laid?.92+.105*sin((j+.5)*u+offset):rack?.916:[.68,.91,1,.91][i-1];
+   const ink=tint(wood,light*(.94+.086*random(k)));
+   wall(j,a,b,ca,cb,'wood',ink);
+   if(!low&&!rack){
+    // A narrow dark strip on a tangent, inset visually between the staves.
+    const f=(l,t)=>ring(j+l,t,scale(t)+.003);
+    put('wood',0x3e291d,f(0,a),f(.038,a),f(.038,b),f(0,b));
+   }
+  }
+  for(const t of low?[.082,.871]:rack?[.064,.476,.884]:[.048,.299,.652,.904]){
+   const a=t,b=a+(low?.052:.048),v=scale(a)+.021,w=scale(b)+.021;
+   const ink=iron[(j+k+Math.floor(t*5))%iron.length];
+   wall(j,a,b,v,w,'iron',ink);
+   if(!low){
+    // Rolled edge and shadow of the strap on the stave underneath.
+    wall(j,b,b,w,w-.05,'iron',0x887865);
+    if(!rack)wall(j,a-.01,a,v-.012,v,'iron',0x231e1d);
+    if((j+k)%4===0){
+     const center=(a+b)/2,ra=(v+w)/2;
+     const peg=(s,d)=>ring(j+.5+s,center+d,ra*cos(u/2)+.004+(w-v)*d/(b-a));
+     put('iron',0xb19771,peg(-.054,0),peg(0,-.009),peg(.054,0),peg(0,.009));
+    }
+   }
+  }
+ }
+ const heads=closed?[1,0]:[1];
+ for(const side of heads){
+  const sign=side?1:-1, t=side-sign*.018;
+  const head=(kind,col,...v)=>put(kind,col,...(side?v:v.reverse()));
+  const face=(a,b,d=0)=>p(a,b,t+d*sign);
+  for(let j=0;j<n;j++){
+   const a=ring(j,side,.818),b=ring(j+1,side,.818);
+   if(low||(!laid&&!side)){
+    head('wood',0x8c562e,a,b,p(0,0,low?t:side));continue;
+   }
+   const c=ring(j+1,side,.739),d=ring(j,side,.739),e=ring(j,t,.739),f=ring(j+1,t,.739);
+   head('wood',oak[(k+j*2)%oak.length],a,b,c,d);
+   head('wood',0x533423,d,c,f,e);
+   head('wood',tint(0xb37c47,.86+.21*random(k)),e,f,p(0,0,t));
+  }
+  if(!laid&&!side)continue;
+  if(low){
+   const cap=(a,b)=>p(a,b,side);
+   // Keep even the eight-sided lids legible at phone resolution.
+   for(let i=-1;i<=1;i++){
+    const b=i*.341,w=i===0?.713:.628;
+    head('wood',0x513522,cap(-w,b),cap(w,b),cap(w,b+.021),cap(-w,b+.021));
+   }
+   continue;
+  }
+  // End boards are clipped to the circular lid, with a caulked join.
+  for(let i=-2;i<=2;i++){
+   const b=i*.267+.067*(random(k)-.5),a=sqrt(.709**2-b*b);
+   head('wood',0x4d301d,face(-a,b,.0015),face(a,b,.0015),face(a,b+.016,.0015),face(-a,b+.016,.0015));
+  }
+  if(!rack&&side){
+   // Short grain streaks following the sawn end boards.
+   for(let i=0;i<12;i++){
+    const b=.267*(i%5-2)+.036+.173*random(k+3*i),l=sqrt(max(0,.699**2-b*b));
+    if(l<.18)continue;
+    const a=-l*(.42+.58*random(k+4*i)),u=a+l*(.19+.82*random(k+i));
+    head('wood',i%3?0x986136:0xc08e54,face(a,b,.0009),face(u,b,.0009),face(a+.08,b+.008,.0009));
+   }
+  }
+  const dx=laid?0:.31,dy=laid?-.36:-.3;
+  const bung=(j,b,v)=>face(dx+b*sin(j*tau/8),dy-b*cos(j*tau/8),v);
+  for(let j=0;j<8;j++){
+   head('iron',0x493525,bung(j,.119,.002),bung(j+1,.119,.002),bung(j+1,.086,.017),bung(j,.086,.017));
+   head('wood',j<4?0xb48a53:0x96693e,bung(j,.086,.017),bung(j+1,.086,.017),face(dx,dy,.017));
+  }
+  if(mark){
+   const a=(l,b)=>face(l,b+.142,.0034);
+   // A cooper's burnt diamond and two tally strokes.
+   for(const s of [-1,1]){
+    for(const l of [-1,1]){
+     const q=[a(l*.198,0),a(0,s*.105),a(0,s*.144),a(l*.258,0)];
+     head('wood',0x512e1f,...(l*s>0?q.reverse():q));
+    }
+   }
+   for(let i=0;i<1+k%3;i++){
+    const b=(i-k%3/2)*.048;
+    head('wood',0x41211a,a(b-.013,-.061),a(b+.013,-.061),a(b+.013,.06),a(b-.013,.06));
+   }
+  }
+ }
+}
+
+// Closed shipping box with recessed boards, corner battens, blackened
+// strapping and rope beckets on the short ends. The outer top is walkable.
+function casework(put,x,y,z,w,h,d,{yaw=0,low=false,rope=true,seed=0}={}){
+ const s=sin(yaw),c=cos(yaw),key=Math.floor(773*random(seed+x*.661+z*2.13));
+ const m=min(w,h,d),gap=m*.006,rail=m*.106;
+ const P=(a,b,e)=>[x+a*c+e*s,y+b,z-a*s+e*c];
+ const board=i=>tint(oak[(key+i)%oak.length],.82+.23*random(key+i));
+ const plane=(get,kind,col,l,t,r,b,v)=>put(kind,col,get(l,t,v),get(r,t,v),get(r,b,v),get(l,b,v));
+ // The top is laid across the narrow axis and has no protruding hardware.
+ const lid=(a,b,t)=>P(a,t,-b);
+ plane(lid,'wood',0x473426,-w/2,-d/2,w/2,d/2,h-gap);
+ const count=low?3:6;
+ for(let j=0;j<count;j++)plane(lid,'wood',board(j),-w/2,-d/2+j*d/count+gap,w/2,-d/2+(j+1)*d/count-gap,h);
+ for(let side=0;side<4;side++){
+  const sign=side<2?1:-1,short=side%2,L=(short?d:w)/2,D=(short?w:d)/2;
+  const a=(q,b,e)=>short?P(e*sign,b,-q*sign):P(q*sign,b,e*sign);
+  const timber=(...v)=>plane(a,'wood',...v),strap=(...v)=>plane(a,'iron',...v);
+  const depth=m*.043,v=D-depth;
+  timber(0x332215,-L,0,L,h,v-gap);
+  const n=low?3:Math.min(9,Math.max(4,Math.round(h/.227)));
+  for(let j=0;j<n;j++){
+   const b=h*j/n;
+   timber(tint(board(j+side*2),j?.99:.61),-L+rail/2,b+gap,L-rail/2,b+h/n-gap,v);
+   if(!low)timber(0xd1a570,-L+rail,b+h/n-gap*2,L-rail,b+h/n-gap,v+.001*m);
+  }
+  for(const t of [-1,1]){
+   const q=t*(L-rail*.5);
+   timber(board(side+3),q-rail/2,0,q+rail/2,h,D);
+   put('wood',0x58361f,a(q-rail*t/2,0,D),a(q-rail*t/2,0,v-gap),a(q-rail*t/2,h,v-gap),a(q-rail*t/2,h,D));
+   const b=t>0?h-rail*.82:0;
+   timber(board(side+5),-L+rail,b,L-rail,b+rail*.82,D-gap);
+   const r=b+(t<0?rail*.82:0);
+   put('wood',t>0?0x482816:0xcda16a,a(-L+rail,r,v-gap),a(L-rail,r,v-gap),a(L-rail,r,D-gap),a(-L+rail,r,D-gap));
+   if(low)continue;
+   // Each vertical has a riveted corner shoe.
+   for(const k of [0,1]){
+    const yy=k?h-rail*.65:0;
+    strap(0x3c3b39,q-rail*.49,yy,q+rail*.49,yy+rail*.65,D+.0018*m);
+    const b=yy+.315*rail,r=.123*rail,u=D+.004*m;
+    put('iron',0xbca07e,a(q-r,b,u),a(q,b-r,u),a(q+r,b,u),a(q,b+r,u));
+   }
+  }
+  if(!short){
+   const r=L-rail, y1=rail*.82,y2=h-y1;
+   const end=(q,b)=>a(q,b,D-gap*1.8);
+   const t=rail*1.11;
+   put('wood',board(side+1),end(-r,y1+t),end(-r+t,y1),end(r,y2-t),end(r-t,y2));
+   put('wood',0x422a19,end(-r+t,y1),a(-r+t,y1,v),a(r,y2-t,v),end(r,y2-t));
+   put('wood',0xbd9361,end(-r,y1+t),end(r-t,y2),a(r-t,y2,v),a(-r,y1+t,v));
+  }else if(rope&&!low){
+   // U-shaped hemp handle with a dark underside and brass eye plates.
+   const u=L*.39;
+   for(const t of [-1,1]){
+    strap(0x504132,t*u-rail*.394,.636*h,t*u+rail*.394,.757*h,v+.006*m);
+    strap(0xb08a54,t*u-rail*.259,.672*h,t*u+rail*.259,.734*h,v+.009*m);
+   }
+   const at=(i,b,o)=>a((u+b)*cos(PI*i/10),.693*h-(m*.172+b)*sin(PI*i/10),v+.015*m+m*.044*sin(PI*i/10)+o);
+   for(let i=0;i<10;i++){
+    const t=rail*.19;
+    put('rope',0x493820,at(i,t,0),at(i+1,t,0),at(i+1,0,t),at(i,0,t));
+    put('rope',i%2?0xbc965b:0xd0a569,at(i,0,t),at(i+1,0,t),at(i+1,-t,0),at(i,-t,0));
+   }
+  }
+ }
+}
+
+return {casework,cooper,roomFaces};
+})();
+
 export function roostDeck(P,{low=false,far=false,palette}={}){
   const B=P.box,T=P.tri,Q=P.quad,R=P.rod,fine=!low&&!far;
   const n=far?4:low?6:10;
@@ -290,6 +477,18 @@ export function roostDeck(P,{low=false,far=false,palette}={}){
       return [xx,y+b,zz];
     };
     if(far){B('wood',oak,x,y+h/2,z,w,h,d,a);continue;}
+    if(fine){
+      if(type==='case'){
+        casework(roomFaces(P),x,y,z,w,h,d,{yaw:a,seed:y});
+        const f=-d/2;
+        R('iron',iron,pos(0,h/2,f+.052),pos(0,h/2,f-.064),.264,12);
+        P.crest(...pos(0,h/2,f-.074),.484,palette.crest??cream,team,a+PI);
+      }else for(let i=-1;i<=1;i++){
+        const [cx,cy,cz]=pos(i*w/3,0,0);
+        cooper(roomFaces(P),cx,cy,cz,w*.161,h,{rack:true,closed:false,seed:i});
+      }
+      continue;
+    }
     if(type==='case'){
       B('wood',teak,x,y+h/2,z,w-.074,h-.031,d-.091,a);
       for(const s of both){

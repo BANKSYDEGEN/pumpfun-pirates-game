@@ -363,7 +363,43 @@ function* stonework(k,near,low){
   }
   function crate(b){
     const {x,z,w,d,y1}=b,h=y1-Y;
-    B(x,Y+h*.5,z,w-.052,h-.038,d-.052,oak,0,A.wood);
+    if(hi){
+      // Dress only the original central crate body. The producer's recessed
+      // plank palette is used on its actual six faces. Keep this one editor
+      // slot, identical extents and origin, and every old corner, rail,
+      // strap and brace slot below (do not replace them with merged IDs).
+      const p=[],col=[],indices=[],W=w-.052,H=h-.038,D=d-.052;
+      const palette=[0xaa7040,0x895032,0xb5804b,0x915b34,0x9c683d,0x805333,0xa96b3d,0x9c5c32,0xb7794a];
+      const rand=i=>{const u=sin(i*23.293+87.32)*5271.71;return u-Math.floor(u)};
+      const key=Math.floor(rand(x*.661+z*2.13)*773);
+      const quad=(ink,points,shade=1)=>{
+        const i=p.length/3,c=new THREE.Color(ink).multiplyScalar(shade);
+        for(const v of points){p.push(...v);col.push(c.r,c.g,c.b);}
+        indices.push(i,i+1,i+2,i,i+2,i+3);
+      };
+      const boards=(point,L,span,N,seed)=>{
+        const l=-span/2,r=span/2,step=span/N,gap=.0036;
+        const tile=(a,b,ink,shade)=>quad(ink,[point(-L/2,a),point(L/2,a),point(L/2,b),point(-L/2,b)],shade);
+        for(let j=0;j<N;j++){
+          const a=l+j*step,b=j===N-1?r:a+step;
+          const index=key+seed+j,t=end=>rand(index+end);
+          tile(a,j===N-1?b:b-gap,palette[index%palette.length],.82+.23*t(0));
+          if(j<N-1)tile(b-gap,b,0x332215,1);
+        }
+      };
+      const n=Math.min(9,Math.max(4,Math.round(H/.227)));
+      for(const s of sides){
+        boards((u,v)=>[u*s,v,s*D/2],W,H,n,s>0?1:3);
+        boards((u,v)=>[s*W/2,v,-u*s],D,H,n,s>0?5:7);
+      }
+      boards((u,v)=>[u,H/2,-v],W,D,6,11);
+      quad(0x473426,[[-W/2,-H/2,-D/2],[W/2,-H/2,-D/2],[W/2,-H/2,D/2],[-W/2,-H/2,D/2]]);
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+      g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+      g.setIndex(indices);g.computeVertexNormals();
+      k.add(g,0xffffff,{m:M(x,Y+h*.5,z),mat:A.wood,outline:false,keepPaint:true});
+    }else B(x,Y+h*.5,z,w-.052,h-.038,d-.052,oak,0,A.wood);
     for(const s of sides){
       for(const v of sides){
         B(x+s*(w/2-.065),Y+h/2,z+v*(d/2-.06),.137,h,.128,0x55351f,0,A.wood);

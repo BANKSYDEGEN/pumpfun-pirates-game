@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1388'; // Coast hut, wreck rigging, pier fittings and town lamp detail
+const VERSION = 'pfp-v1389'; // Citadel courtyard crates and Roost treehouse fittings
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -836,7 +836,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1388",
+  "version": "v1389",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -846,7 +846,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "43d5ada00aa184347dd4f57f04ac389d91ab5cfa806ddb22e94611664a62a39a",
+    "./index.html": "db3ed26358ffea48bb62619b0c98d350210003694659ad31c393a85a525e0f6d",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "f5d4bd6032a828e33fd8219ce29cc3ce754289cf3024a10872ceb5e757d30c35",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -859,7 +859,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "28a9cbc75069135f5fa31811e10d1554f03b429e08b2f51277398c4eec6be6ff",
+    "./js/buildVersion.js": "cbda8813cb3806181f4c4aec216bde85f1df9a7b4b37127bc6f9fe0933d16687",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "a5fa25d218e584921aa50e27117fdff705ad526dfe2c8073d396cb668ed5118d",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -958,7 +958,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/areas/coastPanel.js": "1fe9e543a76ab20b57f7a2b70f54fae4f3221603a9fef07edec6cd2d540701f5",
     "./js/island/areas/cottageWell.js": "3f8efdca6b509bdd009ca5bf7ae635c511fd2da506eacf8282bde034e401f3d3",
     "./js/island/areas/cottages.js": "859a16173453829df19d1d17c0aba95a68c07d74944307ca8d7fbd8bf58351f0",
-    "./js/island/areas/fort.js": "427c0ea334230cea21c48216014e2715af4353522029e122cb70d9e2ba30e8d0",
+    "./js/island/areas/fort.js": "9ecac7e3a1e90c746529f8600571d43da0b05183824a23bc4528d439e1d0c338",
     "./js/island/areas/gillyLanding.js": "479e32bed24b4340a63c2859ff1066bc82c4dee8593920f4cd6d0b9465cf3e66",
     "./js/island/areas/hillRound.js": "c3a2eab61513aac9839c3e03492330e2434c874c8858a1206cd18e82e9126df9",
     "./js/island/areas/index.js": "d765745cab61c324258e8db2fee4b41cecc2cb87fd3aabfb468d1e605ec061db",
@@ -967,8 +967,8 @@ const RELEASE_INTEGRITY = {
     "./js/island/areas/lagoonArt.js": "61ba7e35c4c1939e7577650dbffb98ed431229418d35b953b5c6ea6437c2d933",
     "./js/island/areas/pillyStronghold.js": "09b9ca4b2b2ac135d6fafc9075c3fb85ded31947c7ed1538f891bb2ce5092bec",
     "./js/island/areas/roost.js": "76f1ed9aac798d98dad58a962d36f8f6183b9c03114ff70c5d0a2974150d4729",
-    "./js/island/areas/roostDeck.js": "482e04bfc39a5290e78ab877f042e6e07f10f6d19f4c96328226222732422376",
-    "./js/island/areas/roostHouse.js": "71f8054cdb2cf335fcfc2d0e84f3448c2764863de01a05f3adc684f4b5cf9a93",
+    "./js/island/areas/roostDeck.js": "e12cdd65e8e39f50218304be537f2219b97592447c8c1160cf65dcb25fe7ad74",
+    "./js/island/areas/roostHouse.js": "0f4af58efe0cb19f96b9c35d5d8eddfc2c925c4ce4edf41fdd33886493fab547",
     "./js/island/areas/roostSite.js": "280ce0b5214faaafaf6f5d5957be993f0da69c1dedfeb986649bb63506d4fbe9",
     "./js/island/areas/roostSpiral.js": "2034f45b7d7eb2cb8f273269132b8a92bfcfe1b5f459d7430916cb36044cad0c",
     "./js/island/areas/roostTree.js": "70ad02f4b517be4c3bcfafb7485faf77a4f39d06ca6bb55b15f638ac6cca975a",

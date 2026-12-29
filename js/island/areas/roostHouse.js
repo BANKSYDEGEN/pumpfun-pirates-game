@@ -276,7 +276,17 @@ export function roostHouse(P,{low=false,far=false,palette,name}={}){
       B('brass',brass,x,.593,z-.424,.174,.184,.039);
       plate('iron',iron,x,.611,z-.454,.045,.047,7);
     }
-    if(fine)for(const j of S)for(const y of [.14,.58,.768])stud(x+j*.433,y,z-.454);
+    if(fine){
+      // Producer's missing protective corner fittings; retain the newer
+      // forged hasp/shackle above. No pieces project over the locker lid.
+      for(const u of S){
+        B('iron',iron,x+u*.537,.759,z-.417,.133,.13,.022);
+        stud(x+u*.53,.758,z-.449);
+        for(const j of S)B('iron',iron,x+u*.599,.437,z+j*.112,.042,.104,.056);
+        R('brass',gold,[x+u*.619,.416,z-.109],[x+u*.619,.416,z+.109],.019,6);
+      }
+      for(const j of S)for(const y of [.14,.58,.768])stud(x+j*.433,y,z-.454);
+    }
   }
   if(far)return;
 
