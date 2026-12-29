@@ -240,3 +240,11 @@ test('cabin header attachment and published raid UI cannot install mixed sources
   assert.equal(h.network.filter(p=>p===path).length,1);
  }
 });
+
+test('startup roster readiness cannot install with a stale crew bake module',async()=>{
+ const path='js/crewV4.js',h=harness(),old=await h.caches.open('pfp-v1366');await old.put('./js/main.js',new Response('old coherent release'));
+ assert.ok(h.critical.has('./'+path));h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+ assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'old coherent release');
+ h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1366'));
+ assert.equal(h.network.filter(p=>p===path).length,1);
+});

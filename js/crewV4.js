@@ -340,7 +340,16 @@ export function crewUniformCache(maxBytes = 16 * 1024 * 1024, maxEntries = 6) {
 const _gc = crewUniformCache(), _pendingGear = new Map();
 let _gearQueue = Promise.resolve();
 export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { // -> Promise<{ m: { idle, cannon }, f: {...} } | null>
-  const g = crewGearOf(gear); if (!g || !V4) return Promise.resolve(null);
+  const g = crewGearOf(gear); if(!g)return Promise.resolve(null);
+  // A real roster can arrive while the background body poses are still
+  // yielding. Wait for that existing initialization instead of poisoning
+  // the caller's 15-second failure cooldown; the built-in generic bake
+  // itself runs only once V4 has been assigned, so this cannot self-wait.
+  if(!V4){
+    if(!_loading)return Promise.resolve(null);
+    const savedGear={...g},savedColors=colors?{...colors}:null;
+    return _loading.then(v=>v?.ready?crewGearV4(savedGear,savedColors):null);
+  }
   const key = JSON.stringify([g, colors]), cached = _gc.get(key) || _pendingGear.get(key); if (cached) return cached;
   const pr = _gearQueue.then(async () => {
     const PG = await gearMod(), out = {};

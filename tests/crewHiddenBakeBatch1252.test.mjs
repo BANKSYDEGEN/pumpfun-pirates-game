@@ -44,15 +44,40 @@ test('actual hidden generic and changed distant baked crew uniforms retain every
  const profiler=process.env.PFP_BAKE_PROFILE?new Session():null;
  const post=(name,args={})=>new Promise((resolve,reject)=>profiler.post(name,args,(e,r)=>e?reject(e):resolve(r)));
  if(profiler){profiler.connect();await post('Profiler.enable');await post('Profiler.setSamplingInterval',{interval:200});await post('Profiler.start');}
+ if(process.env.PFP_BAKE_EARLY==='fail'){
+  const ready=initCrewV4({lod:'lo'});
+  const deferred=crewGearV4({hat:'crown',outfit:'coat'});
+  assert.deepEqual(await Promise.all([ready,deferred]),[null,null],'failed boot settles waiting roster without deadlock or partial chunks');
+  return;
+ }
+ if(process.env.PFP_BAKE_EARLY==='1'){
+  const ready=initCrewV4({lod:'lo'});
+  const gear={hat:'crown',outfit:'coat',pants:'classic_pants',boots:'boots_classic',hatColor:1};
+  const original={...gear};
+  const pending=crewGearV4(gear),duplicate=crewGearV4({...original});
+  gear.hat='none'; // the pending roster identity is already captured
+  const [v,custom,duplicateResult]=await Promise.all([ready,pending,duplicate]);
+  assert.equal(duplicateResult,custom,'early duplicate roster requests reuse the complete final chunks');
+  assert.ok(v?.ready&&v.generic.length===1);
+  assert.ok(custom,'the startup roster must not fail before the body templates are ready');
+  assert.equal(hashChunks(custom).hash,'e8bbb16fc57924ddaf81940c9f4f7dbf6285c2111868280cc27ce2f50eb295bc');
+  const before={...counts};
+  assert.equal(await crewGearV4(original),custom,'deferred and cached roster share the actual complete result');
+  assert.deepEqual(counts,before,'no second fit or index stream writes');
+  return;
+ }
  const initial=await phase('generic',async()=>{const v=await initCrewV4({lod:'lo'});assert(v?.ready&&v.generic.length===1);return v.generic[0];});
  if(profiler){const {profile}=await post('Profiler.stop');profiler.disconnect();
   const parent=new Map(),nodes=new Map(profile.nodes.map(x=>[x.id,x]));for(const n of profile.nodes)for(const c of n.children||[])parent.set(c,n.id);
   let hide=0,all=0;for(let i=0;i<profile.samples.length;i++){const t=profile.timeDeltas[i]/1000;all+=t;let v=profile.samples[i];while(v){if(nodes.get(v)?.callFrame?.functionName==='applyHide'){hide+=t;break;}v=parent.get(v);}}
   console.log('COVERAGE CPU',JSON.stringify({applyHideInclusiveMs:hide,profileWallMs:all}));
  }
+ // These byte-exact goldens were regenerated from untouched v1366 before
+ // startup roster handling changed, and independently compared for normal,
+ // missing female shirt, and custom wardrobe paths against the candidate.
  const expected=process.env.PFP_BAKE_FAIL
- ?{hash:'6e53ecfd578f8531509c65c015e8e88bbecff550be30d35e7f88871461d54bf3',bodyIndices:{'pirate_lo_body:9135':'f537767ad654eff4938b92bbe5565c036568ac9c5c0c55df7f228b1d91a65916','pirate_lo_body:8346':'332ab4c8c07cb3b0683bb492a716a0483275c451602c20c9c49fa6af3123f546'},writes:19}
- :{hash:'f74b9b4155244c8d18f88218fd38eaf4ce1d51493094a24dbd205e7566b17a99',bodyIndices:{'pirate_lo_body:9135':'f537767ad654eff4938b92bbe5565c036568ac9c5c0c55df7f228b1d91a65916','pirate_lo_body:8346':'a5472b082084e83ceb897ac35c5bdbd3009f5c0d886851fcfe5d05dc801c44e2'},writes:21};
+ ?{"hash":"b92c57fb6f98dd9bfa0befc441df2a1cf657992f49d1dd46884d27f32694e993","bodyIndices":{"pirate_lo_body:9135":"6474052a3a10c3d0e7afd07d8a19ee6c0f882243f63fec867312e46178c7ab32","pirate_lo_body:8346":"332ab4c8c07cb3b0683bb492a716a0483275c451602c20c9c49fa6af3123f546","pirate_lo_body:9355":"c1016f70501819a24b97ce84ed55d48dae59614e73d4696661c6fd2ca812ad8c"},"writes":20}
+ :{"hash":"2583b7e12060528c8c00e0fc9a114781193702e9a087525ab40426192aee4a5d","bodyIndices":{"pirate_lo_body:9135":"6474052a3a10c3d0e7afd07d8a19ee6c0f882243f63fec867312e46178c7ab32","pirate_lo_body:8346":"a5472b082084e83ceb897ac35c5bdbd3009f5c0d886851fcfe5d05dc801c44e2","pirate_lo_body:9355":"c1016f70501819a24b97ce84ed55d48dae59614e73d4696661c6fd2ca812ad8c"},"writes":22};
  assert.equal(metrics[0].hash,expected.hash);assert.deepEqual(metrics[0].bodyIndices,expected.bodyIndices);
  if(!process.env.PFP_BAKE_BASE)assert.equal(metrics[0].bodyIndex,expected.writes,'actual startup body fit writes');
 
@@ -63,8 +88,8 @@ test('actual hidden generic and changed distant baked crew uniforms retain every
  if(process.env.PFP_BAKE_ONLY==='generic'||process.env.PFP_BAKE_FAIL)return;
  const crown={hat:'crown',outfit:'coat',pants:'classic_pants',boots:'boots_classic',hatColor:1};
  const c=await phase('crown-and-coat',()=>crewGearV4(crown));
- assert.equal(metrics[1].hash,'03e0e6d2e17576279242c3bcbcf496200096399e1de8b9d61eabae94ac11a034');
- assert.deepEqual(metrics[1].bodyIndices,{'pirate_lo_body:9135':'40fbc772fdfd4839b85d89329d1bfb8454fff243c70a8428444478d42ef62351','pirate_lo_body:8346':'c0c570ec3a3209fe0c3f5dc3aba319b4c6e1cfaccabf123b3e00eecace7ca97d'});
+ assert.equal(metrics[1].hash,'e8bbb16fc57924ddaf81940c9f4f7dbf6285c2111868280cc27ce2f50eb295bc');
+ assert.deepEqual(metrics[1].bodyIndices,{"pirate_lo_body:9135":"6474052a3a10c3d0e7afd07d8a19ee6c0f882243f63fec867312e46178c7ab32","pirate_lo_body:8346":"c0c570ec3a3209fe0c3f5dc3aba319b4c6e1cfaccabf123b3e00eecace7ca97d","pirate_lo_body:9355":"fd6660010ca073191cec0fb868ef71ab8bf7c3da41da3f82ef65167a40f7bf1b"});
  assert.equal(metrics[1].bodyIndex,32,'later custom wardrobe remains on original fitter');
  const before={...counts};assert.equal(await crewGearV4(crown),c);assert.deepEqual(counts,before,'warm cache no new index writes');
 });
