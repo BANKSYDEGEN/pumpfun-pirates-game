@@ -155,3 +155,13 @@ test('local progress copy cannot install with a stale export helper',async()=>{
  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'old coherent release');
  h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1349'));
 });
+
+test('bridge pane placement and receiving shader cannot install as a mixed release',async()=>{
+ for(const path of ['js/island/thornBridge.js','js/island/look.js']){
+  const h=harness(),old=await h.caches.open('pfp-v1357');await old.put('./js/main.js',new Response('previous coherent app'));
+  assert.ok(h.critical.has('./'+path));h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+  h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1357'));
+  assert.equal(h.network.filter(p=>p===path).length,1);
+ }
+});

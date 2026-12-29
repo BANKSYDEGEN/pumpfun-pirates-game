@@ -64,7 +64,7 @@ export function buildThornBridge(k,lights,low){
         for(const dx of sides)for(const dz of sides)
           box(x+.158*dx,y+2.28,z+.158*dz,.032,.54,.032,iron,0);
         lights.push({x:ax+Math.cos(yaw)*x+Math.sin(yaw)*z,y:y+2.28,
-          z:az-Math.sin(yaw)*x+Math.cos(yaw)*z,lamp:true,flameGain:.045});
+          z:az-Math.sin(yaw)*x+Math.cos(yaw)*z,lamp:true,flameGain:.52});
       }
     }
     // Key the masonry back into the dry banks. The arched ribs and their

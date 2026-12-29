@@ -460,6 +460,21 @@ float plazaFalloff(vec2 p) {
       outgoingLight += diffuseColor.rgb * vec3(1.0,0.70,0.40) * (0.43*plazaNight*plazaSpill);
     }
   }
+  // The bridge uses the same four real panes as its art. Restrict the
+  // receiving field to the actual timber tread, without lighting hillsides,
+  // the river, other buildings or the entire map. No additional texture tap.
+  if (hemisphereLights[0].skyColor.r < .52 && isM == 2 &&
+      vOP.x > 247.0 && vOP.x < 273.0 &&
+      vOP.z > -86.0 && vOP.z < -29.0 &&
+      vOP.y > 20.33 && vOP.y < 21.38 && vON.y > 0.70) {
+    float bridgeNight = 1.0 - smoothstep(0.17, 0.52, hemisphereLights[0].skyColor.r);
+    float bridgeSpill = max(
+      max(plazaFalloff(vOP.xz - vec2(261.324, -80.487)),
+          plazaFalloff(vOP.xz - vec2(266.676, -79.513))),
+      max(plazaFalloff(vOP.xz - vec2(253.324, -36.487)),
+          plazaFalloff(vOP.xz - vec2(258.676, -35.513))));
+    outgoingLight += diffuseColor.rgb * vec3(1.0,0.62,0.31) * (0.41*bridgeNight*bridgeSpill);
+  }
 #endif
 `
   };
@@ -548,7 +563,7 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
       .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + (plaza?.light || '') + shallowLight + diveLight + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_walk_${road ? "road_" : ""}${low ? 'l' : 'h_facade1'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}${!low && uTime ? '_caustics' : ''}${uTime ? '_divefloor' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_walk_${road ? "road_" : ""}${low ? 'l' : 'h_facade1'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_bridge_lamps' : ''}${!low && uTime ? '_caustics' : ''}${uTime ? '_divefloor' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)
