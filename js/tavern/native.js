@@ -161,7 +161,7 @@ export async function createNativeTavern({world,walker,pirate,fnet,battle,myId,l
     unlock();
     return true;
   }
-  function before(dt,ashore) {
+  function before(dt,ashore,present=ashore) {
     if (!ashore && ready && w.active && !w.ride && pub.seat >= 0) {
       const [hx,hz] = toHarbor(seats[pub.seat].x,seats[pub.seat].z);
       if (Math.hypot(hx-w.x,hz-w.z) < .5) stand();
@@ -169,7 +169,7 @@ export async function createNativeTavern({world,walker,pirate,fnet,battle,myId,l
     ready = ashore;
     const [x,z] = toLocal(w.x,w.z);
     const sound = audioState();
-    pub.tick(dt,x,z,ready,sound.muted || !ready,sound.master*sound.music);
+    pub.tick(dt,x,z,ready,sound.muted || !present,sound.master*sound.music,present);
     if (ready && pub.worldSports) { unlock(); pub.moveSportsWalker(); return; }
     if (!ready || !pub.posed) { unlock(); return; }
     pose(pub.kind);

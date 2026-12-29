@@ -83,24 +83,24 @@ export function createPub({parent,low=false,myId,deliver,place,pose,camera,canva
   }
   return out;
  }
- function reset(){
-  hall.hide();sports.updateVisibility(Infinity);
+ function reset(hide=true){
+  if(hide){hall.hide();sports.updateVisibility(Infinity);}
   if(kind!=='off'){
    games.close();sports.close();change('off',-1);social.reset();
   }
  }
- function tick(dt,u,v,available=true,muted=false,volume=1){
+ function tick(dt,u,v,available=true,muted=false,volume=1,present=available){
   t+=dt;x=u;z=v;
   const d=Math.hypot(x,z);
   music.update(d,muted,volume);
-  if(!available||!inside(x,z)){reset()}
+  if(!available||!inside(x,z)){reset(!present)}
   else{
    if(kind==='off')change('idle');
    if(kind==='drink'&&t>=deadline)change(seat>=0?'sit':'idle');
    sports.checkDistance(x,z);social.tick();
   }
-  sports.updateVisibility(available?d:Infinity);
-  hall.update(t,music.playing?music.beat:t*1.77,music,d,x,z,available);
+  sports.updateVisibility(present?d:Infinity);
+  hall.update(t,music.playing?music.beat:t*1.77,music,d,x,z,present);
  }
  return {tick,stand,reset,prompt,cast:hall.cast,music,social,
   use(i=0){const a=prompt()[i];if(a){a.fn?.();return true}return false},

@@ -1710,14 +1710,20 @@ export async function createDock(ctx) {
   }
   // Keep the cast, instruments and games off the initial Harbor load.
   let tavern = null, tavernLoad = null, retryTavernAt = 0;
-  function tavernAshore() {
+  // Rendering and interactions have different eligibility: a normal land
+  // jump must not swap the detailed building to its sealed exterior proxy.
+  function tavernPresent() {
     const w = walker.w;
     return onFoot && w.active && !deckWalk && !shipHull?.inHull && !houses?.inHouse &&
-      !zip?.riding && !ladders?.climbing && !w.ride && !w.down && !w.air && !w.body?.air && !w.swim && !walker.freeSwim.active &&
+      !zip?.riding && !ladders?.climbing && !w.ride && !w.down && !w.swim && !walker.freeSwim.active &&
       !battle?.me?.down && !ADM.frozen && !ADM.noclip && harborOn();
   }
+  function tavernAshore() {
+    const w = walker.w;
+    return tavernPresent() && !w.air && !w.body?.air;
+  }
   function tavernStillNeeded() {
-    if (!world.tavernRoot || !tavernAshore()) return false;
+    if (!world.tavernRoot || !tavernPresent()) return false;
     const [x,z] = tavernLocal(walker.w.x,walker.w.z);
     return x*x+z*z < 125*125;
   }
@@ -1736,7 +1742,7 @@ export async function createDock(ctx) {
         console.warn('[tavern]', err);
       }).finally(() => { tavernLoad = null; });
     }
-    tavern?.before(dt,ashore);
+    tavern?.before(dt,ashore,tavernPresent());
   }
   function restPosed() { return !!(shipRest.posed || shipHull?.posed || houses?.posed || tavern?.posed); }
   function standUp(why = 'getup') { if(shipRest.posed)return shipRest.end(why);let r = !!tavern?.stand(why); try { r = !!shipHull?.standUp?.(why) || r; } catch {} try { r = !!houses?.standUp?.(why) || r; } catch {} return r; }
