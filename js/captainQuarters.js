@@ -355,8 +355,15 @@ function bakeCabin(room,B,door,lite,plan){
       const gathered=Math.exp(-((t-.39)**2)/.027);
       const drape=.19+.22*t*t-.115*gathered+.04*Math.sin(2*Math.PI*t);
       const wave=Math.sin(7*Math.PI*u+.25*t);
+      const looseZ=.196+.065*wave*(1-.67*gathered)+.071*u*u+.031*Math.sin(7*t);
+      // Tuck the end curtain into the real teak header (d=.077, thickness
+      // .09) instead of leaving its upper pleats floating forward of it.
+      // Blend only the last fifth; the braided gather, hem, windows, room
+      // collision and compact curtain are unchanged. Same indexed cloth.
+      const a=lite?0:Math.max(0,Math.min(1,(t-.78)/.22)),seam=a*a*(3-2*a);
+      const stitchedZ=.087+.015*wave+.010*u*u;
       return [s*(B-.165-u*drape-.035*wave),.958+t*(H-1.185)+.024*wave*(1-t),
-        .196+.065*wave*(1-.67*gathered)+.071*u*u+.031*Math.sin(7*t)];
+        looseZ+(stitchedZ-looseZ)*seam];
     };
     for(let j=0;j<=rows;j++)for(let i=0;i<=folds;i++){
       const u=i/folds,t=j/rows,a=P.length/3,b=a-folds-1;

@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1365'; // Swept real shore boarding contact
+const VERSION = 'pfp-v1366'; // Fitted curtain and coherent published raid UI cache
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,7 +835,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1365",
+  "version": "v1366",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -845,7 +845,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "fe0a7b5c444e7b89e98374aba597acab519aba3bd51fc78f2ad6c080b0145ff2",
+    "./index.html": "00ad1f083adb4cb7f6f17c9700ddebfb0702a84e00f847ea427905ad120aac35",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "f5d4bd6032a828e33fd8219ce29cc3ce754289cf3024a10872ceb5e757d30c35",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -858,9 +858,9 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "ee118b15dc8ac2bbcb8f314f1a28f47890c9e4ed05a1b6da0ae19ddb2bdbb78e",
+    "./js/buildVersion.js": "ee7d76e1321ea3d3ad7e7e21819027ce830ad119d1557b52f701925959a76f92",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
-    "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
+    "./js/captainQuarters.js": "456e1f9c80e844f4e59ff27f1f17182ae58dad9b325b2c8bf52a20f78f030b11",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
     "./js/casino/engine.js": "f67f8986128abe73749f364582e60d84e3298c611907d4466c5e07adf7439e70",
     "./js/casino/liveTable.js": "56ee6b7c64405b365a9f6bf50f200e0081ab7d1712bee9ebed6553da45ebeb6b",
@@ -917,9 +917,9 @@ const RELEASE_INTEGRITY = {
     "./js/dock/raidArrivalTimeline.js": "e36a34a91abcf780fbce74051341f7c0daad818e77379c85c44de00a1d29d53d",
     "./js/dock/raidArrivalView.js": "b07c38139b87abf42e16c9ecc6cc993bdddc6803249dd95c3cd3fdb0f58533bb",
     "./js/dock/raidAuthority.js": "4927b3ea7b2e0cbdd26a26ea1023821539bd6463d5ff975c70e5dbb8e111921f",
-    "./js/dock/raidHud.js": "a0f58d3f18504e4b8299f1b971827c80acd9a3fc8555cbcf2dc9433c17618937",
+    "./js/dock/raidHud.js": "218fcf1411cf4d5668de78cc6ae587f2931046bd7cbb1cace731c0ff90ba7583",
     "./js/dock/raidProbe.js": "c320ad063ddc9ce39ffba456c5493d6857dbec0020896734028405c4faf3a5f4",
-    "./js/dock/raidRewards.js": "7b747ee35d746d964dbb9b2933a017efbaf6b33a165337103e37587e7b6296ec",
+    "./js/dock/raidRewards.js": "4f54a9d6671760ea56860d0cd0a1f29072786a099475818a4403c8d2c9fca102",
     "./js/dock/raidView.js": "7a60134718344a1285e612b08579c02157282da450d838e59d54541f392a5dd2",
     "./js/dock/remoteWork.js": "bd957b63f5685462d01afad743f1800ae2b9d84b4f3dd32fc08bda35f0c360f0",
     "./js/dock/rookCTF.js": "78e1144a3e5d2715ecf1216c9f7d73be39b34293ffe4e4597fe225c389c4b560",

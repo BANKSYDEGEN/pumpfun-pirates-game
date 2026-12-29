@@ -15,7 +15,7 @@ function quarters({lite=true,shadows=false,wall=2.45,doorZ=-1.25}={}){
   const group=ship.getObjectByName('captain-quarters');
   const meshes=[];
   group.traverse(m=>{if(m.isMesh)meshes.push(m);});
-  assert.deepEqual(meshes.map(m=>m.name),['quarters.fittings','quarters.glass','portLeaf','starboardLeaf']);
+  assert.deepEqual(meshes.map(m=>m.name),['quarters.chart-display','quarters.fittings','quarters.glass','portLeaf','starboardLeaf']);
   return {ship,room:route.room,route,group,meshes};
 }
 
@@ -38,11 +38,11 @@ test('same cabin reuses the finished buffers and keeps shadows and routes local 
     assert.equal(m.geometry,n.geometry);
     assert.equal(m.material,n.userData.cabinMaterial);
     assert.ok(m.userData.noMerge&&n.userData.sharedGeo);
-    assert.equal(m.castShadow,!i);
+    assert.equal(m.castShadow,m.name==='quarters.fittings');
     assert.equal(n.castShadow,false);
   }
   const low=quarters();
-  assert.ok(low.meshes[0].geometry.index.count<b.meshes[0].geometry.index.count);
+  assert.ok(low.meshes.find(m=>m.name==='quarters.fittings').geometry.index.count<b.meshes.find(m=>m.name==='quarters.fittings').geometry.index.count);
   for(const c of [a,b,low])disposeShip(c.ship);
 });
 
@@ -55,14 +55,14 @@ test('two-layout cache evicts by recency and frees all shared batches only after
   disposeShip(b.ship);
   assert.equal(freed.length,0);
   const shifted=quarters({wall:2.15,doorZ:-.85});
-  assert.notEqual(shifted.meshes[0].geometry,a.meshes[0].geometry);
-  assert.deepEqual(freed,Array(4).fill(b));
+  assert.notEqual(shifted.meshes.find(m=>m.name==='quarters.fittings').geometry,a.meshes.find(m=>m.name==='quarters.fittings').geometry);
+  assert.deepEqual(freed,Array(5).fill(b));
   const other=quarters({wall:2.35});
   disposeShip(a.ship);
   disposeShip(a.ship);
-  assert.equal(freed.length,4);
+  assert.equal(freed.length,5);
   disposeShip(twin.ship);
-  assert.deepEqual(freed,[...Array(4).fill(b),...Array(4).fill(a)]);
+  assert.deepEqual(freed,[...Array(5).fill(b),...Array(5).fill(a)]);
   disposeShip(shifted.ship);
   disposeShip(other.ship);
 });
