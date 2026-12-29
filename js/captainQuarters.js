@@ -404,6 +404,27 @@ function bakeCabin(room,B,door,lite,plan){
     cord([[s*(B-.1),y+.08,.154],[s*(B-.237),y,.293],[s*(B-.32),y,.195],[s*(B-.292),y-.05,.282],[s*(B-.289),y-.19,.278]],.019);
     add('brass',new THREE.CylinderGeometry(.012,.046,.093,7),[s*(B-.287),y-.21,.278]);
   }
+  // An octant and its suspension cord on the forward bulkhead of the
+  // larger cabins. Shallow enough to leave the wardrobe and aisle clear.
+  if(!lite&&L>6.5){
+    const x=-W*.53,y=1.49,z=L-.183;
+    box('teak',x,y,z,1.03,1.32,.087,zero,.024);
+    box('ebony',x,y,z-.049,.946,1.24,.024);
+    box('paint',x,y,z-.071,.89,1.18,.036);
+    add('brass',new THREE.TorusGeometry(.52,.043,6,24,1.378),[x,y+.20,z-.138],[0,0,-Math.PI*.5-.689]);
+    const stick=(a,length,rad,col,cy,d)=>{
+      const u=length/2;
+      add(col,new THREE.CylinderGeometry(rad,rad,length,6),[x+Math.sin(a)*u,y+cy-Math.cos(a)*u,z-d],[0,0,a]);
+    };
+    for(const s of [-1,1])stick(s*.69,.54,.027,'teak',.20,.139);
+    stick(.17,.62,.024,'brass',.20,.178);
+    add('brass',new THREE.CylinderGeometry(.068,.068,.071,14),[x,y+.2,z-.173],[Math.PI/2,0,0]);
+    add('iron',new THREE.TorusGeometry(.069,.015,5,14),[x,y+.335,z-.132]);
+    if(!lite)for(let k=-6;k<=6;k++){
+      const a=k*.10;
+      box('ivory',x+.52*Math.sin(a),y+.20-.52*Math.cos(a),z-.183,.011,k%2?.031:.066,.012,[0,0,a]);
+    }
+  }
   // Real island survey in the old clock's place. The gilded oak frame
   // shares the existing fitting batch and uses no cabin lights or collider.
   {

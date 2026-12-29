@@ -356,6 +356,54 @@ export function createHall(parent,low,skullUrl,albedos=null){
  screen(art.bar,14.12,4.36,-.6,5.4,2.1,-H);
  screen(art.dart,-14.45,1.72,-6.4,1.35,1.35,H,true);
  furnishings({...j,sign,lamp});
+ if(!low){
+  // Wall-mounted cue stand, outside the lane used for the dart throw.
+  for(const y of [.67,2.014]){
+    box(-14.576,y,-8.85,.24,.109,1.55,tar);
+    box(-14.447,y+.025,-8.85,.031,.048,1.56,brass,'metal');
+  }
+  for(let n=-2;n<=2;n++){
+    const z=-8.85+n*.257;
+    cyl(-14.474,1.14,z,.038,.052,.854,n%2?blue:oak,'wood',8);
+    cyl(-14.474,1.962,z,.018,.038,.842,0xe8c186,'wood',8);
+    for(const y of [.821,.913,1.54])cyl(-14.474,y,z,.051,.051,.039,brass,'metal',8);
+    cyl(-14.474,2.384,z,.021,.021,.032,0x1da89e,'plain',8);
+  }
+  // Half-hull from the shipyard. The rig, curved sails and cutwater sit
+  // within the same projection as the dart cabinet, out of walking space.
+  const wp=(z,y,d=0)=>[-14.59+d,2.16+y,-11.57+z];
+  box(...wp(0,0,-.107),.121,2.84,3.235,tar);
+  box(...wp(0,0,-.033),.055,2.632,3.06,0x123e46);
+  for(const a of [-1,1]){
+    box(...wp(1.57*a,0),.046,2.82,.044,brass,'metal');
+    box(...wp(0,1.367*a),.046,.044,3.14,brass,'metal');
+    for(const u of [-1,1])box(...wp(1.41*a,1.196*u),.067,.134,.134,brass,'metal',0,PI/4);
+  }
+  const strake=(u,f)=>wp(u*(1.042+.268*f),-.922+.44*f+u*u*(.15+.061*f),.074+.109*sin(f*2.4)*(1.-u*u));
+  for(let n=0;n<12;n++){
+    const u=n/6-1,v=u+1/6;
+    for(let i=0;i<5;i++){
+      const a=i/5,b=a+.2;
+      mesh([...strake(u,a),...strake(v,a),...strake(v,b),...strake(u,b)],[0,1,2,0,2,3],[0,0,1,0,1,1,0,1],[tar,honey,oak,0x9a3d23,brass][i],i===4?'metal':'wood');
+    }
+    if(n>0&&n<11)box(...wp(u*.998,-.636+.117*u*u,.197-.118*u*u),.035,.072,.079,tar);
+  }
+  for(const [u,y,w] of [[-.686,.604,.519],[.003,1.099,.681],[.721,.825,.542]]){
+    beam(wp(u,-.493,.08),wp(u,y,.08),.042,.042,brz);
+    beam(wp(u,y-.04,.044),wp(u+(u<0?-.53:.54),-.379,.051),.018,.018,brass,'metal');
+    for(let j=0;j<2;j++){
+      const top=y-.171-j*(y+.108)*.48,bottom=top-(y+.096)*.41,h=w*(j?.5:.369);
+      beam(wp(u-h-.043,top,.102),wp(u+h+.043,top,.102),.032,.032,honey);
+      const V=(f,t)=>wp(u+(2*f-1)*h*(1+.09*t),top+(bottom-top)*t-.087*t*sin(f*PI),.111+.102*sin(t*PI));
+      for(let n=0;n<4;n++)for(let m=0;m<3;m++){
+        const a=n/4,b=a+.25,c=m/3,d=c+1/3;
+        mesh([...V(a,c),...V(b,c),...V(b,d),...V(a,d)],[0,1,2,0,2,3],[a,c,b,c,b,d,a,d],n%2?cream:0xe7c08b,'fabric');
+      }
+    }
+    mesh([...wp(u,y,.084),...wp(u+.36,y-.048,.087),...wp(u,y-.121,.094)],[0,1,2],[0,0,1,.5,0,1],0xc83b27,'fabric');
+  }
+  beam(wp(1.043,-.41,.092),wp(1.482,-.099,.083),.034,.034,honey);
+ }
  for(const [x,z] of tables)shadow(x,z,1.81,1.84);
  shadow(...pool,3.3,2,.92);shadow(11.91,-.5,2.84,8.1,.9);
  for(const {x,z} of seats)shadow(x,z,.68,.68,.79);
