@@ -163,21 +163,35 @@ function lettering(boards,low){
   const mesh=new T.Mesh(g,new T.MeshBasicMaterial({map:tex,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   mesh.name='painted_guild_signs';return mesh;
 }
-function lamps(lights){
+function lamps(lights,compact){
   if(!lights.length)return;
   const points=new T.BufferGeometry(),s=[],p=[];
   for(const [x,y,z,r] of lights){s.push(r);p.push(x,y,z);}
   points.setAttribute('position',new T.Float32BufferAttribute(p,3));
   points.setAttribute('power',new T.Float32BufferAttribute(s,1));
   const m=new T.ShaderMaterial({transparent:true,blending:T.AdditiveBlending,depthWrite:false,
-    uniforms:{clock},vertexShader:`attribute float power;uniform float clock;
+    uniforms:{clock},vertexShader:!compact?`attribute float power;uniform float clock;varying float oil;
+    void main(){
+      vec4 p=modelViewMatrix*vec4(position,1.);
+      float depth=max(.01,-p.z);
+      float phase=dot(position,vec3(.64,.77,.22));
+      oil=(.96+.027*sin(4.21*clock+phase)+.012*sin(7.67*clock+phase*1.72))*
+          smoothstep(.03,.7,depth)*(1.-smoothstep(51.,104.,depth));
+      p.xyz*=1.-min(.3,.223/depth);
+      gl_Position=projectionMatrix*p;
+      gl_PointSize=clamp(power*740./max(1.,depth),2.,125.);
+    }`:`attribute float power;uniform float clock;
     void main(){
       vec4 p=modelViewMatrix*vec4(position,1.);
       p.xyz-=normalize(p.xyz)*.23;
       gl_Position=projectionMatrix*p;
       gl_PointSize=clamp((1.+sin(clock*4.+position.x)*.06)*power*740./max(1.,-p.z),2.,125.);
     }`,
-    fragmentShader:`void main(){
+    fragmentShader:!compact?`varying float oil;void main(){
+      vec2 c=gl_PointCoord*2.-1.;float d=dot(c,c);
+      float glow=(.265*exp(-5.8*d)+.33*exp(-29.*d))*(1.-smoothstep(.66,1.,d));
+      gl_FragColor=vec4(1.,.479,.138,oil*glow);
+    }`:`void main(){
       vec2 c=gl_PointCoord*2.-1.;float d=dot(c,c);
       gl_FragColor=vec4(1.,.51,.17,.38*exp(-5.*d)+.39*exp(-34.*d));
     }`});
@@ -254,7 +268,7 @@ function finishGuild(site,low,far,P,{signs,lights,marks,projectLights=lights}){
   mesh.castShadow=!low&&!far;mesh.receiveShadow=!far;
   group.userData.noMerge=true;group.add(mesh);
   {
-    for(const o of [lettering(signs,low||far),lamps(lights),seals(marks,low||far)]){
+    for(const o of [lettering(signs,low||far),lamps(lights,low||far),seals(marks,low||far)]){
       if(o){fitGrade(o.geometry,site.grade);group.add(o);}
     }
     group.userData.signs=signs.map(s=>s[0]);group.userData.crests=marks.length;

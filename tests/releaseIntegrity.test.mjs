@@ -193,3 +193,12 @@ test('Swim Cove navigation and cabin chart source cannot install a mixed survey 
   assert.equal(h.network.filter(p=>p===path).length,1);
  }
 });
+
+test('guild oil-lamp refinements cannot install with a stale guild shader source',async()=>{
+ const h=harness(),old=await h.caches.open('pfp-v1361');await old.put('./js/main.js',new Response('previous coherent app'));
+ const path='js/island/guildFinish.js';assert.ok(h.critical.has('./'+path));
+ h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+ assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+ h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1361'));
+ assert.equal(h.network.filter(p=>p===path).length,1);
+});
