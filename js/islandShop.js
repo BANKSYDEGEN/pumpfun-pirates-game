@@ -567,7 +567,7 @@ function renderMuskUpg() {
 }
 function openUpgrades() { // [Timothy] UPGRADES tab: hand over to the ship upgrades panel (js/shop.js, opened in island mode)
   let ok = false; try { ok = !!window.PFP_OPEN_UPGRADES(); } catch (e) { console.warn('[shop] upgrades', e); }
-  if (ok) closeShop(); else toast('Upgrades open in the harbor, out of battle');
+  if (ok) closeShop(); else toast('Ship upgrades are at your own berth workshop.');
 }
 // [v6-store-clothes] CHANGING ROOM preview: the whole pirate (or crew member) in everything equipped now, this item on top
 function fullBodyOpts(it) {

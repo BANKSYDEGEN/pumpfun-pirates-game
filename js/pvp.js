@@ -83,7 +83,7 @@ import { setCrewLoadout, crewGear, crewToWire, crewFromWire, crewNewTrimWire, cr
 import { skinSwatch, getSkin } from './skins.js';
 import { previewCards, renderPreview, releaseRenderer } from './skinPreview.js';
 import { makeChest } from './props.js';
-import { setRunLevels, getRunLevels, open as openUpgradesPanel } from './shop.js';
+import { setRunLevels, getRunLevels, islandPointer } from './shop.js';
 import { getSavedName, saveName, syncName, isValidSolanaAddress, getSavedWallet, saveWallet, shortWallet } from './wallet.js';
 import { ON_PORTAL } from './config.js';
 import { mountKillsBoard, renderKills, refreshKillsBoards } from './pvpBoard.js';
@@ -2399,7 +2399,7 @@ export function createPvp(K) {
     const m = $('pvp-menu'); if (!m) return;
     $('pvp-name').value = name;
     const st = profile.stats; // [v102] skins are bought with gold at the island shop (or from here: tap a locked skin)
-    $('pvp-kd').innerHTML = `Lifetime K/D <b>${kd(lifeK(), lifeD())}</b> · ${lifeK()} player kills · ${lifeD()} deaths · ${st.botKills} AI sunk · ${st.bossKills | 0} Commodores sunk${profile.prestige ? ` · <b class="pvp-prest">${emblemSvg(profile.prestige, 16)} PRESTIGE ${profile.prestige}</b>` : ''}<br><span class="muted pvp-isle-ptr">⛵ Skins at the SHIP SKINS shop, upgrades at the UPGRADE SHOP on the island</span>`;
+    $('pvp-kd').innerHTML = `Lifetime K/D <b>${kd(lifeK(), lifeD())}</b> · ${lifeK()} player kills · ${lifeD()} deaths · ${st.botKills} AI sunk · ${st.bossKills | 0} Commodores sunk${profile.prestige ? ` · <b class="pvp-prest">${emblemSvg(profile.prestige, 16)} PRESTIGE ${profile.prestige}</b>` : ''}<br><span class="muted pvp-isle-ptr">⛵ Skins at the SHIP SKINS shop, upgrades at your own berth workshop</span>`;
     const grid = $('pvp-skins'); grid.innerHTML = '';
     for (const t of [...TIERS, ...UNLOCKS]) {
       const ok = canUse(t.id), it = SKIN_ITEMS.find(i => i.id === t.id), g = it?.goal ? goalProgress(it.goal, { ...st, kills: lifeK(), deaths: lifeD(), prestige: profile.prestige | 0 }) : null;
@@ -2542,7 +2542,7 @@ export function createPvp(K) {
     addEventListener('keydown', (e) => { if (!active || e.defaultPrevented || e.code === 'Tab' || e.target.tagName === 'INPUT') return; if (isKey('menu', e.code)) { e.preventDefault(); toggleMenu(); } });
     addEventListener('pagehide', () => leave(true));
   }
-  window.PFP_OPEN_UPGRADES = () => { if (!active || where !== 'harbor') return false; $('pvp-menu')?.classList.add('hidden'); return !!openUpgradesPanel({ island: true }); }; // [Timothy] the island UPGRADE SHOP storefront (separate from SHIP SKINS) (was: the BR menu)
+  window.PFP_OPEN_UPGRADES = () => { if (active && where === 'harbor') islandPointer(); return false; }; // legacy callers receive directions, not a second Harbor upgrade shop
   function toggleMenu(on) { const m = $('pvp-menu'); const show = on ?? m.classList.contains('hidden'); m.classList.toggle('hidden', !show); if (show) { renderMenu(); const kb = $('pvp-kills'); if (kb) { mountKillsBoard(kb); renderKills(kb); } } }
 
   // ---------------- harbor UI ----------------

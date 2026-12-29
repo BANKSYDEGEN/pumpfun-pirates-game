@@ -49,6 +49,15 @@ export function deepTreasureEligibility({w,site,water,oxygen,active,evidence,ins
     return 'VERIFYING DIVE POSITION…';
   return 'ready';
 }
+// Accept only the actual server's fixed-wreck / lagoon loot table. A
+// malformed success is not a reward confirmation and must retain its request.
+export function validatedTreasureLoot(id,items){
+  if(!items||typeof items!=='object'||Array.isArray(items))return null;
+  const names={'isl:sea_pearl':'SEA PEARL','isl:black_pearl':'BLACK PEARL','isl:barnacled_doubloons':'BARNACLED DOUBLOONS'};
+  const entries=Object.entries(items),lagoon=LAGOON_TREASURE_SITES.some(s=>s.id===id);
+  if(entries.length<1||entries.length>2||entries.some(([k,n])=>!Object.hasOwn(names,k)||!Number.isSafeInteger(n)||n<1||n>2||(lagoon&&k==='isl:barnacled_doubloons'))||entries.reduce((sum,[,n])=>sum+n,0)>2)return null;
+  return entries.map(([k,n])=>`${n} × ${names[k]}`).join(' · ');
+}
 export function createDeepTreasure({sample,call,notify,refresh,now=()=>Date.now(),requestId=()=>globalThis.crypto.randomUUID()}){
   let pending=false,retryAt=0,generation=0; const requests=new Map();
   const recovered=new Map();
@@ -65,10 +74,19 @@ export function createDeepTreasure({sample,call,notify,refresh,now=()=>Date.now(
     try{
       const r=await call('deep_treasure_claim',{site:id,reqId:requests.get(id)});
       if(g!==generation)return false;
-      if(r?.ok&&r.site===id&&typeof r.receipt==='string'&&r.receipt&&Number.isFinite(r.nextClaimAt)){
-        remember(id,r); requests.delete(id);retryAt=now()+2000;const names={'isl:sea_pearl':'SEA PEARL','isl:black_pearl':'BLACK PEARL','isl:barnacled_doubloons':'BARNACLED DOUBLOONS'};const loot=Object.entries(r.items||{}).filter(([k,n])=>names[k]&&Number.isInteger(n)&&n>0).map(([k,n])=>`${n} × ${names[k]}`).join(' · ');notify(loot?`TREASURE SECURED · ${loot}<br><small>ADDED TO INVENTORY · SELL AT TREASURE TRADER</small>`:'SUNKEN TREASURE SECURED · SELL AT THE TREASURE TRADER');try{await refresh?.(r);}catch{}return true;
+      const loot=r?.ok&&r.site===id&&typeof r.receipt==='string'&&r.receipt&&Number.isSafeInteger(r.nextClaimAt)&&r.nextClaimAt>0?validatedTreasureLoot(id,r.items):null;
+      if(loot){
+        remember(id,r);requests.delete(id);retryAt=now()+2000;
+        notify(`TREASURE SECURED · ${loot}<br><small>ADDED TO INVENTORY · SELL AT TREASURE TRADER</small>`);
+        try{await refresh?.(r);}catch{}return true;
       }
-      if(r?.error==='already claimed'){remember(id,r);requests.delete(id);retryAt=now()+5000;notify('TREASURE ALREADY RECOVERED');}
+      if(r?.ok){retryAt=now()+3000;notify('TREASURE RECEIPT NOT VERIFIED · TRY AGAIN');return false;}
+      if(r?.error==='already claimed'&&Number.isSafeInteger(r.nextClaimAt)&&r.nextClaimAt>now()){
+        remember(id,r);requests.delete(id);retryAt=now()+5000;notify('TREASURE ALREADY RECOVERED');
+        // A lost response or page reload may have hidden a committed grant.
+        // Read canonical inventory only; never trust goods from an error.
+        try{await refresh?.();}catch{}
+      }
       else{retryAt=now()+3000;
         const why={'daily cap':'DAILY TREASURE LIMIT REACHED','scuba kit required':'SCUBA KIT REQUIRED','out of air':'SURFACE FOR AIR','too far':'MOVE CLOSER TO THE CHEST','dive position not verified':'WAIT FOR DIVE POSITION','stale dive session':'WAIT FOR DIVE POSITION','closed':'TREASURE SALVAGE UNAVAILABLE'}[r?.error];
         notify(why||'TREASURE NOT RECOVERED · TRY AGAIN');}

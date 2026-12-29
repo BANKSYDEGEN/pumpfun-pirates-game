@@ -213,6 +213,8 @@ function canAfford() {
 }
 
 function buy(id, {inline=false} = {}) {
+  // A Harbor purchase may only come from the validated berth installer.
+  if (PVP()&&!inline) return false;
   const u = UPGRADES.find(x => x.id === id), lv = run.levels[id], t = u && u.tiers[lv];
   if (!t || ctx.game.gold < costOf(t) || (!PVP()&&id==='cannons'&&!stormCannonAllowed(run.levels.hull,lv+1))) { if(ctx.game.state==='shop')render(); return false; }
   const cost = costOf(t); ctx.game.gold -= cost; ctx.game.goldSpent = (ctx.game.goldSpent || 0) + cost; run.spent += cost;
@@ -247,7 +249,7 @@ export function islandPointer(msg = ISLE_MSG) {
 }
 export function open(opts = {}) {
   if (!ctx || ctx.game.state !== 'playing' || !ctx.getPlayer().alive) return false;
-  if (PVP() && !opts.island) { islandPointer(); return false; }
+  if (PVP()) { islandPointer(); return false; }
   fromIsland = PVP() && !!opts.island;
   $('shop').classList.toggle('from-island', fromIsland);
   $('shop-pointer')?.classList.remove('show');

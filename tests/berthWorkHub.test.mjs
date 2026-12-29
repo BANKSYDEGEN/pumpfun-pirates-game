@@ -26,7 +26,8 @@ test('own berth workbench revalidates position, uses existing actual pathways an
  const file=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8'),dock=file('js/dock/index.js'),dialog=file('js/shipPaintDialog.js'),skin=file('js/dock/skinPicker.js');
  assert.match(dock,/label:'WORK ON SHIP'/);
  assert.doesNotMatch(dock,/label:'CHANGE SKIN'/);
- assert.match(dock,/const canWork=\(\)=>currentOwner\(\)&&game.state==='playing'&&docking.berth\?\.id===berthId&&!!nearbyPaintStand\(docking.berth\)/);
+ assert.match(dock,/const canWork=\(\)=>currentOwner\(\)&&game.state==='playing'&&docking.berth\?\.id===berthId&&workReach\(\)/);
+ assert.match(dock,/const workReach=\(\)=>adminProof\?adminProof\(\)&&on&&docking.mode==='docked'&&!docking.berth\?\.remote&&!!P\(\)\?\.alive&&!P\(\)\?\.sinking:!!nearbyPaintStand\(docking.berth\)/);
  assert.match(dock,/setDecor:id=>canWork\(\)&&setCabinDecorStyle\(P\(\)\?\.mesh,id,wallet\)/);
  assert.match(dialog,/if\(work&&!work.allowed\(\)\)\{close\(\);return;\}/);
  assert.match(skin,/filter\(s => canUse\(s.id\)\)/);
@@ -41,7 +42,7 @@ test('own berth workbench revalidates position, uses existing actual pathways an
  assert.match(dock,/installBerthUpgrade\(id,expectedLevel,canWork\)/);
  assert.doesNotMatch(dialog,/data-open-upgrades/);
  assert.match(dialog,/renderWorkshopUpgrades/);
- assert.match(dialog,/Planned supplies for your next tier/);
+ assert.match(dialog,/Upgrade with Booty\. No materials needed\./);
 });
 
 test('device decor storage is allowlisted and scoped by authenticated wallet, never guest name',()=>{

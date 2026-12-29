@@ -7,7 +7,7 @@ const F=await import('../js/island/foot.js'),CO=await import('../js/island/coast
 const {insideSafeZoneH}=await import('../js/island/safeZones.js');
 const {inSailSea}=await import('../js/dock/canoe.js');
 const {buildCoastalWreck}=await import('../js/seaLife.js');
-const {DEEP_TREASURE_SITES,DEEP_TREASURE_VERSION,diveTelemetry,chestXZ,deepTreasureEligibility,createDeepTreasure}=await import('../js/dock/deepTreasure.js');
+const {DEEP_TREASURE_SITES,DEEP_TREASURE_VERSION,diveTelemetry,chestXZ,deepTreasureEligibility,createDeepTreasure,validatedTreasureLoot}=await import('../js/dock/deepTreasure.js');
 test('eight distinct deep-water wrecks outside safe zone and within sailing and terrain bounds',()=>{
  const seen=new Set();
  for(const q of DEEP_TREASURE_SITES){
@@ -56,12 +56,12 @@ test('no practice reward; transport retry uses identical request ID and only act
  let t=0,calls=[],refreshed=0,notes=[],reply={ok:false,error:'offline'};
  const d=createDeepTreasure({sample:()=>ctx,call:async(...a)=>{calls.push(a);return reply;},notify:m=>notes.push(m),refresh:()=>refreshed++,now:()=>t,requestId:()=> 'req-1'});
  assert.equal(await d.claim(),false);assert.equal(refreshed,0);assert.equal(await d.claim(),false);
- t=4000;reply={ok:true,site:site.id,receipt:'receipt-1',nextClaimAt:14400000};assert.equal(await d.claim(),true);
+ t=4000;reply={ok:true,site:site.id,receipt:'receipt-1',nextClaimAt:14400000,items:{'isl:sea_pearl':1}};assert.equal(await d.claim(),true);
  assert.equal(refreshed,1);assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);
 });
 test('identity reset discards outstanding server reply rather than refresh another player',async()=>{
  let finish,refresh=0;const d=createDeepTreasure({sample:()=>ctx,call:()=>new Promise(r=>finish=r),notify:()=>{},refresh:()=>refresh++,requestId:()=> 'r'});
- const p=d.claim();d.reset();finish({ok:true,site:site.id,receipt:'r',nextClaimAt:14400000});assert.equal(await p,false);assert.equal(refresh,0);
+ const p=d.claim();d.reset();finish({ok:true,site:site.id,receipt:'r',nextClaimAt:14400000,items:{'isl:sea_pearl':1}});assert.equal(await p,false);assert.equal(refresh,0);
 });
 const T=await import('three');
 const {createCoastalWrecks}=await import('../js/seaLife.js');
@@ -117,7 +117,10 @@ test('real swim descent + serialized oxygen telemetry + actual server pure claim
  const sample=()=>({w,site,water:0,oxygen:oxy.state,evidence:oxy.diveEvidence,active:true,instance});
  const d=createDeepTreasure({sample,now:()=>clock.t,requestId:()=> 'req_treasure_1',notify:()=>{},refresh:r=>{received++;assert.equal(r.goods['isl:barnacled_doubloons'],1);},call:async(action,body)=>{
    assert.deepEqual(Object.keys(body).sort(),['reqId','site']);
-   return evaluateDeepTreasureClaim(store,{playerId:pid,...body,entitled:true,nowMs:clock.t,roll:.1,receiptId:'receipt-test'});
+   const r=evaluateDeepTreasureClaim(store,{playerId:pid,...body,entitled:true,nowMs:clock.t,roll:.1,receiptId:'receipt-test'});
+   // Production SQL emits floor(epoch * 1000)::bigint; the pure simulation
+   // clock uses fractional step times, so mirror the wire representation.
+   return Number.isFinite(r.nextClaimAt)?{...r,nextClaimAt:Math.floor(r.nextClaimAt)}:r;
  }});
  async function tick(){const q=scubaExposure({eligible:true,onFoot:true,free:swim.active,water:0,y:w.y});if(q.submerged)q.telemetry=diveTelemetry(w,0,instance);oxy.step(q);await new Promise(r=>setImmediate(r));}
  await tick();assert.equal(await d.claim(),false);assert(swim.enter());
@@ -129,4 +132,28 @@ test('real swim descent + serialized oxygen telemetry + actual server pure claim
  swim.rise();for(let n=0;n<360;n++){swim.swimStep(1/60);clock.t+=1000/60;if(n%60===0)await tick();}
  await tick();assert.equal(swim.active,false);assert.equal(oxy.state.submerged,false);assert.equal(oxy.diveEvidence,null);assert.equal(await d.claim(),false);
  const surface=requests.filter(([a,b])=>a==='scuba_tick'&&!b.submerged);assert(surface.every(([a,b])=>!('x' in b)&&!('instance' in b)));
+});
+
+test('fixed-wreck acknowledgement requires nonempty exact loot, and malformed receipts retry the same request',async()=>{
+ let t=0,reply,calls=[],notes=[],refreshes=[];
+ const d=createDeepTreasure({sample:()=>ctx,call:async(...a)=>{calls.push(a);return reply;},notify:m=>notes.push(m),refresh:r=>refreshes.push(r),now:()=>t,requestId:()=> 'same-request'});
+ const valid={ok:true,site:site.id,receipt:'receipt',nextClaimAt:14400000};
+ for(const items of [undefined,{},[],{'isl:sea_pearl':0},{'isl:sea_pearl':'1'},{'isl:sea_pearl':1.2},{'isl:sea_pearl':3},{'isl:unknown':1},{'isl:sea_pearl':2,'isl:black_pearl':1}]){
+   reply={...valid,items};assert.equal(await d.claim(),false);assert.equal(refreshes.length,0);assert.match(notes.at(-1),/RECEIPT NOT VERIFIED/);t+=4000;
+ }
+ reply={...valid,items:{'isl:sea_pearl':1,'isl:black_pearl':1}};
+ assert.equal(await d.claim(),true);assert.equal(refreshes.length,1);assert.match(notes.at(-1),/SEA PEARL.*BLACK PEARL/);
+ assert(calls.every(a=>a[1].reqId==='same-request'));
+ assert.equal(validatedTreasureLoot('lagoon_a',{'isl:barnacled_doubloons':1}),null);
+ assert.equal(validatedTreasureLoot('lagoon_a',{'isl:sea_pearl':2}),'2 × SEA PEARL');
+});
+test('already recovered after a lost reply refreshes inventory without applying error-supplied goods',async()=>{
+ let t=1000,seen=[],notes=[],reply={ok:false,error:'already claimed',nextClaimAt:60000,goods:{'isl:sea_pearl':9999}};
+ const d=createDeepTreasure({sample:()=>ctx,call:async()=>reply,notify:m=>notes.push(m),refresh:(...a)=>seen.push(a),now:()=>t,requestId:()=> 'new-request'});
+ assert.equal(await d.claim(),false);assert.deepEqual(seen,[[]]);assert.match(notes.at(-1),/ALREADY RECOVERED/);assert(d.unavailable(site.id));
+});
+// The full server table continues to be accepted without locally invented loot.
+test('client acknowledgement accepts each actual fixed-wreck server loot roll',async()=>{
+ const {rollDeepTreasureLoot}=await import('../supabase/functions/pvp/deepTreasure.ts');
+ for(const roll of [0,.35,.55,.78,.90,.98,.99999])assert(validatedTreasureLoot(site.id,rollDeepTreasureLoot(roll)));
 });

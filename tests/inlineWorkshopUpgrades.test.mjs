@@ -31,12 +31,15 @@ test('install readiness shows affordable, insufficient, locked, complete, and pe
  assert.equal(upgradeAction({...track,blocked:'Cutter'}).disabled,true);
  assert.ok(plan(maxRun(),1e6).tracks.every(t=>upgradeAction(t).disabled&&upgradeAction(t).label==='Fully upgraded'));
 });
-test('berth tab has one inline route and preserves old island / Storm Hunt shop',()=>{
+test('berth tab has one inline Harbor route while Storm Hunt keeps its shop',()=>{
  const src=f=>readFileSync(new URL('../js/'+f,import.meta.url),'utf8');
  assert.doesNotMatch(src('shipPaintDialog.js'),/data-open-upgrades|work\.upgrades\(/);
  assert.match(src('shipPaintDialog.js'),/renderWorkshopUpgrades/);
  assert.match(src('dock/index.js'),/installBerthUpgrade\(id,expectedLevel,canWork\)/);
- assert.match(src('shop.js'),/if \(PVP\(\) && !opts.island\)/);
+ assert.match(src('shop.js'),/if \(PVP\(\)\) \{ islandPointer\(\); return false; \}/);
+ assert.match(src('shop.js'),/if \(PVP\(\)&&!inline\) return false/);
+ assert.match(src('pvp.js'),/window\.PFP_OPEN_UPGRADES = \(\) => \{ if \(active && where === 'harbor'\) islandPointer\(\); return false; \}/);
+ assert.doesNotMatch(src('pvp.js'),/openUpgradesPanel\(\{ island: true \}\)/);
  assert.match(src('shop.js'),/return buy\(id,\{inline:true\}\)/);
  assert.match(src('shop.js'),/run\.levels\[id\]!==expectedLevel/);
 });
