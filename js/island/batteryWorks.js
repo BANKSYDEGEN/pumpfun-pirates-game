@@ -104,7 +104,7 @@ function stair(P,low){
     }
     if(f===flights-1)break;
     const x=start+run+rest/2,y=base+rise;
-    P.box('stone',0x938978,x,y-.36,0,rest,.72,8);
+    P.box('paint',lime[2],x,y-.36,0,rest,.72,8);
     for(const s of [-1,1]){
       P.box('slate',slate,x,y+.004,s*3.82,rest,.016,.36);
       P.box('brass',gilt,x+s*.81,y+.004,0,.044,.013,7.25);
@@ -157,7 +157,7 @@ function causeway(P){
   // already supplies the sea half of the fork. Only close its inland shoulder.
   for(const [a,b] of [[100,108],[108,110]]){
     const point=(x,z)=>[x,moleJoinY(x,2.75)+.012,z];
-    P.quad('stone',0xb4a389,point(a,-4),point(a,0),point(b,0),point(b,-4));
+    P.quad('paint',lime[2],point(a,-4),point(a,0),point(b,0),point(b,-4));
     P.quad('slate',slate,point(a,-4),[a,2.21,-4],[b,2.21,-4],point(b,-4));
   }
   for(const s of [-1,1]){
@@ -175,6 +175,45 @@ function causeway(P){
   P.box('wood',0x433224,171.49,24.99,0,.22,1.02,6.12);
   P.sign('CANNON HILL',171.36,25,0,5.94,.91,0xf7d794,0x173332,-Math.PI/2);
 }
+// The raised terrace and the floor query share the same chamfered hull.
+const rimX=23.64*Math.sin(1.35),rimZ=42+23.64*Math.cos(1.35);
+const corners=[[160+rimX,rimZ],[190.25,39],[190.25,13],[186.42,5.44],
+  [138.55,5.44],[137.59,6.9],[137.59,39],[160-rimX,rimZ]];
+export function onTerrace(x,z){
+  const dx=x-160,dz=z-42;
+  // The seaward apron has the same bearing surface as the rear polygon.
+  if(dz>=0&&Math.abs(Math.atan2(dx,dz))<=1.35&&Math.hypot(dx,dz)<=23.55)return true;
+  if(x<137.59||x>190.25||z<5.44||z>rimZ)return false;
+  for(let i=1;i<corners.length;i++){
+    const [u,v]=corners[i-1],[a,b]=corners[i];
+    if((x-u)*(b-v)-(z-v)*(a-u)<.04*Math.hypot(b-v,a-u))return false;
+  }
+  return true;
+}
+// Same limestone finish on new terrace and ascent. A compact curved shoulder
+// is one continuous capped floor backed by a short masonry fascia, not added
+// railings or props. All steps and collision registrations remain unchanged.
+const polar=(a,r,y)=>[160+Math.sin(a)*r,y,42+Math.cos(a)*r];
+function terrace(P,low){
+  // The existing stair head joins the static landing without a gap.
+  P.box('paint',lime[2],174.44,20.846,0,.91,.352,8.26);
+  P.box('slate',slate,174.82,21.024,0,.136,.014,8.26);
+  const span=([x,z])=>{const a=Math.atan2(x-160,z-42),D=Math.hypot(x-160,z-42);return (r,y)=>polar(a,r<0?D+r:r,y);};
+  let A=span(corners[0]);
+  for(let i=1;i<corners.length;i++){
+    const [x,z]=corners[i-1],[u,v]=corners[i],n=Math.ceil(Math.hypot(x-u,z-v)/(low?4.2:1.5));
+    for(let j=1;j<=n;j++){
+      const B=span([x+(u-x)*j/n,z+(v-z)*j/n]);
+      const strip=(r,y,t,h,kind,c)=>P.quad(kind,c,A(r,y),B(r,y),B(t,h),A(t,h));
+      strip(19.8,21.023,20.02,21.023,'slate',slate);
+      strip(20.02,21.023,-.32,21.023,'paint',lime[2]);
+      strip(-.32,21.023,-.02,21.023,'paint',0xa4a198);
+      strip(-.02,21.023,-.02,20.47,'slate',slate);
+      strip(-.02,20.47,-.16,4.5,'stone',0x8c7d69);
+      A=B;
+    }
+  }
+}
 // The route bends from the gate to the gun circle. A single mitred
 // cross-section at each turn avoids the doubled corners of overlapping quads.
 function promenade(P,route){
@@ -188,36 +227,33 @@ function promenade(P,route){
     function band(l,r,y,kind,color){
       P.quad(kind,color,a(l,y),a(r,y),b(r,y),b(l,y));
     }
-    band(-2.35,2.35,21.014,'stone',0xb7a488);
+    band(-2.35,2.35,21.048,'paint',lime[2]);
     for(const s of [-1,1]){
-      band(s*1.67,s*2.25,21.022,'slate',0x574f43);
-      band(s*1.76,s*1.81,21.034,'brass',gilt);
-      band(s*2.12,s*2.19,21.034,'paint',0xcab18a);
+      band(s*1.67,s*2.25,21.055,'slate',0x574f43);
+      band(s*1.76,s*1.81,21.069,'brass',gilt);
+      band(s*2.12,s*2.19,21.069,'paint',0xcab18a);
     }
   }
 }
 // Battered breastwork with individual masonry courses and toe blocks seated
 // below the terrain. The crown stays below the platform at every azimuth.
 function revetment(P,low){
-  const n=low?23:46, r=20.63;
-  const at=(a,r,y)=>[160+Math.sin(a)*r,y,42+Math.cos(a)*r];
+  // The outer gun apron continues the same stair stone. The rock below
+  // keeps its original exposed face; the fascia returns to the ground.
+  const n=low?24:72;
   for(let i=0;i<n;i++){
-    const a=-1.36+2.72*(i+.5)/n;
-    const w=2.72*r/n;
-    P.box('stone',0x756552,...at(a,r,15.63),w*1.08,10.38,.96,a);
-    P.box('slate',0x514c44,...at(a,r,20.85),w*1.035,.23,1.24,a);
-    if(!low){
-      P.box('stone',lime[i%5],...at(a,r,20.985),w-.007,.064,1.18,a);
-      if(i%4===1){
-        P.box('stone',0x655c51,...at(a,r+.52,13.51),1.54,13.4,1.2,a);
-        P.box('slate',slate,...at(a,r+.52,20.12),1.7,.31,1.4,a);
-      }
-    }
+    const a=-1.35+2.7*i/n,b=-1.35+2.7*(i+1)/n;
+    const course=(k,c,r,y,R,Y)=>P.quad(k,c,polar(a,r,y),polar(b,r,y),polar(b,R,Y),polar(a,R,Y));
+    course('stone',0x8c7d69,25.58,8,25.11,19.52);
+    course('stone',0x96816b,25.11,19.52,23.7,20.36);
+    course('slate',slate,23.7,20.36,23.74,20.91);
+    course('paint',0xa4a198,23.74,20.91,23.64,21.053);
+    course('paint',lime[2],23.64,21.053,20.08,21.05);
   }
 }
 export function hillWorks(low,guns,route,preserveBattery=false){
   return buildGuildHall({id:'cannon_hill',dress(P){
-    stair(P,low);causeway(P);promenade(P,route);revetment(P,low);
+    stair(P,low);causeway(P);terrace(P,low);promenade(P,route);revetment(P,low);
     if(!preserveBattery)for(const q of guns)station(P,q,low);
   }},low);
 }

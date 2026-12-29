@@ -3,7 +3,7 @@
 import { updatePillyGunCover } from './areas/pillyStronghold.js';
 import { deckGun,gunDimensions } from '../navalGuns.js';
 import { RAMP,rampY,hillWorks } from './batteryWorks.js';
-export { RAMP,rampY,stairTreadAt,HILL_BOUNDS } from './batteryWorks.js';
+export { RAMP,rampY,stairTreadAt,onTerrace,HILL_BOUNDS } from './batteryWorks.js';
 import * as THREE from 'three';
 import { M } from './kit.js';
 import { gfxFlags } from '../phoneMode.js';
@@ -51,24 +51,29 @@ export function ground(lx, lz, h) {
   // Flatten the whole turning pad including both edges of the diagonal
   // connection. Keep the apron out of the shipping channel.
   if (deckJoinDistance(lx,lz)<3.2) h=B.y;
+  // The rear terrace meets the artillery platform along both shoulders.
+  // Keep its entire bearing surface level on the 4 m terrain grid. The
+  // next row (z=4) belongs to the stair and retains its authored grade.
   const df = rectD(lx, lz, FOOT); if (df < 4.5) { const w = 1 - sm(0, 4.5, df); h = h * (1 - w) + RAMP.y0 * w; }
   const dr = rectD(lx, lz, RAMP); if (dr < 4.5) { const w = 1 - sm(0, 4.5, dr); h = h * (1 - w) + rampY(lx) * w; }
+  if(lz>=8 && lx>=138 && lx<=186 && lz<=48)return B.y;
   // Reserve a pocket for the risers. The four-metre lattice under a
   // landing can otherwise cut across its two slope changes.
-  if (dr<.001 && lx>122.01 && lx<173.99) h-=.64;
+  if (dr<.001 && lx>122.01 && lx<=174.001) h-=.64;
   return h;
 }
 // cobble paint weight (foot.js colorAt / splatAt): ramp, landing, gun deck
+const crown = {lx0:135,lx1:190,lz0:5,lz1:49};
 export function pave(lx, lz) {
   if (!near(lx, lz)) return 0;
-  const d = Math.min(rectD(lx, lz, RAMP), rectD(lx, lz, FOOT), rectD(lx, lz, LANDING), deckJoinDistance(lx,lz), Math.max(0, Math.hypot(lx - BATTERY.lx, lz - BATTERY.lz) - BATTERY.paveR));
+  const d = Math.min(rectD(lx,lz,crown),rectD(lx, lz, RAMP), rectD(lx, lz, FOOT), rectD(lx, lz, LANDING), deckJoinDistance(lx,lz), Math.max(0, Math.hypot(lx - BATTERY.lx, lz - BATTERY.lz) - (BATTERY.deckR+2)));
   return 1 - sm(0.5, 2.5, d);
 }
 // foliage (foot.js foliageSpots): 2 = nothing at all (path + deck), 1 = no trees / palms / ferns (cliff rocks on the faces stay)
 export function clearAt(lx, lz) {
   if (!near(lx, lz)) return 0;
   const r = Math.hypot(lx - BATTERY.lx, lz - BATTERY.lz);
-  if (r < BATTERY.deckR + 2 || rectD(lx, lz, RAMP) < 7 || rectD(lx, lz, FOOT) < 5 || rectD(lx, lz, LANDING) < 7) return 2;
+  if (rectD(lx,lz,crown)<2.5 || r < BATTERY.deckR + 2 || rectD(lx, lz, RAMP) < 7 || rectD(lx, lz, FOOT) < 5 || rectD(lx, lz, LANDING) < 7) return 2;
   return r < 40 || rectD(lx, lz, RAMP) < 14 || rectD(lx, lz, LANDING) < 14 ? 1 : 0;   // no trees / palms anywhere round the guns or over the ramp
 }
 
@@ -167,7 +172,7 @@ function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
     lane([seam,[CO.MOLE.lx,CO.MOLE_RUN.lzFlat],end],.82,.012);
   }
   lane(BATTERY_GUIDE.slice(0,2),1.16);
-  lane(BATTERY_GUIDE.slice(2),1.16,2.1,1.2);
+  // The upper brass edges follow the actual walk in promenade().
   // One continuous stone promenade around the signal mast, with six spokes terminating
   // at the existing stand points, not across carriage or powder-magazine footprints.
   for (let i=0;i<32;i++) {
@@ -250,7 +255,7 @@ export function createGuns(root,MATS,OUT,low,roof=[],island=[]){
   const [cx,cz]=CO.t2w(BATTERY.lx,BATTERY.lz);
   const st=buildBatteryStatic(new THREE.Vector3(cx,0,cz),CO.t2wYaw(0));
   if(st)root.add(st);
-  const works=hillWorks(low,GUNS,DECK_JOIN,true);
+  const works=hillWorks(low,GUNS,[[174,0],[177.57,0],[180,2.5],...DECK_JOIN],true);
   const [ox,oz]=CO.t2w(0,0);works.position.set(ox,0,oz);works.rotation.y=CO.t2wYaw(0);
   root.add(works,buildPfpFlag(low,!st));
   function batch(geometry,name,count,x,y,z,r){

@@ -1,5 +1,5 @@
 import { dressHeadland, lowerBraziers } from './batteryWorks.js';
-import { coat } from './courtFinish.js';
+import { coat,projectFinish } from './courtFinish.js';
 import { TRADE_ROW_ON } from './tradeConfig.js';
 // [Timothy] PUMPFUN PIRATES plaza v2: the five STOREFRONTS as Blender-made models (BANKSY "make it in blender now, need quality put
 // detail into the shops"). Source: tools/plaza_blender/plaza_shops_blender.py -> assets/island/plaza_shops.glb (desktop: LOD0-2) and
@@ -182,31 +182,56 @@ export function dressBatteryBoulders(g, rocks) {
   if (changed) c.needsUpdate = true;
   return changed;
 }
-// At distance Blender drops the individual paver tops, leaving only their dark bedding.
-// Retag the original upward bedding vertices with the shared cobble texture and a
-// representative near-paver color. This stays in the static mesh and its existing draw.
+// Same muted limestone family as Cannon Hill's authored stair treads.
+// Refinish the original deck/landing/apron paver faces and the distance
+// bedding in their existing mesh/material; no cap, extra draw or depth bias.
 export function dressBatteryPaving(g) {
   const { position: p, normal: n, uv, color: c } = g.attributes;
   if (!p || !n || !uv || !c) return 0;
-  const isColor = (i, r, g, b) => Math.abs(c.getX(i) * 255 - r) < 0.2 &&
-    Math.abs(c.getY(i) * 255 - g) < 0.2 && Math.abs(c.getZ(i) * 255 - b) < 0.2;
-  const tile = (LIB_ID.cobble * 2 + 0.5) / 32;
-  let changed = 0;
-  for (let i = 0; i < p.count; i++) {
-    const ny = n.getY(i);
-    if (ny < 0.90 || Math.floor(uv.getX(i) * 16) !== LIB_ID.stone_trim) continue;
-    // At y21 this signature marks the circular deck and gate landing; at y2.6
-    // the flat approach. The sloping ramp uses a matching two-tone baked palette.
-    const y = p.getY(i), flat = ny > 0.995 &&
-      (Math.abs(y - 21) < 0.022 || Math.abs(y - 2.6) < 0.022) && isColor(i, 41, 35, 28);
-    const ramp = ny >= 0.93 && ny < 0.97 && (isColor(i, 32, 28, 23) || isColor(i, 43, 37, 30));
-    if (!flat && !ramp) continue;
-    const variation = flat ? 0.5 : (c.getX(i) * 255 - 32) / 11;
-    uv.setX(i, tile);
-    c.setXYZ(i, 0.447 + 0.096 * variation, 0.443 + 0.092 * variation, 0.420 + 0.088 * variation);
-    changed++;
+  const isColor = (i, r, g, b) => Math.abs(c.getX(i) * 255-r)<.2&&Math.abs(c.getY(i)*255-g)<.2&&Math.abs(c.getZ(i)*255-b)<.2;
+  // Floor already uses courtFinish's stone layer (same as stair paint).
+  // Its old library texture is a second, mismatched noisy top layer;
+  // remove that sampling only on complete paver faces.
+  const tile=.5/32,eligible=new Uint8Array(p.count),shade=new Float32Array(p.count);
+  let changed=0;
+  for(let i=0;i<p.count;i++){
+    const ny=n.getY(i),layer=Math.floor(uv.getX(i)*16);
+    if(ny<.90||layer!==LIB_ID.stone_trim)continue;
+    const x=p.getX(i),z=p.getZ(i),y=p.getY(i),radius=Math.hypot(x,z);
+    const deck=radius<=20.01,landing=x>=13.99&&x<=26.01&&z>=-46.01&&z<=-21.99;
+    const foot=x>=-50.01&&x<=-37.99&&z>=-46.01&&z<=-37.99;
+    const upper=Math.abs(y-21)<.012&&(deck||landing),lower=Math.abs(y-2.6)<.012&&foot;
+    const bed=ny>.995&&(upper||lower)&&isColor(i,41,35,28);
+    // Near export has actual paver tops rather than the dark flat bed.
+    // Exclude the authored compass inlay, masonry edge and all trim.
+    const cr=c.getX(i)*255,cg=c.getY(i)*255,cb=c.getZ(i)*255;
+    const warm=ny>.995&&(upper||lower)&&(!deck||radius>=4.06)&&cr>=95&&cr<=185&&cg<cr&&cb<cg&&cr-cb>=20;
+    const ramp=ny>=.93&&ny<.97&&(isColor(i,32,28,23)||isColor(i,43,37,30));
+    if(!bed&&!warm&&!ramp)continue;
+    const variation=warm?Math.max(0,Math.min(1,(cr-105)/75)):bed?.5:(cr-32)/11;
+    eligible[i]=1;shade[i]=.365+.073*variation;
   }
-  if (changed) { c.needsUpdate = true; uv.needsUpdate = true; }
+  // A baked vertex shared by unaffected triangles must not carry a
+  // fractional library selector. Leave adjacent trim and its face intact.
+  const ii=g.index?.array;if(ii){
+    const reject=new Uint8Array(p.count);
+    for(let j=0;j<ii.length;j+=3){const a=ii[j],b=ii[j+1],d=ii[j+2];if(eligible[a]&&eligible[b]&&eligible[d])continue;reject[a]=reject[b]=reject[d]=1;}
+    // Propagate exclusions across faces sharing the affected corner until
+    // no triangle interpolates one selector into another.
+    let more=true;
+    while(more){more=false;for(let j=0;j<ii.length;j+=3){const a=ii[j],b=ii[j+1],d=ii[j+2];if(!eligible[a]||!eligible[b]||!eligible[d]||!(reject[a]||reject[b]||reject[d]))continue;
+      if(!reject[a]||!reject[b]||!reject[d]){reject[a]=reject[b]=reject[d]=1;more=true;}}}
+    for(let i=0;i<p.count;i++)if(reject[i])eligible[i]=0;
+  }
+  const selected=[];
+  for(let i=0;i<p.count;i++)if(eligible[i]){
+    uv.setX(i,tile);const a=shade[i];c.setXYZ(i,a,a*.956,a*.86);selected.push(i);changed++;
+  }
+  // The baked mesh is mast-relative, the procedural staircase is town-
+  // relative. Match its exact lime projection (guild paint: layer 0,
+  // scale 2.64 m) and preserve the original projection of every other face.
+  if(changed)g.userData.stairPavingIndices=selected;
+  if(changed){c.needsUpdate=true;uv.needsUpdate=true;}
   return changed;
 }
 // Exact baked Battery LODs: 70 closed icosahedra, 20 triangles each. Filter
@@ -269,6 +294,13 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
       dressBatteryBoulders(s, rocks); // preserve the current tint on untouched neighboring faces
       if (removed) s.setIndex(settled);
       dressHeadland(s);
+      const limestone=s.userData.stairPavingIndices;
+      if(limestone){
+        projectFinish(s,'fort');
+        const P=s.attributes.position,aCourt=s.attributes.aCourt;
+        for(const i of limestone)aCourt.setXYZ(i,(P.getX(i)+160)/2.64,-(P.getZ(i)+42)/2.64,0);
+        delete s.userData.stairPavingIndices;
+      }
       if(lv[j].g)lowerBraziers(lv[j].g);
     }
     BATTERY_KIT = { low, mat: solid, glow, lods, glows, carriage: merged('gun_carriage'), barrel: merged('gun_barrel'), flag,

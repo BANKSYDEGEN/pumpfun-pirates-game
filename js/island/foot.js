@@ -1236,7 +1236,9 @@ function surveyHeight(x,z){
 }
 export function H(x, z) {
   // Walk the real stair flight profile, without overriding saved build edits.
-  if(COASTM && x>=-644.001 && x<=-635.999 && z>=31.999 && z<=84.001 && !editedGroundAt(x,z)) return BT.rampY(z+90);
+  if(COASTM && x>=-644.001 && x<=-635.999 && z>=31.999 && z<=88 && !editedGroundAt(x,z)) return BT.rampY(z+90);
+  if(COASTM && x>=-648 && x<-644 && z>=84 && z<=88 && !editedGroundAt(x,z)) return BT.BATTERY.y;
+  if(COASTM && x<=-645.44 && x>=-706 && z>=47.59 && z<=101 && BT.onTerrace(z+90,-640-x) && !editedGroundAt(x,z)) return BT.BATTERY.y;
   const bed=gridHeight(x,z);
   // Open ocean outside the authored grid uses the same collision/render
   // query. Blend from the exact edge rather than flattening a deep sea to
