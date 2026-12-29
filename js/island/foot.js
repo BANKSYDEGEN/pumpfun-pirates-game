@@ -4192,11 +4192,40 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
       const x=300.94+i*1.34,z=266.37+hash(i,6)*.67;barrel(k,M(x,Htri(x,z)-.074,z));
     }
     const cx=304.23,cz=261.73,cy=Htri(cx,cz);
+    if(low){
     for(let i=0;i<6;i++){
       const x=cx+Math.cos(i)*.729,z=cz+Math.sin(i)*.729;
       W(k,jitter(new THREE.IcosahedronGeometry(.38,1),.18,i),0x786d64,3,M(x,Htri(x,z)+.1,z),false);
     }
     k.detail('smugglers-hearth',()=>{for(let i=0;i<4;i++)W(k,cyl(.08,.123,1.02,6),0x402b1f,2,M(cx,cy+.127+i*.067,cz,i*1.88,1.51),false);});
+    }else{
+    // Six original editable beach stones; vary their dressed faces and keep the
+    // original ring anchors, footprint budget and material batch.
+    for(let i=0;i<6;i++){
+      const x=cx+Math.cos(i)*.729,z=cz+Math.sin(i)*.729;
+      const stone=jitter(new THREE.IcosahedronGeometry(.38,1),.22,i*2.61);
+      stone.computeVertexNormals();
+      W(k,stone,[0x766d64,0x68635e,0x92877b,0x746961,0x817970,0x6d655d][i],3,
+        M(x,Htri(x,z)+.095,z,i*.93,0,0,[1.03,.66+.08*(i%3),.83+.05*(i%4)]),false);
+    }
+    k.detail('smugglers-hearth',()=>{
+      // Four pentagonal split logs free sixteen faces for a dark ash bed and
+      // the small exposed embers. Same total triangle count and same detail ID.
+      const bed=new THREE.CircleGeometry(.62,12).rotateX(-Math.PI/2);
+      W(k,bed,0x322725,0,M(cx,cy+.055,cz),false);
+      for(let i=0;i<4;i++){
+        const log=cyl(.09,.124,1.02,5);
+        W(k,log,p=>p.y>.35||p.y<-.35?0x241d1a:([0x4a3024,0x654231,0x342923,0x553b2b][i]),2,
+          M(cx,cy+.127+i*.067,cz,i*1.88,1.51),false);
+      }
+      const coal=new THREE.BufferGeometry();
+      coal.setAttribute('position',new THREE.Float32BufferAttribute([
+        -.32,0,-.1,-.16,0,.1,-.08,.08,-.16, .12,0,.24,.28,0,.21,.18,.07,.06,
+        -.04,0,-.28,.16,0,-.24,.06,.07,-.09, -.24,0,.24,-.06,0,.30,-.12,.07,.11
+      ],3));coal.computeVertexNormals();
+      W(k,coal,p=>p.y>.02?0x9f4220:0x492c23,0,M(cx,cy+.068,cz),false);
+    });
+    }
     F.push({x:cx,y:cy+.34,z:cz,fire:true});
     Object.assign(addCirc(294.55,258.66,2.29),{ox:290.5,oz:269});
     Object.assign(addCirc(302.28,266.7,1.78),{ox:286.4,oz:277.5});

@@ -174,3 +174,12 @@ test('Gallows Rum Works cask geometry cannot install with stale factory art',asy
  h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1358'));
  assert.equal(h.network.filter(p=>p===path).length,1);
 });
+
+test('Smugglers Cove hearth art cannot install with a stale island source',async()=>{
+ const h=harness(),old=await h.caches.open('pfp-v1359');await old.put('./js/main.js',new Response('previous coherent app'));
+ const path='js/island/foot.js';assert.ok(h.critical.has('./'+path));
+ h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+ assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+ h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1359'));
+ assert.equal(h.network.filter(p=>p===path).length,1);
+});
