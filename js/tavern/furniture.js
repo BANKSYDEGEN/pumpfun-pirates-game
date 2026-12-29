@@ -564,13 +564,34 @@ export function furnishings({box,cyl,beam,ball,mesh,low,rand}){
  }
  function cask(x,z,id){
   const N=low?10:14;
-  cyl(x,.34,z,.601,.476,.663,barrelWood[id%5],wood,N);
-  cyl(x,.995,z,.48,.601,.652,barrelWood[(id+2)%5],wood,N);
-  if(!low)for(let j=0;j<N;j++){
-   const a=j*tau/N,p=(r,y)=>[x+sin(a)*r,y,z+cos(a)*r];
-   beam(p(.477,.015),p(.602,.675),.012,.01,walnut);
-   beam(p(.602,.675),p(.481,1.32),.012,.01,walnut);
+  // Bowed continuous staves with cylindrical timber UVs. Keep every
+  // following seeded furniture detail stable by consuming the old stamp
+  // count, and omit the two hidden cylinder caps and chunky seam beams.
+  const profile=low?[[.008,.476],[.28,.54],[.665,.601],[1.05,.54],[1.321,.481]]:
+    [[.008,.476],[.12,.504],[.456,.567],[.665,.601],[.901,.566],[1.22,.500],[1.321,.481]];
+  const p=[],ix=[],uv=[];
+  for(let k=0;k<profile.length;k++){
+   const [y,r]=profile[k];
+   for(let i=0;i<=N;i++){
+    const a=i*tau/N; p.push(x+sin(a)*r,y,z+cos(a)*r);uv.push(i/N,y/1.321);
+    if(k&&i<N){const v=k*(N+1)+i,u=v-(N+1);ix.push(u,u+1,v,u+1,v+1,v);}
+   }
   }
+  mesh(p,ix,uv,barrelWood[id%5],wood,1.18,.66);
+  if(!low){
+   const p=[],ix=[],uv=[];
+   for(let j=0;j<N;j++){
+    const a=j*tau/N;
+    for(let k=1;k<profile.length;k++){
+     const [y0,r0]=profile[k-1],[y1,r1]=profile[k],point=(y,r,side)=>[x+sin(a+side*.004/r)*(r+.003),y,z+cos(a+side*.004/r)*(r+.003)],n=p.length/3;
+     p.push(...point(y0,r0,-1),...point(y0,r0,1),...point(y1,r1,1),...point(y1,r1,-1));
+     uv.push(j/N,y0/1.321,(j+.015)/N,y0/1.321,(j+.015)/N,y1/1.321,j/N,y1/1.321);
+     ix.push(n,n+1,n+2,n,n+2,n+3);
+    }
+   }
+   mesh(p,ix,uv,walnut,wood,1.18,.66);
+   for(let i=0;i<2*N;i++)rand();
+  }else rand();
   for(const [y,r] of [[.12,.51],[.456,.578],[.901,.577],[1.22,.509]]){
    const d=y>.66?-.007:.007;
    turn(x,y,z,[[-.042,r-d],[.042,r+d]],iron,metal,N);
