@@ -1800,7 +1800,7 @@ function markDailyPlayed(wallet, seed) {
   try { localStorage.setItem(DAILY_LS, JSON.stringify(d)); } catch {}
 }
 function syncDailyBtn() {}
-document.querySelectorAll('.lb-mode').forEach(el => el.textContent = `(${leaderboard.mode})`);
+document.querySelectorAll('.lb-mode').forEach(el => el.textContent = leaderboard.mode === 'online' ? '' : '(this device only)');
 
 // Storm Hunt presents only all-time standings (older per-device period selections are ignored).
 const boardTokens = new WeakMap();
@@ -1820,7 +1820,7 @@ async function renderBoard(el) {
   try { rows = await leaderboard.getTop(LB_SIZE, 'all'); } catch (e) { console.warn(e); }
   if (boardTokens.get(el) !== token) return;
   el.setAttribute('aria-busy', 'false');
-  const label = `(${leaderboard.lastWhere === 'online' ? 'online' : (leaderboard.remote ? 'this device · online board offline' : 'this device only')})`;
+  const label = leaderboard.lastWhere === 'online' ? '' : (leaderboard.remote ? '(this device · online board offline)' : '(this device only)');
   el.closest('.board-wrap')?.querySelectorAll('.lb-mode').forEach(m => m.textContent = label);
   el.innerHTML = ''; el.scrollTop = 0;
   if (!rows.length) { el.innerHTML = '<li class="empty">No scores yet. Be the first legend of the storm.</li>'; boardHint(el); return; }

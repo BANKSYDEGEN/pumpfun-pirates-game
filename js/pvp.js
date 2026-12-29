@@ -755,7 +755,7 @@ export function createPvp(K) {
       if(!populationEnabled('ships')){capPiles(true);return;}
       const alive = [...bots.values()].filter(b => b.alive && !b.harborBoss && !b.remote).length; // the boss is extra
       const want = harborAiCount(copyLevel()) + (SAIL_ALL ? 6 : 0) + (room ? Math.min(HARBOR_NET.extraAiMax, livePeers().length * HARBOR_NET.extraAi) : 0); // [sail-around] +6 outer-coast AI when sail-all
-      if (alive < want) { if(hbNet?.protocol===1&&!fleetRoomReady())return; const preferIsland = SAIL_ALL && where === 'harbor'; const def=fleetRoomReady()?nextFleetPatrol(bots.values(),botSeq%6):null,spec=def?fleetSpec(def):null,radius=spec?Math.max(16,Math.ceil(spec.len*.5+2)):16;const spawn=pickSpawn(null,preferIsland,radius); if(!spawn.crowded&&spawn.pt){const [x,z]=spawn.pt;const seq=++botSeq,id=fleetBotId(seq,myId.slice(-4),def)||`b${seq}${myId.slice(-4)}`;const e=K.spawnEnemy(x,z,1,null,fleetBotClass(id)); e.net = { id, kind: 'bot' }; e.bar.querySelector('.name').textContent = ''; e.yaw = Math.atan2(-x, -z); if (preferIsland) islandPatrolInit(e, x, z); e.dmgBy = new Map(); scaleAi(e); bots.set(id, e); }} // [v314] every harbor AI patrols round the island
+      if (alive < want) { if(hbNet?.protocol===1&&!fleetRoomReady())return; const preferIsland = SAIL_ALL && where === 'harbor'; const def=fleetRoomReady()?nextFleetPatrol(bots.values(),botSeq%6):null,spec=def?fleetSpec(def):null,radius=spec?Math.max(16,Math.ceil(spec.len*.5+2)):16;const spawn=pickSpawn(null,preferIsland,radius); if(!spawn.crowded&&spawn.pt){const [x,z]=spawn.pt;const seq=++botSeq,id=fleetBotId(seq,myId.slice(-4),def)||`b${seq}${myId.slice(-4)}`;const e=K.spawnEnemy(x,z,1,null,fleetBotClass(id)); e.net = { id, kind: 'bot' }; e.noFlee = true; e.bar.querySelector('.name').textContent = ''; e.yaw = Math.atan2(-x, -z); if (preferIsland) islandPatrolInit(e, x, z); e.dmgBy = new Map(); scaleAi(e); bots.set(id, e); }} // [v314] every harbor AI patrols round the island
     } else clearLocalAi(false, true);
     capPiles(true);
   }
@@ -1040,7 +1040,7 @@ export function createPvp(K) {
   function makeProxy(id, isBoss, x, z, k, guns) {
     if(fleetBotClass(id))k=1; // authored class cannot be resized by a peer snapshot
     const e = K.spawnEnemy(x, z, isBoss ? 2 : 1, isBoss ? 'boss' : null, isBoss?(fleetBotClass(id)?.id===5?PILLY_FLEET[5]:null):fleetBotClass(id));
-    e.x = x; e.z = z; e.net = { id, kind: 'bot' }; e.remote = true; e.aiK = k;
+    e.x = x; e.z = z; e.net = { id, kind: 'bot' }; e.noFlee = true; e.remote = true; e.aiK = k;
     if (isBoss) { e.harborBoss = true; e.noFlee = true; e.bar.querySelector('.name').textContent = '☠ THE COMMODORE'; e.bar.classList.add('t-boss', 'harbor-boss'); if (guns) { e.cannons = guns; K.refitGuns?.(e); } boss.e = e;
     } // Receiving the boss snapshot is also silent.
     else e.bar.querySelector('.name').textContent = '';
