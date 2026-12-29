@@ -438,10 +438,17 @@ export function beachSwashUniforms(ocean, coast, toHarbor) {
 // Reuse the existing sky's hemisphere colour to fade the authored lamp
 // falloff; no light objects, textures or per-frame updates. Only walkable
 // harbor stone near the real plaza lanterns receives the spill.
-function plazaLampFragment(anchors) {
-  const coords = anchors.filter(p => p.length === 2 && p.every(Number.isFinite)).slice(0, 4)
-    .map(([x,z]) => `plazaSpill = max(plazaSpill, plazaFalloff(vOP.xz - vec2(${x.toFixed(3)}, ${z.toFixed(3)})));`).join(' ');
-  if (!coords) return null;
+function plazaLampFragment(anchors,low=false) {
+  const lamps=anchors.filter(p=>p.length===2&&p.every(Number.isFinite)).slice(0,16);
+  if(!lamps.length)return null;
+  // Exact authored footprint with a 10 m falloff margin. The nearest
+  // distance gives the existing monotone max-falloff look for one division,
+  // even with all seven street lamps, rather than a light object per lamp.
+  const loX=(Math.min(...lamps.map(p=>p[0]))-10).toFixed(3),
+        hiX=(Math.max(...lamps.map(p=>p[0]))+10).toFixed(3),
+        loZ=(Math.min(...lamps.map(p=>p[1]))-10).toFixed(3),
+        hiZ=(Math.max(...lamps.map(p=>p[1]))+10).toFixed(3);
+  const coords=lamps.map(([x,z])=>`plazaD=vOP.xz-vec2(${x.toFixed(3)}, ${z.toFixed(3)}); plazaNearest=min(plazaNearest,dot(plazaD,plazaD));`).join(' ');
   return {
     decl: `
 float plazaFalloff(vec2 p) {
@@ -452,14 +459,17 @@ float plazaFalloff(vec2 p) {
     light: `
 #if NUM_HEMI_LIGHTS > 0
   if ((isM == 10 || isM == 25) && abs(vOP.y - 2.73) < 0.14 && vON.y > 0.85 &&
-      vOP.x > -650.0 && vOP.x < -606.0 && vOP.z > -101.0 && vOP.z < -52.0) {
+      vOP.x > ${loX} && vOP.x < ${hiX} && vOP.z > ${loZ} && vOP.z < ${hiZ}) {
     float plazaNight = 1.0 - smoothstep(0.17, 0.52, hemisphereLights[0].skyColor.r);
     if (plazaNight > 0.0) {
-      float plazaSpill = 0.0;
+      vec2 plazaD; float plazaNearest=88.0;
       ${coords}
+      float plazaT=clamp(1.0-plazaNearest/88.0,0.0,1.0);
+      float plazaSpill=plazaT*plazaT/(1.0+.085*plazaNearest);
       outgoingLight += diffuseColor.rgb * vec3(1.0,0.70,0.40) * (0.43*plazaNight*plazaSpill);
     }
   }
+  ${low?'':`
   // The bridge uses the same four real panes as its art. Restrict the
   // receiving field to the actual timber tread, without lighting hillsides,
   // the river, other buildings or the entire map. No additional texture tap.
@@ -475,6 +485,7 @@ float plazaFalloff(vec2 p) {
           plazaFalloff(vOP.xz - vec2(258.676, -35.513))));
     outgoingLight += diffuseColor.rgb * vec3(1.0,0.62,0.31) * (0.41*bridgeNight*bridgeSpill);
   }
+`}
 #endif
 `
   };
@@ -522,7 +533,7 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
   const swash = !low && HARBOR_SURFACE_ON && swashPilot;
   const tex = detailTexture(low);
   const cinematic = !low && gfxFlags.ultra;
-  const plaza = !low && plazaLamps ? plazaLampFragment(plazaLamps) : null;
+  const plaza = plazaLamps ? plazaLampFragment(plazaLamps,low) : null;
   mat.gradientMap = softRamp();
   mat.onBeforeCompile = (s) => {
     if (road) {
@@ -563,7 +574,7 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
       .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + (plaza?.light || '') + shallowLight + diveLight + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_walk_${road ? "road_" : ""}${low ? 'l' : 'h_facade1'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_bridge_lamps' : ''}${!low && uTime ? '_caustics' : ''}${uTime ? '_divefloor' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_walk_${road ? "road_" : ""}${low ? 'l' : 'h_facade1'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_plaza_all_lamps_v1383' : ''}${!low && uTime ? '_caustics' : ''}${uTime ? '_divefloor' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)

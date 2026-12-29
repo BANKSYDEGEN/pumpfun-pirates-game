@@ -360,11 +360,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // If admission started the atlas on another core, use that same result.
   // Serial/compact and non-worker builds keep the original local path.
   await ShoreLook.terrainReady(LOW);
-  // The two actual plaza lamps above the first-contact lane, in Foot metres.
-  // Skip legacy plaza and debug lighting so the old real lamps aren't doubled.
-  const plazaLamps = !LOW && FM.PLAZA_SHOPS_ON && FM.PLAZA_SHOPS_ON !== FM.PLAZA_SHOPS &&
-    !/[?&]islandlights=1(?:&|$)/.test(bootSearch) && layout.CO?.t2w
-    ? LAMPS.filter(([lx,lz]) => lx > 0 && lx < 32 && !HQ_PLAZA_CLEAR(lx,lz)).map(([lx,lz]) => layout.CO.t2w(lx,lz))
+  // All surviving plaza street lamps, in Foot metres. Match the same
+  // HQ exclusion as the actual posts (no light pools at removed lamps).
+  // Skip legacy plaza and High debug real lighting to avoid double light.
+  const plazaLamps = FM.PLAZA_SHOPS_ON && FM.PLAZA_SHOPS_ON !== FM.PLAZA_SHOPS &&
+    (LOW || !/[?&]islandlights=1(?:&|$)/.test(bootSearch)) && layout.CO?.t2w
+    ? LAMPS.filter(([lx,lz]) => !HQ_PLAZA_CLEAR(lx,lz)).map(([lx,lz]) => layout.CO.t2w(lx,lz))
     : null;
   const MATS = { toon: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, road: FM.roadMask(LOW), plazaLamps }), sway: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, sway: true }),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), atlas: toon(0xffffff, atlas.tex, { side: THREE.DoubleSide }) };

@@ -24,7 +24,7 @@ test('matching authored panes drive only the bridge timber receiving field on Hi
  assert.match(bridge,/vOP\.y > 20\.33 && vOP\.y < 21\.38 && vON\.y > 0\.70/);
  assert.match(bridge,/bridgeNight = 1\.0 - smoothstep\(0\.17, 0\.52, hemisphereLights\[0\]\.skyColor\.r\)/);
  assert.doesNotMatch(bridge,/texture(?:2D|Lod)?\(/);
- assert.match(source,/const plaza = !low && plazaLamps \? plazaLampFragment\(plazaLamps\) : null/);
+ assert.match(source,/const plaza = plazaLamps \? plazaLampFragment\(plazaLamps,low\) : null/);
  const parsed=[...bridge.matchAll(/plazaFalloff\(vOP\.xz - vec2\(([-.\d]+), ([-.\d]+)\)\)/g)].map(m=>[+m[1],+m[2]]);
  assert.equal(parsed.length,4);
  for(let i=0;i<4;i++)assert.ok(Math.hypot(parsed[i][0]-anchors[i][0],parsed[i][1]-anchors[i][2])<.001);
