@@ -139,14 +139,17 @@ const LOOK = {
       totalEmissiveRadiance += vec3(0.53, 0.8, 1.0) * (fres * 0.36 + fl * 0.29)
         + vec3(0.12, 0.54, 1.0) * charge * (0.08 + drive * 0.16 + fl * 0.63);`,
     sail: `float fl = tlFlash(T, uTlSeed);
+      float field = smoothstep(0.215,0.38,length((U-0.5)*vec2(1.58,1.0)));
+      // Lift the pale thread without greying the dark ground.
+      diffuseColor.rgb *= mix(vec3(2.08,1.42,1.13),vec3(1.),field);
       float y = 1.0 - U.y;
       float seed = 1.7 + uTlSeed * 19.0;
       float bend = 0.14 * tlJag(y * 7.0, seed) + 0.046 * tlJag(y * 23.0, seed + 1.0);
       float path = abs(U.x - 0.5 - turn * 0.065 * y) - 0.38 + 0.13 * y + bend;
       float fork = path - (y - 0.44) * 0.55;
-      float leader = tlLine(path, 0.009) + 0.7 * tlLine(fork, 0.006) * smoothstep(0.44, 0.49, y);
+      float leader = field*(tlLine(path, 0.009) + 0.7 * tlLine(fork, 0.006) * smoothstep(0.44, 0.49, y));
       float run = smoothstep(0.42, 1.0, cos(6.28 * y - T * 4.3 + seed));
-      float aura = 1.0 - smoothstep(0.0, 0.08, abs(path));
+      float aura = field*(1.0 - smoothstep(0.0, 0.08, abs(path)));
       totalEmissiveRadiance += vec3(0.5, 0.81, 1.0) * (leader * (0.22 + 0.56 * run + fl * 1.7) + fl * 0.13)
         + vec3(0.1, 0.36, 1.0) * aura * (0.19 + drive * 0.13 + 0.29 * run + fl * 0.6);` },
   admiral: { outline: 0x3a2a08, hullK: 1.0, emissive: 0x0c0802, glow: 0xffe2a8,

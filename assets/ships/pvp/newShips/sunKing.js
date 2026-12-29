@@ -42,6 +42,9 @@ void shipFx(inout vec3 base, inout vec3 emit, vec3 P, vec3 W, vec3 N, vec3 Nf, v
     float disc = (1.0-smoothstep(0.131,0.144,r))*smoothstep(0.38,0.72,lum);
     float ring = nsLine(r-0.167,0.011);
     float light = smoothstep(0.26,1.0,cos(a-1.65*uNT));
+    // Reserve the central woven device. Keep the rays outside the skull.
+    float reserve = 0.12 + 0.88*smoothstep(0.16,0.26,r);
+    disc *= reserve; ring *= reserve; rays *= reserve;
     float gild = max(rays,max(disc,ring));
     base = mix(base*vec3(0.98,0.94,0.87),mix(amber,gold,light),gild);
     emit += gold*(rays*0.26+disc*0.15)+flare*(ring*(0.58+light)+gild*(0.36*light+0.23*surge));

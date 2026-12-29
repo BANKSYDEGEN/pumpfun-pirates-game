@@ -160,9 +160,25 @@ function bakeCabin(room,B,door,lite,plan){
   for(let i=0;i<=beams;i++){
     const z=.1+(L-.2)*i/beams;
     box('walnut',0,H-.209,z,2*B,.155,.157);
-    if(!lite)box('teak',0,H-.283,z,2*B,.026,.113);
+    if(!lite){
+      box('teak',0,H-.283,z,2*B,.026,.113);
+      for(const side of [-1,1]){
+        box('walnut',side*(B-.253),H-.423,z,.5,.108,.132,[0,0,-side*.74]);
+        box('brass',side*(B-.504),H-.286,z,.058,.042,.165);
+      }
+    }
   }
-  for(const x of [-.58,.58])box('ebony',x,H-.172,L/2,.087,.062,L);
+  for(const x of [-.58,.58]){
+    box('ebony',x,H-.172,L/2,.087,.062,L);
+    if(!lite)box('brass',x,H-.203,L/2,.017,.012,L);
+  }
+  if(!lite)for(let i=0;i<beams;i++){
+    const length=(L-.2)/beams;
+    const z=.1+length*(i+.5);
+    box('paint',0,H-.16,z,1.09,.029,length-.136);
+    add('brass',new THREE.OctahedronGeometry(1),[0,H-.177,z],zero,[.057,.019,.101]);
+    for(const side of [-1,1])box('brass',0,H-.18,z+side*(length/2-.128),1.03,.015,.017);
+  }
   // Join the stair backs to the sides of the cabin and frame the passage.
   for(const s of [-1,1]){
     const w=B-.695;
@@ -319,7 +335,14 @@ function bakeCabin(room,B,door,lite,plan){
     for(const [cy,h] of [[.533,.705],[1.604,1.055]]){
       box('teak',x,dy+cy,dz+.086,.484,h,.061);
       box('ebony',x,dy+cy,dz+.118,.399,h-.09,.017);
-      box('walnut',x,dy+cy,dz+.131,.361,h-.135,.028);
+      box(lite?'walnut':'paint',x,dy+cy,dz+.131,.361,h-.135,.028);
+      if(!lite){
+        for(const side of [-1,1]){
+          box('brass',x+side*.158,dy+cy,dz+.148,.011,h-.19,.012);
+          box('brass',x,dy+cy+side*(h-.19)/2,dz+.148,.327,.013,.013);
+        }
+        add('gilding',new THREE.OctahedronGeometry(.057),[x,dy+cy,dz+.147],zero,[1,1.68,.31]);
+      }
     }
     box('brass',s*.552,dy+dh/2,dz+.094,.011,dh-.135,.018);
     for(const h of [.18,1.01,2.151]){

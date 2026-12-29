@@ -58,13 +58,17 @@ void shipFx(inout vec3 base, inout vec3 emit, vec3 P, vec3 W, vec3 N, vec3 Nf, v
 #ifndef NS_LOW
   stars += 0.54*galaxy*nsStars(chart*3.14+0.2);
 #endif
-  base = base*0.43 + vec3(0.009,0.014,0.068) + nebula*0.47;
+  // Keep the embroidery legible while the star field and comet move.
+  float edge = sail ? smoothstep(.185,.35,length((uv-.5)*vec2(1.62,1.))) : 1.;
+  nebula *= mix(.12,1.,edge);
+  stars *= edge;
+  base = base*mix(.88,.43,edge) + vec3(0.009,0.014,0.068) + nebula*0.47;
   emit += nebula*0.58 + ice*stars*(1.0+surge+0.54*nsDrive) + vec3(0.14,0.21,0.59)*fres*0.4;
   if (sail) {
     vec2 a=vec2(.18,.72), b=vec2(.36,.55), c=vec2(.52,.66), d=vec2(.64,.42), e=vec2(.82,.50), f=vec2(.45,.25);
     float l = min(min(nsSeg(uv,a,b),nsSeg(uv,b,c)),min(min(nsSeg(uv,c,d),nsSeg(uv,d,e)),nsSeg(uv,d,f)));
     float node = min(min(min(length(uv-a),length(uv-b)),min(length(uv-c),length(uv-d))),min(length(uv-e),length(uv-f)));
-    float thread = nsLine(l,0.005), jewel = 1.0-smoothstep(0.009,0.028,node);
+    float thread = edge*nsLine(l,0.005), jewel = edge*(1.0-smoothstep(0.009,0.028,node));
     // The comet keeps a continuous orbit as the wheel turns and grows a tail under sail.
     vec2 dial = (uv-0.5)*vec2(1.0,1.11);
     float r = length(dial), t = 0.84*uNT+0.48*nsTurn;
