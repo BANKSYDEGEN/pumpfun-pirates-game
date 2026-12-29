@@ -54,3 +54,19 @@ export const crabSites=[
 export const crabReach=1.7, crabCooldown=600000;
 export const atPatch=(site,w)=>!!site&&[w.x,w.y,w.z].every(Number.isFinite)&&
   Math.abs(w.y-site.y)<1.55&&Math.hypot(w.x-site.x,w.z-site.z)<=3.35;
+
+// The old six southeastern patches now sit on the deep offshore floor.
+// These are only decorative V9 crab placements, surveyed on the present
+// shoreline. Do not use them for the legacy receipt/pickup coordinates.
+const VISUAL_SHORE_RELOCATIONS=Object.freeze({
+  tide_137:Object.freeze([425,411,1.06]),
+  tide_139:Object.freeze([503,669,.92]),
+  tide_141:Object.freeze([445,415,.99]),
+  tide_145:Object.freeze([457,415,.94]),
+  tide_147:Object.freeze([469,415,.93]),
+  tide_149:Object.freeze([515,661,.93])
+});
+export const visualCrabSites=Object.freeze(crabSites.map(site=>{
+  const pos=VISUAL_SHORE_RELOCATIONS[site.slot];
+  return pos?Object.freeze({...site,x:pos[0],z:pos[1],y:pos[2]}):site;
+}));

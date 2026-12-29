@@ -6,7 +6,7 @@ const {MARINE_SCALE,LENGTH,ASPECT,ageScale}=await import('../js/marineV9.js');
 const {seaLife,SHARK_ENCOUNTER,createCoastalMarineLife,createHarborGillShoals}=await import('../js/seaLife.js');
 const {spans}=await import('../js/island/shoreLifeV9.js');
 const {wildCrabs}=await import('../js/island/wildCrabs.js');
-const {crabSites}=await import('../js/island/crabSites.js');
+const {crabSites,visualCrabSites}=await import('../js/island/crabSites.js');
 const {contactField}=await import('../js/wildlifeContact.js');
 const matrix=new T.Matrix4();
 const close=(a,b,key)=>assert.ok(Math.abs(a-b)<.0001,key+' '+a+' vs '+b);
@@ -69,10 +69,10 @@ test('each inventory-color crab scales its actual span and clears pirate boots',
   assert.ok(Math.hypot(site.x-v.x,site.z-v.z)>=width/2+.28);
  }
 });
-test('scaled crab footprint fits all authored map sand anchors',async()=>{
+test('scaled crab footprint fits all authored visual sand anchors',async()=>{
  globalThis.location={search:'?coast=1'};
  const FM=await import('../js/island/foot.js'),ground=(x,z)=>FM.H(...FM.CO.fromHarbor(x,z));
- for(const site of crabSites){
+ for(const site of visualCrabSites){
    const y=ground(site.x,site.z),r=spans[site.id]*.46;
    for(const [dx,dz] of [[r,0],[-r,0],[0,r],[0,-r]]){
      const v=ground(site.x+dx,site.z+dz);

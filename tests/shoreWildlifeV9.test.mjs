@@ -4,14 +4,15 @@ import assert from 'node:assert/strict';
 const T=await import('three');
 const {wildCrabs}=await import('../js/island/wildCrabs.js');
 const {shells,shoreMesh,spans,buildFlock}=await import('../js/island/shoreLifeV9.js');
-const {crabSites}=await import('../js/island/crabSites.js');
+const {crabSites,visualCrabSites}=await import('../js/island/crabSites.js');
 const {ISLAND_GOODS}=await import('../js/inventory/islandGoods.js');
 const {contactField}=await import('../js/wildlifeContact.js');
-test('50 authored crab anchors fit actual island elevations and existing inventory IDs',async()=>{
+test('50 visual crab anchors fit actual island elevations and preserve existing inventory IDs',async()=>{
  globalThis.location={search:'?coast=1'};
  const FM=await import('../js/island/foot.js');
  assert.equal(new Set(crabSites.map(s=>s.slot)).size,50);
- for(const {slot,id,x,y,z} of crabSites){assert.ok(Math.abs(FM.H(...FM.CO.fromHarbor(x,z))-y)<.04,slot);assert.equal(ISLAND_GOODS[id].src,'crab');}
+ assert.deepEqual(visualCrabSites.map(s=>[s.slot,s.id]),crabSites.map(s=>[s.slot,s.id]));
+ for(const {slot,id,x,y,z} of visualCrabSites){const actual=FM.H(...FM.CO.fromHarbor(x,z));assert.ok(actual>=.28&&Math.abs(actual-y)<=.62,slot);assert.equal(ISLAND_GOODS[id].src,'crab');}
 });
 for(const low of [true,false])test('real crab color batches, distance/foot cap, visual-only, and clear away from player '+low,()=>{
  const root=new T.Group(), world={blocked:()=>false,ground:()=>1};

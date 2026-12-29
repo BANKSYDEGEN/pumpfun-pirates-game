@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {shoreMesh,spans} from './shoreLifeV9.js';
-import {crabSites} from './crabSites.js';
+import {visualCrabSites as crabSites} from './crabSites.js';
 // Visual-only native encounter roster. Pickup is deliberately unavailable
 // until a trusted server-side position receipt exists. No inventory hooks.
 export function wildCrabs(root,world,{low=false}={}){
