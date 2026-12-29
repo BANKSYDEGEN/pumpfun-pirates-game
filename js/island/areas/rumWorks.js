@@ -303,14 +303,49 @@ function rotor(w,low,far) {
   cyl('wood',brass,0,0,-.29,.23,.32,.22,10,PI/2);
 }
 
+// Coopered barrel, local axis +y (rotated onto the rack by the writer).
+// Four smooth stave rings and two flat end fans use exactly the old two
+// overlapping cylinders' 96 triangles. Keep the original footprint and
+// iron hoop/face/bung positions; Low and Far retain their old compact art.
+export function cooperageCaskGeometry() {
+  const n=12,ys=[-.69,-.255,.255,.69],rs=[.441,.47,.47,.441];
+  const p=[],normal=[],uv=[],idx=[];
+  for(let i=0;i<ys.length;i++){
+    const slope=-.058*ys[i]/(.69*.69);
+    for(let j=0;j<=n;j++){
+      const a=2*PI*j/n,c=Math.cos(a),s=Math.sin(a),l=Math.hypot(1,slope);
+      p.push(rs[i]*c,ys[i],rs[i]*s);normal.push(c/l,-slope/l,s/l);uv.push(j/n,(ys[i]+.69)/1.38);
+    }
+  }
+  for(let i=0;i<ys.length-1;i++)for(let j=0;j<n;j++){
+    const a=i*(n+1)+j,b=a+1,c=a+n+1,d=c+1;idx.push(a,c,b,b,c,d);
+  }
+  for(const sign of sides){
+    const center=p.length/3,y=sign*.69;
+    p.push(0,y,0);normal.push(0,sign,0);uv.push(.5,.5);
+    for(let j=0;j<n;j++){
+      const a=2*PI*j/n,c=Math.cos(a),s=Math.sin(a);
+      p.push(.441*c,y,.441*s);normal.push(0,sign,0);uv.push(.5+.5*c,.5+.5*s);
+    }
+    for(let j=0;j<n;j++){
+      const a=center+1+j,b=center+1+(j+1)%n;
+      if(sign>0)idx.push(center,b,a);else idx.push(center,a,b);
+    }
+  }
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  g.setAttribute('normal',new T.Float32BufferAttribute(normal,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
+  return g;
+}
 function cooperage(w,low,far) {
-  const {box,cyl,ring,link}=w;
+  const {box,cyl,ring,link,emit,turn}=w;
+  const cask=!low&&!far?cooperageCaskGeometry():null;
   for(const [x,z,n] of stacks) {
     box('wood',end,x,.16,z,n,.29,1.4);
     if(far) { box('wood',oak,x,.94,z,n*.96,1.8,1.37);continue; }
     for(let row=0;row<2;row++)for(let i=0;i<n-row;i++) {
       const ox=x+(i-(n-1-row)/2)*.967,y=.76+row*.85;
-      cyl('wood',i%2?oak:beam,ox,y,z,.441,.441,1.38,low?8:12,PI/2);
+      if(cask)emit(cask,'wood',i%2?0xc0874f:0x926039,ox,y,z,turn(PI/2));
+      else cyl('wood',i%2?oak:beam,ox,y,z,.441,.441,1.38,8,PI/2);
       for(const s of sides){
         cyl('metal',iron,ox,y,z+.58*s,.477,.477,.123,low?8:12,PI/2);
         if(!low)cyl('wood',oak,ox,y,z+.685*s,.379,.379,.055,12,PI/2);
@@ -319,9 +354,10 @@ function cooperage(w,low,far) {
           cyl('wood',tar,ox,y-.187,z+.706*s,.053,.053,.047,6,PI/2);
         }
       }
-      if(!low)cyl('wood',i%2?0xc0874f:0x926039,ox,y,z,.47,.47,.88,low?8:12,PI/2);
+
     }
   }
+  cask?.dispose();
   for(const [x,z,r] of vats){
     const h=1.68*r;
     cyl('wood',oak,x,h*.5,z,r*.96,r,h,low?12:20);
