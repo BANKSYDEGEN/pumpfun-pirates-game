@@ -64,6 +64,28 @@ const fs=`
    #include <colorspace_fragment>
    #include <fog_fragment>
  }`;
+// Cylinder caps repeat the same center vertex once per radial segment.
+// Merge only bit-identical complete position/normal/UV tuples once per
+// cached primitive. Preserve index order, winding, groups and all surface
+// records; never weld a normal or UV seam. Box UV fitting is not involved.
+export function compactTavernCylinder(g){
+ const names=['position','normal','uv'],attrs=names.map(k=>g.attributes[k]);
+ const bits=attrs.map(a=>new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length));
+ const n=attrs[0].count,found=new Map(),keep=[],remap=new Uint32Array(n);
+ for(let i=0;i<n;i++){
+  let key='';for(let j=0;j<attrs.length;j++)for(let k=0;k<attrs[j].itemSize;k++)key+=bits[j][i*attrs[j].itemSize+k]+',';
+  let dst=found.get(key);if(dst===undefined){dst=keep.length;found.set(key,dst);keep.push(i)}remap[i]=dst;
+ }
+ if(keep.length===n)return g;
+ for(let j=0;j<attrs.length;j++){
+  const a=attrs[j],out=new Float32Array(keep.length*a.itemSize),words=new Uint32Array(out.buffer);
+  for(let i=0;i<keep.length;i++)for(let k=0;k<a.itemSize;k++)words[i*a.itemSize+k]=bits[j][keep[i]*a.itemSize+k];
+  g.setAttribute(names[j],new T.BufferAttribute(out,a.itemSize,a.normalized));
+ }
+ const index=g.index.array,remapped=new index.constructor(index.length);
+ for(let i=0;i<index.length;i++)remapped[i]=remap[index[i]];
+ g.setIndex(new T.BufferAttribute(remapped,1));return g;
+}
 export function joinery(parent,low,albedos=null){
  let seed=11283;
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -105,7 +127,7 @@ export function joinery(parent,low,albedos=null){
  const box=(x,y,z,w,h,d,color,mat='wood',yaw=0,rx=0,rz=0)=>stamp(cube,x,y,z,w,h,d,color,mat,rotate(rx,yaw,rz),1,1,true);
  function cyl(x,y,z,rt,rb,h,color,mat='wood',n=12,rx=0,rz=0){
   const ratio=rt/Math.max(rb,.0001),k='c'+n+':'+ratio;
-  if(!cache.has(k))cache.set(k,new T.CylinderGeometry(ratio,1,1,n));
+  if(!cache.has(k))cache.set(k,compactTavernCylinder(new T.CylinderGeometry(ratio,1,1,n)));
   stamp(cache.get(k),x,y,z,rb,h,rb,color,mat,rotate(rx,0,rz),rb*2,h/2);
  }
  function ring(x,y,z,r,t,color,mat='metal',rx=0,ry=0){
