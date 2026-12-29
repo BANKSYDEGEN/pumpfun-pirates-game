@@ -97,16 +97,22 @@ function surface(low,far){
       `)
       .replace('#include <emissivemap_fragment>',`
         #include <emissivemap_fragment>
-        float flame=1.+.054*sin(shopTime*5.2+vShop.z)+.028*sin(shopTime*13.);
+        float phase=vEntry.x*.64+vEntry.y*.22;
+        float flame=1.+.027*sin(shopTime*4.21+phase)+.012*sin(shopTime*7.67+phase*1.72);
         ${STREET_BOUNCE}
         vec3 room=vec3(.19,.141,.107)+vec3(1.75,.89,.34)*vShop.y*flame;
         float outside=step(.1,vEntry.z)*max(smoothstep(-.64,-.08,vEntry.y),smoothstep(4.55,5.2,vShop.z));
         // The falloff is evaluated on the wall, not across the triangle.
         vec3 delta=vec3(abs(vEntry.x)-vEntry.z,vEntry.y-.494,vShop.z-2.861);
-        float pool=1./(1.+1.46*dot(delta,delta));
-        vec3 frontage=streetFill+vec3(.68,.331,.110)*pool*flame*mix(.48,1.,streetNight);
+        // Shade the beam underneath the cap and warm the lower wall.
+        float down=1.-smoothstep(-.26,.61,delta.z);
+        float pool=(.55+.62*down)/(1.+1.38*dot(delta,delta));
+        vec3 frontage=streetFill+vec3(.83,.396,.135)*pool*flame*mix(.39,1.,streetNight);
         totalEmissiveRadiance+=diffuseColor.rgb*mix(room,frontage,outside);
-        if(sku==11.)totalEmissiveRadiance+=diffuseColor.rgb*mix(2.6,1.55,outside)*flame;
+        if(sku==11.){
+          float face=.78+.22*abs(dot(normal,normalize(vViewPosition)));
+          totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.68)*mix(2.37,1.61,outside)*face*flame;
+        }
         if(sku==8.)totalEmissiveRadiance+=diffuseColor.rgb*mix(.72,.54,outside);
         if(castMetal||enamel){
           float fres=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);

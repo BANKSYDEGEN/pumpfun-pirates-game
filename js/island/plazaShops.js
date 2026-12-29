@@ -149,6 +149,31 @@ const DIST = { high: [0, 42, 120], low: [0, 38] };
 // createGuns poses). &batteryglb=0 = the procedural battery art.
 export let BATTERY_KIT = null;
 const BATTERY_GLB_ON = !(Q && Q.get('batteryglb') === '0');
+// Frosted lantern panes. Preserve the baked paint, including any cooler festival
+// colours. Front faces transmit the light, side faces catch a narrow reflection.
+const glazed=new WeakSet();
+function finishLanternGlass(m) {
+  if(!m?.isMeshBasicMaterial||glazed.has(m))return m;
+  glazed.add(m);
+  const compile=m.onBeforeCompile,key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>key+'_quayglass';
+  m.onBeforeCompile=function(s,renderer) {
+    compile.call(this,s,renderer);
+    const varying='varying float paneLight;\n';
+    s.vertexShader=varying+s.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+      vec3 paneNormal=normalMatrix*normal;
+      paneLight=clamp(abs(dot(paneNormal,mvPosition.xyz))*inversesqrt(max(.000001,dot(paneNormal,paneNormal)*dot(mvPosition.xyz,mvPosition.xyz))),0.,1.);
+    `);
+    s.fragmentShader=varying+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      float glassF=smoothstep(.02,.94,paneLight);
+      float trim=1.-smoothstep(0.,.15,paneLight);
+      vec3 transmitted=diffuseColor.rgb*mix(vec3(.84,.63,.47),vec3(1.,.98,.91),glassF);
+      diffuseColor.rgb=transmitted+vec3(.086,.052,.027)*trim+.045*glassF*glassF*diffuseColor.r;
+    `);
+  };
+  m.needsUpdate=true;return m;
+}
+
 function deq(src, m) {   // quantized glTF attributes -> float geometry in the parent frame (InstancedMesh / merge friendly)
   const g = new THREE.BufferGeometry();
   for (const k of ['position', 'normal', 'color', 'uv']) { const a = src.attributes[k]; if (!a) continue; const n = Math.min(a.itemSize, 3), out = new Float32Array(a.count * n);   // uv = the library layer code
@@ -277,7 +302,7 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/battery${low ? '_low' : ''}.glb`).then(gl => {
     gl.scene.updateMatrixWorld(true); const root = gl.scene.getObjectByName('battery'), inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), rel = new THREE.Matrix4();
     const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low); solid.name = 'battery_solid';   // paving lies 3-7 mm over the terrain
-    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'battery_glow';   // [cannon-hill] braziers / lanterns
+    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'battery_glow'; if(!low)finishLanternGlass(glow);   // [cannon-hill] braziers / lanterns
     const merged = (name, want = 'solid') => { const node = gl.scene.getObjectByName(name); if (!node) return null; const parts = [];
       node.traverse(mm => { if (mm.isMesh && (/glow/.test(mm.material?.name || '') ? 'glow' : 'solid') === want) { rel.multiplyMatrices(inv, mm.matrixWorld); parts.push(deq(mm.geometry, rel)); } }); if (!parts.length) return null;
       const g = parts.length > 1 ? mergeGeometries(parts, false) : parts[0]; if (parts.length > 1) parts.forEach(p => p.dispose()); g.computeBoundingSphere(); return g; };
@@ -402,7 +427,7 @@ function loadDocks(low) {
     const wood = dockWoodMaterial(low); wood.name = 'dock_wood';
     const nearWood = !low && gfxFlags.ultra && LIB_ON ? dockWoodMaterial(low, true) : wood; nearWood.name = 'dock_wood';
     const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low); solid.name = 'dock_solid';
-    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'dock_glow';
+    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'dock_glow'; if(!low)finishLanternGlass(glow);
     const pick = (m, lv) => /wood/.test(m.name) ? (lv === 0 ? nearWood : wood) : /glow/.test(m.name) ? glow : solid;
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), chunks = [];
     gl.scene.traverse(o => { if (!/^dock_[a-zA-Z0-9]+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const lods = []; const jetty=/^dock_J([1-5])$/.exec(o.name), deckY=jetty?[2.907,2.821,2.75,2.75,2.75][+jetty[1]-1]:0;
@@ -609,7 +634,7 @@ export function plazaShopsReady(low, renderer = null) {
   const url = `assets/island/plaza_shops${low ? '_low' : ''}.glb`;
   const storefronts = TRADE_ROW_ON ? null : new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then(gl => {
     const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low); solid.name = 'plaza_shops_solid';
-    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'plaza_shops_glow';
+    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'plaza_shops_glow'; if(!low)finishLanternGlass(glow);
     const glass = new THREE.MeshBasicMaterial({ color: 0xd8eef6, transparent: true, opacity: 0.22, depthWrite: false }); glass.name = 'plaza_shops_glass';
     if (!low) {
       // Blue sky at grazes, warm room tint at normal incidence.

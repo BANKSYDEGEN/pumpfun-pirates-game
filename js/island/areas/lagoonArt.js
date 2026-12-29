@@ -455,10 +455,10 @@ export function rippleSheet({ DOCK, LAKE, low }) {
 export function lanternGlow(list, low) {
   const p = new Float32Array(list.length * 3), s = new Float32Array(list.length); list.forEach((q, i) => { p.set(q, i * 3); s[i] = hash(i, 71); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
-  const m = pointsMat(null, `attribute float aS; uniform float uTime; uniform float uPx; varying float vF; void main(){ vF = 0.8 + 0.2 * sin(uTime * (7.0 + aS * 5.0) + aS * 30.0) * sin(uTime * 3.1 + aS * 9.0);
+  const m = pointsMat(null, `attribute float aS; uniform float uTime; uniform float uPx; varying float vF; void main(){ vF = 0.975 + 0.025 * sin(uTime * (3.0 + aS * 2.0) + aS * 30.0) * sin(uTime * 3.1 + aS * 9.0);
       vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = ${low ? '90.0' : '130.0'} * uPx / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }`,
-    `varying float vF; void main(){ float d = length(gl_PointCoord - 0.5); float core = smoothstep(0.12, 0.0, d), halo = smoothstep(0.5, 0.0, d);
-      gl_FragColor = vec4(vec3(1.0, 0.78, 0.38) * (halo * 0.45 + core) * vF, 1.0); }`, true);
+    `varying float vF; void main(){ float d = length(gl_PointCoord - 0.5); float core = exp(-228.0*d*d), halo = exp(-21.0*d*d)*(1.0-smoothstep(0.37,0.5,d));
+      gl_FragColor = vec4(vec3(1.0, 0.59, 0.24) * (halo * 0.35 + core*0.74) * vF, 1.0); }`, true);
   g.addEventListener('dispose', () => m.dispose());
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 9; pts.name = 'lagoon_lantern_glow'; return { pts, mat: m };
 }
