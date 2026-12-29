@@ -488,7 +488,29 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
           if(!far)for(const s of sides){
             B('iron',coal,x,.53,v+s*.55,1.62,1.13,.15);
             B('brass',gold,x+s*.28,1.32,v,.45,.19,.92,.14*s);
-            if(detail)for(let k=0;k<5;k++)B('glass',[0xff3c40,0x13d28c,0x63dfff][k%3],x+s*.4,1.46,v-.52+k*.24,.16,.2,.17,k,.4);
+            if(detail)for(let k=0;k<5;k++){
+              // Ten cut jewels replace the ten old cubes. Eight faces per
+              // jewel, varied facet shade; preserve the existing chest art
+              // footprint and the High detail triangle allowance.
+              const gx=x+s*.40,gz=v-.52+k*.24,gy=1.46,r=.112;
+              const c=[0xff3c40,0x13d28c,0x63dfff][(k+(s>0?1:0))%3];
+              const top=[gx,gy+.107,gz],bottom=[gx,gy-.098,gz];
+              const ring=Array.from({length:4},(_,i)=>{
+                const a=(i+.5)*Math.PI/2+k*.17;
+                return [gx+Math.cos(a)*r,gy,gz+Math.sin(a)*r];
+              });
+              for(let i=0;i<4;i++){
+                const j=(i+1)%4;
+                P.tri('glass',c,top,ring[j],ring[i],i%2?1:.86);
+                P.tri('glass',c,bottom,ring[i],ring[j],i%2?.83:.96);
+              }
+            }
+          }
+          // Two gold coin stacks take the remaining 40 triangles
+          // (five-sided capped discs). These are decorative only.
+          if(detail)for(let k=0;k<2;k++){
+            const gx=x+((k%2)-.5)*.21,gz=v+(k-.5)*.60;
+            R('brass',k===1?0xffcf55:0xe6aa3f,[gx,1.28,gz],[gx,1.333+.012*k,gz],.108,5);
           }
         }
         break;
