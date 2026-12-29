@@ -175,7 +175,8 @@ class Layer {
     }
     this.by.clear();
     this.group.children.forEach(o => o.traverse(c => { if (c.geometry) c.userData.sharedGeo = true; }));
-    return { parts, outlines, extras: this.group, box: box3 };
+    if(this.rudder)box3.union(this.rudder.box);
+    return { parts, outlines, extras: this.group, box: box3, ...(this.rudder ? {rudder:this.rudder} : {}) };
   }
 }
 
@@ -608,11 +609,11 @@ const PARTS = {
   },
   // RUDDER / STERN: oak rudder with iron pintles → bigger + ship's wheel → stern gallery, gold wheel, big stern lanterns
   rudder(A, T, Ly, ship) {
-    if (!T.rudder) return;
+    const R=new Layer('rudder-moving');
     // Scale blade area below the cabin sole. Cap the stock at the
     // transom beam, leaving all of the gallery lights above it unobstructed.
     const { k } = A, back = A.zAt(0), floor = A.deckAt(0.37), zs = back-0.31;
-    const heel = A.shape.keel(0.02)+0.07, width = 0.85*T.rudder*k;
+    const heel = A.shape.keel(0.02)+0.07, width = 0.85*(T.rudder||.85)*k;
     const head = floor-0.68, height = head-heel, metal = T.gold ? M.gold : M.iron;
     const profile = new THREE.Shape();
     profile.moveTo(0,heel); profile.lineTo(width*0.88,heel);
@@ -621,9 +622,9 @@ const PARTS = {
     profile.lineTo(width*0.48,head); profile.lineTo(0,head); profile.closePath();
     const blade = new THREE.ExtrudeGeometry(profile, {depth:0.18,bevelSize:0.026,
       bevelThickness:0.02,bevelSegments:1,curveSegments:3});
-    Ly.add(M.oak,blade,[-0.09,0,zs],[0,Math.PI/2,0]);
+    R.add(M.oak,blade,[-0.09,0,zs],[0,Math.PI/2,0]);
     const stockY = floor-(T.gallery ? 0.34 : 0.09);
-    Ly.span(M.oak,[0,heel,zs],[0,stockY,zs],0.109,0.143,10);
+    R.span(M.oak,[0,heel,zs],[0,stockY,zs],0.109,0.143,10);
     Ly.add(metal,cyl(0.162,0.169,0.13,10),[0,stockY,zs]);
     Ly.add(M.iron,box(0.29,0.13,0.35,0.02),[0,stockY,zs+0.18]);
     for (const f of [0.15,0.49,0.84]) {
@@ -631,11 +632,13 @@ const PARTS = {
       Ly.add(M.iron,box(0.34,0.1,0.4,0.016),[0,y,zs+0.16]);
       Ly.add(metal,cyl(0.175,0.175,0.15,10),[0,y,zs]);
       if (T.straps) {
-        Ly.add(metal,box(0.248,0.101,d,0.017),[0,y,zs-d/2]);
+        R.add(metal,box(0.248,0.101,d,0.017),[0,y,zs-d/2]);
         if (!LO) for (const sx of [-1,1]) for (const u of [0.41,0.86])
-          Ly.add(M.rivet,RIVET,[sx*0.126,y,zs-d*u],[0,0,0],0.44);
+          R.add(M.rivet,RIVET,[sx*0.126,y,zs-d*u],[0,0,0],0.44);
       }
     }
+    Ly.rudder={...R.build(),z:zs};
+    if(!T.rudder)return; // base tier gets a working blade, not paid stern cosmetics
     const half = ship.userData.captainRoute.room.half+0.12;
     const trim = T.gold ? M.gold : M.oak;
     if (T.gallery) {
@@ -1153,6 +1156,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   yield;
   const { H, S, nG, nV, hull } = planHull(lv, opts, skin, skinBuildOpts(skin, LO ? 'low' : 'high') || {});
   yield;
+  hull.compiledRudder=true; // the trait compiler owns the real blade, including stock tier
   const ship = yield* buildShipSteps(hull, work);
   yield;
   const ud = ship.userData, A = anchors(ud, lv);
@@ -1178,6 +1182,17 @@ function* buildCompiledSteps(lv, opts, skin, work) {
     yield;
     const tpl = partSet(id, A, lv, ship, skin);
     ud.traitBoxes[id] = tpl.box;
+    if(tpl.rudder){
+      const R=tpl.rudder,pivot=new THREE.Group();pivot.name='ship-rudder';pivot.position.z=R.z;
+      for(const p of [...R.parts,...R.outlines]){
+        const mat=p.slot?M[p.slot]:p.mat,geo=p.geo.clone().translate(0,0,-R.z);
+        const m=new THREE.Mesh(geo,mat);m.userData.noMerge=true;
+        if(mat.side===THREE.BackSide&&mat.isMeshBasicMaterial){m.userData.outline=true;m.renderOrder=0;}
+        else {m.castShadow=m.receiveShadow=!!opts.shadows&&!mat.isMeshBasicMaterial;}
+        pivot.add(m);
+      }
+      ud.body.add(pivot);ud.rudder=pivot;
+    }
     for (const p of [...tpl.parts, ...tpl.outlines]) {
       const mat = p.slot ? M[p.slot] : p.mat;
       if (!buckets.has(mat)) buckets.set(mat, []);

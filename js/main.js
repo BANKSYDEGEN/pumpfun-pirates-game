@@ -38,7 +38,7 @@ import { crewGear } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's 
 import { initHarborCard } from './harborCard.js'; // [v106] compact phone harbor card // [v106] your crew wears your hat + clothes
 import { getLocalGear, getLocalColors } from './pirateGear.js'; // [v101] v4 pirates as the ship crew
 import { warmProceduralDeck } from './shipFinish.js';
-import { buildShip, animateShip, makeSkullTexture, makePillTexture, wind, disposeShip, ENEMY_SCHEMES, stretchFor, setShipDetail } from './ships.js';
+import { buildShip, animateShip, makeSkullTexture, makePillTexture, wind, disposeShip, ENEMY_SCHEMES, stretchFor, setShipDetail, updateShipRudder } from './ships.js';
 import { makeChest, chestTime, createIslands } from './props.js';
 import { toon } from './toon.js'; // [enemy variety] ram spike
 import { FX, shipRoundShotSkin } from './fx.js';
@@ -1167,6 +1167,7 @@ function floatShip(s, dt) {
   s.mesh.position.set(s.x, s.y + sinkY + HULL_LIFT * (s.mesh.userData.depth || 3), s.z); // [v97] hulls ride higher (more freeboard); visual only, s.y (gameplay) unchanged
   s.mesh.rotation.set(0, s.yaw, 0);
   s.mesh.userData.body.rotation.set(s.pitch + sinkPitch, 0, s.roll + sinkRoll);
+  updateShipRudder(s,dt);
 }
 
 function moveShip(s, dt, targetSpeed, turnInput) {

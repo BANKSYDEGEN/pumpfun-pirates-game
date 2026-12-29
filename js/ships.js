@@ -614,6 +614,31 @@ export function finishBuild(steps) {
   do { step = steps.next(); } while (!step.done);
   return step.value;
 }
+// A small steering blade for raw, uncompiled vessels. Compiled ships use
+// their exact fitted upgrade blade and are never given a duplicate.
+export function addSimpleRudder(ship,{back,heel,head,width,depth,material}){
+  if(ship.userData.rudder||![back,heel,head,width,depth].every(Number.isFinite)||head<=heel||width<=0||depth<=0)return ship.userData.rudder||null;
+  const z=back-.025*depth,thickness=.065*depth;
+  const shape=new THREE.Shape();shape.moveTo(0,heel);shape.lineTo(width*.82,heel);shape.lineTo(width,heel+(head-heel)*.57);shape.lineTo(width*.48,head);shape.lineTo(0,head);shape.closePath();
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false,curveSegments:1});
+  geo.rotateY(Math.PI/2);geo.translate(-thickness/2,0,0);
+  const pivot=new THREE.Group();pivot.name='ship-rudder';pivot.position.z=z;
+  const blade=new THREE.Mesh(geo,material);blade.userData.noMerge=true;blade.castShadow=false;pivot.add(blade);
+  ship.userData.body.add(pivot);ship.userData.rudder=pivot;return pivot;
+}
+export function updateShipRudder(s,dt,now=performance.now()){
+  const p=s?.mesh?.userData?.rudder;if(!p||!Number.isFinite(dt)||dt<=0)return;
+  let turn=Number.isFinite(s.turn)?s.turn:0;
+  // Guest Pilly snapshots carry yaw-rate but no explicit helm input.
+  // Use it only for this visual pivot, never write simulation/roll state.
+  if(s.remote&&s.net?.kind==='bot'){
+    const st=s.netState,k=.62*(s.turnMul||1)*(.35+.65*Math.min(1,Math.max(0,(s.speed||0)/6)));
+    turn=Number.isFinite(st?.yr)&&Number.isFinite(st?.at)&&now>=st.at&&now-st.at<3000?st.yr/Math.max(.01,k):0;
+  }
+  if(s.alive===false)turn=0;
+  const target=-Math.max(-1,Math.min(1,turn))*.49;
+  p.rotation.y+=(target-p.rotation.y)*(1-Math.exp(-Math.min(.5,dt)*8));
+}
 export function buildShip(opts) { return finishBuild(buildShipSteps(opts)); }
 
 export function* buildShipSteps(opts, work) {
@@ -1269,6 +1294,7 @@ export function* buildShipSteps(opts, work) {
   // transform is read from the live scene node, not the combat hit box.
   ship.userData.swimHull=shipSwimProfile({len,beam,depth,stretch,quarters,boarding});
   ship.userData.layout = { shape, deckDrop, mastDefs, cab: { z: cabZ, l: cabL, w: cabW, h: cabH, y0: cabY0 }, bowY, bsL, flagPole, zAt, stretch };
+  if(!opts.compiledRudder)addSimpleRudder(ship,{back:zAt(0),heel:shape.keel(.02)+.055*depth,head:deckAt(.37)-.22*depth,width:.39*depth,depth,material:K.mast});
   yield;
   if (SHIP_MERGE) { const mark = (v, d = 0) => { if (!v || d > 3) return; if (v.isObject3D) { v.traverse(o => { o.userData.noMerge = true; }); return; } if (Array.isArray(v)) v.forEach(x => mark(x, d + 1)); else if (typeof v === 'object' && !v.isMaterial && !v.isTexture && !v.isBufferGeometry) Object.values(v).forEach(x => mark(x, d + 1)); };
     for (const [k, v] of Object.entries(ship.userData)) if (k !== 'body') mark(v);

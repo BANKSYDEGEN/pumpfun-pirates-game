@@ -7,7 +7,7 @@ import {GUN_POSE_SLOTS} from './crewGunPose.js';
 import {compileRemoteSteps,remoteHullSpec} from './upgradeVisuals.js';
 import {fleetLodBody,fleetLodReady} from './pillyFleetLod.js';
 import {COMMODORE} from '../assets/ships/pvp/unlockSkins.js';
-import {disposeShip,SCHEMES,shipSwimProfile} from './ships.js';
+import {disposeShip,SCHEMES,shipSwimProfile,addSimpleRudder} from './ships.js';
 const guns=[0,1,2,3,5,8];
 export const PILLY_FLEET=Object.freeze(FLEET_CLASSES.map(({name,rank},id)=>Object.freeze({
  id,name,levels:Object.freeze({hull:rank,cannons:guns[id],sails:rank,range:rank,armor:rank,reload:rank,rudder:rank}),
@@ -34,6 +34,7 @@ export function nextFleetPatrol(bots,start=0){
  for(let i=0;i<counts.length;i++){const id=(start+i)%counts.length;if(counts[id]===min)return PILLY_FLEET[id];}
 }
 const p=SCHEMES.slime;
+const compactRudderMat=new THREE.MeshBasicMaterial({color:0x58301a});
 const livery=Object.freeze({id:'pilly-slime',swatch:{hull:p.wood,band:p.band,stripe:p.stripe,trim:p.trim,sail:p.sail},parts:{oak:p.wood,iron:p.tar,gold:p.trim,glow:p.lantern}});
 export const fleetOptions=({flagMap,quality,shadows,boss=false}={})=>({skin:boss?COMMODORE:livery,scheme:boss?'commodore':'slime',flagMap,flagScale:boss?1.45:1.15,quality,shadows,pvp:true,aiPilly:true,...(boss?{boss:true}:{})});
 export function fleetSpec(def,boss=false){return remoteHullSpec(def.levels,boss?COMMODORE:livery);}
@@ -60,6 +61,13 @@ export function distantPilly(def,opts){
  u.anchors=[{role:'captain',pos:new THREE.Vector3(...socket.captain)}];
  u.buildOpts={boss:!!opts.boss};
  u.swimHull=shipSwimProfile({...socket.raw,quarters:true});
+ // Authored packed far LOD for tiers 1–6 already includes a baked blade.
+ // Never double it. Optional fallback and original tier0 pack have none.
+ if(!authored||(!opts.boss&&def.id===0)){
+  const prof=u.swimHull;
+  addSimpleRudder(mesh,{back:prof.z0,heel:prof.shape.keel(.02)+.055*spec.depth,head:prof.shape.top(.37)-.5*socket.raw.scale-.22*spec.depth,width:.39*spec.depth,depth:spec.depth,material:compactRudderMat});
+ }
+
  return mesh;
 }
 // Both stand-in and detailed compiler have the same unscaled dimension
@@ -76,6 +84,7 @@ export function fleetDetail(){
   applyRoomScale(next,e.aiK||1);
   next.position.copy(old.position);next.quaternion.copy(old.quaternion);
   next.userData.body.quaternion.copy(old.userData.body.quaternion);
+  if(next.userData.rudder&&old.userData.rudder)next.userData.rudder.rotation.y=old.userData.rudder.rotation.y;
   next.visible=old.visible;
   old.parent.add(next);old.removeFromParent();e.mesh=next;if(e.harborBoss)e.bw=false;disposeShip(old);return true;
  }
