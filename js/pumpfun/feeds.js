@@ -1,5 +1,5 @@
 import { BOARD_ROWS } from './boardgrid.js';
-import { migrationTicker } from './portal.js';
+import { rowTicker, tickerMetadata } from './portal.js';
 // Extra free HQ board feeds (BANKSY t2262u "work on all the boards"). Keyless, CORS-open, already in CSP connect-src.
 // Pure parsers + one fetch per feed; market.js calls them inside its 120 s discovery pass. Never invents rows.
 import { safeMint, safeText, safeImg, selectPair } from './market.js';
@@ -16,7 +16,7 @@ const gtRows = j => { const toks = new Map((j?.included || []).map(t => [t.id, t
 export function parseCurvePools(j) { const out = [];
   for (const { a, base, dex } of gtRows(j)) { const mint = base?.address, at = Date.parse(a.pool_created_at); if (dex !== 'pump-fun' || !safeMint(mint) || !/\/ SOL$/.test(String(a.name || ''))) continue;
     const progress = curveProgress(a.base_token_price_native_currency); if (progress == null) continue;
-    out.push({ mint, symbol: safeText(base.symbol), name: safeText(base.name), progress, createdAt: Number.isFinite(at) ? at : null, cap: finite(a.fdv_usd), volume: finite(a.volume_usd?.h24), change: finite(a.price_change_percentage?.h24), venue: 'curve', imageUrl: safeImg(base.image_url) }); }
+    out.push({ mint, ...tickerMetadata(base.symbol,mint), name: safeText(base.name), progress, createdAt: Number.isFinite(at) ? at : null, cap: finite(a.fdv_usd), volume: finite(a.volume_usd?.h24), change: finite(a.price_change_percentage?.h24), venue: 'curve', imageUrl: safeImg(base.image_url) }); }
   return out; }
 // ABOUT TO BOND: 60..99.5 % bonded, most-bonded first.
 export const aboutToBond = rows => uniq(rows.filter(r => r.progress >= BOND_MIN && r.progress < BOND_MAX).sort((x, y) => y.progress - x.progress)).slice(0, BOARD_ROWS);
@@ -25,7 +25,7 @@ export const parseBonding = j => aboutToBond(parseCurvePools(j));
 export function parseSwapPools(j) { const out = [];
   for (const { a, base, dex } of gtRows(j)) { const mint = base?.address, at = Date.parse(a.pool_created_at);
     if (dex !== 'pumpswap' || !safeMint(mint) || !mint.endsWith('pump') || !/\/ SOL$/.test(String(a.name || ''))) continue;
-    out.push({ mint, symbol: safeText(base.symbol), name: safeText(base.name), createdAt: Number.isFinite(at) ? at : null, cap: finite(a.market_cap_usd) ?? finite(a.fdv_usd), volume: finite(a.volume_usd?.h24), change: finite(a.price_change_percentage?.h24), venue: 'pumpswap', imageUrl: safeImg(base.image_url) }); }
+    out.push({ mint, ...tickerMetadata(base.symbol,mint), name: safeText(base.name), createdAt: Number.isFinite(at) ? at : null, cap: finite(a.market_cap_usd) ?? finite(a.fdv_usd), volume: finite(a.volume_usd?.h24), change: finite(a.price_change_percentage?.h24), venue: 'pumpswap', imageUrl: safeImg(base.image_url) }); }
   return out; }
 // VOLUME LEADERS: pump.fun tokens on PumpSwap ranked by real 24h pool volume.
 export const volumeLeaders = rows => uniq([...rows].filter(r => r.volume != null).sort((x, y) => y.volume - x.volume)).slice(0, BOARD_ROWS);
@@ -43,15 +43,16 @@ export async function fetchNewPumpSwap(get, { pages = MIGRATED_PAGES, want = BOA
 // Merge every migration source (GT new PumpSwap pools, live PumpPortal events, last good rows): newest per mint, last 24 h, top 10.
 export function mergeMigrated(lists, now = Date.now()) { const best = new Map();
   for (const r of lists.flat()) { if (!r || !safeMint(r.mint) || r.createdAt == null || now - r.createdAt < -60000 || now - r.createdAt >= MIGRATED_WINDOW_MS) continue;
-    const symbol=migrationTicker(r.symbol,r.mint),o=best.get(r.mint);
-    if(!o)best.set(r.mint,{...r,symbol});
+    const symbol=rowTicker(r),o=best.get(r.mint);
+    if(!o)best.set(r.mint,{...r,symbol,symbolKnown:!!symbol&&r.symbolKnown===true});
     else {
       const m={...o,...Object.fromEntries(Object.entries(r).filter(([,v])=>v!=null)),createdAt:Math.max(o.createdAt,r.createdAt)};
       // Pool metadata takes precedence when available, but a blank or old
       // address placeholder may never erase an already resolved ticker.
-      const prior=migrationTicker(o.symbol,r.mint);
-      const usePrior=!!prior&&(!symbol||o.source!=='pumpportal');
+      const prior=rowTicker(o);
+      const usePrior=!!prior&&(!symbol||(o.symbolKnown===true&&r.symbolKnown!==true)||(o.symbolKnown===r.symbolKnown&&o.source!=='pumpportal'));
       m.symbol=usePrior?prior:symbol;
+      m.symbolKnown=!!m.symbol&&(usePrior?o.symbolKnown===true:r.symbolKnown===true);
       m.name=usePrior?(o.name||r.name):(r.name||o.name);
       best.set(r.mint,m);
     }
@@ -61,10 +62,10 @@ export function mergeMigrated(lists, now = Date.now()) { const best = new Map();
 export function parseCallouts(j, seenAt = new Map(), now = Date.now()) { const out = [], dup = new Set();
   for (const t of Array.isArray(j) ? j : []) { if (t.chainId !== 'solana' || !safeMint(t.tokenAddress) || !t.tokenAddress.endsWith('pump')) continue;
     const id = t.tokenAddress + ':' + (finite(t.totalAmount) || 0); if (dup.has(id)) continue; dup.add(id); if (!seenAt.has(id)) seenAt.set(id, now);
-    out.push({ mint: t.tokenAddress, symbol: t.tokenAddress.slice(0, 4) + '…' + t.tokenAddress.slice(-4), boost: finite(t.amount) || 0, amount: finite(t.totalAmount) || 0, seenAt: seenAt.get(id), cap: null, change: null }); }
+    out.push({ mint: t.tokenAddress, symbol: '', symbolKnown: false, boost: finite(t.amount) || 0, amount: finite(t.totalAmount) || 0, seenAt: seenAt.get(id), cap: null, change: null }); }
   if (seenAt.size > 400) for (const k of [...seenAt.keys()].slice(0, seenAt.size - 400)) seenAt.delete(k);
   return out.slice(0, 20); }
-export function enrich(rows, pairs) { for (const r of rows) { const p = selectPair(pairs, r.mint); if (!p) continue; r.symbol = safeText(p.baseToken.symbol) || r.symbol; r.name = safeText(p.baseToken.name); r.cap = finite(p.marketCap) ?? finite(p.fdv); r.change = finite(p.priceChange?.h24); r.imageUrl = r.imageUrl || safeImg(p.info?.imageUrl); } return rows; }
+export function enrich(rows, pairs) { for (const r of rows) { const p = selectPair(pairs, r.mint); if (!p) continue; const meta=tickerMetadata(p.baseToken.symbol,r.mint);if(meta.symbolKnown)Object.assign(r,meta); r.name = safeText(p.baseToken.name); r.cap = finite(p.marketCap) ?? finite(p.fdv); r.change = finite(p.priceChange?.h24); r.imageUrl = r.imageUrl || safeImg(p.info?.imageUrl); } return rows; }
 // One pass, three GeckoTerminal reads: curve pools by volume, PumpSwap pools by volume, newest pools.
 export async function fetchPumpBoards(get, now = Date.now()) { const soft = u => get(u).catch(() => null);
   const [curveJ, swapJ, freshJ] = await Promise.all([get(GT + '/dexes/pump-fun/pools?sort=h24_volume_usd_desc&include=base_token&page=1'), soft(GT + '/dexes/pumpswap/pools?sort=h24_volume_usd_desc&include=base_token&page=1'), soft(GT + '/new_pools?include=base_token&page=1')]);

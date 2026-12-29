@@ -1,6 +1,6 @@
 import { markRows } from './liveui.js';
 import { JOIN_BURST_MS, burstMs } from '../joinBurst.js'; // [scale-burst] first boardfeed jitter
-import { makePortal, migrationTicker } from './portal.js';
+import { makePortal, migrationTicker, rowTicker, tickerMetadata, retainTicker } from './portal.js';
 import { BOARD_ROWS } from './boardgrid.js';
 // One shared proximity-driven free poller + one free PumpPortal socket per game client.
 export const SHARED_CACHE_URL='https://qhandcjwlkmovjzwzqfk.supabase.co/functions/v1/boardfeed';
@@ -17,7 +17,7 @@ export const safeMint=v=>typeof v==='string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.
 export const safeImg=v=>typeof v==='string'&&v.length<=400&&/^https:\/\/[a-z0-9.-]+\/[^\s"'<>]*$/i.test(v)?v:null; // board logos only; logos.js re-checks the host
 export const safeText=v=>String(v??'').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,48);
 export function selectPair(pairs,ca) {return (Array.isArray(pairs)?pairs:[]).filter(p=>p.chainId==='solana'&&p.baseToken?.address===ca&&finite(p.priceUsd)>0).sort((a,b)=>(finite(b.liquidity?.usd)||0)-(finite(a.liquidity?.usd)||0))[0]||null;}
-export function pairRow(p) {return {mint:p.baseToken.address,symbol:safeText(p.baseToken.symbol),name:safeText(p.baseToken.name),price:finite(p.priceUsd),cap:finite(p.marketCap),fdv:finite(p.fdv),change:finite(p.priceChange?.h24),volume:finite(p.volume?.h24),liquidity:finite(p.liquidity?.usd),imageUrl:safeImg(p.info?.imageUrl)};}
+export function pairRow(p) {return {mint:p.baseToken.address,...tickerMetadata(p.baseToken.symbol,p.baseToken.address),name:safeText(p.baseToken.name),price:finite(p.priceUsd),cap:finite(p.marketCap),fdv:finite(p.fdv),change:finite(p.priceChange?.h24),volume:finite(p.volume?.h24),liquidity:finite(p.liquidity?.usd),imageUrl:safeImg(p.info?.imageUrl)};}
 // GeckoTerminal's free API allows ~30 calls/min PER IP; the v491-v493 boards fired 8 at once every 120 s and phones behind a shared IP got 429s,
 // which left boards on "Feed offline" (BANKSY t2276u "most of the boards are offline"). Every GT read now goes through ONE queue:
 // <= 1 call / 2.5 s, most important lists first, shared-provider cooldown on 429/CORS failures. Last good rows are kept in memory + localStorage and shown
@@ -40,15 +40,16 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
  function rememberMigMeta(r,symbol){
   if(!safeMint(r.mint)||!symbol)return;
   const old=migMeta.get(r.mint);
-  migMeta.delete(r.mint);migMeta.set(r.mint,{symbol,name:safeText(r.name)||old?.name||'',imageUrl:safeImg(r.imageUrl)||old?.imageUrl||null});
+  if(old?.symbolKnown===true&&r.symbolKnown!==true)return;
+  migMeta.delete(r.mint);migMeta.set(r.mint,{symbol,symbolKnown:r.symbolKnown===true||old?.symbol===symbol&&old?.symbolKnown===true,name:safeText(r.name)||old?.name||'',imageUrl:safeImg(r.imageUrl)||old?.imageUrl||null});
   while(migMeta.size>128)migMeta.delete(migMeta.keys().next().value);
  }
  function applyMigMeta(rows){
   return rows.map(r=>{
-   const symbol=migrationTicker(r.symbol,r.mint);
-   if(symbol){rememberMigMeta(r,symbol);return symbol===r.symbol?r:{...r,symbol};}
+   const symbol=rowTicker(r);
+   if(symbol){rememberMigMeta(r,symbol);const known=migMeta.get(r.mint);return {...r,symbol:known?.symbol||symbol,symbolKnown:known?.symbolKnown===true};}
    const known=migMeta.get(r.mint);
-   return known?{...r,...known,name:r.name||known.name,imageUrl:r.imageUrl||known.imageUrl}:{...r,symbol:''};
+   return known?{...r,...known,name:r.name||known.name,imageUrl:r.imageUrl||known.imageUrl}:{...r,symbol:'',symbolKnown:false};
   });
  }
  const publishMig=()=>{if(!mergeMig)return;const rows=applyMigMeta(mergeMig([portalMig,gtMig],clock()));
@@ -69,7 +70,8 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
   try { const c = { updated: state.updated, prices: {}, details: state.details }; for (const k of BOARD_KEYS) c[k] = state[k];
    for (const [k, p] of Object.entries(state.prices)) { const { pair, ...rest } = p; c.prices[k] = { ...rest, pair: pair?.pairAddress ? { pairAddress: pair.pairAddress } : null }; }
    storage.setItem(CACHE_KEY, JSON.stringify(c)); } catch {} }
- const good = (k, rows, status) => { markRows(state,k,rows,clock()); state[k] = rows; state.updated[k] = clock(); state.status[k] = status; state.revision++; };
+ const keepSymbols = (k,rows) => rows.map(r=>retainTicker(r,state[k]?.find(p=>p.mint===r.mint)));
+ const good = (k, rows, status) => { rows=keepSymbols(k,rows);markRows(state,k,rows,clock()); state[k] = rows; state.updated[k] = clock(); state.status[k] = status; state.revision++; };
  const failed = (k, label) => { state.status[k] = state[k].length ? 'Refresh failed · showing last good snapshot' : 'Feed offline' + (label ? ' · ' + label : ''); state.revision++; };
  // The public boardfeed validator is scoped to that resource; never send
  // its ETag to third-party hosts (or substitute its JSON for their 304).
@@ -139,18 +141,18 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
   const visible=state.migrated.map(r=>r.mint);
   for(const k of ['newtokens','bonding','volume','trending','migrated'])for(const r of state[k]||[]){
    if(!visible.includes(r.mint))continue;
-   const symbol=migrationTicker(r.symbol,r.mint);
+   const symbol=rowTicker(r);
    if(symbol)rememberMigMeta(r,symbol);
   }
   function apply(){
    const rows=applyMigMeta(state.migrated);
-   if(rows.some((r,i)=>r.symbol!==state.migrated[i].symbol)){
+   if(rows.some((r,i)=>r.symbol!==state.migrated[i].symbol||r.symbolKnown!==state.migrated[i].symbolKnown)){
     markRows(state,'migrated',rows,clock());state.migrated=rows;state.revision++;save(true);
    }
   }
   apply();
   if(now<nextMigMeta)return Promise.resolve();
-  const mints=[...new Set(state.migrated.filter(r=>safeMint(r.mint)&&!migrationTicker(r.symbol,r.mint)).map(r=>r.mint))].slice(0,BOARD_ROWS);
+  const mints=[...new Set(state.migrated.filter(r=>safeMint(r.mint)&&!rowTicker(r)).map(r=>r.mint))].slice(0,BOARD_ROWS);
   if(!mints.length)return Promise.resolve();
   nextMigMeta=now+DISCOVERY_MS;
   busyMigMeta=(async()=>{
@@ -160,9 +162,9 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
     for(const mint of mints){
      // Metadata does not require a priced pair, but the Solana base mint
      // must exactly match the migration (never take a quote token).
-     const p=pairs.filter(p=>p?.chainId==='solana'&&p.baseToken?.address===mint&&migrationTicker(p.baseToken.symbol,mint))
+     const p=pairs.filter(p=>p?.chainId==='solana'&&p.baseToken?.address===mint&&migrationTicker(p.baseToken.symbol,mint,true))
       .sort((a,b)=>(finite(b.liquidity?.usd)||0)-(finite(a.liquidity?.usd)||0))[0];
-     if(p)rememberMigMeta({mint,name:p.baseToken.name,imageUrl:p.info?.imageUrl},migrationTicker(p.baseToken.symbol,mint));
+     if(p)rememberMigMeta({mint,symbolKnown:true,name:p.baseToken.name,imageUrl:p.info?.imageUrl},migrationTicker(p.baseToken.symbol,mint,true));
     }
     if(gtAllowed()&&discovery)apply();
    }catch(e){if(e.status===429||e.name==='TypeError')nextMigMeta=Math.max(nextMigMeta,clock()+Math.max(300000,e.retryAfter||0));}
@@ -206,7 +208,7 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
   (async()=>{try{const j=await get(GT+'api/v2/networks/solana/trending_pools?include=base_token',2);
    const tokens=new Map((j.included||[]).map(t=>[t.id,t.attributes])); const rows=[]; const seen=new Set();
    for(const p of j.data||[]){const a=p.attributes||{},base=tokens.get(p.relationships?.base_token?.data?.id),mint=base?.address;const dex=p.relationships?.dex?.data?.id||'';
-    if(!safeMint(mint)||!/(pump)/i.test(dex)||seen.has(mint))continue;seen.add(mint);rows.push({mint,symbol:safeText(base.symbol),name:safeText(base.name),price:finite(a.base_token_price_usd),cap:finite(a.market_cap_usd)??finite(a.fdv_usd),change:finite(a.price_change_percentage?.h24),volume:finite(a.volume_usd?.h24),imageUrl:safeImg(base.image_url)});}
+    if(!safeMint(mint)||!/(pump)/i.test(dex)||seen.has(mint))continue;seen.add(mint);rows.push({mint,...tickerMetadata(base.symbol,mint),name:safeText(base.name),price:finite(a.base_token_price_usd),cap:finite(a.market_cap_usd)??finite(a.fdv_usd),change:finite(a.price_change_percentage?.h24),volume:finite(a.volume_usd?.h24),imageUrl:safeImg(base.image_url)});}
    if(rows.length)good('trending',rows.slice(0,BOARD_ROWS),'GeckoTerminal · Pump venues, Solana trending');else failed('trending','no Pump venue rows');
   }catch{failed('trending');}})(),
   // DEX BOOSTED (BANKSY: renamed from Callout Feed): DexScreener token-boosts/latest
@@ -233,7 +235,7 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
    if(Array.isArray(remote[k])&&at>0&&now-at<180000&&at<=now+30000&&!/offline|failed/i.test(remote.status?.[k]||'')){
     let rows=remote[k].filter(r=>r&&safeMint(r.mint)).slice(0,k==='callouts'?20:BOARD_ROWS);
     if(k==='migrated'){const f=await import('./feeds.js');mergeMig=f.mergeMigrated;gtMig=f.mergeMigrated([rows,gtMig],now);gtMigOk=true;gtMigAt=at;rows=applyMigMeta(f.mergeMigrated([portalMig,gtMig],now));}
-    markRows(state,k,rows,now);state[k]=rows;state.updated[k]=Math.max(at,k==='migrated'?Math.max(0,...portalMig.map(r=>r.observedAt||0)):0);state.status[k]=remote.status?.[k]||'Shared server cache';
+    rows=keepSymbols(k,rows);markRows(state,k,rows,now);state[k]=rows;state.updated[k]=Math.max(at,k==='migrated'?Math.max(0,...portalMig.map(r=>r.observedAt||0)):0);state.status[k]=remote.status?.[k]||'Shared server cache';
    }else{if(discover)complete=false;
     // hq-data-v2: server last-good snapshot (mode 'last-good' or an old key) fills a board that has nothing, keeping its ORIGINAL
     // source time; the footer then reads FEED OFFLINE / STALE instead of going blank. Fresher local rows are never replaced.

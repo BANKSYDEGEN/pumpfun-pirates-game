@@ -8,6 +8,7 @@ import { hqParts, petParts, HQ_CHANDELIERS, HQ_TORCHES, HQ_LANTERNS, HQ_TRENCH_L
 import { HQ, PET_LOT, PET_STORE, PET_PROPS, HQ_PANELS, HQ_SQUAD_BOARDS, HQ_BOARD_BAND, HQ_TOWERS } from './site.js';
 import { APP_SIGN } from './appSign.js';
 import { WATCH_TOKENS } from './market.js';
+import { rowTicker, tickerLabel } from './portal.js';
 import { skyPhase, sunElevation } from '../skyCycle.js';
 import { petLook, petParrots, petBrass } from './petlook.js';
 import { currentFeed, C, FONT, frame, icon, txt, rr, rowBg, logo as tokenLogoDot, pill, bar, tapHint, withUpdated, usd, ago, postBadge, liveBadge, cleanText } from './boardkit.js';
@@ -193,11 +194,11 @@ export function drawHQBoard(cv,state,now=Date.now()){clearDisplayedRows(cv);cons
    if(key==='bonding'){rw=txt(g,'≈'+r.progress.toFixed(1)+'%',xr,cy+.5,16,C.gold,'right',80);const bx=x+206;bar(g,bx,cy-4.5,xr-rw-10-bx,9,r.progress/100);}
    else if(key==='trending'){rw=pill(g,r.change??null,xr,cy,15);txt(g,usd(r.volume),xr-rw-10,cy+.5,16,'#ffffff','right',100);}
    else{rw=txt(g,'+'+(r.boost||r.amount)+' BOOST · '+ago(r.seenAt,now),xr,cy+1,17,C.gold,'right',150);if(r.cap!=null)txt(g,usd(r.cap),xr-rw-12,cy+1,17,'#ffffff','right',80);}
-   rowFlash(g,state,key,r.mint,x+3,cy-MAIN_ROW_H/2+1,w-6,MAIN_ROW_H-2,now);txt(g,r.symbol||r.mint.slice(0,6),x+53,cy+.5,18,'#ffffff','left',key==='bonding'?150:key==='trending'?190:150);});
+   rowFlash(g,state,key,r.mint,x+3,cy-MAIN_ROW_H/2+1,w-6,MAIN_ROW_H-2,now);txt(g,tickerLabel(r),x+53,cy+.5,18,'#ffffff','left',key==='bonding'?150:key==='trending'?190:150);});
   txt(g,rows.length?ageLabel(state.updated?.[key],now).toUpperCase():cleanText(state.status[key]||'Loading…').toUpperCase(),x+8,340,13,'#aebde0','left',w-20);});
  // Scrolling gold price tape along the bottom rail.
  const tape=[...WATCH_TOKENS.map(t=>({symbol:t.sym,price:state.prices[t.sym]?.price})),...(state.trending||[]).slice(0,6)];
- const text=tape.map(r=>'$'+r.symbol+'  '+usd(r.price)).join('      ◆      ');
+ const text=tape.map(r=>(rowTicker(r)?'$'+rowTicker(r):tickerLabel(r))+'  '+usd(r.price)).join('      ◆      ');
  g.save();g.beginPath();g.rect(18,352,W-36,22);g.clip();g.fillStyle='#000';g.fillRect(18,352,W-36,22);g.strokeStyle='rgba(255,210,90,0.6)';g.lineWidth=1.5;g.strokeRect(18,352,W-36,22);g.font='20px '+FONT;const span=g.measureText(text).width+90,offset=(now/1000*35)%Math.max(span,1);for(let x=22-offset;x<W;x+=span){g.fillStyle=C.gold;g.textAlign='left';g.textBaseline='middle';g.fillText(text,x,364);}g.restore();g.restore();recordDisplayedRows(cv,displayed);}
 export { logoRev } from './logos.js';
 export { attachDexPanel, drawDexPanel, dexPanelRow } from './dexpanel.js';

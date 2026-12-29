@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { HQ, PET_LOT, PET_SHOP, petFloor, hqDistance } from '../pumpfun/site.js';
 import { t2w, t2wYaw, w2t } from '../island/coast.js';
 import { marketFeed, WATCH_TOKENS } from '../pumpfun/market.js';
-import { migrationTicker } from '../pumpfun/portal.js';
+import { tickerLabel } from '../pumpfun/portal.js';
 import { openPump, openReferral, openSquad, openLeaderboard, tokenURL, tokenFallbackURL } from '../pumpfun/links.js';
 import { safeImageURL, pumpImageURL } from '../pumpfun/logos.js';
 const moneyLong=v=>v==null?'—':'$'+Number(v).toLocaleString('en-US',{maximumSignificantDigits:5});
@@ -205,7 +205,7 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
    volume:r=>({sub:money(r.volume)+' volume / 24h',right:r.cap!=null?'MC '+money(r.cap):'MC —',change:r.change??null}),
    trending:r=>({sub:money(r.volume)+' volume / 24h',right:r.cap!=null?'MC '+money(r.cap):'',change:r.change??null})};
   for(const [key,title,ic] of [['newtokens','NEW TOKENS','trending'],['dexpaid','DEX JUST PAID','paid'],['bonding','ABOUT TO BOND','bond'],['callouts','DEX BOOSTED','callout'],['migrated','JUST MIGRATED','migrated'],['volume','VOLUME LEADERS','volume'],['trending','TRENDING TOKENS','trending']]){if(!want(key))continue;const c=col(title,s.status[key],ic,key);const rows=(s[key]||[]).slice(0,BOARD_ROWS);if(!rows.length){const n=document.createElement('small');n.textContent=/offline/i.test(s.status[key]||'')?'Feed offline. Retrying while you are nearby.':'—';c.append(n);}
-   for(const r of rows){const b=tokenRow(c,r,{sym:key==='migrated'?(migrationTicker(r.symbol,r.mint)||'Ticker pending'):(r.symbol||r.mint.slice(0,6)),...spec[key](r)},()=>openPump(r.mint));b.dataset.feed=key;if(s.flashes?.[key]?.[r.mint]>now)b.classList.add('ph-flash');}}
+   for(const r of rows){const b=tokenRow(c,r,{sym:tickerLabel(r),...spec[key](r)},()=>openPump(r.mint));b.dataset.feed=key;if(s.flashes?.[key]?.[r.mint]>now)b.classList.add('ph-flash');}}
   if(!solo)for(const daily of [false,true]){const c=col(daily?'DAILY LEADERBOARDS':'PUMPFUN SQUAD LEADERBOARD','LIVE RANKINGS ON PUMP.FUN · no ranking feed connected','ranks');const tabs=document.createElement('small');tabs.textContent='Traders  /  Perps  /  Squads  /  Rewards';c.append(tabs);button('View live '+(daily?'daily leaderboard':'squad standings'),()=>openLeaderboard(daily),c).className='ph-link';}
   uiRev=s.revision;lastAge=Math.floor(now/1000);scroll.scrollTop=resetScroll?0:previousScroll;
   if(!resetScroll){const b=focused?[...panel.querySelectorAll('button')].find(b=>b.dataset.key===focused&&b.dataset.feed===focusedFeed):focusedControl?panel.querySelector(focusedControl):focusedAction?[...panel.querySelectorAll('button')].find(b=>b.dataset.phAction===focusedAction):activeEl?.classList.contains('ph-scroll')?scroll:null;b?.focus({preventScroll:true});}}
