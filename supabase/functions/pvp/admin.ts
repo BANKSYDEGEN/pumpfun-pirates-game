@@ -20,6 +20,7 @@ export const DIRECTORY_FILTERS = ["all", "online", "has_pvp", "has_xp"] as const
 type Who = { raw: string; pid: string; wallet: string | null; owner: boolean };
 type Ctx = {
   populationDensityEnabled?: boolean;
+  raidCapability?:()=>Promise<{enabled:boolean,room:string|null,rewardReady:boolean,roleProbeReady:boolean,roleCertified:boolean}>;
   db: any;
   whoAmI: (b: Record<string, unknown>) => Promise<Who | null>;
   json: (status: number, body: Record<string, unknown>, extra?: Record<string, string>) => Response;
@@ -245,6 +246,17 @@ async function adminOwnerProof(who:Who,b:Record<string,unknown>):Promise<{ok:boo
   const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token)));
   return {ok:true,hash:Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("")};
 }
+// Ordinary Pilly Island garrison visibility is independent of account inventory
+// and the dormant shared raid. Only read these two public feature booleans;
+// never seed the owner's kit, starter weapons, encounters, receipts or gold.
+export async function strongholdWorldFlags(db: any): Promise<{strongholdV1:boolean|null,strongholdGoldV1:boolean|null}> {
+  try {
+    const {data,error}=await db.from("pvp_flags").select("k, on_").in("k", ["bell_stronghold","island_gold"]);
+    if(error||!Array.isArray(data))return {strongholdV1:null,strongholdGoldV1:null};
+    const enabled=(k:string)=>data.some((r:any)=>r?.k===k&&r.on_===true);
+    return {strongholdV1:enabled("bell_stronghold"),strongholdGoldV1:enabled("island_gold")};
+  }catch{return {strongholdV1:null,strongholdGoldV1:null};}
+}
 async function adminActionInner(c: Ctx, action: string, b: Record<string, unknown>): Promise<Response> {
   const { db, json } = c; const densityEnabled=c.populationDensityEnabled??populationDensityDefault(typeof Deno!=="undefined"?Deno.env.get("PFP_POPULATION_DENSITY_ENABLED"):undefined); const now = c.now ? c.now() : Date.now();
   const noStoreJson = (status: number, body: Record<string, unknown>) => json(status, body, { "Cache-Control": "private, no-store" });
@@ -257,7 +269,9 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
     // Never mask authorization, timeout, malformed result, or other DB failures.
     if(error?.code==="PGRST202")({data,error}=await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle());
     if (error) return json(503, { ok: false, error: "World settings unavailable." });
-    return json(200, { ok: true, populationV1: true, populationDensityV1:densityEnabled, minimapV1:true, holidayV1: true, serverNow: c.now ? c.now() : Date.now(), world: worldOf(data?.pieces), at: data?.updated_at ?? null });
+    const [raidResult,strongholdFlags]=await Promise.all([c.raidCapability?.(),strongholdWorldFlags(db)]);
+    const raid=raidResult??{enabled:false,room:null,rewardReady:false,roleProbeReady:false,roleCertified:false};
+    return json(200, { ok: true, populationV1: true, populationDensityV1:densityEnabled, marineDensityV1:densityEnabled, ...strongholdFlags, minimapV1:true, holidayV1: true, raidV1:raid.enabled, raidEventRoom:raid.room, raidRewardV1:raid.rewardReady,raidRoleProbeV1:raid.roleProbeReady,raidRoleCertifiedV1:raid.roleCertified, serverNow: c.now ? c.now() : Date.now(), world: worldOf(data?.pieces), at: data?.updated_at ?? null });
   }
   const who = await c.whoAmI(b).catch(() => null);
   if (OWNER_ACTIONS.includes(action) && !who?.owner) return json(403, { error: "Owner only." });
@@ -389,8 +403,13 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
         });
       }
       case "admin_status": {
-        const {data:mode,error}=await db.rpc("pvp_admin_gun_take_mode_v2").catch(()=>({data:null,error:true}));
-        return json(200,{ok:true,owner:true,relicSelfSpawn:true,weaponUpgradeV1:true,parrotUpgradeV1:true,selfBootyV1:who.wallet===null&&/^dev:[0-9a-f]{24}$/.test(who.pid),adminGunTakeMode:!error&&["legacy","active","paused"].includes(mode)?mode:null});
+        // PostgREST RPC builders are awaitable, not native Promises with .catch().
+        let mode: string | null = null;
+        try {
+          const { data, error } = await db.rpc("pvp_admin_gun_take_mode_v2");
+          if (!error && ["legacy", "active", "paused"].includes(data)) mode = data;
+        } catch { /* unknown mode stays disabled; the rest of owner status remains available */ }
+        return json(200,{ok:true,owner:true,relicSelfSpawn:true,weaponUpgradeV1:true,parrotUpgradeV1:true,selfBootyV1:who.wallet===null&&/^dev:[0-9a-f]{24}$/.test(who.pid),adminGunTakeMode:mode});
       }
       case "admin_register_net": { // any pirate: THEIR OWN net id (pid from whoAmI)
         if (!okNet(b.net_id)) return json(400, { error: "bad net" });

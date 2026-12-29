@@ -8,14 +8,18 @@ export const POPULATION = Object.freeze({
 export const POP_DENSITY=Object.freeze({
   land:Object.freeze({key:'!pop_density_land',label:'Nearby Pilly patrol density'}),
   residents:Object.freeze({key:'!pop_density_residents',label:'Harbor and roaming NPC density'}),
+  marine:Object.freeze({key:'!pop_density_marine',label:'Decorative ocean fish schools'}),
 });
 export const DENSITY_STEPS=Object.freeze([50,75,100,125,150]);
 const cleanDensity=v=>DENSITY_STEPS.includes(v)?v:100;
 let value=Object.freeze({land:true,residents:true,ships:true});
-let density=Object.freeze({land:100,residents:100}),localMarine=100;
+let density=Object.freeze({land:100,residents:100,marine:100}),localMarine=100,sharedMarineAuthorized=false;
 export const populationEnabled=id=>value[id]===true;
 export const populationDensity=id=>density[id]??100;
 export const localMarineDensity=()=>localMarine;
+// Shared only for decorative open-ocean schools in the Harbor. Solo and older
+// servers retain the existing owner-local visual preference; never affects catches.
+export const marineDensityForHarbor=harbor=>harbor===true&&sharedMarineAuthorized?density.marine:localMarine;
 // Stronghold status comes from the ordinary shared world read, not the bag
 // panel or the separate shared raid. Cache only a confirmed Boolean briefly;
 // an unavailable/older response never flips a verified Off back on.
@@ -50,9 +54,10 @@ export function setLocalMarineDensity(v,ownerConfirmed=false){
   if(ownerConfirmed!==true||!DENSITY_STEPS.includes(v))return false;
   localMarine=v;return true;
 }
-export function applyPopulationWorld(world,densityAuthorized=false){
+export function applyPopulationWorld(world,densityAuthorized=false,marineAuthorized=false){
+  sharedMarineAuthorized=densityAuthorized===true&&marineAuthorized===true;
   value=Object.freeze(Object.fromEntries(Object.entries(POPULATION).map(([id,o])=>[id,world?.[o.key]?.enabled!==false])));
-  density=Object.freeze(Object.fromEntries(Object.entries(POP_DENSITY).map(([id,o])=>[id,densityAuthorized?cleanDensity(world?.[o.key]?.percent):100])));
+  density=Object.freeze(Object.fromEntries(Object.entries(POP_DENSITY).map(([id,o])=>[id,densityAuthorized&&(id!=='marine'||sharedMarineAuthorized)?cleanDensity(world?.[o.key]?.percent):100])));
 }
 // Fixed budgets: no expansion of logical patrol slots, no phone actor cap
 // increase; desktop may stream at most 8 Pilly / 6 authored resident actors.

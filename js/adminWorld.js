@@ -153,12 +153,12 @@ export function createWorldAdmin(o) {
   // ---- the SERVER's world -> this client (everyone) ----
   const MINIMAP_ID = "!hud_minimap";
   let minimapReady=false,minimapBusy=false,minimapMessage="",worldRoom=null;
-  let populationReady=false, densityReady=false, holidayReady=false, populationBusy=false, practiceBusy=false, populationMessage='';
+  let populationReady=false, densityReady=false, marineDensityReady=false, holidayReady=false, populationBusy=false, practiceBusy=false, populationMessage='';
   function applyWorld(world, fromServer = true) {
     // A newer authoritative snapshot invalidates any uncommitted local drag.
     drag = null; rec2 = null;
     st.world = { ...(world || {}) };
-    if(fromServer){applyPopulationWorld(st.world,densityReady);game.worldMinimapHidden=minimapReady&&st.world[MINIMAP_ID]?.enabled===false;}
+    if(fromServer){applyPopulationWorld(st.world,densityReady,marineDensityReady);game.worldMinimapHidden=minimapReady&&st.world[MINIMAP_ID]?.enabled===false;}
     const env = st.world['!env'];
     if (!(isOwner() && !st.sync && fromServer)) { // the owner in LOCAL keeps his own sky
       const e = env ? { ...DEFAULT_ENV, ...env } : { ...DEFAULT_ENV };
@@ -178,7 +178,7 @@ export function createWorldAdmin(o) {
       applyStrongholdStatus(r.strongholdV1,r.serverNow,performance.now(),r.strongholdGoldV1);
       game.raidRoleProbeV1=r.raidRoleProbeV1===true;game.raidRoleCertifiedV1=r.raidRoleCertifiedV1===true;game.raidRewardV1=r.raidRewardV1===true;game.raidV1=r.raidV1===true;game.raidV1Until=performance.now()+90000;
       game.raidEventRoom=typeof r.raidEventRoom==="string"?r.raidEventRoom:null;
-      minimapReady=r.minimapV1===true;populationReady=r.populationV1===true;densityReady=r.populationDensityV1===true;holidayReady=r.holidayV1===true;st.at=r.at;applyWorld(r.world,true);
+      minimapReady=r.minimapV1===true;populationReady=r.populationV1===true;densityReady=r.populationDensityV1===true;marineDensityReady=densityReady&&r.marineDensityV1===true;holidayReady=r.holidayV1===true;st.at=r.at;applyWorld(r.world,true);
     } return r; }
   function poke(m) { if (!m || typeof m !== 'object' || !['env','col','population','navigation','raid'].includes(m.k)) return false;
     const wait = Math.max(0, 600 - (performance.now() - st.lastFetch)); clearTimeout(st.fetchT); st.fetchT = setTimeout(() => fetchWorld(), wait + Math.random() * 250); return true; }
@@ -201,19 +201,19 @@ export function createWorldAdmin(o) {
     const r=await call('admin_world_put',{set:{[key]:{enabled}}}).catch(()=>null);
     populationBusy=false;
     if(r?.ok&&r.world?.[key]?.enabled===enabled){
-      if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);applyPopulationWorld(r.world,densityReady);}
+      if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);applyPopulationWorld(r.world,densityReady,marineDensityReady);}
       populationMessage='Shared setting saved.';send('adm',{k:'population'});
     }else populationMessage='Could not save. Setting unchanged.';
     paintPopulation();
   }
   async function setDensity(id,percent){
-    if(!isOwner()||!densityReady||populationBusy||!Object.hasOwn(POP_DENSITY,id)||!DENSITY_STEPS.includes(percent))return;
+    if(!isOwner()||!densityReady||populationBusy||!Object.hasOwn(POP_DENSITY,id)||(id==='marine'&&!marineDensityReady)||!DENSITY_STEPS.includes(percent))return;
     const key=POP_DENSITY[id].key;
     populationBusy=true;populationMessage='Saving shared density…';paintPopulation();
     const r=await call('admin_world_put',{set:{[key]:{percent}}}).catch(()=>null);
     populationBusy=false;
     if(r?.ok&&r.world?.[key]?.percent===percent){
-      if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);applyPopulationWorld(r.world,densityReady);}
+      if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);applyPopulationWorld(r.world,densityReady,marineDensityReady);}
       populationMessage='Shared density saved (device budgets apply).';send('adm',{k:'population'});
     }else populationMessage='Could not save density. Setting unchanged.';
     paintPopulation();
@@ -416,9 +416,9 @@ export function createWorldAdmin(o) {
     <label class="holiday-row">Harbor and roaming NPC density <span class="badge" data-density-value="residents">100%</span></label>
     <div class="sl"><input type="range" min="50" max="150" step="25" value="100" data-wi="density" data-id="residents" aria-label="Harbor and roaming NPC density" disabled></div>
     <p data-wb="density-note">Shared sliders require server support. Nearby authored slots and device budgets apply; no extra rewards.</p>
-    <label class="holiday-row">Fish schools · LOCAL <span class="badge" data-density-value="marine">100%</span></label>
+    <label class="holiday-row"><span data-marine-scope>Fish schools · LOCAL</span> <span class="badge" data-density-value="marine">100%</span></label>
     <div class="sl"><input type="range" min="50" max="150" step="25" value="100" data-wi="marine-density" aria-label="Local decorative fish schools"></div>
-    <p>Visual only, not sharks, collision, fishing, loot or other players. Low graphics retains its normal ceiling.</p>
+    <p>Open-ocean decorative fish only, not sharks, collision, fishing or loot. Each graphics tier retains its normal ceiling.</p>
     <button type="button" class="wide" data-w="practice-pilly" disabled>SPAWN PRACTICE PILLY · LOCAL</button>
     <p>Walk near an existing unsafe Pilly patrol. Uses a clear available slot; no loot, XP or global spawn.</p><span role="status" data-wb="population"></span></div>
     <h4>☀️ TIME & WEATHER <button data-w="sync" class="sync">🌐 SYNC ALL: ON</button></h4>
@@ -507,8 +507,9 @@ export function createWorldAdmin(o) {
     }
     for(const input of box.querySelectorAll('[data-wi="density"],[data-wi="marine-density"]')){
       const marine=input.dataset.wi==='marine-density',id=marine?'marine':input.dataset.id;
-      const percent=marine?localMarineDensity():populationDensity(id);
-      input.disabled=!isOwner()||(!marine&&(!densityReady||populationBusy));
+      const percent=marine&&!marineDensityReady?localMarineDensity():populationDensity(id);
+      input.disabled=!isOwner()||(marine?marineDensityReady&&populationBusy:!densityReady||populationBusy);
+      if(marine){input.setAttribute('aria-label',marineDensityReady?'Shared Harbor decorative fish schools':'Local decorative fish schools');const scope=q('[data-marine-scope]');if(scope)scope.textContent='Fish schools · '+(marineDensityReady?'SHARED HARBOR':'LOCAL');}
       if(document.activeElement!==input||input.disabled)input.value=String(percent);
       const label=q('[data-density-value="'+id+'"]');
       if(label)label.textContent=(document.activeElement===input&&!input.disabled?input.value:percent)+'%';
@@ -575,7 +576,7 @@ export function createWorldAdmin(o) {
       if(!isOwner())return;
       const id=k==='marine-density'?'marine':el.dataset.id,v=Number(el.value);
       if(!DENSITY_STEPS.includes(v))return;
-      if(k==='marine-density'){setLocalMarineDensity(v,true);paintPopulation();return;}
+      if(k==='marine-density'&&!marineDensityReady){setLocalMarineDensity(v,true);paintPopulation();return;}
       if(!densityReady||populationBusy)return;
       const badge=q('[data-density-value="'+id+'"]');if(badge)badge.textContent=v+'%';
       if(final)return setDensity(id,v);

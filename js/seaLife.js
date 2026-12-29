@@ -1,4 +1,4 @@
-import {localMarineDensity,populationBudget} from './worldPopulation.js';
+import {marineDensityForHarbor,populationBudget} from './worldPopulation.js';
 import {contactField,coastView} from './wildlifeContact.js';
 // Local wildlife only. Real swimmers use the same positions for surface
 // transmission, bubbles and spray. Body lengths in metres, nose faces +Z.
@@ -128,7 +128,7 @@ export function openOceanSchools(islands,tier) {
     // water has room; fill the remaining slots by distance. The positions
     // are still seeded world anchors, independent of the camera's depth.
     chosen.length=0;
-    const limit=populationBudget(slots,maxSlots,localMarineDensity());
+    const limit=populationBudget(slots,maxSlots,marineDensityForHarbor(!!zone));
     for(let band=0;band<3&&chosen.length<limit;band++){
       const c=near.find(c=>c.band===band);
       if(c)chosen.push(c);

@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Marine density admin fixture</title>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.165.0/build/three.module.min.js","three/addons/":"../vendor/three-0.165.0/examples/jsm/"}}</script>
+<main id="pfp-admin"><section id="panel"></section></main>
+<script type="module">
+ import {createWorldAdmin,WORLD_CSS} from '../js/adminWorld.js';
+ import {localMarineDensity,marineDensityForHarbor,populationDensity} from '../js/worldPopulation.js';
+ let owner=true,enabled=false,shared=false,world={},writes=[],pokes=[],fail=false,hold=false,complete=null,seq=0;
+ const at=()=>new Date(1700000000000+(++seq)*1000).toISOString();
+ const status=()=>({owner,enabled,shared,world,writes,pokes,local:localMarineDensity(),marine:marineDensityForHarbor(true),solo:marineDensityForHarbor(false),land:populationDensity('land')});
+ const WA=createWorldAdmin({dock:()=>({on:true,spawnPracticePilly:async()=>({ok:true})}),game:{mode:'pvp',state:'playing'},camera:null,canvas:null,
+  isOwner:()=>owner,invRead:async()=>({ok:true,world,populationV1:true,populationDensityV1:enabled,marineDensityV1:shared,at:at()}),
+  call:async(action,b)=>{writes.push([action,b]); if(hold)await new Promise(r=>complete=r); if(fail)return{ok:false};Object.assign(world,b.set);return{ok:true,world,at:at()}},
+  send:(...a)=>pokes.push(a),toast:()=>{}});
+ const style=document.createElement('style');style.textContent=WORLD_CSS;document.head.append(style);
+ const panel=document.getElementById('panel');WA.mount(panel);
+ panel.addEventListener('input',e=>WA.input(e.target,false));panel.addEventListener('change',e=>WA.input(e.target,true));panel.addEventListener('click',e=>{if(e.target.dataset.w)WA.click(e.target)});
+ await WA.fetchWorld();
+ window.qa={status,enable:async(e,s)=>{enabled=e;shared=s;await WA.fetchWorld()},owner(v){owner=v;WA.paint();},failure(v){fail=v;},pause(v){hold=v;},finish(){hold=false;complete?.();},peer:async(v)=>{world={'!pop_density_marine':{percent:v},'!pop_density_land':{percent:75}};await WA.fetchWorld()}};
+</script>

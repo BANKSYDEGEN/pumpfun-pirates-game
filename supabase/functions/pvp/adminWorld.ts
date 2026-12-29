@@ -11,7 +11,7 @@ export const COL_RE = /^!col_[a-z0-9]{4,24}$/, NOC_RE = /^!noc_[a-z0-9]{4,24}$/,
 export const CMOD_RE = /^!cmod_ob_[bc]_[0-9a-z-]{1,8}_[0-9a-z-]{1,8}(_\d{1,3})?$/, CDEL_RE = /^!cdel_ob_[bc]_[0-9a-z-]{1,8}_[0-9a-z-]{1,8}(_\d{1,3})?$/;
 export const MINIMAP_ID = "!hud_minimap";
 export const POPULATION_IDS = ["!pop_land_pilly", "!pop_roaming_pirates", "!pop_pilly_ships"] as const;
-export const POP_DENSITY_IDS = ["!pop_density_land","!pop_density_residents"] as const;
+export const POP_DENSITY_IDS = ["!pop_density_land","!pop_density_residents","!pop_density_marine"] as const;
 export const isDensityId=(id:string)=>(POP_DENSITY_IDS as readonly string[]).includes(id);
 export const isPopulationId = (id: string) => (POPULATION_IDS as readonly string[]).includes(id)||isDensityId(id);
 export const WORLD_MAX = 600; // custom + edited colliders in all
