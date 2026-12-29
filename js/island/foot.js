@@ -4002,6 +4002,26 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
       const S = 24; for (const s of [-1, 1]) { for (let i = 0; i < S; i++) { rope(at(i / S, s, 1.15), at((i + 1) / S, s, 1.15), 0.085); rope(at(i / S, s, 0.02), at((i + 1) / S, s, 0.02), 0.06); }
         for (let i = 2; i < n - 1; i += 3) { const t = i / n; rope(at(t, s, 0.02), at(t, s, 1.15), 0.03); } }
       for (const [x, z, dir] of [[ax, az, -1], [bx, bz, 1]]) { const tx = x + Math.sin(yaw) * dir * 1.2, tz = z + Math.cos(yaw) * dir * 1.2, ty = H(tx, tz);
+        // Dress the baked square glass at both ends of the suspension bridge.
+        if(!low)k.detail('bridge_beacon_'+(dir<0?'arrival':'departure'),()=>k.at(M(tx,ty+4.6,tz,yaw),()=>{
+          for(const h of [-.263,.265]){
+            W(k,box(.524,.065,.518),0x382826,0,M(0,h,0),false);
+            W(k,box(.539,.022,.534),0xb98742,0,M(0,h+.021,0),false);
+          }
+          // Recess the High-tier panes behind the four posts, with
+          // ironwork over the baked glass box. Low keeps its original geometry.
+          k.add(box(.491,.452,.469),0xffcc70,{m:M(),bucket:'glow',outline:false});
+          for(const a of [-1,1]){
+            for(const b of [-1,1])
+              W(k,box(.059,.49,.061),0x332726,0,M(.234*a,0,.231*b),false);
+            W(k,box(.016,.459,.022),0x583719,0,M(.246*a,0,0),false);
+            W(k,box(.022,.46,.016),0x583719,0,M(0,0,.238*a),false);
+          }
+          W(k,cyl(.042,.041,.413,6),0x211914,0,M(0,.639,0),false);
+          W(k,cyl(.11,.05,.097,6),0xaf7f41,0,M(0,-.332,0),false);
+          W(k,cyl(.108,.389,.201,4),0x396457,0,M(0,.395,0,Math.PI/4),false);
+          W(k,cyl(.043,.084,.18,6),0xbd8746,0,M(0,.531,0),false);
+        }));
         kp(k, 'bridgeTower', M(tx, ty, tz, yaw,0,0,[2.14/1.85,1,1])); F.push({ x: tx, y: ty + 4.6, z: tz, lamp: true });
         for (const s of [-1, 1]) { const top = new THREE.Vector3(tx + cs * s * 2.14, ty + 5.3, tz - sn * s * 2.14), t0 = dir < 0 ? 0 : 1, tt = dir < 0 ? 0.12 : 0.88;
           rope(top, at(t0, s, 1.15), 0.085); rope(top, at(tt, s, 1.15), 0.06); Object.assign(addCirc(tx + cs * s * 2.14, tz - sn * s * 2.14, 0.4),{ox:tx+cs*s*1.85,oz:tz-sn*s*1.85});

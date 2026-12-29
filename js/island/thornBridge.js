@@ -63,6 +63,12 @@ export function buildThornBridge(k,lights,low){
         add(new THREE.CylinderGeometry(.077,.38,.23,6),0x75503b,0,x,y+2.64,z);
         for(const dx of sides)for(const dz of sides)
           box(x+.158*dx,y+2.28,z+.158*dz,.032,.54,.032,iron,0);
+        if(!low)k.detail('thorn_span_lens_'+i+'_'+s,()=>{
+          add(new THREE.CylinderGeometry(.39,.352,.044,6),0xb4894b,0,x,y+2.527,z);
+          add(new THREE.CylinderGeometry(.212,.197,.063,6),0xb4894b,0,x,y+2.064,z);
+          add(new THREE.CylinderGeometry(.051,.076,.08,6),iron,0,x,y+2.781,z);
+          add(new THREE.TorusGeometry(.084,.016,5,12),0xba8b45,0,x,y+2.874,z);
+        });
         lights.push({x:ax+Math.cos(yaw)*x+Math.sin(yaw)*z,y:y+2.28,
           z:az-Math.sin(yaw)*x+Math.cos(yaw)*z,lamp:true,flameGain:.52});
       }

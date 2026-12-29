@@ -560,6 +560,20 @@ export function createHall(parent,low,skullUrl,albedos=null){
  for(const z of [2.12,12.88])festoon([15.12,5.1,z],[22.88,4,z],11,.82);
  festoon([22.88,4,2.12],[22.88,4,12.88],13,.65);
  function lustre(x,y,z,r){
+  if(!low&&x!==0){
+   // Spoked wheels, a turned hub and dark drip pans.
+   cyl(x,y,z,.172,.224,.294,oak,'wood',10);
+   cyl(x,y-.155,z,.242,.149,.109,brass,'metal',10);
+   ball(x,y-.252,z,.108,.151,.108,brz,'metal');
+   for(let i=0;i<8;i++){
+    const pt=l=>[x+l*sin(i*PI/4),y,z+l*cos(i*PI/4)];
+    beam(pt(.119),pt(r+.087),.069,.064,oak);
+    const [X,,Z]=pt(r);
+    cyl(X,y+.128,Z,.142,.108,.076,iron,'metal',8);
+    cyl(X,y+.178,Z,.132,.153,.036,brass,'metal',8);
+    if(!low)ball(X,y-.125,Z,.073,.104,.073,brass,'metal');
+   }
+  }
   ring(x,y,z,r,.091,brz,'metal',H);ring(x,y-.14,z,r,.035,brass,'metal',H);
   cyl(x,(6.61+y)*.5,z,.036,.03,6.61-y,iron,'metal',6);
   for(let k=0;k<8;k++){
