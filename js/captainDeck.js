@@ -45,7 +45,7 @@ export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wa
       const y = f.y + riser * (i + 1), z = fromZ - tread * i;
       board(K.deck,y-0.043,z-tread/2,0.086,tread+0.006);
       board(plank,y-riser/2-0.044,z-0.037,riser,0.064);
-      if (!lite || !(i % 2)) board(brass,y-0.033,z+0.004,0.035,0.016);
+      board(brass,y-0.032,z+0.004,0.038,0.016);
     }
     for (const s of [-1, 1]) {
       const edge = z => f.stairBounds ? side*f.stairBounds(z)[s===side ? 1 : 0] : x+s*width/2;
@@ -57,7 +57,12 @@ export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wa
       rail(brass,[edge(fromZ),f.y+0.88,fromZ],[edge(toZ),f.top+0.88,toZ],0.055);
       for (let i = 0; i <= n; i++) {
         const u = i / n, z=fromZ+(toZ-fromZ)*u;
-        post(edge(z),f.y+(f.top-f.y)*u,z);
+        const y=f.y+(f.top-f.y)*u,x=edge(z);
+        post(x,y,z);
+        if(i===0){
+          parts.add(brass,new THREE.SphereGeometry(.088,lite?6:10,lite?4:6),[x,y+.96,z]);
+          for(const d of [.19,.71])box(brass,x,y+d,z,.129,.046,.129);
+        }
       }
     }
   }
@@ -115,12 +120,36 @@ export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wa
   const lintel = door.y + door.height;
   box(oak,0,(Q+lintel)/2,zB,2*inner,Q-lintel,0.18);
   box(brass,0,lintel+0.035,zB+0.11,2*inner,0.07,0.066);
+  // Step the cornice to the height of the individual quarterdeck.
+  const rise = Q-lintel;
+  if(rise>.635){
+    box(plank,0,lintel+.529+(rise-.529)*.5,zB+.105,2*inner-.07,rise-.535,.103);
+    for(const s of [-1,1]){
+      const h=rise-.604;
+      box(oak,s*inner*.45,lintel+.53+(rise-.53)*.5,zB+.162,inner*.78,h,.03);
+      if(h>.15)for(let i=0;i<3;i++){
+        parts.add(brass,new THREE.OctahedronGeometry(.047),[s*(.20+i*.143),lintel+.53+(rise-.53)*.5,zB+.183],[0,0,0],[1,h*4,.33]);
+      }
+    }
+  }
+  box(brass,0,Q-.038,zB+.135,2*inner,.048,.115);
   // Turned frame capitals above the vessel's closed quarters door.
   for (const s of [-1,1]) {
     post(s*0.68,Q,zB);
-    box(brass,s*0.68,Q+0.96,zB,0.23,0.09,0.23);
-    box(lamp,s*0.68,Q+1.12,zB,0.15,0.25,0.15);
-    box(oak,s*0.68,Q+1.28,zB,0.24,0.085,0.24);
+    const x=s*.68;
+    for(const [y,r,h] of [[.96,.145,.06],[1.277,.134,.044],[1.406,.037,.071]])
+      parts.add(brass,cylinder,[x,Q+y,zB],[0,0,0],[r,h,r]);
+    parts.add(lamp,new THREE.CylinderGeometry(.093,.114,.27,6),[x,Q+1.12,zB]);
+    parts.add(oak,new THREE.CylinderGeometry(.035,.143,.093,6),[x,Q+1.34,zB]);
+    for(let k=0;k<6;k++){
+      const a=k*Math.PI/3;
+      rail(oak,[x+.118*Math.sin(a),Q+.98,zB+.118*Math.cos(a)],
+        [x+.103*Math.sin(a),Q+1.27,zB+.103*Math.cos(a)],.012);
+    }
+    const stile=s*(door.width/2+.069);
+    parts.add(oak,cylinder,[stile,door.y+door.height/2,zB+.119],[0,0,0],[.059,door.height,.059]);
+    for(const dy of [.15,.26,door.height-.23,door.height-.1])
+      parts.add(brass,cylinder,[stile,door.y+dy,zB+.119],[0,0,0],[.075,.058,.075]);
   }
   rail(brass,[-0.68,Q+0.87,zB],[0.68,Q+0.87,zB],0.054);
   // Wall lights inside the passage, clear of head and shoulder space.
