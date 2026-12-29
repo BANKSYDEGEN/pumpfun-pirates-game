@@ -5,6 +5,7 @@ import { cutDeck, boardingPlankY } from './shipAccess.js';
 // Procedural hulls, deck structures, canvas and rigging.
 import { SHIP_MERGE, mergeShipBody, atlasCandidate, shipAtlas, releaseShadowProxies } from './staticMerge.js';
 import { unmarkLocalIn } from './pirateGear.js'; // [shop-exit-crash] disposeShip drops the old captain from the local-gear list
+import { trimCanvas, dressPlanks, fitCourse } from './fleetLivery.js';
 import * as THREE from 'three';
 import { squarePlan, sailPoint, YARD_Z } from './sailPlan.js';
 import { fitShrouds } from './standingRig.js';
@@ -100,11 +101,18 @@ function* kit(name, mainSailMap, art = false) {
   yield;
   const deckTex = art ? saltDeck(deckPlankTexture(true)) : proceduralDeckTexture(() => saltDeck(deckPlankTexture(false))); // single shared deck albedo; same UVs and existing normal map
   const sailTex = name === 'player' ? flaxCanvas() : clothTexture({ base: S.sail, seed: S.seed + 2, patchColors: S.patch, border: S.hem, stripes: S.stripes ? { color: S.stripes, n: 6 } : null });
+  const paintId = name==='player' ? 'classic' : name.replace(/^skin_/,'').replace(/_moonlit$/,'');
+  // flaxCanvas is shared across renderer presets. Only trim its master once.
+  if(!sailTex.userData.fittedClews){
+    trimCanvas(sailTex,paintId);
+    sailTex.userData.fittedClews=true;
+  }
+  if(art || name==='commodore') dressPlanks(hullTex,paintId,false);
   // Keep the black skull flag independent of the unpainted working canvas.
   if (name === 'player') mainSailMap = null;
   yield;
   const ironTex = metalTexture({ base: name === 'boss' || name === 'commodore' ? 0x1e2a24 : 0x2b2f36, highlight: name === 'commodore' ? 0x92b6a2 : name === 'boss' ? 0x6fe39a : 0x9aa6b8, cpu: art && LITE });
-  const goldTex = goldTexture({ base: art ? (S.artTrim ?? 0xffcd77) : S.trim, cpu: art && LITE }); // [Timothy v2] new hull: gold trim on every skin (its own colour stays in the wales / bands)
+  const goldTex = goldTexture({ base: art ? (S.artTrim ?? (name.startsWith('skin_') ? S.trim : null) ?? 0xffcd77) : S.trim, cpu: art && LITE }); // [Timothy v2] use the authored trim on each hull
   const kitObj = {
     S,
     hull: toon(0xffffff, hullTex, { side: THREE.DoubleSide }),
@@ -127,6 +135,7 @@ function* kit(name, mainSailMap, art = false) {
     kitObj.upper = toon(0xffffff, woodTexture({ base: body, rows: 16, seed: S.seed + 5, w: 512, h: 512, bands: [
       { from: 0, to: 0.0625, color: S.stripe, flat: true }, { from: 0.0625, to: 0.1875, color: S.band2, stripe: S.stripe, flat: true },
       { from: 0.5, to: 0.5625, color: S.stripe, flat: true }, { from: 0.875, to: 0.9375, color: S.band, flat: true }] }), { side: THREE.DoubleSide });
+    dressPlanks(kitObj.upper.map,paintId,true);
     kitObj.lid = toon(S.band2); // gun-port lids, painted inside
     kitObj.winArt = glowMat(S.artWindow ?? S.window, S.artGlowK ?? 1.2); kitObj.lanArt = glowMat(S.artLantern ?? S.lantern, 1.6 * (S.artGlowK ? S.artGlowK / 1.2 : 1)); // softer glow: the bloom no longer washes the dark transom out
   }
@@ -1112,6 +1121,8 @@ export function* buildShipSteps(opts, work) {
       if (ART) for (const sx of [1, -1]) parts.add(K.gold, cyl(0.1, 0.1, 0.34, 6), [sx * yw * 0.47, yy, mz + YARD_Z], [0, 0, Math.PI / 2]);
       const sg = sailGeometry(yw * (ART ? 0.97 : 0.92), sh, billow, LITE ? [8, 6] : ART ? [14, 10] : [10, 8]);
       const useMain = k === 0 && K.main;
+      if(useMain && (scheme.startsWith('skin_')||scheme==='commodore'))
+        fitCourse(sg,yw * (ART ? .97 : .92),sh,scheme==='commodore'?2:16/9);
       const sail = new THREE.Group();
       const front = new THREE.Mesh(sg, useMain ? K.main : K.sail), back = new THREE.Mesh(sg, useMain ? K.mainBack : K.sailBack);
       front.castShadow = back.castShadow = shadows;

@@ -1,3 +1,4 @@
+import { plateColor, plateMap, fitCourse } from './fleetLivery.js';
 import { applyCabinTheme } from './quartersFinish.js';
 import { shotRackColor } from './shipPaint.js';
 // [Raul] upgrade visuals — PUMPFUN PIRATES · Storm Hunt — modular trait-part ship compiler
@@ -111,7 +112,7 @@ function mats(skin) {
     plank: toon(0xffffff, woodTexture({ base: P.plank ?? 0x5a3820, rows: 3, seed: 93, w: 256, h: 128, vertical: true })),
     deck: toon(0xffffff, woodTexture({ base: P.deck ?? 0x9a6b43, rows: 6, seed: 7, w: 256, h: 128 })),
     iron: toon(0xffffff, metalTexture({ base: P.iron ?? 0x23272e, highlight: 0x8d97a6, seed: 17 }), { side: THREE.DoubleSide }),
-    steel: toon(0xffffff, metalTexture({ base: P.steel ?? (P.iron != null ? new THREE.Color(P.iron).lerp(new THREE.Color(0xffffff), 0.35).getHex() : 0x6f7a88), highlight: P.steelEdge ?? 0xdfe6ee, seed: 23 }), { side: THREE.DoubleSide }), // [Timothy v2] armour that reads on the dark v2 hulls
+    steel: toon(0xffffff, plateMap(metalTexture({ base: plateColor(skin.id) ?? P.steel ?? P.iron ?? 0x6f7a88, seed:23 }), skin.id), {side: THREE.DoubleSide}),
     gold: toon(0xffffff, goldT),
     rivet: toon(0xffffff, goldT), // same look as gold, but never outlined (hundreds of tiny parts)
     red: toon(0xfa0d0d, null, { side: THREE.DoubleSide }),
@@ -575,7 +576,11 @@ const PARTS = {
       fourth.forEach((row, k) => {
         const p = [0, y + row.y, z + YARD_Z];
         yard(row.width, p);
-        const g = sailPair(sailGeometry(row.width * 0.92, row.height, row.billow), k ? sf : mf, k ? sb : mb);
+        const panel=sailGeometry(row.width * .92,row.height,row.billow);
+        const scheme=ud.buildOpts?.scheme;
+        if(!k && (scheme?.startsWith('skin_')||scheme==='commodore'))
+          fitCourse(panel,row.width*.92,row.height,scheme==='commodore'?2:16/9);
+        const g = sailPair(panel,k ? sf : mf,k ? sb : mb);
         g.position.set(...p);
         Ly.group.add(g);
       });

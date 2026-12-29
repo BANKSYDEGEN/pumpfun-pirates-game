@@ -6,6 +6,7 @@
 // Persistence: unlike per-run upgrades, skins are permanent unlocks. Owned + equipped skins are stored in
 // localStorage ('pfp_skins_v1') and survive game over / reloads. Gold itself stays per-run.
 // Art rules: only the official skull logo appears on sails / flags; brand gold #ffcd77, red #fa0d0d, dark #161616.
+import { paintColours } from './fleetLivery.js';
 import * as THREE from 'three';
 import { SCHEMES, inheritFlatShipMaterial } from './ships.js';
 
@@ -78,19 +79,9 @@ export function equipSkin(id) { if (ownsSkin(id)) { state.equipped = id; save();
 let skullImg = null;
 const skullReady = new Promise((res) => { const i = new Image(); i.onload = () => { skullImg = i; res(i); }; i.onerror = () => res(null); i.src = 'assets/skull_transparent.png'; });
 await skullReady;
-function skullCloth(o, w, h, pad) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-  g.fillStyle = o.bg; g.fillRect(0, 0, w, h);
-  if (o.lines) { g.fillStyle = o.lines; for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 2); }
-  if (o.candles) { // a little green-candle chart stitched behind the skull (up only)
-    g.globalAlpha = 0.35; let y = h * 0.78;
-    for (let i = 0; i < 9; i++) { const x = w * (0.08 + i * 0.105), up = h * (0.05 + ((i * 37) % 5) * 0.012); g.fillStyle = o.candles; g.fillRect(x + 7, y - up - 14, 2, up + 28); g.fillRect(x, y - up, 16, up); y -= h * 0.055; }
-    g.globalAlpha = 1;
-  }
-  if (o.border) { g.strokeStyle = o.border; g.lineWidth = 12; g.strokeRect(6, 6, w - 12, h - 12); }
-  const s = Math.min(w, h) * (1 - pad * 2);
-  if (o.badge) { g.fillStyle = o.badge; g.beginPath(); g.ellipse(w / 2, h / 2, s * 0.6, s * 0.58, 0, 0, Math.PI * 2); g.fill(); }
-  if (skullImg) { const ar = skullImg.width / skullImg.height, sw = ar >= 1 ? s : s * ar, sh = ar >= 1 ? s / ar : s; g.drawImage(skullImg, (w - sw) / 2, (h - sh) / 2, sw, sh); }
+function skullCloth(o, w, h, id, flag=false) {
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  paintColours(c.getContext('2d'),id,o,skullImg,flag,w,h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const _built = new Map();
@@ -111,7 +102,7 @@ export function skinBuildOpts(skin, quality = 'low') {
   } : { ...skin.palette };
   const sail = moonlit ? { ...skin.sail,bg:'#294354',lines:'rgba(205,246,235,0.10)' } : skin.sail;
   const flag = moonlit ? { ...skin.flag,bg:'#172d45',border:'#94dbc4' } : skin.flag;
-  const o = { scheme, mainSailMap: skullCloth(sail, 512, 400, 0.14), flagMap: skullCloth(flag, 512, 340, 0.1) };
+  const o = { scheme, mainSailMap: skullCloth(sail, 512, 400, skin.id), flagMap: skullCloth(flag, 512, 340, skin.id, true) };
   _built.set(key, o); return o;
 }
 

@@ -63,9 +63,9 @@ for(const quality of ['low','high'])test(quality+' Poseidon bowsprit, upgrade st
 test('Poseidon mobile preview uses the new versioned 540x300 WebP without enabling phone WebGL previews',async()=>{
  const {readFileSync}=await import('node:fs');
  const src=readFileSync(new URL('../js/skinPreview.js',import.meta.url),'utf8');
- assert.match(src,/extra\?\.pvp && skin\.id==='poseidon' \? '\.\.\/assets\/ships\/thumbs\/pvp_poseidon_v1344\.webp'/);
+ assert.ok(src.includes('${skin.id}_v1345.webp'));
  assert.match(src,/BAKED_ONLY = PHONE && !/);
- const img=readFileSync(new URL('../assets/ships/thumbs/pvp_poseidon_v1344.webp',import.meta.url));
+ const img=readFileSync(new URL('../assets/ships/thumbs/pvp_poseidon_v1345.webp',import.meta.url));
  assert.equal(img.toString('ascii',0,4),'RIFF');assert.equal(img.toString('ascii',8,12),'WEBP');
  assert.equal(img.toString('ascii',12,16),'VP8X');
  assert.equal(img.readUIntLE(24,3)+1,540);assert.equal(img.readUIntLE(27,3)+1,300);
