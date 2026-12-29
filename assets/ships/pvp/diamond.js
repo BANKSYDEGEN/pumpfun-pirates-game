@@ -55,7 +55,9 @@ vec3 diamondFire(vec3 N, vec3 V, vec3 R) {
 }`;
 const FRAG_COLOR = `#include <color_fragment>
 { vec3 fn = normalize(cross(dFdx(vDiaP), dFdy(vDiaP)));
-  float fh = diaHash(floor(fn * (uDiaFacet > 0.9 ? 5.0 : 2.5) + 5.0) + 0.37);
+  // Round to the nearest facet so planar zero components do not straddle
+  // a random hash boundary in adjacent quads.
+  float fh = diaHash(floor(fn * (uDiaFacet > 0.9 ? 5.0 : 3.0) + 5.5) + 0.37);
   vec3 tone = fh < 0.3 ? vec3(0.02, 0.03, 0.17) : (fh < 0.62 ? vec3(0.05, 0.17, 0.78) : (fh < 0.76 ? vec3(0.24, 0.13, 0.68) : vec3(0.85, 0.93, 1.0)));
   float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   diffuseColor.rgb = mix(diffuseColor.rgb, tone * (0.7 + 0.6 * lum), uDiaFacet); }`;

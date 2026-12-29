@@ -99,8 +99,15 @@ function geos(ud, low) {
 
 // Burn through the trailing edge of the flag.
 const FLAG = `#ifdef USE_MAP
-{ vec2 u = vMapUv; float n = fzN(vec3(u.x * 6.0 - uKT * 1.1, u.y * 5.0 - uKT * 1.8, 2.0));
-  float burn = smoothstep(0.3, 0.8, u.x * 0.85 + n * 0.5 - 0.05); if (burn > 0.86) discard;
+{ vec2 u = vMapUv;
+  // Both rendered flag sides share the same burnt cloth edge.
+  #ifndef FLIP_SIDED
+    u.x = 1.0 - u.x;
+  #endif
+  // Vary the scallop with height and time only. The burn is monotone
+  // along the cloth, so no detached floating scraps remain past the edge.
+  float n = fzN(vec3(uKT * 0.63, u.y * 5.0 - uKT * 1.8, 2.0));
+  float burn = smoothstep(0.55, 1.06, u.x * 0.88 + n * 0.36); if (burn > 0.86) discard;
   float edge = smoothstep(0.55, 0.86, burn);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.03, 0.02), burn * 0.8);
   totalEmissiveRadiance = mix(vec3(1.0, 0.3, 0.03), vec3(1.0, 0.8, 0.3), edge) * edge * (0.8 + 0.2 * sin(uKT * 13.0 + u.y * 20.0)) * 1.4; }
