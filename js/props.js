@@ -83,11 +83,124 @@ export function chestTime(t) { if (_chest) _chest.userData.beamMat.uniforms.uTim
 export const ISLAND_CELL = 560;
 const DESIGNS = 8, CLEAR_R = 190; // no rocks this close to the world origin (solo start, PvP arena centre)
 const hash2 = (i, j, k = 0) => { const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
+// One shared tiled granite map. Bake weathering and strata into the map and
+// mesh vertices; no shader branch, world triplanar sampling or shadow pass.
+let stackGrain=null;
+function stackFinish() {
+  if(!stackGrain){
+    const N=128,data=new Uint8Array(N*N*4),random=rng(8143);
+    const noise=Float32Array.from({length:N*N},()=>random());
+    function field(x,z,n){
+      const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j;
+      const a=u*u*(3-2*u),b=v*v*(3-2*v),at=(s,t)=>noise[(s&(n-1))+N*(t&(n-1))];
+      return ((1-a)*at(i,j)+a*at(i+1,j))*(1-b)+((1-a)*at(i,j+1)+a*at(i+1,j+1))*b;
+    }
+    for(let z=0,k=0;z<N;z++)for(let x=0;x<N;x++){
+      let f=0;
+      for(let n=4;n<=N;n*=2)f+=(field(x*n/N,z*n/N,n)-.5)*Math.pow(4/n,.47);
+      const band=.08*Math.sin(z*Math.PI/16+f*.7)+.045*Math.sin(z*Math.PI/8+1.7);
+      const hair=Math.abs(((z/16+f*.13)%1+1)%1-.5),joint=hair>.466?.10:0;
+      const q=Math.min(1,Math.max(.38,.79+f*.23+band-joint+(random()-.5)*.11));
+      data[k++]=Math.round(255*q);data[k++]=Math.round(248*q);data[k++]=Math.round(239*q);data[k++]=255;
+    }
+    const t=new THREE.DataTexture(data,N,N);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.generateMipmaps=true;
+    t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipMapLinearFilter;t.needsUpdate=true;stackGrain=t;
+  }
+  return toon(0xffffff,stackGrain,{vertexColors:true});
+}
+
+// Jointed coastal granite. A single static batch contains the bedrock, tilted
+// buttresses and tidal rubble. Coordinates here are metres from the waterline.
+function beaconStack(circles, height, seed, mat, low) {
+  const rnd=rng(5147+seed), pos=[], rgb=[],uv=[], sine=Math.sin, cosine=Math.cos;
+  const R=circles[0].r;
+  function tor(x,z,y,r,d,h,angle,kind,rand){
+    const n=kind===0?(low?24:30):kind===1?(low?6:7):low?4:5;
+    const a0=rand()*.4,c=cosine(angle),s=sine(angle),edge=[],rings=[];
+    const cut=kind?(rand()-.5)*.45:0, slide=kind?(rand()-.5)*.42:0,shade=.77+rand()*.33;
+    const stone=new THREE.Color().setHex([0x99938a,0xa7a197,0x908d89,0x8d8983,0x999184][Math.floor(rand()*5)]).multiplyScalar(shade);
+    const profile=kind===2?
+      [[0,1.06,.51],[.745,.946,.91],[1,.577,1.1]]:kind===0?
+      [[0,1,.53],[.265,1,.95],[.3,.93,.69],[.466,.9,1],[.58,.791,1.04],[.69,.72,1],[.812,.581,1.05],[.974,.412,1],[1,.265,1.08]]:
+      [[0,1.08,.49],[.52,1,.93],[.774,.94,.88],[.926,.844,1.02],[1,.598,1.12]];
+    for(let j=0;j<n;j++){
+      const a=a0+(j+.48*rand())*Math.PI*2/n,l=kind===0?.86+.14*rand():.79+.24*rand();
+      const f=t=>Math.sign(t)*Math.pow(Math.abs(t),kind===0?.92:.67);
+      edge.push([l*f(cosine(a)),l*f(sine(a)),(rand()-.5)*.106]);
+    }
+    for(const [t,m,k] of profile){
+      const ring=[];
+      for(const [u,v,o] of edge){
+        const l=m*(1+(rand()-.5)*.092), dx=r*(l*u+cut*(t-.43)), dz=d*(l*v+slide*(t-.43));
+        const X=dx*c-dz*s+x, Z=dz*c+dx*s+z;
+        const slope=-.148*(X-x)+.064*(Z-z)+o*h*(kind===0?.53:.41);
+        const Y=kind===0 && t===1?y+h:y+t*h+slope*(kind===0?Math.min(1,(1-t)*4):.92);
+        ring.push([X,Y,Z,k*(.91+rand()*.18)]);
+      }
+      rings.push(ring);
+    }
+    const tri=(a,b,c)=>{
+      const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+      const nx=Math.abs(uy*vz-uz*vy),ny=Math.abs(uz*vx-ux*vz),nz=Math.abs(ux*vy-uy*vx);
+      for(const v of [a,b,c]){
+        const [X,Y,Z,k]=v;pos.push(X,Y,Z);
+        const damp=.53+.47*Math.max(0,Math.min(1,(Y-.3)/5)),shade=k*damp;
+        rgb.push(shade*stone.r,shade*stone.g,shade*stone.b);
+        if(ny>Math.max(nx,nz))uv.push(X*.105,Z*.105);
+        else uv.push((nx>nz?Z:X)*.105,(Y+X*.24-Z*.105)*.072);
+      }
+    };
+    const cap=rings.at(-1),center=[0,0,0,1.04];
+    for(const v of cap)for(let k=0;k<3;k++)center[k]+=v[k]/n;
+    for(let j=0;j<n;j++){
+      const k=(j+1)%n;
+      for(let t=1;t<rings.length;t++){
+        const a=rings[t-1], b=rings[t];
+        tri(a[j],b[j],a[k]);tri(a[k],b[j],b[k]);
+      }
+      tri(cap[j],center,cap[k]);
+    }
+  }
+  tor(0,0,-16,R*.954,R*.91,height+16,seed,0,rng(seed+3));
+  // The long joints run across neighbouring outcrops, independent of LOD.
+  for(let i=0;i<19;i++){
+    const a=(i+rnd()*.47)*Math.PI*2/19, tall=i===1||i===2||i===7||i===12||i===13||i===18;
+    const dist=(tall?.385:.57)*R+R*.082*rnd(),span=(tall?.321:.194)*R;
+    const h=height*(tall?.62+.226*rnd():.14+.51*rnd())*(.94+.11*sine(a+seed));
+    const depth=span*(.66+.4*rnd()),angle=.55+.38*rnd();
+    tor(cosine(a)*dist,sine(a)*dist,-12,span,depth,h+12,angle,1,rng(seed*153+i));
+  }
+  for(const [j,q] of circles.entries()){
+    if(j)tor(q.x,q.z,-9,q.r*.86,q.r*.79,9+q.h*.84,.68,1,rng(711+j));
+    const count=j?4:12;
+    for(let i=0;i<count;i++){
+      const a=(i+rnd())*Math.PI*2/count,r=q.r*(.70+rnd()*.17),d=q.r*(.077+.116*rnd());
+      const h=1.2+d*(.22+1.17*rnd());
+      tor(q.x+r*cosine(a),q.z+r*sine(a),-7,d,d*.88,7+h,.53+rnd()*.45,2,rng(769*i+j));
+    }
+  }
+  // Broken shelves meet the top of the original lighthouse foundation.
+  for(let i=0;i<14;i++){
+    const a=(i+.34*rnd())*Math.PI/7, r=7.8+2.3*rnd();
+    const span=1.42+1.4*rnd(),h=9.68+rnd()*.82;
+    if(!low||i%2===0)tor(r*cosine(a),r*sine(a),height-10.1,span,1.86,h,.72,2,rng(210+i));
+  }
+  if(!low)for(let i=0;i<10;i++){
+    const a=rnd()*6.283,r=R*(.78+.18*rnd()),d=.46+rnd()*1.85;
+    tor(r*cosine(a),r*sine(a),-3,d,d*.68,3.25+rnd()*d,.77,2,rng(23+i));
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  const out=new THREE.Mesh(g,mat);out.position.y=2;out.name='granite-breakwater';
+  return out;
+}
+
 export function createIslands(quality) {
   const group = new THREE.Group();
   const rockMat = toon(0xffffff, rockTexture({ base: 0x56606a }));
   const mossMat = toon(0x3b5a44, null);
-  const LOWQ = quality === 'low', rockWet = toon(0xffffff, rockTexture({ base: 0x56606a }), { vertexColors: true });
+  const LOWQ = quality === 'low', granite=stackFinish();
   function rock(size, seed, det = 1) {
     const g = new THREE.IcosahedronGeometry(1, det);
     const p = g.attributes.position, rr = rng(seed);
@@ -126,16 +239,14 @@ export function createIslands(quality) {
     }
     let beamIdx = -1;
     if (i === 1 || i === 5) {
-      // [v108] the offshore rock lighthouse: smoother faceted rock (wet-dark at the waterline), a tidy grass cap that stays inside
-      // the rock's top, and the shared lighthouse kit (tower, gallery, lantern room, keeper's lean-to, working light) on a ledge
-      main.geometry.dispose(); main.geometry = rock([Wd, H, Wd * 0.8], 100 + i, LOWQ ? 1 : 2); main.material = rockWet;
-      { const P = main.geometry.attributes.position, col = new Float32Array(P.count * 3);
-        for (let v = 0; v < P.count; v++) { const y = P.getY(v) + main.position.y - 2, k = y < 0.6 ? 0.5 : y < 3 ? 0.5 + 0.5 * (y - 0.6) / 2.4 : 1; col[v * 3] = col[v * 3 + 1] = col[v * 3 + 2] = k; }
-        main.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
-      circles[0] = footprint(main, -2);
-      const P = main.geometry.attributes.position; let top = -1e9; for (let v = 0; v < P.count; v++) if (Math.hypot(P.getX(v), P.getZ(v)) < Wd * 0.3) top = Math.max(top, P.getY(v));
-      top += main.position.y; let ringR = 0; for (let v = 0; v < P.count; v++) if (P.getY(v) + main.position.y > top - H * 0.12) ringR = Math.max(ringR, Math.hypot(P.getX(v), P.getZ(v)));
-      cap.geometry.dispose(); cap.geometry = rock([ringR * 0.7, H * 0.05, ringR * 0.6], 200 + i, 1); cap.position.y = top - H * 0.04;
+      // Keep the original high-detail navigation envelope for both tiers.
+      const survey=new THREE.Mesh(rock([Wd,H,Wd*.8],100+i,2),rockMat);
+      survey.position.y=H*.25; circles[0]=footprint(survey,-2);
+      const P=survey.geometry.attributes.position; let top=-Infinity;
+      for(let v=0;v<P.count;v++) if(Math.hypot(P.getX(v),P.getZ(v))<Wd*.3) top=Math.max(top,P.getY(v)+survey.position.y);
+      survey.geometry.dispose();
+      for(const child of isl.children) child.geometry.dispose();
+      isl.clear(); isl.add(beaconStack(circles,top-1.65,i,granite,LOWQ));
       const lh = buildLighthouse({ height: 19, style: 'bands', base: 'rock', baseR: 8, baseH: 5, hut: true, low: LOWQ, seed: 11 + i, wet: -99, yaw: 0.6 });
       lh.position.y = top + 0.6; lh.userData.phase = i; isl.add(lh);
       circles[0].h = Math.max(circles[0].h, top + lh.userData.top + 2); // the tower stops cannonballs too
@@ -262,4 +373,3 @@ export function createIslands(quality) {
     hitBall(p, walkable = false) { if (p.y > 80) return false; for (const c of circlesNear(p.x, p.z)) if (!(walkable && isleC.has(c)) && p.y < c.h && Math.hypot(p.x - c.x, p.z - c.z) < c.r * (p.y > 0 ? Math.max(0.35, 1 - p.y / Math.max(1, c.h)) : 1)) return true; if (!walkable && zone && zone.land && p.y < 14 && zone.land(p.x, p.z)) return true; return false; },
   };
 }
-
