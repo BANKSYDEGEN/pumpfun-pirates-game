@@ -335,6 +335,32 @@ export function makeCast(parent,low=false){
   if(!models[kind])models[kind]=prop(kind,low);
   const m=new T.Mesh(models[kind],mat);m.name=kind;m.userData.noMerge=true;return m;
  }
+ // Give this company a low amber bounce from the footlights. Gear can
+ // share its source materials with outdoor NPCs. Always return the originals
+ // before handing a rig back to the detail loader.
+ const sleeves=new WeakMap();
+ function footlights(p){
+   const cached=new Map(),parts=[];
+   const warm=src=>{
+     if(!src||src.isMeshBasicMaterial||src.isShaderMaterial)return src;
+     if(cached.has(src))return cached.get(src);
+     const m=src.clone(),key=src.customProgramCacheKey();
+     m.onBeforeCompile=function(s,r){
+       src.onBeforeCompile.call(src,s,r);
+       s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+         float amber=max(.0,.6-dot(outgoingLight,vec3(.21,.72,.07))/max(.033,dot(diffuseColor.rgb,vec3(.21,.72,.07))));
+         outgoingLight+=diffuseColor.rgb*vec3(.94,.671,.412)*(.13+amber);
+         #include <opaque_fragment>`);
+     };
+     m.customProgramCacheKey=()=>key+'_kraken_warm1';
+     cached.set(src,m);return m;
+   };
+   p.root.traverse(o=>{
+     if(!o.isMesh)return;
+     parts.push([o,o.material]);o.material=Array.isArray(o.material)?o.material.map(warm):warm(o.material);
+   });
+   sleeves.set(p,()=>{for(const [o,src] of parts)o.material=src;for(const m of cached.values())m.dispose();sleeves.delete(p)});
+ }
  async function grow(){
   const seed=pool.length, female=!!(seed%2);
   pending=true;
@@ -354,7 +380,7 @@ export function makeCast(parent,low=false){
    const scale=1.75/Math.max(.01,bounds.max.y-bounds.min.y);
    pirate.root.scale.setScalar(scale);
    const root=new T.Group();root.name='Native pirate patron';root.userData.noMerge=true;
-   root.add(pirate.root);pirate.root.position.y=-bounds.min.y*scale;
+   footlights(pirate);root.add(pirate.root);pirate.root.position.y=-bounds.min.y*scale;
    parent.add(root);root.visible=false;pirate.play('idle');
    const a={root,pirate,r,S:Object.fromEntries(BONES.map(n=>[n,new T.Quaternion()])),station:null,main:null,extra:null,baseY:pirate.root.position.y};
    if(!low)a.unregisterDetail=registerNpcUltra(root,async(high,valid)=>{
@@ -369,8 +395,8 @@ export function makeCast(parent,low=false){
       const b=new T.Box3().setFromObject(p.root),k=1.75/Math.max(.01,b.max.y-b.min.y);
       p.root.scale.setScalar(k);p.root.position.y=-b.min.y*k;p.play('idle');
       p.root.traverse(o=>{if(o.isMesh)o.castShadow=false;});
-      root.add(p.root);const old=a.pirate;a.pirate=p;a.r=nextRig;a.baseY=p.root.position.y;
-      old.root.removeFromParent();await releaseNpcDetailRig(old);
+      footlights(p);root.add(p.root);const old=a.pirate;a.pirate=p;a.r=nextRig;a.baseY=p.root.position.y;
+      old.root.removeFromParent();sleeves.get(old)?.();await releaseNpcDetailRig(old);
       return true;
     }catch(e){if(p&&a.pirate!==p)await releaseNpcDetailRig(p);return false;}
    });
@@ -445,7 +471,7 @@ export function makeCast(parent,low=false){
     shades.count=n;if(shadowDirty)shades.instanceMatrix.needsUpdate=true;
  },dispose(){
     disposed=true;
-    for(const a of pool){a.unregisterDetail?.();a.root.removeFromParent();a.pirate.mixer?.stopAllAction();if(a.unregisterDetail)void releaseNpcDetailRig(a.pirate);else a.pirate.dispose?.();}
+    for(const a of pool){a.unregisterDetail?.();sleeves.get(a.pirate)?.();a.root.removeFromParent();a.pirate.mixer?.stopAllAction();if(a.unregisterDetail)void releaseNpcDetailRig(a.pirate);else a.pirate.dispose?.();}
     for(const g of Object.values(models))g.dispose();mat.dispose();
     shades.removeFromParent();shades.geometry.dispose();shades.material.dispose();shades.dispose();soft.dispose();
  }};

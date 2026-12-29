@@ -52,6 +52,20 @@ export function createTavernExterior(parent,{mats,out}) {
    const a=-run/2+i*r;post(x+a*u,z+a*v,6.92);
    if(i===n||r<1.82)continue;
    const m=a+r/2;
+   const U=x+u*m,V=z+v*m,sideYaw=side?H:0;
+   const point=(a,h,b)=>[U+u*a+v*Math.sign(x)*b,h,V+v*a+u*Math.sign(z)*b];
+   const blank=z< -12.9&&Math.abs(U)<7||x>14&&V<5||x< -14&&V< -4;
+   for(const [w,c,b] of [[.55,blue,.24],[.29,brass,.264]])box(...point(0,5.06,b),w,w,.05,c,sideYaw,0,PI/4);
+   if(blank){
+     box(...point(0,2.68,.19),r-.67,2.41,.095,0x173e42,sideYaw);
+     for(const sign of [-1,1])box(...point(0,2.68,.28),Math.hypot(r*.72,2.2),.17,.084,honey,sideYaw,0,sign*Math.atan2(2.2,r*.72));
+     box(...point(0,2.68,.335),.59,.59,.081,brass,sideYaw,0,PI/4);
+     panel(m-r*.24,m+r*.24,5.06,.65,.42,0xc68e43,0,'glow');
+     continue;
+   }
+   box(...point(0,1.063,.349),r*.66,.324,.366,oak,sideYaw);
+   box(...point(0,1.18,.522),r*.661,.056,.055,brass,sideYaw);
+   for(let p=-2;p<=2;p++)box(...point(p*r*.126,1.268,.514),r*.135,.201,.211,p%2?0x528534:0x355c27,sideYaw,0,.21*p);
    panel(m-r*.31,m+r*.31,2.75,1.8,.36,tar,2);
    panel(m-r*.27,m+r*.27,2.75,1.56,.39,0xb98a48);
    panel(m-r*.24,m+r*.24,5.06,.65,.42,0xc68e43,0,'glow');
@@ -69,7 +83,15 @@ export function createTavernExterior(parent,{mats,out}) {
   box(X(0,.43),4.98,Z(0,.43),w-.12,.82,.12,tar,a,0,0,2);
   for(const s of [-1,1]){
    post(X(s*w/2),Z(s*w/2),5.54,.55);
-   box(X(s*w/2,.57),2.69,Z(s*w/2,.57),.27,.52,.27,0xffbd62,a,0,0,0,'glow');
+   const L=X(s*w/2,.57),R=Z(s*w/2,.57);
+   cyl(L,2.69,R,.208,.169,.424,0xffc461,0,'glow');
+   cyl(L,2.441,R,.196,.162,.094,brass);
+   cyl(L,3.011,R,.064,.266,.21,oak);
+   cyl(L,2.893,R,.261,.233,.065,brass);
+   for(const d of [-1,1]){
+     box(X(s*w/2+d*.17,.657),2.689,Z(s*w/2+d*.17,.657),.036,.47,.054,tar,a);
+     box(X(s*w/2),3.774+d*.14,Z(s*w/2),.797+.117*d,.126,.969,honey,a);
+   }
   }
   // Elliptical gold arch of the real three-metre opening.
   const p=[],ix=[];
@@ -101,6 +123,14 @@ export function createTavernExterior(parent,{mats,out}) {
   box(...g(7.27,0,.20),.14,.90,1.18,0xffbf6c,0,0,0,0,'glow');
  }
  box(0,7.91,13.44,10,1.75,.35,tar,0,0,0,2);
+ for(const side of [-1,1]){
+   box(0,7.91+side*.812,13.633,10.02,.092,.08,brass);
+   box(side*4.792,7.91,13.65,.472,.472,.09,brass,0,0,PI/4);
+   box(side*3.472,7.91,13.64,2.01,.089,.086,brass);
+   box(side*1.627,9.299,13.42,2.406,.238,.21,honey,0,0,-side*.35);
+ }
+ box(0,9.502,13.58,1.21,1.21,.168,brass,0,0,PI/4);
+ box(0,9.502,13.71,.894,.894,.143,blue,0,0,PI/4);
  box(0,12.29,0,.68,.47,28.92,brass);
  cyl(0,12.27,1,1.32,1.48,.9,oak,2);
  cyl(0,12.72,1,1.57,1.43,.17,brass);
@@ -131,8 +161,14 @@ export function createTavernExterior(parent,{mats,out}) {
    ctx.fillText('THE GILDED KRAKEN',256,49);
    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
    const mat=new T.MeshBasicMaterial({map,toneMapped:false});
-   for(const [x,y,z,w,h,a] of [[0,7.91,13.63,9.5,1.45,0],[-15.50,4.98,0,4.7,.70,-H],[0,4.98,13.50,4.7,.70,0],[15.50,4.98,8.5,3.7,.70,H],[-10,4.98,-13.50,4.7,.70,PI]]){
-    const sign=new T.Mesh(new T.PlaneGeometry(w,h),mat);sign.position.set(x,y,z);sign.rotation.y=a;sign.userData.noMerge=true;group.add(sign);
+   const service=document.createElement('canvas');service.width=512;service.height=96;
+   const sc=service.getContext('2d');sc.drawImage(canvas,0,0);
+   sc.fillStyle='#113944';sc.fillRect(7,7,498,82);sc.font='bold 53px Georgia, serif';
+   sc.textAlign='center';sc.textBaseline='middle';sc.fillStyle='#ffe9ae';sc.fillText('RUM & MUSIC',256,50);
+   const small=new T.CanvasTexture(service);small.colorSpace=T.SRGBColorSpace;
+   const music=new T.MeshBasicMaterial({map:small,toneMapped:false});
+   for(const [x,y,z,w,h,a] of [[0,7.91,13.72,9.5,1.45,0],[-15.50,4.98,0,4.7,.70,-H],[0,4.98,13.52,4.7,.70,0],[15.50,4.98,8.5,3.7,.70,H],[-10,4.98,-13.50,4.7,.70,PI]]){
+    const sign=new T.Mesh(new T.PlaneGeometry(w,h),z===13.52?music:mat);sign.position.set(x,y,z);sign.rotation.y=a;sign.userData.noMerge=true;group.add(sign);
    }
   }
  }
