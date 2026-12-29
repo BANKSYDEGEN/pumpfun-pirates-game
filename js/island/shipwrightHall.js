@@ -20,6 +20,79 @@ export const shipwrightProps=[
   [0,-5.28,20.8,.45],
 ];
 
+// Producer Realistic Props casework: local to Otto's room, using the
+// existing finish batches. It has no resources, collider or update loop.
+const CASE_OAK=[0xaa7040,0x895032,0xb5804b,0x915b34,0x9c683d,0x805333,0xa96b3d,0x9c5c32,0xb7794a];
+const caseShade=(ink,l)=>{
+ const ch=i=>Math.min(255,Math.round((ink>>i&255)*l));
+ return ch(16)<<16|ch(8)<<8|ch(0);
+};
+const caseRand=i=>{const u=Math.sin(i*23.293+87.32)*5271.71;return u-Math.floor(u)};
+function casework(put,x,y,z,w,h,d,{yaw=0,low=false,rope=true,seed=0}={}){
+ const {sin,cos,PI,min}=Math;
+ const s=sin(yaw),c=cos(yaw),key=Math.floor(773*caseRand(seed+x*.661+z*2.13));
+ const m=min(w,h,d),gap=m*.006,rail=m*.106;
+ const P=(a,b,e)=>[x+a*c+e*s,y+b,z-a*s+e*c];
+ const board=i=>caseShade(CASE_OAK[(key+i)%CASE_OAK.length],.82+.23*caseRand(key+i));
+ const plane=(get,kind,col,l,t,r,b,v)=>put(kind,col,get(l,t,v),get(r,t,v),get(r,b,v),get(l,b,v));
+ // The top is laid across the narrow axis and has no protruding hardware.
+ const lid=(a,b,t)=>P(a,t,-b);
+ plane(lid,'wood',0x473426,-w/2,-d/2,w/2,d/2,h-gap);
+ const count=low?3:6;
+ for(let j=0;j<count;j++)plane(lid,'wood',board(j),-w/2,-d/2+j*d/count+gap,w/2,-d/2+(j+1)*d/count-gap,h);
+ for(let side=0;side<4;side++){
+  const sign=side<2?1:-1,short=side%2,L=(short?d:w)/2,D=(short?w:d)/2;
+  const a=(q,b,e)=>short?P(e*sign,b,-q*sign):P(q*sign,b,e*sign);
+  const timber=(...v)=>plane(a,'wood',...v),strap=(...v)=>plane(a,'iron',...v);
+  const depth=m*.043,v=D-depth;
+  timber(0x332215,-L,0,L,h,v-gap);
+  const n=low?3:Math.min(9,Math.max(4,Math.round(h/.227)));
+  for(let j=0;j<n;j++){
+   const b=h*j/n;
+   timber(caseShade(board(j+side*2),j?.99:.61),-L+rail/2,b+gap,L-rail/2,b+h/n-gap,v);
+   if(!low)timber(0xd1a570,-L+rail,b+h/n-gap*2,L-rail,b+h/n-gap,v+.001*m);
+  }
+  for(const t of [-1,1]){
+   const q=t*(L-rail*.5);
+   timber(board(side+3),q-rail/2,0,q+rail/2,h,D);
+   put('wood',0x58361f,a(q-rail*t/2,0,D),a(q-rail*t/2,0,v-gap),a(q-rail*t/2,h,v-gap),a(q-rail*t/2,h,D));
+   const b=t>0?h-rail*.82:0;
+   timber(board(side+5),-L+rail,b,L-rail,b+rail*.82,D-gap);
+   const r=b+(t<0?rail*.82:0);
+   put('wood',t>0?0x482816:0xcda16a,a(-L+rail,r,v-gap),a(L-rail,r,v-gap),a(L-rail,r,D-gap),a(-L+rail,r,D-gap));
+   if(low)continue;
+   // Each vertical has a riveted corner shoe.
+   for(const k of [0,1]){
+    const yy=k?h-rail*.65:0;
+    strap(0x3c3b39,q-rail*.49,yy,q+rail*.49,yy+rail*.65,D+.0018*m);
+    const b=yy+.315*rail,r=.123*rail,u=D+.004*m;
+    put('iron',0xbca07e,a(q-r,b,u),a(q,b-r,u),a(q+r,b,u),a(q,b+r,u));
+   }
+  }
+  if(!short){
+   const r=L-rail, y1=rail*.82,y2=h-y1;
+   const end=(q,b)=>a(q,b,D-gap*1.8);
+   const t=rail*1.11;
+   put('wood',board(side+1),end(-r,y1+t),end(-r+t,y1),end(r,y2-t),end(r-t,y2));
+   put('wood',0x422a19,end(-r+t,y1),a(-r+t,y1,v),a(r,y2-t,v),end(r,y2-t));
+   put('wood',0xbd9361,end(-r,y1+t),end(r-t,y2),a(r-t,y2,v),a(-r,y1+t,v));
+  }else if(rope&&!low){
+   // U-shaped hemp handle with a dark underside and brass eye plates.
+   const u=L*.39;
+   for(const t of [-1,1]){
+    strap(0x504132,t*u-rail*.394,.636*h,t*u+rail*.394,.757*h,v+.006*m);
+    strap(0xb08a54,t*u-rail*.259,.672*h,t*u+rail*.259,.734*h,v+.009*m);
+   }
+   const at=(i,b,o)=>a((u+b)*cos(PI*i/10),.693*h-(m*.172+b)*sin(PI*i/10),v+.015*m+m*.044*sin(PI*i/10)+o);
+   for(let i=0;i<10;i++){
+    const t=rail*.19;
+    put('rope',0x493820,at(i,t,0),at(i+1,t,0),at(i+1,0,t),at(i,0,t));
+    put('rope',i%2?0xbc965b:0xd0a569,at(i,0,t),at(i+1,0,t),at(i+1,-t,0),at(i,-t,0));
+   }
+  }
+ }
+}
+
 export function shipwrightHall(P,{low,far,facade=false}){
   const B=P.box,Q=P.quad,T=P.tri,R=P.rod;
   const fine=!low&&!far;
@@ -429,6 +502,10 @@ export function shipwrightHall(P,{low,far,facade=false}){
   for(const s of sides)R('brass',gold,[s*3.13,2.88,-5.188],[s*3.13,3.34,-5.188],.047,5);
   // Yard samples. None of the fixtures are a second checkout point.
   function crate(x,y,z,w=.69,d=.63,h=.46){
+    if(fine){
+      casework((kind,c,a,b,d,e)=>e?Q(kind,c,a,b,d,e):T(kind,c,a,b,d),x,y,z,w,h+.055,d,{seed:9});
+      return;
+    }
     B('wood',oak,x,y+h*.5,z,w,h,d);
     B('wood',teak,x,y+h+.027,z,w+.051,.071,d+.05);
     for(const s of sides){

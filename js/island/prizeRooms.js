@@ -304,14 +304,30 @@ export function prizeRooms(P,s,{low=false,far=false}={}){
       }
       rim(trim,x,y+.295*a,z+.368*a,.186*a,.236*a,.036*a);
       disk('iron',iron,x,y+.318*a,z+.391*a,.035*a,.016*a,7);
+      if(fine)for(const s of sides){
+        const f=x+s*.585*a;
+        rim(trim,f,y+.101*a,z+.361*a,.062*a,.192*a,.044*a);
+        rim(trim,f-s*.074*a,y+.04*a,z+.361*a,.176*a,.049*a,.044*a);
+        disk('brass',gilt,f,y+.109*a,z+.381*a,.017*a,.024*a,6);
+        disk('brass',trim,x+s*.055*a,y+.365*a,z+.388*a,.012*a,.015*a,6);
+        disk('brass',trim,x+s*.055*a,y+.219*a,z+.388*a,.012*a,.015*a,6);
+      }
       plate('iron',iron,x,y+.284*a,z+.404*a,.039*a,.074*a);
       for(const k of sides)rim(gold,x,y+.481*a,z+.308*k*a,1.273*a,.042*a,.052*a);
       box('velvet',red,x,y+.462*a,z,1.176*a,.047*a,.606*a);
       const tones=[0xffc94f,0xf7ab32,0xf9dc73,0xd99731];
-      for(let i=0;i<(fine?58:21);i++){
-        const u=.478*sin(i*4.51)*Math.sqrt((i+.5)/58),v=.227*cos(i*4.51)*Math.sqrt((i+.5)/58);
-        const h=a*(.036+.118*(1-i/58)+.033*cos(i*2.1));
+      // Preserve the compact stack arrangement; use the producer's
+      // differentiated rimmed stacks on the detailed counter only.
+      const coinSpread=fine?46:58;
+      for(let i=0;i<(fine?46:21);i++){
+        const u=.478*sin(i*4.51)*Math.sqrt((i+.5)/coinSpread),v=.227*cos(i*4.51)*Math.sqrt((i+.5)/coinSpread);
+        const h=a*(.036+.118*(1-i/coinSpread)+.033*cos(i*2.1));
         upright('brass',tones[i%4],x+u*a,y+.484*a,z+v*a,.081*a,h,.08*a,fine?7:5);
+        if(fine&&i%11===1){
+          for(const t of [.31,.62])
+            upright('brass',0xa56a28,x+u*a,y+.484*a+t*h,z+v*a,.082*a,.008,.082*a,7);
+          upright('brass',0xffdf86,x+u*a,y+.484*a+h,z+v*a,.055*a,.004,.055*a,7);
+        }
       }
       for(const [u,v,col] of [[-.255,.101,0x0ebbbf],[.259,.097,0xd52f53],[.081,-.074,0x2a68cf]])
         gem(x+u*a,y+.653*a,z+v*a,.093*a,col);

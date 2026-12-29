@@ -28,6 +28,24 @@ test('natural-sized approaching shark telegraphs one bite against a swimmer then
   assert.ok(phases.has('windup')&&phases.has('lunge')&&phases.has('retreat'));
   assert.ok(retired>bite);
 });
+test('larger shark offers a surface swimmer a real punch window without lifting the body',()=>{
+  const {step,view,hits}=habitat();
+  let punched=false;
+  for(let i=0;i<60*32;i++){
+    const t=i/60,s=step(t,view);
+    if(!s.active)continue;
+    assert.ok(s.y<=-2.99+1e-6);
+    if(!punched&&step.canPunch(t,target,view.safe)){
+      assert.ok(s.pitch<0,'visible head aims up toward the swimmer');
+      const anchorY=s.y-Math.sin(s.pitch)*E.length*.49;
+      assert.ok(Math.abs(anchorY-target.y)<=E.punchHeight);
+      assert.ok(step.punch(t,target,view.safe));
+      punched=true;
+    }
+  }
+  assert.equal(punched,true);
+  assert.deepEqual(hits,[]);
+});
 test('missing/unsafe/canoe/dry targets, rock terrain, and lost swimmer cancel the encounter without damage',()=>{
   for(const opts of [{target:null},{safe:()=>true},{clear:()=>false},{hit:null}]){
     const {step,view,hits,warnings}=habitat();

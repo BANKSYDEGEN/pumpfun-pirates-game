@@ -400,6 +400,35 @@ export function exchangeHall(P,{low=false,far=false,facade=false,facadeHigh=fals
     if(full)diamond(cream,x,.56,-2.630,.109,.112);
   }
   scales(-2.53,1.138,-3.41,.391);
+  // Scales, calibration weights and fresh stacks of doubloons.
+  if(full)for(const s of sides){
+    const a=s*1.148;
+    wood(dark,a,1.172,-3.33,.879,.067,.542);
+    for(let i=0;i<4;i++){
+      const x=a+(i-1.5)*.186,h=.078+.046*((i+(s+1)*2)%5);
+      const y=1.206,z=-3.33;
+      if(s<0){
+        disc('brass',0x845120,x,y,z,.084,.021,.081);
+        disc('brass',gold,x,y+.021,z,.077,h-.021,.052);
+        disc('brass',gilt,x,y+h,z,.061,.015,.056);
+        disc('brass',0x9c6c31,x,y+h+.015,z,.019,.032,.027);
+        disc('brass',gold,x,y+h+.047,z,.034,.027,.027);
+        if(full){
+          panel('iron',iron,x,y+.51*h,z+.073,.061,.035);
+          // One to four stamped brass strokes, in ascending order of mass.
+          for(let j=0;j<=i;j++)panel('brass',gilt,x+(j-i*.5)*.013,y+.51*h,z+.075,.006,.022);
+        }
+      }else{
+        const n=full?Math.round(h/.026):1;
+        for(let j=0;j<n;j++){
+          const a=x+.004*Math.sin(2*j);
+          disc('brass',j%2?gold:0xd1903d,a,y+j*h/n,z,.076,h/n,.077,full?10:7);
+          if(full)disc('brass',0x936126,a,y+j*h/n,z,.078,.006,.079,10);
+        }
+        if(full)disc('brass',gilt,x,y+h,z,.059,.004,.059);
+      }
+    }
+  }
   chest(3.91,1.14,-3.45,1.24);
   silks(-4.15,1.14,-3.42);
   for(let i=0;i<4;i++){

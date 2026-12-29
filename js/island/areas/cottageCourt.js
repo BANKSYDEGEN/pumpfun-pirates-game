@@ -74,12 +74,23 @@ export function* dressCourt(k,H,w,tier){
     assembly(k,'bench-'+i,out=>{
       const seat=out.at(x,H(x,z),z,yaw);
       for(const s of [-1,1]){
+        if(tier==='near')seat.box(.269,.093,.539,.61*s,.011,0,0x705e4c,'stone');
         seat.box(.226,.66,.51,.61*s,.123,0,0xa49a8a,'stone');
         seat.box(.096,.66,.099,.61*s,.665,-.224,0x3b3026,'metal',0,-.135);
       }
       for(let n=-1;n<=1;n++){
-        seat.box(1.73,.088,.151,0,.488,n*.17,0x835435,'wood');
-        seat.box(1.71,.123,.055,0,.804+n*.14,-.213-n*.017,0x88563b,'wood',0,-.135);
+        seat.box(1.73,.088,.151,0,.488,n*.17,tier==='near'?[0x784629,0x975b30,0x885531][n+1]:0x835435,'wood');
+        seat.box(1.71,.123,.055,0,.804+n*.14,(tier==='near'?-.246:-.213)-n*.017,0x88563b,'wood',0,-.135);
+        if(tier==='near')for(const s of [-1,1]){
+          seat(new T.CircleGeometry(.02,6).rotateX(-Math.PI/2).translate(s*.61,.534,n*.17),0x352e28,'metal');
+          seat(new T.CircleGeometry(.021,6).rotateX(-.135).translate(s*.61,.804+n*.14,-.214-n*.017),0xcca468,'brass');
+        }
+      }
+      if(tier==='near')for(const s of [-1,1]){
+        seat.box(.061,.203,.065,.75*s,.623,.133,0x373533,'metal',0,-.33);
+        seat.box(.069,.052,.432,.75*s,.714,-.026,0x403b36,'metal');
+        seat.box(.106,.045,.467,.75*s,.758,-.026,0x8e582e,'wood');
+        seat.box(.084,.064,.08,.75*s,.689,.189,0xb17b41,'brass');
       }
       for(let n=-1;n<=1;n++){
         const a=yaw+n*.314;

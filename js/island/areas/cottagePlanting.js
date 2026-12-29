@@ -47,7 +47,22 @@ function garden(emit, seed) {
 }
 
 // A turned foot, slip band, rolled lip and soil. The foot beds into the slope.
-function crock(emit, near) {
+function crock(emit, near, seed) {
+  if(near){
+    const n=12,glaze=[0x97412f,0x246765,0x274e66,0x97501f,0x6f803f][Math.abs(seed)%5|0];
+    const profile=[[.205,-.14],[.21,.043,0x83412d],[.181,.071,0xbb6a48],[.242,.139,0x903926],
+      [.311,.276,0xb7613b],[.322,.336,0xbc7549],[.318,.35,0xe3b16e],
+      [.288,.413,glaze],[.278,.43,0xebc78c],[.282,.463,0x813927],
+      [.319,.474,0x894332],[.337,.512,0xc27343],[.337,.53,0xd08457]];
+    for(let i=1;i<profile.length;i++){
+      const [bottom,y0]=profile[i-1],[top,y1,tint]=profile[i];
+      emit(new THREE.CylinderGeometry(top,bottom,y1-y0,n,1,true).translate(0,(y0+y1)*.5,0),tint,i===7?'glaze':'tile');
+    }
+    emit(new THREE.RingGeometry(.248,.337,n).rotateX(-Math.PI/2).translate(0,.53,0),0xd78c55,'tile');
+    emit(new THREE.CylinderGeometry(.248,.239,.048,n,1,true).translate(0,.506,0).scale(-1,1,1),0x663320,'tile');
+    emit(new THREE.CircleGeometry(.243,n).rotateX(-Math.PI/2).translate(0,.486,0),0x392820,'stone');
+    return;
+  }
   const n = near ? 10 : 6;
   const profile = near
     ? [[.21,-.14],[.22,.05,0x98482d],[.194,.073,0xcb774b],[.304,.39,0xb65c38],
@@ -64,10 +79,10 @@ function crock(emit, near) {
 export function addPlanter(emit,tier,style,seed=0) {
   const near = tier==='near', {rand,blade,stem,finish} = garden(emit,seed);
   const angle = rand()*Math.PI*2, count = near ? 13 : 7;
-  crock(emit,near);
+  crock(emit,near,seed);
   for (let i=0;i<count;i++) {
     const t = i/(count-1), yaw = angle+turn*i;
-    const base = [.061*Math.cos(yaw),.513,.061*Math.sin(yaw)];
+    const base = [.061*Math.cos(yaw),near?.482:.513,.061*Math.sin(yaw)];
     blade(base,yaw,.54-.34*t+rand()*.04,.02+.74*t+rand()*.09,
       .115-.04*t+rand()*.038,.265-.18*t,green[(i+Math.floor(t*2))%4],near && i%2===0);
   }

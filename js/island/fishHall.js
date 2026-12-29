@@ -434,13 +434,44 @@ export function fishHall(P,{low,far,facade=false,facadeHigh=false}) {
     }
   }
   function basket(x,y,z,i){
-    R('rope',0xb17c3f,[x,y,z],[x,y+.377,z],.239,8,.395);
-    R('rope',0x693b29,[x,y+.371,z],[x,y+.379,z],.386,8);
-    if(fine)for(let j=0;j<4;j++){
-      const a=.088*j+.071,b=.236+.409*a;
-      R('rope',0xe5b36e,[x,y+a,z],[x,y+a+.027,z],b,8,b+.012);
+    if(!fine){
+      R('rope',0xb17c3f,[x,y,z],[x,y+.377,z],.239,8,.395);
+      R('rope',0x693b29,[x,y+.371,z],[x,y+.379,z],.386,8);
+      return;
     }
-    if(fine)catchModel(x,y+.433,z,.668,i%4,i*.47);
+    // Reed skeps. Alternate the lay around the stakes and finish with
+    // an oval top wale. Both tiers share the same shaded hollow.
+    const n=12,rows=5;
+    const p=(j,k,w=0)=>{
+      const a=j*2*pi/n,b=(.232+.149*k+w)*(1+.025*Math.sin(3*a+i));
+      return [x+b*Math.cos(a)*1.072,y+.376*k,z+b*Math.sin(a)*.94];
+    };
+    for(let j=0;j<n;j++){
+      for(let t=0;t<rows;t++){
+        const u=t/rows,v=(t+1)/rows,f=((j+t)%2)*.006;
+        Q('rope',t===0?0x825333:f?0xb6864b:0xc69654,p(j,u,f),p(j,v,.006-f),p(j+1,v,f),p(j+1,u,.006-f));
+      }
+      Q('rope',0x80471f,p(j,.94,.022),p(j,1.05,.026),p(j+1,1.05,.026),p(j+1,.94,.022));
+      Q('rope',0xe0b170,p(j,1.05,.026),p(j,1.05,-.022),p(j+1,1.05,-.022),p(j+1,1.05,.026));
+      T('fish',j%2?0xa2c9cb:0x91b5c1,p(j,1.05,-.022),[x,y+.366,z],p(j+1,1.05,-.022));
+      if(fine){
+        const at=j=>[p(j,0,.035)[0],y+.001,p(j,0,.035)[2]];
+        T('wood',0x56341e,at(j),[x,y+.001,z],at(j+1));
+        if((i+j)%2===0){
+          const m=p(j,.99,-.122);
+          T('fish',0xd9eced,p(j,1.044,-.034),[m[0],y+.416,m[2]],p(j+1,1.044,-.036));
+        }
+      }
+      if(fine){
+        Q('rope',0x81502c,p(j,.018,.012),p(j,.94,.012),p(j+.083,.94,.012),p(j+.083,.018,.012));
+        for(let m=1;m<5;m++){
+          const k=m/5,w=j%2?.015:.01;
+          Q('rope',m%2?0x90552a:0xe2af65,p(j,k,w),p(j,k+.039,w),p(j+1,k+.039,.025-w),p(j+1,k,.025-w));
+        }
+      }
+    }
+
+    catchModel(x,y+.433,z,.668,i%4,i*.47);
   }
   for(const s of sides) {
     const X=s*14.94;

@@ -213,6 +213,83 @@ export function strongholdHit(o,d,min,max,ignoreGun=null){
 const rock=0x767066, ash=0x494448, sandstone=0xccaa75, chalk=0xffefbe, coal=0x1b2226,
   spruce=0x103638, mint=0x23db92, jade=0x097b5d, gold=0xeab554, copper=0x975437,
   beam=0x4e2d21, oak=0x86532e, pine=0xab7544, tile=0x175457;
+// Reconciled shipping-box finish from Ralph-Realistic-Props. The current
+// hold/cargo blockers already define the walkable top and the volume; this
+// emitter only dresses those existing surfaces in the guild masonry batch.
+// Hidden faces are omitted between adjoining cases; no new items are registered.
+const caseOak=[0xaa7040,0x895032,0xb5804b,0x915b34,0x9c683d,0x805333,0xa96b3d,0x9c5c32,0xb7794a];
+function caseTint(ink,l){
+  const ch=i=>Math.min(255,Math.round((ink>>i&255)*l));
+  return ch(16)<<16|ch(8)<<8|ch(0);
+}
+const caseRandom=i=>{const u=Math.sin(i*23.293+87.32)*5271.71;return u-Math.floor(u)};
+function strongholdCasework(put,x,y,z,w,h,d,{low=false,rope=true,seed=0,exposed=[true,true,true,true],top=true}={}){
+ const {sin,cos,PI,min}=Math,key=Math.floor(773*caseRandom(seed+x*.661+z*2.13));
+ const m=min(w,h,d),gap=m*.006,rail=m*.106;
+ const P=(a,b,e)=>[x+a,y+b,z+e];
+ const board=i=>caseTint(caseOak[(key+i)%caseOak.length],.82+.23*caseRandom(key+i));
+ const plane=(get,kind,col,l,t,r,b,v)=>put(kind,col,get(l,t,v),get(r,t,v),get(r,b,v),get(l,b,v));
+ // The top is laid across the narrow axis and has no protruding hardware.
+ const lid=(a,b,t)=>P(a,t,-b);
+ if(top){
+  plane(lid,'wood',0x473426,-w/2,-d/2,w/2,d/2,h-gap);
+  const count=low?3:6;
+  for(let j=0;j<count;j++)plane(lid,'wood',board(j),-w/2,-d/2+j*d/count+gap,w/2,-d/2+(j+1)*d/count-gap,h);
+ }
+ for(let side=0;side<4;side++){
+  if(!exposed[side])continue;
+  const sign=side<2?1:-1,short=side%2,L=(short?d:w)/2,D=(short?w:d)/2;
+  const a=(q,b,e)=>short?P(e*sign,b,-q*sign):P(q*sign,b,e*sign);
+  const timber=(...v)=>plane(a,'wood',...v),strap=(...v)=>plane(a,'iron',...v);
+  const depth=m*.043,v=D-depth;
+  timber(0x332215,-L,0,L,h,v-gap);
+  const n=low?3:Math.min(9,Math.max(4,Math.round(h/.227)));
+  for(let j=0;j<n;j++){
+   const b=h*j/n;
+   timber(caseTint(board(j+side*2),j?.99:.61),-L+rail/2,b+gap,L-rail/2,b+h/n-gap,v);
+   if(!low)timber(0xd1a570,-L+rail,b+h/n-gap*2,L-rail,b+h/n-gap,v+.001*m);
+  }
+  for(const t of [-1,1]){
+   const q=t*(L-rail*.5);
+   timber(board(side+3),q-rail/2,0,q+rail/2,h,D);
+   put('wood',0x58361f,a(q-rail*t/2,0,D),a(q-rail*t/2,0,v-gap),a(q-rail*t/2,h,v-gap),a(q-rail*t/2,h,D));
+   const b=t>0?h-rail*.82:0;
+   timber(board(side+5),-L+rail,b,L-rail,b+rail*.82,D-gap);
+   const r=b+(t<0?rail*.82:0);
+   put('wood',t>0?0x482816:0xcda16a,a(-L+rail,r,v-gap),a(L-rail,r,v-gap),a(L-rail,r,D-gap),a(-L+rail,r,D-gap));
+   if(low)continue;
+   // Each vertical has a riveted corner shoe.
+   for(const k of [0,1]){
+    const yy=k?h-rail*.65:0;
+    strap(0x3c3b39,q-rail*.49,yy,q+rail*.49,yy+rail*.65,D+.0018*m);
+    const b=yy+.315*rail,r=.123*rail,u=D+.004*m;
+    put('iron',0xbca07e,a(q-r,b,u),a(q,b-r,u),a(q+r,b,u),a(q,b+r,u));
+   }
+  }
+  if(!short){
+   const r=L-rail, y1=rail*.82,y2=h-y1;
+   const end=(q,b)=>a(q,b,D-gap*1.8);
+   const t=rail*1.11;
+   put('wood',board(side+1),end(-r,y1+t),end(-r+t,y1),end(r,y2-t),end(r-t,y2));
+   put('wood',0x422a19,end(-r+t,y1),a(-r+t,y1,v),a(r,y2-t,v),end(r,y2-t));
+   put('wood',0xbd9361,end(-r,y1+t),end(r-t,y2),a(r-t,y2,v),a(-r,y1+t,v));
+  }else if(rope&&!low){
+   // U-shaped hemp handle with a dark underside and brass eye plates.
+   const u=L*.39;
+   for(const t of [-1,1]){
+    strap(0x504132,t*u-rail*.394,.636*h,t*u+rail*.394,.757*h,v+.006*m);
+    strap(0xb08a54,t*u-rail*.259,.672*h,t*u+rail*.259,.734*h,v+.009*m);
+   }
+   const at=(i,b,o)=>a((u+b)*cos(PI*i/10),.693*h-(m*.172+b)*sin(PI*i/10),v+.015*m+m*.044*sin(PI*i/10)+o);
+   for(let i=0;i<10;i++){
+    const t=rail*.19;
+    put('rope',0x493820,at(i,t,0),at(i+1,t,0),at(i+1,0,t),at(i,0,t));
+    put('rope',i%2?0xbc965b:0xd0a569,at(i,0,t),at(i+1,0,t),at(i+1,-t,0),at(i,-t,0));
+   }
+  }
+ }
+}
+
 const site={id:'pilly_stronghold',dress(P,_,{low,far}){
   const B=P.box,R=P.rod,detail=!low&&!far;
   function lamp(x,y,z){
@@ -518,10 +595,26 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
       case 'cover':
         B('stone',rock,x,.67,z,w,1.67,d);
         B('stone',sandstone,x,1.48,z,w+.08,.25,d+.08);break;
-      case 'stores':case 'cargo':
-        crate(x,z,w,d,h);
-        if(type==='stores'&&!far)for(const s of sides)B('iron',coal,x,h/2,z+s*d*.32,w+.13,h+.1,.19);
+      case 'stores':case 'cargo':{
+        if(!detail){
+          crate(x,z,w,d,h);
+          if(type==='stores'&&!far)for(const s of sides)B('iron',coal,x,h/2,z+s*d*.32,w+.13,h+.1,.19);
+          break;
+        }
+        // Two exact tiers are kept flush with the authored cover/walkTop.
+        // The producer's slight shifted top boxes would leave a visual gap
+        // beside a registered climbable edge; keep the existing envelope.
+        const rows=type==='stores'?4:2,cols=2,a=w/cols,b=d/rows;
+        const put=(kind,color,A,B,C,D)=>D?P.quad(kind,color,A,B,C,D):P.tri(kind,color,A,B,C);
+        for(let j=0;j<rows;j++)for(let i=0;i<cols;i++)for(let tier=0;tier<2;tier++){
+          const X=x+(i-.5)*a,Z=z+(j-(rows-1)*.5)*b,k=i+2*j+3*tier;
+          strongholdCasework(put,X,h*.5*tier,Z,a,h*.5,b,{
+            low:k%3===2,rope:true,seed:k+2,top:tier===1,
+            exposed:[j===rows-1,i===cols-1,j===0,i===0]
+          });
+        }
         break;
+      }
     }
   }
   // A brass compass on the packed earth marks the dig without blocking it.

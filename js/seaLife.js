@@ -199,7 +199,8 @@ export function createSharkEncounter(){
   function punchInfo(t,target,safe){
     if(!st.active||!['approach','windup','lunge'].includes(st.phase)||!Number.isFinite(t)||!Number.isFinite(last)||t-last>.4||t<last-.1||
        !target||![target.x,target.y,target.z].every(Number.isFinite)||typeof safe!=='function'||safe(target.x,target.z)||safe(st.x,st.z))return null;
-    const reach=c.length*.49,nx=st.x+Math.sin(st.yaw)*reach,nz=st.z+Math.cos(st.yaw)*reach,ny=st.y-Math.sin(st.pitch)*reach;
+    const reach=c.length*.49,planar=reach*Math.cos(st.pitch);
+    const nx=st.x+Math.sin(st.yaw)*planar,nz=st.z+Math.cos(st.yaw)*planar,ny=st.y-Math.sin(st.pitch)*reach;
     if(Math.hypot(nx-target.x,nz-target.z)>c.punchReach||Math.abs(ny-target.y)>c.punchHeight)return null;
     return {yaw:Math.atan2(nx-target.x,nz-target.z)};
   }
@@ -250,14 +251,24 @@ export function createSharkEncounter(){
     turn(goal,dt,lunging?1.7:approach?2.2:1.1);
     const speed=lunging?9.8:approach?5.4:.35;
     const x=st.x+Math.sin(st.yaw)*dt*speed,z=st.z+Math.cos(st.yaw)*dt*speed;
-    const endY=Math.min(target.y-(lunging?.48:1.1),surface(x,z,t)-surfaceClearance);
+    const desiredY=target.y-(lunging?.48:1.1), top=surface(x,z,t)-surfaceClearance;
+    const endY=Math.min(desiredY,top);
     const stepY=T.MathUtils.clamp(endY-st.y,-dt*2,dt*2);
     const y=st.y+stepY;
     if(safe(x,z)||!clear(x,y,z,st.yaw)){retreat(t);return st;}
-    st.x=x;st.y=y;st.z=z;st.pitch=T.MathUtils.clamp(-Math.atan2(stepY,Math.max(.15,speed*dt)),-.33,.33);
+    st.x=x;st.y=y;st.z=z;
+    const cruisePitch=T.MathUtils.clamp(-Math.atan2(stepY,Math.max(.15,speed*dt)),-.33,.33);
+    // When the enlarged body is held beneath the surface, the head still
+    // aims up toward the swimmer. Pitch the actual mesh rather than moving
+    // its centre up or extending either contact window. At .20 radians the
+    // rostrum rises, but the broad shoulders stay beneath the depth limit.
+    const aimPitch=desiredY>top&&target.y>y
+      ? -Math.min(.20,Math.atan2(target.y-y,Math.max(c.length*.49,d))) : cruisePitch;
+    st.pitch=Math.min(cruisePitch,aimPitch);
     if(lunging){
       // Test the mouth, not a large spherical hitbox or a camera coordinate.
-      const reach=c.length*.49,nx=x+Math.sin(st.yaw)*reach,nz=z+Math.cos(st.yaw)*reach,ny=y-Math.sin(st.pitch)*reach;
+      const reach=c.length*.49,planar=reach*Math.cos(st.pitch);
+      const nx=x+Math.sin(st.yaw)*planar,nz=z+Math.cos(st.yaw)*planar,ny=y-Math.sin(st.pitch)*reach;
       if(!safe(target.x,target.z)&&Math.hypot(nx-target.x,nz-target.z)<=1.55&&Math.abs(ny-target.y)<=2.3){
         hit(c.biteDamage);retreat(t);
       }else if(elapsed>=c.lungeTime)retreat(t);
