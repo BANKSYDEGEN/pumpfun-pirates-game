@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1370'; // Clarify on-foot sanctuary and ship boundary buoys
+const VERSION = 'pfp-v1371'; // High central tavern wheel chandelier polish
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,7 +835,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1370",
+  "version": "v1371",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -845,7 +845,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "9f0595aebe176741f9b32567e515f1da6b58fc531b887edca0f27a9268de16e9",
+    "./index.html": "b20f1f270f4dca98c737df0cf46d0667fab7c839be5f0de175c3e276f1dc7612",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "f5d4bd6032a828e33fd8219ce29cc3ce754289cf3024a10872ceb5e757d30c35",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -858,7 +858,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "8417edc3ecf70ffe1467d6d4d58f52d90ab5564385764b270cb206396a322e55",
+    "./js/buildVersion.js": "709e9261dc77963c639095906f0bd91c14a7692404a87fa878cd57d69b04233d",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "456e1f9c80e844f4e59ff27f1f17182ae58dad9b325b2c8bf52a20f78f030b11",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1158,7 +1158,7 @@ const RELEASE_INTEGRITY = {
     "./js/tavern/cameraLens.js": "f5e138b203be63df8c35e3fa615141b8cb98abc46a31206beb15bdd2f80a57bf",
     "./js/tavern/exterior.js": "8a985d3fdbc4432def40d88a5a6f61cfaa6acac6446942673fddcc3bcccfa704",
     "./js/tavern/furniture.js": "a60d5ef20544b2523dbddaa26c1cd6ad5365220e35a02a1421b263ec792312a0",
-    "./js/tavern/hall.js": "83917ef7f15a38d2588d6deb7e1bdf9c702329d045293288f6999baa4fbb6d4b",
+    "./js/tavern/hall.js": "1653b77e74171c98b5bec4a39a0b1a3301e860ca33e9e66d548a05b79ad16152",
     "./js/tavern/native.js": "8edce97e767630563fec6187fbdd41571cee05d78c944e211dcaf0b3d0890cc1",
     "./js/tavern/parcel.js": "a38aee424d2ca7bcd6a0cedc8cc02b34a5157873e7c90fb310f7dc89b6bcaaab",
     "./js/tavern/pub.js": "0502050c59418b7bdfc4003d560c4fdb8140f51eb907585c289192c7f08a08e2",

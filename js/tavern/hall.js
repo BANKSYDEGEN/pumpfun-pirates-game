@@ -8,6 +8,21 @@ import {syncTavernExterior,tavernDetailVisible} from './exterior.js';
 const {PI,cos,sin,abs}=Math,H=PI/2,TAU=2*PI;
 const brass=0xf0b854,brz=0x945224,honey=0x975335,oak=0x68371e,tar=0x311820,blue=0x14414e,
  green=0x13594e,cream=0xffe9ae,iron=0x312832;
+// Spoked main ship-wheel chandelier from the tavern finish handoff.
+// Reuse the existing High timber/metal batches; the side fixtures, glow
+// and the complete Low hall stay unchanged.
+export function stampMainWheelChandelier({beam,cyl},low){
+ if(low)return false;
+ const x=0,y=5.9,z=3.78,r=1.82;
+ for(let k=0;k<8;k++){
+  const a=k*PI/4,pt=l=>[x+l*sin(a),y-.018,z+l*cos(a)];
+  beam(pt(.13),pt(r-.03),.073,.086,oak,'wood');
+ }
+ cyl(x,y-.012,z,.20,.23,.18,oak,'wood',12);
+ cyl(x,y-.128,z,.225,.149,.087,brass,'metal',12);
+ cyl(x,y-.195,z,.102,.061,.053,brz,'metal',10);
+ return true;
+}
 export function createHall(parent,low,skullUrl,albedos=null){
  const body=new T.Group(),company=new T.Group();body.name='The Gilded Kraken';body.visible=company.visible=false;parent.add(body,company);
  const j=joinery(body,low,albedos),{box,cyl,ring,ball,beam,mesh,shadow,rand}=j;
@@ -461,6 +476,8 @@ export function createHall(parent,low,skullUrl,albedos=null){
   vertexShader:'attribute vec4 at;attribute vec3 tint;uniform float time;varying vec3 col;varying vec2 a;void main(){vec4 p=modelViewMatrix*vec4(at.xyz,1.);p.xy+=position.xy*at.w;p.z+=.26;a=uv-.5;col=tint*(.94+.06*sin(at.x+time*5.));gl_Position=projectionMatrix*p;}',
   fragmentShader:'varying vec2 a;varying vec3 col;void main(){float d=length(a)*2.;gl_FragColor=vec4(col,1.8*pow(max(0.,1.-d),3.7));}'}));
  glow.frustumCulled=false;glow.renderOrder=3;body.add(glow);
+ // Append after all existing stamps so existing texture seed/UVs stay exact.
+ stampMainWheelChandelier({beam,cyl},low);
  j.finish();
  cast.add(-3.28,.54,-10,.17,'lute',0);
  cast.add(0,.54,-10,0,'fiddle',1);
