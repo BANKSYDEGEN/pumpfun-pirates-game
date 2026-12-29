@@ -46,3 +46,14 @@ test('peer grants remain map-only; self grant is negotiated and sent separately'
  assert.match(src,/st\.spawnBusy=true;paintSpawn\(\)/);
  assert.match(src,/itemIconHtml\(itemInfo\(o\.key\)\|\|o,'❔',o\.key\)/);
 });
+
+test('peer pocket quantity and grant labels reflect actual bounded and queued behavior',()=>{
+ const src=readFileSync(new URL('../js/adminMenu.js',import.meta.url),'utf8');
+ assert.match(src,/One weapon per grant/);
+ assert.match(src,/No matching items/);
+ assert.match(src,/giveDisabled=locked\|\|!selected\?/);
+ assert.match(src,/qty\.value=String\(spawnQuantity\(st\.sel,qty\.value\)\)/);
+ assert.match(src,/qty\.disabled=single\|\|locked\|\|!st\.sel/);
+ assert.match(src,/Queued credit/);
+ assert.match(src,/Queued confiscation/);
+});

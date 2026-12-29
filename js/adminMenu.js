@@ -866,6 +866,10 @@ export function initAdminMenu(ctx) {
     const cat = spawnCatalog().filter(c=>!c.locked&&!mapExclusive(c.key)), f = st.filter.toLowerCase(), opts = cat.filter(c => !f || (c.name + ' ' + c.key + ' ' + c.group).toLowerCase().includes(f));
     const groups = [...new Set(opts.map(o => o.group))];
     const locked=!P||!!pocketMutation||!personalAllowed(),disabled=locked?' disabled':'';
+    const selected=opts.find(o=>o.key===st.sel)||opts[0];
+    st.sel=selected?.key||'';
+    const single=st.sel.startsWith('wpn:');
+    const giveDisabled=locked||!selected?' disabled':'';
     const gunPending=st.pendingGunTake?.pid===st.pocketFor?st.pendingGunTake:null;
     const rows = P ? (P.items || []).map(it => { const i = itemInfo(it.item) || { name: it.item, icon: '❔', rarity: 'common' }, rc = RARITY_COLOR[i.rarity] || '#ccc';
       return `<div class="it" data-item="${escHtml(it.item)}"><span class="q">${it.qty | 0}×</span><span class="nm">${itemIconHtml(i, '', it.item)} ${escHtml(i.name)}</span><span class="rb" style="color:${escHtml(rc)}">${escHtml(i.rarity || '')}</span><button data-a="t1"${disabled}>TAKE 1</button><button data-a="ta"${disabled}>TAKE ALL</button></div>`; }).join('') || '<div class="empty">empty pockets</div>' : `<div class="empty" role="status">${escHtml(st.pocketError||'Opening pockets…')}</div>`;
@@ -875,8 +879,9 @@ export function initAdminMenu(ctx) {
       <h4>SPAWN / GIVE ITEMS &amp; BOOTY</h4>
       <div class="give"><input class="full" data-i="filter" placeholder="search items (ruby, koi, legendary…)" value="${escHtml(st.filter)}">
         <select data-i="sel">${groups.map(g => `<optgroup label="${escHtml(g)}">${opts.filter(o => o.group === g).map(o => `<option value="${escHtml(o.key)}"${o.key === st.sel ? ' selected' : ''}>${escHtml(o.icon + ' ' + o.name + ' · ' + o.rarity)}</option>`).join('')}</optgroup>`).join('')}</select>
-        <input data-i="qty" type="number" min="1" max="99" value="1">
-        <div class="row"><button class="act" data-a="give"${disabled}>+ ADD ITEM</button></div>
+        <input data-i="qty" type="number" min="1" max="${single?1:99}" value="1" aria-label="Item quantity"${single||locked||!selected?' disabled':''}>
+        <small class="full" data-pocket-quantity-note aria-live="polite">${!selected?'No matching items.':single?'One weapon per grant.':'1–99 items per grant.'}</small>
+        <div class="row"><button class="act" data-a="give"${giveDisabled}>+ ADD ITEM</button></div>
         <input data-i="gold" type="number" min="1" max="1000000" value="1000" placeholder="Booty">
         <span></span>
         <div class="row"><button class="act" data-a="g+"${disabled}>+ BOOTY</button><button class="act" data-a="g-"${disabled}>- BOOTY</button></div></div>`;
@@ -1103,7 +1108,13 @@ export function initAdminMenu(ctx) {
     if(si==='sq'){st.sq=spawnQuantity(selectedSpawn()?.key,e.target.value);if(e.type==='change')e.target.value=st.sq;paintSpawn();return;}
     if(si==='pf'){st.pf=e.target.value.slice(0,80);paintRoster();return;}
     return onInput0(e); }
-  function onInput0(e) { if (e.target.dataset.wi || e.target.dataset.wf) return WA.input(e.target, e.type === 'change'); const i = e.target.dataset.i; if (i === 'filter') { st.filter = e.target.value.slice(0, 40); const pos = e.target.selectionStart; paintPocket(); const n = panel.querySelector('[data-i="filter"]'); n?.focus(); n?.setSelectionRange(pos, pos); } else if (i === 'sel') st.sel = e.target.value; }
+  function onInput0(e) { if (e.target.dataset.wi || e.target.dataset.wf) return WA.input(e.target, e.type === 'change'); const i = e.target.dataset.i; if (i === 'filter') { st.filter = e.target.value.slice(0, 40); const pos = e.target.selectionStart; paintPocket(); const n = panel.querySelector('[data-i="filter"]'); n?.focus(); n?.setSelectionRange(pos, pos); } else if (i === 'sel') {
+    st.sel = e.target.value;
+    const qty=panel.querySelector('[data-i="qty"]'), note=panel.querySelector('[data-pocket-quantity-note]');
+    const single=st.sel.startsWith('wpn:'), locked=!st.pocket||!!pocketMutation||!personalAllowed();
+    if(qty){qty.max=single?'1':'99';qty.value=String(spawnQuantity(st.sel,qty.value));qty.disabled=single||locked||!st.sel;}
+    if(note)note.textContent=!st.sel?'No matching items.':single?'One weapon per grant.':'1–99 items per grant.';
+  } else if(i==='qty'&&e.type==='change')e.target.value=String(spawnQuantity(st.sel,e.target.value)); }
   let shopOpening = false, shopIdentity = 0;
   addEventListener('pfp-xp-identity', () => { shopIdentity++; });
   async function openAdminShop(key) {
@@ -1353,7 +1364,7 @@ export function initAdminMenu(ctx) {
     return pocketAction('admin_pocket_give',{item,qty},(r,name)=>`🎁 Slipped ${r.gave?.qty || qty}× ${itemLabel(item)} into ${name}'s pockets`);
   }
   async function gold(delta){
-    return pocketAction('admin_pocket_gold',{delta},(r,name)=>`💰 ${delta>0?'Granted':'Confiscated'} ${formatGoldAmount(Math.abs(delta))} Booty · ${name}`,delta<0);
+    return pocketAction('admin_pocket_gold',{delta},(r,name)=>`💰 ${delta>0?'Queued credit':'Queued confiscation'}: ${formatGoldAmount(Math.abs(delta))} Booty · ${name}`,delta<0);
   }
   // ---- TP ----
   function jumpTo(p) {
