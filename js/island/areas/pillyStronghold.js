@@ -246,6 +246,41 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
       if(detail)R('wood',pine,[x-w*.46,.2,z+a*d/2],[x+w*.46,h-.2,z+a*d/2],.15,4);
     }
   }
+  // The same solid footprint, now with a continuous single-depth cabinet
+  // front. Replace the inward box face (do not layer doors over the entire
+  // cabinet); the five original outer faces and all physical volumes stay.
+  const cabinetShells=new Map();
+  function cabinet(x,z,w,d,h){
+    if(!detail){B('wood',beam,x,h/2,z,w,h,d);return;}
+    const wide=w>d,L=wide?w:d,side=wide?Math.sign(z):Math.sign(x),n=wide?3:4;
+    const faceId=wide?(side>0?5:4):(side>0?1:0);
+    let shell=cabinetShells.get(faceId);
+    if(!shell){
+      shell=new T.BoxGeometry();const indices=shell.index.array;
+      const group=shell.groups.find(g=>g.materialIndex===faceId);
+      shell.setIndex([...indices.subarray(0,group.start),...indices.subarray(group.start+group.count)]);
+      shell.clearGroups();cabinetShells.set(faceId,shell);
+    }
+    P.add(shell,beam,new T.Matrix4().makeScale(w,h,d).setPosition(x,h*.5,z),'wood');
+    const at=(u,y,o=0)=>wide?[x+u,y,z-side*(d*.5+o)]:[x-side*(w*.5+o),y,z+u];
+    const panel=(kind,color,u0,y0,u1,y1,o=0)=>{
+      const pts=[at(u0,y0,o),at(u1,y0,o),at(u1,y1,o),at(u0,y1,o)];
+      if(wide?side>0:side<0)pts.reverse();
+      P.quad(kind,color,...pts);
+    };
+    const half=L*.5,end=h-.12;
+    panel('wood',pine,-half,end,half,h);
+    panel('wood',oak,-half,0,half,.17);
+    for(let i=0;i<n;i++){
+      const a=-half+i*L/n,b=-half+(i+1)*L/n,u=(a+b)*.5;
+      const left=a+(i?.035:0),right=b-(i===n-1?0:.035);
+      // The front is tiled once, with contrasting thin timber seams.
+      panel('wood',i%2?0x97633b:0x8e5a34,left,.17,right,end);
+      if(i!==n-1)panel('wood',beam,b-.035,.17,b+.035,end);
+      // Inlaid brass escutcheon plates, not extra bulky projecting handles.
+      panel('brass',0xc7933e,u-.095,h*.61-.052,u+.095,h*.61+.052,.008);
+    }
+  }
   function stoneFace(x,z,w,d){
     const wide=w>d;
     const along=wide?w:d,len=along/2;
@@ -396,7 +431,7 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
         if(!far)for(const y of low?[2.96]:[.56,2.96])B('iron',coal,x,y,z,w+(w>d?.03:.05),.16,d+(w>d?.05:.03));
         break;
       case 'fittings':
-        B('wood',beam,x,h/2,z,w,h,d);
+        cabinet(x,z,w,d,h);
         break;
       case 'casks':
         B('wood',oak,x,h/2,z,w,h,d);
