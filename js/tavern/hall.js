@@ -128,6 +128,44 @@ export function createHall(parent,low,skullUrl,albedos=null){
     for(let b=0;b<9;b++)panel(m+s*r*.379-r*.09,m+s*r*.379+r*.09,1.48+.288*b,.123,.346,blue);
     beam([x+(m+s*r*.33)*u,3.33,z+(m+s*r*.33)*v],[cx+s*r*.128*u,4.16,cz+s*r*.128*v],.18,.2,honey);
    }
+
+   if(!low){
+    // Louver shadows, projecting sills, hanging herbs and scarlet nasturtiums.
+    // Planting stays within the masonry line below the open sash.
+    panel(m-r*.303,m+r*.303,1.237,.107,.711,oak);
+    for(const sideSign of [-1,1]){
+     for(const v of [-.457,-.289])panel(m+sideSign*r*v-.033,m+sideSign*r*v+.033,2.682,2.76,.373,0x154642);
+     for(const y of [1.695,3.463]){
+      panel(m+sideSign*r*.365-r*.061,m+sideSign*r*.365+r*.061,y,.074,.392,iron,'metal');
+      if(!low)ball(...out(sideSign*r*.414,y,.211),.041,.041,.041,brz,'metal');
+     }
+    }
+    if(r>2.6&&(!low||k%2===0)){
+     const half=r*.28;
+     const board=(v,y,h,d,c,mat='wood')=>box(...out(0,y,v),half*2,h,d,c,mat,side?H:0);
+     board(.347,.981,.414,.33,0x543523);
+     board(.354,1.139,.082,.39,0x346058);
+     board(.357,.824,.052,.36,brz,'metal');
+     for(const u of [-.77,.77])box(...out(u*half,.995,.524),.102,.358,.035,iron,'metal',side?H:0);
+     const n=low?7:13;
+     for(let j=0;j<n;j++){
+      const q=(j+.45)/n,off=half*(2*q-1),a=j*2.405+cx*3.1+cz*.46;
+      const length=.12+.31*(.5+.5*sin(a*3.3));
+      const leaf=(t,y,d)=>out(off+t,y,d);
+      const A=leaf(-.072,1.16,.395),D=leaf(.06,1.15,.435),
+        B=leaf(.09*cos(a)-.069,1.26,.56),C=leaf(.067+.069*cos(a),1.26,.56),
+        E=leaf(.217*sin(a),1.27-length,.61+.14*cos(a));
+      mesh([...A,...B,...C,...D,...E],[0,1,2,0,2,3,1,4,2],[0,0,0,.5,1,.5,1,0,.5,1],
+        [0x497535,0x86a445,0x2f6139,0x5c9237][j%4],'plain');
+      if((j+k)%3===0){
+       const color=[0xd93322,0xff8234,0xffdea1][Math.floor(j/3)%3];
+       const p=leaf(.075*sin(a),1.239+.106*cos(a),.58);
+       if(!low)for(const m of [-1,1])ball(p[0]+u*m*.06,p[1]+.035,p[2]+v*m*.06,.056,.047,.056,color);
+       ball(...p,.073,.068,.071,color);
+      }
+     }
+    }
+   }
    panel(m-.043,m+.043,2.65,2.88,.115,tar);
    panel(a,a+r,3.38,.085,.11,tar);
    panel(a,a+r,1.07,.067,.49,brass,'metal');
@@ -173,10 +211,28 @@ export function createHall(parent,low,skullUrl,albedos=null){
   box(...pt(0,5.33,1.95),w+1.64,.046,.08,brass,'metal',a);
   box(x,4.06,z,.34,.44,.65,brass,'metal',a);
   sign(name,X(0,-.41),4.92,Z(0,-.41),w-.24,.8,a+PI);
-  sign('GILDED KRAKEN',X(0,.43),4.98,Z(0,.43),w-.12,.82,a);
+  sign(z===13?'RUM & MUSIC':'GILDED KRAKEN',X(0,.43),4.98,Z(0,.43),w-.12,.82,a);
   for(const s of [-1,1]){
    const u=s*w*.5;
    post(X(u),Z(u),5.54,.55);
+
+   if(!low){
+    // Pilaster returns, bronze straps and paired swept knee braces.
+    for(const y of [.821,1.012,3.21,3.62]){
+      box(...pt(u,y,.04),.667,.074,.692,brz,'metal',a);
+      if(!low)for(const m of [-.224,.224])ball(...pt(u+m,y,.403),.041,.041,.041,brass,'metal');
+    }
+    for(let j=0;j<4;j++)box(...pt(u,3.68+j*.129,.092+j*.042),.594+.085*j,.128,.678+.167*j,
+       j===1?brass:oak,j===1?'metal':'wood',a);
+    for(let j=0;j<4;j++){
+     const p=j*PI/8,q=p+PI/8;
+     const brace=t=>pt(u,3.742+1.62*sin(t),1.825-1.52*cos(t));
+     beam(brace(p),brace(q),.157,.14,oak);
+    }
+    for(const h of [1.19,1.78,2.04])box(...pt(u,h,.306),.27,.067,.036,h===1.78?brass:brz,'metal',a);
+    box(...pt(u,1.461,.307),.324,.321,.04,blue,'wood',a,0,PI/4);
+    box(...pt(u,1.461,.343),.183,.183,.045,brass,'metal',a,0,PI/4);
+   }
    beam(pt(u,3.74,.25),pt(u,5.42,1.8),.2,.21,honey);
    box(...pt(u,5.48,1),.23,.2,1.92,honey,'wood',a,.22);
    box(...pt(u,3.34),.73,.16,.71,brass,'metal',a);
@@ -193,6 +249,13 @@ export function createHall(parent,low,skullUrl,albedos=null){
   box(8.01*s,peak-2.88,0,17.1,.3,28.5,0x36515c,'roof',0,0,-s*tilt);
   box(7.95*s,peak-3.12,0,16.99,.17,28.45,oak,'wood',0,0,-s*tilt);
   for(let i=0;i<8;i++)box(s*(.9+2*i),peak-.49-(.9+2*i)*fall,0,.17,.25,28.4,tar);
+
+  if(!low){
+   for(let j=-13;j<=13;j++){
+    box(15.541*s,6.347,j*1.04,.93,.255,.222,oak,'wood',0,0,-s*.274);
+    if(!low)box(15.764*s,6.139,j*1.04,.197,.122,.264,brz,'metal');
+   }
+  }
   box(15.86*s,6.27,0,.34,.5,28.6,honey);
   box(16.03*s,6.18,0,.08,.077,28.58,brass,'metal');
   for(const z of [-14.2,14.2]){
@@ -274,6 +337,12 @@ export function createHall(parent,low,skullUrl,albedos=null){
  for(const s of [-1,1]){
   ball(.326*s,9.66,13.953,.219,.186,.101,tar);
   ball(.32*s,9.66,14.02,.123,.112,.064,0x69ffec,'glow');
+
+  if(!low){
+   ball(.292*s,9.65,14.083,.032,.068,.014,tar);
+   beam([.2*s,9.955,14.009],[.531*s,9.812,13.914],.064,.083,brz,'metal');
+   scroll(s,[[.02,9.322,.143],[.66,8.92,.116],[1.436,8.941,.103],[1.72,9.035,.07],[1.594,9.176,.015]],13.762);
+  }
   scroll(s,[[.04,9.34,.19],[.84,9.08,.184],[1.67,9.4,.145],[2.11,9.93,.116],[1.9,10.21,.092],[1.58,10.1,.05],[1.7,9.95,.01]],13.68);
   scroll(s,[[.28,9.39,.23],[1.26,9.74,.175],[2.9,9.14,.17],[4.42,9.37,.126],[5.77,8.77,.118],[5.5,8.32,.052],[5.39,8.67,.02]],13.51);
   scroll(s,[[5,7.2,.2],[6.48,7.02,.194],[7.23,7.82,.16],[6.55,8.47,.132],[6.02,7.92,.078],[6.37,7.73,.048],[6.48,7.99,.011]],13.44);
