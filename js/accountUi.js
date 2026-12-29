@@ -101,6 +101,16 @@ export function renderProfile(sec) {
       if (r.ok) { $('pa-pw').value = ''; toast(`Password set for ${r.name}. Log in with it on any device.`); renderProfile(sec); $('pa-msg').textContent = `Password set for ${r.name}.`; }
       else m.textContent = r.taken ? 'That name belongs to another pirate. Pick another name first.' : (r.error || 'Could not reach the server.'); };
   }
+  if(typeof A()?.exportLocalProgress==='function'){
+    const copy=document.createElement('section');copy.className='acct-sub';
+    copy.innerHTML='<h4 class="acct-subh">LOCAL PROGRESS COPY</h4><p class="pf-note">Save a private reference of this browser’s last saved Booty, ship upgrades, gear and stats. It is not a server inventory backup or an automatic restore. No account changes or upload.</p><div class="pf-row acct-row"><button type="button" class="ghost" data-progress-copy>DOWNLOAD LOCAL COPY</button></div><small class="acct-msg" role="status" aria-live="polite" data-progress-msg></small>';
+    sec.append(copy);
+    const button=copy.querySelector('[data-progress-copy]'),msg=copy.querySelector('[data-progress-msg]');
+    button.onclick=()=>{
+      const r=A()?.exportLocalProgress();
+      msg.textContent=r?.ok?'Local download requested. Keep it private.'+(r.omittedFields?' Some unsupported fields were not included; keep this browser data.':''):(r?.error||'Local copy unavailable. Keep this browser data.');
+    };
+  }
   sec.querySelectorAll('input').forEach((i) => i.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault();
     const btn = sec.querySelector(i.id === 'pa-pw' ? '#pa-set' : '#pa-chg-go'); btn?.click(); }));
 }

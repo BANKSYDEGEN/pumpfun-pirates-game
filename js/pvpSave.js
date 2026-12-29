@@ -1,3 +1,5 @@
+import {BUILD_VERSION} from './buildVersion.js';
+import { localProgressCopy } from './localProgressExport.js';
 import {itemInfo as receiptItemInfo,KEY_RE as receiptKeyRe} from './inventory/catalog.js';
 import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear,rememberSignedAura,clearAuraProof,auraProof,createOwnerAuraPreview} from './collectionAuthority.js';
 // PUMPFUN PIRATES · PvP progress saving.
@@ -1303,7 +1305,18 @@ export async function acctCheck() { if(legacyLogoutPresent()){const r=await reco
   if (!a.owner) return acctSyncNow(null, 5000);
   try { const j = await api('acct_sync', { dk: deviceKey(), acct: a.token }); if (j.expires_at) ls.set(ACCT_KEY, JSON.stringify({ ...a, expires_at: j.expires_at })); return j; }
   catch (e) { if (e.status === 401) acctDrop('You were logged out (the password was changed or the session ended). This device is back to its own save.'); return null; } }
-window.PFP_ACCT = { info: accountInfo, setPassword: acctSetPassword, login: acctLogin, logout: acctLogout, changePassword: acctChangePassword, check: acctCheck, note: acctNote, takenByAccount };
+// Local-only file download. No API call, storage write, or restore path.
+export function exportLocalProgress(){
+ try{
+  if(acctFrozen)throw Error('Account switch pending. Keep this browser open and retry after it is confirmed.');
+  const copy=localProgressCopy(localStorage,{levels:UPGRADES.map(u=>u.id),skins:['classic',...PVP_SKIN_TIERS.map(t=>t.id),...PVP_UNLOCK_SKINS.map(t=>t.id)],gearSlots:GEAR_SLOTS,build:BUILD_VERSION});
+  const file=new Blob([JSON.stringify(copy,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download='pumpfun-pirates-local-progress-copy.json';
+  try{document.body.append(a);a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  return {ok:true,omittedFields:copy.omittedFields};
+ }catch(e){return {ok:false,error:e.message||'Local copy unavailable. Keep this browser data.'};}
+}
+window.PFP_ACCT = { exportLocalProgress, info: accountInfo, setPassword: acctSetPassword, login: acctLogin, logout: acctLogout, changePassword: acctChangePassword, check: acctCheck, note: acctNote, takenByAccount };
 window.PFP_PVP_SAVE = { prestigeLevel, checkName, renameEverywhere, loadProfile, saveProfile, linkWallet, walletSession, signOut, kd, readDevice, harborEquippedSkinId, claimKill, fetchKillsTop, clearKillsTopCache, fetchMe };
 
 // [terrain-edit] the island's height deltas (pvp function): load = anyone (+ whether YOU are the owner, decided by the server); put = owner only

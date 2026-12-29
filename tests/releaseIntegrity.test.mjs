@@ -147,3 +147,11 @@ test('Diamond facet shader cannot install with stale source',async()=>{
  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'old coherent release');
  h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1347'));
 });
+
+test('local progress copy cannot install with a stale export helper',async()=>{
+ const h=harness(),old=await h.caches.open('pfp-v1349');await old.put('./js/main.js',new Response('old coherent release'));
+ assert.ok(h.critical.has('./js/localProgressExport.js'));
+ h.mix('js/localProgressExport.js');await assert.rejects(h.life('install'),/shell integrity mismatch/);
+ assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'old coherent release');
+ h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1349'));
+});
