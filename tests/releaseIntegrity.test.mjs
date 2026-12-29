@@ -19,7 +19,7 @@ function harness(phone=true, delay=false){
 test('manifest matches the release stamp and actual critical source bytes; no art or duplicated network reads',()=>{
  const h=harness();
  assert.equal(h.manifest.version,h.version.slice(4));assert.ok(h.critical.size>=20);
- for(const p of h.critical){assert.ok(p==='./index.html'||p.startsWith('./js/')||p.startsWith('./css/')||p==='./assets/ships/pvp/flameFlow.js'||p==='./assets/ships/pvp/flamingRedesign.js');assert.equal(h.manifest.files[p],createHash('sha256').update(readFileSync(new URL(p,root))).digest('hex'),p);}
+ for(const p of h.critical){assert.ok(p==='./index.html'||p.startsWith('./js/')||p.startsWith('./css/')||p==='./assets/ships/pvp/flameFlow.js'||p==='./assets/ships/pvp/flamingRedesign.js'||p==='./assets/ships/pvp/newShips/poseidon.js');assert.equal(h.manifest.files[p],createHash('sha256').update(readFileSync(new URL(p,root))).digest('hex'),p);}
 });
 test('matching new index stamp with a stale shared cave module cannot install; previous cache survives, coherent retry succeeds',async()=>{
  const h=harness(),old=await h.caches.open('pfp-v1000');await old.put('./js/main.js',new Response('previous coherent app'));

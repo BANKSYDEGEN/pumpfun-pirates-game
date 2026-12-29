@@ -1139,13 +1139,24 @@ export function* buildShipSteps(opts, work) {
   }
   // bowsprit + jib
   const bsL = len * 0.34;
-  parts.add(K.mast, ART ? cyl(0.16, 0.3, bsL, 10) : cyl(0.1, 0.2, bsL, 8), [0, bowY + 0.5 + Math.sin(0.35) * bsL * 0.4, zAt(1) + bsL * 0.32], [Math.PI / 2 - 0.35, 0, 0]);
+  // A single centreline for the spar, flying jib and Poseidon's forged head.
+  const dir = new THREE.Vector3(0, Math.sin(0.35), Math.cos(0.35));
+  const c0 = new THREE.Vector3(0, bowY + 0.5 + dir.y * bsL * 0.4, zAt(1) + bsL * 0.32);
+  const sparAt = f => c0.clone().addScaledVector(dir, bsL * f);
+  const twinJib = ART && (!F || F.heads > 1);
+  const reachFactor = twinJib ? (opts.sailTrim?.top ? 1.25 : .95) : .5;
+  const trident = opts.trident ? { heel:sparAt(-.5).toArray(), end:sparAt(reachFactor).toArray(), reachFactor } : null;
+  if (!trident) parts.add(K.mast, ART ? cyl(0.16, 0.3, bsL, 10) : cyl(0.1, 0.2, bsL, 8), c0.toArray(), [Math.PI / 2 - 0.35, 0, 0]);
   // [v87] the jib's head hangs on the FOREMAST's forestay, ahead of the fore course's belly (it used to run from the MAIN
   // masthead straight through the middle of the foremast's square sails)
   const foreM = mastDefs.reduce((a, b) => (b[0] > a[0] ? b : a)), fz = zAt(foreM[0]), fy = deckAt(foreM[0]) + len * 0.98 * foreM[1];
   const stZ = zAt(1) + len * 0.12, stY = bowY + 0.6, ju = Math.min(0.6, (len * 0.14 + 0.2) / Math.max(1, stZ - fz));
   const jTop = new THREE.Vector3(0, fy + (stY - fy) * ju, fz + (stZ - fz) * ju);
   const jTip = new THREE.Vector3(0, bowY + 0.6 + Math.sin(0.35) * bsL * 0.8, zAt(1) + bsL * 0.62), jFoot = new THREE.Vector3(0, bowY + 0.5, zAt(0.9));
+  if (trident) {
+    jTip.copy(sparAt(twinJib ? .3 : .5));
+    if (!twinJib) rig.push(jTip.toArray(), [0, bowY - .6, zAt(1) + .2]);
+  }
   // Lead the head stays over a short spar beyond the fore topsail's full
   // wind envelope. The flying jib and its upgrade share the same fitting.
   const leadY = fy + len * 0.98 * foreM[1] * (opts.sailTrim?.top || 0) + 0.06;
@@ -1155,12 +1166,13 @@ export function* buildShipSteps(opts, work) {
   parts.add(K.gold, cyl(0.081, 0.081, 0.14, 6), [0, leadY, lead[2] - 0.035], [Math.PI / 2, 0, 0]);
   let jibPts = null;
   const jib = new THREE.Group(); body.add(jib);
-  if (ART && (!F||F.heads>1)) { // [Timothy v2] two bellied head sails (jib + flying jib) on a jib-boom, gold bands on the bowsprit
+  if (twinJib) { // [Timothy v2] two bellied head sails (jib + flying jib) on a jib-boom, gold bands on the bowsprit
     const g1 = triSail(jTop, jTip, jFoot, 0.55, LITE ? 5 : 8); jib.add(new THREE.Mesh(g1, K.sail), new THREE.Mesh(g1, K.sailBack));
-    const dir = new THREE.Vector3(0, Math.sin(0.35), Math.cos(0.35)), c0 = new THREE.Vector3(0, bowY + 0.5 + Math.sin(0.35) * bsL * 0.4, zAt(1) + bsL * 0.32);
-    const jbA = c0.clone().addScaledVector(dir, bsL * 0.3), jbB = c0.clone().addScaledVector(dir, bsL * 0.95);
-    parts.add(K.mast, cyl(0.09, 0.15, jbA.distanceTo(jbB), 8), jbA.clone().lerp(jbB, 0.5).toArray(), [Math.PI / 2 - 0.35, 0, 0]);
-    for (const f of [0.1, 0.35]) parts.add(K.gold, new THREE.TorusGeometry(0.27 - f * 0.25, 0.07, 5, 10), c0.clone().addScaledVector(dir, bsL * (f - 0.18)).toArray(), [-0.35, 0, 0]);
+    const jbA = sparAt(.3), jbB = sparAt(.95);
+    if (!trident) {
+      parts.add(K.mast, cyl(0.09, 0.15, jbA.distanceTo(jbB), 8), jbA.clone().lerp(jbB, 0.5).toArray(), [Math.PI / 2 - 0.35, 0, 0]);
+      for (const f of [0.1, 0.35]) parts.add(K.gold, new THREE.TorusGeometry(0.27 - f * 0.25, 0.07, 5, 10), sparAt(f-.18).toArray(), [-0.35, 0, 0]);
+    }
     const j2Top = new THREE.Vector3(0, fy + (stY - fy) * ju * 0.55 + 0.3, fz + (stZ - fz) * ju * 0.82), j2Foot = jTip.clone().lerp(jTop, 0.08);
     j2Foot.y += 0.16; // leave a gap above the inner jib’s stay
     const g2 = triSail(j2Top, jbB, j2Foot, 0.5, LITE ? 5 : 8); jib.add(new THREE.Mesh(g2, K.sail), new THREE.Mesh(g2, K.sailBack));
@@ -1293,7 +1305,7 @@ export function* buildShipSteps(opts, work) {
   // Immutable authored shell profile for exterior swim movement; build/skin
   // transform is read from the live scene node, not the combat hit box.
   ship.userData.swimHull=shipSwimProfile({len,beam,depth,stretch,quarters,boarding});
-  ship.userData.layout = { shape, deckDrop, mastDefs, cab: { z: cabZ, l: cabL, w: cabW, h: cabH, y0: cabY0 }, bowY, bsL, flagPole, zAt, stretch };
+  ship.userData.layout = { shape, deckDrop, mastDefs, cab: { z: cabZ, l: cabL, w: cabW, h: cabH, y0: cabY0 }, bowY, bsL, trident, flagPole, zAt, tAt: ZM.t, stretch };
   if(!opts.compiledRudder)addSimpleRudder(ship,{back:zAt(0),heel:shape.keel(.02)+.055*depth,head:deckAt(.37)-.22*depth,width:.39*depth,depth,material:K.mast});
   yield;
   if (SHIP_MERGE) { const mark = (v, d = 0) => { if (!v || d > 3) return; if (v.isObject3D) { v.traverse(o => { o.userData.noMerge = true; }); return; } if (Array.isArray(v)) v.forEach(x => mark(x, d + 1)); else if (typeof v === 'object' && !v.isMaterial && !v.isTexture && !v.isBufferGeometry) Object.values(v).forEach(x => mark(x, d + 1)); };

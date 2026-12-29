@@ -28,7 +28,7 @@ export const previewOptions = { glow: 'rim' }; // 'none' | 'rim' (soft skin-tint
 // (assets/ships/thumbs, base build, HIGH quality, 540x300 = sharp at card size). Desktop keeps live renders. ?liveskins=1 = live on phones.
 export const BAKED_ONLY = PHONE && !(typeof location !== 'undefined' && /[?&]liveskins=1(?:&|$)/.test(location.search));
 const bakedSet = (extra) => (extra?.pvp ? BAKED_SKINS.pvp : BAKED_SKINS.solo) || [];
-export const bakedUrl = (skin, extra = null) => bakedSet(extra).includes(skin.id) ? new URL(`../assets/ships/thumbs/${extra?.pvp ? 'pvp' : 'solo'}_${skin.id}.webp`, import.meta.url).href : null;
+export const bakedUrl = (skin, extra = null) => bakedSet(extra).includes(skin.id) ? new URL(extra?.pvp && skin.id==='poseidon' ? '../assets/ships/thumbs/pvp_poseidon_v1344.webp' : `../assets/ships/thumbs/${extra?.pvp ? 'pvp' : 'solo'}_${skin.id}.webp`, import.meta.url).href : null;
 const _baking = new Map(); // key -> Promise<HTMLImageElement|null>
 function loadBaked(skin, levels, extra) {
   const k = keyOf(skin, levels, extra); if (cache.has(k)) return Promise.resolve(cache.get(k));

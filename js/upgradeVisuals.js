@@ -583,7 +583,7 @@ const PARTS = {
     const J = ud.art && ud.jibPts;
     if (J && T.top) { // [Timothy v2] extra (outer) jib on a flying jib-boom, its head on the fore topmast stay
       const V = (a) => new THREE.Vector3(...a), dir = V(J.dir), jbB = V(J.jbB), tip = jbB.clone().addScaledVector(dir, J.bsL * 0.3);
-      Ly.span(M.oak, jbB.clone().addScaledVector(dir, -J.bsL * 0.12).toArray(), tip.toArray(), 0.07, 0.05);
+      if (!ud.layout.trident) Ly.span(M.oak, jbB.clone().addScaledVector(dir, -J.bsL * 0.12).toArray(), tip.toArray(), 0.07, 0.05);
       const head = V(J.lead), top = head.clone().lerp(tip, 0.30);
       const foot = jbB.clone().lerp(V(J.j2Top), 0.06);
       foot.y += 0.16;
@@ -851,6 +851,8 @@ const PARTS = {
       nest(0, fy, f.z, 0.95, 1.1, T.gold);
       scope([0, fy + 0.95, f.z + 0.5], Math.PI / 2 - 0.12, 0.9);
       Ly.add(M.glow, sph(0.2), [0.7, fy + 1.2, f.z]);
+    }
+    if (T.crowsNest && !A.L.trident) {
       // jib-boom out along the bowsprit with a brass glass at its tip
       const a = 0.35, dir = new THREE.Vector3(0, Math.sin(a), Math.cos(a)), bsL = A.L.bsL;
       const c = new THREE.Vector3(0, A.L.bowY + 0.5 + Math.sin(a) * bsL * 0.4, A.zAt(1) + bsL * 0.32);
@@ -871,7 +873,7 @@ const _parts = new Map(), PARTS_MAX = 64; // trait part templates, keyed by ever
 function partKey(id, lv, skin, art, storm) {
   // Upgraded sails include actual cloth materials. Special hull options
   // (e.g. Commodore) can also change shape. All other slots are geometry.
-  const variant = id === 'sails' || skin.shipOpts ? skin.id : 'standard';
+  const variant = id === 'sails' || skin.shipOpts || (id === 'range' && skin.id === 'poseidon') ? skin.id : 'standard';
   const ram = !!TRAITS.armor[lv.armor].ram;
   return [id, lv[id], lv.hull, lv.sails, lv.cannons, ram, variant, LO, PV, !!art, !!storm].join('|');
 }
@@ -1156,6 +1158,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   yield;
   const { H, S, nG, nV, hull } = planHull(lv, opts, skin, skinBuildOpts(skin, LO ? 'low' : 'high') || {});
   yield;
+  hull.trident = skin?.id === 'poseidon' && !!(opts.pvp || skin.wavesLooks);
   hull.compiledRudder=true; // the trait compiler owns the real blade, including stock tier
   const ship = yield* buildShipSteps(hull, work);
   yield;

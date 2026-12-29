@@ -1,6 +1,6 @@
 // [Emerly] POSEIDON'S THRONE (concept: /workspace/prestige-concepts/P10_poseidons_throne.jpg). The sea god's own ship: a hull of living
 // water (deep blue to aqua, with caustic light webs and foam lines that flow along it), sea-glass sails, gold trim, a giant golden trident
-// riding the bowsprit with a glowing sea-gem and crackling lightning, coral and pearls on the rails, a gold throne relief on the transom,
+// as the bowsprit with a glowing sea-gem and crackling lightning, coral and pearls on the rails, a gold throne relief on the transom,
 // a swirling ring of sea foam round the hull, spray and bubbles, and a white-water wake.
 // HULL ANIMATION (shader, shared clock): two drifting noise fields make moving caustic webs, foam crests run bow -> stern, the sails
 // are glassy water with the same caustics; the trident arcs flicker + jitter in their own vertex shader; the foam ring spirals.
@@ -74,18 +74,20 @@ void shipFx(inout vec3 base, inout vec3 emit, vec3 P, vec3 W, vec3 N, vec3 Nf, v
 }`;
 const S = { id: 'poseidon', glsl: GLSL };
 
-// lightning arcs: ribbons between trident points, re-shaped ~12x a second in the vertex shader (no JS)
+// lightning arcs: ribbons between trident points, eased between successive paths in the vertex shader (no JS)
 const _arcMat = new THREE.ShaderMaterial({
   uniforms: { uT: wind.uTime },
   vertexShader: `attribute vec3 aB; attribute vec2 aArc; attribute float aSide; uniform float uT; varying float vA; varying float vS;
     float h1(float n){ return fract(sin(n) * 43758.5453); }
-    void main(){ float t = aArc.x, id = aArc.y, k = floor(uT * 12.0 + id * 3.7);
+    void main(){ float t = aArc.x, id = aArc.y, pulse = uT * 8.0 + id * 3.7, k = floor(pulse), fade = smoothstep(0.,1.,fract(pulse));
       vec3 a = position, b = aB, p = mix(a, b, t), d = normalize(b - a), u = normalize(cross(d, vec3(0.3, 1.0, 0.2))), v = cross(d, u);
-      float env = sin(t * 3.14159), j1 = h1(id * 7.1 + k * 1.3 + floor(t * 6.0) * 2.1) - 0.5, j2 = h1(id * 3.3 + k * 2.7 + floor(t * 6.0) * 5.3) - 0.5;
+      float env = sin(t * 3.14159);
+      vec2 seed = id * vec2(7.1,3.3) + k * vec2(1.3,2.7) + floor(t*6.0)*vec2(2.1,5.3);
+      float j1 = mix(h1(seed.x),h1(seed.x+1.3),fade)-0.5, j2 = mix(h1(seed.y),h1(seed.y+2.7),fade)-0.5;
       p += (u * j1 + v * j2) * env * 1.1 * length(b - a) * 0.35;
       vec4 mv = modelViewMatrix * vec4(p, 1.0); vec3 sd = normalize(cross((modelViewMatrix * vec4(d, 0.0)).xyz, vec3(0.0, 0.0, 1.0)));
       mv.xyz += sd * aSide * 0.07 * (1.0 + env);
-      vA = step(0.35, h1(id * 9.7 + floor(uT * 9.0))) * (0.6 + 0.4 * env); vS = aSide; gl_Position = projectionMatrix * mv; }`,
+      vA = smoothstep(0.08,0.68,mix(h1(id*9.7+k),h1(id*9.7+k+1.0),fade)) * (0.6 + 0.4 * env); vS = aSide; gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `varying float vA; varying float vS; void main(){ float a = vA * (1.0 - abs(vS) * 0.6); if (a < 0.02) discard; gl_FragColor = vec4(vec3(0.6, 0.95, 1.0) * 2.4 * a, a); }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
 });
@@ -110,23 +112,49 @@ const _ringMat = new THREE.ShaderMaterial({
 });
 function geos(ud, q) {
   const low = q === 'low', F = frame(ud), P = new Parts(), GOLD = low ? 0xffc23a : 0xb48a51, CORAL = low ? [0xff5aa0, 0xc04ad8, 0xff8a6a] : [0xc96c78, 0x88637d, 0xd39976];
-  const [fx, fy, fz] = F.fig.p;
-  // the trident: rises from the bow at ~33 degrees, gem collar, crossbar, three barbed prongs (side prongs flare out)
-  const V3 = (v) => new THREE.Vector3(...v), dir = V3([0, 0.55, 0.83]).normalize(), up = V3([0, 0.83, -0.55]).normalize();
-  const base = V3([0, fy + 0.2, fz - 1.4]), L = 8.6, H = base.clone().addScaledVector(dir, L);
-  const at = (d, u = 0) => H.clone().addScaledVector(dir, d).addScaledVector(up, u).toArray();
-  P.rod(base.toArray(), H.toArray(), 0.3, 0.22, { color: GOLD, fx: 1, radial: low ? 6 : 8 });
-  P.rod(at(-0.9), at(-0.1), 0.42, 0.55, { color: GOLD, fx: 1, radial: 8 });                       // collar
-  P.add(new THREE.OctahedronGeometry(0.6, 0), { p: at(-1.5), color: 0x9ff8ff, fx: 2 });            // sea gem
-  P.rod(at(0, -1.75), at(0, 1.75), 0.24, 0.24, { color: GOLD, fx: 1 });                         // crossbar
+  // The shaft *is* the bowsprit. The jib tacks and bobstay sit on its
+  // ferrules. Put the crown beyond even the longest flying jib.
+  const { heel, end, reachFactor } = ud.layout.trident;
+  const base = new THREE.Vector3(...heel), toe = new THREE.Vector3(...end);
+  const dir = toe.clone().sub(base).normalize();
+  const up = new THREE.Vector3(.24, dir.z, -dir.y).normalize();
+  const fit = Math.min(1.14, Math.max(.68, F.len/35));
+  const H = toe.clone().addScaledVector(dir,1.22*fit), L = base.distanceTo(H);
+  const at = (d,u=0) => H.clone().addScaledVector(dir,d*fit).addScaledVector(up,u*fit).toArray();
+  const metal = {color:0xe5ad50,fx:1,radial:low?8:12};
+  const enamel = {color:0x075480,fx:3,radial:low?8:12};
+  const shaft = (a,b,r,s,o=metal) => P.rod(a,b,r*fit,s*fit,o);
+  const anchor = d => base.clone().addScaledVector(dir,d).toArray();
+  const width = d => .34-.14*d/L;
+  shaft(anchor(0),at(0),width(0),width(L));
+  for(const f of reachFactor===.5 ? [.17,.52,1] : [.17,.52,.8,1.45,...(reachFactor>.95?[1.75]:[])]){
+    const d=f*ud.layout.bsL,w=width(d)+.04;
+    const band=(a,b,r,o)=>shaft(anchor(d+a*fit),anchor(d+b*fit),r,r,o);
+    band(-.27,.27,w,enamel);
+    for(const a of [-.31,.2])band(a,a+.11,w+.055);
+    if(!low)band(-.035,.035,w+.022);
+  }
+  shaft(at(-.94),at(-.28),.29,.55);
+  shaft(at(-.67),at(-.39),.413,.524,enamel);
+  shaft(at(-.32),at(.24),.61,.39);
+  P.add(new THREE.OctahedronGeometry(.68*fit), {p:at(.03), color:0x0ab7d2,fx:1});
   const tips = [];
-  for (const k of [-1, 0, 1]) {
-    const root = at(0, k * 1.6), mid = at(1.6, k * 1.75), tip = at(k ? 3.0 : 3.6, k * (k ? 1.55 : 0));
-    if (k) { P.rod(root, mid, 0.2, 0.18, { color: GOLD, fx: 1 }); P.rod(mid, tip, 0.18, 0.15, { color: GOLD, fx: 1 }); }
-    else P.rod(at(0), tip, 0.22, 0.18, { color: GOLD, fx: 1 });
-    const pt = at(k ? 4.3 : 5.0, k * (k ? 1.4 : 0)); P.rod(tip, pt, 0.42, 0, { color: GOLD, fx: 1, radial: 4 });     // spear point
-    P.rod(at(k ? 3.3 : 3.9, k * (k ? 1.55 : 0) + (k || 1) * 0.55), at(k ? 2.7 : 3.3, k * (k ? 1.55 : 0) + (k || 1) * 0.15), 0.16, 0, { color: GOLD, fx: 1, radial: 4 }); // barb
-    tips.push(pt, root); }
+  for (const k of [-1,0,1]) {
+    const root=at(.03,k*.32);
+    if(k){
+      const fork=[[-.04,.22],[.03,.84],[.39,1.44],[.92,1.73],[1.85,1.78],[2.94,1.65]];
+      const curve=new THREE.CatmullRomCurve3(fork.map(([d,h])=>new THREE.Vector3(...at(d,k*h))));
+      P.add(new THREE.TubeGeometry(curve,low?8:14,.165*fit,low?5:8),metal);
+      shaft(at(.31,k*1.35),at(-.34,k*1.67),.21,0);
+    } else shaft(at(.08),at(3.57),.23,.145);
+    const d=k?2.93:3.55,h=k*1.65;
+    shaft(at(d-.26,h),at(d-.04,h),.215,.225,enamel);
+    shaft(at(d-.06,h),at(d+.09,h),.245,.28);
+    const pt=at(d+(k?1.27:1.55),k*1.52);
+    shaft(at(d,h),pt,.415,0,{...metal,radial:4});
+    for (const s of [-1,1]) shaft(at(d+.24,h+s*.14),at(d-.31,h+s*.52),.19,0,{...metal,radial:4});
+    tips.push(pt, root);
+  }
   // coral clusters on the bow + stern rails, pearls along the rails
   const reef = (t, sx, n, k) => { const z = F.zAt(t); if (!clearBoardingRail(ud,z,0.85*k+0.05)) return; const y = F.railY(t) - 0.2, x = sx * (t < 0.37 ? Math.max(2.56, F.halfW(t)) : F.halfW(t) * 0.95);
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.28, h = (0.8 + hash(i + t * 9) * 0.9) * k;
@@ -164,8 +192,8 @@ function geos(ud, q) {
   P.add(new THREE.TorusGeometry(0.249, 0.055, low ? 4 : 6, low ? 10 : 20), { p: crest(0, 0.44, 0.59), ...gilt });
   P.add(new THREE.OctahedronGeometry(0.242, low ? 0 : 1), { p: crest(0, 0.44, 0.59), color: 0x66edff, fx: 2 });
   // glows: trident gem + prong sparks, spray round the bow, bubbles orbiting the hull
-  const G = [], gem = at(-1.5);
-  G.push([...gem, 4.5, 0x6af0ff, 3, 0.2], [...gem, 2.2, 0xffffff, 4, 0.6]);
+  const G = [], gem = at(.03);
+  G.push([...gem, 2.6*fit, 0x1897ca, 3, 0.2], [...gem, .85*fit, 0x63ccfc, 4, 0.6]);
   for (let i = 0; i < 6; i += 2) G.push([...tips[i], 1.2, 0xbffcff, 4, 0.1 + i * 0.2]);
   const ns = low ? 8 : 18; for (let i = 0; i < ns; i++) { const t = 0.75 + hash(i) * 0.25, sx = i % 2 ? 1 : -1; G.push([sx * (F.halfW(t) + 0.4 + hash(i + 2) * 1.2), 0.2 + hash(i + 3), F.zAt(t) + 1, 0.45 + hash(i + 4) * 0.4, 0xe0ffff, 2, hash(i + 5)]); }
   const nb = low ? 6 : 14; for (let i = 0; i < nb; i++) { const a = i / nb * 6.283; G.push([Math.cos(a) * (F.beam * 0.75 + 1), 0.4 + hash(i + 30) * 2.5, Math.sin(a) * F.len * 0.62, 0.3 + hash(i + 31) * 0.3, 0x9ff0ff, 1, hash(i + 32)]); }
@@ -175,14 +203,15 @@ function geos(ud, q) {
 }
 
 export function poseidonPartsOverride(ship, ctx) {
-  const q = ctx.quality, G = cached((ctx.ud.art ? 'poseidon' : 'poseidon-cabin')+boardingRailKey(ctx.ud), ctx.ud, q, () => geos(ctx.ud, q));
+  const q = ctx.quality, key = 'poseidon-'+ctx.ud.layout.trident.reachFactor+boardingRailKey(ctx.ud);
+  const G = cached(key, ctx.ud, q, () => geos(ctx.ud, q));
   dressShip(ship, ctx, S, { outline: 0x041a30, glow: 0xbff8ff, rope: 0xc8b070, sail: { transparent: 0.9 } });
   addParts(ctx, G.parts, partsMat(S, q), { outline: 0.04 });
   const a = new THREE.Mesh(G.arcs, _arcMat); a.renderOrder = 4; a.userData.sharedGeo = true; a.userData.nsPart = true; a.frustumCulled = false; ctx.add(a);
   const ring = cached('poseidon-ring', ctx.ud, q, () => { const g = new THREE.RingGeometry(1.0, 2.0, q === 'low' ? 32 : 64, 1); g.rotateX(-Math.PI / 2); return g; });
   const rm = new THREE.Mesh(ring, _ringMat); rm.scale.set(ctx.beam * 0.56, 1, ctx.len * 0.37); rm.position.y = 0.22; rm.renderOrder = 3; rm.userData.sharedGeo = true; rm.userData.nsPart = true;
   ctx.add(rm, ship); // level with the water, like the wake
-  glows(ctx, 'poseidon' + q + ctx.len.toFixed(1), G.glow);
+  glows(ctx, key + q + ctx.len.toFixed(1), G.glow);
   dimLights(ship, 0.45);
   signatureWake(ship, ctx, { c0: 0xffffff, c1: 0x30c8ff, n: 80, size: 440, rise: 1.3 });
   liftRig(ctx, { lift: 0.6, sx: 1.12, sy: 1.26, sz: 1.12 });
