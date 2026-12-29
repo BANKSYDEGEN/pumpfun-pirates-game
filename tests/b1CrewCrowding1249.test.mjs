@@ -63,5 +63,5 @@ for(const [x,z] of [[216,-93],[222,-92],[216,-93],[222,-92],[228,-92],[216,-92],
 for(let i=0;i<80;i++)step();
 assert.equal(wet,0);assert.equal(terrain,0);assert(maxStep<.50);
 console.log('B1 CROWD',JSON.stringify({low,min,capMin,overlap,compOverlap,wideCap,wideMates,frames,wet,terrain,maxStep,contacts:contacts.slice(0,10),physical:physical.digest('hex')}));
-if(!baseline){assert(min>=.9-1e-7,'ordinary pier companion separation');assert.equal(compOverlap,0);assert(wideCap<=4,'captain contact bounded, no continuing body crossing');assert(capMin>.20);}
+if(!baseline){assert(min>=.9-1e-7,'ordinary pier companion separation');assert.equal(compOverlap,0);assert.equal(wideCap,0,'no captain body overlap in a supported open wharf pocket');assert(capMin>.45,'brief narrow egress cannot cross through the torso');}
 team.dispose();

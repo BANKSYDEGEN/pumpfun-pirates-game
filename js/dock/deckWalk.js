@@ -1,3 +1,4 @@
+import {supportedCrewPocket} from '../onfoot/followPath.js';
 import {deckPatrolMotion} from '../crewPatrolMotion.js';
 import {forwardLadderWalk,ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
 import {moveDir} from './ladders.js';
@@ -233,11 +234,7 @@ export function shoreCrewBlocks(world,w,contacts,x,z,px,pz){
   if(!dry(px,pz,w.y)||!dry(x,z,w.y))return false;
   const open=c=>{
     if(!dry(c.x,c.z,c.y))return false;
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4,u=c.x+1.05*Math.cos(a),v=c.z+1.05*Math.sin(a);
-      if(!dry(u,v,c.y)||world.blocked(u,v,c.x,c.z))return false;
-    }
-    return true;
+    return supportedCrewPocket(world,c.x,c.z,(x,z)=>dry(x,z,c.y),dockPath?1:0);
   };
   return crewBodyBlocks(near.filter(open).map(body),x,w.y,z,px,pz);
 }

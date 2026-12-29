@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1353'; // V9 male face paint fit
+const VERSION = 'pfp-v1354'; // Supported wharf crew body sweeps
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -835,7 +835,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1353",
+  "version": "v1354",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -845,7 +845,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "4c3b84258ac47dc834c5c83d5866c68255bd264ce4c459a1dd68b8794737f409",
+    "./index.html": "545b6f7c266dab3048a858b5b54fe11fea1506732760d8fe979d8e15fd6bfd6f",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "f5d4bd6032a828e33fd8219ce29cc3ce754289cf3024a10872ceb5e757d30c35",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -858,7 +858,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "22fa0cbe5e96db9f363af17dbf58ea84c315a28bcec487e215878758a9040791",
+    "./js/buildVersion.js": "6996a8411c4b1557155792735ee2346d43f03fc63eb8990ef1394ddeecfbf8d5",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -883,7 +883,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/canoe.js": "ca91176793d09a6bce3374a93525416f09536bb48494ccd86c95df1744fde753",
     "./js/dock/chapters.js": "73907dc9eddfb3b437ac66447eaffe9c1c1ae69ffc457034c71be044782236b3",
     "./js/dock/chestReveal.js": "816dfca2c44e65bf98ffa892c14d4bcc93891d8d03562d9e5ce492c7cbb6373f",
-    "./js/dock/deckWalk.js": "76c166d2c6f86caa46023dc8e5e1cd74d26162885eb6790f130db4d8430f33f6",
+    "./js/dock/deckWalk.js": "a0d621cbcd4ccf43b75c5be91d777e83ad6dda1ff00726dacb7c006580d3559e",
     "./js/dock/deepTreasure.js": "6456b3d869a8fe3b01bf6ff80f8f4721a7efcbfdc3ba25dc04ec168747c87ec0",
     "./js/dock/digVisual.js": "f0bf7a6b8d528c0804e074fa5bbc8d0262cdb4699741352c31c3a8977676ced9",
     "./js/dock/drownedBellPlayable.js": "49516ec614870386af9a9652d9ba1da6e7c40dbc72c60190425c239fd7a1ce5e",
@@ -1083,8 +1083,8 @@ const RELEASE_INTEGRITY = {
     "./js/onfoot/crouchInput.js": "68b9f24cbe594fd6ba464423536ad47787822c5d7d2dd5642379a9233c140d4b",
     "./js/onfoot/dockFollowerFooting.js": "83616faf2cc0a293cc2343ee88b87d23071f352940407551aa268a0db9211af4",
     "./js/onfoot/fieldMotion.js": "a47fbc592771765b5b5a4f93ff7637262984dc8d3ce2b428f1bfa204285d763c",
-    "./js/onfoot/followPath.js": "9a30fe9adaa6ae2346e8d28ef092e5bb8c49e3eabb77586596070ddfa0756108",
-    "./js/onfoot/followers.js": "4166e8678e894480cd24672e59abe200707ad2a03d980c148fbbcd81d83c7b1d",
+    "./js/onfoot/followPath.js": "43167de5f5a31a1b7cc482dd3f53a9521a815764c0c53d4e007c70e9cfb85eab",
+    "./js/onfoot/followers.js": "2d2b6c4fa88853a2ba1141ff5fd5672e990fa12d93da2de346bc29c2095fb4ac",
     "./js/onfoot/freeSwim.js": "d9c1c4fde4cec6c9bdbe6c5797fed73e1016802f6ca7045ac6d691b2d3f93e3a",
     "./js/onfoot/melee.js": "6a4f2bd375ebd41102ca4f6ce8df8c74353516edc80b10b9e4ecdfcacc8fb1fc",
     "./js/onfoot/net.js": "152aa3a148fb13955363b48d477cbfa0551ca24e591abddd88889c23ba8fc3f9",

@@ -22,7 +22,7 @@ import { shoreCrewGear, crewWeaponsOf, crewAppearance } from '../crewV4.js';
 import { crewGear } from '../crewLoadout.js';
 import { deckhandSeed } from '../shipCrewRoster.js';
 import { localWeaponLook } from './weaponLook.js';
-import { makeTrail, makeMover, followStep, CREW_SPEED, crewStartSpot, createCrewHops, dryCrewYield } from './followPath.js'; // [Raul items redo 2] the pathing below, shared with the ground pets (js/onfoot/pets.js)
+import { makeTrail, makeMover, followStep, CREW_SPEED, crewStartSpot, createCrewHops, dryCrewYield, wharfCrewMotionGuard } from './followPath.js'; // [Raul items redo 2] the pathing below, shared with the ground pets (js/onfoot/pets.js)
 import { seatCrew, CREW_PER_BENCH } from './coliseumSpectators.js';
 import { trimAccessoryShadows } from '../opt.js'; // [Emerly perf-v304]
 
@@ -348,10 +348,20 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   function place(c) { c.pose = poseBody(c.p.object, c.body, c.x, c.z, c.yaw, c.speed, performance.now() / 1000 + c.yaw); }
   const trailAt = (d) => TR.at(d, walker.w.x, walker.w.z);
   const ko = (x, z, i) => { try { return keepOut ? keepOut(x, z, i) : null; } catch { return null; } };
-  let dryDock=false,keepDryMove=false;
+  let dryDock=false,keepDryMove=false,wharfSweep=null;
   const wetAt=(x,z)=>{const s=world.water?.(x,z);return Number.isFinite(s)&&s-world.ground(x,z)>=.13;};
-  const blocked = (x, z, fx, fz) => (keepDryMove&&wetAt(x,z))||world.blocked(x, z, fx, fz) || (!!keepOut && !ko(fx, fz, 0) && !!ko(x, z, 0)); // [Emerly] never step into an arena
+  const blocked = (x, z, fx, fz) => (wharfSweep?.(x,z,fx,fz)) || (keepDryMove&&wetAt(x,z))||world.blocked(x, z, fx, fz) || (!!keepOut && !ko(fx, fz, 0) && !!ko(x, z, 0)); // [Emerly] never step into an arena
   const mv0 = makeMover(blocked, DEFLECT), move = (c, dx, dz) => { world.layer?.(c.y); keepDryMove=dryDock&&!c.body.swim&&!c.body.air;try{return mv0(c,dx,dz);}finally{keepDryMove=false;world.layer?.(null);} }; // [path-fix2] high bridges: this follower's height; slide along walls like the walker, ≤0.3 m sub-steps; [Timothy collisions] walk round a post / barrel / lamp
+  const followMove=(c,dx,dz)=>{
+    c.wharfContactBlocked=false;
+    let guard=null;
+    if(dryDock&&env.stableSide&&!recovery?.actors.size&&!recoveryDry){
+      world.layer?.(c.y);
+      try{guard=wharfCrewMotionGuard(world,c,walker.w,base);}finally{world.layer?.(null);}
+    }
+    if(guard)wharfSweep=(x,z,px,pz)=>{const hit=guard(x,z,px,pz);if(hit)c.wharfContactBlocked=true;return hit;};
+    try{return move(c,dx,dz);}finally{wharfSweep=null;}
+  };
   const free = (x, z, fx, fz) => !world.blocked(x, z, fx, fz)&&(!dryDock||dryDockSupport(world,x,z,walker.w.y));
   const snap = (c) => { const W=walker.w;if(dryDock&&!dryDockSupport(world,c.x,c.z,W.y)){[c.x,c.z]=dryDockFollowerStart(world,W,1.2,Math.max(0,base.indexOf(c)));} placeBody(c.body, world, c.x, c.z, W.y); c.y = c.body.y; }; // [path-fix2] regroup onto a high bridge when you're on it
   const cap = (c, want) => {
@@ -365,7 +375,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       return Math.min(WALK.run,W.speed);
     return want*wadeFactor(b);
   };
-  const env = { trail: TR, move, ko, free, cap, place: snap, deflect: !!DEFLECT, back: 0, side: 0, i: 0, yieldGoal:(c,o,x,z,dt)=>!recovery?.actors.size&&!recoveryDry?dryCrewYield(world,c,o,base,x,z,dt,dryDock):null };
+  const env = { trail: TR, move:followMove, ko, free, cap, place: snap, deflect: !!DEFLECT, back: 0, side: 0, i: 0, yieldGoal:(c,o,x,z,dt)=>!recovery?.actors.size&&!recoveryDry?dryCrewYield(world,c,o,base,x,z,dt,dryDock):null };
   let lastOrderNotice=-Infinity;
   const orders=createShoreOrders({world,actors:()=>base,leader:()=>walker.w,crumbs:()=>orderTrail.trail,behind:()=>orderTrail.at(3,walker.w.x,walker.w.z),
     allowed:(x,z,px,pz)=>!(keepOut&&!ko(px,pz,0)&&ko(x,z,0)),

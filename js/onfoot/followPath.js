@@ -62,6 +62,43 @@ export function makeMover(blocked, deflect) {
         if (!blocked(c.x + rx, c.z + rz, c.x, c.z)) { c.x += rx; c.z += rz; got += 0.25; break; } } }
     return got / k; };
 }
+// A supported open pocket may have one nearby post, crate or wall corner.
+// All eight probes must remain dry and on the same layer; two blocked
+// directions still mean a constrained passage, so do not hard-block egress.
+export function supportedCrewPocket(world,x,z,dry,maxObstructed=1){
+  let obstructed=0;
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,u=x+1.05*Math.cos(a),v=z+1.05*Math.sin(a);
+    if(!dry(u,v)||world.blocked(u,v,x,z)&&++obstructed>maxObstructed)return false;
+  }
+  return true;
+}
+// On an authored wharf, keep the actual
+// follower substep from cutting through another visible grounded body.
+// The ordinary terrain mover still selects and slides the step; no new
+// collision applies to gangplanks, unsupported edges, bridges or swimming.
+export function wharfCrewMotionGuard(world,c,leader,mates){
+  const living=b=>b&&Number.isFinite(b.x+b.y+b.z)&&!b.shoreDead&&!b.spectating&&!b.deckTransfer&&!b.zip&&!b.ride&&!b.rest&&!b.swim&&!b.air&&!b.freeSwimming&&!(b.wade>.02)&&!b.body?.swim&&!b.body?.air&&!b.body?.climb&&!b.body?.hop&&!(b.body?.wade>.02)&&!b.p?.object?.userData?.canoeSeat&&b.p?.object?.userData?.ladderStep==null;
+  if(!living(c)||!living(leader)||!c.p?.object?.visible)return null;
+  const near=[leader,...mates].filter(b=>b!==c&&living(b)&&(b===leader||b.p?.object?.visible)&&Math.abs(b.y-c.y)<.55&&Math.hypot(b.x-c.x,b.z-c.z)<1.8);
+  if(!near.length)return null;
+  const dry=(x,z)=>{const h=world.deckAt?.crewDockAt?.(x,z);return Number.isFinite(h)&&Math.abs(h-c.y)<.45&&world.water?.(x,z)==null;};
+  if(!dry(c.x,c.z)||!dry(leader.x,leader.z))return null;
+  return (x,z,px,pz)=>{
+    // Actual supported segment, rather than a ring that flickers at a
+    // join or edge: narrow wharf lanes can queue without crossing a body.
+    // The captain's open-pocket rule remains separate and preserves egress.
+    if(!dry(px,pz)||!dry(x,z)||!dry((x+px)/2,(z+pz)/2))return false;
+    for(const b of near){
+      const r=b===leader?.65:.9,ax=px-b.x,az=pz-b.z,bx=x-b.x,bz=z-b.z,dx=bx-ax,dz=bz-az,den=dx*dx+dz*dz,from=ax*ax+az*az,to=bx*bx+bz*bz,r2=r*r;
+      if(den<1e-12)continue;
+      const t=Math.max(0,Math.min(1,-(ax*dx+az*dz)/den)),closest=(ax+dx*t)**2+(az+dz*t)**2;
+      if(from<r2-1e-7){if(closest<from-1e-7||to<=from+1e-7)return true;}
+      else if(closest<r2-1e-7)return true;
+    }
+    return false;
+  };
+}
 // Soft local shore formation yield. Existing terrain mover stays in charge;
 // never install a dynamic hard blocker on a narrow passage or wet/ship route.
 // Return null for the exact old path unless an actual short sweep encounters
@@ -97,7 +134,7 @@ export function dryCrewYield(world,c,leader,mates,tx,tz,dt,authoredDock=false){
     if(!dry(c.x,c.z)||authoredDock&&!dry(leader.x,leader.z))return null;
     // An eight-point supported pocket means the actor can actually yield.
     // In doors, narrow ledges, non-wharf decks and water preserve the normal trail.
-    for(let i=0;i<8;i++){const a=i*Math.PI/4,x=c.x+1.05*Math.cos(a),z=c.z+1.05*Math.sin(a);if(!dry(x,z)||world.blocked(x,z,c.x,c.z))return null;}
+    if(!supportedCrewPocket(world,c.x,c.z,dry,authoredDock?1:0))return null;
     const yaw=d>.02?Math.atan2(dx,dz):Math.atan2(c.x-leader.x,c.z-leader.z)+(c.shoreSlot||0)*2.094;
     const sign=c.shoreSlot===1?-1:1,step=.42;
     let best=null,cost=Infinity;
@@ -148,7 +185,7 @@ export function followStep(c, o, dt, env) {
     // the existing mover, acceleration, stuck and physical-body inputs.
     const travelX=c.x-px,travelZ=c.z-pz,travel=localLane?Math.hypot(travelX,travelZ):0;
     if(localLane)c.followTravelSpeed=Math.min(c.speed,travel/Math.max(.001,dt));
-    c.stuck = !yieldTo&&got < 0.3 ? c.stuck + dt : 0;
+    c.stuck = !yieldTo&&!c.wharfContactBlocked&&got < 0.3 ? c.stuck + dt : 0;
     const regrouped=c.stuck>1.5;
     if (regrouped) { const q = wait || trail.at(back, o.x, o.z), w2 = ko(q[0], q[1], i) || q; c.x = w2[0]; c.z = w2[1]; c.stuck = 0; }
     // Our dry local crew should face the actual accepted step when
