@@ -31,6 +31,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   // takes ownership, and after a teleport, a stopped stick or a blocked move.
   let spillX=0,spillZ=0,spillTime=0,mantleLaunch=null,pendingGrab=null;
   let vx = 0, vz = 0, slideYaw = 0, slideLeft = 0, sprintHeld = false, priorAdminMul = 1;
+  let shoreTrace=null;
   w.down = false; w.cameraDrop = 0;
   function stance(crouch, slide = false) {
     const data = pirate.object.userData;
@@ -274,14 +275,18 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   }
   const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location.search) ? null : [0.6, -0.6, 1.2, -1.2];   // ?deflect=0 = the old axis-only slide
   function step(dx, dz, stopAtWall = false) { // move with sliding + a few sub-steps so a fast run never tunnels through a wall
-    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); let moved = 0; world.layer?.(w.y); // [path-fix2] high bridges: you are at w.y // [v103] ≤0.3 m sub-steps (< the 0.45 m body radius) at the faster sprint
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); let moved = 0; world.layer?.(w.y);
+    const trace=shoreTrace;
+    if(trace&&++trace.calls===1)trace.points.push([w.x,w.z]); // [path-fix2] high bridges: you are at w.y // [v103] ≤0.3 m sub-steps (< the 0.45 m body radius) at the faster sprint
     for (let i = 0; i < n; i++) { const sx = dx / n, sz = dz / n;
       if (!world.blocked(w.x + sx, w.z + sz, w.x, w.z)) { w.x += sx; w.z += sz; moved++; }
       else if (stopAtWall) break;
       else if (Math.abs(sx) > 1e-4 && !world.blocked(w.x + sx, w.z, w.x, w.z)) { w.x += sx; moved += 0.5; }
       else if (Math.abs(sz) > 1e-4 && !world.blocked(w.x, w.z + sz, w.x, w.z)) { w.z += sz; moved += 0.5; }
       else if (DEFLECT) for (const r of DEFLECT) { const c = Math.cos(r), s = Math.sin(r), rx = sx * c - sz * s, rz = sx * s + sz * c; // [Timothy collisions] head-on into a post / round prop, or a V-notch
-        if (!world.blocked(w.x + rx, w.z + rz, w.x, w.z)) { w.x += rx; w.z += rz; moved += 0.25; break; } } }        // between two props: slide round it instead of sticking
+        if (!world.blocked(w.x + rx, w.z + rz, w.x, w.z)) { w.x += rx; w.z += rz; moved += 0.25; break; } }        // between two props: slide round it instead of sticking
+      if(trace?.calls===1)trace.points.push([w.x,w.z]);
+    }
     world.layer?.(null); return moved / n;
   }
   function slideMove(dt, forward, side, mag) {
@@ -329,6 +334,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     }
   }
   function update(dt) {
+    shoreTrace=null;
     if (!w.active) return;
     probe-=dt;
     if(!shoreMotion())w.plunge=false;
@@ -366,6 +372,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       w.swim=true;w.air=false;w.vy=0;w.wade=0;
       place(dt, priorDepth);pirate.update(dt,w.speed,w.pose);fovPush(dt,0);freeSwim.view();return;
     }
+    if(world.shoreTraceActive?.(w,dt))shoreTrace={y:w.body.y,vy:w.body.vy,calls:0,points:[],cleared:true};
     const K = w.keys; let f = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0), s = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
     let mag = Math.min(1, Math.hypot(f, s)), run = held('sprint', K);
     if (w.joy.on && Math.hypot(w.joy.x, w.joy.y) > 0.12) { f = -w.joy.y; s = w.joy.x; mag = Math.min(1, Math.hypot(f, s)); run = mag > 0.88; }
@@ -486,7 +493,8 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       const h=Math.min(dt,spillTime);step(spillX*h,spillZ*h);spillTime-=h;
       const fade=Math.exp(-.22*h);spillX*=fade;spillZ*=fade;
     }
-    const shoreBump=world.shoreAirContact?.(w,dt);
+    const shoreBump=world.shoreAirContact?.(w,dt,shoreTrace);
+    shoreTrace=null;
     if(shoreBump){w.x=shoreBump.x;w.z=shoreBump.z;vx=vz=0;w.speed=0;}
     const previousY=B.y, previousTread=B.tread;
     stepBody(B, world, w.x, w.z, dt, w.speed);

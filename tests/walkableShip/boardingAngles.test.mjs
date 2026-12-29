@@ -25,12 +25,12 @@ const {moveDir}=await import('../../js/dock/ladders.js');
 const {mountDeckSurface}=await import('../../js/dock/deckWalk.js');
 const {createShipSwimHull}=await import('../../js/dock/shipSwimHull.js');
 const {deckCrewContacts}=await import('../../js/crew.js');
-const {shoreJumpContact,shoreHullSweep,shoreAirDeflection,updateShoreJump,shoreBoardReach,shoreBoardPose,planShoreJump}=await import('../../js/shipAccess.js');
+const {shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreSweptLanding,updateShoreJump,shoreBoardReach,shoreBoardPose,planShoreJump}=await import('../../js/shipAccess.js');
 const source=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
 // Same real dock hooks as nativeGangplankLanding. No stand-in hull collider.
 const mount=new Function('deckCrewContacts','THREE','mountDeckSurface','walker','crewLodOf','docking',
   source.slice(source.indexOf('  function accessFrame('),source.indexOf('  function maintainPlank('))+';return accessFrame;');
-const bind=new Function('world','get','P','moored','shoreJumpContact','shoreHullSweep','shoreAirDeflection','createShipSwimHull',`
+const bind=new Function('world','get','P','moored','shoreJumpContact','shoreHullSweep','shoreAirDeflection','shoreSweptLanding','createShipSwimHull',`
   let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
   const walker={get w(){return get().w;},snapCam(){get().snapCam()}};
   const game={t:0},lastHitT=-Infinity,HULL_COMBAT_LOCK_S=10,coastContacts={blocked:()=>false};
@@ -91,12 +91,28 @@ function checkClosedRail(D,side){
     assert.equal(shoreJumpContact(D,{body:{y:y-.18}},x,z,jump,pose),null);
   }
 }
-function survey(mesh,berth,side,low){
+function survey(mesh,berth,side,low,hull){
   const s={...parkedPose({mesh},berth),mesh,alive:true};
   mesh.position.set(s.x,.14,s.z);mesh.rotation.set(0,s.yaw,0);mesh.updateMatrixWorld(true);
-  let pilot;
+  let pilot,sweptContacts=0;
   const D=mount(deckCrewContacts,T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth})(s,false);
-  const h=bind(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,createShipSwimHull);
+  const checkedSweep=(D,W,J,pose,dt,trace)=>{
+    const hit=shoreSweptLanding(D,W,J,pose,dt,trace);
+    if(hit){
+      sweptContacts++;
+      // Exercise the exact real contact, not a stand-in walking surface.
+      assert.equal(shoreSweptLanding(D,W,J,pose,1/60,trace),null);
+      assert.equal(shoreSweptLanding(D,W,J,pose,dt,{...trace,cleared:false}),null);
+      assert.equal(shoreSweptLanding(D,W,{...J,entered:false},pose,dt,trace),null);
+      assert.equal(shoreSweptLanding(D,W,J,pose,dt,{...trace,calls:2}),null);
+      assert.equal(shoreSweptLanding(D,{...W,x:W.x+1},J,pose,dt,trace),null);
+      assert.equal(shoreSweptLanding(D,{...W,body:{...W.body,vy:1}},J,pose,dt,trace),null);
+      assert.equal(shoreSweptLanding({...D,atSea:true},W,J,pose,dt,trace),null);
+      assert.equal(shoreSweptLanding({...D,visit:true},W,J,pose,dt,trace),null);
+    }
+    return hit;
+  };
+  const h=bind(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,checkedSweep,createShipSwimHull);
   pilot=createWalker({camera:new T.PerspectiveCamera(),canvas:{addEventListener(){}},world:h.world,
     pirate:{object:new T.Group(),update(){}},low});
   const W=pilot.w,U=mesh.userData.walkInfo,R=U.overboard,B=U.boardingBay,P=B.plank;
@@ -144,14 +160,18 @@ function survey(mesh,berth,side,low){
       pilot.onKey({code:'Space'},false);pilot.onKey({code:'KeyW'},false);pilot.onKey({code:'ShiftLeft'},false);
       assert.equal(W.jumps,seq+1,tag());
       assert.ok(!W.body.air,tag());
+      const mustLand=hull===0&&fps===20&&deg===32&&Math.abs(v)<.001&&late;
+      if(mustLand)assert.ok(!W.swim,tag());
       if(W.swim){report.swim++;continue;}
       const hit=j&&h.contact(W.x,W.z);
+      if(mustLand)assert.equal(hit?.stage,'deck',tag());
       if(!hit){assert.ok(Math.abs(deckAt(W.x,W.z)-W.y)<.01,tag());report.dock++;continue;}
       assert.ok((j.plan.entered||hit.stage==='plank')&&Math.abs(hit.y-W.y)<.01,tag());
       assert.ok(D.surface.deck.layers(hit.u,hit.v).some(q=>q.stage===hit.stage&&Math.abs(q.y-hit.localY)<.01),tag());
       report[hit.stage==='plank'?'plank':'deck']++;
     }
   }
+  assert.equal(sweptContacts,hull===0?1:0);
   return report;
 }
 for(const hull of [0,1,2,3,4,5,6])test('oblique dock jumps and ledge grace on both sides, hull '+hull,t=>{
@@ -161,7 +181,7 @@ for(const hull of [0,1,2,3,4,5,6])test('oblique dock jumps and ledge grace on bo
   try{
     const rows=[];
     for(const [bid,side] of [['B2',-1],['B1',1]]){
-      const r=survey(mesh,layout.berths.find(b=>b.id===bid),side,low);
+      const r=survey(mesh,layout.berths.find(b=>b.id===bid),side,low,hull);
       t.diagnostic(bid+' '+JSON.stringify(r));
       rows.push(r);
     }

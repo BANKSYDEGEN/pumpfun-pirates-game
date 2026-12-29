@@ -220,3 +220,13 @@ test('Pilly treasury jewel art cannot install a stale fort source',async()=>{
  h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1363'));
  assert.equal(h.network.filter(p=>p===path).length,1);
 });
+
+test('swept shore boarding cannot install mismatched movement and contact sources',async()=>{
+ for(const path of ['js/shipAccess.js','js/dock/index.js','js/onfoot/walker.js']){
+  const h=harness(),old=await h.caches.open('pfp-v1364');await old.put('./js/main.js',new Response('previous coherent app'));
+  assert.ok(h.critical.has('./'+path));h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+  h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1364'));
+  assert.equal(h.network.filter(p=>p===path).length,1);
+ }
+});

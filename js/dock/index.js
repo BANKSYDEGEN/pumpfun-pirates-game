@@ -14,7 +14,7 @@ import { paintStandReach } from './paintStand.js';
 import { cabinDecorStyle, cabinDecorSaved, setCabinDecorStyle } from '../quartersFinish.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,plankWalkOff,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreHullSweep,shoreAirDeflection,updateShoreJump,shoreBoardReach,rebaseShoreContact,isRopeDeparture,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
+import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,plankWalkOff,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreSweptLanding,updateShoreJump,shoreBoardReach,rebaseShoreContact,isRopeDeparture,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay, deckCrewContacts, deckhandPatrols, setDeckCrewAway, setDeckhandMotion } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats, deckhandSeed } from '../shipCrewRoster.js';
@@ -818,7 +818,9 @@ export async function createDock(ctx) {
     if(nearHullWater()&&animalBlocks(x,walker.w.y,z))return true;
     return nearHullWater()&&shipSwimHull.blocksMove(x,walker.w.y,z,px,pz);
   };
-  walkWorld.shoreAirContact=(W,dt)=>{
+  walkWorld.shoreTraceActive=(W,dt)=>!!(dt>1/30&&dt<=.12&&shoreJump?.D===moored&&onFoot&&
+    W.body.air&&W.body.vy<=0&&W.jumps>shoreJump.seq&&shoreJump.plan.entered&&shoreJump.plan.railCleared);
+  walkWorld.shoreAirContact=(W,dt,trace)=>{
     if(!shoreJump||shoreJump.D!==moored||!onFoot||!W.body.air||W.jumps<=shoreJump.seq)return null;
     const J=shoreJump.plan,hit=shoreContactHit(W.x,W.z);
     if(hit){
@@ -829,6 +831,13 @@ export async function createDock(ctx) {
       // exact same floor in the subsequent physics query.
       if(W.body.y>=hit.y-.06)J.lastSupport={...hit,x:W.x,z:W.z};
       return null;
+    }
+    const swept=trace&&shoreSweptLanding(moored,W,J,shoreJump.pose,dt,trace);
+    if(swept){
+      const dry=world.deckAt(swept.x,swept.z);
+      if(!(Number.isFinite(dry)&&dry>swept.support.y+.05)&&!world.blocked(swept.x,swept.z)){
+        J.railCleared=true;J.lastSupport=swept.support;return swept;
+      }
     }
     const bump=shoreAirDeflection(moored,W,J,shoreJump.pose,dt);
     if(!bump||world.blocked(bump.x,bump.z))return null;

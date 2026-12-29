@@ -787,6 +787,51 @@ export function shoreHullSweep(D,W,x,z,px,pz,jump,pose){
   }
   return {blocked:false,railCleared:clear,airRim};
 }
+// Recover the first real descending main-deck crossing on a long render
+// frame. The walker first resolves horizontal movement and only then steps
+// gravity; at 20 Hz its endpoint can be outside the boards even though the
+// intervening falling foot crossed them. Use the actually accepted movement
+// substeps and live deck projection, never a guessed trajectory or new floor.
+export function shoreSweptLanding(D,W,jump,pose,dt,trace){
+  const b=W?.body,P=trace?.points;
+  if(!D?.surface||D.atSea||D.visit||!b?.air||b.vy>0||!jump?.entered||trace?.cleared!==true||
+    !pose||!Number.isFinite(dt)||dt<=1/30||dt>.12||trace?.calls!==1||
+    !Number.isFinite(trace.y+trace.vy)||trace.vy>0||Math.abs(b.y-trace.y)>.001||
+    Math.abs(b.vy-trace.vy)>.001||!Array.isArray(P)||P.length<2||P.length>24||
+    P.some(p=>!Array.isArray(p)||!Number.isFinite(p[0]+p[1]))||
+    Math.hypot(P.at(-1)[0]-W.x,P.at(-1)[1]-W.z)>.001)return null;
+  const n=P.length-1,at=(x,z,k)=>{const hit=shoreBoardSupport(D,x,z,jump.side,true,pose);
+    if(hit?.stage!=='deck'||!Number.isFinite(hit.localY+hit.y))return null;
+    const t=dt*k,y=trace.y+(trace.vy-.5*PHYS.g*t)*t;
+    return {x,z,k,delta:y-hit.y,hit};
+  };
+  let prev=null;
+  for(let i=0;i<n;i++){
+    const [x,z]=P[i],[a,c]=P[i+1],steps=Math.max(1,Math.ceil(Math.hypot(a-x,c-z)/.04),Math.ceil(dt/n*180));
+    for(let j=0;j<=steps;j++){
+      const k=j/steps,q=at(x+(a-x)*k,z+(c-z)*k,(i+k)/n);
+      if(q&&prev&&prev.delta>=0&&q.delta<=0&&q.k>prev.k&&
+        Math.abs(q.hit.y-prev.hit.y)<=.08){
+        // Narrow the crossing on this already-travelled segment. Refuse a
+        // discontinuous floor, an under-deck arrival, or any crew contact.
+        let lo=prev,hi=q,valid=true;
+        for(let r=0;r<7;r++){
+          const mid=at((lo.x+hi.x)*.5,(lo.z+hi.z)*.5,(lo.k+hi.k)*.5);
+          if(!mid||Math.abs(mid.hit.y-lo.hit.y)>.08){valid=false;break;}
+          if(mid.delta>0)lo=mid;else hi=mid;
+        }
+        if(valid){
+          const S=D.surface,[cx,cy,cz]=S.global(hi.hit.u,hi.hit.localY,hi.hit.v),
+            [u0,v0]=S.local(hi.x,hi.z),[u1,v1]=S.local(lo.x,lo.z),
+            [px,,pz]=S.global(hi.hit.u+u1-u0,hi.hit.localY,hi.hit.v+v1-v0);
+          if(!S.crewBlocked?.(cx,cz,px,pz,cy))return {x:hi.x,z:hi.z,support:{...hi.hit,x:hi.x,z:hi.z}};
+        }
+      }
+      prev=q;
+    }
+  }
+  return null;
+}
 // If the jump peaks over the narrow rail-to-footprint strip but never clears
 // onto rendered boards, deflect outward before the next falling substep.
 // This is a small horizontal collision correction, never an artificial floor,

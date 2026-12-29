@@ -48,7 +48,7 @@ import assert from 'node:assert/strict';
 // Run the real dock dispatch, hull sweep, walker and landing transition.
 // Only the surrounding scenery, UI, network and unrelated systems are stubbed.
 const buildWorld=new Function('world','walker','moored','access','createShipSwimHull','s','camera','moveDir',`
- const {shoreJumpContact,shoreHullSweep,shoreAirDeflection,updateShoreJump,rebaseShoreContact,shoreBoardReach}=access;
+ const {shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreSweptLanding,updateShoreJump,rebaseShoreContact,shoreBoardReach}=access;
  const on=true,game={state:"playing"};
  const ADM={},ctx={pvp:()=>null},P=()=>s,shipHull=null,houses=null,zip=null,ladders=null,crewF=null;
  const anyModalOpen=()=>false,coastContacts={blocked:()=>false},canoe=null,mm=null,petF=null,pillyF=null;

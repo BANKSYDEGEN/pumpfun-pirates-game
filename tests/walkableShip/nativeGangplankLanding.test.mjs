@@ -15,20 +15,20 @@ const {KIT}=await import('../../js/shipKit.js');
 KIT.ready=true;
 const {compilePreview}=await import('../../js/upgradeVisuals.js');
 const {pvpSkin}=await import('../../js/pvpSkins.js');
-const {disposeShip}=await import('../../js/ships.js');
+const {disposeShip,updateShipRudder}=await import('../../js/ships.js');
 const {createWalker}=await import('../../js/onfoot/walker.js');
 const {coastLayout}=await import('../../js/dock/layout.js');
 const {createHarborDeckLookup}=await import('../../js/dock/world.js');
 const {parkedPose}=await import('../../js/dock/parkPose.js');
 const {boardReach}=await import('../../js/hullReach.js');
 const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
-const {makeBoarding,planShoreJump,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreBoardPose,rebaseShoreContact,shipRailJump,plankWalkOff,boardingPlankY,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw}=await import('../../js/shipAccess.js');
+const {makeBoarding,planShoreJump,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreSweptLanding,shoreBoardPose,rebaseShoreContact,shipRailJump,plankWalkOff,boardingPlankY,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw}=await import('../../js/shipAccess.js');
 const {createShipSwimHull}=await import('../../js/dock/shipSwimHull.js');
 const dock=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
 const {deckCrewContacts}=await import('../../js/crew.js');
 const mount=new Function('deckCrewContacts','THREE','mountDeckSurface','walker','crewLodOf','docking',
   dock.slice(dock.indexOf('  function accessFrame('),dock.indexOf('  function maintainPlank('))+';return accessFrame;').bind(null,deckCrewContacts);
-const hooks=new Function('plankWalkOff','THREE','world','get','P','moored','shoreJumpContact','shoreHullSweep','shoreAirDeflection','createShipSwimHull',`let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
+const hooks=new Function('plankWalkOff','THREE','world','get','P','moored','shoreJumpContact','shoreHullSweep','shoreAirDeflection','shoreSweptLanding','createShipSwimHull',`let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
 const walker={get w(){return get().w;},snapCam(){get().snapCam()}};
 const liveShipPoint=(D,x,y,z)=>{const [a,b]=D.surface.local(x,z);return D.deckFrame.localToWorld(new THREE.Vector3(a,(y-D.frame.y)/(D.frame.scaleY??D.frame.scale),b));};
 const game={t:0},lastHitT=-Infinity,HULL_COMBAT_LOCK_S=10,coastContacts={blocked:()=>false};
@@ -61,7 +61,7 @@ for(const quality of ['low','high'])for(const skin of ['classic','golden','opal'
     const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth:b})(s,false), S=D.surface;
     D.bridge=makeBoarding(D,b,world);assert.ok(D.bridge);
     mesh.updateMatrixWorld(true);
-    const h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,createShipSwimHull);
+    const h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreSweptLanding,createShipSwimHull);
     pilot=createWalker({camera:new T.PerspectiveCamera(),canvas:{addEventListener(){}},world:h.world,
       pirate:{object:new T.Group(),update(){}},low:quality==='low'});
     const z=P.z+.26, x=side*(P.rim+.62);
@@ -112,8 +112,8 @@ for(const quality of ['low','high'])for(const skin of ['classic','golden','opal'
 const {waveHeight,stepSeaWeather}=await import('../../js/ocean.js');
 const main=readFileSync(new URL('../../js/main.js',import.meta.url),'utf8');
 const game={t:0};
-const floatShip=new Function('game','waveHeight',
-  main.slice(main.indexOf('const HULL_LIFT ='),main.indexOf('function moveShip('))+';return floatShip;')(game,waveHeight);
+const floatShip=new Function('game','waveHeight','updateShipRudder',
+  main.slice(main.indexOf('const HULL_LIFT ='),main.indexOf('function moveShip('))+';return floatShip;')(game,waveHeight,updateShipRudder);
 
 for(const quality of ['low','high'])for(const skin of ['classic','golden','opal'])
 test(`${quality} ${skin}: an aged mooring lands on both live planks without moving world feet or camera at handoff`,()=>{
@@ -129,7 +129,7 @@ test(`${quality} ${skin}: an aged mooring lands on both live planks without movi
   let pilot;
   const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth})(s,false),S=D.surface;
   const until=game.t+2.4;while(game.t<until)bob();
-  const camera=new T.PerspectiveCamera(),h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,createShipSwimHull);
+  const camera=new T.PerspectiveCamera(),h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreSweptLanding,createShipSwimHull);
   pilot=createWalker({camera,canvas:{addEventListener(){}},world:h.world,pirate:{object:new T.Group(),update(){}},low:quality==='low'});
   const W=pilot.w,z=P.z+(skin==='opal'?.08:.18), aim=s.yaw-side*Math.PI/2+(skin==='opal'?.06*side:0),dx=Math.sin(aim),dz=Math.cos(aim);
   const [lx,,lz]=S.global(side*(P.end-.18),0,z);let start;
@@ -193,7 +193,7 @@ test(`${quality} ${skin}: jump off both planks without a dry touchdown camera or
    let pilot;
    const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth})(s,false),S=D.surface;
    const until=game.t+2.4;while(game.t<until)bob();
-   const camera=new T.PerspectiveCamera(),h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,createShipSwimHull);
+   const camera=new T.PerspectiveCamera(),h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreSweptLanding,createShipSwimHull);
    pilot=createWalker({camera,canvas:{addEventListener(){}},world:h.world,pirate:{object:new T.Group(),update(){}},low:quality==='low'});
    const W=pilot.w, [sx,sy,sz]=S.global(side*(P.end-.34),P.y,P.z+.18);
    const aim=s.yaw+side*Math.PI/2;
@@ -310,7 +310,7 @@ test('Golden B7 at a high crest gets only a proven dry-to-live-timber takeoff',(
     const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth:b})(s,false),S=D.surface,t=game.t;
     while(game.t<t+2.4)advance();
     D.bridge=makeBoarding(D,b,world);
-    const h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,createShipSwimHull),camera=new T.PerspectiveCamera();
+    const h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreSweptLanding,createShipSwimHull),camera=new T.PerspectiveCamera();
     pilot=createWalker({camera,canvas:{addEventListener(){}},world:h.world,pirate:{object:new T.Group(),update(){}},low:true});
     const P=mesh.userData.walkInfo.boardingBay.plank,yaw=s.yaw-Math.PI/2,dir=[Math.sin(yaw),Math.cos(yaw)];
     const [x,,z]=S.global(P.end-.18,0,P.z+.18);let start;
@@ -365,7 +365,7 @@ for(const quality of ['low','high'])for(const skin of ['diamond','opal'])test(qu
         // Exact production walker and its extracted actual dock collision hooks,
         // backed by deterministic lower dry floor or wet water after the edge.
         const localWorld={...world,deckAt:()=>wet?null:0,groundAtHeight:()=>wet?-8:0,waterAtHeight:()=>wet?0:null,ground:()=>wet?-8:0,water:()=>wet?0:null,blocked:()=>false};
-        const h=hooks(localWorld,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,createShipSwimHull);
+        const h=hooks(localWorld,()=>pilot,()=>s,D,shoreJumpContact,shoreHullSweep,shoreAirDeflection,shoreSweptLanding,createShipSwimHull);
         pilot=createWalker({camera:new T.PerspectiveCamera(),canvas:{addEventListener(){}},world:h.world,
           pirate:{object:new T.Group(),update(){}},low:quality==='low'});
         const [x,y,z]=S.global(side*(p.end-.18),boardingPlankY(p,p.end-.18),p.z), W=pilot.w;
