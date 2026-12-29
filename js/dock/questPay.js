@@ -12,15 +12,57 @@ export const QUEST_BOOTY = 1000;   // = the edge's QUEST_BOOTY (the server decid
 export const PENDING_KEY = 'pfp_quest_pay_v1';
 export const newReqId = () => `qst_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 const TRANSIENT = /offline|failed to fetch|network|timeout|no save yet|5\d\d|unavailable/i;
+// The advertised quest amount is not a receipt. Zero, missing or malformed
+// credit must never turn into a 1,000 Booty payment in a completion card.
+export function questCredit(r) {
+  if (r?.ok !== true) return null;
+  const raw=r.delta;
+  const value=typeof raw==='number'?raw:typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):NaN;
+  if(!Number.isSafeInteger(value)||value<0)return null;
+  // The legacy quest RPC stores nominal delta even when gold is clamped
+  // at its balance limit. Do not infer the actual credited amount there.
+  // A future explicit actual-credit receipt may remove this ambiguity.
+  if(value>0&&r.creditVerified!==true){
+    const balance=typeof r.gold==='number'?r.gold:typeof r.gold==='string'&&/^\d+$/.test(r.gold)?Number(r.gold):NaN;
+    if(!Number.isSafeInteger(balance)||balance<0||balance>=10000000)return null;
+  }
+  return value;
+}
 export function payMessage(r) {
-  // BANKSY Dec 7 12:32 PM: "Remove the fine print" / keep errors short, not technical
-  if (r?.ok) return { paid: true, text: r.retry ? 'Already paid' : `${fmt(+r.delta || QUEST_BOOTY)} Booty PAID` };
+  // Keep payout language short and distinguish new credit from a replay.
+  if (r?.ok === true) {
+    const credit=questCredit(r);
+    if(credit===null)return {paid:false,text:Number(r.gold)===10000000?'Booty balance at limit':'Payment amount unconfirmed'};
+    if(credit===0)return {paid:false,text:r.retry?'No new Booty credited':'No Booty credited'};
+    return { paid: true, text: r.retry ? 'Already paid' : `${fmt(credit)} Booty PAID` };
+  }
   const e = String(r?.error || r?.why || '');
-  if (/request id reused|already paid/i.test(e)) return { paid: false, retry: false, text: 'Already paid' };
-  if (TRANSIENT.test(e) || !e) return { paid: false, retry: true, text: "Couldn't pay out, try again" };
+  if (/request id reused/i.test(e)) return { paid: false, retry: false, text: "Couldn't pay out, try again" };
+  if (/already paid/i.test(e)) return { paid: false, retry: false, text: 'Already claimed' };
+  if (TRANSIENT.test(e) || !e || r?.pending===true) return { paid: false, retry: true, text: 'Payment pending' };
   return { paid: false, retry: false, text: "Couldn't pay out, try again" };
 }
 export const fmt = (n) => Math.round(+n || 0).toLocaleString('en-US');
+// Both the mission and board quest cards share the same authoritative amount.
+export function questBootyStat(r) {
+  const credit=questCredit(r);
+  if(r?.ok===true&&credit===null)return Number(r.gold)===10000000?'💰 Booty <b>BALANCE LIMIT</b>':'💰 Booty <b>UNCONFIRMED</b>';
+  if(credit===0)return '💰 0 Booty <b>NOT CREDITED</b>';
+  if(credit>0)return r.retry?`💰 ${fmt(credit)} Booty <b>ALREADY PAID</b>`:`💰 +${fmt(credit)} Booty <b>PAID</b>`;
+  if(/already paid/i.test(String(r?.error||r?.why||'')))return '💰 Booty <b>ALREADY CLAIMED</b>';
+  if(payMessage(r).retry)return '💰 Booty <b>PENDING</b>';
+  return `💰 ${fmt(QUEST_BOOTY)} Booty <b>NOT PAID</b>`;
+}
+// The completion card has a visual timeout, not a payment cancellation.
+// Keep observing the same idempotent request, so a late receipt can still
+// update the player rather than leaving a successful payment labelled failed.
+export function questPaymentDeadline(paid,{timeoutMs=12000,setTimer=setTimeout,clearTimer=clearTimeout,onLate=()=>{}}={}) {
+  let expired=false,timer;
+  const result=Promise.resolve(paid).catch(()=>({ok:false,error:'offline'}));
+  const visible=new Promise(resolve=>{timer=setTimer(()=>{expired=true;resolve({ok:false,error:'offline',pending:true});},timeoutMs);});
+  result.then(r=>{clearTimer(timer);if(expired){try{onLate(r)}catch{}}});
+  return Promise.race([result,visible]);
+}
 function loadPending(ls) { try { return JSON.parse(ls?.getItem(PENDING_KEY) || '[]') || []; } catch { return []; } }
 function savePending(ls, list) { try { ls?.setItem(PENDING_KEY, JSON.stringify(list.slice(-20))); } catch {} }
 // pvp: () => the pvp client (inv.call, serverGold, flushNow / save) · flush: async () => push this save first (gold earned elsewhere reaches the
@@ -53,6 +95,6 @@ export function createQuestPay({ pvp = () => null, flush = async () => {}, ls = 
     const pr = run(quest, reqId).finally(() => inflight.delete(reqId)); inflight.set(reqId, pr); return pr;
   }
   // payouts whose reply never came (refresh / tab closed / offline): retried with their own reqId (the server pays each one at most once)
-  async function resume() { const out = []; for (const x of loadPending(ls)) { if (Date.now() - (x.t || 0) > 7 * 864e5) continue; out.push(await pay(x.quest, x.reqId)); } return out; }
+  async function resume() { const out = []; for (const x of loadPending(ls)) { if (Date.now() - (x.t || 0) > 7 * 864e5 || inflight.has(x.reqId)) continue; out.push(await pay(x.quest, x.reqId)); } return out; }
   return { pay, resume, pending: () => loadPending(ls) };
 }

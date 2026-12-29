@@ -24,8 +24,9 @@ import { journalClues } from './storyJournal.js';
 import { MOLE, t2w } from '../island/coast.js';
 import { HUB_ON, hubState } from './questHub.js';
 import { CHAPTERS, MISSIONS, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, NPCS, stepOk, firstStep, missionTravelHint, stageLabel, restoreVoyage, createVoyageStorage } from './chapters.js';
-import { createQuestPay, newReqId, payMessage, QUEST_BOOTY } from './questPay.js';
+import { createQuestPay, newReqId, payMessage, questBootyStat, questPaymentDeadline, QUEST_BOOTY } from './questPay.js';
 import { flushSave } from '../casino/engine.js';
+import { captureInventoryOwner } from '../pvpSave.js';
 import * as THREE from 'three';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { padActive, padGlyph, topLayer } from '../gamepad.js';
@@ -494,21 +495,33 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function payout(id) { const spot = questShardSpot(id), reqId = newReqId();
     st.lq.n = (st.lq.n | 0) + 1; st.lq.last = { id, spot, req: reqId, t: Date.now() }; save();
     if (spot) window.dispatchEvent?.(new CustomEvent('pfp-find', { detail: { item: 'val:idol_shard', spot, quest: id } }));   // the SERVER decides (once per mission, no daily cap)
-    const paid = pay.pay(id, reqId);
-    return { spot, paid: Promise.race([paid, new Promise(res => setTimeout(() => res({ ok: false, error: 'offline' }), 12000))]) }; }
-  const bootyStat = (r) => r?.ok ? `💰 +${fmtB(+r.delta || QUEST_BOOTY)} Booty <b>PAID</b>` : `💰 ${fmtB(QUEST_BOOTY)} Booty <b>NOT PAID</b>`;
-  function missionPassed(m) { const id = revision; const { paid } = payout(m.id), t0 = Date.now();
+    const same=captureInventoryOwner(),paid = pay.pay(id, reqId),receipt={result:null};
+    return { spot, reqId, receipt, paid: questPaymentDeadline(paid,{onLate:r=>{
+      if(!same())return;
+      receipt.result=r;const m=payMessage(r);
+      // Refresh only the card for this exact completion, not an unrelated
+      // mission, NPC dialog or another captain's account. Keep its controls.
+      if(cardOpen?.paymentReq===reqId){
+        const stat=bootyStat(r);cardOpen.stats[0]=stat;cardOpen.reward=m.text;
+        const el=card.querySelector('.sc-st span'),reward=card.querySelector('.sc-rw');
+        if(el)el.innerHTML=stat;if(reward)reward.textContent=m.text;
+      }
+      if(r?.ok||!m.retry)toast(m.text,3500);
+    }}) }; }
+  const bootyStat = (r) => questBootyStat(r);
+  function missionPassed(m) { const id = revision; const { paid, reqId, receipt } = payout(m.id), t0 = Date.now();
     const xp = deviceXp.completeStoryMission(m);
     const xpLine = xp ? `+${xp} device XP` : '';
     banner('MISSION PASSED', esc(m.title) + (xpLine ? ` · ${xpLine}` : ''), 2400);
     paid.then((r) => setTimeout(() => {
+      r=receipt.result??r;
       if (revision !== id || cardOpen || mgBusy || anyActive() || !st.ch.ret) {
         if (!r?.ok) toast(payMessage(r).text, 3500);
         return;
       }
       const stats = [bootyStat(r), ...(xpLine ? [xpLine] : [])];
       const rw = payMessage(r).text;
-      openCard({ who: m.giver, remote: true, kicker: `${chLabel(m)} · ${tr('MISSION')} ${m.i + 1}`, title: 'MISSION PASSED', quote: m.pass, stats, reward: rw, log: logHtml(), ok: 'NICE',
+      openCard({ who: m.giver, remote: true, kicker: `${chLabel(m)} · ${tr('MISSION')} ${m.i + 1}`, title: 'MISSION PASSED', quote: m.pass, stats, reward: rw, paymentReq:reqId, log: logHtml(), ok: 'NICE',
         onOk: () => readyReturn(m) });
     }, Math.max(0, 2200 - (Date.now() - t0)))); }
   // BANKSY Dec 7 12:36 PM: after a mission, go back to the giver (or find the next one) to start or to close the chapter. Never auto-advance.
@@ -752,9 +765,9 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   const qSpot = { id: 'story_quest', kind: 'story_quest', x: 0, z: 0, r: 2.6, mapHidden: true, used: false, src: { hidden: () => !curQuest() || !!cardOpen }, get label() { const q = curQuest(); return q ? `SEARCH · ${q.place.toUpperCase()}` : ''; } };
   world.footInteract.push(qSpot);
   function questDone() { const q = curQuest(); if (!q) return; st.lq.cur = null; st.lq.i = (st.lq.i | 0) + 1; save(); hudSig = '';
-    const { spot, paid } = payout(q.id), t0 = Date.now(); banner('MISSION PASSED', esc(q.title), 2400);
-    paid.then((r) => setTimeout(() => openCard({ who: q.giver, remote: true, kicker: questKicker(q), title: 'MISSION PASSED', quote: q.pass,
-      stats: [bootyStat(r)], reward: payMessage(r).text, ok: 'NICE' }), Math.max(0, 2200 - (Date.now() - t0)))); }
+    const { spot, paid, reqId, receipt } = payout(q.id), t0 = Date.now(); banner('MISSION PASSED', esc(q.title), 2400);
+    paid.then((r) => setTimeout(() => {r=receipt.result??r;openCard({ who: q.giver, remote: true, kicker: questKicker(q), title: 'MISSION PASSED', quote: q.pass,
+      stats: [bootyStat(r)], reward: payMessage(r).text, paymentReq:reqId, ok: 'NICE' });}, Math.max(0, 2200 - (Date.now() - t0)))); }
   // the real bag (js/inventory/ui.js data from inv_state): null = not loaded / not signed in
   let invOverride = null;   // dev / screenshot hook only (_dev.invShards): the local build has no signed-in bag
   function invShards() { if (invOverride !== null) return invOverride; const inv = inventory(), d = inv?.data; if (inv?.bagState!=='ready' || !Array.isArray(d?.items)) return null;
