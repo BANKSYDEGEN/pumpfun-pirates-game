@@ -91,7 +91,9 @@ test('real island floor and stair blocking carry every lane in both directions, 
       assert.ok(solid-F.H(...pos)>.8,'nominal terrain falls below the drawn stair');
       assert.ok(Math.abs(floor.groundAt(...pos)-solid)<1e-6,'physical treads keep supporting the body');
       g.set(ids.map(q=>[q,2]));
-      assert.ok(floor.groundAt(...pos)>solid+.6,'deliberate mountain terrain may cover stairs');
+      assert.ok(Math.abs(floor.groundAt(...pos)-solid)<1e-6,'edited earth cannot cover authored steps');
+      assert.ok(F.H(...pos)<solid,'effective terrain remains below the stone tread');
+      assert.ok(ids.every(q=>g.delta.get(q)===2),'original saved terrain edit remains intact');
     } finally {g.set(ids.map((q,i)=>[q,original[i]]));}
   } finally {
     globalThis.Image=prevImage;

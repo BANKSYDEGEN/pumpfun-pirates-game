@@ -5,18 +5,19 @@ import { BOARD_ROWS, WALL_ROW_Y0, WALL_ROW_H, BOOST_STEP_MS, boardRows, wallGrid
 // one canvas each (1280x1024, 640x512 on phones), built lazily with the hall, redrawn on data change / once a minute, no lights.
 // Look: shared pirate board kit (boardkit.js, BANKSY t2275u "Work on board ui").
 import { WATCH_TOKENS } from './market.js';
+import { migrationTicker } from './portal.js';
 import { currentFeed, C, frame, banner, tokenRow, footer, emptyState, txt, rr, logo, pill, bar, tapHint, usd, ago, pct, btxt, compactBanner, compactRow, compactEmpty, compactFooter } from './boardkit.js';
 const DEX_PANEL_ROWS = BOARD_ROWS, DEX_PANEL_ROW_Y0 = WALL_ROW_Y0, DEX_PANEL_ROW_H = WALL_ROW_H; // same row grid as dexpanel.js (logical 640x512)
 // slot -> board. rows(state, now) returns [{mint, imageUrl, symbol, spec}] from real feed rows only. east_1 is DEX JUST PAID (dexpanel.js).
 // cv = the phone layout's one key value { value, color, bar }
-const R = (r, spec, cv) => ({ mint: r.mint, imageUrl: r.imageUrl, symbol: r.symbol, name: r.symbol, spec: { name: r.symbol || r.mint.slice(0, 6), ...spec }, cv: { name: r.symbol || r.mint.slice(0, 6), ...cv } });
+const R = (r, spec, cv, label=r.symbol||r.mint.slice(0,6)) => ({ mint: r.mint, imageUrl: r.imageUrl, symbol: r.symbol, name: r.symbol, spec: { name: label, ...spec }, cv: { name: label, ...cv } });
 export const WALL_BOARDS = Object.freeze([
  { slot: 'west_1', key: 'bonding', icon: 'bond', title: 'ABOUT TO BOND', sub: '≈ bonding-curve progress · pump.fun curve pools',
    rows: s => (s.bonding || []).map(r => R(r, { midLabel: 'MC', mid: usd(r.cap), right: { text: '≈' + r.progress.toFixed(1) + '%' }, bar: r.progress / 100 }, { value: '≈' + r.progress.toFixed(1) + '%', color: C.gold, bar: r.progress / 100 })) },
  { slot: 'east_2', key: 'callouts', icon: 'callout', title: 'DEX BOOSTED', sub: 'Latest boosts · pump.fun tokens', tickMs: BOOST_STEP_MS,
    rows: (s, now) => boardRows(s, 'callouts', now).map(r => R(r, { midLabel: 'MC', mid: usd(r.cap), right: { text: '+' + (r.boost || r.amount) + ' boost · ' + ago(r.seenAt, now) } }, { value: r.cap != null ? usd(r.cap) : '+' + (r.boost || r.amount), color: r.cap != null ? '#fff8e6' : C.gold })) },
  { slot: 'east_3', key: 'migrated', icon: 'migrated', title: 'JUST MIGRATED', sub: 'New PumpSwap pools · GeckoTerminal + live PumpPortal',
-   rows: (s, now) => (s.migrated || []).map(r => R(r, { midLabel: 'MC', mid: usd(r.cap), right: { text: ago(r.createdAt, now) + ' ago', color: C.muted } }, { value: r.cap != null ? usd(r.cap) : ago(r.createdAt, now) })) },
+   rows: (s, now) => (s.migrated || []).map(r => R({...r,symbol:migrationTicker(r.symbol,r.mint)}, { midLabel: 'MC', mid: usd(r.cap), right: { text: ago(r.createdAt, now) + ' ago', color: C.muted } }, { value: r.cap != null ? usd(r.cap) : ago(r.createdAt, now) }, migrationTicker(r.symbol,r.mint)||'Ticker pending')) },
  { slot: 'squad_ranks', key: 'volume', icon: 'volume', title: 'VOLUME LEADERS', sub: 'Highest 24h volume · pump.fun tokens',
    rows: s => (s.volume || []).map(r => R(r, { midLabel: 'VOL', mid: usd(r.volume), right: { pill: r.change } }, { value: usd(r.volume) })) },
  // Dedicated tokens flank the front door; Volume Leaders uses the existing squad-rank plaque.

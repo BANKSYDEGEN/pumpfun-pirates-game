@@ -1,4 +1,5 @@
 import { BOARD_ROWS } from './boardgrid.js';
+import { migrationTicker } from './portal.js';
 // Extra free HQ board feeds (BANKSY t2262u "work on all the boards"). Keyless, CORS-open, already in CSP connect-src.
 // Pure parsers + one fetch per feed; market.js calls them inside its 120 s discovery pass. Never invents rows.
 import { safeMint, safeText, safeImg, selectPair } from './market.js';
@@ -42,7 +43,19 @@ export async function fetchNewPumpSwap(get, { pages = MIGRATED_PAGES, want = BOA
 // Merge every migration source (GT new PumpSwap pools, live PumpPortal events, last good rows): newest per mint, last 24 h, top 10.
 export function mergeMigrated(lists, now = Date.now()) { const best = new Map();
   for (const r of lists.flat()) { if (!r || !safeMint(r.mint) || r.createdAt == null || now - r.createdAt < -60000 || now - r.createdAt >= MIGRATED_WINDOW_MS) continue;
-    const o = best.get(r.mint); if (!o) best.set(r.mint, { ...r }); else { const m = { ...o, ...Object.fromEntries(Object.entries(r).filter(([, v]) => v != null)) }; m.createdAt = Math.max(o.createdAt, r.createdAt); if (o.source !== 'pumpportal' && o.symbol) { m.symbol = o.symbol; m.name = o.name; } best.set(r.mint, m); } }
+    const symbol=migrationTicker(r.symbol,r.mint),o=best.get(r.mint);
+    if(!o)best.set(r.mint,{...r,symbol});
+    else {
+      const m={...o,...Object.fromEntries(Object.entries(r).filter(([,v])=>v!=null)),createdAt:Math.max(o.createdAt,r.createdAt)};
+      // Pool metadata takes precedence when available, but a blank or old
+      // address placeholder may never erase an already resolved ticker.
+      const prior=migrationTicker(o.symbol,r.mint);
+      const usePrior=!!prior&&(!symbol||o.source!=='pumpportal');
+      m.symbol=usePrior?prior:symbol;
+      m.name=usePrior?(o.name||r.name):(r.name||o.name);
+      best.set(r.mint,m);
+    }
+  }
   return [...best.values()].sort((x, y) => y.createdAt - x.createdAt).slice(0, BOARD_ROWS); }
 // CALLOUT FEED: DexScreener token-boosts/latest is a stream of PAID boost events (newest first). Pump.fun mints only; first-seen time is ours.
 export function parseCallouts(j, seenAt = new Map(), now = Date.now()) { const out = [], dup = new Set();

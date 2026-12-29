@@ -1180,6 +1180,25 @@ if(COASTM)for(let j=0;j<=NZ;j++)for(let i=0;i<=NX;i++){
   if(y<before-.004){OFFSHORE_EDIT_BASE[q]=before;Hg[q]=y;}
 }
 
+// Preserve the saved sculpting datum; cap the effective grid beneath the
+// independent stone structure on every reload and terrain edit. At 4m
+// aligned edges the low/far stitched terrain cannot bridge into the lane.
+const BATTERY_EDIT_BASE=new Map();
+if(COASTM)for(let z=12;z<=104;z+=G)for(let x=-712;x<=-636;x+=G){
+  const q=IDX((x-X0)/G,(z-Z0)/G),[lx,lz]=worldToTown(x,z);
+  const h=Hg[q],fit=BT.protectBatteryGround(lx,lz,h);
+  // Retain the original base for every protected node, even if its default
+  // height did not need cutting, so the owner's stored deltas are not reset.
+  if(fit!==h || BT.protectBatteryGround(lx,lz,1e6)!==1e6){
+    BATTERY_EDIT_BASE.set(q,h);Hg[q]=fit;
+  }
+}
+function fittedBatteryHeight(q,h){
+  if(!BATTERY_EDIT_BASE.has(q))return h;
+  const i=q%(NX+1),j=(q-i)/(NX+1);
+  return BT.protectBatteryGround(...worldToTown(X0+i*G,Z0+j*G),h);
+}
+
 // [stairfix] the paint distance: = TRg, except near the dead leg of trail A, where only the live trails / area paths count
 const TRP_G = (() => { if (!DEAD_A.length) return TRg; const DG = new Float32Array(Hg.length).fill(99), OG = new Float32Array(Hg.length).fill(99), T = new Float32Array(TRg); for (const P of DEAD_A) stamp(P, 14, DG);
   for (const P of TRAIL_A_PAINT) stamp(P, 14, OG); stamp(TRAILS.B, 14, OG); for (const p of AREA_TERRAIN.paths) stamp(catmull(p.pts, false, 3), 12, OG);
@@ -1217,7 +1236,7 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
   // A reset uses the new surface, even where the editor's saved zero
   // reference is offset. Preserve the old brush behaviour outside D3.
-  brushHeight(q) { return GORGE_BASE.has(q)||OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q)||NORTH_FOLD_BASE.has(q) ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
+  brushHeight(q) { return BATTERY_EDIT_BASE.has(q)||GORGE_BASE.has(q)||OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q)||NORTH_FOLD_BASE.has(q) ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
   brushDelta(q, y) {
     const d=y-this.base(q);
     if((OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q)) && Math.abs(d)>30 && !DELTA.has(q)) return 0; // don't turn a deep, unedited floor into a shallow spike
@@ -1230,11 +1249,11 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
       return (clamped || DELTA.get(q) || 1)<0 ? -.01 : .01;
     return clamped;
   },
-  base(q) { return NORTH_FOLD_BASE.get(q) ?? PEAK_EDIT_BASE.get(q) ?? GORGE_BASE.get(q) ?? skullRoof.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (OFFSHORE_EDIT_BASE[q] || (Hb ? Hb[q] : Hg[q])); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
+  base(q) { return NORTH_FOLD_BASE.get(q) ?? PEAK_EDIT_BASE.get(q) ?? GORGE_BASE.get(q) ?? skullRoof.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? BATTERY_EDIT_BASE.get(q) ?? (OFFSHORE_EDIT_BASE[q] || (Hb ? Hb[q] : Hg[q])); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
-    for (const [q, d] of entries) { const v = Math.abs(d) < 0.005 ? 0 : d; if (v) DELTA.set(q, v); else DELTA.delete(q); Hg[q] = (v ? this.base(q) : Hb[q]) + v;
+    for (const [q, d] of entries) { const v = Math.abs(d) < 0.005 ? 0 : d; if (v) DELTA.set(q, v); else DELTA.delete(q); Hg[q] = fittedBatteryHeight(q,(v ? this.base(q) : Hb[q]) + v);
       const i = q % (NX + 1), j = (q - i) / (NX + 1), ci = Math.floor(i / CH), cj = Math.floor(j / CH);
       dirty.add(ci + ',' + cj); if (i % CH === 0 && ci > 0) dirty.add((ci - 1) + ',' + cj); if (j % CH === 0 && cj > 0) dirty.add(ci + ',' + (cj - 1)); if (i % CH === 0 && j % CH === 0 && ci > 0 && cj > 0) dirty.add((ci - 1) + ',' + (cj - 1)); }
     rebuild(dirty); return dirty.size; },
@@ -1270,10 +1289,11 @@ export function H(x, z) {
     const bed=TavernSite.courtY(...worldToTown(x,z));
     if(bed!==null)return bed;
   }
-  // Walk the real stair flight profile, without overriding saved build edits.
+  // The freestanding stairs retain their own support under edited ground.
   if(COASTM && x>=-644.001 && x<=-635.999 && z>=31.999 && z<=88 && !editedGroundAt(x,z)) return BT.rampY(z+90);
-  if(COASTM && x>=-648 && x<-644 && z>=84 && z<=88 && !editedGroundAt(x,z)) return BT.BATTERY.y;
-  if(COASTM && x<=-645.44 && x>=-706 && z>=47.59 && z<=101 && BT.onTerrace(z+90,-640-x) && !editedGroundAt(x,z)) return BT.BATTERY.y;
+  if(COASTM && x>=-706 && x<=-636 && z>=47.59 && z<=101){
+    const deck=BT.batteryDeckY(...worldToTown(x,z));if(deck!==null)return deck;
+  }
   const bed=gridHeight(x,z);
   // Open ocean outside the authored grid uses the same collision/render
   // query. Blend from the exact edge rather than flattening a deep sea to
@@ -4985,9 +5005,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const VROAD = !!(COASTM && PV.VILLAGE_ON && PV.villageRoadY);   // [village-opt] false in production (village paused)
   function groundAt(x, z, contact=null) { const cap=fortMantleFloor(x,z,LAYER);if(cap!==null)return cap;const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb && !hb.outer) return hb.y + 0.12; const b = bridgeAt(x, z); if (b && !b.outer) { if (contact&&b.inside) { const apron=ropeApronContact(x,z); if (apron!==null) { contact.y=apron; return apron; } } return b.y + 0.12; } const ad = AREA_DECKS.length ? areaDeckAt(x, z, contact) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
     const tread = batteryTreadAt(x,z);
-    // An owner may still build terrain above the stair. Lowering the ground
-    // beneath freestanding stone must not lower the solid treads with it.
-    if (tread !== null) return editedGroundAt(x,z) ? Math.max(tread,gridHeight(x,z)) : tread;
+    // Raised or lowered earth never takes away the real stone treads.
+    if (tread !== null) return tread;
     const mole = mainMoleDeckAt(x, z); if (mole !== null) return mole;
     const h0 = H(x, z), w = COASTM ? Math.max(BA.onPath(...CO.w2t(x, z)), inSummit(x,z)&&editedGroundAt(x,z)?1:0) : 0; // [Emerly] battle-area paths: walk on the drawn triangles
     let h = moundAt(x, z, w > 0 ? h0 + (Htri(x, z) - h0) * w : h0); const c = coveDeckAt(x, z); if (c !== null && c > h) h = c;

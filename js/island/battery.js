@@ -2,7 +2,7 @@
 // The static stonework and foot contacts share the stair tread profile.
 import { updatePillyGunCover } from './areas/pillyStronghold.js';
 import { deckGun,gunDimensions } from '../navalGuns.js';
-import { RAMP,rampY,hillWorks } from './batteryWorks.js';
+import { RAMP,rampY,hillWorks,onTerrace } from './batteryWorks.js';
 export { RAMP,rampY,stairTreadAt,onTerrace,HILL_BOUNDS } from './batteryWorks.js';
 import * as THREE from 'three';
 import { M } from './kit.js';
@@ -61,6 +61,30 @@ export function ground(lx, lz, h) {
   // landing can otherwise cut across its two slope changes.
   if (dr<.001 && lx>122.01 && lx<=174.001) h-=.64;
   return h;
+}
+// Constructed Cannon Hill surfaces take priority over the editable earth.
+// Keep the original brush datum and requested deltas; only constrain the
+// effective terrain beneath the actual stairs and flat approaches.
+export function batteryDeckY(lx,lz){
+  if(lx>=LANDING.lx0-.001 && lx<=LANDING.lx1+.001 &&
+     lz>=LANDING.lz0-.001 && lz<=LANDING.lz1+.001 || onTerrace(lx,lz))
+    return BATTERY.y;
+  return null;
+}
+export function protectBatteryGround(lx,lz,h){
+  if(lx>=RAMP.lx0-.001 && lx<=RAMP.lx1+.001 &&
+     lz>=RAMP.lz0-.001 && lz<=RAMP.lz1+.001){
+    // A 4m terrain chord can cross a grade change at the rest platforms.
+    // Keep its vertices comfortably below the limestone step nosings.
+    const under=Math.min(.9,Math.max(0,(lx-RAMP.lx0)*.25));
+    return Math.min(h,rampY(lx)-under);
+  }
+  if(lx>=FOOT.lx0-.001 && lx<RAMP.lx0 && Math.abs(lz)<=4.001)
+    return Math.max(RAMP.y0-.08,Math.min(h,RAMP.y0));
+  if(lx>=104 && lx<FOOT.lx0 && Math.abs(lz)<=4.001)
+    return Math.min(h,RAMP.y0);
+  const deck=batteryDeckY(lx,lz);
+  return deck===null?h:Math.min(h,deck);
 }
 // cobble paint weight (foot.js colorAt / splatAt): ramp, landing, gun deck
 const crown = {lx0:135,lx1:190,lz0:5,lz1:49};

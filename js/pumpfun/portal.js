@@ -4,9 +4,17 @@ export const PORTAL_URL = 'wss://pumpportal.fun/api/data';
 export const PORTAL_MAX_AGE = 24 * 3600000;
 const mintOK = v => typeof v === 'string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v);
 const text = v => typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f<>]/g, ' ').slice(0, 48) : '';
+// Migration notifications can omit metadata. A shortened contract is not
+// a ticker; reject the old six-character fallback in saved snapshots too.
+export function migrationTicker(symbol,mint) {
+ const s=text(symbol).trim();
+ if(!s||typeof mint!=='string')return s;
+ if((s.length>=6&&mint.startsWith(s))||s===mint.slice(0,4)+'…'+mint.slice(-4)||s===mint.slice(0,4)+'...'+mint.slice(-4))return '';
+ return s;
+}
 export function portalEvent(d, now) {
  if (!d || !mintOK(d.mint) || !['create', 'migrate', 'migration'].includes(d.txType)) return null;
- return { mint:d.mint, symbol:text(d.symbol) || d.mint.slice(0,6), name:text(d.name), createdAt:now,
+ return { mint:d.mint, symbol:d.txType==='create'?(text(d.symbol)||d.mint.slice(0,6)):migrationTicker(d.symbol,d.mint), name:text(d.name), createdAt:now,
   observedAt:now, source:'pumpportal', event:d.txType==='migrate'?'migration':d.txType, cap:null,
   capSol:d.marketCapSol != null && Number.isFinite(+d.marketCapSol) && +d.marketCapSol >= 0 ? +d.marketCapSol : null };
 }
@@ -28,7 +36,7 @@ export function makePortal({socket=url=>new WebSocket(url),clock=()=>Date.now(),
     if(d?.error||d?.errors){fail();return;}
     const r=portalEvent(d,clock());if(!r)return;attempt=0;
     const key=r.event==='create'?'newtokens':'migrated';const known=rows.newtokens.find(x=>x.mint===r.mint);
-    if(known&&r.event==='migration'){r.symbol=known.symbol;r.name=known.name;}
+    if(known&&r.event==='migration'){r.symbol=migrationTicker(known.symbol,r.mint)||r.symbol;r.name=known.name||r.name;}
     rows[key]=[r,...rows[key].filter(x=>x.mint!==r.mint)].slice(0,10);emit();};
    w.onerror=()=>{if(ws===w)fail();};w.onclose=()=>{if(ws===w)fail();};
   }catch{fail();}

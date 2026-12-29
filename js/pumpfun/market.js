@@ -1,6 +1,6 @@
 import { markRows } from './liveui.js';
 import { JOIN_BURST_MS, burstMs } from '../joinBurst.js'; // [scale-burst] first boardfeed jitter
-import { makePortal } from './portal.js';
+import { makePortal, migrationTicker } from './portal.js';
 import { BOARD_ROWS } from './boardgrid.js';
 // One shared proximity-driven free poller + one free PumpPortal socket per game client.
 export const SHARED_CACHE_URL='https://qhandcjwlkmovjzwzqfk.supabase.co/functions/v1/boardfeed';
@@ -34,7 +34,24 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
  const state={prices:{},newtokens:[],trending:[],callouts:[],bonding:[],dexpaid:[],migrated:[],volume:[],details:{},updated:{},status:{newtokens:'Connecting to PumpPortal…',prices:'Loading…',trending:'Loading…',callouts:'Loading…',dexpaid:'Loading…',bonding:'Loading…',migrated:'Loading…',volume:'Loading…'},revision:0};
  // Just Migrated merges GT new PumpSwap pools + PumpPortal migration events (neither source blocks the other).
  let gtMig=[],portalMig=[],gtMigOk=null,mergeMig=null,gtMigAt=0;
- const publishMig=()=>{if(!mergeMig)return;const rows=mergeMig([portalMig,gtMig],clock());
+ // Cache successful symbol lookups by exact mint; socket events and future
+ // snapshots may arrive without metadata. Bound memory independently of feeds.
+ const migMeta=new Map();
+ function rememberMigMeta(r,symbol){
+  if(!safeMint(r.mint)||!symbol)return;
+  const old=migMeta.get(r.mint);
+  migMeta.delete(r.mint);migMeta.set(r.mint,{symbol,name:safeText(r.name)||old?.name||'',imageUrl:safeImg(r.imageUrl)||old?.imageUrl||null});
+  while(migMeta.size>128)migMeta.delete(migMeta.keys().next().value);
+ }
+ function applyMigMeta(rows){
+  return rows.map(r=>{
+   const symbol=migrationTicker(r.symbol,r.mint);
+   if(symbol){rememberMigMeta(r,symbol);return symbol===r.symbol?r:{...r,symbol};}
+   const known=migMeta.get(r.mint);
+   return known?{...r,...known,name:r.name||known.name,imageUrl:r.imageUrl||known.imageUrl}:{...r,symbol:''};
+  });
+ }
+ const publishMig=()=>{if(!mergeMig)return;const rows=applyMigMeta(mergeMig([portalMig,gtMig],clock()));
   if(rows.length){markRows(state,'migrated',rows,clock());state.migrated=rows;state.updated.migrated=Math.max(gtMigAt,...portalMig.map(r=>r.observedAt||0),0);state.status.migrated=gtMigOk===false?'Refresh failed · showing last good snapshot':'GeckoTerminal new PumpSwap pools + live PumpPortal migrations';}
   else if(gtMigOk===false&&!portalMig.length){state.migrated=[];state.status.migrated='Feed offline';}
   else if(gtMigOk){state.migrated=[];state.status.migrated='No pump.fun migrations seen in the last 24h';}
@@ -109,6 +126,49 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
    }
   }}finally{gtRun=false;}}
  const get=(url,prio)=>url.startsWith(GT)?gtGet(url,prio):rawGet(url);
+ // A migration often precedes metadata on PumpPortal/GeckoTerminal. Resolve
+ // only displayed unknowns, one keyless DexScreener batch per discovery
+ // interval, while near the hall. No new GeckoTerminal traffic and no
+ // per-socket-event requests. A missing pair stays explicitly unresolved.
+ let nextMigMeta=0,busyMigMeta=null;
+ function refreshMigrationSymbols(){
+  const now=clock();
+  if(!gtAllowed()||!discovery)return Promise.resolve();
+  if(busyMigMeta)return busyMigMeta;
+  // Other board and launch metadata may already identify this exact mint.
+  const visible=state.migrated.map(r=>r.mint);
+  for(const k of ['newtokens','bonding','volume','trending','migrated'])for(const r of state[k]||[]){
+   if(!visible.includes(r.mint))continue;
+   const symbol=migrationTicker(r.symbol,r.mint);
+   if(symbol)rememberMigMeta(r,symbol);
+  }
+  function apply(){
+   const rows=applyMigMeta(state.migrated);
+   if(rows.some((r,i)=>r.symbol!==state.migrated[i].symbol)){
+    markRows(state,'migrated',rows,clock());state.migrated=rows;state.revision++;save(true);
+   }
+  }
+  apply();
+  if(now<nextMigMeta)return Promise.resolve();
+  const mints=[...new Set(state.migrated.filter(r=>safeMint(r.mint)&&!migrationTicker(r.symbol,r.mint)).map(r=>r.mint))].slice(0,BOARD_ROWS);
+  if(!mints.length)return Promise.resolve();
+  nextMigMeta=now+DISCOVERY_MS;
+  busyMigMeta=(async()=>{
+   try{
+    const data=await rawGet(DEX+'/tokens/v1/solana/'+mints.join(','));
+    const pairs=Array.isArray(data)?data:Array.isArray(data?.pairs)?data.pairs:[];
+    for(const mint of mints){
+     // Metadata does not require a priced pair, but the Solana base mint
+     // must exactly match the migration (never take a quote token).
+     const p=pairs.filter(p=>p?.chainId==='solana'&&p.baseToken?.address===mint&&migrationTicker(p.baseToken.symbol,mint))
+      .sort((a,b)=>(finite(b.liquidity?.usd)||0)-(finite(a.liquidity?.usd)||0))[0];
+     if(p)rememberMigMeta({mint,name:p.baseToken.name,imageUrl:p.info?.imageUrl},migrationTicker(p.baseToken.symbol,mint));
+    }
+    if(gtAllowed()&&discovery)apply();
+   }catch(e){if(e.status===429||e.name==='TypeError')nextMigMeta=Math.max(nextMigMeta,clock()+Math.max(300000,e.retryAfter||0));}
+  })().finally(()=>{busyMigMeta=null;});
+  return busyMigMeta;
+ }
  async function prices(){let bad=false;await Promise.all(WATCH_TOKENS.map(async t=>{try{
   // Separate token reads avoid the aggregate endpoint's 30-pair truncation.
   const j=await get(DEX+'/latest/dex/tokens/'+t.ca),p=selectPair(j.pairs,t.ca);
@@ -158,7 +218,7 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
  if(mergeMig&&swapMigrations.length&&(gtMigOk!==false||!gtMig.length)){
   if(!gtMigAt)gtMigAt=clock();gtMig=mergeMig([gtMig,swapMigrations],clock());publishMig();
  }
- save(true);details().catch(()=>{});}
+ save(true);details().catch(()=>{});await refreshMigrationSymbols();}
  function directTick(on,discover=false,worldOn=on){active=!!on;discovery=!!discover;world=!!worldOn;portal.tick(world&&!!(portalSocket||globalThis.document)&&!(globalThis.document?.hidden)); if(!active){for(const c of controllers)c.abort();drainGt(Error('inactive'));return Promise.resolve();}const now=clock(),jobs=[];
   if(now>=nextP&&!busyP){nextP=now+PRICE_MS;busyP=prices().finally(()=>{busyP=null;});}if(busyP)jobs.push(busyP);
   if(discovery&&now>=nextD&&!busyD){nextD=now+DISCOVERY_MS;busyD=discoveries().finally(()=>{busyD=null;});}if(busyD)jobs.push(busyD);
@@ -172,7 +232,7 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
    const at=+remote.updated[k];
    if(Array.isArray(remote[k])&&at>0&&now-at<180000&&at<=now+30000&&!/offline|failed/i.test(remote.status?.[k]||'')){
     let rows=remote[k].filter(r=>r&&safeMint(r.mint)).slice(0,k==='callouts'?20:BOARD_ROWS);
-    if(k==='migrated'){const f=await import('./feeds.js');mergeMig=f.mergeMigrated;gtMig=f.mergeMigrated([rows,gtMig],now);gtMigOk=true;gtMigAt=at;rows=f.mergeMigrated([portalMig,gtMig],now);}
+    if(k==='migrated'){const f=await import('./feeds.js');mergeMig=f.mergeMigrated;gtMig=f.mergeMigrated([rows,gtMig],now);gtMigOk=true;gtMigAt=at;rows=applyMigMeta(f.mergeMigrated([portalMig,gtMig],now));}
     markRows(state,k,rows,now);state[k]=rows;state.updated[k]=Math.max(at,k==='migrated'?Math.max(0,...portalMig.map(r=>r.observedAt||0)):0);state.status[k]=remote.status?.[k]||'Shared server cache';
    }else{if(discover)complete=false;
     // hq-data-v2: server last-good snapshot (mode 'last-good' or an old key) fills a board that has nothing, keeping its ORIGINAL
@@ -188,7 +248,7 @@ export function makeMarketFeed({fetcher=(...a)=>fetch(...a),clock=()=>Date.now()
   if(remote.offline)state.serverOffline=true;else delete state.serverOffline;
   if(pricesOK){state.updated.prices=remote.updated.prices;state.status.prices=remote.status?.prices||'Shared server cache';}else complete=false;
   if(complete&&discover&&now>=nextDetailFallback&&WATCH_TOKENS.some(t=>(state.details[t.sym]?.chart||[]).length<2)){nextDetailFallback=now+300000;details().catch(()=>{});}
-  state.revision++;save(true);return complete;
+  state.revision++;save(true);await refreshMigrationSymbols();return complete;
  }
  function tick(on,discover=false,worldOn=on){
   // Socket lifetime follows the world, not the expensive proximity-driven HTTP boards.
