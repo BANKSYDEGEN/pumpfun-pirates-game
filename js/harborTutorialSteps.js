@@ -143,8 +143,8 @@ export function harborTutSteps(input = 'pc') {
     { id: 'coliseum', title: 'BLOODSTONE COLOSSEUM', body: 'PvP on the dirt floor.' },
     { id: 'cabins', title: 'CABINS', body: 'Walk in and make it yours.' },
     { id: 'fishing', title: "GRANDPA GILL'S DOCK", body: 'Cast here to fish.' },
-    { id: 'treasure', title: 'TREASURE MAPS', body: 'Follow the X and dig.' },
-    { id: 'canoe', title: 'CANOES', body: 'Paddle ashore, then back.' },
+    { id: 'treasure', title: 'TREASURE MAPS', body: 'Open a treasure map in <b>Inventory</b>. Follow its X and use the <b>DIG</b> prompt.' },
+    { id: 'canoe', title: 'CANOES', body: 'At sea, walk to the deck canoe station. Choose <b>LOWER CANOE</b>, climb in from the water, then paddle ashore and back.' },
   ];
 }
 
