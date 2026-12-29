@@ -573,16 +573,78 @@ function instGeo(base, n, attrs) { // base BufferGeometry (non-indexed) -> Insta
 }
 export {buildFlock as buildBirds} from './shoreLifeV9.js';
 // torch flames (High): additive flickering teardrops, HDR so the bloom pass catches them
-export function buildFlames(torches, uTime) {
-  const base = new THREE.ConeGeometry(0.26, 1.0, 7, 3, true).translate(0, 0.5, 0).toNonIndexed();
-  const g = instGeo(base, torches.length, [['aP', 3, (i) => [torches[i].x, torches[i].y + 0.1, torches[i].z]], ['aPh', 1, (i) => i * 1.7], ['aGain',1,(i)=>torches[i].flameGain??1]]);
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime },
-    vertexShader: `uniform float uTime; attribute vec3 aP; attribute float aPh; attribute float aGain; varying float vY; varying float vGain;
-      void main(){ vec3 p = position; vY = p.y; vGain=aGain; float f = 0.85 + 0.2 * sin(uTime * 13.0 + aPh) + 0.1 * sin(uTime * 23.0 + aPh * 2.0);
-        p.xz *= (1.0 - p.y * 0.85) * (1.1 + 0.15 * sin(uTime * 9.0 + aPh)); p.y *= f; p.x += sin(uTime * 7.0 + aPh + p.y * 4.0) * 0.08 * p.y;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(aP + p*sqrt(max(aGain,0.0)), 1.0); }`,
-    fragmentShader: `varying float vY; varying float vGain; void main(){ vec3 c = mix(vec3(3.0, 2.2, 0.8), vec3(2.2, 0.6, 0.1), vY); gl_FragColor = vec4(c * (1.0 - vY * 0.7), (1.0 - vY)*vGain); }` });
-  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 4; m.name = 'island_flames'; return m;
+export function buildFlames(torches,uTime) {
+  // One facing quad per flame or lantern. The anchor remains mutable so a
+  // terrain LOD swap moves the brazier, flame and light source as one.
+  const base=new THREE.PlaneGeometry(1,1).toNonIndexed();
+  const g=instGeo(base,torches.length,[
+    ['aP',3,i=>[torches[i].x,torches[i].y+.1,torches[i].z]],
+    ['aPh',1,i=>i*1.7],
+    ['aGain',1,i=>torches[i].flameGain??1],
+    ['aKind',1,i=>torches[i].lamp?1:torches[i].fire?2:0]
+  ]);
+  const mat=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{uTime},
+    vertexShader:`
+    attribute vec3 aP;
+    attribute float aPh,aGain,aKind;
+    varying vec2 v;varying vec4 data;
+    void main(){
+      bool glass=aKind==1.;
+      vec4 mv=modelViewMatrix*vec4(aP,1.);
+      float fade=1.-smoothstep(70.,188.,-mv.z);
+      float scale=sqrt(clamp(aGain,0.,1.5))*(aKind>1.5?1.54:1.);
+      vec2 q=position.xy*scale;
+      v=position.xy;
+      data=vec4(aPh,aKind,aGain,fade);
+      if(glass){
+        // Centre the halo on the panes. The flame never protrudes from the cap.
+        mv+=modelViewMatrix*vec4(0.,-.1,0.,0.);
+        mv.xy+=q*1.32;
+        // Bias along the view ray, so the lit point stays on the pane at every FOV.
+        mv.xyz*=1.-min(.16,.18*scale/max(.01,-mv.z));
+      }else{
+        mv.x+=q.x*1.32;
+        float vertical=length(modelViewMatrix[1].xy);
+        mv.y+=q.y*1.58*(.42+.58*vertical);
+        mv+=modelViewMatrix*vec4(0.,.232*scale,0.,0.);
+      }
+      gl_Position=projectionMatrix*mv;
+    }`,
+    fragmentShader:`
+    uniform float uTime;
+    varying vec2 v;varying vec4 data;
+    float tongue(vec2 q,float h,float w,float phase,float bend){
+      float a=clamp(q.y/h,0.,1.);float side=q.x-(.056*sin(6.*a-phase)+.035*bend)*a;
+      float radius=w*(1.-.88*a);float d=abs(side)-radius;
+      return (1.-smoothstep(-.012,.046,d))*smoothstep(-.12,.06,q.y)*(1.-smoothstep(.76,1.04,q.y/h));
+    }
+    void main(){
+      if(data.w<.003||data.z<.001)discard;
+      float phase=uTime*5.34+data.x;
+      float r=dot(v,v);
+      float halo=exp(-22.*r);
+      vec3 warm=vec3(1.,.388,.091);
+      vec3 rgb;
+      if(data.y>.5 && data.y<1.5){
+        rgb=warm*(.126*halo+.138*exp(-132.*r))*(.984+.016*sin(phase*.6));
+      }else{
+        vec2 p=vec2(v.x*1.32,v.y*1.58+.235);
+        float h=.803+.105*sin(phase*1.13)+.064*sin(phase*1.76);
+        float a=tongue(p,h,.128,phase,1.);
+        float b=tongue(p+vec2(.119,.012),h*.65,.079,phase*1.33,-2.);
+        float fire=max(a,b);
+        float core=exp(-36.*dot(p*vec2(1.68,.86)-vec2(0.,.115),p*vec2(1.68,.86)-vec2(0.,.115)));
+        rgb=warm*halo*(.254+.033*sin(phase))+
+          fire*mix(vec3(1.14,.678,.13),vec3(.91,.157,.015),smoothstep(.04,.65,p.y))+
+          vec3(.64,.63,.47)*core;
+
+      }
+      gl_FragColor=vec4(rgb,data.w*min(1.,sqrt(data.z)));
+    }`
+  });
+  const m=new THREE.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=4;m.name='island_flames';
+  return m;
 }
 // fishing nets draped over the pier rails (High): one alpha-tested mesh, canvas net texture
 export function buildNets(spots) {
