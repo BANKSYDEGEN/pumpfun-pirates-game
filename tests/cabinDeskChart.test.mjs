@@ -27,7 +27,7 @@ test('both cabin quality shaders bind the single shared real chart and no fictio
  let requests=0,painted=0,image;
  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},drawImage(){painted++;}})})};
  globalThis.location=new URL('http://localhost/');
- globalThis.Image=class {set src(s){requests++;image=this;assert.match(s,/cabin-island-chart\.webp\?v=1352$/);}};
+ globalThis.Image=class {set src(s){requests++;image=this;assert.match(s,/cabin-island-chart\.webp\?v=1361$/);}};
  const textures=[];
  for(const low of [false,true]){
   const m=cabinSurface(false,low);

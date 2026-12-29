@@ -183,3 +183,13 @@ test('Smugglers Cove hearth art cannot install with a stale island source',async
  h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1359'));
  assert.equal(h.network.filter(p=>p===path).length,1);
 });
+
+test('Swim Cove navigation and cabin chart source cannot install a mixed survey release',async()=>{
+ for(const path of ['js/island/foot.js','js/island/westBeachLanding.js','js/mapCartography.js','js/quartersFinish.js']){
+  const h=harness(),old=await h.caches.open('pfp-v1360');await old.put('./js/main.js',new Response('previous coherent app'));
+  assert.ok(h.critical.has('./'+path));h.mix(path);await assert.rejects(h.life('install'),/shell integrity mismatch/);
+  assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'previous coherent app');
+  h.mix(null);h.network.length=0;await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1360'));
+  assert.equal(h.network.filter(p=>p===path).length,1);
+ }
+});

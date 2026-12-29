@@ -20,6 +20,11 @@ function crossCut([x,y,z],i){
   return [-1,1].map(s=>[x+s*w*dz/d,y,z-s*w*dx/d]);
 }
 const cuts=line.map(crossCut);
+// Public chart silhouette of the real supported walkway, using the exact
+// edge cuts shared by timberWalk and boardwalkAt. No hidden points.
+export function swimCoveWalkPolygon(){
+  return [...cuts.map(c=>c[0]),...cuts.slice().reverse().map(c=>c[1])].map(([x,,z])=>[x,z]);
+}
 const beds=[];
 function plane(a,b,c){
   const dx=b[0]-a[0],dz=b[2]-a[2],ex=c[0]-a[0],ez=c[2]-a[2],inv=1/(dx*ez-ex*dz);

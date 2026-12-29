@@ -3478,8 +3478,20 @@ const _mc = new THREE.Color(), _deep = new THREE.Color(0x174f70);
 // Exact same wetted inland areas as walking/rendering, but keep the
 // gameplay WATER_KIND scratch untouched during map/treasure-sheet bakes.
 const mapWaterResult = {};
+// The sheltered Swim Cove is still inland water for the public map, even
+// though its gameplay water kind remains 'cove'. Reject unrelated samples
+// using the transformed bounds of the same authored ellipse.
+const mapCoveBounds=COASTM?(()=>{
+  const C=CO.SWIM_COVE, points=[];
+  for(const a of [-1,1])for(const b of [-1,1])points.push(CO.t2w(C.lx+a*C.ax*1.02,C.lz+b*C.az*1.02));
+  return [Math.min(...points.map(p=>p[0])),Math.max(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1])),Math.max(...points.map(p=>p[1]))];
+})():null;
 export function mapFreshWaterAt(x,z) {
   if(inSummit(x,z))return summitWaterAt(x,z,H(x,z))===null?0:1;
+  if(mapCoveBounds&&x>=mapCoveBounds[0]&&x<=mapCoveBounds[1]&&z>=mapCoveBounds[2]&&z<=mapCoveBounds[3]){
+    waterAt(x,z,mapWaterResult);
+    if(mapWaterResult.k==='cove')return 1;
+  }
   const i=Math.round((x-X0)/G), j=Math.round((z-Z0)/G);
   if(i<0||j<0||i>NX||j>NZ || (RVg[IDX(i,j)]>15 && (x-LAKE.x)**2+(z-LAKE.z)**2>(LAKE.r+2.5)**2))return 0;
   waterAt(x,z,mapWaterResult);

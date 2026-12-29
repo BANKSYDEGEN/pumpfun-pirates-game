@@ -1,9 +1,10 @@
 // Foot-world public cartography shared by the full chart and both radars.
 // This describes visible surfaces. Narratives, traversability and player
 // markers stay with the world and Captain's Chart respectively.
-import { MOLE, MOLE_RUN, MOLE_JOIN, MOLE_CAP_SEGMENTS } from './island/coast.js';
+import { MOLE, MOLE_RUN, MOLE_JOIN, MOLE_CAP_SEGMENTS, SWIM_COVE } from './island/coast.js';
 import { BATTERY, BATTERY_PLAZA_LINK, BATTERY_LIGHTHOUSE_LINK, BATTERY_GUIDE, BATTERY_CONCOURSE_R, GATE } from './island/battery.js';
 import { RB2 } from './island/areas/hillRound.js';
+import { swimCoveWalkPolygon } from './island/westBeachLanding.js';
 
 const circle = (x,z,r,n=32) => Array.from({length:n},(_,i)=>[x+Math.cos(i*2*Math.PI/n)*r,z+Math.sin(i*2*Math.PI/n)*r]);
 const box = (x0,x1,z0,z1) => [[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
@@ -12,6 +13,15 @@ export function makePublicCartography(FM, world, harborToFoot, paths=FM.MAP_PATH
   const out=[], town=pts=>pts.map(p=>FM.townToWorld(...p));
   const add=(id, kind, points, width=0)=>out.push({id,kind,points,width});
   if (FM.CO?.COAST_ON) {
+    // Show the actual public walk, jetty, landing and exposed diving
+    // board atop the newly mapped cove surface. Use existing dimensions.
+    const J=SWIM_COVE.jetty,D=J.tower;
+    if(FM.PV?.PLAZA_V2 && !(typeof location!=='undefined'&&/[?&]boardwalkArt=0(?:&|$)/.test(location.search)))
+      add('swim_cove_walk','pad',town(swimCoveWalkPolygon()));
+    add('swim_cove_jetty','pad',town(box(J.lx1,J.lx0,J.lz-J.hw,J.lz+J.hw)));
+    add('swim_cove_steps','pad',town(box(D.lx0,J.lx1,J.lz-J.hw,J.lz+J.hw)));
+    add('swim_cove_tower','pad',town(box(D.lx1,D.lx0,J.lz-D.hw,J.lz+D.hw)));
+    add('swim_cove_board','pad',town(box(J.board.lx1,D.lx1,J.lz-J.board.hw,J.lz+J.board.hw)));
     add('battery_deck','pad',town(circle(BATTERY.lx,BATTERY.lz,BATTERY.paveR)));
     if (world.lighthouse || FM.LIGHTHOUSES?.some(l=>l.id==='lighthouse')) {
       add('mole_cap','pad',town(circle(MOLE.lx,MOLE.lz1,MOLE.tipR,MOLE_CAP_SEGMENTS)));
