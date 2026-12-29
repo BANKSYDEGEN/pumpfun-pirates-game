@@ -98,16 +98,106 @@ function shoulderAttributes(g, bones) {
   }
   return {position,normal,skinIndex,skinWeight};
 }
+// The original male face has long, nearly flat triangles spanning the
+// nose. Subdivide only that small head-weighted patch, interpolating its
+// existing atlas coordinates, weights and shading. No new material, texture
+// or draw. Original source vertices and all surrounding triangles stay put.
+function refineMaleNose(g,bones) {
+  const P=g.attributes.position,N=g.attributes.normal,J=g.attributes.skinIndex,W=g.attributes.skinWeight;
+  const head=bones.findIndex(b=>b.name.toLowerCase()==='head');
+  if(head<0||!P||!N||!J||!W||!g.index||!(P.array instanceof Float32Array)||!(N.array instanceof Float32Array)||Object.keys(g.morphAttributes).length||g.groups.length>1||g.drawRange.start!==0||
+     (Number.isFinite(g.drawRange.count)&&g.drawRange.count!==g.index.count))return;
+  const attrs=Object.entries(g.attributes);
+  if(attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.count!==P.count))return;
+  const old=P.count,ix=g.index.array,chosen=new Set(),NSTEP=8,WIDTH=2;
+  for(let i=0;i<ix.length;i+=3){
+    const a=ix[i],b=ix[i+1],c=ix[i+2];
+    const ya=P.getY(a),yb=P.getY(b),yc=P.getY(c);
+    if(Math.min(ya,yb,yc)>=1.041||Math.max(ya,yb,yc)<=.963)continue;
+    const xa=P.getX(a),xb=P.getX(b),xc=P.getX(c),za=P.getZ(a),zb=P.getZ(b),zc=P.getZ(c);
+    if(Math.min(xa,xb,xc)>=.031||Math.max(xa,xb,xc)<=-.031||
+       Math.min(za,zb,zc)<=.139||Math.max(za,zb,zc)>=.181||
+       J.getX(a)!==head||J.getX(b)!==head||J.getX(c)!==head||
+       Math.min(W.getX(a),W.getX(b),W.getX(c))<.999)continue;
+    chosen.add(i);
+  }
+  // A bounded profile of the approved V7 male source on each real LOD.
+  if(chosen.size<8||chosen.size>16)return;
+  const height=(x,y)=>{
+    let z=0,dx=0,dy=0;
+    for(const [cx,cy,rx,ry,h] of [[0,1.014,.021,.027,.010],[0,.988,.029,.024,.018]]){
+      const u=(x-cx)/rx,v=(y-cy)/ry,k=Math.max(0,1-u*u-v*v);
+      z+=h*k*k;dx-=4*h*k*u/rx;dy-=4*h*k*v/ry;
+    }
+    return [z,dx,dy];
+  };
+  // The patch must be zero on all original vertices; this also preserves
+  // exact clothing/accessory alignment and the atlas seam endpoints.
+  for(const i of chosen)for(const j of [ix[i],ix[i+1],ix[i+2]])
+    if(height(P.getX(j),P.getY(j))[0]>1e-8)return;
+  const per=NSTEP*(WIDTH+1)+1-3, count=old+chosen.size*per;
+  if(ix instanceof Uint16Array&&count>65535)return;
+  const arrays=new Map(attrs.map(([key,a])=>{const arr=new a.array.constructor(count*a.itemSize);arr.set(a.array);return [key,arr];}));
+  const points=arrays.get('position'),normals=arrays.get('normal'),out=[];
+  let next=old;
+  function make(ids,w){
+    const j=next++;
+    for(const [key,a] of attrs){
+      const arr=arrays.get(key),stride=a.itemSize;
+      for(let k=0;k<stride;k++){
+        const v=a.array[ids[0]*stride+k]*w[0]+a.array[ids[1]*stride+k]*w[1]+a.array[ids[2]*stride+k]*w[2];
+        arr[j*stride+k]=arr instanceof Float32Array||arr instanceof Float64Array?v:Math.round(v);
+      }
+    }
+    const [h,dx,dy]=height(points[j*3],points[j*3+1]);
+    points[j*3+2]+=h;
+    const nx=normals[j*3]-dx,ny=normals[j*3+1]-dy,nz=normals[j*3+2];
+    const len=Math.hypot(nx,ny,nz)||1;
+    normals[j*3]=nx/len;normals[j*3+1]=ny/len;normals[j*3+2]=nz/len;
+    return j;
+  }
+  for(let i=0;i<ix.length;i+=3){
+    const ids=[ix[i],ix[i+1],ix[i+2]];
+    if(!chosen.has(i)){out.push(...ids);continue;}
+    // Orient the strip from the edge with the smallest vertical span to
+    // its opposite point. Adjacent long edges use the same height samples.
+    const ys=ids.map(j=>P.getY(j));
+    let k=0;
+    for(let j=1;j<3;j++)if(Math.abs(ys[j]-ys[(j+1)%3])<Math.abs(ys[k]-ys[(k+1)%3]))k=j;
+    const corners=[ids[k],ids[(k+1)%3],ids[(k+2)%3]],grid=[];
+    for(let row=0;row<NSTEP;row++){
+      grid[row]=[];
+      const t=row/NSTEP;
+      for(let col=0;col<=WIDTH;col++){
+        const u=col/WIDTH;
+        grid[row][col]=row===0&&col===0?corners[0]:row===0&&col===WIDTH?corners[1]:
+          make(corners,[(1-t)*(1-u),(1-t)*u,t]);
+      }
+    }
+    for(let row=0;row<NSTEP-1;row++)for(let col=0;col<WIDTH;col++){
+      out.push(grid[row][col],grid[row][col+1],grid[row+1][col]);
+      out.push(grid[row][col+1],grid[row+1][col+1],grid[row+1][col]);
+    }
+    for(let col=0;col<WIDTH;col++)out.push(grid[NSTEP-1][col],grid[NSTEP-1][col+1],corners[2]);
+  }
+  if(next!==count)return;
+  g.setIndex(new BufferAttribute(new ix.constructor(out),1));
+  for(const [key,a] of attrs)g.setAttribute(key,new BufferAttribute(arrays.get(key),a.itemSize,a.normalized));
+  if(g.groups.length)g.groups=[{...g.groups[0],count:out.length}];
+  if(Number.isFinite(g.drawRange.count))g.setDrawRange(0,out.length);
+  g.userData.noseRefinement={sourceVertices:old,sourceTriangles:ix.length/3,faces:chosen.size,sourceFaceOffsets:[...chosen]};
+}
 export function maleV8Geometry(mesh) {
   const g=mesh.geometry;
   if(cache.has(g))return cache.get(g);
   if(!g.index || !g.attributes.skinWeight || !g.attributes.normal || !g.attributes._tint)return null;
   const view=new BufferGeometry();
-  view.name=g.name;view.setIndex(g.index);view.groups=g.groups;view.drawRange=g.drawRange;
+  view.name=g.name;view.setIndex(g.index);view.groups=g.groups;view.drawRange={...g.drawRange};
   view.boundingBox=g.boundingBox?.clone()||null; view.boundingSphere=g.boundingSphere?.clone()||null;
   view.boundingBox?.expandByScalar(.023);if(view.boundingSphere)view.boundingSphere.radius+=.023;
   for(const [key,a] of Object.entries(g.attributes))view.setAttribute(key,a);
   finishNormals(view);
+  refineMaleNose(view,mesh.skeleton.bones);
   const dressed={};
   for(const key of ['position','normal','skinIndex','skinWeight'])dressed[key]=view.attributes[key];
   const bare=shoulderAttributes(view,mesh.skeleton.bones);

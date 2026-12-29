@@ -33,13 +33,38 @@ test('only high-detail male V8 gets the PC Ultra finish',()=>{
   assert.doesNotMatch(shader(false),/vHollow8/); assert.match(shader(true),/vHollow8/);
   assert.doesNotMatch(shader(true),/sampler2D|texture2D/);
 });
-test('shoulders stay local, weights normalize, no change to the saved head, UVs or original mesh',async()=>{
+test('shoulders stay local, original vertices and UVs are preserved, and the nose patch is bounded',async()=>{
   const {mesh}=await load(),src=mesh.geometry;
-  const orig=src.attributes.position.array.slice(),J=src.attributes.skinWeight.array.slice();
+  const orig=src.attributes.position.array.slice(),J=src.attributes.skinWeight.array.slice(),ix=src.index.array.slice(),uv=src.attributes.uv.array.slice(),draw={...src.drawRange};
   const profile=maleV8Geometry(mesh);
   const {view,bare,dressed}=profile;
   assert.equal(profile,maleV8Geometry(mesh));assert.notEqual(view,src);
-  assert.equal(view.index,src.index);assert.equal(view.attributes.uv,src.attributes.uv);
+  const nose=view.userData.noseRefinement;
+  assert.equal(nose.sourceVertices,src.attributes.position.count);
+  assert.equal(nose.sourceTriangles,src.index.count/3);
+  assert.equal(nose.faces,13);
+  assert.equal(view.index.count-src.index.count,nose.faces*29*3);
+  assert.equal(view.attributes.position.count-src.attributes.position.count,nose.faces*22);
+  assert.deepEqual(view.attributes.uv.array.slice(0,uv.length),uv);
+  assert.deepEqual(dressed.position.array.slice(0,orig.length),orig);
+  const head=mesh.skeleton.bones.findIndex(b=>b.name==='head');
+  for(let j=nose.sourceVertices;j<view.attributes.position.count;j++){
+    const x=dressed.position.getX(j),y=dressed.position.getY(j),z=dressed.position.getZ(j);
+    assert.ok(Math.abs(x)<.095&&y>.94&&y<1.09&&z>.139&&z<.205);
+    assert.equal(dressed.skinIndex.getX(j),head);
+    assert.equal(dressed.skinWeight.getX(j),1);
+    assert.ok(Math.abs(Math.hypot(dressed.normal.getX(j),dressed.normal.getY(j),dressed.normal.getZ(j))-1)<1e-5);
+  }
+  assert.ok(view.index.array.every(j=>j<view.attributes.position.count));
+  const replaced=new Set(nose.sourceFaceOffsets);
+  let cursor=0;
+  for(let i=0;i<ix.length;i+=3){
+    if(replaced.has(i)){cursor+=30*3;continue;}
+    assert.deepEqual(view.index.array.slice(cursor,cursor+3),ix.slice(i,i+3));
+    cursor+=3;
+  }
+  assert.equal(cursor,view.index.count);
+
   const P=src.attributes.position;
   let changes=0, peak=0;
   for(let j=0;j<P.count;j++){
@@ -53,11 +78,11 @@ test('shoulders stay local, weights normalize, no change to the saved head, UVs 
   }
   assert.ok(changes>300&&peak<.022);
   const local=new T.BufferGeometry();
-  setShoulderFit(profile,local,true);assert.equal(local.attributes.position,P);
+  setShoulderFit(profile,local,true);assert.equal(local.attributes.position,dressed.position);
   assert.equal(local.attributes.skinWeight,dressed.skinWeight);assert.equal(view.attributes.position,bare.position);
   setShoulderFit(profile,local,false);assert.equal(local.attributes.position,bare.position);
   assert.equal(local.attributes.skinWeight,bare.skinWeight);
-  assert.deepEqual(src.attributes.position.array,orig);assert.deepEqual(src.attributes.skinWeight.array,J);
+  assert.deepEqual(src.attributes.position.array,orig);assert.deepEqual(src.attributes.skinWeight.array,J);assert.deepEqual(src.index.array,ix);assert.deepEqual(src.attributes.uv.array,uv);assert.deepEqual(src.drawRange,draw);
 });
 test('walk and run drive small, separate tip offsets with no idle oscillator',async t=>{
   const {asset,mesh}=await load(),root=mesh.skeleton.bones.find(b=>b.name==='root');

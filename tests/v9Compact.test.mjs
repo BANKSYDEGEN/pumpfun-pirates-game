@@ -22,7 +22,7 @@ test('production V9 visual selection supports compact and full, retains historic
  for(const o of [{body:'v7'},{query:'?pirateLook=v7'},{alternate:true},{body:'v5'}])assert.equal(pirateLookRevision({...o,compactV9:true}),7);
  assert.equal(pirateLookRevision({body:'v8',compactV9:true}),8);
 });
-for(const female of [false,true])test((female?'female':'male')+' has genuine V9 body at same triangle budget on canonical and crew compact rigs',async t=>{
+for(const female of [false,true])test((female?'female':'male')+' has genuine V9 body with bounded detail budget on canonical and crew compact rigs',async t=>{
  const before={...gfxFlags},original={self:globalThis.self,document:globalThis.document,Image:globalThis.Image};
  t.after(()=>{Object.assign(gfxFlags,before);for(const [k,v] of Object.entries(original)){if(v===undefined)delete globalThis[k];else globalThis[k]=v}});
  globalThis.self=globalThis;globalThis.Image=class{set src(s){queueMicrotask(()=>this.onload?.())}};
@@ -37,7 +37,17 @@ for(const female of [false,true])test((female?'female':'male')+' has genuine V9 
    assert.equal(p.characterVersion,9);assert.equal(p.characterDetail,'compact');assert.ok(v9VisualReady(p));assert.equal(v9Ready(p),false);
    assert.equal(p._url,legacy._url);assert.equal(p._performance,undefined);assert.equal(p.motionV9,undefined);
    const old=legacy.atlasMeshes[0].geometry,g=p.atlasMeshes[0].geometry;
-   assert.equal(g.index.count,old.index.count);assert.equal(g.attributes.position.count,old.attributes.position.count);
+   if(female){assert.equal(g.index.count,old.index.count);assert.equal(g.attributes.position.count,old.attributes.position.count);}
+   else{
+     const n=p._maleProfile.view.userData.noseRefinement;
+     assert.equal(n.faces,crew?10:13);
+     assert.equal(n.sourceTriangles,old.index.count/3);
+     assert.equal(n.sourceVertices,old.attributes.position.count);
+     assert.equal(g.index.count-old.index.count,n.faces*29*3);
+     assert.equal(g.attributes.position.count-old.attributes.position.count,n.faces*22);
+     assert.ok(g.index.count/old.index.count<1.05);
+     assert.deepEqual(g.attributes.uv.array.slice(0,old.attributes.uv.array.length),old.attributes.uv.array);
+   }
    const A=old.attributes.position.array,B=g.attributes.position.array;
    let changed=0;for(let i=0;i<A.length;i++)if(Math.abs(A[i]-B[i])>.000001)changed++;
    assert.ok(changed>10,'real V9 shoulder geometry, not just a version label');
