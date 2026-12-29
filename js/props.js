@@ -1,39 +1,117 @@
 // Stylized props: treasure chests with light beams, and storm-shrouded rock islands on the horizon.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, glowMat, outlineFor, woodTexture, goldTexture, rockTexture, rng } from './toon.js';
 import { buildLighthouse, tickLighthouse } from './lighthouseKit.js';
 
 // ---------- treasure chest (template, cloned per drop: geometry + materials are shared) ----------
+// Closed outer timbers, a rim, and a recessed real interior; the barrel
+// lid is a thin shell instead of an opaque half cylinder. Both share the
+// same baked wood map and material, without adding render passes.
+function chestBuilder(){
+  const p=[],uv=[],colors=[];
+  function tri(a,b,c,ua,ub,uc,shade){
+    for(const [v,t] of [[a,ua],[b,ub],[c,uc]]){p.push(...v);uv.push(...t);colors.push(shade,shade,shade);}
+  }
+  function quad(a,b,c,d,ta,tb,tc,td,shade=1){tri(a,b,c,ta,tb,tc,shade);tri(a,c,d,ta,tc,td,shade);}
+  function done(){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
+  return {tri,quad,done};
+}
+function cofferBody(){
+  const {tri,quad,done}=chestBuilder(),N=16;
+  function ring(w,d,r,y){
+    const a=[];
+    for(let q=0;q<4;q++)for(let j=0;j<4;j++){
+      const t=(q+j/3)*Math.PI/2,mid=(q+.5)*Math.PI/2;
+      a.push([Math.sign(Math.cos(mid))*(w-r)+r*Math.cos(t),y,Math.sign(Math.sin(mid))*(d-r)+r*Math.sin(t)]);
+    }
+    return a;
+  }
+  const rings=[ring(.79,.515,.075,0),ring(.85,.575,.095,.09),ring(.85,.575,.095,.9),ring(.8,.525,.08,1)];
+  const lip=ring(.724,.449,.06,1),inside=ring(.715,.44,.056,.77);
+  let u=0;
+  const flat=v=>[v[0]/1.7+.5,v[2]/1.15+.5];
+  for(let i=0;i<N;i++){
+    const j=(i+1)%N,next=u+Math.hypot(rings[1][i][0]-rings[1][j][0],rings[1][i][2]-rings[1][j][2])/1.7;
+    for(let k=0;k<rings.length-1;k++){
+      const a=rings[k][i],b=rings[k+1][i],c=rings[k+1][j],d=rings[k][j];
+      quad(a,b,c,d,[u,a[1]],[u,b[1]],[next,c[1]],[next,d[1]],k===0?.75:k===2?.91:1);
+    }
+    const a=rings[3][i],b=lip[i],c=lip[j],d=rings[3][j];
+    quad(a,b,c,d,flat(a),flat(b),flat(c),flat(d),.86);
+    quad(lip[i],inside[i],inside[j],lip[j],[u,1],[u,.77],[next,.77],[next,1],.56);
+    tri([0,.77,0],inside[j],inside[i],[.5,.5],flat(inside[j]),flat(inside[i]),.52);
+    tri([0,0,0],rings[0][i],rings[0][j],[.5,.5],flat(rings[0][i]),flat(rings[0][j]),.75);
+    u=next;
+  }
+  return done();
+}
+function cofferLid(){
+  const {quad,done}=chestBuilder(),N=12,at=(x,r,i)=>[x,r*Math.sin(i*Math.PI/N),r*Math.cos(i*Math.PI/N)];
+  // With the hinge along X and the barrel arc rising along Y.
+  for(let i=0;i<N;i++){
+    let j=i+1,u=i/N,v=j/N;
+    const A=at(-.85,.58,i),B=at(.85,.58,i),C=at(.85,.58,j),D=at(-.85,.58,j);
+    quad(A,B,C,D,[0,u],[1,u],[1,v],[0,v]);
+    const a=at(-.85,.526,i),b=at(.85,.526,i),c=at(.85,.526,j),d=at(-.85,.526,j);
+    quad(a,d,c,b,[0,u],[0,v],[1,v],[1,u],.63);
+    quad(A,D,d,a,[0,u],[0,v],[.12,v],[.12,u],.8);
+    quad(B,b,c,C,[1,u],[.88,u],[.88,v],[1,v],.8);
+  }
+  for(const i of [0,N]){
+    const A=at(-.85,.58,i),B=at(.85,.58,i),a=at(-.85,.526,i),b=at(.85,.526,i);
+    if(i===0)quad(A,a,b,B,[0,0],[0,.1],[1,.1],[1,0],.85);
+    else quad(A,B,b,a,[0,0],[1,0],[1,.1],[0,.1],.85);
+  }
+  return done();
+}
 let _chest = null;
 function chestTemplate() {
   if (_chest) return _chest;
   const g = new THREE.Group();
-  const wood = toon(0xffffff, woodTexture({ base: 0x8a5530, rows: 4, seed: 77, w: 256, h: 128 }));
-  const gold = toon(0xffffff, goldTexture({ base: 0xffcd77 }));
-  const iron = toon(0x2a2420);
-  const box = new THREE.Mesh(new RoundedBoxGeometry(1.7, 1.0, 1.15, 2, 0.12), wood); box.position.y = 0.5; g.add(box);
-  const lidGeo = new THREE.CylinderGeometry(0.58, 0.58, 1.7, 12, 1, false, 0, Math.PI); lidGeo.rotateZ(Math.PI / 2);
-  const lid = new THREE.Mesh(lidGeo, wood); lid.position.set(0, 1.0, -0.12); lid.rotation.x = -0.55; g.add(lid);
+  // Salt-aged oak and bronze trim keep the recognizable pickup silhouette.
+  // This is shared display art only; the existing loot values, lifetime,
+  // claim radius, map marker, and beam animation stay exactly as before.
+  const wood = toon(0xffffff, woodTexture({ base: 0x68432a, rows: 5, seed: 77, w: 256, h: 128, seams: 0x1e130c, nails:false }),{vertexColors:true});
+  const brass = toon(0xffffff, goldTexture({ base: 0xcba15b }));
+  const gold = toon(0xffffff, goldTexture({ base: 0xffcc71 }));
+  const iron = toon(0x302820);
+  const box=new THREE.Mesh(cofferBody(),wood);g.add(box);
+  const lid=new THREE.Mesh(cofferLid(),wood),angle=-.67;lid.rotation.x=angle;lid.position.set(0,.99-.58*Math.sin(angle),-.56+.58*Math.cos(angle));g.add(lid);
+  // Thin straps follow the actual barrel lid, with the same hinge transform.
+  // Open bands omit invisible end caps; the lid never changes its position.
+  const bands=[];lid.updateMatrix();
   for (const x of [-0.6, 0.6]) {
-    const b = new THREE.Mesh(new RoundedBoxGeometry(0.16, 1.04, 1.2, 1, 0.04), gold); b.position.set(x, 0.5, 0); g.add(b);
+    for(const z of [-.572,.572])bands.push(new THREE.BoxGeometry(.14,.89,.036).translate(x,.5,z));
+    const stripGeo=new THREE.CylinderGeometry(.586,.586,.142,12,1,true,0,Math.PI);
+    stripGeo.rotateZ(Math.PI/2);stripGeo.translate(x,0,0);stripGeo.applyMatrix4(lid.matrix);bands.push(stripGeo);
   }
-  const lock = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.36, 0.1, 1, 0.04), gold); lock.position.set(0, 0.8, 0.6); g.add(lock);
-  const key = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.04), iron); key.position.set(0, 0.78, 0.66); g.add(key);
-  // heaped coins + glowing gems
-  const coinGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.06, 10);
-  const r = rng(5);
-  const coinGlow = glowMat(0xffcd77, 1.35);
-  for (let i = 0; i < 16; i++) {
-    const c = new THREE.Mesh(coinGeo, i % 3 ? gold : coinGlow);
-    c.position.set((r() - 0.5) * 1.3, 1.02 + r() * 0.25, (r() - 0.5) * 0.8); c.rotation.set(r() * 1.2, r() * 3, r() * 1.2); g.add(c);
+  const hardware=mergeGeometries(bands);for(const b of bands)b.dispose();
+  g.add(new THREE.Mesh(hardware,brass));
+  const lock = new THREE.Mesh(new RoundedBoxGeometry(0.27, 0.31, 0.09, 1, 0.025), brass); lock.position.set(0, 0.8, 0.6); g.add(lock);
+  const key = new THREE.Mesh(new THREE.CylinderGeometry(.037,.037,.018,10), iron);key.rotation.x=Math.PI/2;key.position.set(0,.826,.651);g.add(key);
+  const keyStem=new THREE.Mesh(new THREE.BoxGeometry(.038,.076,.018),iron);keyStem.position.set(0,.78,.651);g.add(keyStem);
+  // The original individually drawn large coins looked like glowing discs.
+  // Use two shared instance batches of smaller coins and restrained gold
+  // highlights, preserving a visible, valuable pile without frame cost.
+  const coinGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.034, 9);
+  const r = rng(5),coinGlow=glowMat(0xffcd77,1.08),dummy=new THREE.Object3D();
+  const coins=new THREE.InstancedMesh(coinGeo,gold,22),highlights=new THREE.InstancedMesh(coinGeo,coinGlow,6);
+  let a=0,b=0;
+  for(let i=0;i<28;i++){
+    const lane=i<21?0:1;
+    dummy.position.set((r()-.5)*1.34,0.91+lane*.105+r()*.095,(r()-.5)*.75);
+    dummy.rotation.set((r()-.5)*.8,r()*6.283,(r()-.5)*.8);dummy.updateMatrix();
+    if(i%5===0)highlights.setMatrixAt(b++,dummy.matrix);else coins.setMatrixAt(a++,dummy.matrix);
   }
-  const gemCols = [0xfa0d0d, 0x4ee37a, 0x5ab8ff];
-  for (let i = 0; i < 3; i++) {
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), glowMat(gemCols[i], 2.2));
-    gem.position.set((i - 1) * 0.42, 1.28, (r() - 0.5) * 0.4); g.add(gem);
+  for(const m of [coins,highlights]){m.instanceMatrix.needsUpdate=true;m.computeBoundingBox();m.computeBoundingSphere();g.add(m);}
+  const gemCols=[0xb52940,0x259c70,0x2f84c7];
+  for(let i=0;i<3;i++){
+    const gem=new THREE.Mesh(new THREE.OctahedronGeometry(.137,0),glowMat(gemCols[i],1.15));
+    gem.position.set((i-1)*.38,1.09,(r()-.5)*.32);gem.rotation.set(.18*i,.63*i,0);g.add(gem);
   }
-  g.add(outlineFor(box, 0.05), outlineFor(lid, 0.05));
+  // The real rim and the thin wood shell form their own silhouette.
   // vertical light beam so loot is easy to spot
   const beamMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
@@ -62,7 +140,7 @@ function mapChestTemplate() {
   });
   g.traverse(o => { if (o.isMesh && o.material === base.userData.beamMat) { o.material = _mapBeam; o.scale.set(1.35, 1.5, 1.35); } });
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.0, 32), glowMat(0xff2a1a, 1.8)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring);
-  const scroll = new THREE.Group(); scroll.position.set(0, 2.35, 0);
+  const scroll = new THREE.Group(); scroll.position.set(0, 2.53, 0);
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.95), toon(0xf0dcaa, null, { side: THREE.DoubleSide })); scroll.add(paper);
   for (const y of [0.5, -0.5]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.5, 8), toon(0x6b3b17)); r.rotation.z = Math.PI / 2; r.position.y = y; scroll.add(r); }
   const xm = glowMat(0xff2a1a, 2.0);
