@@ -1343,12 +1343,21 @@ function seaLimit(x, z, h, surf) { if (surf !== FOOT_SWIM.seaY) return false;
   if (SAIL_ALL_FOOT) return false; // free swim to canoe / ship / islets
   if (h < FOOT_SWIM.maxSea) return true;
   if (!COASTM || surf - h <= FOOT_SWIM.depth) return false; const [lx, lz] = worldToTown(x, z); return CO.inPoly(lx, lz, CO.SAFE); }
+const WRECK_WHARF={x:298.5,z:263.5,y:1.34,len:38,hw:1.8};
+function salvageDeck(x,z){
+  const w=WRECK_WHARF,dx=x-w.x,dz=z-w.z;
+  if(Math.abs(dx+dz)>w.hw*Math.SQRT2) return null;
+  const d=(dz-dx)*Math.SQRT1_2;
+  return d>=0 && d<=w.len ? w.y : null;
+}
 // Skip unrelated terrain cells before testing for vegetation around the west approach.
 function coveVerge(x,z){
   return COASTM && x>=-650 && x< -558 && z> -397 && z< -249 && shoreClear(...worldToTown(x,z));
 }
 // From the boardwalk to the jetty, up the ten risers, then onto the springboard.
-export function coveDeckAt(x, z) { if (!COASTM) return null; const [lx, lz] = worldToTown(x, z), J = CO.SWIM_COVE.jetty, a = J.lx0 - lx, dz = Math.abs(lz - J.lz);
+export function coveDeckAt(x, z) {
+  const pier=salvageDeck(x,z); if(pier!==null&&(LAYER===null||LAYER>=pier-.55))return pier;
+  if (!COASTM) return null; const [lx, lz] = worldToTown(x, z), J = CO.SWIM_COVE.jetty, a = J.lx0 - lx, dz = Math.abs(lz - J.lz);
   const aS = J.lx0 - J.lx1, aT0 = J.lx0 - J.tower.lx0, aT1 = J.lx0 - J.tower.lx1;
   if(PV2 && a<0 && !(typeof location!=='undefined'&&/[?&]boardwalkArt=0(?:&|$)/.test(location.search)))return boardwalkAt(lx,lz);
   if (a < 0 || a > J.lx0 - J.board.lx1 || dz > J.tower.hw) return null;
@@ -3557,6 +3566,369 @@ function goldPirateStatue(root, low) {
     lod.addLevel(g, 0); lod.addLevel(new THREE.Group(), low ? 70 : 140); root.add(lod);
   }).catch(e => console.warn('[ruins] gold statue', e));
 }
+// A heeled coastal trader at the original cove marker. Keep the broken
+// strakes, ribs and keel on a shared set of hull stations, even on Low.
+function coveTrader(k,wx,wz,low){
+  const edge=0xb58b5c,oak=0x694736,pitch=0x362825,verdigris=0x38605c,iron=0x343535,flax=0xb49363;
+  const wood=[0x986943,0x82563c,0x916446,0x996d4e,0x705040,0x906650];
+  const timber=i=>wood[Math.abs(i*7+3)%wood.length];
+  // Reuse the already-loaded wood, planks, canvas and stone programs.
+  // Bake the waterline into local vertex colour only on low wreck pieces:
+  // no new global scene shader branch, shader variant or texture.
+  const wetColor=new THREE.Color(),wetP=new THREE.Vector3(),wetBox=new THREE.Box3();
+  const put=(geo,c,mat=2,m=null)=>{
+    const mid=mat===17?15:mat===18?2:mat===19?12:mat===20?3:mat;
+    if(typeof c==='number'&&(mat===2||mat===17||mat===18||mat===20||mat===3)){
+      const frame=k.stack[k.stack.length-1].clone();if(m)frame.multiply(m);
+      geo.computeBoundingBox();wetBox.copy(geo.boundingBox).applyMatrix4(frame);
+      if(wetBox.min.y<1.4){
+        const tones=Array.from({length:12},(_,i)=>{
+          const t=i/11;return wetColor.setHex(c).multiply(new THREE.Color(.34+.66*t,.48+.52*t,.43+.57*t)).getHex();
+        });
+        const color=p=>{
+          wetP.copy(p).applyMatrix4(frame);
+          const t=Math.max(0,Math.min(1,(wetP.y+.16)/1.56));
+          const u=t*t*(3-2*t);
+          return tones[Math.round(u*11)];
+        };
+        return W(k,geo,color,mid,m,false);
+      }
+    }
+    return W(k,geo,c,mid,m,false);
+  };
+  const block=(x,y,z,w,h,d,c,rx=0,rz=0,ry=0,mat=2)=>put(box(w,h,d),c,mat,M(x,y,z,ry,rx,rz));
+  function spar(a,b,r,c,r2=r,mat=2){
+    const start=new THREE.Vector3(...a),axis=new THREE.Vector3(...b).sub(start);
+    const g=cyl(r2,r,axis.length(),r<.08?4:low?5:8);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),axis.clone().normalize()));
+    start.addScaledVector(axis,.5);g.translate(start.x,start.y,start.z);put(g,c,mat===2&&Math.abs(axis.y)>.68?17:mat);
+  }
+  const mix=(a,b,u)=>a.map((v,i)=>v+(b[i]-v)*u);
+  function rope(a,b,sag,r=.041,c=0x544032){
+    const n=low?2:4;
+    for(let i=0,p=a;i<n;i++){
+      const t=(i+1)/n, q=mix(a,b,t);q[1]-=4*t*(1-t)*sag;
+      if(low){
+        const pos=[];
+        for(const d of [[r,0,0],[0,r,r*.5]]){
+          const a1=p.map((x,j)=>x-d[j]),a2=p.map((x,j)=>x+d[j]),b1=q.map((x,j)=>x-d[j]),b2=q.map((x,j)=>x+d[j]);
+          pos.push(...a1,...b1,...a2,...a2,...b1,...b2,...a2,...b1,...a1,...b2,...b1,...a2);
+        }
+        const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();put(g,c,0);
+      }else spar(p,q,r,c,r,0);
+      p=q;
+    }
+  }
+  // Sections are closed clockwise as seen looking aft.
+  function plank(sections,c,mat=2){
+    const pos=[];
+    function quad(a,b,d,e){pos.push(...a,...b,...d,...a,...d,...e);}
+    for(let i=1;i<sections.length;i++){
+      const pre=sections[i-1],cur=sections[i];
+      for(let j=0;j<4;j++)quad(pre[j],pre[(j+1)%4],cur[(j+1)%4],cur[j]);
+    }
+    quad(...sections[0].slice().reverse());quad(...sections.at(-1));
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();put(g,c,mat);
+  }
+  const width=z=>3.88-.009*z*z-.039*Math.max(0,z-5)**2;
+  const sheer=z=>.0048*z*z+Math.max(0,-z-5)*.096;
+  const beam=(z,y)=>Math.max(.13,width(z)*(.99-.026*(y-3.15)**2-.276*Math.max(0,.2-y)));
+  const side=(s,z,y,off=0)=>[s*(beam(z,y)+off),y+sheer(z),z];
+  function strake(s,z0,z1,y,h,d,c,off=0,split=0){
+    const n=Math.max(1,Math.ceil((z1-z0)/(low?6.9:3.5))),frames=[];
+    for(let i=0;i<=n;i++){
+      const z=z0+(z1-z0)*i/n, u=i===n?split:0;
+      const face=[side(s,z,y,off),side(s,z,y,off+d),side(s,z+u,y+h,off+d),side(s,z+u,y+h,off)];
+      frames.push(s===1?face:face.reverse());
+    }
+    plank(frames,c);
+  }
+  const work=(id,fn)=>k.detail('smugglers-'+id,fn);
+  // Preserve the 18 frame and 14 planking selections in old island saves.
+  k.at(M(wx,-2.67,wz,.9,.076,.399),()=>{
+    for(let i=0;i<9;i++)for(const s of [-1,1]){
+      const z=-10.4+i*2.66,pts=[];
+      for(const y of (low?[-1.05,.8,2.8,3.85+(i%3===0?.21:.8)]:[-1.05,-.18,.8,2,3.1,3.85+(i%3===0?.21:.8)])){
+        pts.push([side(s,z-.144,y,-.22),side(s,z-.144,y,.05),side(s,z+.144,y,.05),side(s,z+.144,y,-.22)].reverse());
+        if(s<0)pts.at(-1).reverse();
+      }
+      plank(pts,i%3?oak:0x7b5336);
+    }
+    for(let j=0;j<7;j++)for(const s of [-1,1]){
+      const y=j*.456-.94;
+      strake(s,-11.44,j<5?12.2:-3.15+hash(j,5)*1.55,y,.441,.156,j<4?0x504734:timber(j),.02,j<5?0:.45);
+    }
+    block(0,-1.14,0,.47,.5,23,pitch);
+    spar([0,-.86,10.67],[0,5.62,12.57],.43,oak,.25);
+    block(0,5.97,-10.94,5.31,1.64,.27,verdigris);
+    const mast=[0,3.23,.8],top=[.58,18.56,3.45];
+    spar(mast,top,.46,0x825539,.266);
+    spar([0,4,-6.86],[-1.4,8.34,-9.17],.372,oak,.226);
+    const centre=mix(mast,top,.872);
+    const yard=t=>[centre[0]+t*4.32,centre[1]-t*1.42,centre[2]-t*4.82+.37];
+    spar(yard(-1.09),yard(1.08),.132,oak,.104);
+    work('shell',()=>{
+      if(low){
+        for(const s of [-1,1]){
+          for(let j=6;j<=12;j++){
+            const y=j*.456-.94,c=j===11?verdigris:j===10?pitch:timber(j);
+            strake(s,-11.44,j%2?-3.8:-2.7,y,.441,.13,c,.014,.32);
+            strake(s,j%2?3.6:2.8,12.24,y,.441,.13,c,.014,-.24);
+          }
+          strake(s,-11.5,-2.7,4.58,.21,.24,oak,.06);
+          strake(s,3.3,12.24,4.58,.21,.24,oak,.06);
+          // Remaining stern walls and distinctive green boarding.
+          block(s*2.7,6.2,-9,.18,2.2,4.1,verdigris);
+          block(s*2.81,6.3,-9.2,.12,1.08,1.52,0x252e2b);
+          block(s*2.87,6.28,-9.2,.09,.12,1.64,edge);
+          block(s*2.75,7.36,-9,.22,.19,4.17,edge);
+        }
+        for(const z of [-8,-5,1,5,9])block(0,3.68+sheer(z),z,width(z)*1.80,.25,.29,oak);
+        for(const z of [-7.6,6.1,9.7])block(0,3.95+sheer(z),z,Math.max(1.1,width(z)*1.8),.18,2.6,timber(Math.floor(z)));
+        block(0,6.12,-11.16,5.28,2.10,.2,0x263130);
+        for(const x of [-2.03,-1.02,0,1.02,2.03])block(x,6.15,-11.29,.12,1.92,.15,edge);
+        block(0,7.53,-9.3,5.43,.18,4.1,oak);
+        spar([0,-.96,10.52],[0,5.94,12.81],.51,oak,.37);
+        const bow=[0,6.84,17.32];
+        spar([0,4.33,8.37],bow,.27,oak,.13);
+        for(const s of [-1,1])rope(side(s,9,3.28),bow,.55,.054);
+        return;
+      }
+      for(const s of [-1,1]){
+        for(let j=5;j<13;j++){
+          const y=j*.456-.94,c=j===11?verdigris:j===10?pitch:timber(j+(s+1));
+          if(j>6)strake(s,-11.44,-3.97+hash(j,s)*1.75,y,.441,.16,c,.013,.81-hash(s,j)*1.61);
+          const a=(j===8||j===11?4.3:1.5)+hash(j,s*4)*2;
+          strake(s,a,12.24,y,.441,.151,c,.016);
+          if(j>6&&j<11&&s===1&&j!==9)strake(s,-2.6,1.26,y,.39,.14,c,-.02,-.66);
+        }
+        for(const [y,h,d,c] of [[2.83,.23,.28,pitch],[3.11,.089,.25,edge],[4.58,.235,.26,oak],[4.82,.073,.24,edge]]){
+          strake(s,-11.5,-2.71,y,h,d,c,.06,.3);
+          strake(s,3.56,12.24,y,h,d,c,.06);
+        }
+        for(let j=0;j<6;j++){
+          const z=-9.1+j*3.59;
+          if(Math.abs(z)<2)continue;
+          const a=side(s,z,2.7,.25);
+          spar(a,side(s,z,4.76,.23),.107,iron,.092,0);
+          if(!low)for(const y of [2.99,3.62,4.45]){
+            const p=side(s,z,y,.32);spar(p,[p[0]+.055*s,p[1],z],.06,0xaf925a,.054,0);
+          }
+        }
+      }
+      // Hood ends buried in the stem, a missing hawse plank and a raked
+      // forefoot. The keel continues into the reef instead of ending in air.
+      for(const s of [-1,1]){
+        for(let i=0;i<7;i++){
+          const y=1.69+i*.535;
+          const frames=[11.52,12.23,12.43+.041*i].map((z,j)=>{
+            const w=j===2?.069:beam(z,y)+.066;
+            const a=[[s*.02,y,z],[s*w,y,z],[s*w,y+.526,z],[s*.02,y+.526,z]];
+            return s>0?a:a.reverse();
+          });
+          plank(frames,i===5?verdigris:timber(i+3));
+        }
+      }
+      spar([0,-.96,10.52],[0,5.94,12.81],.51,oak,.37);
+      for(let j=0;j<3;j++)block(0,4.88+.186*j,12.5,.78,.094,.69,iron,.28,0,0,0);
+      // The deck follows the sheer and opens over the collapsed midships hold.
+      for(let i=-4;i<=4;i++){
+        const x=i*.79;
+        function deck(a,b){
+          const span=[];
+          for(let z=a;z<=b+.001;z+=low?2:1.5){
+            const h=sheer(z)+3.96;
+            const edge=t=>Math.min(Math.max(t,-width(z)+.08),width(z)-.08);
+            if(edge(x+.378)-edge(x-.378)<.05)continue;
+            span.push([[edge(x-.378),h,z],[edge(x+.378),h,z]]);
+          }
+          if(span.length>1){
+            const pos=[];
+            for(let j=1;j<span.length;j++){
+              const [a,b]=span[j-1],[c,d]=span[j];
+              pos.push(...a,...c,...b,...b,...c,...d);
+            }
+            const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();put(g,timber(i+23));
+          }
+        }
+        if(i>0&&i<4){deck(-11,-3+(i%3));deck(3+(i%2),12);}
+        else deck(-11,12);
+      }
+      for(const z of [-8,-5,-2,1,4,7,9])block(0,3.65+sheer(z),z,width(z)*1.89,.32,.3,oak);
+      // Close the underwater stern to the last station and add a rudder.
+      const stern=[];
+      for(const y of [-.96,-.33,.35,1.1,2.2,3.27,4.1]){
+        const h=y+sheer(-11.44),w=beam(-11.44,y)+.086;
+        stern.push([[-w,h,-11.25],[w,h,-11.25],[w,h,-11.49],[-w,h,-11.49]]);
+      }
+      plank(stern,oak);
+      for(let i=0;i<6;i++)block(0,1.24+.69*i,-11.51,2*beam(-11.44,.006+i*.69),.674,.242,timber(i));
+      spar([0,-.56,-11.76],[0,4.94,-11.76],.16,oak);
+      block(0,1.31,-12.23,.24,3.09,.94,oak,-.073);
+      for(const y of [.31,2.27,3.42])block(0,y,-11.82,.48,.133,.64,iron,0,0,0,0);
+      for(const s of [-1,1]){
+        for(let j=0;j<5;j++)block(s*2.63,5.12+j*.37,-8.97,.192,.356,4.17,j>2?0x335751:timber(j));
+        for(const z of [-10.92,-9.43,-7])block(2.76*s,6.24,z,.23,2.69,.26,oak);
+        block(2.75*s,7.32,-9,.24,.18,4.16,edge);
+        block(2.75*s,6.94,-9,.27,.135,4.12,pitch);
+        block(1.68*s,6.05,-7,1.96,2.25,.18,0x76604b);
+        block(.74*s,5.93,-6.9,.19,2.25,.22,pitch);
+        block(2.66*s,6.07,-8.33,.46,1.02,1.5,0x273333);
+        for(const u of [-.75,-.29,.24,.76])block(s*2.905,6.1,-8.33+u,.104,1.18,.088,edge);
+        for(const y of [5.53,6.65])block(s*2.886,y,-8.33,.18,.12,1.7,oak);
+      }
+      for(let j=-2;j<=2;j++){
+        const x=j*1.022;
+        block(x,6.24,-11.14,.96,1.27,.19,0x202827);
+        for(const dx of [-.48,0,.48])block(x+dx,6.24,-11.28,.075,1.37,.12,edge);
+        block(x,6.28,-11.25,.97,.069,.1,0x997149);
+      }
+      for(const y of [5.39,7,7.39])block(0,y,-11.19,5.84,.17,.32,y===7?pitch:edge);
+      for(let i=-6;i<=6;i++){
+        const len=i>2?2.15+hash(i,9)*1.26:4.67;
+        block(.446*i,7.52,-11.38+len/2,.433,.17,len,timber(i),i>3?.045:0);
+      }
+      block(0,7.16,-6.96,5.58,.39,.24,oak);
+      for(let i=0;i<3;i++)spar([i*.16-1.5,8.1,-9],[-1.67+i*.33,8.55+hash(i,4)*.86,-9.48],.074,edge,.017);
+      const bow=[0,6.84,17.32];
+      spar([0,4.33,8.37],bow,.27,oak,.13);
+      for(const s of [-1,1])rope(side(s,9,3.28),bow,.55,.054);
+      rope([0,2,12],bow,.19,.06);
+      if(!low)for(let i=0;i<6;i++){
+        const a=side(1,-2.27+hash(i,9),1.9+i*.383,.04);
+        spar(a,[a[0]+hash(4,i)*.4,a[1]-.57,a[2]+1.37],.115,timber(i),.024);
+      }
+    });
+    work('cordage',()=>{
+      for(const t of (low?[.06,.31,.62,.85,.96]:[.06,.103,.31,.62,.76,.85,.895,.96])){
+        const r=.495-.19*t;
+        spar(mix(mast,top,t),mix(mast,top,t+.011),r,t>.8?flax:iron,r,0);
+      }
+      for(let j=0;j<4;j++)spar([.46+j*.069,18.41,3.45],[.47+j*.12,18.82+hash(j,3)*.81,3.67],.073,edge,.012);
+      for(const s of [-1,1]){
+        const b=mix(mast,top,.768),a=side(s,-4.9,4.84,.1),c=side(s,-2.8,4.87,.14);
+        rope(yard(s),mix(mast,top,.994),.35,.042);
+        rope(a,b,.19,.046);
+        rope(c,b,.17,.052);
+        rope(yard(s),side(s,s===1?-8:9,4.64),.91,.04);
+        if(!low)for(let j=1;j<=6;j++){
+          const t=j*.116,aa=mix(a,b,t),cc=mix(c,b,t);
+          aa[1]-=.76*t*(1-t);cc[1]-=.68*t*(1-t);
+          spar(aa,cc,.028,0x584531,.026,0);
+        }
+      }
+      rope([0,6.84,17.32],mix(mast,top,.97),1,.048);
+      rope([-.26,17,3.42],[-1.4,8.31,-9.17],1.9,.059);
+      rope([-1.32,8.28,-9.16],[-3.1,4.9,-11.31],.42);
+      spar([-.34,5.2,-3.9],[3.6,4.58,2.26],.22,oak,.13);
+      // The old sail hangs with gravity, its foot ripped along the seams.
+      // Reverse faces share the surface with opposite winding for back-face culling.
+      const pos=[],paint=[],normal=[];
+      const N=low?11:19,rows=low?3:4;
+      const sail=(u,v,len)=>{
+        const p=yard(u),drop=len*v;
+        p[0]-=.35*drop+Math.sin(v*2.8)*.94+.13*Math.cos(u*27)*v;
+        p[1]-=.97*drop+.1;p[2]-=.118*drop+.18*Math.sin(u*19);return p;
+      };
+      function face(a,b,c,col){
+        // Smooth the cloth over the folded panels, including the back.
+        for(const s of [1,-1])for(const v of (s===1?[a,b,c]:[c,b,a])){
+          pos.push(...v); paint.push(col);
+          const r=(v[2]-centre[2])*.92;
+          const n=new THREE.Vector3(.78+.125*Math.sin(r),-.16+.12*Math.cos(v[1]),.62-.082*Math.cos(r)).normalize();
+          normal.push(s*n.x,s*n.y,s*n.z);
+        }
+      }
+      const end=j=>3.96+1.61*Math.cos(j*4/N)+1.62*hash(j,11)-((j%7===2||j%11===3)?2.19:0);
+      for(let i=0;i<N;i++){
+        const a=-.967+1.93*i/N,b=a+1.93/N;
+        const cut=i/N>.29&&i/N<.47;
+        for(let j=0;j<rows;j++){
+          if((cut&&j>0)||(i%9===4&&j>rows*.59)||(!low&&(i===25||i===26)&&j===3))continue;
+          const u=j/rows,v=(j+1)/rows;
+          const A=sail(a,u,end(i)),B=sail(b,u,end(i+1)),D=sail(a,v,end(i)),C=sail(b,v,end(i+1));
+          const tint=j===0?0x967553:j===rows-1?0xaf9773:i%4===0?0xd1b688:0xe1c9a3;
+          face(A,D,C,tint);face(C,B,A,tint);
+        }
+        if(!low&&i%4===0)spar(yard(a),sail(a,.097,end(i)),.036,flax);
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3));
+      put(g,(_,i)=>paint[i],19);
+    });
+  });
+  work('shoal',()=>{
+    // A fractured tooth shows exactly where the hull stove in.
+    for(const [ox,oz,h,w] of [[3.25,-1.51,1.46,1.76],[4.33,-2.48,.49,1.27],
+        [3.81,-3.25,.24,.91],[4.42,-1.62,.14,.84],[-3.77,-.87,.35,1.03]]){
+      const x=wx+ox,z=wz+oz, floor=H(x,z)-.72;
+      const g=jitter(cyl(w*.7,w*1.54,h-floor,7),.14,Math.floor(ox*41));
+      const p=g.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const u=p.getX(i),v=p.getZ(i);
+        if(p.getY(i)>0)p.setY(i,(h-floor)*.5+.25*u-.13*v);
+      }
+      g.computeVertexNormals();
+      put(g,0x787269,20,M(x,(h+floor)/2,z,ox));
+    }
+    // A grounding reef reaches up from the local seabed to the keel.
+    for(let i=0;i<(low?1:4);i++){
+      const off=i<7?0:(hash(i,2)-.5)*9,t=(i%7-3)*3.18;
+      const x=wx+.783*t+.622*off,z=wz+.622*t-.783*off;
+      const floor=H(x,z)-1, high=i<7?-2.31:-3.47+hash(i,3)*1.54;
+      put(jitter(new THREE.IcosahedronGeometry(1,low?0:1),.17,17+i),0x625f4f,3,
+        M(x,floor,z,hash(i,5),0,0,[3.46,Math.max(1,high-floor),3.73]));
+    }
+  });
+  // Ten old deck bays and eight piles retain their editor order. All new
+  // shoreward spans use the same solid deck width and height as foot physics.
+  const {x,z,y,len,hw}=WRECK_WHARF;
+  k.at(M(x,0,z,-Math.PI/4),()=>{
+    const step=len/84;
+    function board(i){
+      const w=hw*2-.016-.07*hash(i,17);
+      block(.024*Math.sin(i),y-.099,step*(i+.5),w,.198,step-.016,timber(i),0,0,.004*Math.sin(i),18);
+    }
+    function post(s,d){
+      const px=s*(hw-.063),bx=x+(px-d)*Math.SQRT1_2,bz=z+(px+d)*Math.SQRT1_2;
+      const bottom=H(bx,bz)-1.1,top=y+.735+.13*hash(d,s);
+      if(low)block(px,(bottom+top)/2,d,.29,top-bottom,.29,oak);else spar([px,bottom,d],[px,top,d],.178,oak,.16);
+    }
+    for(let i=0;i<10;i++){
+      board(i);
+      if(i%3===0)for(const s of [-1,1])post(s,1+i*4);
+    }
+    work('pier',()=>{
+      // Closed structural deck with individual top boards. All 74
+      // extension boards retain their real dimensions and height without
+      // rendering unseen internal plank faces.
+      block(0,y-.125,47*step,hw*2-.06,.13,74*step,pitch);
+      for(let i=10;i<84;i++){
+        const w=hw*2-.016-.07*hash(i,17);
+        put(new THREE.PlaneGeometry(w,step-.013).rotateX(-Math.PI/2),timber(i),18,M(.024*Math.sin(i),y,step*(i+.5),.004*Math.sin(i)));
+      }
+      for(let j=0;j<=9;j++){
+        const d=1+4*j;
+        block(0,y-.349,d,3.97,.24,.32,oak);
+        for(const s of [-1,1]){
+          const px=s*(hw-.063);
+          if(j%3!==0)post(s,d);
+          for(const off of (low?[]:[.45]))spar([px,y+off,d],[px,y+off+.085,d],.183,flax,.18,0);
+          if(j<9){
+            rope([px,y+.46,d],[px,y+.46,d+4],.238,.045,flax);
+            if(j>1&&!low&&j%2===0)spar([px,y-1.58,d],[px,y-.39,d+1.52],.113,oak);
+          }
+          if(!low&&j%2===0)spar([px,y+.13,d],[px,y+.2,d],.176,iron,.176,0);
+        }
+      }
+      for(const s of [-1,1])block(s*1.28,y-.47,len*.5,.25,.54,len,pitch);
+      if(!low)for(let i=0;i<84;i+=12)for(const s of [-1,1])block(s*1.32,y+.006,(i+.5)*step,.062,.016,.062,iron,0,0,0,0);
+      for(let j=0;j<(low?1:2);j++)put(new THREE.TorusGeometry(.282+.067*j,.038,4,low?12:16),flax,0,M(-.991,y+.045,len-2.78,0,Math.PI*.5));
+      spar([-1.68,y-1.21,len-.57],[-1.23,y-.9,len+1.45],.111,oak);
+    });
+  });
+}
+
 export function buildInland(A, low, F, terrainTorches = null, skullRock = null, vault = null, mappedDigs = false) {
   const k = new Kit(); k.ao = (x, y, z) => 0.6 + 0.4 * sm(0, 2.6, y - H(x, z));
   // Lighthouse: banded tower, gallery, optics, and the open stone forecourt.
@@ -3806,23 +4178,29 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
     { const [ax, az] = toW(0, -11.75); addBox(ax, az, 2.6, 1.3, R,SKULL_TUNNELS?{y0:y-.2,y1:y+2.4}:undefined); const [qx, qz] = toW(0, -10.4); INTERACT.push({ id: 'skull_idol_altar', area: 'jungle_ruins', x: qx, z: qz, r: 2.2, label: 'E · IDOL ALTAR · 21 SHARDS' }); }   // [ruins] 21 Idol Shards -> Golden Idol
   }
   KPG = 'cove';
-  // smugglers' cove: plank-built wreck on its side, broken masts, torn sail, a jetty with nets, crates, a campfire
-  { const c = COVES[0], wx = c[0] - 8, wz = c[1] + 6; poi('cove', "Smugglers' cove + shipwreck", wx, wz);
-    k.at(M(wx, -1.0, wz, 0.9, 0, 0.42), () => {
-      for (let r = 0; r < 9; r++) { const zz = -11 + r * 2.8, wdt = 3.6 * Math.cos((zz / 15) * 1.2); for (const s of [-1, 1]) W(k, box(0.35, 5, 0.35), 0x4a3020, 2, M(s * wdt, 2, zz, 0, 0, s * 0.25), false); }
-      for (let pl = 0; pl < 8; pl++) { const yy = -0.3 + pl * 0.6; if (pl === 5) continue; for (const s of [-1, 1]) W(k, box(0.16, 0.55, 22 - pl * 0.6), pl % 2 ? 0x6b4a2a : 0x5a3c22, 2, M(s * (3.0 - Math.abs(pl - 3) * 0.25), yy, 0, 0, 0, s * 0.2)); }
-      W(k, box(6.6, 0.3, 21), 0x3e2a18, 2, M(0, 4.2, 0), false); W(k, new THREE.ConeGeometry(3.4, 7, 4), 0x5a3c22, 2, M(0, 1.8, 14, Math.PI / 4, Math.PI / 2, 0, [1.1, 1, 0.7]));
-      W(k, box(5.2, 3, 6), 0x6b4a2a, 2, M(0, 5.8, -9)); W(k, cyl(0.4, 0.5, 15, 7), WOOD_D, 2, M(0, 11, 2, 0, 0.3)); W(k, cyl(0.3, 0.4, 6, 7), WOOD_D, 2, M(0, 6, -4, 0, -0.9));
-      const sail = new THREE.PlaneGeometry(7, 5, 6, 4), P = sail.attributes.position; for (let i = 0; i < P.count; i++) { P.setZ(i, Math.sin(P.getX(i) * 0.6) * 0.5); if (P.getY(i) < -1.5 && hash(i, 3) > 0.5) P.setY(i, P.getY(i) + 1.2); }
-      k.add(sail, 0xe2d4b6, { m: M(0, 12, 2.8, 0, 0.3, 0.15), outline: false, mat: 12 }); });
-    addBox(wx, wz, 9, 26, 0.9);
-    const jx = c[0] + 20, jz = c[1] - 20, jy = 1.5;
-    for (let i = 0; i < 10; i++) { const x = jx - i * 1.25, z = jz + i * 1.25; W(k, box(3, 0.22, 1.2), WOOD_L, 2, M(x, jy, z, -0.78), false); if (i % 3 === 0) for (const s of [-1, 1]) W(k, cyl(0.15, 0.17, 4, 6), WOOD_D, 2, M(x + s * 1.1, jy - 1.4, z + s * 1.1), false); }
-    const cx = jx + 5, cz = jz - 5, cy = H(cx, cz);
-    for (let i = 0; i < 5; i++) crate(k, M(cx + 2 + hash(i, 4) * 3, H(cx + 2, cz - 3), cz - 3 - i * 1.5, hash(i, 5)), 1.2);
-    for (let i = 0; i < 3; i++) barrel(k, M(cx - 2 + i * 1.4, H(cx - 2, cz + 2), cz + 2 + hash(i, 6)));
-    for (let i = 0; i < 6; i++) W(k, jitter(new THREE.IcosahedronGeometry(0.35, 0), 0.2, i), 0x7d766e, 3, M(cx + Math.cos(i) * 1.1, cy + 0.15, cz + 6 + Math.sin(i) * 1.1), false); F.push({ x: cx, y: cy + 0.3, z: cz + 6, fire: true });
-    addCirc(cx + 3.5, cz - 6, 3.5); addCirc(cx - 0.6, cz + 2.5, 2.2); }
+  // Smugglers' Cove. Keep the quest pin and rotated hull exclusion in place.
+  { const c=COVES[0],wx=c[0]-8,wz=c[1]+6;
+    poi('cove',"Smugglers' cove + shipwreck",wx,wz);
+    k.visualSection("smugglers-wreck",()=>coveTrader(k,wx,wz,low));
+    addBox(wx,wz,9,26,.9);
+    // Salvage sits on the dry strand beside the jetty.
+    for(let i=0;i<5;i++){
+      const x=293.7+(i%2)*1.73,z=257.2+Math.floor(i/2)*1.58;
+      crate(k,M(x,Htri(x,z)-.066,z,hash(i,5)*.39),1.2);
+    }
+    for(let i=0;i<3;i++){
+      const x=300.94+i*1.34,z=266.37+hash(i,6)*.67;barrel(k,M(x,Htri(x,z)-.074,z));
+    }
+    const cx=304.23,cz=261.73,cy=Htri(cx,cz);
+    for(let i=0;i<6;i++){
+      const x=cx+Math.cos(i)*.729,z=cz+Math.sin(i)*.729;
+      W(k,jitter(new THREE.IcosahedronGeometry(.38,1),.18,i),0x786d64,3,M(x,Htri(x,z)+.1,z),false);
+    }
+    k.detail('smugglers-hearth',()=>{for(let i=0;i<4;i++)W(k,cyl(.08,.123,1.02,6),0x402b1f,2,M(cx,cy+.127+i*.067,cz,i*1.88,1.51),false);});
+    F.push({x:cx,y:cy+.34,z:cz,fire:true});
+    Object.assign(addCirc(294.55,258.66,2.29),{ox:290.5,oz:269});
+    Object.assign(addCirc(302.28,266.7,1.78),{ox:286.4,oz:277.5});
+  }
   // Stable signal and quest anchor at the market entrance. The area
   // loader streams the distillery separately from the permanent island kit.
   poi('gallows', 'Gallows Rum Works', 110, -320, { clear: 34 });
