@@ -1160,7 +1160,8 @@ async function build(p, def, opts) {
     if (def.pants) pantsBand(it, 1);
     if (F.hide) it.v5hide = F.hide; return it; }
   if (p.female && p.v7 && def.pants && p.v5 && def.v5) return buildV5(p, {...def, dyeY: V7F_PANTS_DYE_Y}, opts, low, body, skel, names);
-  if (!p.female && p.v7 && body.userData.sourceLocked && V7M_PAINT[def.id]) { const u = V7M_PAINT[def.id];
+  // V9's sculpted nose rises above the legacy flat paint shell. Use its fitted skin patch, keeping the same authored alpha mask.
+  if (!p.female && p.v7 && body.userData.sourceLocked && V7M_PAINT[def.id]) { const u = p.v9 ? 'assets/pirates/items/v7m_paint/facepaint_retardio_male_v9_' + (gfxFlags.nativeTex && !gfxFlags.phoneMode ? 'hi' : 'lo') + '.glb' : V7M_PAINT[def.id];
     return buildV5(p, {...def, v5:{male:{hi:u,lo:u}}, crownFit:false, noFlatten:true, v5dy:0}, opts, low, body, skel, names); }
   if (!p.female && p.v7 && body.userData.sourceLocked && V7M_FITS[def.id] && !V7M_SKIP.has(def.id)) {
     const F=V7M_FITS[def.id];
