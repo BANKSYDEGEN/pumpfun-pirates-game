@@ -65,6 +65,25 @@ export function loadNatureKit(low, renderer = null) {
   if (!_natP) { _natP = loadNatureKit0(low, renderer); _natP.catch(() => { _natP = null; }); }
   return _natP;
 }
+export function installTownTrimShader(mat,low) {
+  mat.onBeforeCompile = (s) => { // A channel of the trim albedo = emissive mask (lit windows, lantern glass)
+    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      #ifdef USE_MAP
+      { float em = 1.0 - texture2D(map, vMapUv).a; totalEmissiveRadiance += diffuseColor.rgb * em * 1.35; }
+      #endif`).replace('#include <map_fragment>', low ? `#include <map_fragment>
+      #ifdef USE_MAP
+      // The authored amber trim tile uses alpha=0 as an emissive mask, not transparency.
+      // Some compact atlas encoders clear RGB where alpha is zero. Restore the original
+      // linear amber only where that specific tile has lost its colour; keep other trim.
+      if (vMapUv.x > .895 && vMapUv.x < .918 && vMapUv.y > .910 && vMapUv.y < .948 &&
+          diffuseColor.a < .08 && max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b) < .02) {
+        diffuseColor.rgb = vec3(1., .64448, .14703);
+      }
+      #endif
+      diffuseColor.a = opacity;` : '#include <map_fragment>\ndiffuseColor.a = opacity;');
+  };
+  mat.customProgramCacheKey = () => 'townkit_' + (low ? 'l_ambertrim1' : 'h');
+}
 async function loadTownKit0(low, renderer = null) {
   if (_kit) return _kit;
   const gl = await loadKit('town_kit', low, renderer), url = gl.userData.url; gl.scene.updateMatrixWorld(true);
@@ -82,13 +101,7 @@ async function loadTownKit0(low, renderer = null) {
   if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = low ? 4 : 8; } // [v330 perf] phones 2 -> 4: crisper trim at grazing angles (~free)
   const mat = new THREE.MeshToonMaterial({ map, normalMap: low ? null : normalMap, vertexColors: true, gradientMap: softRamp() });
   if (mat.normalMap) mat.normalScale.set(1, 1);
-  mat.onBeforeCompile = (s) => { // A channel of the trim albedo = emissive mask (lit windows, lantern glass)
-    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      #ifdef USE_MAP
-      { float em = 1.0 - texture2D(map, vMapUv).a; totalEmissiveRadiance += diffuseColor.rgb * em * 1.35; }
-      #endif`).replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a = opacity;');
-  };
-  mat.customProgramCacheKey = () => 'townkit_' + (low ? 'l' : 'h');
+  installTownTrimShader(mat,low);
   const bytes = texBytes(map) + (mat.normalMap ? texBytes(normalMap) : 0);
   return (_kit = { geos, geos1, mat, low, url, ktx2: !!gl.userData.ktx2, texBytes: Math.round(bytes), names: Object.keys(geos) });
 }

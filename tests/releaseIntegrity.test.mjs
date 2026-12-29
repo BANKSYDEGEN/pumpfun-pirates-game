@@ -131,3 +131,11 @@ test('Flaming Ship shader and root definitions cannot install as a mixed release
   assert.equal(h.network.filter(p=>p===path).length,1);
  }
 });
+
+test('compact amber glass cannot install with a stale town kit shader',async()=>{
+ const h=harness(),old=await h.caches.open('pfp-v1340');await old.put('./js/main.js',new Response('old coherent release'));
+ assert.ok(h.critical.has('./js/island/townkit.js'));
+ h.mix('js/island/townkit.js');await assert.rejects(h.life('install'),/shell integrity mismatch .\/js\/island\/townkit.js/);
+ assert.deepEqual(h.deleted,[]);assert.equal(await (await old.match('./js/main.js')).text(),'old coherent release');
+ h.mix(null);await h.life('install');await h.life('activate');assert.ok(h.deleted.includes('pfp-v1340'));
+});
