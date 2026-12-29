@@ -1,3 +1,4 @@
+import {skyPhase,sunElevation} from '../skyCycle.js';
 import * as T from 'three';
 import {surface,parquet} from './surfaces.js';
 const V=(...a)=>new T.Vector3(...a), Y=V(0,1,0), X=V(1,0,0),PI=Math.PI;
@@ -17,7 +18,7 @@ const vs=`
 const fs=`
  uniform sampler2D albedo;
  uniform sampler2D shade;
- uniform float time,beat,brass;
+ uniform float time,beat,brass,daylight;
  varying vec3 p, norm, rgb, eye; varying vec2 tx;
  #include <common>
  #include <fog_pars_fragment>
@@ -33,8 +34,11 @@ const fs=`
    float outSun=smoothstep(-1.4,1.35,edge);
    float wave=.5+.5*sin(beat*6.28318);
    float sun=max(0.,dot(n,normalize(vec3(-.44,.57,.6))));
-   vec3 L=mix(vec3(.45,.36,.36),vec3(.95,.73,.64),up);
-   L+=vec3(.8,.57,.38)*(outSun+.4*sun)+vec3(.25,.52,.62)*max(0.,-n.x)*.65;
+   // Only the existing exterior ambient/solar contribution follows the
+   // shared daylight clock. Keep lantern, dance, shelf and indoor light intact.
+   float exteriorDay=mix(1.,.44+.56*daylight,outSun);
+   vec3 L=mix(vec3(.45,.36,.36),vec3(.95,.73,.64),up)*exteriorDay;
+   L+=vec3(.8,.57,.38)*(outSun*daylight+.4*sun*exteriorDay)+vec3(.25,.52,.62)*max(0.,-n.x)*.65*exteriorDay;
    L+=vec3(1.25,.68,.31)*spot(vec2(abs(p.x)-12.,mod(p.z+3.1,6.2)-3.1),26.)*max(.15,1.-abs(height-2.)*.18);
    L+=vec3(1.9,.98,.46)*spot(vec2(p.x-12.,height-2.),13.)*(1.-smoothstep(3.8,6.,abs(p.z+.6)));
    L+=vec3(.12,1.2,1.5)*spot(vec2(abs(p.x)-5.,p.z+9.),28.);
@@ -63,7 +67,7 @@ const fs=`
 export function joinery(parent,low,albedos=null){
  let seed=11283;
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
- const cache=new Map(),groups=new Map(),loaded=[],clock={value:0},pulse={value:0};
+ const cache=new Map(),groups=new Map(),loaded=[],clock={value:0},pulse={value:0},daylight={value:1};
  const cube=new T.BoxGeometry(),sphere=new T.SphereGeometry(1,low?6:9,low?4:6);
  const transform=new T.Matrix4(),origin=V(),rot=new T.Quaternion(),euler=new T.Euler(),stretch=V(),nmat=new T.Matrix3(),v=V(),c=new T.Color();
  const cv=document.createElement('canvas');cv.width=low?320:800;cv.height=low?224:560;
@@ -133,11 +137,11 @@ export function joinery(parent,low,albedos=null){
     const tex=mat==='plain'?white:albedos?albedos.get(mat==='dial'?'parquet':mat):mat==='dial'?parquet(low):surface(mat,low);
     if(!tex)throw new Error('Missing tavern albedo '+mat);
     tex.anisotropy=low?1:4;loaded.push(tex);
-    m=new T.ShaderMaterial({fog:true,vertexColors:true,side:T.DoubleSide,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),albedo:{value:tex},shade:{value:shade},time:clock,beat:pulse,brass:{value:mat==='metal'?1:0}},vertexShader:vs,fragmentShader:fs});
+    m=new T.ShaderMaterial({fog:true,vertexColors:true,side:T.DoubleSide,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),albedo:{value:tex},shade:{value:shade},time:clock,beat:pulse,daylight,brass:{value:mat==='metal'?1:0}},vertexShader:vs,fragmentShader:fs});
    }
    const mesh=new T.Mesh(g,m);mesh.name='Kraken • '+mat;mesh.matrixAutoUpdate=false;parent.add(mesh);
   }
   groups.clear();cube.dispose();sphere.dispose();for(const g of cache.values())g.dispose();cache.clear();
  }
- return {low,box,cyl,ring,ball,beam,mesh,shadow,rand,finish,light(t,b){clock.value=t;pulse.value=b},dispose(){for(const t of loaded)t.dispose()}};
+ return {low,box,cyl,ring,ball,beam,mesh,shadow,rand,finish,light(t,b){clock.value=t;pulse.value=b;daylight.value=T.MathUtils.smoothstep(sunElevation(skyPhase()),-.16,.58)},dispose(){for(const t of loaded)t.dispose()}};
 }
