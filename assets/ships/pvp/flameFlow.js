@@ -228,7 +228,18 @@ const FITTED_FIELD=`
     // Strict premultiplied contribution for the existing blend equation.
     gl_FragColor=vec4(flame*alpha+soot*smoke*(1.-alpha),alpha+smoke*(1.-alpha));
   }`;
-const FITTED_HIGH=FITTED_FIELD.replace('FIRE_NOISE',
+const FITTED_HIGH=FITTED_FIELD.replace(
+`    float smoke=edge*smoothstep(.24,.58,h)*smoothstep(.23,.81,.68*n+.32*detail-neck*.24);
+    smoke*=.29*(1.-hot*.78)*(1.-smoothstep(.69,1.,h));
+    vec3 soot=mix(vec3(.055,.042,.035),vec3(.20,.165,.13),detail);
+`,
+`    // Smoke gathers directly above the burning timber, where oxidation
+    // leaves the flame transparent. Reuse the same two advected samples
+    // and the existing ribbon silhouette; no extra smoke sheet.
+    float smoke=edge*smoothstep(.28,.55,h)*smoothstep(.12,.68,.68*n+.32*detail-neck*.22);
+    smoke*=.56*(1.-hot*.85)*(1.-smoothstep(.79,1.,h));
+    vec3 soot=mix(vec3(.047,.039,.035),vec3(.14,.123,.109),detail);
+`).replace('FIRE_NOISE',
   'uniform sampler2D uFireNoise; float sampleNoise(vec2 p){return texture2D(uFireNoise,p*.0625).r;}');
 const FITTED_LOW=FITTED_FIELD.replace('FIRE_NOISE',
   TONGUES.slice(TONGUES.indexOf('float hash('),TONGUES.indexOf('  void main()'))+'float sampleNoise(vec2 p){return noise(p);}');
