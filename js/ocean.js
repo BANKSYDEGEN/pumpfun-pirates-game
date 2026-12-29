@@ -621,6 +621,13 @@ ${low || ultra ? `          hullFoam = max(hullFoam, max(collar * (0.45 + 0.55 *
         bool hasCoast = false;
         if(uHarbor){
           vec2 uv = (uCoastUV*vec3(p,1.0)).xy;
+          // The cove bed sits just above normal sea level. Even a moderate
+          // swell must stay outside the inland pool, including its shallows.
+          #ifdef SWIM_BASIN
+          vec4 pool=SWIM_BASIN;
+          vec2 basin=(uv-pool.xy)*pool.zw;
+          if(dot(basin,basin)<1.06)discard;
+          #endif
           if(all(greaterThanEqual(uv,vec2(0.0))) && all(lessThanEqual(uv,vec2(1.0)))){
             float coastHeight = texture2D(uCoast,uv).r*70.0;
             depth = max(0.0,vH+30.0-coastHeight);
@@ -1214,6 +1221,26 @@ ${low || ultra ? `        col = mix(col, foamCol, clamp(foam, 0.0, 1.0));` : `  
     }
     if (ultra) { shoreDepth = groundAt; coastVisible = () => root.visible; }
     uniforms.uCoastUV.value.copy(uv);
+    // Work in terrain UVs so the same cut follows the harbor translation
+    // and the island review camera. An unbound sea has no hole.
+    let basin;
+    const coast=fm.CO,C=coast?.SWIM_COVE,terrain=fm.TERRAIN;
+    const pool=root.getObjectByName?.('cove_water');
+    if(pool && C && terrain?.G){
+      const {G,NX,NZ,X0,Z0}=terrain, w=G*(NX+1), h=G*(NZ+1);
+      const [cx,cz]=coast.t2w(C.lx,C.lz);
+      const values=[(cx-X0+G*.5)/w,(cz-Z0+G*.5)/h,w/C.az,h/C.ax];
+      basin='vec4('+values.map(x=>x.toFixed(10)).join(',')+')';
+      const u=pool.material?.uniforms;
+      for(const key of ['uSun','uSunColor','uSkyHorizon','uSkyZenith','uStorm'])
+        if(u?.[key])u[key]=uniforms[key];
+    }
+    const defines=mesh.material.defines;
+    if(defines.SWIM_BASIN!==basin){
+      if(basin)defines.SWIM_BASIN=basin;
+      else delete defines.SWIM_BASIN;
+      mesh.material.needsUpdate=true;
+    }
     let revision = -1;
     mesh.onBeforeRender = () => {
       uniforms.uHarbor.value = root.visible;

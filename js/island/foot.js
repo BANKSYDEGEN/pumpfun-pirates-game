@@ -3288,83 +3288,73 @@ function buildSwimCove(k, at, low) {
 }
 // Swim Cove: still water over the real carved bed; visual optics only. Same surface, one draw on each tier.
 export function coveWater(uTime, low) {
-  const C = CO.SWIM_COVE, NR = low ? 6 : 10, NS = low ? 24 : 40, pos = [], dep = [], idx = [];
-  pos.push(...(([x, z]) => [x, C.y + 0.03, z])(CO.t2w(C.lx, C.lz))); dep.push(C.y - H(...CO.t2w(C.lx, C.lz)), 0);
-  for (let r = 1; r <= NR; r++) for (let s = 0; s < NS; s++) { const u = r / NR * 1.02, a = s / NS * Math.PI * 2, [x, z] = CO.t2w(C.lx + Math.cos(a) * C.ax * u, C.lz + Math.sin(a) * C.az * u); pos.push(x, C.y + 0.03, z); dep.push(C.y - H(x, z), u); }
+  const C = CO.SWIM_COVE, NR = low ? 12 : 19, NS = low ? 48 : 80, pos = [], dep = [], idx = [];
+  pos.push(...(([x, z]) => [x, C.y + 0.009, z])(CO.t2w(C.lx, C.lz))); dep.push(C.y - H(...CO.t2w(C.lx, C.lz)), 0);
+  for (let r = 1; r <= NR; r++) for (let s = 0; s < NS; s++) { const u = r / NR * 1.02, a = s / NS * Math.PI * 2, [x, z] = CO.t2w(C.lx + Math.cos(a) * C.ax * u, C.lz + Math.sin(a) * C.az * u); pos.push(x, C.y + 0.009, z); dep.push(C.y - H(x, z), u); }
   for (let s = 0; s < NS; s++) idx.push(0, 1 + (s + 1) % NS, 1 + s);
   for (let r = 1; r < NR; r++) for (let s = 0; s < NS; s++) { const a = 1 + (r - 1) * NS + s, b = 1 + (r - 1) * NS + (s + 1) % NS, c = a + NS, d = b + NS; idx.push(a, b, d, a, d, c); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aD', new THREE.Float32BufferAttribute(dep, 2)); g.setIndex(idx);
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, defines: low ? {} : { COVE_OPTICS: 1 }, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, defines: low ? {} : { COVE_OPTICS: 1 }, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime:{value:0}, uStorm:{value:0},
+      uSun:{value:new THREE.Vector3(.37,.29,-.88).normalize()},
+      uSunColor:{value:new THREE.Color(.94,.86,.72)},
+      uSkyHorizon:{value:new THREE.Color(.64,.79,.87)},
+      uSkyZenith:{value:new THREE.Color(.19,.45,.72)} }]),
     vertexShader: `attribute vec2 aD; varying vec2 vD; varying vec3 vP;
-      #ifdef COVE_OPTICS
       varying vec3 vWorld;
-      #endif
       #include <fog_pars_vertex>
       void main(){ vD = aD; vP = position; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
-      #ifdef COVE_OPTICS
       vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-      #endif
       }`,
     fragmentShader: `uniform float uTime; varying vec2 vD; varying vec3 vP;
-      #ifdef COVE_OPTICS
       varying vec3 vWorld;
-      #endif
       #include <common>
       #include <fog_pars_fragment>
-      void main(){ float d = max(vD.x, 0.0);
+      uniform vec3 uSun,uSunColor,uSkyHorizon,uSkyZenith;
+      uniform float uStorm;
+      void main(){
+        // Short wind ripples break up reflections. Suppress the short
+        // frequencies once a pixel covers a sizable fraction of a wave.
+        float d=clamp(vD.x,0.,2.4),t=uTime;
+        vec2 p=vWorld.xz;
+        float px=max(length(dFdx(p)),length(dFdy(p)));
+        float nearFade=1.-smoothstep(.058,.48,px);
+        float bend=sin(dot(p,vec2(.22,.14))-.28*t)+.46*sin(dot(p,vec2(.34,-.29))+.19*t);
+        vec2 warp=sin(vec2(dot(p,vec2(.71,-.84))+.37*t+.81*bend,
+                           dot(p,vec2(-.93,-.49))-.41*t+.61*bend));
+        p+=.62*warp+.18*warp.yx;
+        float a=dot(p,vec2(1.41,.83))+.85*bend-.72*t;
+        float b=dot(p,vec2(-.66,2.38))-.72*bend+.99*t;
+        float l=dot(p,vec2(3.42,2.36))+.85*sin(b)+.7*bend-1.32*t;
+        vec2 slope=vec2(.014,.009)*cos(a)+vec2(-.006,.015)*cos(b);
+        slope+=vec2(.012,.009)*cos(l)*nearFade;
         #ifdef COVE_OPTICS
-        // Keep the bed itself in the scene. Absorption filters its color,
-        // while the reflected layer grows only at oblique viewing angles.
-        vec2 p = vP.xz;
-        float t = uTime;
-        float px = max(length(dFdx(p)), length(dFdy(p)));
-        float warp = .56*sin(dot(p,vec2(.071,.095))-t*.14);
-        float p0 = dot(p,vec2(.81,.37))+warp-t*.38;
-        float p1 = dot(p,vec2(-.45,1.10))-.77*warp+t*.27;
-        float p2 = dot(p,vec2(1.70,-.82))+warp*.61-t*.52;
-        vec2 slope = vec2(.81,.37)*(.032*cos(p0)) + vec2(-.45,1.10)*(.019*cos(p1));
-        slope += vec2(1.70,-.82)*(.006*cos(p2))*(1.0-smoothstep(.28,1.0,px));
-        vec3 N = normalize(vec3(-slope.x,1.,-slope.y));
-        vec3 V = normalize(cameraPosition-vWorld);
-        float nv = clamp(dot(N,V),0.,1.);
-        float air = max(.12,max(V.y,0.));
-        float edge = 1.-nv, e2=edge*edge;
-        float ref = (.0204+.9796*e2*e2*edge)*.84;
-        float path = d * (1.0 + .37*(1.0-air));
-        float absorb = 1.-exp(-path*.34);
-        vec3 pigment = mix(vec3(.072,.264,.254),vec3(.022,.168,.212),smoothstep(.16,2.15,d));
-        // Non-parallel, warped light filaments; use a wider falloff only
-        // where the bed and projected footprint can actually resolve them.
-        float b0 = sin(dot(p,vec2(.633,.492))+warp+t*.31);
-        float b1 = sin(dot(p,vec2(-.456,.887))+b0*.86-t*.231);
-        float b2 = sin(dot(p,vec2(.924,-.225))+b1*.81+t*.195);
-        float web = 1.0-smoothstep(.028,.172,abs(b0*.57+b1*.30+b2*.27));
-        float sunOnBed = smoothstep(.05,.29,d)*(1.0-smoothstep(.55,2.36,d))
-                       * (1.0-smoothstep(.24,.82,px)) * (1.0-ref);
-        vec3 skyRay = reflect(-V,N);
-        // Soft reflected daylight breaks into small uneven streaks, not white foam.
-        float flash = pow(max(dot(skyRay,normalize(vec3(.37,.29,-.88))),0.0),24.0);
-        vec3 reflected = mix(vec3(.453,.635,.716),vec3(.228,.420,.544),
-                             smoothstep(.025,.80,max(skyRay.y,0.)));
-        reflected += vec3(.147,.147,.126)*flash;
-        #ifdef USE_FOG
-        reflected = mix(reflected, fogColor, .16);
+        slope+=nearFade*(vec2(.012,-.007)*cos(dot(p,vec2(7.1,-4.3))+1.1*bend+1.71*t)
+                        +vec2(-.005,.013)*sin(10.53*p.y-3.3*p.x+sin(a)-1.93*t));
         #endif
-        float bodyA=absorb*(1.0-ref);
-        float alpha=bodyA+ref;
-        vec3 c = (pigment*bodyA+reflected*ref)/max(.025,alpha);
-        c += vec3(.070,.092,.065)*web*sunOnBed;
-        float rim=1.0-smoothstep(.987,1.020,vD.y);
-        gl_FragColor=vec4(c,alpha*rim);
-        #else
-        vec3 col = mix(vec3(.15,.48,.43),vec3(.027,.20,.25),smoothstep(.1,2.2,d));
-        float caus = pow(abs(sin(vP.x * 0.6 + uTime * 0.5 + sin(vP.z * 0.35)) * sin(vP.z * 0.5 - uTime * 0.45 + sin(vP.x * 0.3))), 6.0);
-        col += caus * 0.22 * smoothstep(2.6, 0.2, d);
-        float lip = smoothstep(0.12, 0.0, d) * 0.35 + smoothstep(0.97, 1.02, vD.y) * 0.2;
-        col = mix(col, vec3(1.0), lip); float a = mix(.14,.70,smoothstep(.06,2.7,d)); a = max(a, lip);
-        gl_FragColor = vec4(col, a * (1.0 - smoothstep(0.99, 1.02, vD.y) * 0.5));
-        #endif
+        vec3 N=normalize(vec3(slope.x,1.,slope.y));
+        vec3 V=normalize(cameraPosition-vWorld),R=reflect(-V,N);
+        float edge=1.-clamp(dot(N,V),0.,1.);
+        float fr=.026+.52*edge*edge*edge*edge*edge;
+        float sun=clamp(dot(uSkyHorizon,vec3(.21,.65,.14))*1.55,.048,1.13);
+        float bright=sun*(1.-.57*uStorm);
+        // The low viewing angle picks up the dark band of palms around the
+        // pool instead of reflecting a white horizon all the way to the rim.
+        vec3 sky=mix(uSkyHorizon,uSkyZenith,smoothstep(.0,.75,R.y));
+        float fringe=.153+.053*sin(17.*R.x+9.*R.z)+.021*sin(41.*R.z);
+        sky=mix(vec3(.022,.139,.151)*bright,sky*.66,smoothstep(fringe-.22,fringe+.23,R.y));
+        float deep=smoothstep(.04,2.3,d);
+        vec3 water=mix(vec3(.034,.444,.388),vec3(.005,.154,.189),deep)*bright;
+        float light=sin(a+.53*sin(b))*.47+.45*cos(b+.71*sin(l))+.23*sin(l);
+        float glint=pow(max(0.,dot(R,uSun)),220.);
+        float channel=(1.-smoothstep(.017,.147,abs(light)))*nearFade;
+        water+=vec3(.023,.071,.052)*channel*bright*(1.-deep*.65);
+        float opacity=1.-exp(-d*(.52+.32*edge));
+        float cover=opacity*(1.-fr)+fr;
+        vec3 c=(water*opacity*(1.-fr)+sky*fr)/max(.02,cover);
+        c+=uSunColor*glint*bright*(.19+.61*nearFade);
+        float rim=(1.-smoothstep(.982,1.02,vD.y))*smoothstep(.0,.085,d);
+        gl_FragColor=vec4(c,cover*rim);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
