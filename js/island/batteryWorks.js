@@ -57,6 +57,12 @@ export function dressHeadland(g) {
           (y>23.55 && Math.abs(u*s+v*c)<.25)))tools[i]=1;
     }
   }
+  // Retire just the two freestanding stone stops in front of the
+  // Kraken. The two LODs have different indices but identical anchors.
+  function doorstep(i){
+    const u=p.getX(i)+49.5, v=Math.abs(p.getZ(i)+42)-4.6, h=p.getY(i);
+    return u*u+v*v<.62*.62 && h>1.48 && h<3.72;
+  }
   function rampSkin(i){
     const x=p.getX(i)+160,z=p.getZ(i)+42;
     if(x>=109.96 && x<=122.04 && Math.abs(z)<4.04 && Math.abs(p.getY(i)-2.6)<.09)return true;
@@ -66,6 +72,7 @@ export function dressHeadland(g) {
   for(let j=0;j<idx.length;j+=3){
     const a=idx[j],b=idx[j+1],c=idx[j+2];
     if(tools[a]&&tools[b]&&tools[c])continue;
+    if(doorstep(a)&&doorstep(b)&&doorstep(c))continue;
     if(!(rampSkin(a)&&rampSkin(b)&&rampSkin(c)))keep.push(a,b,c);
   }
   g.setIndex(keep);

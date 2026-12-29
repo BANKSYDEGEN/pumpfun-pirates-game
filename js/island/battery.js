@@ -173,11 +173,11 @@ export function buildArt(o) {
   k.detail('brass_battery', () => buildBatteryWaymarks(o));
   const KB = BATTERY_KIT, W = KB ? () => {} : o.W;   // [Timothy] Blender art loaded: draw nothing procedural, keep every collider + the lamps
   { const [x, z] = T(MAST.lx, MAST.lz); addCirc(x, z, MAST.r); W(k, cyl(1.6, 1.7, 0.9, 8), C.STONE_D, 11, M(x, B.y + 0.45, z)); }   // [cannon-hill] signal-mast plinth (mast + flag: createGuns)
-  // [cannon-hill] gatehouse piers (on the ramp parapet lines) + powder magazine, its props strip and chart table; ramp-foot bollards
+  // [cannon-hill] gatehouse piers (on the ramp parapet lines) + powder magazine, its props strip and chart table
   for (const s of [-1, 1]) { const [x, z] = T(GATE.lx, s * (GATE.hw + GATE.pd / 2)); addBox(x, z, GATE.pw, GATE.pd, yaw0); W(k, box(GATE.pw, 7, GATE.pd), C.STONE, 11, M(x, rampY(GATE.lx) + 1.5, z, yaw0)); }
   for (const c of MAG_COLLIDERS) { const [x, z] = T(...(c.box || c.circ)); if (c.box) addBox(x, z, c.w, c.d, CO.t2wYaw(MAG.a)); else addCirc(x, z, c.r); }
   { const [x, z] = T(...magAt(0, 0)); W(k, box(MAG.w, 3.2, MAG.d), C.STONE, 11, M(x, B.y + 1.6, z, CO.t2wYaw(MAG.a))); }
-  for (const s of [-1, 1]) addCirc(...T(FOOT.lx0 + 0.5, s * 4.6), 0.4);
+  for (const s of [-1, 1]) retireRockCirc?.(...T(FOOT.lx0 + .5, s * 4.6));
   if (KB?.rocks) for (const [lx, lz, r] of KB.rocks) addCirc(...T(lx, lz), r);
   if (KB?.retiredRocks && retireRockCirc) for (const [lx, lz] of KB.retiredRocks) retireRockCirc(...T(lx,lz));
   // a wall piece centred on (lx, lz), long axis along town lx (len) or lz (alongZ), top at y, 7 m deep into the ground
