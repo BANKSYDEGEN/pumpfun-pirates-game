@@ -1,4 +1,4 @@
-import { MARINE_SCALE } from './marineV9.js';
+import { MARINE_SCALE, LARGE_MARINE_SCALE } from './marineV9.js';
 import { HOLD_MASK_SAMPLES } from './dock/holdWater.js';
 import {makeRoofUniforms,roofGLSL} from './weatherRoofs.js';
 import * as THREE from 'three';
@@ -797,7 +797,7 @@ ${low || ultra ? `          hullFoam = max(hullFoam, max(collar * (0.45 + 0.55 *
         if (uDolphin.w > 0.0 && dist < 38.0 && V.y > 0.17 && st < .94) {
           vec2 off = p-uDolphin.xz;
           float depthToBody=vWorld.y-uDolphin.y;
-          if (dot(off,off) < 42.25 * ${(MARINE_SCALE**2).toFixed(1)} && depthToBody > .15 && depthToBody < min(depth,${(4.9*MARINE_SCALE).toFixed(1)})) {
+          if (dot(off,off) < 42.25 * ${(LARGE_MARINE_SCALE**2).toFixed(2)} && depthToBody > .15 && depthToBody < min(depth,${(4.9*LARGE_MARINE_SCALE).toFixed(2)})) {
             // Refraction with the large wave slope, not the high-frequency glints.
             vec3 through = refract(-V,normalize(vec3(vNormal.x*.33,1.0,vNormal.z*.33)),.7502);
             float travel=depthToBody/max(.32,-through.y);

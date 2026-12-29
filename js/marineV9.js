@@ -3,16 +3,19 @@
 import * as T from 'three';
 const {sin,cos,exp}=Math;
 const {clamp,smoothstep}=T.MathUtils;
-// One world-space factor for the animal meshes and all size-dependent
-// effects. Keep reference dimensions, catch records and pirate units intact.
+// Keep the existing size of fish, turtles, rays and crabs. Only the large
+// cetaceans and sharks receive the requested 30% increase on all three axes.
 export const MARINE_SCALE=1.8;
+export const LARGE_MARINE_SCALE=2.34;
+const largeKinds=new Set(['shark','tiger','hammerhead','blacktip','dolphin','whale','blueWhale','orca']);
+export const marineScale=kind=>largeKinds.has(kind)?LARGE_MARINE_SCALE:MARINE_SCALE;
 const referenceLengths={
   shark:6.8,tiger:5.9,hammerhead:5.1,blacktip:2.7,dolphin:3.8,
   whale:20.5,blueWhale:32,orca:9.2,turtle:1.85,ray:2.8,fish:1.24,
   bait:.245,minnow:.16,perch:.36,koi:.88,pike:1.12,eel:1.3,carp:.8,snapper:.55,leviathan:3.18
 };
 export const LENGTH=Object.freeze(Object.fromEntries(
-  Object.entries(referenceLengths).map(([kind,meters])=>[kind,kind==="blueWhale"||kind==="whale"?Math.min(50,meters*MARINE_SCALE):meters*MARINE_SCALE])
+  Object.entries(referenceLengths).map(([kind,meters])=>[kind,kind==="blueWhale"||kind==="whale"?Math.min(50,meters*marineScale(kind)):meters*marineScale(kind)])
 ));
 export const ASPECT={ray:1.565,turtle:1.005};
 export const PODS={
@@ -39,9 +42,9 @@ export function ageScale(kind,i){
 }
 export function podLag(kind,i){
   if(!i)return 0;
-  if(kind==='whale')return 13*MARINE_SCALE;
+  if(kind==='whale')return 13*marineScale(kind);
   const s=kind==='orca'?11.5:kind==='dolphin'?5.5:4.25;
-  return s*MARINE_SCALE*(i===2?1.63:i===1?1:i-.22);
+  return s*marineScale(kind)*(i===2?1.63:i===1?1:i-.22);
 }
 // Integrable speed changes. Their displacement is bounded even after hours
 // of play. Adjacent animals share a pulse with a muscle-response delay.

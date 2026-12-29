@@ -4,7 +4,7 @@ import {contactField,coastView} from './wildlifeContact.js';
 // transmission, bubbles and spray. Body lengths in metres, nose faces +Z.
 import * as T from 'three';
 import { seaWildlifeEnvelope } from './ocean.js';
-import {MARINE_SCALE,LENGTH,groupSize,ageScale,podLag,glide,strikeState,strikeMotion,baitSchool} from './marineV9.js';
+import {MARINE_SCALE,LARGE_MARINE_SCALE,marineScale,LENGTH,groupSize,ageScale,podLag,glide,strikeState,strikeMotion,baitSchool} from './marineV9.js';
 import { swimMesh } from './swimRig.js';
 import { waterSampler } from './breachSpray.js';
 import { sharkKinds } from './marineForms.js';
@@ -173,7 +173,7 @@ export const SHARK_ENCOUNTER=Object.freeze({
   windup:1.1, lungeTime:1.4, biteDamage:12, retreatTime:6.5, punchReach:4.0, punchHeight:2.6, recoilTime:.45
 });
 export function createSharkEncounter(){
-  const c=SHARK_ENCOUNTER,st={active:false,phase:'idle',x:0,y:0,z:0,yaw:0,pitch:0,phaseAt:0};
+  const c=SHARK_ENCOUNTER, surfaceClearance=2.3*LARGE_MARINE_SCALE/MARINE_SCALE,st={active:false,phase:'idle',x:0,y:0,z:0,yaw:0,pitch:0,phaseAt:0};
   let last=-Infinity,eligibleAt=Infinity,nextAt=-Infinity,serial=0,away=0;
   const stop=t=>{st.active=false;st.phase='idle';eligibleAt=Infinity;nextAt=t+c.cooldown;};
   const turn=(goal,dt,speed)=>st.yaw+=T.MathUtils.clamp(Math.atan2(Math.sin(goal-st.yaw),Math.cos(goal-st.yaw)),-dt*speed,dt*speed);
@@ -183,12 +183,12 @@ export function createSharkEncounter(){
     for(let k=0;k<8;k++){
       const a=seed+k*TAU/8,d=c.acquire+(k%2)*3;
       const x=target.x+Math.sin(a)*d,z=target.z+Math.cos(a)*d;
-      const yaw=a+Math.PI, y=Math.min(target.y-1.1,surface(x,z,t)-2.3);
+      const yaw=a+Math.PI, y=Math.min(target.y-1.1,surface(x,z,t)-surfaceClearance);
       if(safe(x,z)||!clear(x,y,z,yaw))continue;
       let route=true;
       for(let j=1;j<=3;j++){
         const f=j/4,tx=T.MathUtils.lerp(x,target.x,f),tz=T.MathUtils.lerp(z,target.z,f);
-        if(safe(tx,tz)||!clear(tx,Math.min(target.y-1.1,surface(tx,tz,t)-2.3),tz,yaw)){route=false;break;}
+        if(safe(tx,tz)||!clear(tx,Math.min(target.y-1.1,surface(tx,tz,t)-surfaceClearance),tz,yaw)){route=false;break;}
       }
       if(!route)continue;
       Object.assign(st,{active:true,phase:'approach',phaseAt:t,x,y,z,yaw,pitch:0,punchedAt:-Infinity});
@@ -228,7 +228,7 @@ export function createSharkEncounter(){
       turn(away,dt,recoiling?3.2:1.1);
       const travel=recoiling?away:st.yaw, speed=recoiling?7.4:5.6;
       const x=st.x+Math.sin(travel)*dt*speed,z=st.z+Math.cos(travel)*dt*speed;
-      const y=Math.min(st.y-dt*.45,surface(x,z,t)-2.3);
+      const y=Math.min(st.y-dt*.45,surface(x,z,t)-surfaceClearance);
       if(clear(x,y,z,st.yaw)&&!safe(x,z)){st.x=x;st.z=z;st.y=y;}
       else away+=dt*1.7;
       st.pitch=.06;
@@ -250,7 +250,7 @@ export function createSharkEncounter(){
     turn(goal,dt,lunging?1.7:approach?2.2:1.1);
     const speed=lunging?9.8:approach?5.4:.35;
     const x=st.x+Math.sin(st.yaw)*dt*speed,z=st.z+Math.cos(st.yaw)*dt*speed;
-    const endY=Math.min(target.y-(lunging?.48:1.1),surface(x,z,t)-2.3);
+    const endY=Math.min(target.y-(lunging?.48:1.1),surface(x,z,t)-surfaceClearance);
     const stepY=T.MathUtils.clamp(endY-st.y,-dt*2,dt*2);
     const y=st.y+stepY;
     if(safe(x,z)||!clear(x,y,z,st.yaw)){retreat(t);return st;}
@@ -285,14 +285,14 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
   const sharkView={target:null,safe:null,hit:null,warn:null,
     clear(x,y,z,yaw){
       const l=SHARK_ENCOUNTER.length*.64,hx=Math.sin(yaw)*l,hz=Math.cos(yaw)*l;
-      const sx=Math.cos(yaw)*1.94*MARINE_SCALE,sz=-Math.sin(yaw)*1.94*MARINE_SCALE;
+      const sx=Math.cos(yaw)*1.94*LARGE_MARINE_SCALE,sz=-Math.sin(yaw)*1.94*LARGE_MARINE_SCALE;
       if(coastView.hullCount){
         const clear=contacts.steer(x,y,z,yaw,SHARK_ENCOUNTER.length,'shark',hullOnly);
         if(clear.x!==x||clear.z!==z)return false;
       }
       if(!islands.isFree(x,z,l)||sharkZone?.land?.(x,z)||sharkZone?.wildlifeLand?.(x,z))return false;
       const ground=sharkGround,bed=Math.max(ground(x,z),ground(x+hx,z+hz),ground(x-hx,z-hz),ground(x+sx,z+sz),ground(x-sx,z-sz));
-      return Number.isFinite(bed)&&y>bed+2.1*MARINE_SCALE;
+      return Number.isFinite(bed)&&y>bed+2.1*LARGE_MARINE_SCALE;
     },
     surface(x,z,t){
       const span=SHARK_ENCOUNTER.length*.64,d=span*Math.SQRT1_2;
@@ -443,7 +443,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
         const u=(t/period+phase+i*.082)*2*Math.PI;
         // Fish draft in loose ranks, sharks patrol separately, dolphins
         // stagger side by side. Face the derivative of the moving lane.
-        const lane=fish?(i%4-1.5)*.76*MARINE_SCALE:(slot?-8:0)+(i?(i%2?1:-1)*MARINE_SCALE*(whale?4.8:orca?2.76:1.78):0);
+        const lane=fish?(i%4-1.5)*.76*MARINE_SCALE:(slot?-8:0)+(i?(i%2?1:-1)*marineScale(kind)*(whale?4.8:orca?2.76:1.78):0);
         const offset=fish?(Math.floor(i/4)*.108+.041*(i%4))*MARINE_SCALE:slot*1.8+(dolphin?.56:0)-podLag(kind,i)/radius;
         const beat=t*(fish?.91:.33)+seed;
         const a=phase+(t+surge.distance)*speed/radius+offset+(fish?.055:.013)*Math.sin(beat);
@@ -513,7 +513,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           pod.wasUp=up;
         }
         if(swimmer&&fish&&i<6&&dist<48&&!breaching)swimmer(x,y,z,heading);
-        if(dolphinOptics&&dolphin&&!breaching&&lift<-.35&&lift>-4.7*MARINE_SCALE&&dist<52*MARINE_SCALE)
+        if(dolphinOptics&&dolphin&&!breaching&&lift<-.35&&lift>-4.7*LARGE_MARINE_SCALE&&dist<52*LARGE_MARINE_SCALE)
           dolphinOptics(x,y,z,heading,scale);
         dummy.position.set(x,y,z);dummy.rotation.set(pitch,heading,roll,'YXZ');
         dummy.scale.setScalar(scale);dummy.updateMatrix();

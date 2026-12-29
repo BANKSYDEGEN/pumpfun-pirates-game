@@ -2715,6 +2715,15 @@ function crate(k, m, s = 1.3) { if (KP) return kp(k, 'crate', m.clone().multiply
 function sacks(k, m) { if (KP) return kp(k, 'sacks', m); k.at(m, () => { for (let i = 0; i < 3; i++) W(k, jitter(new THREE.SphereGeometry(0.5, 8, 6), 0.1, i).scale(1, 0.75, 0.8), 0xd9c39a, 12, M(i * 0.7 - 0.7, 0.36 + (i === 1 ? 0.5 : 0), i === 1 ? 0 : 0.2)); }); }
 export const KERB_STATS = {}; // legacy inspection shape; decorative trail kerbs are not built
 function torchPost(k, F, x, y, z) { if (KP) { kp(k, 'torch', M(x, y, z)); F.push({ x, y: y + 2.75, z }); return; } W(k, cyl(0.1, 0.14, 2.6, 6), WOOD_D, 2, M(x, y + 1.3, z)); W(k, cyl(0.3, 0.18, 0.4, 8), IRON, 0, M(x, y + 2.7, z), false); F.push({ x, y: y + 2.75, z }); }
+// Only freestanding posts whose support is actual terrain use this variant.
+// Keep the original calls, order, tags, placement objects and flame indices.
+function terrainTorch(k,F,x,y,z,terrainTorches,scope='inland'){
+  const first=k.pieces.length,flame=F.length;
+  torchPost(k,F,x,y,z);
+  if(terrainTorches)terrainTorches.push({x,y,z,authoredY:y,scope,flame,
+    placement:KP?KP[KPG].at(-1):null,
+    pieces:[...new Set(k.pieces.slice(first).map(p=>p.key))]});
+}
 function cannon(k, m) { k.at(m, () => { W(k, box(1.2, 0.6, 1.8), WOOD_D, 2, M(0, 0.5, 0)); W(k, cyl(0.3, 0.42, 2.6, 10), IRON, 0, M(0, 1.05, 0.5, 0, Math.PI / 2 - 0.12));
   for (const s of [-1, 1]) for (const zz of [-0.6, 0.6]) W(k, cyl(0.3, 0.3, 0.15, 8), WOOD, 2, M(s * 0.65, 0.3, zz, 0, 0, Math.PI / 2), false); }); }
 function stall(k, x, y, z, yaw, c) { k.at(M(x, y, z, yaw), () => { W(k, box(3.2, 1.0, 1.4), WOOD, 2, M(0, 0.5, 0)); for (const sx of [-1.5, 1.5]) for (const sz of [-0.6, 0.6]) W(k, cyl(0.07, 0.07, 2.6, 5), WOOD_D, 2, M(sx, 1.3, sz), false);
@@ -2914,7 +2923,7 @@ export function buildStreet(A, low, F) {
 // Reuses the Blender town kit (pier stem / T-head modules, crates, barrels, lamps, torches, bollards) + the street builders;
 // the round Dock Town island (art.js buildIsland) is not built at all in this mode.
 export const SHOP_SPOTS = {};                                     // Timothy's interact spots, world coords (filled by buildStreet)
-export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = false) { // [Emerly] decorHulls = false: the game's live berths stay empty for docking
+export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = false, terrainTorches = null) { // [Emerly] decorHulls = false: the game's live berths stay empty for docking
   KPG = 'coast';
   const k = new Kit(); k.ao = (x, y, z) => 0.6 + 0.4 * sm(0, 2.6, y - H(x, z));
   const T = (lx, lz) => CO.t2w(lx, lz), Y0 = CO.QUAY.y, PY = CO.BOARDWALK.y, yaw0 = CO.t2wYaw(0);
@@ -3319,7 +3328,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   });
   buildSwimCove(k, at, low);                                                                       // [Raul] SWIM COVE (BANKSY)
   guildFloors(addDeck,addBox);
-  BA.buildArt({ k, W, box, cyl, T, H, addBox, addCirc, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Timothy] battle areas: range + pit (static art, colliders)
+  BA.buildArt({ k, W, box, cyl, T, H, addBox, addCirc, torchPost:(k,F,x,y,z)=>terrainTorch(k,F,x,y,z,terrainTorches,'coast'), barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Timothy] battle areas: range + pit (static art, colliders)
   COLI.buildArt({ low, rentLot: PV.rentLot, squadOverlap: (a, b, c, d) => !!(PV.squadOverlap?.(a, b, c, d) || PV.casinoOverlap?.(a, b, c, d)), /* [Timothy] + the casino */ k, W, box, cyl, T, H, addBox, addCirc, addDeck, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Emerly] intact colosseum shell + gates + stores
   if(!low && k.visualSection){
     const previous=k.finishBeds;
@@ -4044,7 +4053,8 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
       g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())); g.scale(1, 1, 1); k.add(g, 0xbf9a62, { m: M((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 0, 0, 0, [1, d.length(), 1]), outline: false, mat: 12 }); }
     for (const [x, z] of [[ax, az], [bx, bz]]) for (const s of [-1, 1]) { const px = x + cs * s * 1.9, pz = z - sn * s * 1.9, py = H(px, pz);
       W(k, cyl(0.24, 0.3, 3.2, 7), WOOD_D, 2, M(px, py + 1.2, pz)); for (let r = 0; r < 3; r++) W(k, cyl(0.31, 0.31, 0.12, 7), 0xc9a36b, 12, M(px, py + 1.8 + r * 0.22, pz), false); addCirc(px, pz, 0.35);
-      torchPost(k, F, px + cs * s * 0.9, py, pz - sn * s * 0.9); } } }
+      // The fallback gorge post is on the verge, not the bridge tower.
+      terrainTorch(k,F,px+cs*s*.9,py,pz-sn*s*.9,terrainTorches); } } }
   // Skull Peak: weathered limestone relief, recessed sockets and the original walk-in jaw
   { const S0 = SKULL, y = S0.y, p = poi('skullpeak', 'Skull Peak: treasure cave (walk in)', S0.x, S0.z - 6, { clear: 45 });
     const R = Math.PI, toW = (lx, lz) => [S0.x + Math.cos(R) * lx + Math.sin(R) * lz, S0.z - Math.sin(R) * lx + Math.cos(R) * lz];
@@ -4332,13 +4342,8 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
         else {tx=172;tz=385.5;}
       }
       const y=Math.min(H(tx,tz),Htri(tx,tz))-.075;
-      const kitIdx=KP?(KP.trail?.length||0):-1,first=k.pieces.length,flame=F.length;
-      torchPost(k,F,tx,y,tz);
-      // Re-seat only on the steep, LOD-sensitive verges.
-      // Re-seat the two moved portal lamps against actual distant LOD too.
-      if(portalLamp||path===TRAILS.B&&((x>=60&&x<=145&&z>=85&&z<=158)||skullLinkDist(tx,tz)<8||
-          (x>49&&x<155&&z>414))||path===TRAILS.A&&x>=-226&&x<=-120&&z>-75&&z<-32)
-        terrainTorches?.push({x:tx,z:tz,y,kitIdx,pieces:k.pieces.slice(first).map(p=>p.key),flame});
+      // Every trail verge can change when terrain streams or is edited.
+      terrainTorch(k,F,tx,y,tz,terrainTorches);
     }
   }
   if(thorn){
@@ -4355,7 +4360,7 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
         const a=x+dz*offset/len,b=z-dx*offset/len;
         if(Math.min(Math.abs(thornSide(a,b)),Math.abs(doubloonSide(a,b)))<3.85||
           inStronghold(a,b)||clearSouth(a,b)||Math.abs(H(a,b)-H(x,z))>1.1)continue;
-        k.detail('thorn_lamp_'+F.length,()=>torchPost(k,F,a,Math.min(H(a,b),Htri(a,b))-.075,b));
+        k.detail('thorn_lamp_'+F.length,()=>terrainTorch(k,F,a,Math.min(H(a,b),Htri(a,b))-.075,b,terrainTorches));
         distance=0;
       }
     }
@@ -4526,7 +4531,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   let goldStatueStarted = false;
   if (!low) { goldStatueStarted = true; goldPirateStatue(root, low); } // [opt] on mobile/low, lazy-load when approaching Skull Cave
   const fishStreamOn=!!renderer && PV2 && !TRADE_ROW_ON && fishMarketStreamEnabled();
-  const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; for(const m of coast.children)if(m.userData.visualSection==='hq_producer_shell')m.visible=false; root.add(coast); }
+  const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn, terrainTorches).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; for(const m of coast.children)if(m.userData.visualSection==='hq_producer_shell')m.visible=false; root.add(coast); }
   const tradeRow=coast && PV2 && TRADE_ROW_ON ? createTradeRow(root,low,PV.STREET_Y) : null;
   const fishStream=coast && fishStreamOn ? createFishMarketStream(coast,low,PV.FISH_MARKET.lx,PV.FISH_MARKET.lz,PV.STREET_Y) : null;
   const battery = coast ? BT.createGuns(root, MATS, OUT, low, FORT_WALKIN ? FORT_BATTERY : [], PILLY_BATTERY) : null;
@@ -4541,8 +4546,20 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (gname !== 'coast' || Math.max(Math.max(...X) - Math.min(...X), Math.max(...Z) - Math.min(...Z)) < 1.6 * KIT_TILE) return [[gname, list]]; // the trail's small markers stay one mesh
     for (const e of list) { const key = gname + '_' + Math.floor(e[1].elements[12] / KIT_TILE) + '_' + Math.floor(e[1].elements[14] / KIT_TILE); (T[key] = T[key] || []).push(e); }
     return Object.entries(T); }));
+  const torchPlacements=new Map(terrainTorches.filter(q=>q.placement).map(q=>[q.placement,q]));
+  // Match kitMesh's actual contiguous vertex order, including mixed coast
+  // groups, tiled batches, missing templates and the alternate LOD mesh.
+  function bindTorchRanges(mesh,list,templates){
+    let start=0;
+    for(const placement of list){
+      const n=templates?.[placement[0]]?.attributes.position.count||0,q=torchPlacements.get(placement);
+      if(q&&n)(q.ranges??=[]).push([mesh,start,n]);
+      start+=n;
+    }
+  }
   if (KP) for (const [gname, list] of Object.entries(KP)) { const m = kitMesh(kit, list, 'foot_townkit_' + gname); if (!m) continue; root.add(m); groups.push(m); kitN += list.length; kitTris += m.userData.tris;
-    if (!low) { const f = kitMesh(kit, list, 'foot_townkit_' + gname + '_lod1', true); if (f) { f.castShadow = false; f.visible = false; root.add(f); m.userData.far = f; } } } // High: LOD1 twin beyond ~170 m
+    bindTorchRanges(m,list,kit.geos);
+    if (!low) { const f = kitMesh(kit, list, 'foot_townkit_' + gname + '_lod1', true); if (f) { f.castShadow = false; f.visible = false; root.add(f); m.userData.far = f; bindTorchRanges(f,list,kit.geos1); } } } // High: LOD1 twin beyond ~170 m
   if (NP) for (const [gname, list] of Object.entries(NP)) { const parts = list.map(([nm, lod, m]) => { const g = nat.get(nm, low ? 1 : lod); return g ? g.clone().applyMatrix4(m) : null; }).filter(Boolean);
     if (!parts.length) continue; const items = new Map(); { let a = 0; parts.forEach((p, i) => { const c = p.attributes.position.count; p.computeBoundingBox(); items.set('n' + i, { key: 'n' + i, name: (list[i]?.[0] || 'plant'), ranges: [[null, a, c]], box: p.boundingBox.clone() }); a += c; }); } // [build-mode] one item per tree / rock
     const g = safeNormals(mergeGeometries(parts, false)); parts.forEach(p => p.dispose()); g.computeBoundingSphere();
@@ -4823,21 +4840,21 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   if(skullRock?.gate){skullRock.gate.group.visible=false;root.add(skullRock.gate.group);}
   if(vault)vault.root.visible=false;
   const flames = buildFlames(F, uTime); root.add(flames);
-  // Keep these cliff-side markers on their actual visible terrain triangles.
-  // Bind both toolkit LODs, or the baked procedural body/outline vertex ranges.
-  const trailMesh=groups.find(g=>g.name==='foot_townkit_trail');
+  // Every terrain-bound post uses its actual visible support triangle.
+  // Mounted lamps (quay, ramps/parapets, bridges, caves, interiors) keep
+  // their authored elevations. No terrain or saved transforms are changed.
   const torchProbe=new THREE.Mesh(), torchTile=torchProbe.geometry;
   const torchRay=new THREE.Raycaster(), torchOrigin=new THREE.Vector3(), torchDown=new THREE.Vector3(0,-1,0), dirtyTorches=new Set();
+  const torchChunkKeys=new Map(chunks.map(c=>[c.ci+','+c.cj,c]));
   for(const q of terrainTorches){
-    q.chunk=chunks.find(c=>c.ci===Math.floor((q.x-X0)/(G*CH))&&c.cj===Math.floor((q.z-Z0)/(G*CH)));
-    q.ranges=[];q.items=[];q.flameGain=F[q.flame].flameGain??1;
-    if(q.kitIdx>=0){
-      for(const [mesh,model] of [[trailMesh,kit?.geos?.torch],[trailMesh?.userData.far,kit?.geos1?.torch]]){
-        const n=model?.attributes.position.count;
-        if(mesh&&n)q.ranges.push([mesh,q.kitIdx*n,n]);
-      }
-    }else for(const key of q.pieces){
-      const item=inland.userData.kitItems.get(key);
+    // Probe each corner in its own chunk, including across LOD tile seams.
+    q.probes=[[0,0],[-.12,-.12],[.12,-.12],[-.12,.12],[.12,.12]].map(([dx,dz])=>{
+      const x=q.x+dx,z=q.z+dz,ci=Math.floor((x-X0)/(G*CH)),cj=Math.floor((z-Z0)/(G*CH));
+      return {x,z,chunk:torchChunkKeys.get(ci+','+cj)};
+    });
+    q.ranges??=[];q.items=[];q.flameGain=F[q.flame].flameGain??1;
+    if(!q.placement)for(const key of q.pieces){
+      const item=(q.scope==='coast'?coast:inland)?.userData.kitItems.get(key);
       if(item){q.items.push(item);q.ranges.push(...item.ranges);}
     }
   }
@@ -4845,35 +4862,53 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const ap=flames.geometry.attributes.aP, gain=flames.geometry.attributes.aGain;
     for(const q of terrainTorches){
       if(!q.ranges.length)continue;
-      const geo=q.chunk?.mesh.visible?q.chunk.mesh.geometry:null;
-      if(q.terrainGeo===geo)continue;
-      q.terrainGeo=geo;
+      // A deliberate Build Mode transform takes precedence over automated
+      // seating. Keep its numeric offset against the original authored base.
+      let changed=!q.terrainGeos,manual=false;
+      const geos=q.terrainGeos??=[],overrides=q.overrides??=[];
+      for(let i=0;i<q.probes.length;i++){
+        const p=q.probes[i],g=p.chunk?.mesh.visible?p.chunk.mesh.geometry:null;
+        if(geos[i]!==g){geos[i]=g;changed=true;}
+      }
+      for(let i=0;i<q.items.length;i++){
+        const cur=q.items[i].cur;manual||=!!cur;
+        if(overrides[i]!==cur){overrides[i]=cur;changed=true;}
+      }
+      if(!changed)continue;
       let floor=Infinity;
-      if(geo){
-        // A post has a footprint, not just a pin at its centre. On the
-        // steeper verge bury the base against its lowest supporting corner.
-        for(const [dx,dz] of [[0,0],[-.12,-.12],[.12,-.12],[-.12,.12],[.12,.12]]){
-          torchProbe.geometry=terrainProbeGeometry(geo,q.x+dx,q.z+dz,torchTile);
-          torchRay.set(torchOrigin.set(q.x+dx,1000,q.z+dz),torchDown);
-          const hit=torchRay.intersectObject(torchProbe,false)[0];
-          if(hit)floor=Math.min(floor,hit.point.y);
+      if(!manual&&geos[0])for(let i=0;i<geos.length;i++){
+        const g=geos[i];if(!g)continue;
+        const {x,z}=q.probes[i];
+        torchProbe.geometry=terrainProbeGeometry(g,x,z,torchTile);
+        torchRay.set(torchOrigin.set(x,1000,z),torchDown);
+        const hit=torchRay.intersectObject(torchProbe,false)[0];
+        if(hit)floor=Math.min(floor,hit.point.y);
+      }
+      // Do not render orphan props before their support is streamed. Once
+      // present, re-seat both mesh LODs, outline and flame at the same Y.
+      const shown=manual||Number.isFinite(floor),next=manual?q.authoredY:shown?floor-.08:-100,dy=next-q.y;
+      const flame=F[q.flame],head=q.items.at(-1)?.cur;
+      flame.flameGain=shown&&!head?.h?q.flameGain:0;
+      gain.setX(q.flame,flame.flameGain);gain.needsUpdate=true;
+      if(Math.abs(dy)>=1e-5){
+        q.y=next;
+        const hiddenRanges=new Set(q.items.filter(item=>item.cur?.h).flatMap(item=>item.ranges));
+        for(const range of q.ranges){
+          const [body,start,n]=range,p=body.geometry.attributes.position;
+          if(!hiddenRanges.has(range)){
+            for(let i=start;i<start+n;i++)p.setY(i,p.getY(i)+dy);
+            dirtyTorches.add(body.geometry);
+          }
+          // Keep the editor's memoized untransformed positions in sync, so
+          // selecting/resetting a post after a LOD swap cannot restore stale Y.
+          if(range.orig)for(let i=1;i<range.orig.length;i+=3)range.orig[i]+=dy;
         }
+        for(const item of q.items){item.box.min.y+=dy;item.box.max.y+=dy;}
       }
-      // Cold/culled terrain must not leave a luminous pole in mid-air.
-      // Keep its original mesh range/ID and re-seat when the chunk returns.
-      const shown=Number.isFinite(floor),next=shown?floor-.08:-100,dy=next-q.y;
-      const flame=F[q.flame];
-      flame.flameGain=shown?q.flameGain:0;gain.setX(q.flame,flame.flameGain);gain.needsUpdate=true;
-      if(Math.abs(dy)<1e-5)continue;
-      q.y=next;
-      for(const [body,start,n] of q.ranges){
-        const p=body.geometry.attributes.position;
-        for(let i=start;i<start+n;i++)p.setY(i,p.getY(i)+dy);
-        dirtyTorches.add(body.geometry);
-      }
-      for(const item of q.items){item.box.min.y+=dy;item.box.max.y+=dy;}
-      flame.y=next+2.75;
-      ap.setY(q.flame,flame.y+.1);ap.needsUpdate=true;
+      flame.x=q.x+(manual?(head?.dx||0):0);
+      flame.y=next+2.75+(manual?(head?.dy||0):0);
+      flame.z=q.z+(manual?(head?.dz||0):0);
+      ap.setXYZ(q.flame,flame.x,flame.y+.1,flame.z);ap.needsUpdate=true;
     }
     for(const geo of dirtyTorches){geo.attributes.position.needsUpdate=true;geo.computeBoundingSphere();if(geo.boundingBox)geo.computeBoundingBox();}
     dirtyTorches.clear();

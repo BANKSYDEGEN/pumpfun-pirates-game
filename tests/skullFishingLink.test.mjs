@@ -88,8 +88,10 @@ test('High and compact terrain match path walking height at the tread and torch 
     for(const m of meshes.values())m.geometry.dispose();
   }
   mat.dispose();
-  assert.equal(torches.length,11);
-  assert.equal(new Set(torches.map(t=>t.flame)).size,11);
+  assert.ok(torches.length>11,'all terrain-bound posts now follow their streamed support');
+  assert.equal(new Set(torches.map(t=>t.flame)).size,torches.length);
+  for(const [x,z] of [[13,475.4],[172,385.5]])assert.ok(torches.some(q=>q.x===x&&q.z===z),'original portal torch slot retained');
+  assert.ok(torches.some(q=>q.pieces.some(key=>key.startsWith('thorn_lamp_'))),'Thornwatch posts tracked too');
 });
 test('owner height deltas are still measured from original terrain, reset returns repaired authored walk',()=>{
   let chosen;

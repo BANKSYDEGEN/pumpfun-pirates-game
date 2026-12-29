@@ -2,7 +2,7 @@ import './helpers/threeRegister.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 const T=await import('three');
-const {MARINE_SCALE,LENGTH,ASPECT,ageScale}=await import('../js/marineV9.js');
+const {MARINE_SCALE,LARGE_MARINE_SCALE,LENGTH,ASPECT,ageScale}=await import('../js/marineV9.js');
 const {seaLife,SHARK_ENCOUNTER,createCoastalMarineLife,createHarborGillShoals}=await import('../js/seaLife.js');
 const {spans}=await import('../js/island/shoreLifeV9.js');
 const {wildCrabs}=await import('../js/island/wildCrabs.js');
@@ -14,12 +14,14 @@ function first(scene,name,scale){
  const mesh=scene.getObjectByName(name);assert.ok(mesh?.visible&&mesh.count>0,name);
  mesh.getMatrixAt(0,matrix);close(matrix.getMaxScaleOnAxis(),scale,name);
 }
-test('V9 lengths shrink 10% from doubled sizes; whales capped at 50 m, excluding airborne wildlife',()=>{
+test('large cetaceans and sharks grow another 30%; blue whale retains the 50 m depth-safety cap',()=>{
  assert.equal(MARINE_SCALE,1.8);
+ assert.equal(LARGE_MARINE_SCALE,2.34);
+ const larger=new Set(["shark","tiger","hammerhead","blacktip","dolphin","whale","blueWhale","orca"]);
  const original={shark:6.8,tiger:5.9,hammerhead:5.1,blacktip:2.7,dolphin:3.8,whale:20.5,blueWhale:32,orca:9.2,turtle:1.85,ray:2.8,fish:1.24,bait:.245,minnow:.16,perch:.36,koi:.88,pike:1.12,eel:1.3,carp:.8,snapper:.55,leviathan:3.18};
- for(const [key,v] of Object.entries(original))close(LENGTH[key],Math.min(key==="blueWhale"||key==="whale"?50:Infinity,1.8*v),key);
+ for(const [key,v] of Object.entries(original))close(LENGTH[key],Math.min(key==="blueWhale"||key==="whale"?50:Infinity,(larger.has(key)?2.34:1.8)*v),key);
  assert.equal(spans.pelican,3.18);assert.equal(spans.gull,1.74);
- close(SHARK_ENCOUNTER.length,12.24,'attacker');
+ close(SHARK_ENCOUNTER.length,15.912,'attacker');
  close(SHARK_ENCOUNTER.warn-.49*SHARK_ENCOUNTER.length,6.7-.49*6.8,'warning to nose spacing');
 });
 for(const quality of ['low','high','ultra']){
@@ -27,8 +29,8 @@ for(const quality of ['low','high','ultra']){
   const low=quality==='low',root=new T.Group();
   const update=seaLife(root,{isFree:()=>true},()=>0,quality);
   for(const [kind,phase,radius,cell,length] of [
-    ['shark',3.42,31,0,12.24],['dolphin',1.71,26,0,6.84],['whale',5.13,52,0,36.9],
-    ['blueWhale',5.13,52,1,50],['orca',6.84,35,0,16.56],['fish',0,11,0,1.872]
+    ['shark',3.42,31,0,15.912],['dolphin',1.71,26,0,8.892],['whale',5.13,52,0,47.97],
+    ['blueWhale',5.13,52,1,50],['orca',6.84,35,0,21.528],['fish',0,11,0,1.872]
   ]){
     const stride=radius*2.6+60;
     update(1,{x:(phase+cell)*stride,z:-phase*stride},true,{hulls:[],hullCount:0});
@@ -56,7 +58,8 @@ test('larger body contact and tail reach stop at the physical animal',()=>{
  assert.equal(field.blocked(1.35,-4.4,2.5),true);
  assert.equal(field.blocked(2.3,-4.4,2.5),false);
  assert.equal(field.blocked(.2,-4.4,-5.4),true);
- assert.equal(field.blocked(.2,-4.4,-8),false);
+ assert.equal(field.blocked(.2,-4.4,-7.5),true);
+ assert.equal(field.blocked(.2,-4.4,-10),false);
  field.begin();assert.equal(field.blocked(1.35,-4.4,2.5),false);
 });
 test('each inventory-color crab scales its actual span and clears pirate boots',()=>{

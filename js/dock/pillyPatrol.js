@@ -34,7 +34,10 @@ function pointMusket(gun, anchor, mark, weight) {
   gun.position.copy(hand).sub(offset.copy(grip).multiply(gun.scale).applyQuaternion(gun.quaternion));
 }
 export const PILLY_PATROL_ON = typeof location === 'undefined' || !/[?&]patrol=0(?:&|$)/.test(location.search);
-const STIR = 9, WINDUP = .48, TIMEOUT = 6.5;
+// Wider visual awareness, but no increase in weapon reach, server reward
+// radius, or catchment beyond the existing eligible Harbor foot sample.
+export const PATROL_AGGRO = Object.freeze({mainland:24,stronghold:32,retain:110});
+const WINDUP = .48, TIMEOUT = 6.5;
 export const PATROL_STREAM = Object.freeze({wake:88,sleep:104,lowWake:70,lowSleep:86,highMax:6,lowMax:4});
 export const PATROL_SEPARATION = 1.88;
 // Give each stable slot its own patrol lane; never funnel four actors through
@@ -47,6 +50,22 @@ export function patrolLane(home,anchor,leash=24) {
     [anchor[0]+uz*4,anchor[1]-ux*4]];
 }
 const distance = (p, x, z) => Math.hypot(p.x - x, p.z - z);
+// Pursue an attacker who is outside the camp as far as the existing
+// receipt-authorized patrol ring. Short legal legs allow slopes and avoid
+// asking for a point on the other side of a blocked slope or a mate.
+export function patrolPursuitGoal(e,p,walk,mates){
+  const dx=p.x-e.hx,dz=p.z-e.hz,span=Math.hypot(dx,dz);
+  const r=Math.min(span,Math.max(0,e.leash-.5));
+  const gx=e.hx+dx/Math.max(span,.01)*r,gz=e.hz+dz/Math.max(span,.01)*r;
+  const rx=gx-e.x,rz=gz-e.z,d=Math.hypot(rx,rz);
+  if(d<.3)return null;
+  const yaw=Math.atan2(rx,rz);
+  for(const len of [Math.min(2.4,d),Math.min(.75,d)])for(const turn of [0,.38,-.38,.78,-.78]){
+    const x=e.x+Math.sin(yaw+turn)*len,z=e.z+Math.cos(yaw+turn)*len;
+    if(walk(x,z,e)&&mates.every(q=>q===e||q.dead||distance(q,x,z)>=Math.min(1.48,distance(q,e.x,e.z))))return{x,z};
+  }
+  return null;
+}
 // Each member gets an approach slot around the actual victim.
 export function patrolFormation(e,p,walk,mates){
  const r=e.marksman?6.8:1.52,angle=Math.atan2(e.hx-p.x,e.hz-p.z)+(e.slot||0)*Math.PI*.5;
@@ -119,9 +138,15 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     // upper stair flight. Their existing independent patrol lanes stay put.
     (!fortLayer||Math.abs(world.ground(x,z)-fortFloor)<.65) &&
     !world.blocked(x,z,e?.x,e?.z) && (!e || Math.abs(world.ground(x,z)-world.ground(e.x,e.z)) < 0.65);
-  const openActor = (p) => p && (p.alive||p.p&&!p.shoreDead) && ring(p.x,p.z) && outside(p.x,p.z) &&
-    world.water(p.x,p.z) == null && world.deckAt?.(p.x,p.z) == null &&
-    (!fortLayer||p.y==null||(Math.abs(p.y-fortFloor)<1.5&&Math.abs(world.ground(p.x,p.z)-p.y)<1.5));
+  // Track the same living, eligible captain beyond the local ring, but
+  // retain the original openActor gate for every actual attack and crew hit.
+  const pursueActor = (p) => p && (p.alive||p.p&&!p.shoreDead) && Number.isFinite(p.x)&&Number.isFinite(p.z) && outside(p.x,p.z) &&
+    world.water(p.x,p.z) == null && world.deckAt?.(p.x,p.z) == null;
+  const onLayer = p => !fortLayer||p.y==null||(Math.abs(p.y-fortFloor)<1.5&&Math.abs(world.ground(p.x,p.z)-p.y)<1.5);
+  const openActor = p=>pursueActor(p)&&ring(p.x,p.z)&&onLayer(p);
+  // The slot list is local to this eligible land visit. Streamed actors
+  // still recover normal authoritative HP on their next existing receipt.
+  const engagedSlots=new Set();
   const respawnBySlot = new Map();
   let now = 0, spawnIn = 0, nextSpawn = 0, nextWarning = 0, nextSwingNotice = 0, gunMat;
   function clearDistance(x,y,z,dx,dy,dz,max) {
@@ -143,9 +168,13 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     if(r&&now<r.until&&Math.hypot(e.x-r.ex,e.z-r.ez)<.55&&Math.hypot(p.x-r.px,p.z-r.pz)<.55)return r.clear;
     const clear=see(e,p);e.repositionSight={until:now+.24,ex:e.x,ez:e.z,px:p.x,pz:p.z,clear};return clear;
   }
-  function alert(e) {
+  function alert(e,persistent=false) {
     if (e.dead) return;
-    e.alertUntil=now+TIMEOUT;
+    if(persistent){
+      e.engagedCaptain=true;
+      if(!e.practice)engagedSlots.add(e.slot);
+    }
+    e.alertUntil=e.engagedCaptain?Infinity:now+TIMEOUT;
     if (now >= nextWarning) { nextWarning=now+10; say?.('PILLY PATROL ALERTED',1700); }
   }
   // Snapshot the target at the warning so a later sidestep still works.
@@ -230,12 +259,29 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
       // Only a living eligible captain activates a camp. A nearby living crew
       // member can draw attacks. Windup/aim stays locked to the original victim.
       const diversion=e.challengeUntil>now&&openActor(e.challenger)&&!e.challenger.shoreDead&&e.challenger.shoreFight&&distance(e.challenger,e.x,e.z)<=SHORE_MUSKET.reach&&see(e,e.challenger)?e.challenger:null;
-      const p=openActor(cap)?(e.aim?e.aim.target||cap:e.wind>0?e.windTarget||cap:diversion||crewDefender?.(e,cap,c=>openActor(c)&&see(e,c))||cap):null;
+      const captainEligible=pursueActor(cap);
+      // Spot a captain at the wider range even when they approach from just
+      // outside our ring. LOS is mandatory; only this spotter stays engaged.
+      if(!e.engagedCaptain&&captainEligible&&onLayer(cap)&&distance(cap,e.x,e.z)<=(site.stronghold?PATROL_AGGRO.stronghold:PATROL_AGGRO.mainland)&&now>=(e.nextSee||0)){
+        e.nextSee=now+.24;
+        if(see(e,cap)){
+          alert(e,true);
+          for(const mate of pve.list)if(!mate.dead&&mate!==e&&!!mate.practice===!!e.practice&&distance(mate,e.x,e.z)<13)alert(mate);
+        }
+      }
+      if(!captainEligible&&e.engagedCaptain){
+        e.engagedCaptain=false;engagedSlots.delete(e.slot);e.alertUntil=0;
+      }
+      const p=openActor(cap)?(e.aim?e.aim.target||cap:e.wind>0?e.windTarget||cap:diversion||(!e.engagedCaptain&&crewDefender?.(e,cap,c=>openActor(c)&&see(e,c)))||cap):
+        captainEligible&&e.engagedCaptain?cap:null;
       e.nextVictim=p;
       const valid = openActor(p) && (p.y == null || Math.abs(world.ground(p.x,p.z)-p.y)<1.5);
       const dd = valid ? distance(p,e.x,e.z) : Infinity;
       if(e.reloadMove&&(dd<6.4||dd>12||e.hitT>0||now>=e.reloadMove.until))e.reloadMove=null;
-      if (!valid) { e.alertUntil=0; e.wind=e.swing=0; e.aim=null; e.flashUntil=0; e.reloadMove=null; }
+      if (!valid) {
+        if(!e.engagedCaptain)e.alertUntil=0;
+        e.wind=e.swing=0; e.aim=null; e.flashUntil=0; e.reloadMove=null;
+      }
       if (e.aim) {
         if (e.hitT>0 || dd<PATROL_SHOT.min*.78 || Math.hypot(e.x-e.aim.x,e.z-e.aim.z)>.3) e.aim=null; // hit or close pressure interrupts aim
         else if (now>=e.aim.at) { const aim=e.aim; e.aim=null; fireMusket(e,p,aim); }
@@ -251,11 +297,18 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         return { x:e.x, z:e.z, chase:false, hold:true };
       }
       if (e.swing > 0) return { x:e.x, z:e.z, chase:false, hold:true };
-      if (dd <= (site.stronghold?21:STIR) && now >= (e.nextSee || 0)) { e.nextSee=now+.24; if (see(e,p)) {
-        // Pilly initiate fights. Only other Pilly in this camp answer the alarm.
-        alert(e);
-        for(const mate of pve.list)if(!mate.dead&&mate!==e&&!!mate.practice===!!e.practice&&distance(mate,e.x,e.z)<13)alert(mate);
-      } }
+      if(!valid&&captainEligible&&e.engagedCaptain){
+        // Continue toward the edge (never outside the authorized NPC ring
+        // or through water, walls, or an upper/lower floor). When the
+        // captain returns to attackable ground, resume the existing combat.
+        const goal=onLayer(cap)&&!ring(cap.x,cap.z)&&distance(cap,e.x,e.z)>e.K.reach
+          ?patrolPursuitGoal(e,cap,walk,pve.list):null;
+        if(goal)return{x:goal.x,z:goal.z,chase:true,attackTarget:cap};
+        return{x:e.x,z:e.z,chase:false,hold:true};
+      }
+      if(valid&&p?.p&&!e.engagedCaptain&&dd<=(site.stronghold?PATROL_AGGRO.stronghold:PATROL_AGGRO.mainland)&&now>=(e.nextSee||0)){
+        e.nextSee=now+.24;if(see(e,p))alert(e);
+      }
       if (valid && e.alertUntil > now) {
         if (e.marksman && dd>=PATROL_SHOT.min && dd<=PATROL_SHOT.max && now>=e.fireAfter && !e.hitT && see(e,p)) {
           aimMusket(e,p,dd);
@@ -342,17 +395,24 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
       d.mesh.rotation.y+=dt*7;d.mesh.scale.setScalar(1-Math.max(0,(t-.7)/.3));
     }
   }
-  const clear = () => { if (pve.list.length) pve.clear();for(const d of drops)d.mesh.removeFromParent();drops.length=0; };
-  function spawnSlot(p,capacity,practice=false){
+  function dropThreats(){
+    engagedSlots.clear();
+    for(const e of pve.list)if(e.engagedCaptain){e.engagedCaptain=false;e.alertUntil=0;e.aim=null;e.wind=e.swing=0;e.flashUntil=0;e.reloadMove=null;}
+  }
+  const clear = (retain=false) => { if(!retain)dropThreats();if (pve.list.length) pve.clear();for(const d of drops)d.mesh.removeFromParent();drops.length=0; };
+  const hasThreat=()=>engagedSlots.size>0;
+  function spawnSlot(p,capacity,practice=false,threatOnly=false){
     if(!p?.alive||pve.list.length>=capacity)return false;
     const ids=expanded?stops.map((_,i)=>i).sort((a,b)=>distance(p,...stops[b])-distance(p,...stops[a])):pve.list.length?[2,3,0,1]:[0,1,2,3];
+    if(!practice)ids.sort((a,b)=>Number(engagedSlots.has(b))-Number(engagedSlots.has(a)));
     for (const i of ids) {
       const q=stops[i];
+      if(threatOnly&&!engagedSlots.has(i))continue;
       if (distance(p,...q)<(expanded?8:site.minSpawn) || (respawnBySlot.get(i)||0)>now || !walk(...q) || pve.list.some(e=>e.slot===i||distance(e,...q)<4)) continue;
       const marksman=!pve.list.some(n=>n.marksman && !n.dead);
       const e=pve.spawn('raider',...q,{home:[hx,hz],leash:radius,tag:'local_patrol',marksman});
       if(!e)return false;
-      Object.assign(e, { slot:i, spawnId:practice?null:site.firstId+i, practice, route:expanded?1:(i+1)%stops.length, turnAt:now+7+i*1.1, alertUntil:0, wind:0, aim:null, fireAfter:now+1.25, marksman });
+      Object.assign(e, { slot:i, spawnId:practice?null:site.firstId+i, practice, route:expanded?1:(i+1)%stops.length, turnAt:now+7+i*1.1, engagedCaptain:!practice&&engagedSlots.has(i), alertUntil:!practice&&engagedSlots.has(i)?Infinity:0, wind:0, aim:null, fireAfter:now+1.25, marksman });
       if(practice){e.o.name='pilly_practice_local';e.o.userData.practice=true;}
       return true;
     }
@@ -363,8 +423,9 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     return !!(openActor(p)&&Math.abs((p.y??world.ground(p.x,p.z))-world.ground(p.x,p.z))<1.5&&spawnSlot(p,capacity,true));
   }
   let streamOnly=false;
-  function tick(dt, active, capacity=expanded?4:low?1:2) {
+  function tick(dt, active, capacity=expanded?4:low?1:2,retain=false) {
     now+=dt;
+    if(!active){clear(retain);return;}
     const eligible=active?actor():null;
     const p=eligible||(active&&site.stronghold?streamActor?.():null);
     // The old protected transition despawned every encounter. Preserve that
@@ -374,16 +435,20 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     if(site.stronghold&&streamActor&&viewing!==streamOnly){
       clear();nextSpawn=now;streamOnly=viewing;
     }
-    if (!p || !p.alive || distance(p,hx,hz)>sleep) { clear(); return; }
+    if(!eligible||!pursueActor(eligible))dropThreats();
+    const pursuing=!!eligible&&pursueActor(eligible)&&hasThreat();
+    const limit=pursuing?Math.max(sleep,PATROL_AGGRO.retain):sleep;
+    if(!p||!p.alive){clear();return;}
+    if(distance(p,hx,hz)>limit){clear(pursuing);return;}
     const d=distance(p,hx,hz);
     // Trim only untouched, idle actors when density drops. Never erase a
     // paid encounter mid-fight or a pending server receipt.
     if(pve.list.length>capacity)for(const e of [...pve.list].filter(e=>!e.dead&&!e.rewardBusy&&e.hp===e.max&&e.alertUntil<=now).sort((a,b)=>distance(p,b.x,b.z)-distance(p,a.x,a.z))){
       if(pve.list.length<=capacity)break;pve.remove(e);
     }
-    if (d<wake && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<capacity) {
+    if ((d<wake||pursuing&&d<=PATROL_AGGRO.retain) && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<capacity) {
       nextSpawn=now+1;
-      spawnSlot(p,capacity);
+      spawnSlot(p,capacity,false,d>=wake);
     }
     if (pve.list.length) pve.tick(Math.min(.05,dt),now);
     if(drops.length)tickDrops(dt);
@@ -434,14 +499,17 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     }
     return hit;
   }
-  function defeated(e){spawnIn=now+48;respawnBySlot.set(e.slot,now+48);}
+  function defeated(e){if(!e.practice)engagedSlots.delete(e.slot);e.engagedCaptain=false;spawnIn=now+48;respawnBySlot.set(e.slot,now+48);}
   function hit({e,high=false,side=1,recoilSide,recoilForward,report},dmg,from='musket') {
-    if(!pve.list.includes(e)||e.dead||(site.stronghold&&streamActor&&!actor()?.alive))return false;
-    alert(e);
+    const p=actor();
+    if(!pve.list.includes(e)||e.dead||!p?.alive||!pursueActor(p)||!outside(e.x,e.z)||!(dmg>0))return false;
+    // The actual hit path, including a traced ranged hit from beyond the
+    // visual detection radius, locks this defender to the attacker. Never
+    // treat a stray sound or a failed local trace as a permanent hit.
+    alert(e,true);
     const impact={high,side,recoilSide,recoilForward,report};
     if(!reward||e.practice){if(pve.damage(e,dmg,from,impact)&&e.dead)defeated(e);return true;}
-    const p=actor();
-    if(!p?.alive||e.rewardBusy||!outside(p.x,p.z)||!outside(e.x,e.z)){if(e.rewardBusy)report?.({pending:true});return false;}
+    if(e.rewardBusy){report?.({pending:true});return false;}
     e.rewardBusy=true;
     // Immediate animation only; exact HP waits for the server receipt.
     pve.react?.(e,from,impact);report?.({pending:true});
@@ -455,6 +523,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         else if(hp>e.hp){if(pve.syncHp)pve.syncHp(e,hp);else e.hp=hp;}
       }else if(r?.cooldown){
         respawnBySlot.set(e.slot,now+Math.max(1,Math.min(48,+r.cooldown||48)));
+        if(!e.practice)engagedSlots.delete(e.slot);
         pve.remove(e);
       }else if(r?.practice){
         if(pve.damage(e,dmg,from,impact)&&e.dead)defeated(e);
@@ -533,7 +602,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     return pve.list.filter(e=>!e.dead && e.hp>0 && e.pilly?.root && distance(p,e.x,e.z)<=29 && see(e,p))
       .map(e=>({x:e.x,z:e.z}));
   }
-  return { tick, clear, spawnPractice, hearShot, trace, hit, sword, crewTargets, aimables, visibleMarkers, count:()=>pve.list.length, owns:e=>pve.list.includes(e) };
+  return { tick, clear, dropThreats, hasThreat, spawnPractice, hearShot, trace, hit, sword, crewTargets, aimables, visibleMarkers, count:()=>pve.list.length, owns:e=>pve.list.includes(e) };
 }
 
 // Mainland keeps four actors on Low/phones and six on desktop. The primary
@@ -565,15 +634,25 @@ export function createPillyPatrol(opts) {
     const p=a||(on?opts.streamActor?.():null);
     if(!p?.alive){clear();return;}
     const d=centers.map(([x,z])=>distance(p,x,z));
+    const retain=!!a?.alive&&!pointInPoly(...opts.layout.harborToFoot(a.x,a.z))&&opts.world.water(a.x,a.z)==null&&opts.world.deckAt?.(a.x,a.z)==null;
+    if(!retain)for(const c of camps.values())c.dropThreats();
     // A protected viewer may only stream the fort; preserve mainland patrol
     // eligibility. The camp's combat target remains actor(), never this view.
     const ranked=d.map((_,i)=>i).filter(i=>sites[i].stronghold?opts.strongholdEnabled?.()!==false:!!a?.alive).sort((a,b)=>d[a]-d[b]);
     let nearest=ranked[0];
     if(nearest===undefined){clear();return;}
-    if(current>=0&&ranked.includes(current)&&d[current]<sleep&&
+    // Do not evict a live fight merely because another camp is nearer.
+    // A distant ring is suspended, not forgotten, preserving the existing
+    // device actor budget while the captain travels across the island.
+    const pinned=retain?ranked.find(i=>camps.get(i)?.hasThreat()&&d[i]<=PATROL_AGGRO.retain):undefined;
+    if(pinned!==undefined)nearest=pinned;
+    else if(current>=0&&ranked.includes(current)&&d[current]<sleep&&
        (sites[current].stronghold ? d[nearest]+7>=d[current] : d[current]<60||d[nearest]+12>=d[current]))nearest=current;
     const fort=sites[nearest].stronghold;
-    if(d[nearest]>=(fort?148:sleep)){clear();return;}
+    if(d[nearest]>=(fort?148:sleep)&&pinned===undefined){
+      for(const c of camps.values())c.tick(dt,false,0,retain);
+      active=[];current=-1;return;
+    }
     current=nearest;
     // Keep twelve logical guard slots; only nearby squads render.
     // Four on phones, eight at most on desktop, staggered spawns.
@@ -582,10 +661,10 @@ export function createPillyPatrol(opts) {
       const next=ranked.find(i=>i!==current&&d[i]<(active.includes(i)?sleep:wake));
       if(next!==undefined)ids.push(next);
     }
-    for(const id of active)if(!ids.includes(id))camps.get(id)?.clear();
+    for(const id of active)if(!ids.includes(id))camps.get(id)?.clear(retain);
     active=ids;
     for(const id of active)if(!camps.has(id))camps.set(id,createCamp({...opts,site:sites[id],expanded:true}));
-    for(const [id,c] of camps)if(!active.includes(id))c.tick(dt,false);
+    for(const [id,c] of camps)if(!active.includes(id))c.tick(dt,false,0,retain);
     for(const id of active){
       const c=camps.get(id);
       c.tick(dt,true,capacity(id,fort));
