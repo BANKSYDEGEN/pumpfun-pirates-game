@@ -24,7 +24,7 @@ import { COLISEUM_ON, castleSample, CASTLE_RAMP_HW, inFoot } from '../coliseum.j
 const clearColiStair = (x,z) => COLISEUM_ON && (castleSample(z+90,-x-640).d < CASTLE_RAMP_HW+1.4 || inFoot(z+90,-x-640,-8));
 const clearCastleDressing = (x,z) => COLISEUM_ON && x > -443 && x < -418 && z > -79 && z < -36;
 import * as THREE from 'three';
-import { Kit, M, box, cyl, hash, jitter, W, C, walkStone, walkSlab } from './common.js';
+import { Kit, M, box, cyl, hash, jitter, W, C, walkSlab } from './common.js';
 import { _route as RT } from './route.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -392,7 +392,7 @@ function plank(k,i,count,far,low) {
   const pitch=(finish-start)/count, a=start+i*pitch, b=start+(i+1)*pitch;
   const y0=i===0?HB.ya:HB.yAt(a/HB.L), y1=i===count-1?HB.yb:HB.yAt(b/HB.L);
   const [x,z]=along((a+b)/(2*HB.L)), depth=far?.30:.12;
-  const g=walkSlab(2*HB.half+.8,depth,pitch,y1-y0,far||low?0:.008,i===0?-cs/sn:0);
+  const g=walkSlab(2*HB.half+.8,depth,pitch,y1-y0,far||0,i===0?-cs/sn:0);
   k.add(g,planks[Math.floor(hash(i,2)*planks.length)],{
     m:M(x,(y0+y1-depth)/2,z,HB.yaw),mat:20+LIB_ID.planks_weathered,outline:false
   });
@@ -410,6 +410,29 @@ export function rampFootings(H,ramp=eastRamp(H)) {
   }
   return rows;
 }
+// Survey before cutting the bed so the approach cannot move its own pier.
+let landingSurvey;
+function surveyEdge(H) {
+  const [ex, ez] = RB2.end; let bx = ex, bz = ez; const ux = HB.ax - ex, uz = HB.az - ez, n = Math.hypot(ux, uz);
+      for (let s = 0; s < 20; s += 0.5) { const x = ex + ux / n * s, z = ez + uz / n * s; if (H(x, z) < H(ex, ez) - 0.6) break; bx = x; bz = z; }
+      return { bx, bz, yb: H(bx, bz), L: Math.hypot(bx - HB.ax, bz - HB.az), yaw: Math.atan2(bx - HB.ax, bz - HB.az) };
+}
+
+export function fitBridgeLanding(H,cut){
+  const site=landingSurvey=surveyEdge(H);
+  const u=Math.sin(site.yaw), v=Math.cos(site.yaw), end=EAST_RAMP.start+EAST_RAMP.length;
+  const far=H(site.bx+u*end,site.bz+v*end);
+  for(let z=-84;z<=-60;z+=4)for(let x=-296;x<=-272;x+=4){
+    const d=(x-site.bx)*u+(z-site.bz)*v,o=Math.abs((x-site.bx)*v-(z-site.bz)*u);
+    if(d< -4 || d>end+1.6 || o>(d<10?8.9:6.6))continue;
+    const k=Math.max(0,(d-EAST_RAMP.start)/EAST_RAMP.length);
+    const y=site.yb+(far-site.yb)*k;
+    // The last course eases back to natural grade. Keep both sides of
+    // the plateau clear of the ramp even where the hillside is uphill.
+    cut(x,z,y-(d<end-2?.20:.018));
+  }
+}
+
 function eastRamp(H) {
   const ux=Math.sin(HB.yaw), uz=Math.cos(HB.yaw), {start,length}=EAST_RAMP;
   const end=start+length, y0=HB.yb, y1=H(HB.bx+ux*end,HB.bz+uz*end)+.03;
@@ -443,9 +466,7 @@ export default {
   register(h) {
     const { H, AREA_DECKS = [], collidersOff = null } = h;   // (from foot.js: no import, no module cycle)
     // the plateau end: walk in from the target until the ground stops rising (the cliff top), deck end = that ground
-    { const [ex, ez] = RB2.end; let bx = ex, bz = ez; const ux = HB.ax - ex, uz = HB.az - ez, n = Math.hypot(ux, uz);
-      for (let s = 0; s < 20; s += 0.5) { const x = ex + ux / n * s, z = ez + uz / n * s; if (H(x, z) < H(ex, ez) - 0.6) break; bx = x; bz = z; }
-      Object.assign(HB, { bx, bz, yb: H(bx, bz), L: Math.hypot(bx - HB.ax, bz - HB.az), yaw: Math.atan2(bx - HB.ax, bz - HB.az) }); }
+    Object.assign(HB, landingSurvey ?? surveyEdge(H));
     h.addHighBridge?.(HB);
     // [v328] BANKSY t1735u: east plateau landing was VISUAL ONLY (10×7 m white tiles at ~HB.yb) while
     // highBridgeAt stops at L+0.6 and H() under the cliff edge drops 0.3–18 m — pirate sank waist-deep /
@@ -868,8 +889,8 @@ export default {
         { const ux = Math.sin(HB.yaw), uz = Math.cos(HB.yaw);
           // [v328] tiles pinned to HB.yb (walk deck top); retaining skirt under edges where cliff drops away
           for (const {d,o,w,l} of eastLandingPavers()) { const x=HB.bx+ux*d+c0*o,z=HB.bz+uz*d-s0*o;
-            k.add(walkSlab(w,.12,l,0,low?0:.008),walkStone(d,o),{
-              m:M(x,HB.yb-.06,z,HB.yaw),mat:20+LIB_ID.stone_trim,outline:false
+            k.add(walkSlab(w,.12,l,0,0),0xc9bfae,{
+              m:M(x,HB.yb-.06,z,HB.yaw),mat:10,outline:false
             }); }
           // A thin continuous stone bed behind the seams, not an invisible
           // second floor. Leave the old edge skirts and lanterns unchanged.
@@ -885,8 +906,8 @@ export default {
             const {d,span,y,rise,frontDepth}=rampCourse(ramp,i);
             for(let j=0;j<5;j++){
               const o=(j-2)*wide, x=HB.bx+ux*d+c0*o, z=HB.bz+uz*d-s0*o;
-              k.add(walkSlab(wide,.131,span,rise,low?0:.008,0,frontDepth),walkStone(d,o),{
-                m:M(x,y-.0655,z,HB.yaw),mat:20+LIB_ID.stone_trim,outline:false
+              k.add(walkSlab(wide,.131,span,rise,0,0,frontDepth),0xc9bfae,{
+                m:M(x,y-.0655,z,HB.yaw),mat:10,outline:false
               });
             }
           }
@@ -962,7 +983,7 @@ export default {
       const L=EAST_LANDING, ramp=eastRamp(H);
       const bed=(d,w,run,y,rise)=>{
         const m=M(HB.bx+sn*d,y-.16,HB.bz+cs*d,HB.yaw);
-        kf.add(walkSlab(w,.32,run,rise,0),walkStone(0,0),{m,mat:20+LIB_ID.stone_trim,outline:false});
+        kf.add(walkSlab(w,.32,run,rise,0),0xc9bfae,{m,mat:10,outline:false});
       };
       bed((L.start+L.end)/2,L.half*2,L.end-L.start,HB.yb,0);
       const run=ramp.end-L.end;

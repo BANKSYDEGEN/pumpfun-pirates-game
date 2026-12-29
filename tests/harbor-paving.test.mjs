@@ -5,9 +5,10 @@ import { readFileSync } from 'node:fs';
 import './helpers/threeRegister.mjs';
 import * as CO from '../js/island/coast.js';
 import * as V from '../js/island/village.js';
-import { walkY } from '../js/tavern/parcel.js';
+import { walkY, COURT, courtY } from '../js/tavern/parcel.js';
 
 const THREE=await import('three');
+const battery=await import('../js/island/battery.js');
 const {buildHarborPaving}=await import('../js/island/harborPaving.js');
 const {t2w:T,w2t:L}=CO, Y=V.STREET_Y, P=V.PLAZA_EXT;
 function close(a,b,e=.00005) {
@@ -101,36 +102,42 @@ for(const low of [false,true]) test('Harbor plates, tavern curve and open lane m
   const k={detail(id,fn){section=id;fn()},add(g,col,{mat}){parts.push({section,g,mat})}};
   buildHarborPaving({k,T,H,low,CO,PV,BT:{RAMP:{lx0:122,lx1:174,y0:2.6}},addDeck:d=>decks.push(d)});
   const y=(x,z)=>decks.map(d=>pathDeckY(d,...T(x,z))).find(Number.isFinite);
-  assert.equal(decks.length,9);
-  let tavern=0,village=0,east=0;
+  assert.deepEqual(decks.map(d=>d.id),['kraken_frontage','fork_return_1','fork_1','fork_return_2','fork_2','fork_return_3','fork_3','fork_4','village_quay']);
+  assert.equal(parts.length,3);
+  let village=0,east=0,area=0;
   for(const {section,g,mat} of parts) faces(g,(x,z,h,ny,v)=>{
-    if(section==='harbor_east_landing' && mat===10) {
+    if(mat!==10){
+      assert.equal(mat,11);
+      assert.ok(Math.abs(ny)<1e-5,'only vertical returns are separate stone');
+      return;
+    }
+    assert.ok(ny>.99);
+    if(section==='harbor_east_landing'){
       east++;
+      close(h,walkY(x,z));
+      const [[a,b],[c,d],[e,f]]=v;
+      area+=.5*Math.abs((c-a)*(f-b)-(d-b)*(e-a));
+      for(const [u,r,t] of v)close(t,walkY(u,r));
+    }else{
+      assert.equal(section,'harbor_village_quay');
+      village++;
       close(h,y(x,z));
     }
-    if(section==='harbor_kraken_sills') {
-      tavern++;
-      assert.ok(ny>.95);
-      close(h,walkY(x,z)+.016);
-    }
-    if(section==='harbor_village_quay') {
-      village++;
-      if(z>=P.lz1) {
-        const dh=h-y(x,z);
-        assert.ok(Math.abs(dh)<.00005 || (dh>.010 && dh<.015));
-      } else {
-        assert.ok(ny>.95);
-        if(z>-111.65 && z<-110.6)
-          assert.ok(!((x>=-122.5 && x<=-110.5) || (x>=-50 && x<=-37)));
-        close(h,V.villageRoadY(x,z)+.019,low?.006:.003);
-      }
-    }
   });
-  assert.ok(tavern>100 && village>200 && east>10);
+  assert.equal(east,2*COURT.length);
+  assert.ok(village>80);
+  close(area,34*5+4*26+42*7+23*4+4*4,.001);
+  for(let i=0;i<COURT.length;i++){
+    const [a,b,c,d]=COURT[i];
+    for(const [e,f,g,h] of COURT.slice(i+1))
+      assert.ok(e>=b || a>=f || c>=h || g>=d,'shared edge only');
+  }
+  for(const [x,z] of [[118,-8],[102,-24],[108,-39.1],[118,2.8],[121.9,3.5]])close(courtY(x,z),walkY(x,z));
+  for(const [x,z] of [[98,-6],[118,-22],[130,-28],[118.1,-12],[107,4],[121,6],[125,-1]])assert.equal(courtY(x,z),null);
   for(const x of [-146,-145.4,-82.6,-55,-54]) {
     close(y(x,-2),Y); close(y(x,0),PV.bwY(x));
   }
-  for(const z of [-22,-20,-10,-6,-3,0]) close(y(99,z),Y);
+  for(const z of [-22,-20,-10,-6,-3,0]) close(walkY(99,z),Y);
 });
 
 test('The first fountain step and west ramp pick up the last Hill Street station',()=>{
@@ -148,9 +155,9 @@ test('The first fountain step and west ramp pick up the last Hill Street station
 });
 test('Battery trim stays above the paving, with no overlap at the signal ring or lighthouse fork',()=>{
   const data=section('battery','export const BATTERY =','const near =',
-    {},'{BATTERY,DECK_JOIN,DECK_JOIN_HW,GATE,GUNS,FOOT,RAMP,LANDING,rampY}');
+    {RAMP:battery.RAMP,rampY:battery.rampY},'{BATTERY,DECK_JOIN,DECK_JOIN_HW,GATE,GUNS,FOOT,RAMP,LANDING,rampY}');
   const build=section('battery','export const BATTERY_PLAZA_LINK','// static art + colliders',
-    {...data,THREE,CO,M:()=>new THREE.Matrix4()},'buildBatteryWaymarks');
+    {BATTERY:data.BATTERY,DECK_JOIN:data.DECK_JOIN,FOOT:data.FOOT,LANDING:data.LANDING,RAMP:data.RAMP,DECK_JOIN_HW:data.DECK_JOIN_HW,GUNS:data.GUNS,THREE,CO,M:()=>new THREE.Matrix4()},'buildBatteryWaymarks');
   const meshes=[];
   function grade(x,z){
     if(x<122)return CO.moleWalkY(x,z,2.75)??(x<100?2.75:2.6);
@@ -158,20 +165,18 @@ test('Battery trim stays above the paving, with no overlap at the signal ring or
   }
   build({T,plazaLink:true,walkY:(x,z)=>grade(...L(x,z)),W:(_,g)=>meshes.push(g)});
   assert.equal(meshes.length,4);
+  for(const mesh of meshes)faces(mesh,(x,z,h,ny,v)=>{
+    for(const [u] of v)assert.ok(u>=122,'no bronze lines on the dock or landing');
+  });
   let guides=0;
   faces(meshes[1],(x,z,h,ny,v)=>{
     assert.ok(ny>.9);
     close(h,grade(x,z)+.038,.0001);
     const radius=(x,z)=>Math.hypot(x-160,z-42);
-    if(radius(x,z)>8.65) {
-      guides++;
-      for(const [u,vz] of v){
-        assert.ok(radius(u,vz)>8.65,'trim crosses the gun circle');
-        assert.ok(Math.hypot(u-107.8,vz-2.4)>1.4,'trim crosses the fork');
-      }
-    }
+    for(const [u,vz] of v)assert.ok(radius(u,vz)<=8.651 && radius(u,vz)>=7.349);
+    guides++;
   });
-  assert.ok(guides>200);
+  assert.equal(guides,64);
 });
 test('Compass Court courses retain staggered joints and varying stone tones',()=>{
   const pavers=section('compassCourt','const faces=','// A shared lap joint',{},'pavers');

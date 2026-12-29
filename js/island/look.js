@@ -167,7 +167,7 @@ if (isM > 0) {
 
     ${road ? `vec2 roadField=texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).rg;
     vec3 groundFace=cross(dFdx(vOP),dFdy(vOP));
-    float grade=smoothstep(.74,.83,abs(groundFace.y)/max(1.e-12,length(groundFace)));
+    float grade=smoothstep(.60,.754,abs(groundFace.y)/max(1.e-12,length(groundFace)));
     float aaRoad=min(.18,.5*fwidth(roadField.r));
     float roadWeight = smoothstep(.49-aaRoad,.51+aaRoad,roadField.r)*grade;
     float bedWeight = smoothstep(.335,.635,roadField.g)*grade;

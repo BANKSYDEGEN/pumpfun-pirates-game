@@ -4,7 +4,6 @@
 import * as T from 'three';
 import {Kit,M} from '../island/kit.js';
 import {doors,walls} from './layout.js';
-import {pathGeometry} from './parcel.js';
 const PI=Math.PI,H=PI/2,oak=0x68371e,honey=0x975335,tar=0x311820,blue=0x14414e,
       green=0x13594e,cream=0xffe9ae,brass=0xf0b854,slate=0x36515c;
 export const TAVERN_EXTERIOR='Gilded Kraken exterior';
@@ -39,7 +38,6 @@ export function createTavernExterior(parent,{mats,out}) {
  box(0,-.068,0,30,.114,26,oak,0,0,0,2);
  box(19,-.33,7.5,8,.49,11,0xd3b898,0,0,0,3);
  box(19,-.068,7.5,8,.114,11,oak,0,0,0,2);
- for(const p of pathGeometry())face(p.positions,p.indices,0xbaa181,3);
  for(const [x,z,w,d] of walls){
   const side=w<d,run=Math.max(w,d),u=side?0:1,v=side?1:0;
   const panel=(a,b,y,h,th,ink,mid=0,bucket='toon')=>box(x+u*(a+b)/2,y,z+v*(a+b)/2,side?th:b-a,h,side?b-a:th,ink,0,0,0,mid,bucket);

@@ -77,7 +77,7 @@ vec3 walkSetts(vec3 under, vec4 texel) {
   const vec3 lum=vec3(.2126,.7152,.0722);
   float value=dot(under,lum);
   float tintWeight=smoothstep(.13,.31,value)*(1.-smoothstep(.19,.42,max(under.r,under.b)-min(under.r,under.b)));
-  vec3 base=mix(under,plazaStone,.88*tintWeight);
+  vec3 base=mix(under,plazaStone,tintWeight);
   vec3 detail=texel.rgb*2.;
   detail=mix(vec3(dot(lum,detail)),detail,.22);
   float face=smoothstep(.12,.84,texel.a);
@@ -160,7 +160,9 @@ function libRetag(group, rules, { tol = 0.03, floor = null, wear = false } = {})
   const R = rules.map(([h, n]) => { _c.setHex(h); const s = _c.r + _c.g + _c.b; return [_c.r / s, _c.g / s, _c.b / s, n ? 20 + LIB_ID[n] : -1]; }); let n = 0;
   group.traverse(o => { const g = o.isMesh && o.geometry, A = g && g.attributes.aMat, C = g && g.attributes.color, P = g && g.attributes.position, N = g && g.attributes.normal;
     if (!A || !C || g.index || o.userData.outline) return;
-    for (let t = 0; t + 2 < A.count; t += 3) { let r = 0, gg = 0, b = 0; for (let k = 0; k < 3; k++) { r += C.getX(t + k); gg += C.getY(t + k); b += C.getZ(t + k); }
+    for (let t = 0; t + 2 < A.count; t += 3) {
+      if (rules===RB_RULES && A.getX(t)===10) continue; // authored cobble landing
+      let r = 0, gg = 0, b = 0; for (let k = 0; k < 3; k++) { r += C.getX(t + k); gg += C.getY(t + k); b += C.getZ(t + k); }
       const s = r + gg + b + 1e-5; let best = 9, id = -1;
       for (const q of R) { const d = Math.abs(r / s - q[0]) + Math.abs(gg / s - q[1]) + Math.abs(b / s - q[2]); if (d < best) { best = d; id = q[3]; } }
       if (id <= 0 || best > tol) continue;

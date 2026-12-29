@@ -7,7 +7,7 @@ import { THORN_BRIDGE } from './thornTrail.js';
 
 const clamp=x=>Math.min(1,Math.max(0,x));
 const byte=d=>Math.round(255*clamp(.5+d*.25));
-export function walkField({x0,z0,nx,nz,cell,step,paint}) {
+export function walkField({x0,z0,nx,nz,cell,step,paint,protectRoutes=false}) {
   const width=Math.ceil(nx*cell/step)+1,height=Math.ceil(nz*cell/step)+1;
   const pixels=new Uint8Array(width*height*2);
   const bounds=(x,z,X,Z)=>[Math.max(0,Math.ceil((x-x0)/step)),Math.max(0,Math.ceil((z-z0)/step)),
@@ -73,6 +73,14 @@ export function walkField({x0,z0,nx,nz,cell,step,paint}) {
   // can cover a generated road, and removing the brush restores it exactly.
   // Sample the same map at each graphic tier, even if no LOD vertex hit it.
   const clean=new Map();
+  // Old path stamps have a four-metre radius. A chain of those stamps
+  // cuts scallops in both verges. Test the brush centre against the
+  // pristine field so results are independent of load order and undo.
+  const onLane=(x,z)=>{
+    const i=Math.round(x*cell/step)*2, j=Math.round(z*cell/step);
+    const r=clean.get(j);
+    return (r?r[i+1]:pixels[j*width*2+i+1])>0;
+  };
   function repaint(changed){
     const rows=new Map();
     for(const q of changed){
@@ -93,12 +101,12 @@ export function walkField({x0,z0,nx,nz,cell,step,paint}) {
         let stone=0,other=0;
         for(let y=b;y<=Math.min(nz,b+1);y++)for(let x=a;x<=Math.min(nx,a+1);x++){
           const brush=paint.get(y*(nx+1)+x);
-          if(!brush)continue;
+          if(!brush || (protectRoutes && brush[0]===6 && onLane(x,y)))continue;
           const dx=u-x,dz=v-y;
           const f=clamp(1-dx*dx-dz*dz),influence=clamp(brush[1])*f*f*(3-2*f);
           if(brush[0]===6)stone+=influence;else other+=influence;
         }
-        const k=i*2,n=row+k,opacity=clamp(other);
+        const k=i*2,n=row+k,opacity=protectRoutes && orig[k+1]?0:clamp(other);
         pixels[n]=Math.round(Math.max(orig[k],255*clamp(stone))*(1-opacity));
         pixels[n+1]=Math.round(orig[k+1]*(1-opacity));
       }
@@ -161,7 +169,7 @@ export function gradeWalks({crimson,doubloon,wharf,thorn,ascent,connector,lake,g
   const previous=new Map(), blend=new Map(),stride=nx+1;
   // A projection is computed only inside the expanded segment box. At a
   // crossing each road supplies one height, regardless of station spacing.
-  function bed(path,knots,weight,flat=7.6,outer=16){
+  function bed(path,knots,weight,flat=8.35,outer=17){
     if(!path?.length)return;
     const near=new Map();
     let start=0;
@@ -186,7 +194,7 @@ export function gradeWalks({crimson,doubloon,wharf,thorn,ascent,connector,lake,g
     for(const [q,{x,z,s,r2}] of near){
       const d=Math.sqrt(r2),w=(1-ease(flat,outer,d))*weight(x,z,s,d);
       if(w<=.0001)continue;
-      const y=elevation(knots,s),influence=w/(1+.012*d**4);
+      const y=elevation(knots,s),influence=w/(1+.003*d**4);
       const p=blend.get(q)??{y:0,mass:0,w:0};
       p.y+=y*influence;p.mass+=influence;p.w=Math.max(p.w,w);
       blend.set(q,p);
@@ -252,7 +260,7 @@ export function gradeWalks({crimson,doubloon,wharf,thorn,ascent,connector,lake,g
   bed(connector,[[0,8.9],[23,11.72],[48,12.3],[103,23.85],[126,30.55],
     [141,33]],(x,z,s)=>ease(0,8,s)*(1-ease(131,141,s)));
   bed(lake,[[0,68.3],[36,68.5],[74,68.65],[111,68.36],[139,68.3]],
-    (x,z)=>ease(.35,3.25,shore(x,z))*ease(-208,-213,z),4.6,8.3);
+    (x,z)=>ease(.35,3.25,shore(x,z))*ease(-208,-213,z),6.4,10.5);
   // A short, nearly level apron between the high bridge ramp and the
   // Waterfall fork. Both edges of the ramp land on the same contour.
   for(const [q,p] of blend){

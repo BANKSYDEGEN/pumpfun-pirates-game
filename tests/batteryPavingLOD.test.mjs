@@ -18,7 +18,7 @@ test('far and phone GLBs use the neutral staircase limestone family and the stat
    const g=K.lods.at(-1),m=new T.Mesh(g),{uv:U,color:C}=g.attributes;
    assert.ok(g.index.count/3>0 && g.index.count/3<=8712,'far/phone static draw stays inside the original ceiling');
    if(!low)assert.ok(K.lods[0].index.count/3>g.index.count/3 && K.lods[0].index.count/3<=34258,'near remains more detailed without raising the previous ceiling');
-   for(const [x,z] of [[155,45],[150,34],[168,25],[179,12],[117,0]]){
+   for(const [x,z] of [[155,45],[150,34],[168,25],[179,12]]){
     const f=new T.Raycaster(new T.Vector3(x-160,35,z-42),new T.Vector3(0,-1,0)).intersectObject(m)[0]?.face;
     assert.ok(f);
     for(const i of [f.a,f.b,f.c]){
@@ -29,6 +29,11 @@ test('far and phone GLBs use the neutral staircase limestone family and the stat
      assert.ok(Math.abs(a.getX(i)-(p.getX(i)+160)/2.64)<.00002);
      assert.ok(Math.abs(a.getY(i)+(p.getZ(i)+42)/2.64)<.00002);
     }
+   }
+   // The approach now belongs entirely to the continuous town floor.
+   for(const lod of K.lods)for(const x of [110.1,114.4,117,121.89])for(const z of [-3.71,-.25,0,3.55]){
+    const ray=new T.Raycaster(new T.Vector3(x-160,2.73,z-42),new T.Vector3(0,-1,0),0,.25);
+    assert.equal(ray.intersectObject(new T.Mesh(lod)).length,0,'no battery floor through the town cobbles');
    }
    const steps=hillWorks(low,[],[],true);steps.updateMatrixWorld(true);
    for(const [x,z] of [[126,0],[144,1],[151,-2],[170,0]]) {

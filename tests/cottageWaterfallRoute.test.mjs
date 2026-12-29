@@ -59,7 +59,8 @@ test('native road raster is continuous on desktop and compact mobile and remains
   const at=(x,z)=>{
    const fx=(x-uv.x)*uv.z*width-.5,fz=(z-uv.y)*uv.w*height-.5;
    const i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j;
-   return (data[j*width+i]*(1-u)+data[j*width+i+1]*u)*(1-v)+(data[(j+1)*width+i]*(1-u)+data[(j+1)*width+i+1]*u)*v;
+   // Sample only the road channel. Green holds the secondary tread.
+   return (data[2*(j*width+i)]*(1-u)+data[2*(j*width+i+1)]*u)*(1-v)+(data[2*((j+1)*width+i)]*(1-u)+data[2*((j+1)*width+i+1)]*u)*v;
   };
   const values=samples(route,0,.5).map(q=>at(...q));
   assert.ok(Math.min(...values)>100,'no broken stone tread at texture LOD');

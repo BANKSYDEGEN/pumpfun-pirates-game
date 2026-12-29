@@ -85,13 +85,15 @@ test('Tavern seat exits, old prop anchors and boardwalk stays clear',()=>{
  for(const [x,z] of [[40,-22],[-34,-3.5],[-28,-4],[-20,-3.5],[-14,-4.5],[20,-3.5],[26,-4],[34,-3.5],[74,-4.5],[82,-3.5]])assert.equal(F.hitCollider(...T(x,z)),false,'old cargo '+[x,z]);
 });
 test('All floor batches are finite and reuse existing material',()=>{
+ const groups=kit.pieces.filter(p=>p.key?.startsWith('harbor_'));
+ assert.deepEqual([...new Set(groups.map(p=>p.key))].sort(),['harbor_east_landing','harbor_village_quay']);
  let n=0;
- for(const p of kit.pieces.filter(p=>p.key?.startsWith('harbor_'))){
+ for(const p of groups){
    const g=kit.b.get(p.bucket)[p.gi];assert.equal(p.bucket,'toon');
    assert.ok(g.attributes.position.array.every(Number.isFinite)&&g.attributes.normal.array.every(Number.isFinite));
    n+=g.attributes.position.count/3;
  }
- console.log('Paving triangles',n);assert.ok(n>500&&n<9500);
+ console.log('Paving triangles',n);assert.ok(n>=120&&n<200);
 });
 
 test('Both landings and the three widths of the curved Coliseum approach have continuous front faces',async()=>{

@@ -108,7 +108,7 @@ export const BATTERY_CONCOURSE_R = 8.0;
 export function batteryConcourse(a, r = BATTERY_CONCOURSE_R) {
   return [BATTERY.lx + Math.sin(a) * r, BATTERY.lz + Math.cos(a) * r];
 }
-function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
+function buildBatteryWaymarks({ k, W, T, H, walkY = H }) {
   const pts = [];
   const tri = (a, b, c, lift = 0.038) => {
     const dy = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
@@ -124,32 +124,6 @@ function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
     pts.length = 0; g.computeVertexNormals();
     W(k, g, color, mat, M(), false);
   };
-  // Brass route strips follow a common mitre at every turn. Keep the
-  // threshold and the three-way fork clear instead of crossing the bands.
-  function lane(path,width,trimStart=0,trimEnd=0) {
-    const segments=path.slice(1).map(([x,z],i)=>{
-      const dx=x-path[i][0], dz=z-path[i][1], length=Math.hypot(dx,dz);
-      return {dx:dx/length,dz:dz/length,length};
-    });
-    const mitres=path.map(([x,z],i)=>{
-      const a=segments[Math.max(0,i-1)], b=segments[Math.min(i,segments.length-1)];
-      const scale=1/(1+a.dx*b.dx+a.dz*b.dz);
-      return distance=>[x-(a.dz+b.dz)*distance*scale,z+(a.dx+b.dx)*distance*scale];
-    });
-    for(let i=0;i<segments.length;++i){
-      const {dx,dz,length}=segments[i];
-      const start=i===0?trimStart:0, end=i===segments.length-1?trimEnd:0;
-      const n=Math.ceil((length-start-end)/2);
-      for(const side of [-1,1]){
-        function edge(distance) {
-          const [x,z]=mitres[i](distance*side), [u,v]=mitres[i+1](distance*side);
-          return t=>[x+start*dx+(u-x-(start+end)*dx)*t,z+start*dz+(v-z-(start+end)*dz)*t];
-        }
-        const inner=edge(width),outer=edge(width+.22);
-        for(let j=0;j<n;++j)quad(inner(j/n),outer(j/n),outer((j+1)/n),inner((j+1)/n));
-      }
-    }
-  }
   // Trace the shoulder of the paved connection between the Blender landing and circular deck.
   // The two halves share a centre line and closely sample the same walk surface.
   const shoulders = DECK_JOIN.map(([x,z],i) => {
@@ -163,15 +137,6 @@ function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
     for(let j=0;j<n;j++)for(const k of [-1,0])quad(sample(j/n,k),sample(j/n,k+1),sample((j+1)/n,k+1),sample((j+1)/n,k),.025);
   }
   flush(0xc5b69d,11);
-  if (plazaLink) {
-    lane(BATTERY_PLAZA_LINK.slice(0,-1),.82,0,1.45);
-    // Match the breaks at the ends of the sheared mole slab.
-    const [fork,bend,,end]=BATTERY_LIGHTHOUSE_LINK;
-    const seam=[CO.MOLE.lx,CO.MOLE_JOIN.lz1];
-    lane([fork,bend,seam],.82,1.45,.012);
-    lane([seam,[CO.MOLE.lx,CO.MOLE_RUN.lzFlat],end],.82,.012);
-  }
-  lane(BATTERY_GUIDE.slice(0,2),1.16);
   // The upper brass edges follow the actual walk in promenade().
   // One continuous stone promenade around the signal mast, with six spokes terminating
   // at the existing stand points, not across carriage or powder-magazine footprints.
@@ -190,8 +155,7 @@ function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
     const p=(a,b)=>[x+dx*a-dz*b,z+dz*a+dx*b];
     quad(p(-len,-wid),p(len,-wid),p(len,wid),p(-len,wid),0.045);
   };
-  // One brass mark at each end of the ascent.
-  for(const x of [RAMP.lx0-1.5,LANDING.lx0+1])tick(x,0,1,0,.31,.075);
+  tick(LANDING.lx0+1,0,1,0,.31,.075);
   for(const gun of GUNS){
     const dx=Math.sin(gun.a),dz=Math.cos(gun.a);
     tick(gun.slx-dx*.91,gun.slz-dz*.91,dx,dz,.14,.78);

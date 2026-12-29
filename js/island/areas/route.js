@@ -40,6 +40,12 @@ function prep(h) {
   { let best = null; for (let a = 220; a <= 320; a += 4) { const p = at(a), y = H(p.x, p.z), dx = -205 - p.x, dz = -130 - p.z, n = Math.hypot(dx, dz);
       for (const [ox, oz, pref] of [[dx / n, dz / n, 1.5], [p.uz, -p.ux, 0], [-p.uz, p.ux, 0]]) { const drop = y - H(p.x + ox * 7, p.z + oz * 7), sc = drop + (drop > 1 ? pref : 0);
         if (!best || sc > best.sc) best = { a, ox, oz, sc, drop }; } }
+    // The live authored coast's existing deck and three rail IDs are tied to
+    // this survey station; grading the trail must not move that landmark.
+    if(COAST_ON){
+      const p=at(284), ox=-.48596489050025643, oz=-.873978332226305;
+      best={a:284,ox,oz,drop:H(p.x,p.z)-H(p.x+ox*7,p.z+oz*7)};
+    }
     RT.lm.overlook = best.a; RT.lm.ovDir = [best.ox, best.oz]; RT.lm.ovDrop = best.drop; } RT.lm.ruin = 538;
   // L1 footbridge: 12 m, a smooth deck over the ford that never dips under the ground (prof = max(line, ground + 0.3))
   { const a0 = RT.lm.ford - 6, a1 = RT.lm.ford + 6, p0 = at(a0), p1 = at(a1), y0 = H(p0.x, p0.z) + 0.25, y1 = H(p1.x, p1.z) + 0.25, n = 24, prof = [];

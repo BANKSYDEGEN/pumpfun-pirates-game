@@ -42,7 +42,8 @@ test('Crimson paving remains continuous in all three texture resolutions',()=>{
       for(const [x,z] of stations([0])){
         const tx=(x-uv.x)*uv.z*w-.5,tz=(z-uv.y)*uv.w*h-.5;
         const i=Math.floor(tx),j=Math.floor(tz),a=tx-i,b=tz-j,k=j*w+i;
-        const ink=(1-b)*((1-a)*data[k]+a*data[k+1])+b*((1-a)*data[k+w]+a*data[k+w+1]);
+        // Road coverage is the red channel of the interleaved RG8 mask.
+        const ink=(1-b)*((1-a)*data[2*(k)]+a*data[2*(k+1)])+b*((1-a)*data[2*(k+w)]+a*data[2*(k+w+1)]);
         assert(ink>200,'thin road paint at '+x+', '+z);
       }
     }

@@ -1,7 +1,6 @@
 // Town coordinates. The surveyed apron and crown are fixed endpoints.
 // Terrain follows the nominal grade; feet use the authored tread tops.
 import { buildGuildHall } from './guildFinish.js';
-import { moleJoinY } from './coast.js';
 export const RAMP = { lx0:122, lx1:174, lz0:-4, lz1:4, y0:2.6, y1:21 };
 export const ASCENT = { flights:4, steps:25, rest:2 };
 const { flights,steps,rest }=ASCENT;
@@ -60,6 +59,7 @@ export function dressHeadland(g) {
   }
   function rampSkin(i){
     const x=p.getX(i)+160,z=p.getZ(i)+42;
+    if(x>=109.96 && x<=122.04 && Math.abs(z)<4.04 && Math.abs(p.getY(i)-2.6)<.09)return true;
     return x>=121.985 && x<=174.015 && Math.abs(z)<4.015 &&
       Math.abs(p.getY(i)-2.6-(x-122)*18.4/52)<.065;
   }
@@ -153,16 +153,7 @@ function station(P,q,low){
   P.sign(['I','II','III','IV','V','VI'][q.i],...p,.64,.28,0xf7d794,0x1a2325,a+Math.PI);
 }
 function causeway(P){
-  // Join the last plank of the boardwalk to the flat apron. The mole slab
-  // already supplies the sea half of the fork. Only close its inland shoulder.
-  for(const [a,b] of [[100,108],[108,110]]){
-    const point=(x,z)=>[x,moleJoinY(x,2.75)+.012,z];
-    P.quad('paint',lime[2],point(a,-4),point(a,0),point(b,0),point(b,-4));
-    P.quad('slate',slate,point(a,-4),[a,2.21,-4],[b,2.21,-4],point(b,-4));
-  }
   for(const s of [-1,1]){
-    P.box('slate',slate,116,2.617,s*3.72,12,.03,.37);
-    P.box('brass',gilt,116,2.634,s*3.63,12,.012,.039);
     // Retaining returns tie the gate landing into the cliff. A stone arch
     // course doubles as a drip ledge just below the uphill path.
     for(let i=0;i<13;i++){

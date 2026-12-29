@@ -19,7 +19,7 @@ export const peakPaths=[
     [138,234],[145,250],[148,264],[145,272],[135,278],[121,282],
     [109,280],[101,276],[94,276],[88.66,282]]),
   track('south',[[40,540],[38,526],[39,512],[45,502],[52,494],
-    [47,484],[46,474],[52,463],[63,452],[65,446],[56,439],[57,429],
+    [47,484],[46,474],[52,463],[60,453],[61,446],[57,438],[57,429],
     [64,417],[73,410],[74,402],[72,391],[74,379],[75,368],[66,362],
     [56,358],[53,349],[60,338],[72,326],[78,314],[79,300],[78,289],
     [79,281],[84,277],[88.66,282]])
@@ -46,7 +46,7 @@ const sGrade=[[302,144],[310,140.8],[332,126.8],[355,111.5],[376,99.3],
 // Build once during island generation. A broad asymmetric shoulder carries
 // the east traverse. Smooth the cut banks into the old ridge before fitting
 // the crown over the hall. Both lower mine lips keep their own profiles.
-export function fitPeak(read,write,curve,step){
+export function fitPeak(read,write,curve,step,mainSide=null){
   const tracks=peakPaths.map(p=>{
     const points=curve(p.pts,false,3),edges=[];let length=0;
     for(let k=1;k<points.length;k++){
@@ -55,7 +55,14 @@ export function fitPeak(read,write,curve,step){
       if(d>0)edges.push({x,z,dx,dz,d,offset:length});
       length+=d;
     }
-    return {id:p.id,edges,length};
+    // Measure height stations along the switchbacks. A world-Z grade
+    // banks every diagonal corner toward the cliff on the south route.
+    const grade=p.id==='yellow_south'?sGrade:p.id==='yellow_west'?wGrade:null;
+    const stations=grade?.map(([z,h])=>{
+      const e=edges.find(e=>(z-e.z)*(z-e.z-e.dz)<=0 && Math.abs(e.dz)>1e-6);
+      return [e?e.offset+e.d*(z-e.z)/e.dz:length,h];
+    }).sort((a,b)=>a[0]-b[0]);
+    return {id:p.id,edges,length,stations};
   });
   const width=51,depth=105,baseX=0,baseZ=136;
   const heights=new Float64Array(width*depth),pin=new Float32Array(heights.length);
@@ -69,14 +76,16 @@ export function fitPeak(read,write,curve,step){
     const preserve=Math.max(west,shelf,upper)*(1-ease(514,534,z))*
       ease(22,39,x)*(1-ease(162,197,x))*(1-ease(365,380,z)*ease(121,148,x));
     const feeder=ease(153,160,z)*(1-ease(166,174,z))*(1-ease(82,94,x));
-    const weight=Math.max(preserve,feeder);
+    const trunk=mainSide?ease(6.6,12,Math.abs(mainSide(x,z))):1;
+    const approach=ease(29,34,x)*(1-ease(46,55,x))*ease(490,508,z)*(1-ease(531,541,z));
+    const weight=Math.max(preserve,feeder,approach)*trunk;
     if(weight<=0)continue;
     const radius=Math.hypot(x-YELLOW_PEAK.x,z-YELLOW_PEAK.z);
     const dome=(a,b,c,d)=>Math.exp(-(((x-a)/c)**2+((z-b)/d)**2));
     const ridge=h+upper*(28*dome(96,288,56,59)-27*dome(86,249,40,31)
       +42*dome(142,265,38,58)+11*dome(72,335,39,55));
     let target=ridge,priority=0;
-    for(const {id,edges,length} of tracks){
+    for(const {id,edges,length,stations} of tracks){
       let best=48*48,along=0;
       for(const edge of edges){
         const u=x-edge.x,v=z-edge.z;
@@ -89,12 +98,12 @@ export function fitPeak(read,write,curve,step){
       const east=id==='yellow_east',south=id==='yellow_south',cave=id==='yellow_cave';
       const bank=cave?13:east?44:south?30:28;
       if(distance>=bank)continue;
-      const blend=1-ease(5.8,bank,distance);
+      const blend=1-ease(cave?5.8:7.6,bank,distance);
       const level=east?profile([[0,107.1],[14,106.8],[42,114.3],[76,124.9],[98,132.8],
         [length-21,143.6],[length-14,144]],along)
-        :south?profile(sGrade,z):cave?106.3-4.2*(1-along/length):profile(wGrade,z);
+        :cave?106.3-4.2*(1-along/length):profile(stations,along);
       // Gentle drainage at the edges, wider, irregular shoulders beyond.
-      const road=level-Math.min(distance,5)*.021;
+      const road=level-Math.min(distance,5)*.006;
       if(blend>priority){
         target=mix(ridge,road,blend);
         priority=blend;
@@ -105,7 +114,7 @@ export function fitPeak(read,write,curve,step){
     // Preserve the existing outcrop directly above the skull tunnel.
     const neck=ease(4,18,Math.hypot(x-90,z-250));
     heights[q]=mix(h,target,weight*neck);
-    pin[q]=weight*neck*(1-pad)*(1-priority*.71);
+    pin[q]=weight*neck*(1-pad)*(1-priority*.94);
   }
   // Fair both sides of each bench with a short, bounded diffusion pass.
   // This retains the natural stone ribs outside the trail, with no floating

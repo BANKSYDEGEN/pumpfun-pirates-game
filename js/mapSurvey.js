@@ -16,12 +16,13 @@ export function atlasPlan(FM,layout,spots,world={},buildings=mapBuildings(FM,FM.
   const areas=FM.AREA_DECKS||[],roads=[],decks=[],squares=[],trees=[],stones=[],peaks=[],places=[],harborLights=[];
   const paths=FM.MAP_PATHS?.();
   const road=(pts,w,key='road')=>{if(pts?.length>1)roads.push([pts,w,key]);};
-  for(const a of paths?.areas||[])road(a.pts,a.pave?4.8:3.2,a.pave?'road':'path');
+  const width=FM.TRAIL_WIDTH??6.6;
+  for(const a of paths?.areas||[])road(a.pts,width,a.pave?'road':'path');
   for(const r of paths?.ramps||[])road(r,4.2);
   if(paths){
     road(paths.street,10);
-    for(const r of paths.ASegments||[paths.A])road(r,6,'red');
-    road(paths.B,5.8,'gold');
+    for(const r of paths.ASegments||[paths.A])road(r,width,'red');
+    road(paths.B,width,'gold');
   }
   if(VILLAGE_ON&&tt)for(const [a,b,c,d] of VILLAGE_ROADS)
     squares.push([[a,c],[b,c],[b,d],[a,d]].map(p=>tt(...p)));

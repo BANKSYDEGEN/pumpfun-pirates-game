@@ -90,7 +90,7 @@ export function fisherySections(H,{playableCanoe=true}={}){
 function beds(root,H,low){
   const g=garden();
   // Keep both beach approaches free. Clumps follow the ground, not the dock deck.
-  const patches=[[-211.38,-57.24],[-212.52,-56.71],[-215.05,-56.63],
+  const patches=[[-220.85,-65.84],[-218.75,-66.43],[-217.05,-65.63],
     [-209.62,-65.09],[-210.42,-66.3],[-212.64,-64.82],[-188.91,-59.65],
     [-190.08,-62.8],[-189.53,-65.25],[-190.33,-69.64],[-193.49,-72.37]];
   for(let i=0;i<patches.length;i++){
