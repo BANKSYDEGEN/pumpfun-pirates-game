@@ -3,7 +3,7 @@ import { mountRooms } from './clubPlay.js';
 import { CLUB_ON } from './casinoData.js';
 import { RISE, LIFT, BANK, CLUB_SLOTS, CLUB_ACTORS, registerClub } from './casinoClub.js';
 import { doorCuts } from './casinoDoor.js';
-import { buildDoubloon,raiseShell,raisedY } from './casinoArt.js';
+import { buildDoubloon,raiseShell,raisedY,streetLamps } from './casinoArt.js';
 import { dressHillDoor, HILL_DOOR_ART } from './hillDoorDress.js';
 // [Timothy] THE GOLDEN DOUBLOON CASINO (#47, BANKSY via Emerly): the walk-in pirate casino on Main Street (east row, between the SQUAD HALL #33
 // and the UPGRADE SHOP #5). Model: tools/casino_blender/build_casino.py -> assets/island/casino_hall.glb (desktop: LOD0 + LOD1) and
@@ -64,6 +64,7 @@ function openClub(K) {
   K.halos=K.halos.filter(p=>keep(p)&&Math.abs(p[1]-2.28)>.02&&Math.abs(p[2]+6.33)>.026);
   K.lamps=K.lamps.filter(keep);
   for(const light of [...K.lamps,...K.halos])light[1]=raisedY(light[1],light[2],light[0]);
+  for(const [x,y,z] of streetLamps)K.halos.push([x,y,z+.746,.74]);
   K.placements.push(['slots',...BANK,0,RISE]);
   K.dealers.push(...CLUB_ACTORS);
   if(K.low) K.mats.solid.defines={...K.mats.solid.defines,PFP_SMALL_HALL:1};
@@ -73,7 +74,9 @@ function openClub(K) {
 export function loadCasinoReady(low) {
   if (!CASINO_ON) return Promise.resolve(null);
   if (_p) return _p;
-  const solid = casinoSurface(bakeLit(libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low), 0.22)); solid.name = 'casino_solid';
+  // Keep a small constant bias. Slope bias pulled nearly edge-on gilding
+  // through the gallery posts and the stair wall during camera moves.
+  const solid = casinoSurface(bakeLit(libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 }), low), 0.22)); solid.name = 'casino_solid';
   const tsolid = casinoSurface(bakeLit(libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low), 0.5)); tsolid.name = 'casino_tables_solid';   // the table kit: brighter self-lit bake (the lamp pools)
   if(!low) { finishMaterial(solid,false); finishMaterial(tsolid,false); }
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'casino_glow';
@@ -345,7 +348,9 @@ export function buildCasino(roadY) {
   if(K.club){
     const decorFeet=()=>{const inside=casinoFootInside();if (inside !== false) return inside;
       return !globalThis.__pfpTutOpen && casinoStaffApproach(K.low, K.low ? 15 : 22);};
-    g.add(buildDoubloon(K.low,decorFeet,K.placements));
+    const stoneSource=K.lods[0].children.find(o=>o.material===K.mats.solid);
+    const litSource=K.lods[0].children.find(o=>o.material===K.mats.glow);
+    g.add(buildDoubloon(K.low,decorFeet,K.placements,stoneSource,litSource));
     mountRooms(g,K.low,casinoFootInside); // Watching shared tables still requires actual interior feet.
   }
   try { casinoLookSetup(K, P); } catch (e) { console.warn('[casino] pass2 look', e); }

@@ -425,6 +425,11 @@ export function createHall(parent,low,skullUrl,albedos=null){
  screen(art.bar,14.12,4.36,-.6,5.4,2.1,-H);
  screen(art.dart,-14.45,1.72,-6.4,1.35,1.35,H,true);
  furnishings({...j,sign,lamp});
+ // Raised service boards for the barkeep, entirely within the existing bar.
+ if(!low){
+  box(12.65,.101,0,1.09,.204,2.28,tar);
+  for(let i=-3;i<=3;i++)box(12.65,.199,.312*i,1.05,.017,.297,oak);
+ }
  if(!low){
   // Wall-mounted cue stand, outside the lane used for the dart throw.
   for(const y of [.67,2.014]){
@@ -613,7 +618,7 @@ export function createHall(parent,low,skullUrl,albedos=null){
  cast.add(-3.28,.54,-10,.17,'lute',0);
  cast.add(0,.54,-10,0,'fiddle',1);
  cast.add(3.28,.54,-10,-.19,'drum',2);
- cast.add(12.63,0,0,-H,'bar',4);
+ cast.add(12.63,low?0:.205,0,-H,'bar',4);
  for(const a of seats)if(a.guest)cast.add(a.x,0,a.z,a.yaw,'sit',a.index+2);
  for(const [x,z,a,s] of [[-2.98,-2.95,.91,3],[-1.27,-3.16,-1.36,6],[3.11,.05,-1.05,5],[2.25,1.76,-2.88,8]]){
   cast.add(x,.022,z,a,'dance',s);

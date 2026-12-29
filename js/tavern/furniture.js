@@ -314,14 +314,25 @@ export function furnishings({box,cyl,beam,ball,mesh,low,rand}){
      box(14.115,y-.05,z,.534,.095,w,chestnut);
      box(13.839,y-.035,z,.035,.032,w,brass,metal);
     }
-    box(14.306,y+.042,z,.066,.081,w-.048,low?0xffba54:0xb17d46,lit);
+    box(14.306,y+.042,z,.066,low?.081:.049,w-.048,low?0xffba54:0xac7236,lit);
     box(14.31,y+.561,z,.052,.021,w-.042,low?0xf49b37:0x995d28,lit);
     box(13.861,y+.062,z,.02,.023,w,brass,metal);
     const count=low?4:i===0||i===4?7:6;
     for(let k=0;k<count;k++){
      const id=Math.floor(rand()*glass.length),v=a+(k+.5)*w/count;
-     const h=.375+rand()*.193;
-     bottle(14.063+(rand()-.5)*.136,y,v,id,h,.98,true);
+     const h=low?.375+rand()*.193:.304+rand()*.278,offset=(rand()-.5)*(low?.136:.13);
+     // Producer's varied rum stock, using existing material groups for
+     // the terracotta jars and pewter cups instead of adding new shaders.
+     const alternate=(k*7+i*3+j*5)%19;
+     if(!low&&alternate===2){
+       turn(14.038,y,v,[[0,.092],[.21,.113],[.27,.065],[.33,.066]],0xb16947,wood,8);
+       turn(14.038,y,v,[[.223,.111],[.24,.097]],cream,raw,8);
+       lid(14.038,y+.335,v,.068,oak,wood,8);
+     }else if(!low&&alternate===6){
+       for(let a=0;a<2;a++)turn(14.033,y+a*.153,v,[[0,.058],[.164,.081],[.174,.089]],0x8c8070,metal,8);
+     }else if(low||alternate!==3||i%2===0){
+       bottle(14.063+offset,y,v+(low?0:.018*sin(19*k+7*i+j)),id,h,low?.98:.94,true);
+     }
     }
    }
   }

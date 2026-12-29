@@ -28,6 +28,16 @@ export function raiseShell(geo,matrix){
   const arch=new Uint8Array(p.count);
   for(let i=0;i<p.count;i++){
     v.fromBufferAttribute(p,i).applyMatrix4(matrix);
+    // Carry the existing roof hip and all nine slate courses uphill.
+    // Move only the west ends of the spans, leaving chimney and cupola
+    // vertices in place. Both hall detail levels use these same eaves.
+    if(v.x< -7.34&&v.y>9.78&&v.y<13.04&&geo.attributes.uv){
+      const id=Math.floor(geo.attributes.uv.getX(i)*16);
+      if(id===9||id===10&&v.x< -7.5){
+        v.x-=23.4;
+        if(v.z< -6.18)v.z-=.84;
+      }
+    }
     v.y=raisedY(v.y,v.z,v.x);
     if(Math.abs(v.x)<6.74 && v.z< -6.205 && v.z> -7.86 && v.y>1.78 && v.y<8.55)arch[i]=1;
     v.applyMatrix4(back).toArray(out,3*i);
@@ -68,7 +78,7 @@ function surfaceMap(){
   grain.generateMipmaps=true;grain.minFilter=T.LinearMipmapLinearFilter;grain.needsUpdate=true;
   return grain;
 }
-function batch(low){
+function batch(low,source=null){
   const v=[],idx=[],rgb=[],texcoords=[],normals=[],trim=[],P=new T.Vector3(),N=new T.Vector3(),C=new T.Color(),outsideC=new T.Color(),q=new T.Quaternion(),e=new T.Euler();
   const cube=new T.BoxGeometry(),ring=new T.TorusGeometry(1,.042,low?4:7,low?20:36);
   const cylinder=new T.CylinderGeometry(1,1,1,low?8:14), round=new T.CylinderGeometry(1,1,1,low?24:48);
@@ -84,6 +94,11 @@ function batch(low){
     const wood=color===walnut||color===oak||h===.012;
     const kind=lit?1:wood?-1:color===stone?-2:color===teal&&h>.38?-3:
       (color===red||color===leather)?(h<=.026?-4:-5):0;
+    // Keep each casting on its entrance library layer. Stone defaults
+    // to dressed block, brass and fired clay use their baked colour.
+    const code=!source?0:color===0xffc46b?0:color===0x2a2e35?10:color===0x442918||color===0x39160f?6:
+      color===0x6e1420?12:color===0xd4a537||color===0xc8961e||color===0xffc93c||
+      color===0xba512a||color===0x37843c||color===0x326e31||color===0xcf212e?0:2;
     for(let i=0;i<position.count;i++){
       P.fromBufferAttribute(position,i); N.fromBufferAttribute(normal,i); N.set(N.x/w,N.y/h,N.z/d).normalize().applyQuaternion(q);
       const outer=outside?.axis && (N[outside.axis]*outside.sign>.9 || outside.backCap&&N.z<-.9);
@@ -92,7 +107,10 @@ function batch(low){
       P.set(P.x*w,P.y*h,P.z*d).applyQuaternion(q);
       v.push(x+P.x,y+P.y,z+P.z);
       const fx=x+P.x,fy=y+P.y,fz=z+P.z;
-      if(wood&&!outer){
+      if(source){
+        texcoords.push((16*code+4)/255,128/255);
+      }
+      else if(wood&&!outer){
         const horiz=Math.abs(N.y)>.6;
         texcoords.push(horiz?fx*.93:(Math.abs(N.x)>.6?fz:fx)*.85,horiz?fz*.29:fy*.3);
       }else texcoords.push(.5/256,.5/256);
@@ -104,7 +122,7 @@ function batch(low){
         if(fz<-4.77&&fx<-21)illum+=.38;
         if(fy>9.8)illum*=.78;
       }
-      const l=outer?ao:lit?1:illum*ao*(.83+.19*N.x+.34*N.y+.18*N.z)*(wood?1.08:1);
+      const l=source&&color===0xffc46b?1:source?(1+.42*P.y/h)*(.95+.05*N.z):outer?ao:lit?1:illum*ao*(.83+.19*N.x+.34*N.y+.18*N.z)*(wood?1.08:1);
       const col=outer?outsideC:C;
       rgb.push(col.r*l,col.g*l,col.b*l);
     }
@@ -135,10 +153,11 @@ function batch(low){
     for(const p of d?[a,b,c,d]:[a,b,c]){
       const n=smooth?.[i++];
       v.push(...p);normals.push(...(n||normal.toArray()));
-      if(finish)texcoords.push(.5/256,.5/256);
+      if(source)texcoords.push(finish===3?4/255:36/255,128/255);
+      else if(finish)texcoords.push(.5/256,.5/256);
       else texcoords.push((p[0]+p[2])*.65,p[1]*.45);
       trim.push(finish===1?.26:brass?.86:.08,wood?-1:0);
-      const l=n?lightness*(.87+.11*n[0]+.13*n[1]+.06*n[2]):lightScale;
+      const l=source?((p===a||p===b) ? .79 : 1.21):n?lightness*(.87+.11*n[0]+.13*n[1]+.06*n[2]):lightScale;
       rgb.push(C.r*l,C.g*l,C.b*l);
     }
     idx.push(j,j+1,j+2);if(d)idx.push(j,j+2,j+3);
@@ -146,17 +165,43 @@ function batch(low){
   const bv=p=>new T.Vector3(...p);
 
 
+  // Append a complete ornament to the same indexed draw as the masonry.
+  // Non-uniform fits use inverse scale for the normals. Set side for -X.
+  function stamp(part,x,y,z,ox,oy,oz,sx=1,sy=1,sz=1,side=false){
+    if(!part)return;
+    const first=v.length/3;
+    for(const [px,py,pz,nx,ny,nz,r,g,b,u,w] of part.vertices){
+      const dx=(px-ox)*sx,dz=(pz-oz)*sz;
+      v.push(x+(side?-dz:dx),y+(py-oy)*sy,z+(side?dx:dz));
+      N.set(nx/sx,ny/sy,nz/sz).normalize();
+      normals.push(side?-N.z:N.x,N.y,side?N.x:N.z);
+      rgb.push(r,g,b);texcoords.push(u,w);
+    }
+    for(const i of part.indices)idx.push(first+i);
+  }
   function mesh(name){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(v,3));
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-    g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));g.setAttribute('trimKind',new T.Float32BufferAttribute(trim,2));
+    g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    if(!source)g.setAttribute('trimKind',new T.Float32BufferAttribute(trim,2));
     g.setAttribute('uv',new T.Float32BufferAttribute(texcoords,2));
     g.setIndex(idx);g.computeBoundingSphere();
+    if(source){
+      // libMaterial and the hall finish sample object-space position. Keep the
+      // compressed hall's local scale & origin, even across separate draws.
+      source.updateMatrix();
+      g.applyMatrix4(source.matrix.clone().invert());
+      const wall=new T.Mesh(g,source.material);
+      source.matrix.decompose(wall.position,wall.quaternion,wall.scale);
+      wall.receiveShadow=source.receiveShadow;wall.castShadow=false;
+      wall.name=name;
+      return wall;
+    }
     const m=new T.Mesh(g,finishMaterial(new T.MeshBasicMaterial({vertexColors:true,map:surfaceMap()}),low,true));m.name=name;
     return m;
   }
-  return {quad,shift:y=>offsetY=y,B,D,ball,hoop,beam,arch,mesh,roof:(x,y,z,r,h,col)=>put(cone,x,y,z,r,h,r,col)};
+  return {quad,stamp,shift:y=>offsetY=y,B,D,ball,hoop,beam,arch,mesh,roof:(x,y,z,r,h,col)=>put(cone,x,y,z,r,h,r,col)};
 }
 
 // One typeset atlas for the whole house. Pair dark enamel with fine gilt rules.
@@ -519,7 +564,7 @@ function highSeas({B,D,ball,beam,quad:Q},low){
 }
 
 
-function house(low){
+function legacyHouse(low){
   const kit=batch(low);
   highSeas(kit,low);
   const {B,D,ball,hoop,beam,arch,roof,mesh,shift,quad:Q}=kit;
@@ -813,6 +858,251 @@ function house(low){
   B(cx,RISE-1.52,7.31,4.88,2.95,.9,walnut);
   B(cx,RISE-.083,7.31,4.88,.18,.9,oak);
   B(cx,RISE+.016,7.31,3.81,.025,.88,red);
+  return mesh('Doubloon shell');
+}
+
+function house(low,stonework){
+  const kit=batch(low);
+  highSeas(kit,low);
+  const {D,ball,hoop,beam,arch,roof,mesh,quad:Q}=kit;
+  const cream=0xcdc4b1,ash=0xbdb5a1,trim=0xb5ac98,mortar=0x8f877a;
+  const B=(...a)=>((a[6]===cream||a[6]===ash||a[6]===trim||a[6]===mortar)&&stonework?stonework:kit).B(...a);
+  const shift=y=>{kit.shift(y);stonework?.shift(y);};
+  // Same 50 cm bond, 4 cm reveals and packed stone_trim selector as
+  // the arched entrance. Keep relief on the street, flat courses at the rear.
+  const blocks=[0xc9c0ae,0xd0c7b4,0xcac1af,0xc6bdaa,0xd2c9b6,0xcec5b2];
+  function masonryFace(axis,sign,edge,a,b,y0,y1,exclude=null){
+    const front=axis==='z'&&sign===1;
+    const face=stonework||kit;
+    // The high frieze is viewed from below. Discard its buried backs and
+    // sides. Use longer stones on distant returns on small devices only.
+    const solid=front&&!low&&y0<9.5,depth=solid ? .07 : .052;
+    const distant=low&&!front;
+    if(!front)y0=Math.max(0,y0);
+    const pos=(u,y)=>axis==='x'?[edge+sign*depth,y,u]:[u,y,edge+sign*depth];
+    if(front&&edge===7.25){
+      // The smaller GLB bakes pale plaster into its flat front plane.
+      // A recessed mortar bed follows only these solid, window-free spans.
+      const z=edge+.013;
+      face.quad([a,y0,z],[b,y0,z],[b,y1,z],[a,y1,z],mortar,1,2);
+    }
+    for(let row=Math.floor(y0*2);row<y1*2;row++){
+      const base=Math.max(y0,row*.5)+.02,top=Math.min(y1,(row+1)*.5)-.02;
+      if(top-base<.04)continue;
+      let u=a,n=0;
+      while(u<b-.001){
+        const hash=(Math.imul(row+11,0x27d4eb2d)^Math.imul(n+17,0x45d9f3b)^Math.imul(Math.round(a*23),0x9e3779b1))>>>0;
+        let end=Math.min(b,u+(n===0&&row%2 ? .5 : (distant?1.47:.8)+.45*((hash>>>8)&255)/255));
+        if(b-end<.26)end=b;
+        const lo=u+.02,hi=end-.02;
+        const obscures=exclude&&hi>exclude[0]&&lo<exclude[1]&&top>exclude[2]&&base<exclude[3];
+        if(hi>lo&&!obscures){
+          const col=blocks[((hash^(hash>>>15))>>>0)%blocks.length];
+          if(solid)face.B((lo+hi)/2,(base+top)/2,edge+depth/2,hi-lo,top-base,depth,col);
+          else if(front||axis==='x'&&sign<0)face.quad(pos(lo,base),pos(hi,base),pos(hi,top),pos(lo,top),col,1,2);
+          else face.quad(pos(hi,base),pos(lo,base),pos(lo,top),pos(hi,top),col,1,2);
+        }
+        u=end;n++;
+      }
+    }
+  }
+  for(const [i,[l,r,b,f]] of WALLS.entries()){
+    const x=(l+r)/2,z=(b+f)/2;
+    // Repaint only the exposed outer face of the original shared wall.
+    // Keep its inward silk, wood and brass, and keep every triangle.
+    const axis=i===2||i===4?'x':'z',sign=i<2?1:-1;
+    const outer={axis,sign,backCap:i===2||i===4,color:0x998e7d};
+    B(x,3.35+LIFT/2,z,r-l,11.64+LIFT,f-b,teal,0,0,0,outer);
+    if(i===3||i===4||i===5){
+      const h=11.64+LIFT,cy=3.35+LIFT/2;
+      masonryFace(axis,sign,axis==='x'?l:b,axis==='x'?b:l,axis==='x'?f:r,cy-h*.5,cy+h*.5);
+    }
+    for(const [y,h,col] of [[2.58,.22,walnut],[3.28,1.2,oak],[3.92,.18,walnut],[4.045,.06,gold],[8.56+LIFT,.22,oak],[8.74+LIFT,.075,gold]])
+      B(x,y,z,r-l+.07,h,f-b+.07,col,0,0,0,{axis,sign,backCap:i===2||i===4,color:0x968b79});
+  }
+  // Close the rear section beyond the end of the mezzanine. The long span
+  // above the railing is clear from the front arch through the rear staircase.
+  B(-7.8,5.04,-27.75,.69,11.6,11.62,walnut,0,0,0,{axis:'x',sign:-1,backCap:true,color:0x998e7d});
+  masonryFace('x',-1,-8.145,-33.56,-21.94,-.76,10.84,[-26.35,-23.55,2.45,6.65]);
+  B(-7.425,5.01,-27.75,.07,10,11.62,leather);
+  for(const [y,h,col] of [[.66,1.29,walnut],[1.32,.09,gold],[.13,.2,oak],[9.62,.28,oak]])
+    B(-7.37,y,-27.75,.113,h,11.62,col);
+  for(const [z,h] of [[-7.65,6.4],[-21.94,5.92],[6.59,6.34]]){
+    B(-8.075,h,z,.67,11.77,.38,walnut);
+    for(const y of [3.87,9.48,9.84])B(-8.075,y,z,.77,.119,.48,gold);
+  }
+  // Close the reveal between the post and the return of the teal wall.
+  B(-8.412,7.37,6.705,.205,9.68,.278,walnut);
+  for(const [b,f,base] of [[-22.22,-7.3,9.89],[-7.3,6.99,11.05]]){
+    B(-8.035,(base+12.64)/2,(b+f)/2,1.22,12.64-base,f-b,walnut);
+    B(-8.035,base,(b+f)/2,1.34,.112,f-b,gold);
+    B(-8.04,base-.097,(b+f)/2,1.28,.054,f-b,walnut);
+    for(const t of [-1,1])B(-8.04+t*.511,base-.127,(b+f)/2,.064,.051,f-b,copper);
+  }
+  for(const [l,r,b,f] of [...FLATS,...LANDINGS]){
+    const y=r>-8?0:RISE;
+    B((l+r)/2,y-.26,(b+f)/2,r-l,.526,f-b,walnut);
+  }
+  const newel=(x,y,z)=>{
+    D(x,y+.5,z,.098,1,walnut);
+    for(const k of [.105,.86,1.02])D(x,y+k,z,.119,.071,gold);
+    ball(x,y+1.147,z,.111,gold);
+  };
+  for(const [b,f] of BALCONY){
+    const z=(b+f)/2,d=f-b;
+    B(-7.975,1.202,z,.69,2.81,d,oak);
+    B(-7.61,1.218,z,.09,2.28,d,teal);
+    for(const y of [.16,2.32,RISE])B(-7.6,y,z,.194,.092,d,walnut);
+    for(const y of [.22,2.26,RISE-.05])B(-7.494,y,z,.032,.038,d,gold);
+    const n=Math.ceil(d/1.35),w=d/n;
+    for(let j=0;j<n;j++){
+      const u=b+(j+.5)*w;
+      B(-7.547,1.24,u,.089,1.86,w-.16,walnut);
+      B(-7.49,1.24,u,.03,1.67,w-.31,leather);
+      B(-7.455,1.24,u,.032,.24,.24,gold,0,PI/4);
+    }
+    for(const [h,r,col] of [[.057,.12,walnut],[.18,.04,gold],[.895,.046,gold],[.99,.114,walnut],[1.055,.019,gold]])
+      B(-8.16,RISE+h,z,.15,r,d,col);
+    const posts=Math.ceil(d/2.6),spacing=d/posts;
+    for(let j=0;j<=posts;j++){
+      const q=b+j*spacing;
+      newel(-8.16,RISE,q);
+      if(j===posts)break;
+      const k=low?5:8;
+      for(let i=1;i<k;i++){
+        const u=q+i*spacing/k;
+        D(-8.16,RISE+.53,u,.023,.74,gold);
+        if(!low)B(-8.16,RISE+.53,u,.045,.097,.097,copper,0,PI/4);
+      }
+    }
+  }
+  for(const [l,r,b,f] of STAIRS){
+    const n=18,z=(b+f)/2,w=(r-l)/n,h=RISE/n;
+    for(let i=0;i<n;i++){
+      const x=r-(i+.5)*w,y=(i+.5)*h;
+      // Single exposed tread. The oak riser ends at the underside of the
+      // stone cap instead of competing with it across both visible margins.
+      B(x,(y-.072-.21)/2,z,w,y-.072+.21,f-b-.014,oak);
+      B(x+.009,y-.036,z,w+.018,.072,f-b,i%3?0xcbb28e:0xc8af8b);
+      // Wrap the velvet over each nosing. The brass rods sit above
+      // the braid and the return conceals the back edge of the next pad.
+      const nose=x+w/2,drop=i?h:h*.5;
+      B(x+.015,y+.009,z,w+.03,.018,1.65,red);
+      B(nose+.024,y-drop/2+.012,z,.014,drop,1.65,0x771827);
+      for(const s of [-1,1]){
+        const edge=z+s*.742;
+        B(x+.015,y+.022,edge,w+.03,.008,.029,gold);
+        if(!low)B(nose+.034,y-drop/2+.013,edge,.007,drop,.029,copper);
+      }
+      B(nose+.008,y+.031,z,.032,.011,1.71,gold);
+    }
+    for(const u of [b-.065,f+.065]){
+      B((l+r)/2,RISE/2-.011,u,r-l,RISE+.018,.104,walnut);
+      B((l+r)/2,RISE/2-.06,u,r-l,.122,.14,walnut);
+      B((l+r)/2,RISE/2+.044,u,r-l,.073,.12,gold);
+      for(let i=0;i<n;i++){
+        const x=r-(i+.5)*w,y=RISE+.03;
+        // The open stair has a guard on the level side as well as a
+        // separate sloping handrail, with its posts bedded into each tread.
+        D(x,y+.45,u,.021,.93,gold);
+        D(x,(i+.5)*h+.48,u+(z>u?.106:-.106),.024,.95,gold);
+      }
+      for(const [y,th,c] of [[.95,.107,walnut],[1.017,.034,gold]]){
+        const v=u+(z>u?.106:-.106);
+        beam([r,y,v],[l,RISE+y,v],th,th,c);
+        B((l+r)/2,RISE+y,u,r-l,th,th,c);
+      }
+      newel(l,RISE,u);newel(r,0,u+(z>u?.17:-.17));
+    }
+  }
+
+  // The Hill Street elevation is one continuous mansard, balcony and cornice.
+  // The existing central cupola, main sign and primary arch stay on the lower bay.
+  const lead=0x67717c;
+  const cx=-20.6,mid=-20.075,wide=23.45;
+  // One continuous high window band. Recessed inner panes sit in front
+  // of the old fascia so the facade and the indoor trim line up on both bays.
+  B(-11.71,10.919,7.38,40.18,2.782,.55,mortar);
+  masonryFace('z',1,7.655,-31.8,8.38,10.919-1.391,10.919+1.391);
+  B(-11.71,10.685,6.62,40.04,3.11,.65,teal);
+  B(-11.71,9.61,7.611,40.29,.13,.31,trim);
+  for(const [z,col] of [[7.71,ash],[6.216,walnut]]){
+    const s=z>7?1:-1;
+    B(-11.71,9.627,z,40.1,.113,.217,col);
+    B(-11.71,9.736,z,40.1,.044,.247,gold);
+    if(s<0)for(let j=0;j<13;j++){
+      const x=-30.225+j*3.083,y=10.523;
+      B(x,y,z,2.475,1.454,.19,col);
+      B(x,y,z+s*.105,2.248,1.322,.074,walnut);
+      B(x,y,z+s*.152,2.053,1.15,.043,j%3===1?light:warm);
+      for(const k of [-1,0,1])B(x+k*.524,y,z+s*.193,.047,1.213,.058,copper);
+      B(x,y+.157,z+s*.19,2.118,.054,.063,walnut);
+      B(x,y-.752,z+s*.11,2.585,.11,.26,col);
+      if(!low)for(const k of [-1,1])B(x+k*.52,y+.148,z+s*.218,.166,.166,.06,gold,0,0,PI/4);
+    }
+  }
+  B(-11.71,11.74,7.598,40.25,.11,.42,trim);
+  B(cx,7.49,6.96,2.95,4.05,.39,teal);
+  B(cx,5.879,6.69,3.24,.31,.18,walnut);
+  for(const side of [-1,1])B(cx+side*1.37,7.64,6.655,.089,3.72,.09,oak);
+  // The full roof assembly moves together, including dormers and flashing.
+  shift(LIFT);
+
+  B(mid,9.43,-.41,wide,.61,15.3,0xd8cbb4);
+  B(-14.32,9.24,-15.28,12.8,.44,14.6,walnut);
+  for(const s of [-1,1])B(-14.25+s*3.16,10.17,-15.2,6.62,.24,14.8,slate,0,0,-s*.27);
+  // The extended hall roof closes directly over the wing ceiling.
+  B(-20.13,9.794,-.415,23.88,.119,15.947,lead);
+  for(const [y,d,h,col] of [[9.36,.55,.13,trim],[9.57,.92,.25,cream],[9.76,1.02,.066,gold],[9.85,.83,.1,lead]])
+    B(-11.74,y,7.45,40.7,h,d,col);
+  for(let i=0;i<98;i++)B(-31.9+i*.416,9.32,7.66,.164,.17,.29,cream);
+  shift(0);
+  // Limestone foundation follows the rising street. Individual stones use
+  // alternating bond and offset joints and wrap the uphill corner.
+  for(const [l,r] of [[-31.8,-22],[-19.2,-8.35]]){
+    B((l+r)/2,2.73,7.31,r-l,6.54,.13,mortar);
+    masonryFace('z',1,7.375,l,r,0,6);
+  }
+  // Close the reveal behind the meeting pilasters at oblique views.
+  B(-8.338,4.59,7.315,.195,9.78,.15,ash);
+  // The lightweight hall omits the entrance relief. Continue courses
+  // around both open grilles without closing the arch or the glass.
+  if(low){
+    for(const side of [-1,1]){
+      const span=(a,b,y0,y1)=>masonryFace('z',1,7.25,side<0?-b:a,side<0?-a:b,y0,y1);
+      span(2.5,4.82,0,4.05);span(6.38,8.35,0,4.05);
+      span(4.82,6.38,0,1);span(2.5,8.35,4.05,6);
+    }
+    masonryFace('z',1,7.25,-2.5,2.5,4.4,6);
+  }
+  for(const [a,b] of [[-8.34,-6.22],[-4.98,-3.52],[-2.28,-.82],[.82,2.28],[3.52,4.98],[6.22,8.34]])
+    masonryFace('z',1,7.25,a,b,6,9.5);
+  B(-31.846,4.48+LIFT/2,-.42,.12,10.17+LIFT,15.57,ash);
+  masonryFace('x',-1,-31.906,-8.205,7.365,4.48+LIFT/2-(10.17+LIFT)/2,4.48+LIFT/2+(10.17+LIFT)/2);
+  B(-31.86,9.56+LIFT,-.42,.44,.39,16.19,cream);
+  B(-31.873,6.04,-.42,.29,.22,16.07,trim);
+  B(-20.09,7.68,7.32,23.6,3.39,.22,mortar);
+  masonryFace('z',1,7.43,-31.89,-8.29,7.68-1.695,7.68+1.695);
+  B(cx,5.86,7.08,4.83,.32,.72,walnut);
+  for(const x of [-31.39,-28.1,-25.1,-22.42,-18.78,-16,-12.97,-9.06]){
+    B(x,3.33,7.475,.59,5.39,.32,cream);
+    for(const y of [2.63,5.54,5.83])B(x,y,7.55,.87,.183,.51,trim);
+    if(!low)for(const o of [-.16,0,.16])B(x+o,4.14,7.65,.047,2.49,.066,ash);
+  }
+  B(mid,6.035,7.413,wide,.26,.374,trim);
+  // The quieter secondary door has a brass fanlight. Keep the original
+  // 4.8 m clear internal lobby and a straight 2.8 m street opening.
+  for(const a of [-1,1]){
+    const x=cx+a*1.45;
+    B(x,4.166,7.04,.21,3.15,.88,walnut);
+    B(x,4.16,7.53,.072,3.14,.05,gold);
+  }
+  B(cx,5.524,7.374,2.73,.56,.153,walnut);
+
+  // Threshold blends onto the existing street without a vertical step.
+  B(cx,RISE-1.52,7.31,3.32,2.95,.9,ash);
+  B(cx,RISE-.083,7.31,3.32,.18,.9,trim);
+  B(cx,RISE+.016,7.243,2.65,.025,.831,red);
   return mesh('Doubloon shell');
 }
 function salon(low){
@@ -1446,9 +1736,221 @@ function contactShadows(placements){
   m.renderOrder=4;
   m.name='Doubloon contact shadows';return m;
 }
-export function buildDoubloon(low,probe,placements=[]){
+
+// Lift the actual entrance ornaments out of the packed hall. Classification
+// is done once per source vertex in building coordinates, after raiseShell.
+// Keep whole triangles only. The grille, panes, foliage and their lighting
+// share the source normals, material selectors and baked vertex colours.
+export function galleryPatterns(mesh,lit){
+  const parts={};
+  const g=mesh?.geometry;
+  if(!g?.index||!g.attributes.color||!g.attributes.position)return parts;
+  mesh.updateMatrix();
+  const {position,normal,color,uv}=g.attributes;
+  const a=g.index.array,m=mesh.matrix,v=new T.Vector3(),n=new T.Vector3();
+  const tag=new Uint8Array(position.count);
+  const names=['','arch','sash','lamp','dormer','planter','roundel','scallops','finial'];
+  const nm=new T.Matrix3().getNormalMatrix(m);
+  for(let i=0;i<position.count;i++){
+    v.fromBufferAttribute(position,i).applyMatrix4(m);
+    const {x,y,z}=v;
+    if(z<4.98||x> -2.27||x< -8.2)continue;
+    const code=uv?Math.floor(uv.getX(i)*16):0;
+    const dx=Math.abs(x+5.6);
+    if(y>=13.17&&y<15.78&&Math.abs(x+3.3)<1.01&&z>=4.98&&
+       (lit||code===2||code===4||code===6||code===9))tag[i]=4;
+    else if(!lit&&code===10&&y>15.98&&Math.abs(x+7.3)<.031&&z>6.29)tag[i]=8;
+    else if(Math.abs(x+7.95)<.179&&z>7.375&&y>2.8&&y<4.23&&(lit||code===10||!code))tag[i]=3;
+    else if(dx<1.18&&y>.6&&y<4.49&&z>6.88){
+      // Exclude the wall behind the arch. The dressed stones of the ring
+      // stand proud of the blocks, with both their ends on distinct planes.
+      if(lit||code===10||(!code&&y<3.92)||
+         ((code===2||!code)&&((y<1.01&&z>7.17&&Math.abs(z-7.32)>.01)||
+          (y>3.08&&(Math.abs(z-7.17)<.009||Math.abs(z-7.43)<.009||Math.abs(z-7.55)<.009)))))tag[i]=1;
+    }else if(dx<.77&&y>6.69&&y<8.61&&z>6.9&&z<7.5&&(lit||code===6||code===12))tag[i]=2;
+    else if(!lit&&!code&&dx<.32&&y>6.24&&y<7.01&&z>7.36&&z<7.96)tag[i]=5;
+    else if(!lit&&Math.abs(x+6.5)<.25&&y>6.52&&y<7.04&&z>8.218&&z<8.342)tag[i]=6;
+    else if(!lit&&x>=-7.11&&x<=-5.514&&y>5.72&&y<6.03&&z>=8.30)tag[i]=7;
+  }
+  const local=new Map();
+  for(let j=0;j<a.length;j+=3){
+    const part=tag[a[j]];
+    if(!part||a[j]===a[j+1]||tag[a[j+1]]!==part||tag[a[j+2]]!==part)continue;
+    const key=names[part],dst=parts[key]??={vertices:[],indices:[]};
+    for(let k=j;k<j+3;k++){
+      const i=a[k];
+      if(!local.has(i)){
+        v.fromBufferAttribute(position,i).applyMatrix4(m);
+        if(normal)n.fromBufferAttribute(normal,i).applyNormalMatrix(nm);else n.set(0,0,1);
+        local.set(i,dst.vertices.length);
+        dst.vertices.push([v.x,v.y,v.z,n.x,n.y,n.z,color.getX(i),color.getY(i),color.getZ(i),uv?.getX(i)||0,uv?.getY(i)||0]);
+      }
+      dst.indices.push(local.get(i));
+    }
+  }
+  return parts;
+}
+
+// Shared fittings for the old entrance and the extension.
+export const streetLamps=[
+  ...[-31.39,-25.1,-22.42,-18.78,-16,-12.97].map(x=>[x,4.291,7.655]),
+  [-7.95,3.2,7.551],[7.95,3.2,7.551],[-3.35,3.55,7.551],[3.35,3.55,7.551]
+];
+
+function fitLanterns(low,wall,glass,solid,glow){
+  const {B,quad:Q}=wall,iron=0x2a2e35;
+  for(const [x,y,z] of streetLamps){
+    if(x< -8.35){
+      wall.stamp(solid.lamp,x,y,z,-7.95,3.2,7.551);
+      glass.stamp(glow.lamp,x,y,z,-7.95,3.2,7.551);
+    }
+    if(!low){
+      B(x,y+.709,z+.25,.046,.149,.051,iron);
+      continue;
+    }
+    // A continuous hanger, folded tin shade and two front stiles still
+    // give the phone model a complete silhouette against the light.
+    const t=z+.6;
+    B(x,y+.54,z,.168,.283,.044,iron);
+    B(x,y+.533,t,.032,.227,.032,iron);
+    for(let j=0;j<4;j++){
+      const p=i=>[x+(i===0||i===3?-.166:.166),y+.23,t+(i<2?.166:-.166)];
+      Q(p(j),p((j+1)%4),[x,y+.453,t],null,iron,.8,3);
+    }
+    for(const k of [-1,1])B(x+k*.119,y,t+.126,.028,.42,.031,iron);
+  }
+}
+
+// Potted geraniums sit behind the ironwork. Keep the hall's fired clay
+// and foliage, then add folded leaves, flower clusters and honey centres.
+function flowerHeads(wall,x,z,low){
+  const Q=wall.quad;
+  const leafCount=low?6:11;
+  for(let i=0;i<leafCount;i++){
+    const a=i*2.4+x*.77,c=Math.cos(a),s=Math.sin(a),len=.254+.093*(i%3)/2;
+    const pt=(r,h,side)=>[x+c*r-s*side,6.606+h,z+s*r+c*side];
+    const root=pt(0,-.042,0),tip=pt(len,.029+.101*(i%4),0),fold=pt(len*.54,.124+.055*(i%4),0);
+    const l=pt(len*.59,.077+.055*(i%4),-.089),r=pt(len*.59,.077+.055*(i%4),.089);
+    Q(root,fold,l,null,0x50923b,1,3);Q(l,fold,tip,null,0x67a440,1,3);
+    Q(root,r,fold,null,0x236235,1,3);Q(fold,r,tip,null,0x428736,1,3);
+  }
+  const heads=low?[[-.1,.972,.165,.122],[.11,1.025,.125,.107]]:
+    [[-.16,.916,.16,.102],[.128,.92,.179,.111],[-.036,1.068,.088,.119],[.2,.854,-.041,.089],[-.087,.826,.249,.093]];
+  for(const [dx,h,d,r] of heads){
+    const y=6+h+.023*Math.sin(x*7+dx),cx=x+dx,cz=z+d;
+    const count=low?4:5;
+    const pt=(a,k,b)=>[cx+Math.cos(a)*r*k,y+Math.sin(a)*r*k*.93,cz-Math.sin(a)*r*k*.34+b];
+    const heart=[cx,y,cz+.026],back=[cx,y-r*.69,cz-r*.73];
+    Q([x-.009,6.62,z],[x+.009,6.62,z],[cx+.008,y,cz-.05],[cx-.008,y,cz-.05],0x346e34,1,3);
+    for(let i=0;i<count;i++){
+      const a=i*TAU/count+x+h*4,step=TAU/count;
+      const u=pt(a,.55,0),v=pt(a+step,.55,0);
+      const l=pt(a+.2*step,.93,.013),m=pt(a+.5*step,1.033,.031),p=pt(a+.8*step,.93,.016);
+      Q(heart,u,l,m,i%2?0xf43e34:0xd62637,1,3);
+      Q(heart,m,p,v,i%2?0xdc1831:0xff5037,1,3);
+      if(!low)Q(back,p,m,l,0xa91d36,1,3);
+    }
+    Q([cx-r*.211,y,cz+.041],[cx,y-r*.22,cz+.047],[cx+r*.211,y,cz+.041],[cx,y+r*.22,cz+.036],0xffc04c,1,3);
+  }
+}
+
+// Details are kept together with the gallery even when the base hall
+// switches LOD. Its static glow batch uses the original untonemapped glass.
+function dressGallery(low,wall,glass,solid,glow){
+  const both=(key,...a)=>{wall.stamp(solid[key],...a);glass.stamp(glow[key],...a);};
+  const {B,stamp}=wall;
+  const iron=0x2a2e35,oak=0x442918,wood=0x39160f,brass=0xd4a537,velvet=0x6e1420;
+  // The mansard itself is the original roof extended as one continuous
+  // slope. The lit dormer, leadwork and crest pickets follow its pitch.
+  for(const x of [-30.3,-27.15,-24,-20.85,-17.7,-14.55,-11.4,-8.7])
+    both('dormer',x,0,0,-3.3,0,0);
+  if(!low)for(let i=1;i<=78;i++)stamp(solid.finial,-7.3-i*.3,0,0,-7.3,0,0);
+
+  // Bring the original grille and amber glass forward onto the solid
+  // street wall. Shorten the reveal so the sill is clear of the hillside.
+  const arch=(x,z,side=false)=>{
+    both('arch',x,2.789,z,-5.6,1,6.90,1,.805,.47,side);
+  };
+  for(const x of [-29.76,-26.6,-23.77,-17.37,-14.48,-11.07])arch(x,7.467);
+  const sash=(x,y,z,sx=1,sy=1,side=false)=>{
+    wall.stamp(solid.sash,x,y,z,-5.6,6.92,6.92,sx,sy,.49,side);
+    glass.stamp(glow.sash,x,y+.042*sy,z,-5.6,6.92,6.92,sx*.97,sy*.943,.49,side);
+  };
+  for(const z of [-6.13,-2.53,1.08,4.68]){
+    arch(-31.982,z,true);sash(-31.982,6.91,z,1,1,true);
+  }
+  for(const x of [-30.04,-27.1,-24.03,-20.6,-17.5,-14.64,-11.35]){
+    sash(x,6.92,7.528);
+    // Match the paired braces below the original gallery windows.
+    if(!low)for(const sign of [-1,1])B(x+sign*.68,6.64,7.53,1.45,.13,.133,oak,0,0,-sign*.31);
+  }
+  for(const x of [-31.58,-28.57,-25.56,-22.33,-19.05,-16.07,-12.99,-9.63])
+    B(x,7.89,7.54,.22,3.37,.16,oak);
+  for(const y of [6.38,8.63,9.42])B(-20.085,y,7.552,23.55,.17,.17,oak);
+  // Pair the same lacquered windows under the eaves, on both wings.
+  for(let j=0;j<13;j++){
+    const x=-30.225+j*3.083;
+    for(const k of [-1,1])sash(x+k*.579,9.995,7.735,.925,.772);
+    B(x,10.531,7.807,.065,1.301,.061,oak);
+  }
+
+  // Continue the carved stone dentils from the original cornice.
+  if(!low)for(let k=1;k<=56;k++)B(-8.3-.42*k,9.461,7.685,.18,.2,.203,0xb3a893);
+  glass.B(-20.6,5.489,7.476,2.54,.39,.044,0xffc46b);
+  B(-20.6,5.489,7.514,2.57,.028,.032,iron);
+  for(let i=-5;i<=5;i++)B(-20.6+i*.222,5.489,7.514,.031,.42,.031,iron);
+
+  // The arch rail's brass cap, dark vertical pickets, roundels, gold bosses
+  // and two-colour scallops. Join the old end post along its existing axis.
+  const l=-31.55,r=-7.1,w=r-l,mid=(r+l)/2,z=8.25;
+  B(mid,6.16,7.774,w,.2,1.05,wood);
+  B(mid,7.26,z,w,.08,.12,brass);
+  B(mid,6.36,z,w,.06,.07,iron);
+  B(l,6.78,z,.1,1.04,.1,iron);
+  B(l,7.26,7.775,.08,.08,1.05,brass);
+  const bars=Math.floor(w/(low?.6:.16));
+  for(let i=1;i<bars;i++)B(l+i*w/bars,6.81,z,.03,.9,.03,iron);
+  if(!low)for(let i=0;i<20;i++)stamp(solid.roundel,l+.66+i*1.2,0,0,-6.5,0,0);
+  B(mid,6.13,8.33,w,.22,.05,velvet);
+  B(mid,6.2,8.36,w,.05,.07,0xc8961e);
+  const span=w/16;
+  for(let i=0;i<16;i++)stamp(solid.scallops,l+i*span,0,0,-7.1,0,0,span/(14.2/9));
+  for(const x of [-31.39,-28.1,-25.1,-22.42,-18.78,-16,-12.97,-9.06]){
+    B(x,5.94,7.738,.3,.26,.93,0xb3a893);
+    B(x,5.61,7.546,.28,.30,.51,0xb3a893);
+    B(x,5.63,7.737,.8,.082,.06,0xffc93c);
+  }
+  // The pot and red blooms are copied from the actual balcony. The small
+  // model omits its pots, so fill both sections there with one low detail set.
+  const blooms=[-30.04,-27.1,-24.03,-17.5,-14.64,-11.35];
+  if(solid.planter){
+    for(const x of blooms)stamp(solid.planter,x,0,.034,-5.6,0,0);
+  }else{
+    for(const x of [...blooms,-5.6,-2.9,2.9,5.6]){
+      wall.D(x,6.41,7.7,.196,.3,0xba512a);
+      wall.ball(x+.092,6.685,7.68,.177,0x37843c);
+      wall.ball(x-.071,6.731,7.575,.154,0x326e31);
+      wall.ball(x-.055,6.822,7.765,.139,0xcf212e);
+    }
+  }
+  for(const x of [...blooms,-5.6,-2.9,2.9,5.6])flowerHeads(wall,x,x< -8?7.681:7.647,low);
+  // The walkway climbs almost three metres. All lanterns on the extension
+  // share the same mount height relative to its upper entrance.
+  fitLanterns(low,wall,glass,solid,glow);
+}
+
+export function buildDoubloon(low,probe,placements=[],source=null,litSource=null){
   const root=new T.Group();root.name='Doubloon';
-  const shell=house(low);root.add(shell);
+  const solidParts=source&&galleryPatterns(source,false),glowParts=litSource&&galleryPatterns(litSource,true);
+  const ready=!!(solidParts?.arch&&solidParts?.lamp&&solidParts?.sash&&solidParts?.dormer&&glowParts?.arch&&glowParts?.lamp&&glowParts?.sash&&glowParts?.dormer);
+  const exterior=ready?batch(low,source):null;
+  root.add(exterior?house(low,exterior):legacyHouse(low));
+  if(exterior){
+    const glass=batch(low,litSource);
+    dressGallery(low,exterior,glass,solidParts,glowParts);
+    root.add(glass.mesh('Doubloon gallery glass'));
+  }
+  if(exterior)root.add(exterior.mesh('Doubloon exterior masonry'));
   const signs=inscriptions(low);if(signs)root.add(signs);
   // Keep the shell visible but stage authored furnishings only when needed.
   // The stand-alone art preview without a walk probe can still paint at once.

@@ -37,9 +37,15 @@ if (uCasOn > 0.5) {
   else if (vCasId > 14.5) { float g = texture2D(uCasPat, vec2(pu.x / 0.52, pu.y / 3.1)).b; diffuseColor.rgb *= 0.74 + 0.5 * g; }
   bool inA = cp.x > uCasRoomA.x && cp.x < uCasRoomA.z && cp.z > uCasRoomA.y && cp.z < uCasRoomA.w && cp.y < uCasCeil.x;
   bool inB = cp.x > uCasRoomB.x && cp.x < uCasRoomB.z && cp.z > uCasRoomB.y && cp.z < uCasRoomB.w && cp.y < uCasCeil.y;
-  if (inA || inB) {
+  // The old light box ended halfway across the facade. Keep the entrance
+  // return light continuous over the joined limestone, including the dormers.
+  bool masonry = vCasId>.5 && vCasId<2.5 && (cp.z>7.21 || cp.x< -8.38);
+  #ifdef PFP_SMALL_HALL
+    if(masonry)diffuseColor.rgb*=.84;
+  #endif
+  if (inA || inB || masonry) {
     float acc = 0.0;
-    for (int i = 0; i < ${NL}; i++) { if (i >= uCasLN) break; vec4 L = uCasL[i]; vec3 d = L.xyz - cp; float r2 = max(dot(d, d), 0.04); float ir = inversesqrt(r2);
+    if(!masonry)for (int i = 0; i < ${NL}; i++) { if (i >= uCasLN) break; vec4 L = uCasL[i]; vec3 d = L.xyz - cp; float r2 = max(dot(d, d), 0.04); float ir = inversesqrt(r2);
       float lam = 0.3 + 0.7 * max(dot(cn, d * ir), 0.0);
       if (L.w > 0.0) acc += L.w * smoothstep(0.55, 0.9, d.y * ir) * lam / (1.0 + 0.22 * r2);
       else { float f = max(1.0 - sqrt(r2) / -L.w, 0.0); acc += 0.75 * f * f * lam; } }
@@ -56,7 +62,7 @@ if (uCasOn > 0.5) {
     float cove=exp2(-2.78*abs(cp.y-5.94));
     float foot=1.-smoothstep(.0,.74,cp.y);
     float beamLight=0.;
-    if(an.y>.65&&cp.y<1.27){
+    if(!masonry&&an.y>.65&&cp.y<1.27){
       // Broaden the reflections of the chandeliers across polished oak.
       // Project only at grazing incidence on the boards, never on felt or pile.
       vec2 hit=cp.xz+R.xz*(7.93-cp.y)/max(.09,R.y);
@@ -98,9 +104,13 @@ export function casinoSurface(mat) {
   const base = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
   mat.onBeforeCompile = (s, r) => { if (base) base(s, r); Object.assign(s.uniforms, CAS_U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VDECL).replace('#include <begin_vertex>', '#include <begin_vertex>' + VMAIN);
+    // The compressed roof stores its coordinates in a 21 m object frame.
+    // Use the same slate repeat across the slope, courses and all dormers.
+    s.vertexShader=s.vertexShader.replace('vLibP = position;',
+      'vLibP = floor(uv.x * 16.0)==9.0 ? position * 11.5 : position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + FDECL).replace('vLibC.x > 0.5)', 'vLibC.x > 0.5 && vLibC.x < 12.5)')
       .replace('#include <emissivemap_fragment>', FMAIN + '#include <emissivemap_fragment>'); };
-  mat.customProgramCacheKey = () => key() + '_cas4';
+  mat.customProgramCacheKey = () => key() + '_cas6';
   return mat;
 }
 
