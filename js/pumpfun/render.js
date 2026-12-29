@@ -1,3 +1,4 @@
+import { buildHQFinish } from './hqBuildingFinish.js';
 import { batchShopFront } from '../island/moneyMakers/staticBatch.js';
 import { ageLabel, rowFlash } from './liveui.js';
 import { boardCanvas, boardTexture, boardMaterial, BOARD_TINT } from './boardtexture.js';
@@ -20,7 +21,7 @@ export function buildParts(parts, low=false) {
 }
 const plaqueMaterials=new WeakMap();
 function plaque(group,url,w,h,x,y,z,yaw=0){let assets=plaqueMaterials.get(group);if(!assets){assets=new Map();plaqueMaterials.set(group,assets);}let material=assets.get(url);if(!material){const tex=new THREE.TextureLoader().load(url);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;tex.minFilter=THREE.LinearMipmapLinearFilter;material=new THREE.MeshBasicMaterial({map:tex,color:BOARD_TINT,toneMapped:false});assets.set(url,material); /* [hq-glare] plaques (squad / daily ranks / app signs) */}const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);m.position.set(x,y,z);m.rotation.y=yaw;group.add(m);return m;}
-export function buildHQ(low=false,{deferPanels=false}={}){const group=new THREE.Group();group.name='pumpfun_hq_detail';
+export function buildHQ(low=false,{deferPanels=false,buildingUpgrade=false}={}){const group=new THREE.Group();group.name='pumpfun_hq_detail';
  // [hqsigns] BANKSY: drop the carved PUMPFUN PIRATES name plates; app plaques use the original referral_sign.webp face at ~60% size in the recesses
  const panels=panelSlots(group,low,deferPanels);
  const F=APP_SIGN.front, Hll=APP_SIGN.hill;
@@ -29,10 +30,13 @@ export function buildHQ(low=false,{deferPanels=false}={}){const group=new THREE.
  const cv=boardCanvas(1536,384,low);const tex=boardTexture(cv,low);
  const board=new THREE.Mesh(new THREE.PlaneGeometry(HQ.board.w,HQ.board.h),boardMaterial(tex));board.position.set(HQ.board.lx,HQ.board.y,HQ.board.lz+.08);group.add(board);
  const squadBoards = HQ_SQUAD_BOARDS.map(P=>{const m=plaque(group,'assets/pumpfun/'+P.file+'.webp',P.w,P.h,P.lx+.14,HQ.floor+HQ_BOARD_BAND.y,P.lz,Math.PI/2);m.userData.pumpAction=P.kind;return m;});
- const extra=[];for(const f of [cloth,flags,rugs,hallFloor])try{f(group,low,extra);}catch(e){console.warn('[pumpfun] hall dressing skipped',e.message);}
- try{damask(group,low);}catch(e){console.warn('[pumpfun] damask skipped',e.message);}
- try{glow(group,low);}catch(e){console.warn('[pumpfun] hall glow skipped',e.message);}
- return {group,board,referral,referral2,cv,tex,squadBoards,panels,finalizePanels(){for(const m of panels){const f=m.userData.deferredPlaceholder;if(f&&m.material===m.userData.placeholderMat){m.material.dispose();m.material=f();m.userData.placeholderMat=m.material;}delete m.userData.deferredPlaceholder;}},dispose(){for(const m of extra)try{m.map?.dispose?.();m.dispose?.();}catch(e){}group.traverse(o=>{o.geometry?.dispose?.();const m=o.material;if(m){m.map?.dispose?.();m.dispose?.();}});group.removeFromParent();}};}
+ const extra=[],legacy=new THREE.Group();legacy.name='HQ legacy dressing';group.add(legacy);
+ for(const f of [cloth,flags,rugs,hallFloor])try{f(legacy,low,extra);}catch(e){console.warn('[pumpfun] hall dressing skipped',e.message);}
+ try{damask(legacy,low);}catch(e){console.warn('[pumpfun] damask skipped',e.message);}
+ try{glow(legacy,low);}catch(e){console.warn('[pumpfun] hall glow skipped',e.message);}
+ let upgrade=null;
+ if(buildingUpgrade)try{upgrade=buildHQFinish(low);upgrade.visible=false;group.add(upgrade);}catch(e){console.warn('[pumpfun] HQ upgrade unavailable',e.message);}
+ return {group,buildingUpgrade:!!upgrade,setBuildingUpgrade(on){if(upgrade)upgrade.visible=!!on;legacy.visible=!(upgrade&&on);},board,referral,referral2,cv,tex,squadBoards,panels,finalizePanels(){for(const m of panels){const f=m.userData.deferredPlaceholder;if(f&&m.material===m.userData.placeholderMat){m.material.dispose();m.material=f();m.userData.placeholderMat=m.material;}delete m.userData.deferredPlaceholder;}},dispose(){for(const m of extra)try{m.map?.dispose?.();m.dispose?.();}catch(e){}group.traverse(o=>{o.geometry?.dispose?.();const m=o.material;if(m){m.map?.dispose?.();m.dispose?.();}});group.removeFromParent();}};}
 // wall info-panel slots: one shared placeholder face; Emerly can swap mesh.material per slot later (userData.panelSlot = id)
 function engravedPanel(P,i,low){const c=boardCanvas(512,Math.round(512*P.h/P.w),low);const g=c.getContext('2d'),W=c.width,H=c.height,k=W/512;
   const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#16261f');bg.addColorStop(1,'#0c1612');g.fillStyle=bg;g.fillRect(0,0,W,H);

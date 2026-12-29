@@ -78,7 +78,7 @@ export function buildHall(o, { MAIN_GATE: g, FOOT, mainY }) {
   const length = end + .65, tiles = low ? 15 : 25, width = length / tiles;
   for (let i = 0; i < tiles; i++) {
     const x = (i + .5) * width, shade = i % 5 === 0 ? 0xb6aa97 : 0xcbbda8;
-    stone(x, 0, width, 3.34, .061, shade, 10);
+    stone(x, 0, width, 3.34, .061, shade, 17);
     for (const side of sides) {
       stone(x, side * 2.77, width, 1.31, .061, 0x998f81, 10);
       stone(x, side * 1.893, width, .446, .066, 0x395052, 3);
@@ -88,6 +88,33 @@ export function buildHall(o, { MAIN_GATE: g, FOOT, mainY }) {
       stone(x, side * 3.29, width, .32, .21, DARK, 3, .25);
     }
   }
+
+  // Set the compass into the paving. Sample every vertex on both slopes, including
+  // the crossfall, so the points of the star cannot slice under the walk.
+  function compass(x) {
+    const layer=(shape,y,color)=>{
+      shape.rotateX(-right);
+      const p=shape.attributes.position;
+      for(let j=0;j<p.count;j++)p.setY(j,bed(x+p.getX(j),p.getZ(j))+y);
+      shape.computeVertexNormals();put(shape,color,0,frame(x,0,0));
+    };
+    const res=low?40:80;
+    layer(new THREE.CircleGeometry(1.508,res),.086,0x193439);
+    for(const [r,d] of [[1.45,.046],[1.36,.023],[.81,.034]])
+      layer(new THREE.RingGeometry(r-d,r,res),.093,BRASS);
+    const point=(a,r)=>[Math.sin(a)*r,Math.cos(a)*r];
+    for(let j=0;j<8;j++)for(const dir of sides){
+      const a=j*Math.PI/4,shape=new THREE.Shape();
+      shape.moveTo(0,0);
+      shape.lineTo(...point(a,j%2?.884:1.296));
+      shape.lineTo(...point(a+dir*Math.PI/8,.325));
+      shape.closePath();
+      layer(new THREE.ShapeGeometry(shape),.099,dir===1?EDGE:0x986738);
+    }
+    layer(new THREE.CircleGeometry(.168,20),.106,IRON);
+    layer(new THREE.CircleGeometry(.11,20),.112,EDGE);
+  }
+  compass(bay(2.5));
 
   // The continuous walls close the two shop returns. Piers are set into the walls,
   // with only the shallow kerb and column bases protruding into the walk.
@@ -121,6 +148,23 @@ export function buildHall(o, { MAIN_GATE: g, FOOT, mainY }) {
     }
   }
 
+  function pendant(x){
+    const lathe=(h,a,b,d,c,mat=0)=>put(new THREE.CylinderGeometry(a,b,d,8,1,false,Math.PI/8),c,mat,frame(x,h,0));
+    lathe(8.012,.23,.19,.132,BRASS);
+    lathe(7.63,.037,.037,.682,IRON);
+    lathe(7.263,.103,.087,.193,EDGE);
+    lathe(7.092,.094,.481,.246,IRON);
+    lathe(6.963,.489,.489,.075,BRASS);
+    lathe(6.583,.366,.301,.714,0xffb747,15);
+    lathe(6.585,.411,.402,.04,BRASS);
+    lathe(6.197,.396,.383,.087,BRASS);
+    lathe(6.069,.355,.1,.195,IRON);
+    lathe(5.922,.112,.052,.154,EDGE);
+    for(let i=0;i<8;i++){
+      const a=(i+.5)*Math.PI/4;
+      box(x+.34*Math.sin(a),6.582,.34*Math.cos(a),.045,.73,.054,IRON,0,a,-.094);
+    }
+  }
   for (let i = 0; i <= count; i++) {
     const x = bay(i);
     for (const side of sides) {
@@ -134,6 +178,14 @@ export function buildHall(o, { MAIN_GATE: g, FOOT, mainY }) {
       lantern(x, side);
     }
     arch(x, vault, 0, right, 3.05, 3.54, .64, slices);
+    // Bronze soffit strip and gilded drops at each rib crown.
+    for (let j=0;j<slices;j++) {
+      const a=j*Math.PI/slices-right;
+      const r=j*2+1===slices?2.88:3.026;
+      voussoir(x,vault,0,right,r,r+.042,.073,a,a+Math.PI/slices,BRASS,0);
+    }
+    box(x,7.53,0,.521,.155,.484,BRASS,0);
+    box(x,7.429,0,.266,.063,.266,EDGE,0,Math.PI/4);
   }
 
   for (let i = 0; i < count; ++i) {
@@ -158,7 +210,10 @@ export function buildHall(o, { MAIN_GATE: g, FOOT, mainY }) {
         box(x, 10.54, side * (g.w / 4 + .2), step, .43, g.w / 2 - .4, CUT, 10);
         box(x + side * (step / 4 + .52), 10.54, 0, step / 2 - 1.04, .43, .8, CUT, 10);
       }
-    } else box(x, 10.54, 0, step, .43, g.w, CUT, 10);
+    } else {
+      box(x, 10.54, 0, step, .43, g.w, CUT, 10);
+      pendant(x);
+    }
 
     for (const side of sides) {
       const z = side * (half - .1), floor = bed(x, z), spring = floor + 2.58;
@@ -173,13 +228,29 @@ export function buildHall(o, { MAIN_GATE: g, FOOT, mainY }) {
         box(x + e * 1.16, spring, z, .29, .115, .48, CREAM);
       }
       box(x, floor + .38, z, 2.64, .29, .51, DARK);
+      box(x, floor + .558, z, 2.79, .095, .646, CREAM);
+      box(x, spring, side*(half-.231), 2.17, .09, .069, BRASS, 0);
+      for(let j=-2;j<=2;j++){
+        const a=j*.534;
+        box(x+.524*Math.sin(a),spring+.524*Math.cos(a),side*(half-.257),.04,1.02,.045,BRASS,0,0,0,-a);
+      }
       if ((i + (side > 0 ? 1 : 0)) % 2 === 0) {
-        box(x, floor + 3.006, side * (half - .36), 1.75, .076, .086, BRASS, 0);
+        box(x, floor + 3.026, side * (half - .406), 1.75, .076, .086, EDGE, 0);
+        for(const a of sides){
+          box(x+a*.856,floor+3.026,side*(half-.337),.121,.129,.246,BRASS,0);
+          box(x+a*.474,floor+2.986,side*(half-.418),.092,.163,.057,EDGE,0);
+        }
         flag?.(frame(x, floor + 1.83, side * (half - .387), yaw), 1.42, 2.33, side > 0 ? 'red' : 'green');
       } else {
         for (const level of [1.01, 2.77])
           box(x, floor + level, side * (half - .25), 2.02, .083, .075, IRON, 0);
-        flag?.(frame(x, floor + 1.88, side * (half - .29), yaw), 1.55, 1.55, 'seal');
+        for(const dir of sides){
+          const a=dir*.704;
+          box(x,floor+1.845,side*(half-.351),.083,2.44,.068,BRASS,0,0,0,a);
+          box(x-dir*.685,floor+2.65,side*(half-.35),.171,.44,.099,CREAM,0,0,0,a);
+          box(x+dir*.621,floor+1.115,side*(half-.35),.424,.075,.135,EDGE,0,0,0,a);
+        }
+        flag?.(frame(x, floor + 1.88, side * (half - .439), yaw), 1.55, 1.55, 'seal');
       }
     }
   }
@@ -199,7 +270,24 @@ export function buildHall(o, { MAIN_GATE: g, FOOT, mainY }) {
     box(x, height + .15, 0, 1.31, .16, width + .34, CREAM);
     box(x, 8.53, 0, 1.16, .22, width, DARK);
     box(x, 8.68, 0, 1.2, .076, width, BRASS, 0);
-    const crest = inner ? 10.78 : 9.56, diameter = inner ? 2.5 : 1.53;
+    const crest = inner ? 11.92 : 11.32, diameter = inner ? 2.216 : 1.765;
+    const label = inner ? 9.725 : 9.564, span = inner ? 6.88 : 6.139;
+    const trim=(y,z,w,h,c,m=3,d=.22,off=.04)=>box(face+side*off,y,z,d,h,w,c,m);
+    trim(label,0,span+.327,1.519,IRON,0);
+    o.plaque?.(frame(face+side*.179,label,0,yaw),span,1.242,inner?1:0);
+    for(const dir of sides){
+      trim(label+.695*dir,0,span+.41,.135,BRASS,0,.31);
+      trim(label,dir*(span+.144)*.5,.132,1.285,BRASS,0,.31);
+      trim(label,dir*(span+.163)*.5,.2,.226,EDGE,0,.166,.201);
+    }
+    for (let j=-2;j<=2;j++){
+      const h=(inner?.66:1.49)-.24*Math.abs(j);
+      box(x,height-.11+h*.5,j*.603,1.06,h,.599,CUT,11);
+      box(x,height-.105+h,j*.603,1.188,.15,.611,CREAM);
+    }
+    box(x,crest,0,1.166,diameter-.32,diameter-.23,DARK);
+    const lip=height-.445;
+    for(let j=-8;j<=8;j++)trim(lip,j*.371,.149,.208,CREAM,3,.166,-.022);
     for (const e of sides) {
       const z = e * (inner ? 4.61 : 4.08);
       box(x, (height - .48) / 2, z, 1.2, height - .12, 1.31, CUT, 11);
@@ -209,12 +297,16 @@ export function buildHall(o, { MAIN_GATE: g, FOOT, mainY }) {
       const mid = inner ? 7.42 : 6.68, h = inner ? 4.75 : 3.23;
       box(face, mid + h / 2 + .03, z, .09, .09, 1.7, BRASS, 0);
       flag?.(frame(face + side * .07, mid, z, yaw), inner ? 1.47 : 1.16, h, e === 1 ? 'red' : 'green');
-      for (const j of [-1, 1]) {
-        box(face - side * .055, crest + j * .24, e * (inner ? 2.36 : 2.06), .121, .077, inner ? 1.93 : 2.39, BRASS, 0);
-      }
+      for(const level of [1.682,4.341,4.894,height-.763])trim(level,z,1.369,.102,BRASS,0,.166);
+      trim(3.013,z,.888,2.361,DARK,3,.164,-.011);
+      trim(3.017,z,.725,2.187,CUT,3,.176,.013);
+      box(x,height+.362,z,1.201,.495,1.216,CUT);
+      box(x,height+.661,z,1.313,.176,1.347,CREAM);
+      box(x,height+.814,z,.886,.147,.886,DARK);
+      box(x,height+.987,z,.44,.221,.44,BRASS,0,Math.PI/4);
     }
     // Project the face stones past the spandrel and recess the inner rib behind them.
     arch(x + side * .46, vault, 0, yaw, 3.045, 3.64, .34, slices);
-    flag?.(frame(face + side * .075, crest, 0, yaw), diameter, diameter, 'seal');
+    flag?.(frame(face + side * .158, crest, 0, yaw), diameter, diameter, 'seal');
   }
 }

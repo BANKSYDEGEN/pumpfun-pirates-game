@@ -98,6 +98,23 @@ export function houseGeometry(spec,low=false){
     ix.push(n,n+1,n+2);
     if(f){pos.push(...f);col.push(...t);uv.push(code,front?offset(f):v);ix.push(n,n+2,n+3);}
   }
+  // Producer island-building joinery: High-only shaded dimensional forms.
+  // Keep the current encoded lamp and facade-relief material channels intact.
+  function gradeFace(c,m,a,b,e,f,l,r,u=l,t=r){
+    face(c,m,a,b,e,f);
+    for(let k=col.length-12;k<col.length;k+=3){
+      const q=k-col.length, v=q===-12?l:q===-9?u:q===-6?t:r;
+      col[k]*=v;col[k+1]*=v;col[k+2]*=v;
+    }
+  }
+  function gradient(x,y,v,a,b,c,m,bot,top){
+    const l=x-a*.5,r=x+a*.5,lo=y-b*.5,hi=y+b*.5;
+    gradeFace(c,m,[l,lo,v],[r,lo,v],[r,hi,v],[l,hi,v],bot,top,bot*.8,top*.88);
+  }
+  function pullRing(x,y,v,r,t,c,n=10){
+    const pt=(i,R)=>[x+Math.cos(i*2*Math.PI/n)*R,y+Math.sin(i*2*Math.PI/n)*R,v];
+    for(let i=0;i<n;i++)face(i>=n*.5?0x9e6128:c,METAL,pt(i,r-t),pt(i,r),pt(i+1,r),pt(i+1,r-t));
+  }
   // Front plates are used only against solid surfaces. Trims casting a
   // silhouette have returns. The building and eaves are closed on all sides.
   function plate(x,y,v,a,b,c,m=0){
@@ -191,6 +208,26 @@ export function houseGeometry(spec,low=false){
     block(du,doorTop+.739,z+.14,doorW+.54,.19,.39,wood,TIMBER);
     block(du,doorTop+.882,z+.17,doorW+.79,.114,.54,accent);
   }
+  // Raised bolection mouldings and ring pulls stay within the existing
+  // sealed door frame. No collision, position, or saved lot IDs change.
+  if(!low){
+    for(const side of [-1,1]){
+      const dx=du+side*hw*.5;
+      for(const yy of [sill+.66,doorTop-.85]){
+        const hh=yy===sill+.66?.34:.56;
+        for(const t of [-1,1]){
+          gradient(dx,yy+t*(hh-.055),z+.224,hw*.72-.037,.056,leaf,TIMBER,t===1?.41:1.16,t===1?.85:2.44);
+          gradient(dx+t*(hw*.36-.044),yy,z+.23,.066,hh*2-.076,leaf,TIMBER,t<0?1.62:.54,t<0?2.13:.83);
+        }
+      }
+      const x=du+side*.173;
+      pullRing(x,sill+1.204,z+.311,.114,.032,0xf1b85a,14);
+    }
+    if(curved){
+      arch(du,doorTop+.043,z+.149,hw*.465,.323,.038,0xf1b85a,METAL);
+      arch(du,doorTop+.043,z+.148,hw*.966,.642,.043,wood,TIMBER);
+    }
+  }
   pendant(lampX,lampY,z+.405);
   if(village&&!low)pendant(du-lampSide*(hw+.64),sill+2.26,z+.405);
 
@@ -200,19 +237,43 @@ export function houseGeometry(spec,low=false){
     // Inset glazing, reveal, reflected upper panes, lintel and sill.
     block(x,cy,z+.053,a+.20,b+.19,.136,frame,TIMBER);
     plate(x,cy,v,a,b,ink);
-    plate(x,cy+b*.19,v+.005,a-.093,b*.50,gold?0xe2ac5f:0x436575);
-    plate(x,cy-b*.238,v+.006,a-.094,b*.313,gold?0xaf6432:0x2e4755);
-    plate(x,cy,v+.013,.064,b,frame,TIMBER);
-    plate(x,cy+.033,v+.015,a,.063,frame,TIMBER);
-    if(!low)plate(x,cy+.257*b,v+.018,a,.05,frame,TIMBER);
+    if(low){
+      plate(x,cy+b*.19,v+.005,a-.093,b*.50,gold?0xe2ac5f:0x436575);
+      plate(x,cy-b*.238,v+.006,a-.094,b*.313,gold?0xaf6432:0x2e4755);
+      plate(x,cy,v+.013,.064,b,frame,TIMBER);
+      plate(x,cy+.033,v+.015,a,.063,frame,TIMBER);
+    }else{
+      // Producer depth read: shaded glass and two continuous panes.
+      // Use current warm glass colors so Hill's baked light is retained.
+      gradient(x,cy+b*.23,v+.009,a-.078,b*.46,gold?0xe2ac5f:0x436575,0,gold?.85:.55,gold?.58:1.15);
+      gradient(x,cy-b*.23,v+.01,a-.078,b*.46,gold?0xaf6432:0x2e4755,0,gold?.42:.12,gold?.85:.55);
+      plate(x,cy,v+.039,.063,b,frame,TIMBER);
+      plate(x,cy+.033,v+.043,a,.064,frame,TIMBER);
+      plate(x,cy+.257*b,v+.047,a,.044,frame,TIMBER);
+      if((seed+i)%3!==1)plate(x,cy-.23*b,v+.047,a,.044,frame,TIMBER);
+      for(const t of [-1,1]){
+        const u=x+t*(a/2+.022),a0=u-t*.036;
+        plate(u,cy,v+.066,.073,b+.115,frame,TIMBER);
+        face(t<0?wood:frame,TIMBER,[a0,cy-b/2,v+.032-t*.034],[a0,cy-b/2,v+.032+t*.034],
+             [a0,cy+b/2,v+.032+t*.034],[a0,cy+b/2,v+.032-t*.034]);
+        plate(u+t*.037,cy,v+.071,.018,b+.117,cream,TRIM);
+      }
+      gradient(x,cy-b/2-.034,v+.069,a+.174,.088,frame,TIMBER,.64,1.16);
+      gradient(x,cy+b/2+.034,v+.069,a+.174,.088,frame,TIMBER,.43,.86);
+    }
     block(x,cy-b/2-.093,z+.12,a+.4,.143,.35,upper?cream:stone);
     if(shutter)for(const t of [-1,1]){
       const sx=x+t*(a/2+.123+shw/2);
       if(low)plate(sx,cy,z+.064,shw,b+.15,trim,PLANK);
       else {
-        block(sx,cy,z+.063,shw,b+.134,.12,trim,TIMBER);
-        for(let j=0;j<6;j++)plate(sx,cy+(j-2.5)*b*.148,z+.13,shw*.80,.048,0x132b2d);
-        for(const y of [-1,1])plate(sx,cy+y*b*.448,z+.14,shw*.96,.052,wood,TIMBER);
+        block(sx,cy,z+.062,shw,b+.134,.114,trim,TIMBER);
+        plate(sx,cy,z+.124,shw*.82,b*.83,ink);
+        for(let j=0;j<9;j++){
+          const y=cy+(j-4)*b*.091,q=shw*.403;
+          gradeFace(trim,TIMBER,[sx-q,y-.039*b,z+.181],[sx+q,y-.039*b,z+.181],
+            [sx+q,y+.044*b,z+.124],[sx-q,y+.044*b,z+.124],1.41,.68);
+        }
+        for(const y of [-1,1])plate(sx,cy+y*b*.448,z+.149,shw*.96,.044,iron,METAL);
       }
     }
     if(!upper&&(style===0||style===4)){

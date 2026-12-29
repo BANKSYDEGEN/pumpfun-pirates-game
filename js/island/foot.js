@@ -4526,7 +4526,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   let goldStatueStarted = false;
   if (!low) { goldStatueStarted = true; goldPirateStatue(root, low); } // [opt] on mobile/low, lazy-load when approaching Skull Cave
   const fishStreamOn=!!renderer && PV2 && !TRADE_ROW_ON && fishMarketStreamEnabled();
-  const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; root.add(coast); }
+  const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; for(const m of coast.children)if(m.userData.visualSection==='hq_producer_shell')m.visible=false; root.add(coast); }
   const tradeRow=coast && PV2 && TRADE_ROW_ON ? createTradeRow(root,low,PV.STREET_Y) : null;
   const fishStream=coast && fishStreamOn ? createFishMarketStream(coast,low,PV.FISH_MARKET.lx,PV.FISH_MARKET.lz,PV.STREET_Y) : null;
   const battery = coast ? BT.createGuns(root, MATS, OUT, low, FORT_WALKIN ? FORT_BATTERY : [], PILLY_BATTERY) : null;

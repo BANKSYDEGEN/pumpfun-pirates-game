@@ -5,12 +5,44 @@ import { M } from './kit.js';
 import { STREET_BOUNCE } from './courtFinish.js';
 import { t2w, t2wYaw } from './coast.js';
 
+// Enamel direction plates. The same atlas and geometry batch serves both
+// sides of the four gates. The strings face the approaching player.
+const legend=['COLISEUM','HILL STREET','FOUNTAIN PLAZA','CANNON HILL','FISH MARKET'];
+function nameplates(low){
+  const cv=document.createElement('canvas'),q=low ? .5:1;
+  cv.width=1024*q;cv.height=1024*q;
+  const g=cv.getContext('2d');g.scale(q,q);g.textAlign='center';g.textBaseline='middle';
+  g.fillStyle='#191209';g.fillRect(0,0,1024,1024);
+  for(const [i,label] of legend.entries()){
+    const y=204*i+102;
+    const field=g.createLinearGradient(0,y-93,0,y+93);
+    field.addColorStop(0,i?'#184847':'#812827');
+    field.addColorStop(1,i?'#071e23':'#3d0e19');
+    g.fillStyle=field;g.fillRect(0,y-95,1024,190);
+    for(const p of [8,19]){
+      g.strokeStyle=p===8?'#efbd69':'#a57039';g.lineWidth=p===8?7:3;
+      g.strokeRect(p,y-95+p,1024-p*2,190-2*p);
+    }
+    for(const x of [61,963]){
+      g.save();g.translate(x,y);g.scale(.7,1.2);g.rotate(Math.PI/4);
+      g.fillStyle='#ffdb89';g.fillRect(-20,-20,40,40);g.restore();
+    }
+    let n=123;
+    do{g.font='bold '+n+'px Georgia,serif';n--;}while(n>45&&g.measureText(label).width>842);
+    g.fillStyle='#170c04';g.fillText(label,512,y+10);
+    g.fillStyle='#ffebae';g.fillText(label,512,y+4);
+  }
+  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;
+  tex.anisotropy=low?4:8;tex.userData.shared=true;return tex;
+}
+
 const cache=new Map();
 function maps(low,urls) {
   if(cache.has(low))return cache.get(low);
   const data={};
   cache.set(low,data);
   if(typeof Image==='undefined')return data;
+  if(typeof document!=='undefined')data.signs={value:nameplates(low)};
   const loader=new T.TextureLoader();
   const suffix=low?'-low.webp':'.webp';
   for(const [type,url] of [['rock','assets/island/tex/coliseum'+suffix],['seal','assets/island/tex/coliseum-seal'+suffix],['mark','assets/skull_transparent.png']]){
@@ -28,7 +60,7 @@ varying float am;
 varying vec2 aUV;
 `;
 const fragment=`
-uniform sampler2D rock,seal,mark;
+uniform sampler2D rock,seal,mark,signs;
 uniform float rockReady,sealReady,markReady;
 vec3 tile(vec2 uv,vec2 cell) {
   // Mirrored tile edges keep horizontal courses aligned. Explicit gradients
@@ -44,7 +76,7 @@ function makeMaterial(tex,kind,low){
   const [ox,oz]=t2w(0,0),angle=t2wYaw(0);
   const m=new T.MeshStandardMaterial({color:0xffffff,roughness:kind==='seal'?.68:.89,
     metalness:kind==='seal'?.14:.014,vertexColors:true,side:T.DoubleSide});
-  m.customProgramCacheKey=()=> (low?'port-coliseum-3-':'port-coliseum-3-hallfill-')+kind+(low?'Lo':'Hi');
+  m.customProgramCacheKey=()=> 'port-coliseum-4-architecture-'+kind+(low?'Lo':'Hi');
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,tex);
     s.vertexShader='attribute float aMat;\n'+shared+s.vertexShader.replace('#include <begin_vertex>',`
@@ -62,6 +94,13 @@ function makeMaterial(tex,kind,low){
     float tunnel=0.;
 
     `+(kind==='mark'?`
+      if(am>31.5){
+        float row=floor(am-31.5);
+        vec2 pUV=vec2(aUV.x,1.-(row*204.+9.+186.*(1.-aUV.y))/1024.);
+        vec3 face=texture2D(signs,pUV).rgb;
+        diffuseColor.rgb=face*.38;
+        totalEmissiveRadiance+=face*.85;
+      }else{
       float ratio=abs(am);
       vec2 uvLogo=(aUV-.5)*vec2(max(1.,1./ratio),max(1.,ratio))/.73+.5;
       float bounds=max(abs(uvLogo.x-.5),abs(uvLogo.y-.5));
@@ -76,9 +115,12 @@ function makeMaterial(tex,kind,low){
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.899,.687),logo);
       diffuseColor.rgb*=.59+.49*fabric.r;
       relief=.07*fabric.r;
+      totalEmissiveRadiance+=diffuseColor.rgb*.165;
+      }
     `:kind==='seal'?`
       vec3 mosaic=texture2D(seal,aUV).rgb;
       diffuseColor.rgb*=mix(vec3(.37,.24,.12),mosaic,sealReady);
+      totalEmissiveRadiance+=diffuseColor.rgb*.11;
       relief=dot(mosaic,vec3(.22,.26,.18));
     `:`
       vec2 cell=vec2(1.,1.);
@@ -101,6 +143,10 @@ function makeMaterial(tex,kind,low){
         relief+=.24*grit;
         float scuff=length(p.xz-vec2(61.,-136.));
         texel*=1.-.18*exp(-abs(scuff-8.)*.95);
+        float lane=length((p.xz-vec2(61.,-136.))/vec2(1.,2.77));
+        float rake=sin((lane+macro.g*.23)*23.)*(1.-smoothstep(.056,.23,fwidth(lane)));
+        float worn=smoothstep(14.93,16.42,lane)*(1.-smoothstep(17.27,18.93,lane));
+        texel*=1.-worn*(.046+.054*rake);
       }
       if(am>1.5&&am<2.5){
         float fibres=sin(uvA.y*74.+grain.x*9.+sin(uvA.x*3.));
@@ -108,7 +154,21 @@ function makeMaterial(tex,kind,low){
       }
       if(am<.5)texel=mix(vec3(1.),texel,.45);
       diffuseColor.rgb*=texel*texel;
-      if(am>14.5)totalEmissiveRadiance+=vec3(4.7,1.93,.38);
+      if(am>14.5&&am<15.5)totalEmissiveRadiance+=vec3(2.119,.818,.196);
+      if(am>11.5&&am<12.5){
+        diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb,.62);
+        totalEmissiveRadiance+=.184*diffuseColor.rgb;
+      }
+      if(am>16.5&&am<17.5){
+        vec2 course=p.xz/vec2(1.24,.839);
+        course.x+=.5*mod(floor(course.y),2.);
+        vec2 seams=abs(fract(course)-.5);
+        float edge=max(seams.x,seams.y);
+        float blend=min(.069,fwidth(edge)*.5);
+        float join=smoothstep(.481-blend,.497+blend,edge);
+        diffuseColor.rgb*=vec3(.85,.914,.965)*(1.-.49*join);
+        relief-=join*.21;
+      }
     `)+`
       // Soft contact and vaulted-gallery bounce. One analytic row of sconces
       // replaces twelve live point lights and shadow casters.
@@ -142,6 +202,13 @@ function makeMaterial(tex,kind,low){
         vec3 d=vec3(hall.x-.65-4.57*along,hall.y-2.65,p.y-2.76-drop);
         lightPool=1./(.31+dot(d,d));
         diffuseColor.rgb*=mix(vec3(1.),vec3(${low?'.37,.39,.42':'.49,.48,.47'}),tunnel);
+        // Pendant and paving inlay receiving light are confined to this gallery;
+        // no change to the active wide plaza/bridge lamp shader.
+        float pend=abs(mod(hall.x+1.568,8.872)-4.436);
+        vec3 fromPendant=vec3(pend,hall.y,p.y-6.58);
+        lightPool+=1.41/(.55+dot(fromPendant,fromPendant));
+        float dial=1.-smoothstep(1.53,1.78,length(vec2(hall.x-11.74,hall.y)));
+        if(p.y<1.38)totalEmissiveRadiance+=tunnel*dial*diffuseColor.rgb*.83;
         totalEmissiveRadiance+=tunnel*lightPool*vec3(1.73,.66,.135)*diffuseColor.rgb;
       }
     `);
@@ -191,7 +258,13 @@ export function arenaFinish(o){
     g.setAttribute('arenaUV',g.attributes.uv);
     layer(type,()=>k.add(g,seal?0xffffff:variant==='green'?0x12594e:0x9c2423,{m:matrix,mat:height/width,outline:false}));
   }
-  return {...o,W,flag,lamps:[],part(key,fn){
+  function plaque(matrix,width,height,row){
+    if(!k.visualSection)return;
+    const g=new T.PlaneGeometry(width,height);
+    g.setAttribute('arenaUV',g.attributes.uv);
+    layer('mark',()=>k.add(g,0xffffff,{m:matrix,mat:32+row,outline:false}));
+  }
+  return {...o,W,flag,plaque,lamps:[],part(key,fn){
     part=key;
     const old=k.ao;k.ao=null;
     try{k.detail('coli_'+key,fn);}finally{k.ao=old;}

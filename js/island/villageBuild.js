@@ -24,13 +24,13 @@ const EXT = { k: null, ao: null };
 // village facade (string course, shutters, quoins, red gable) is replaced by: white walls, sandstone water table, corner pilasters, tall
 // windows with pediment / cornice hoods, a cornice + balustrade on both street faces over a low grey hipped roof, and a tetrastyle portico
 // (round columns: plinth, torus, shaft, echinus, abacus; architrave, frieze for the DIN sign, cornice, pediment) on each doorway.
-const USA_HOOD = 0xcdbb94, USA_WHITE = 0xf2eee6, USA_TRIM = 0xe6e1d6, USA_SAND = 0xd9ccb1, USA_ROOF = 0x8f99a6, USA_GLASS = 0x2a3b52, USA_NAVY = 0x14234f, USA_GOLD = 0xd9a85a;
+const USA_HOOD = 0xcdbb94, USA_WHITE = 0xd8d1c7, USA_TRIM = 0xc9c1b5, USA_SAND = 0xb4a894, USA_ROOF = 0x586272, USA_GLASS = 0x2a3b52, USA_NAVY = 0x14234f, USA_GOLD = 0xd9a85a;
 // interior corner daises (front corners, both sides of the hall): a two-step marble dais with a full-height column. They also cover the coarse
 // coast-terrain triangle that pokes ~0.1-0.5 m through the floor in the NE (Powder Lane / lot 20) corner of this lot.
 export const USA_DAIS = Object.freeze({ u0: 5.4, v0: 3.05, lo: .42, hi: .67, inset: .6, col: Object.freeze({ u: 7.6, v: 5.75 }) });
 const usaStairTop=(rise,count,i)=>.12-rise*(i+1)/(count+1);
 function usaHall({ k, WI, W, M, box, cyl, w, d, Hh, t, door, du, DH, SD, gY, low }) {
-  const P = USA_PORTICO, PLASTER = 24, TRIM = 22, seg = low ? 10 : 16, L = (fn) => ({ lazy: fn });
+  const P = USA_PORTICO, PLASTER = 0, TRIM = 0, seg = low ? 10 : 16, L = (fn) => ({ lazy: fn });
   const prism = (half, rise, depth) => L(() => { const sh = new THREE.Shape(); sh.moveTo(-half, 0); sh.lineTo(half, 0); sh.lineTo(0, rise); sh.closePath(); return new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); });
   // ---- walls dressing, in the hall frame (front face z = d/2, plaza face x = -w/2) ----
   // [usa250 tidy] each facade knows which end is the SE street corner (c = -1 / +1 in facade x): ONE corner pier, ONE cornice mitre, ONE
@@ -60,7 +60,7 @@ function usaHall({ k, WI, W, M, box, cyl, w, d, Hh, t, door, du, DH, SD, gY, low
     W(k, box(ww, wh, .06), USA_GLASS, 0, M(x, y0 + wh / 2, .03), false);
     for (const s of [-1, 1]) W(k, box(.2, wh + .3, .14), USA_WHITE, PLASTER, M(x + s * (ww / 2 + .1), y0 + wh / 2, .07), false);
     W(k, box(.06, wh, .08), USA_WHITE, 0, M(x, y0 + wh / 2, .05), false); for (const f of [.34, .67]) W(k, box(ww, .06, .08), USA_WHITE, 0, M(x, y0 + wh * f, .05), false);
-    W(k, box(ww + .5, .14, .3), USA_HOOD, TRIM, M(x, y0 - .1, .15)); W(k, box(.28, .3, .16), USA_HOOD, TRIM, M(x, y0 + wh + .02, .1), false);   // sill + keystone
+    W(k, box(ww + .5, .14, .3), USA_HOOD, TRIM, M(x, y0 - .1, .15)); W(k, box(.28, .128, .14), USA_HOOD, TRIM, M(x, y0 + wh + .083, .1), false);   // sill + keystone
     W(k, box(ww + .7, .22, .38), USA_HOOD, TRIM, M(x, y0 + wh + .27, .19));                                                          // [usa250 tidy] hood cornice: sandstone + outline so it reads on white
     if (tri) W(k, prism(ww / 2 + .4, .55, .34), USA_HOOD, TRIM, M(x, y0 + wh + .38, .02)); else W(k, box(ww + .5, .14, .3), USA_HOOD, TRIM, M(x, y0 + wh + .45, .15)); };
   k.at(M(0, 0, d / 2), () => { for (const x of [-7.7, -4.75, 4.75, 7.7]) win(x, Math.abs(x) < 6); });
@@ -212,38 +212,43 @@ export function buildVillage(h, { camRoom, Y0, C }) {
     const dl = du - door / 2, dr = du + door / 2, DH = USA_HALL.doorH;
     const SD = USA_HALL.side, sv0 = SD.v - SD.w / 2, sv1 = SD.v + SD.w / 2;
     const WM = PLASTER, stone = USA_WHITE, quoin = USA_TRIM;
+    const painted = (kit, geometry, color, mat, matrix) => W(kit, geometry, color, mat === PLANKS ? mat : 0, matrix, false);
     at(f.cx, f.cz, f.yaw, () => {
-      W(k, box(w + .3, ph, d + .3), USA_SAND, TRIM, M(0, -.05 - ph / 2, 0));                                   // stone base: top 0.17 m under the slab
-      W(k, box(w - 2 * t, .2, d - 2 * t), 0xa0703f, PLANKS, M(0, .02, 0));                                   // plank slab (top = floor + 0.12)
-      W(k, box(w, Hh, t), stone, WM, M(0, Hh / 2, -d / 2 + t / 2));                                      // back wall
+      painted(k, box(w + .3, ph, d + .3), USA_SAND, TRIM, M(0, -.05 - ph / 2, 0));                                   // stone base: top 0.17 m under the slab
+      painted(k, box(w - 2 * t, .2, d - 2 * t), 0xa0703f, PLANKS, M(0, .02, 0));                                   // plank slab (top = floor + 0.12)
+      painted(k, box(w, Hh, t), stone, WM, M(0, Hh / 2, -d / 2 + t / 2));                                      // back wall
       for (const s of [-1, 1]) { if (SD && s === SD.s) {                                                                  // [usa250] south wall: 5 x 7 m doorway onto the plaza
-          for (const [a, b] of [[-d / 2, sv0], [sv1, d / 2]]) W(k, box(t, Hh, b - a), stone, WM, M(s * (w / 2 - t / 2), Hh / 2, (a + b) / 2));
-          W(k, box(t, Hh - DH, SD.w), stone, WM, M(s * (w / 2 - t / 2), DH + (Hh - DH) / 2, SD.v));
-          for (const e of [-1, 1]) W(k, box(.55, DH, .5), quoin, TRIM, M(s * (w / 2 + .02), DH / 2, SD.v + e * (SD.w / 2 + .25)), false);
-          W(k, box(.55, .45, SD.w + 1.0), quoin, TRIM, M(s * (w / 2 + .02), DH + .22, SD.v), false);
-          W(k, box(t + .15, .2, SD.w), quoin, TRIM, M(s * (w / 2 - (t - .15) / 2), .02, SD.v), false);                  // stone threshold (top = floor + 0.12)
+          for (const [a, b] of [[-d / 2, sv0], [sv1, d / 2]]) painted(k, box(t, Hh, b - a), stone, WM, M(s * (w / 2 - t / 2), Hh / 2, (a + b) / 2));
+          painted(k, box(t, Hh - DH, SD.w), stone, WM, M(s * (w / 2 - t / 2), DH + (Hh - DH) / 2, SD.v));
+          for (const e of [-1, 1]) painted(k, box(.55, DH, .5), quoin, TRIM, M(s * (w / 2 + .02), DH / 2, SD.v + e * (SD.w / 2 + .25)), false);
+          painted(k, box(.55, .45, SD.w + 1.0), quoin, TRIM, M(s * (w / 2 + .02), DH + .22, SD.v), false);
+          painted(k, box(t + .15, .2, SD.w), quoin, TRIM, M(s * (w / 2 - (t - .15) / 2), .02, SD.v), false);                  // stone threshold (top = floor + 0.12)
           const R = y + .12 - Y0, n = SD.steps, L = n * SD.run, x0 = s * (w / 2 + .15);                                    // stair down to the plaza paving (Y0)
-          for (let q = 0; q < n; q++) { const top = usaStairTop(R,n,q), hh = top - (.12 - R) + .06; W(k, box(SD.run, hh, SD.w + .6), USA_SAND, TRIM, M(x0 + s * (q + .5) * SD.run, top - hh / 2, SD.v), false); }
-          for (const e of [-1, 1]) { const hh = R + .55; W(k, box(L, hh, .4), quoin, TRIM, M(x0 + s * L / 2, .12 + .45 - hh / 2, SD.v + e * (SD.w / 2 + .5))); W(k, box(L + .1, .12, .5), USA_TRIM, TRIM, M(x0 + s * L / 2, .63, SD.v + e * (SD.w / 2 + .5)), false); }
-        } else W(k, box(t, Hh, d), stone, WM, M(s * (w / 2 - t / 2), Hh / 2, 0)); }                                 // party walls
-      { const pl = dl + w / 2, pr = w / 2 - dr; if (pl > .05) W(k, box(pl, Hh, t), stone, WM, M(-w / 2 + pl / 2, Hh / 2, d / 2 - t / 2));
-        if (pr > .05) W(k, box(pr, Hh, t), stone, WM, M(w / 2 - pr / 2, Hh / 2, d / 2 - t / 2)); }
-      W(k, box(door, Hh - DH, t), stone, WM, M(du, DH + (Hh - DH) / 2, d / 2 - t / 2));                 // over the doorway
-      for (const s of [-1, 1]) W(k, box(.5, DH, .55), quoin, TRIM, M(du + s * (door / 2 + .25), DH / 2, d / 2 + .02), false);   // jambs (outside the bay)
-      W(k, box(door + 1.0, .45, .55), quoin, TRIM, M(du, DH + .22, d / 2 + .02), false);                          // lintel
-      // Cream walls, white coffer beams and pilasters.
-      const iw = w - 2 * t, id = d - 2 * t, PL = 0xf3eee3, BM = 0xf7f3ea, BMM = PLASTER;
-      WI( box(iw, Hh - .4, .04), PL, PLASTER, M(0, (Hh - .4) / 2 + .12, -d / 2 + t + .02), false);
-      for (const s of [-1, 1]) { if (SD && s === SD.s) { for (const [a, b] of [[-id / 2, sv0], [sv1, id / 2]]) WI(box(.04, Hh - .4, b - a), PL, PLASTER, M(s * (iw / 2 - .02), (Hh - .4) / 2 + .12, (a + b) / 2), false);
-          WI(box(.04, Hh - .28 - DH, SD.w), PL, PLASTER, M(s * (iw / 2 - .02), DH + (Hh - .28 - DH) / 2, SD.v), false); }   // [usa250] lining round the side doorway
-        else WI( box(.04, Hh - .4, id), PL, PLASTER, M(s * (iw / 2 - .02), (Hh - .4) / 2 + .12, 0), false); }
-      WI( box(iw, .12, id), PL, PLASTER, M(0, Hh - .3, 0), false);
-      for (let z = -id / 2 + 2.4; z < id / 2 - 1; z += 3.2) WI( box(iw, .4, .4), BM, BMM, M(0, Hh - .55, z), false);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) WI( box(.6, Hh - .4, .6), BM, BMM, M(sx * (iw / 2 - .2), (Hh - .4) / 2 + .12, sz * (id / 2 - .2)), false);
-      for (const z of id > 12 ? [-id * .22, id * .22] : [0]) { WI( cyl(.02, .02, 1.3, 4), 0x222222, 0, M(0, Hh - 1.0, z), false); WI(box(.46, .08, .46), 0x1d1d1d, 0, M(0, Hh - 1.69, z), false); WI(box(.4, .06, .4), 0x1d1d1d, 0, M(0, Hh - 2.2, z), false);
-        KA(new THREE.BoxGeometry(.3, .44, .3), 0xffc46b, { bucket: 'glow', m: M(0, Hh - 1.95, z), outline: false });
-        const [lx, lz] = rot(f, 0, z), [x, zz] = T(lx, lz); POOLS.push([x, y + .14, zz, Math.min(5.5, iw * .42)]); }
-      usaHall({ k, WI, W, M, box, cyl, w, d, Hh, t, iw, id, door, du, DH, SD, gY: Y0 - y, low });   // [usa250] White House hall: portico + pediment on both doors
+          for (let q = 0; q < n; q++) { const top = usaStairTop(R,n,q), hh = top - (.12 - R) + .06; painted(k, box(SD.run, hh, SD.w + .6), USA_SAND, TRIM, M(x0 + s * (q + .5) * SD.run, top - hh / 2, SD.v), false); }
+          for (const e of [-1, 1]) { const hh = R + .55; painted(k, box(L, hh, .4), quoin, TRIM, M(x0 + s * L / 2, .12 + .45 - hh / 2, SD.v + e * (SD.w / 2 + .5))); painted(k, box(L + .1, .12, .5), USA_TRIM, TRIM, M(x0 + s * L / 2, .63, SD.v + e * (SD.w / 2 + .5)), false); }
+        } else painted(k, box(t, Hh, d), stone, WM, M(s * (w / 2 - t / 2), Hh / 2, 0)); }                                 // party walls
+      { const pl = dl + w / 2, pr = w / 2 - dr; if (pl > .05) painted(k, box(pl, Hh, t), stone, WM, M(-w / 2 + pl / 2, Hh / 2, d / 2 - t / 2));
+        if (pr > .05) painted(k, box(pr, Hh, t), stone, WM, M(w / 2 - pr / 2, Hh / 2, d / 2 - t / 2)); }
+      painted(k, box(door, Hh - DH, t), stone, WM, M(du, DH + (Hh - DH) / 2, d / 2 - t / 2));                 // over the doorway
+      for (const s of [-1, 1]) painted(k, box(.5, DH, .55), quoin, TRIM, M(du + s * (door / 2 + .25), DH / 2, d / 2 + .02), false);   // jambs (outside the bay)
+      painted(k, box(door + 1.0, .45, .55), quoin, TRIM, M(du, DH + .22, d / 2 + .02), false);                          // lintel
+      // Replaced near room decorations retain their original pN slots. The old
+      // shell ceiling stays sealed and surviving dais pieces keep the exact
+      // same IDs. Retired keys are never assigned to the new architecture.
+      const iw = w - 2 * t, id = d - 2 * t, PL = 0xd9cebd, BM = 0xf7f3ea, BMM = 0;
+      const reserveRoom = () => ki.reserve(null);
+      reserveRoom( box(iw, Hh - .4, .04), PL, PLASTER, M(0, (Hh - .4) / 2 + .12, -d / 2 + t + .02), false);
+      for (const s of [-1, 1]) { if (SD && s === SD.s) { for (const [a, b] of [[-id / 2, sv0], [sv1, id / 2]]) reserveRoom(box(.04, Hh - .4, b - a), PL, PLASTER, M(s * (iw / 2 - .02), (Hh - .4) / 2 + .12, (a + b) / 2), false);
+          reserveRoom(box(.04, Hh - .28 - DH, SD.w), PL, PLASTER, M(s * (iw / 2 - .02), DH + (Hh - .28 - DH) / 2, SD.v), false); }   // [usa250] lining round the side doorway
+        else reserveRoom( box(.04, Hh - .4, id), PL, PLASTER, M(s * (iw / 2 - .02), (Hh - .4) / 2 + .12, 0), false); }
+      WI( box(iw, .12, id), PL, 0, M(0, Hh - .3, 0), false);
+      for (let z = -id / 2 + 2.4; z < id / 2 - 1; z += 3.2) reserveRoom( box(iw, .4, .4), BM, BMM, M(0, Hh - .55, z), false);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) reserveRoom( box(.6, Hh - .4, .6), BM, BMM, M(sx * (iw / 2 - .2), (Hh - .4) / 2 + .12, sz * (id / 2 - .2)), false);
+      for (const z of id > 12 ? [-id * .22, id * .22] : [0]) { reserveRoom( cyl(.02, .02, 1.3, 4), 0x222222, 0, M(0, Hh - 1.0, z), false); reserveRoom(box(.46, .08, .46), 0x1d1d1d, 0, M(0, Hh - 1.69, z), false); reserveRoom(box(.4, .06, .4), 0x1d1d1d, 0, M(0, Hh - 2.2, z), false);
+        reserveRoom();
+        }
+      for(const z of [-2.48,2.48]){const [lx,lz]=rot(f,0,z),[x,zz]=T(lx,lz);POOLS.push([x,y+.138,zz,2.67]);}
+      usaHall({ k, WI, W: painted, M, box, cyl, w, d, Hh, t, iw, id, door, du, DH, SD, gY: Y0 - y, low });   // [usa250] White House hall: portico + pediment on both doors
     }, y);
     // DIN hall perimeter, porticos, front and side doors, deck and camera.
     wallBox(f, 0, -d / 2 + t / 2, w, t); for (const s of [-1, 1]) { if (SD && s === SD.s) { for (const [a, b] of [[-d / 2, sv0], [sv1, d / 2]]) wallBox(f, s * (w / 2 - t / 2), (a + b) / 2, t, b - a); } else wallBox(f, s * (w / 2 - t / 2), 0, t, d); }
@@ -365,7 +370,7 @@ export function buildVillageArt(mats, out, { low = false, slice = 6, sync = fals
 export function buildVillagePools() {
   if (!VILLAGE_ON || !POOLS.length) return null;
   const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(255,196,110,0.55)'); gr.addColorStop(.5, 'rgba(255,170,80,0.22)'); gr.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  gr.addColorStop(0, 'rgba(255,196,110,0.14)'); gr.addColorStop(.5, 'rgba(255,170,80,0.063)'); gr.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   const geos = POOLS.map(([x, y, z, r]) => { const p = new THREE.PlaneGeometry(2 * r, 2 * r); p.rotateX(-Math.PI / 2); p.translate(x, y + .02, z); return p; });
   const pos = [], uv = [], idx = []; let b = 0; for (const p of geos) { pos.push(...p.attributes.position.array); uv.push(...p.attributes.uv.array); idx.push(...Array.from(p.index.array, v => v + b)); b += p.attributes.position.count; p.dispose(); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);

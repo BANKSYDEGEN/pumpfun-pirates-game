@@ -7,9 +7,9 @@
 //                on new feed data / once a minute); the chart feed only reads while you are inside or at the door (js/usa250/feed.js)
 // Copy + links: js/usa250/data.js (only the projects' own words, shortened). Village off (VILLAGE_ON false) = nothing at all.
 import * as THREE from 'three';
-import { Kit, M, W, box, cyl } from './common.js';
+import { buildResidence } from '../../usa250/architecture.js';
 import { VILLAGE_ON, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, USA_PORTICO, lotFrame, floorOf } from '../village.js';
-import { USA250, BRAND, BRAND_HEX, DIN_LOGO, STEPS, KEY_HOOK } from '../../usa250/data.js';
+import { USA250, BRAND, DIN_LOGO, STEPS, KEY_HOOK } from '../../usa250/data.js';
 // registered at module load so it runs before the dock's capture-phase walker keys (the open walkthrough owns the keyboard)
 if (typeof addEventListener === 'function') { addEventListener('keydown', (e) => KEY_HOOK.down?.(e), true); addEventListener('keyup', (e) => KEY_HOOK.up?.(e), true); KEY_HOOK.installed = true; }
 export const USA_LOT = VILLAGE_ON ? VILLAGE_LOTS.find(o => o.usa) || null : null;
@@ -22,7 +22,7 @@ const friezeFace = (Q) => Math.max(Q.out - .1, Q.at + .46) - .08;   // villageBu
 export const SPOTS = F ? Object.freeze({
   desk: { u: 0, v: -Dd / 2 + T_ + 2.6, w: 5.6, d: 1.1 },                 // walkthrough desk in front of the back-wall board
   deskTalk: { u: 0, v: -Dd / 2 + T_ + 4.4 },                            // where you stand to read it (interact)
-  board: { u: 0, v: -Dd / 2 + T_ + .06, w: 12.6, h: 4.2, y: 4.0 },      // back-wall walkthrough board (faces +z, into the hall)
+  board: { u: 0, v: -Dd / 2 + T_ + .06, w: 12.6, h: 4.2, y: 4.21 },      // back-wall walkthrough board (faces +z, into the hall)
   chart: { u: Wd / 2 - T_ - .06, v: -.5, w: 4.7, h: 3.76, y: 3.3 },     // north-wall $USA250 chart (faces -x)
   chartTalk: { u: Wd / 2 - T_ - 2.2, v: -.5 },
   // [usa250 whitehouse] the door signs rest on each portico's frieze (USA_PORTICO), just proud of its face
@@ -44,20 +44,30 @@ const plane = (t, w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THR
 function star(g, cx, cy, r, c) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); g.fill(); }
 function fit(g, s, max, px, weight = 'bold', fam = 'Georgia, serif') { let n = px; do { g.font = `${weight} ${n}px ${fam}`; if (g.measureText(s).width <= max) break; n -= 2; } while (n > 10); return n; }
 function wrap(g, s, max) { const out = []; let line = ''; for (const w of s.split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > max && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; }
-// the door sign (1024 x 232 strip of a 1024 x 512 atlas) + the banner (256 x 512 strip at the right): ONE texture for every sign + banner
-export function drawAtlas(cv) { const g = cv.getContext('2d'), L = img(); g.clearRect(0, 0, cv.width, cv.height);
-  // sign: navy field, gold frame, red / white stripe, the DIN logo, name
-  g.fillStyle = BRAND.navyD; g.fillRect(0, 0, 768, 174); g.strokeStyle = BRAND.gold; g.lineWidth = 8; g.strokeRect(6, 6, 756, 162);
-  g.fillStyle = BRAND.red; g.fillRect(14, 136, 740, 10); g.fillStyle = BRAND.white; g.fillRect(14, 148, 740, 6); g.fillStyle = BRAND.red; g.fillRect(14, 156, 740, 6);
-  if (L && L.complete && L.naturalWidth) g.drawImage(L, 18, 14, 120, 120); else { g.fillStyle = BRAND.red; g.fillRect(18, 14, 120, 120); }
-  g.fillStyle = BRAND.gold; g.textAlign = 'left'; g.textBaseline = 'middle'; fit(g, 'USA250 DIGITAL IMPACT NETWORK', 600, 50); g.fillText('USA250 DIGITAL IMPACT NETWORK', 152, 52);
-  g.fillStyle = BRAND.white; fit(g, 'WALK IN \u00b7 LEARN \u00b7 SIGN UP AT USA250DIN.COM', 600, 30, 'bold', 'Arial, sans-serif'); g.fillText('WALK IN \u00b7 LEARN \u00b7 SIGN UP AT USA250DIN.COM', 152, 106);
-  // banner (x 768..1024): navy canton with gold stars over red / white stripes, gold fringe
-  const bx = 776, bw = 240; g.fillStyle = BRAND.white; g.fillRect(bx, 0, bw, 512);
-  for (let i = 0; i < 7; i++) { g.fillStyle = BRAND.red; g.fillRect(bx, 180 + i * 46, bw, 23); }
-  g.fillStyle = BRAND.navy; g.fillRect(bx, 0, bw, 180); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) star(g, bx + 32 + c * 58, 34 + r * 54, 16, BRAND.gold);
-  g.fillStyle = BRAND.gold; g.fillRect(bx, 496, bw, 16);
-  return cv; }
+// Both friezes share one enamel face at its native aspect ratio.
+export function drawAtlas(cv){
+  const g=cv.getContext('2d'),L=img();
+  g.save();g.scale(cv.width/1600,cv.height/360);
+  const field=g.createLinearGradient(0,0,0,360);
+  field.addColorStop(0,'#1c3451');field.addColorStop(1,'#07172a');
+  g.fillStyle=field;g.fillRect(0,0,1600,360);
+  g.strokeStyle='#f4cb78';g.lineWidth=5;g.strokeRect(11,11,1578,338);
+  g.lineWidth=2;g.strokeRect(21,21,1558,318);g.strokeRect(48,46,268,268);
+  if(L?.complete&&L.naturalWidth){g.imageSmoothingQuality='high';g.drawImage(L,54,52,256,256);}
+  else star(g,182,180,96,BRAND.gold);
+  g.textAlign='center';g.textBaseline='middle';g.fillStyle='#ffe3a7';
+  g.font='bold 118px Georgia, serif';g.fillText('USA250',941,94);
+  for(const s of [-1,1]){
+    star(g,941+s*311,85,21,'#eac277');
+    g.fillRect(941+s*451-111,83,222,4);
+  }
+  g.fillStyle='#fff3d8';fit(g,'DIGITAL IMPACT NETWORK',1170,82);
+  g.fillText('DIGITAL IMPACT NETWORK',941,196);
+  g.fillStyle='#892437';g.fillRect(348,244,1185,69);
+  g.fillStyle='#fff8ed';g.font='bold 48px Arial, sans-serif';
+  g.fillText('SIGN UP INSIDE   ·   USA250DIN.COM',941,282);
+  g.restore();return cv;
+}
 export function drawWalkthrough(cv){
   const L=img(),g=cv.getContext('2d');
   g.save();g.scale(cv.width/1536,cv.height/512);
@@ -114,34 +124,19 @@ export default {
     S.rect[0] = Math.min(...cs.map(c => c[0])); S.rect[1] = Math.max(...cs.map(c => c[0])); S.rect[2] = Math.min(...cs.map(c => c[1])); S.rect[3] = Math.max(...cs.map(c => c[1]));
     const D = SPOTS.desk, dc = fr.p(D.u, D.v); h.addBox(dc[0], dc[1], D.w, D.d, fr.yaw);   // desk collider = the desk art (5.6 x 1.1)
     for (const q of interactSpots(S.t2w)) h.INTERACT.push(q); },
-  build({ MATS, OUT, low }) {
+  build({ low }) {
     const near = new THREE.Group(); near.name = 'area_usa250'; if (!F || !S.t2w) return { near };
     const root = new THREE.Group(); root.name = 'usa250_hall'; root.position.set(S.at[0], Y, S.at[1]); root.rotation.y = S.yaw; near.add(root);
-    const k = new Kit(), H = USA_HALL.h, NV = BRAND_HEX.navy, RD = BRAND_HEX.red, WT = BRAND_HEX.white, GD = BRAND_HEX.gold, WOOD = 0x5a3820;
-    const D = SPOTS.desk;   // desk: walnut body, navy front with a red / white band, gold top edge
-    W(k, box(D.w, 1.05, D.d), WOOD, M(D.u, .12 + .525, D.v)); W(k, box(D.w + .2, .1, D.d + .2), 0xb07a45, M(D.u, 1.22, D.v), false);
-    W(k, box(D.w - .3, .62, .04), NV, M(D.u, .7, D.v + D.d / 2 + .02), false); W(k, box(D.w - .3, .08, .045), RD, M(D.u, .36, D.v + D.d / 2 + .02), false); W(k, box(D.w - .3, .05, .046), WT, M(D.u, .3, D.v + D.d / 2 + .02), false);
-    for (const s of [-1, 1]) W(k, box(.12, .12, .04), GD, M(D.u + s * (D.w / 2 - .4), .7, D.v + D.d / 2 + .04), false);
-    // back-wall board frame (the board canvas sits in it) + side banner rods
-    const B = SPOTS.board; W(k, box(B.w + .5, B.h + .5, .14), 0x3a2414, M(B.u, B.y, B.v - .02));
-    const Cc = SPOTS.chart; W(k, box(.14, Cc.h + .4, Cc.w + .4), 0x3a2414, M(Cc.u + .02, Cc.y, Cc.v));
-    if (!low) for (const v of [-Dd / 2 + 3.2, Dd / 2 - 3.2]) for (const s of [-1, 1]) { if (s < 0 && Math.abs(v - USA_HALL.side.v) < USA_HALL.side.w / 2 + 1) continue;
-      W(k, cyl(.04, .04, 1.5, 5), GD, M(s * (Wd / 2 - T_ - .12), H - 4.95 + 2.15, v, 0, Math.PI / 2, 0), false); }
-    // flag rug down the middle (stripes + canton): 9 flat boxes, no texture
-    for (let i = 0; i < 7; i++) W(k, box(3.2, .02, .5), i % 2 ? WT : RD, M(0, .135, -.5 + i * .5), false);
-    W(k, box(1.6, .022, 1.75), NV, M(-.8, .137, .125), false);
-    const g = k.build(MATS, OUT); g.name = 'usa250_kit'; root.add(g);
-    // signs + banners: one shared atlas texture
-    if (typeof document !== 'undefined') { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; drawAtlas(cv); const t = tex(cv); if(!low)t.anisotropy=8;
+    // The old provisional furniture/flag rug is replaced, not reused as
+    // unrelated Build Mode pieces. All structural collision remains in register.
+    const B=SPOTS.board, Cc=SPOTS.chart, residence=buildResidence(low,SPOTS);
+    root.add(residence.group);
+    if (typeof document !== 'undefined') {
+      const cv = document.createElement('canvas'); cv.width = low ? 960 : 1600; cv.height = cv.width * 9/40; drawAtlas(cv); const t = tex(cv); if(!low)t.anisotropy=8;
       const im = img(); if (im && !im.complete) im.addEventListener('load', () => { drawAtlas(cv); t.needsUpdate = true; }, { once: true });
-      const sign = (w, h) => { const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * .75, 1 - (1 - uv.getY(i)) * (174 / 512)); return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); };
-      const banner = (w, h) => { const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (776 + uv.getX(i) * 240) / 1024, uv.getY(i)); return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, toneMapped: false, side: THREE.DoubleSide })); };
       const sf = SPOTS.signFront, ss = SPOTS.signSide;
-      { const m = sign(sf.w, sf.h); m.position.set(sf.u, sf.y, sf.v); root.add(m); }
-      { const m = sign(ss.w, ss.h); m.position.set(ss.u, ss.y, ss.v); m.rotation.y = -Math.PI / 2; root.add(m); }
-      // [usa250 whitehouse] no outside banners (they covered the columns); inside: on the side walls (not low)
-      if (!low) for (const v of [-Dd / 2 + 3.2, Dd / 2 - 3.2]) for (const s of [-1, 1]) { if (s < 0 && Math.abs(v - USA_HALL.side.v) < USA_HALL.side.w / 2 + 1) continue;
-        const m = banner(1.3, 4.2); m.position.set(s * (Wd / 2 - T_ - .1), H - 4.95, v); m.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2; root.add(m); }
+      { const m = plane(t,sf.w,sf.h); m.position.set(sf.u, sf.y, sf.v); root.add(m); }
+      { const m = plane(t,ss.w,ss.h); m.position.set(ss.u, ss.y, ss.v); m.rotation.y = -Math.PI / 2; root.add(m); }
     }
     let boards = null, rev = '', drawnAt = 0;
     const makeBoards = async () => { if (boards || typeof document === 'undefined') return; boards = {};
@@ -152,7 +147,8 @@ export default {
       boards.chart = { cv: cc, t: ct }; root.updateMatrixWorld(true);
       chartStatus(boards.chart, 'Loading chart…'); };
     let feed = null, loading = false, retryAt = 0;
-    return { near, tick(t, cam) {
+    return { near, onDispose: residence.dispose, tick(t, cam) {
+      residence.update(t);
       if (!cam) return; const dx = cam.x - S.at[0], dz = cam.z - S.at[1], dd = Math.hypot(dx, dz); if (dd > 45) return;
       if (!boards) { makeBoards().catch(() => {}); return; }
       if (!boards.chart) return;

@@ -82,6 +82,16 @@ export function buildStands(o, { FOOT, contourAt, COLISEUM_CREW_SEATS, CREW_BLOC
     band(a,b,BACK,edge,.01,TOP-.16,0x968370,ASHLAR);
     band(a,b,BACK,edge+.045,TOP-.16,TOP,0xdac9a8,CUT);
     band(a,b,edge-.12,edge+.04,1.06,1.18,OAK,TIMBER);
+    const cloth=bankNo%2?0x145d54:0x8b2424;
+    // Framed panels under the reserved rail. Leave the top clear for walking.
+    band(a+.19,b-.19,edge+.012,edge+.072,1.21,2.11,cloth,TIMBER);
+    for(const h of [1.235,2.067])
+      band(a+.18,b-.18,edge+.044,edge+.098,h,h+.039,BRASS,TRIM);
+    for(const sign of [-1,1]){
+      const s=(a+b)/2+sign*(b-a)*.289;
+      solid(new THREE.PlaneGeometry(.323,.323),BRASS,TRIM,frame(s,edge+.102,1.675).multiply(M(0,0,0,0,0,Math.PI/4)));
+      solid(new THREE.PlaneGeometry(.224,.224),OAK,TRIM,frame(s,edge+.12,1.675).multiply(M(0,0,0,0,0,Math.PI/4)));
+    }
     for(const s of [a+.13,b-.13]){
       block(s,edge,1.57,.20,1.28,.15,OAK,TIMBER);
       block(s,edge,2.08,.23,.095,.18,BRASS,TRIM);
@@ -100,6 +110,9 @@ export function buildStands(o, { FOOT, contourAt, COLISEUM_CREW_SEATS, CREW_BLOC
     for(let i=0;i<STEPS;i++){
       const hi=FRONT-depth*i, h=APRON+(TOP-APRON)*(i+1)/STEPS;
       band(a,b,hi-depth,hi,0,h,stone[(i+1)%4],CUT);
+      if(!o.low&&i%3===0)for(const d of [a+.14,b-.216]){
+        band(d,d+.076,hi-depth+.012,hi-.066,h-.024,h+.009,IRON,TRIM,false);
+      }
       if (!o.low || i%4===0)
         band(a,b,hi-.056,hi+.009,h-.045,h+.003,i%4===0?BRASS:0xe6dbbc,TRIM,false);
     }
@@ -111,14 +124,16 @@ export function buildStands(o, { FOOT, contourAt, COLISEUM_CREW_SEATS, CREW_BLOC
     for(let i=0;i<3;i++){
       const hi=FRONT-i*ROW, lo=hi-ROW, h=RISE[i];
       band(a,b,lo,hi,0,h-PLANK,stone[(i+n)%4],ASHLAR);
+      band(a,b,hi-.054,hi+.033,h-.144,h-.082,0x673a26,TIMBER);
+      if(!o.low)band(a,b,hi+.015,hi+.043,h-.125,h-.094,BRASS,TRIM,false);
       for(let j=0;j<n;j++) {
         const l=a+(b-a)*j/n, r=a+(b-a)*(j+1)/n;
         const tint=boards[(j+2*i+n)%boards.length];
-        band(l+.012,r-.012,lo+.27,hi+.015,h-PLANK-.003,h,tint,TIMBER);
+        band(l+.012,r-.012,lo+(o.low?0:.27),hi+.015,h-PLANK-.003,h,tint,TIMBER);
         if (!o.low) {
           band(l+.012,r-.012,lo,lo+.25,h-PLANK,h,0x825132,TIMBER);
           block(l+.14,hi+.018,h-.14,.068,.23,.035,IRON,TRIM);
-          block(l+.14,hi+.038,h-.143,.052,.052,.022,BRASS,TRIM);
+          block(l+.14,hi+.051,h-.171,.052,.052,.022,BRASS,TRIM);
         }
       }
     }
@@ -194,9 +209,9 @@ export function buildStands(o, { FOOT, contourAt, COLISEUM_CREW_SEATS, CREW_BLOC
     }
     for(const seat of row){
       const t=s+(seat.crew-1)*1.26;
-      block(t,3.935,h-.19,1.11,.32,.05,paint,TIMBER);
+      block(t,3.994,h-.315,1.11,.302,.056,paint,TIMBER);
       if (seat.crew !== 1) {
-        const coin=frame(t,3.966,h-.19);
+        const coin=frame(t,4.041,h-.315);
         coin.multiply(M(0,0,0,0,0,Math.PI/4));
         solid(box(.115,.115,.025),BRASS,TRIM,coin);
         continue;
@@ -206,7 +221,7 @@ export function buildStands(o, { FOOT, contourAt, COLISEUM_CREW_SEATS, CREW_BLOC
       for(let i=0;i<digits.length;i++){
         const dx=.17*(i-(digits.length-1)*.5);
         for(const direction of digits[i]==='V'?[-1,1]:[0]) {
-          const letter=frame(t,3.966,h-.19);
+          const letter=frame(t,4.041,h-.315);
           letter.multiply(M(dx+direction*.03,0,0,0,0,-direction*.285));
           solid(box(.035,.215,.024),0xffdc91,TRIM,letter);
         }

@@ -5,6 +5,7 @@ import { ladderCatalog } from '../dock/ladders.js';
 import { BOARDWALK as BEACH_BOARDWALK, FOOT_SWIM } from './coast.js';
 import { VILLAGE_ON } from './village.js';
 import { hqParts, hqLadderParts, petShellParts, gableVertices } from '../pumpfun/model.js';
+import { hqNewParts } from '../pumpfun/hqBuildingModel.js';
 import { HQ_ROOF, HQ_LADDER, HQ_TOWERS } from '../pumpfun/site.js';
 import { HQ, HQ_WALLS, HQ_OUTWORKS, HQ_TRENCH, TOKEN_BOARD_SPOTS, PET_SHOP, PET_LOT, PET_STORE, PET_WALLS, PET_PROPS, petFloor, HQ_WALK_DECKS } from '../pumpfun/site.js';
 import { TRADE_ROW_ON, registerTradeRow } from './tradeConfig.js';
@@ -711,7 +712,7 @@ export function buildPlazaV2(h) {
   }
   SHOP_PLACES.length = 0; CAM_ROOMS.length = 0;
   // Use the EXACT shared W/box/M stone kit and masonry/trim/tile library layers as stoneHouse.
-  for(const p of [...hqParts(),...hqLadderParts(),...(PET_REWORK&&!GUILD_PET?petShellParts():[])]) { if((low&&p.detail)||(!low&&p.lowOnly)||p.glow)continue; // glow flames: render.js buildHQ (unlit, near only)
+  function addHallParts(parts){for(const p of parts) { if((low&&p.detail)||(!low&&p.lowOnly)||p.glow)continue; // glow flames: render.js buildHQ (unlit, near only)
     const [x,z]=T(p.x,p.z); let geo;
     if(p.kind==='chandelier')geo=hqChandelierFrame();
     else if(p.kind==='gable'){geo=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(gableVertices(p),3));geo.computeVertexNormals();}
@@ -721,7 +722,13 @@ export function buildPlazaV2(h) {
     else if(p.ladder) k.detail('hq_roof_ladder',add);
     else if(p.kind==='chandelier')k.detail('hq_chandelier_supports',add);
     else add();
-  }
+  }}
+  // Do not renumber or modify existing editor geometry. The original
+  // HQ is a reversible section, kept for any saved edit or Build Mode.
+  if(k.visualSection)k.visualSection('hq_legacy_shell',()=>addHallParts(hqParts()));
+  else addHallParts(hqParts());
+  addHallParts([...hqLadderParts(),...(PET_REWORK&&!GUILD_PET?petShellParts():[])]);
+  if(k.visualSection)k.visualSection('hq_producer_shell',()=>k.detail('hq_producer_shell',()=>addHallParts(hqNewParts())));
   // [post-hq-castle] one floor over the WHOLE footprint (the old rear mass is gone), the back dais (0.4 m: a step), and the
   // Hill Street door threshold, which meets the street flush (street H at lz -48 is ~2.7 = HQ.floor)
   for(const D of HQ_WALK_DECKS){const c=T(D.lx,D.lz);h.addDeck?.({id:D.id,x:c[0],z:c[1],hw:D.hw,hl:D.hl,yaw:yaw0+(D.ry||0),y:HQ.floor+D.top});}

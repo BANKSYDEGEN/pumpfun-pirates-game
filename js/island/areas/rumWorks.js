@@ -106,7 +106,24 @@ function writer(group, low, material) {
     }
     batches.clear();
   }
-  return {box,cyl,link,emit,turn,pipe,ring,flush};
+  function stave(kind,t,a,b,c,d){
+    const key=kind==='wood'?'wood':'metal';
+    let g=batches.get(key);
+    if(!g)batches.set(key,g={positions:[],normals:[],colors:[],uv:[],indices:[]});
+    const i=g.positions.length/3;
+    const ab=v(...b).sub(v(...a)),ac=v(...c).sub(v(...a));
+    const nor=v().crossVectors(ab,ac).normalize();
+    color.setHex(t);
+    for(const u of d?[a,b,c,d]:[a,b,c]){
+      const f=(key==='wood'?1.20:1.06)+.22*nor.y+.12*Math.sin(13*nor.x+2*nor.y);
+      g.positions.push(...u);g.normals.push(nor.x,nor.y,nor.z);
+      g.colors.push(color.r*f,color.g*f,color.b*f);
+      const axis=Math.abs(nor.z)>.93;
+      g.uv.push(axis?u[0]*.46:u[2]*.61,axis?u[1]*1.14:(u[1]+u[0]*.43)*1.14);
+    }
+    g.indices.push(i,i+1,i+2);if(d)g.indices.push(i,i+2,i+3);
+  }
+  return {box,cyl,link,emit,turn,pipe,ring,flush,stave};
 }
 
 function roof(w, far, low) {
@@ -336,9 +353,42 @@ export function cooperageCaskGeometry() {
   g.setAttribute('normal',new T.Float32BufferAttribute(normal,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
   return g;
 }
+// A cooper's head is made from fitted boards. Burnt maker initials and
+// narrow board joints are shallow surface marks, not raised iron brackets.
+// Use the existing wood finish and batch, with face-local UVs like the
+// underlying cap. Both ends stay within the original rack footprint.
+function headLines(segments) {
+  const g=new T.BufferGeometry(), positions=[], normals=[], uv=[], indices=[];
+  for(const [ax,ay,bx,by,width] of segments){
+    const l=Math.hypot(bx-ax,by-ay), tx=-(by-ay)/l*width*.5, ty=(bx-ax)/l*width*.5;
+    const i=positions.length/3;
+    for(const [x,y] of [[ax-tx,ay-ty],[bx-tx,by-ty],[bx+tx,by+ty],[ax+tx,ay+ty]]){
+      positions.push(x,y,0);normals.push(0,0,1);uv.push(.5+x/.758,.5-y/.758);
+    }
+    indices.push(i,i+1,i+2,i,i+2,i+3);
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);
+  return g;
+}
+
 function cooperage(w,low,far) {
   const {box,cyl,ring,link,emit,turn}=w;
   const cask=!low&&!far?cooperageCaskGeometry():null;
+  const seams=low||far?null:headLines([-.211,-.058,.147].map(x=>{
+    const r=Math.sqrt(.351*.351-x*x);
+    return [x,-r,x,r,.0045];
+  }));
+  const maker=low||far?null:headLines([
+    // "GR" (Gallows Rum), a restrained burnt mark, not a floating label.
+    [-.024,.119,-.081,.119,.01],[-.081,.119,-.081,.035,.01],
+    [-.081,.035,-.024,.035,.01],[-.024,.035,-.024,.075,.01],
+    [-.024,.075,-.049,.075,.01],[.024,.035,.024,.119,.01],
+    [.024,.119,.081,.119,.01],[.081,.119,.081,.078,.01],
+    [.081,.078,.024,.078,.01],[.045,.078,.087,.035,.01]
+  ]);
+
   for(const [x,z,n] of stacks) {
     box('wood',end,x,.16,z,n,.29,1.4);
     if(far) { box('wood',oak,x,.94,z,n*.96,1.8,1.37);continue; }
@@ -348,26 +398,52 @@ function cooperage(w,low,far) {
       else cyl('wood',i%2?oak:beam,ox,y,z,.441,.441,1.38,8,PI/2);
       for(const s of sides){
         cyl('metal',iron,ox,y,z+.58*s,.477,.477,.123,low?8:12,PI/2);
-        if(!low)cyl('wood',oak,ox,y,z+.685*s,.379,.379,.055,12,PI/2);
+        if(!low){
+          cyl('wood',oak,ox,y,z+.685*s,.379,.379,.055,12,PI/2);
+          // Head boards follow the actual vertical grain. The iron brand
+          // varies slightly in strike, position and char between casks.
+          emit(seams,'wood',0xa87e50,ox,y,z+.7145*s,turn(0,s<0?PI:0));
+          const strike=(i+row*2+(n===4?2:0)+(x>110?1:0)+(s<0?2:0))%5;
+          const skew=[-.105,.045,.112,-.058,.022][strike];
+          emit(maker,'wood',[0x785235,0x6c4730,0x8b633e,0x745139,0x825b38][strike],
+            ox+(.012*strike-.024)*s,y-.015+.009*strike,z+.7152*s,turn(0,s<0?PI:0,skew));
+        }
         if(!low){
           cyl('metal',iron,ox,y,z+.255*s,.491,.491,.089,12,PI/2);
           cyl('wood',tar,ox,y-.187,z+.706*s,.053,.053,.047,6,PI/2);
         }
       }
-
+      if(cask&&!row)for(const s of sides)
+        box('wood',end,ox+s*.35,.366,z,.19,.154,1.19,0,0,s*.31);
     }
   }
-  cask?.dispose();
+  cask?.dispose();seams?.dispose();maker?.dispose();
   for(const [x,z,r] of vats){
     const h=1.68*r;
-    cyl('wood',oak,x,h*.5,z,r*.96,r,h,low?12:20);
+    if(low||far)cyl('wood',oak,x,h*.5,z,r*.96,r,h,low?12:20);
+    else {
+      // Producer's individually fitted vat staves; the existing top cover,
+      // hoops and lower footprint stay, with no new draw batch.
+      for(let j=0;j<24;j++){
+        const post=(i,t,offset=0)=>[x+(r*(1-.04*t)+offset)*Math.sin(i*PI/12),h*t,z+(r*(1-.04*t)+offset)*Math.cos(i*PI/12)];
+        w.stave('wood',[0x936539,0x93613a,0x764827,0x895338,0xa66f39][j%5],post(j,0),post(j+1,0),post(j+1,1),post(j,1));
+        w.stave('wood',0x4a2f1d,post(j,0,.003),post(j+.045,0,.003),post(j+.045,1,.003),post(j,1,.003));
+      }
+    }
     for(const t of [.1,.52,.92])cyl('metal',iron,x,h*t,z,r*(1.04-.04*t),r*(1.04-.04*t),.13,low?12:20);
     if(far)continue;
     cyl('wood',0x58271a,x,h,z,r*.92,r*.92,.024,16);
     ring('wood',oak,x,h,z,r*.929,.066);
-    if(!low)for(let j=0;j<20;j++){
-      const c=Math.cos(j*PI/10),s=Math.sin(j*PI/10);
-      link('wood',j%2?beam:end,[x+r*c,0,z+r*s],[x+r*c*.96,h,z+r*s*.96],.029);
+    if(!low){
+      // Forged sampling spigot and lever, adapted from the handoff;
+      // compact front clearance and existing metal/wood batches.
+      const b=h*.33,k=z+r*.985-.08;
+      cyl('metal',iron,x,b,k,.19,.19,.096,12,PI/2);
+      cyl('metal',brass,x,b,k+.04,.126,.14,.074,12,PI/2);
+      cyl('metal',brass,x,b,k+.168,.075,.094,.259,10,PI/2);
+      cyl('metal',brass,x,b-.067,k+.29,.075,.059,.212,9);
+      cyl('metal',iron,x,b+.09,k+.255,.034,.034,.191,8);
+      cyl('wood',end,x,b+.191,k+.255,.042,.049,.368,9,0,0,PI/2);
     }
     box('wood',end,x,h+.09,z,2.16*r,.151,.32);
     cyl('metal',brass,x,h+.22,z,.24,.24,.16,10);
