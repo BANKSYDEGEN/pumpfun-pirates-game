@@ -86,11 +86,12 @@ function tools(k,low){
     box(x,y+h+.02,z,.31,.12,.31,tar,0);
     k.add(new T.BoxGeometry(.225,.34,.225),0xffd792,{m:M(x,y+h+.25,z),bucket:'glow',mat:0,outline:false});
     draw(new T.CylinderGeometry(.065,.24,.15,4),tar,M(x,y+h+.49,z,Math.PI/4),0);
-    if(!low)for(const u of [-1,1])box(x+u*.108,y+h+.245,z+.106,.024,.35,.024,tar,0);
+    if(!low)for(const s of [-1,1])for(const u of [-1,1])box(x+s*.108,y+h+.245,z+u*.106,.024,.35,.024,tar,0);
   };
   function lifeRing(x,y,z,angle=0,r=.37){
     const g=new T.TorusGeometry(r,r*.245,low?3:4,low?10:14);
     draw(g,p=>Math.floor((Math.atan2(p.y,p.x)+Math.PI*2+.35)*4/Math.PI)%2?red:cream,M(x,y,z,angle),0);
+    if(!low)draw(new T.TorusGeometry(r*1.35,.021,4,24),flax,M(x,y,z,angle),12);
   }
   return {draw,box,pole,bar,rope,lamp,lifeRing,plank};
 }
@@ -186,8 +187,19 @@ export function beachPorch(k,low,H,addDeck,x,z,angle,w,d,b,tint){
   footprint(0,(fore+back)/2,side*2,fore-back);
   // Simple, readable awning. The player bridge remains uncluttered.
   const n=low?3:5,wd=(w+.56)/n;
-  for(let i=0;i<n;i++){const u=(i-(n-1)/2)*wd;box(u,b+2.75,hz+.95,wd,.06,1.47,i%2?tint:cream,0,0,.22);}
-  for(const t of [-1,1])box(t*(hw+.10)-(angle!==0&&t>0?.45:0),b+1.36,hz+1.45,.14,2.45,.14,cream,0);
+  for(let i=0;i<n;i++){
+    const u=(i-(n-1)/2)*wd,paint=i%2?tint:cream;
+    box(u,b+2.75,hz+.95,wd,.06,1.47,paint,0,0,.22);
+    if(!low)box(u,b+2.495,hz+1.659,wd,.19,.052,paint,0);
+  }
+  for(const t of [-1,1]){
+    const u=t*(hw+.10)-(angle!==0&&t>0?.45:0);
+    box(u,b+1.36,hz+1.45,.14,2.45,.14,cream,0);
+    if(!low){
+      bar([u,b+2.124,hz+1.45],[u*.81,b+2.535,hz+1.45],.097,cut,26,true);
+      bar([u,b+2.124,hz+1.45],[u,b+2.666,hz+.862],.097,cut,26,true);
+    }
+  }
   const bridge=(u,v,width,length,alongX)=>{if(length<=0)return;
     box(u,floor-.104,v,alongX?length:width,.19,alongX?width:length,dark);
     const n=Math.ceil(length/(low?.7:.55));for(let i=0;i<n;i++){const a=(i+.5)*length/n-length/2;plank(u+(alongX?a:0),floor,v+(alongX?0:a),alongX?length/n-.009:width,alongX?width:length/n-.009,tc(i));}

@@ -3107,6 +3107,12 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
         for(const s of [-1,1])dk(box(.088,2.03,.12),eave,M(s*.543,cabin0+1.015,doorZ+.07));
         dk(box(1.18,.105,.12),eave,M(0,cabin0+2.02,doorZ+.07));
         dk(box(.89,.069,.043),brBeam,M(0,cabin0+.57,doorZ+.096));
+        // Swim Cove handoff: retain the closed cabin's original door and
+        // add only the visible High joinery within its face.
+        if(!low){
+          for(let j=-2;j<=2;j++)dk(box(.144,doorH-.19,.023),index===1?teal:trim,M(.162*j,cabin0+doorH/2,doorZ+.097));
+          for(const y of [.96,1.67])dk(box(.83,.062,.035),brBeam,M(0,cabin0+y,doorZ+.122));
+        }
         dk(box(.064,.095,.074),0xa38760,M(.30,cabin0+1.07,doorZ+.112),0);
         const shutter=(x,z,ry)=>{
           k.at(M(x,cabin0+1.62,z,ry),()=>{
@@ -3115,13 +3121,20 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
             for(const s of [-1,1]){
               dk(box(.29,.77,.058),index%2?teal:brFace,M(s*.59,.007,.085));
               dk(box(.075,.76,.075),eave,M(s*.451,0,.091));
+              if(!low)for(let j=-3;j<=3;j++)
+                dk(box(.246,.045,.037),eave,M(s*.59,.101*j,.126,0,-.32),0);
             }
             dk(box(.095,.69,.07),trim,M(0,.02,.096));
+            if(!low)dk(box(.887,.055,.076),trim,M(0,.02,.101));
             dk(box(1.11,.10,.17),eave,M(0,-.410,.070));
           });
         };
         shutter(Math.min(w*.29,1.88),nose+.058,0);
-        if(!low)shutter(-half-.043,-.45,-Math.PI/2);
+        if(!low){
+          shutter(-half-.043,-.45,-Math.PI/2);
+          shutter(half+.043,-.103,Math.PI/2);
+          shutter(-.31,-nose-.049,Math.PI);
+        }
         for(const s of [-1,1]){
           const run=nose+.31,sl=run/Math.cos(pitch);
           dk(box(w+1.20,.17,sl+.12),roofTint,M(0,top+rise*.5,s*run*.5,0,s*pitch),4);
@@ -3852,8 +3865,8 @@ function coveTrader(k,wx,wz,low){
         rope(a,b,.19,.046);
         rope(c,b,.17,.052);
         rope(yard(s),side(s,s===1?-8:9,4.64),.91,.04);
-        if(!low)for(let j=1;j<=6;j++){
-          const t=j*.116,aa=mix(a,b,t),cc=mix(c,b,t);
+        if(!low)for(let j=1;j<=12;j++){
+          const t=j*.058,aa=mix(a,b,t),cc=mix(c,b,t);
           aa[1]-=.76*t*(1-t);cc[1]-=.68*t*(1-t);
           spar(aa,cc,.028,0x584531,.026,0);
         }
@@ -3954,17 +3967,17 @@ function coveTrader(k,wx,wz,low){
         for(const s of [-1,1]){
           const px=s*(hw-.063);
           if(j%3!==0)post(s,d);
-          for(const off of (low?[]:[.45]))spar([px,y+off,d],[px,y+off+.085,d],.183,flax,.18,0);
+          for(const off of (low?[]:[.37,.50]))spar([px,y+off,d],[px,y+off+.085,d],.183,flax,.18,0);
           if(j<9){
             rope([px,y+.46,d],[px,y+.46,d+4],.238,.045,flax);
             if(j>1&&!low&&j%2===0)spar([px,y-1.58,d],[px,y-.39,d+1.52],.113,oak);
           }
-          if(!low&&j%2===0)spar([px,y+.13,d],[px,y+.2,d],.176,iron,.176,0);
+          if(!low)spar([px,y+.13,d],[px,y+.2,d],.176,iron,.176,0);
         }
       }
       for(const s of [-1,1])block(s*1.28,y-.47,len*.5,.25,.54,len,pitch);
       if(!low)for(let i=0;i<84;i+=12)for(const s of [-1,1])block(s*1.32,y+.006,(i+.5)*step,.062,.016,.062,iron,0,0,0,0);
-      for(let j=0;j<(low?1:2);j++)put(new THREE.TorusGeometry(.282+.067*j,.038,4,low?12:16),flax,0,M(-.991,y+.045,len-2.78,0,Math.PI*.5));
+      for(let j=0;j<(low?1:4);j++)put(new THREE.TorusGeometry(.282+.067*j,.038,4,low?12:16),flax,0,M(-.991,y+.045,len-2.78,0,Math.PI*.5));
       spar([-1.68,y-1.21,len-.57],[-1.23,y-.9,len+1.45],.111,oak);
     });
   });

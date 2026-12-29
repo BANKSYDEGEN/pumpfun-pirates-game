@@ -84,6 +84,79 @@ export function installTownTrimShader(mat,low) {
   };
   mat.customProgramCacheKey = () => 'townkit_' + (low ? 'l_ambertrim1' : 'h');
 }
+// Ralph Tavern-and-Lights foundry silhouettes, fitted to the existing packed
+// High templates rather than adding another batch or altering placement IDs.
+// The shared town trim sheet still supplies metal, timber, rope and glow;
+// LOD1 and Low continue to use the original GLB without any changes.
+function finishFoundryFixture(src,kind){
+  const positions=[],uvs=[],paint=[],indices=[];
+  // trim_regions from tools/island/trimsheet.py, in glTF's V-down coordinates.
+  const metal=[.643,.930],bronze=[.780,.930],rope=[.718,.930],
+    coal=[.968,.930],glass=[.906,.930],wood=[0,.452];
+  const pt=(r,y,a)=>[r*Math.sin(a),y,r*Math.cos(a)];
+  function quad(a,b,c,d,uv,tint=1){
+    const start=positions.length/3;
+    positions.push(...a,...b,...c,...d);
+    for(let i=0;i<4;i++){
+      // Wood uses the existing tiled timber strip. U follows the height;
+      // metal and glass stay well within their original solid trim swatches.
+      const q=[a,b,c,d][i];
+      uvs.push(uv===wood?q[1]/.35:uv[0]+(i===1||i===2?.005:-.005),uv[1]+(i>1?.005:-.005));
+      paint.push(tint,tint,tint);
+    }
+    indices.push(start,start+1,start+2,start,start+2,start+3);
+  }
+  function cast(rows,n=6) {
+    for(let i=1;i<rows.length;i++){
+      const [r,h]=rows[i-1],[R,H,uv,tint]=rows[i];
+      for(let j=0;j<n;j++){
+        const a=j*Math.PI*2/n,b=(j+1)*Math.PI*2/n;
+        quad(pt(r,h,a),pt(r,h,b),pt(R,H,b),pt(R,H,a),uv,tint);
+      }
+    }
+  }
+  function bar(a,r,h,R,H,w,d,uv){
+    const point=(x,r,y)=>[r*Math.sin(a)+x*Math.cos(a),y,r*Math.cos(a)-x*Math.sin(a)];
+    const lo=[point(-w,r+d,h),point(w,r+d,h),point(w,r-d,h),point(-w,r-d,h)];
+    const hi=[point(-w,R+d,H),point(w,R+d,H),point(w,R-d,H),point(-w,R-d,H)];
+    for(let i=0;i<4;i++){const j=(i+1)%4;quad(lo[i],lo[j],hi[j],hi[i],uv);}
+  }
+  if(kind==='torch'){
+    // An iron shoe, rope-gripped timber, flaring brazier and open cage.
+    // Keep the fire centre at 2.75m and the existing terrain-seated footprint.
+    cast([[.134,-.04],[.134,.19,metal],[.102,.25,bronze,.53],[.092,2.23,wood],
+      [.134,2.29,metal],[.123,2.39,bronze,.56],[.156,2.43,metal],
+      [.245,2.6,metal],[.25,2.65,bronze,.55],[.208,2.65,metal],[.002,2.64,coal]],5);
+    cast([[.262,2.86],[.275,2.93,metal],[.247,2.95,bronze,.52]],6);
+    for(let j=0;j<6;j++)bar((j+.5)*Math.PI/3,.196,2.52,.267,2.96,.019,.021,metal);
+    // A narrow rope band replaces the broad legacy sleeve.
+    for(const y of [1.96])cast([[.095,y],[.114,y+.05,rope],[.096,y+.075,rope]],4);
+  }else{
+    cast([[.28,0],[.28,.10,metal],[.235,.15,bronze,.55],[.205,.22,metal],
+      [.155,.28,metal],[.126,.66,metal],[.15,.70,bronze,.57],
+      [.096,.82,metal],[.074,3.12,metal],[.115,3.18,bronze,.53],
+      [.075,3.29,metal],[.245,3.48,metal],[.253,3.54,bronze,.58]]);
+    // Opaque moulded lead bars and tinted amber panes occupy the original
+    // lamp's single packed material; the existing emissive mask lights glass.
+    cast([[.219,3.55],[.233,3.74,glass,.76],[.255,3.97,glass,1],[.266,4.04,glass,.83]]);
+    for(let j=0;j<6;j++)bar(j*Math.PI/3,.242,3.55,.28,4.055,.018,.018,metal);
+    cast([[.28,4.04],[.315,4.10,metal],[.325,4.13,bronze,.55],
+      [.18,4.21,metal],[.074,4.28,metal],[.06,4.31,bronze,.58],[.002,4.33,metal]]);
+  }
+  // Strictly no increase in triangle or vertex count versus the original
+  // high-res template; fallback to the stock packed mesh if its budget differs.
+  if(!src.index||indices.length>src.index.count||positions.length/3>src.attributes.position.count)return src;
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  const ca=src.attributes.color;
+  const color=new THREE.BufferAttribute(new ca.array.constructor(paint.length),3,ca.normalized);
+  for(let i=0;i<paint.length/3;i++)color.setXYZ(i,paint[i*3],paint[i*3+1],paint[i*3+2]);
+  g.setAttribute('color',color);
+  g.setIndex(indices);g.computeVertexNormals();src.dispose();
+  return g;
+}
+
 async function loadTownKit0(low, renderer = null) {
   if (_kit) return _kit;
   const gl = await loadKit('town_kit', low, renderer), url = gl.userData.url; gl.scene.updateMatrixWorld(true);
@@ -91,6 +164,7 @@ async function loadTownKit0(low, renderer = null) {
   gl.scene.traverse(o => { if (!o.isMesh) return; const nm = o.name.replace(/_LOD[01]$/, ''), lod = /_LOD1$/.test(o.name) ? 1 : 0;
     const decode=()=>{
       const g=decodeGeometry(o.geometry,o.matrixWorld,true);
+      if(!low&&lod===0&&(nm==='torch'||nm==='lamp'))return finishFoundryFixture(g,nm);
       return nm==='bridgePlank' ? seatBridgeTies(g) : g;
     };
     const primary = lod === (low ? 1 : 0) ? decode() : null;
