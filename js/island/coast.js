@@ -142,7 +142,7 @@ export function spawnCheck() {
 // and the battle water), an ax x az ellipse round (lx, lz): sandy entry at the west end (wading), chest deep from the buoy rope on,
 // deepest (y - bottom) at the east end under the diving platform. Clear of Post's NW camp (lx < -342) and the plaza (lx > -176).
 export const SWIM_COVE = { lx: -244, lz: -48, ax: 42, az: 22, y: 2.8, bottom: 0.5, bank: 1.4,
-  jetty: { lz: -46, lx0: -194, lx1: -212, hw: 1.2, y: 3.45, steps: [3.85, 4.25, 4.65, 5.05], tower: { lx0: -216, lx1: -222, hw: 1.8, y: 5.45 }, board: { lx1: -226, hw: 0.45 } },
+  jetty: { lz: -46, lx0: -194, lx1: -212, hw: 1.2, y: 3.45, steps: [3.65,3.85,4.05,4.25,4.45,4.65,4.85,5.05,5.25], tower: { lx0: -216, lx1: -222, hw: 1.8, y: 5.45 }, board: { lx1: -226, heel: -220.71, hw: 0.45 } },
   buoys: { lx: -258, lz0: -67, lz1: -29, n: 9 } };
 export const coveQ = (lx, lz) => Math.hypot((lx - SWIM_COVE.lx) / SWIM_COVE.ax, (lz - SWIM_COVE.lz) / SWIM_COVE.az);
 // [Raul] foot physics tuning (js/onfoot/physics.js + foot.js walk rules), metres: deeper than `depth` = swim with your feet `float`

@@ -22,7 +22,7 @@ import { createVault, vaultBlocked, vaultCameraLimit, createLowerGallery } from 
 import { SKULL_FOOTPATH, peakPaths, fitPeak, fitSkullSpur, addSkullShelf } from './skullApproach.js';
 import { DEEP_TREASURE_SITES } from '../dock/deepTreasure.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
-import { westLandingGeometry } from './westBeachLanding.js';
+import { beachPorch,swimJetty,boardwalkAt,shoreClear } from './westBeachLanding.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
 // import: the harbor / ship view never downloads or renders it). Two scales: from the ships you see the compact dock-town
 // island (6 piers, 18 berths, arena untouched); step off and the dock town is the tip of a headland on a massive jungle
@@ -629,6 +629,13 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     if (lz <= 0.5) h = h * (1 - e) + CO.QUAY.y * e;
     if (PV2) h = PV.plazaGround(lx, lz, h);   // [Timothy] v2 dock corner apron
     if (lz > 0.5 && lx > -320 && lx < 132 && sd > 0) h = Math.min(h, -3.5 - Math.min(lz, 60) * 0.12);   // dredged harbor: berths + quay stay deep
+    // Taper the dry side under the boardwalk into the sea. Keep the
+    // dredged bed and all mooring depths unchanged past the first grid cell.
+    if(PV2 && lx> -308 && lx< -177 && lz> -8 && lz<4){
+      const weight=sm(-308,-297,lx)*(1-sm(-190,-177,lx))*sm(-8,-.35,lz)*(1-sm(1,4,lz));
+      const grade=-.68-.38*lz+.19*Math.sin(.27*lx)+.12*Math.cos(.57*lx);
+      h+=(Math.min(h,grade)-h)*weight;
+    }
     if (!PV2 && ((Math.abs(lx - CO.MOLE.lx) < CO.MOLE.w / 2 + 1 && lz > -2 && lz < CO.MOLE.lz1) || Math.hypot(lx - CO.MOLE.lx, lz - CO.MOLE.lz1) < CO.MOLE.tipR)) h = CO.MOLE.y;
     const hd = Math.hypot(lx - CO.HEADLAND.lx, lz - CO.HEADLAND.lz); if (sd < 0) h = Math.max(h, CO.HEADLAND.top * (1 - sm(CO.HEADLAND.r * 0.6, CO.HEADLAND.r * 1.5, hd)) * sm(-2, 6, -sd));
     const fd = Math.hypot(lx - CO.FORT.lx, lz - CO.FORT.lz); if (fd < CO.FORT.r * 2.8) h = Math.max(h, CO.FORT.top * (1 - sm(CO.FORT.r, CO.FORT.r * 2.8, fd)));
@@ -1308,13 +1315,21 @@ function seaLimit(x, z, h, surf) { if (surf !== FOOT_SWIM.seaY) return false;
   if (SAIL_ALL_FOOT) return false; // free swim to canoe / ship / islets
   if (h < FOOT_SWIM.maxSea) return true;
   if (!COASTM || surf - h <= FOOT_SWIM.depth) return false; const [lx, lz] = worldToTown(x, z); return CO.inPoly(lx, lz, CO.SAFE); }
-// the cove jetty (bank -> west): walkway, 4 steps, the diving tower, the board (a = metres out from the bank). null = not on it
+// Skip unrelated terrain cells before testing for vegetation around the west approach.
+function coveVerge(x,z){
+  return COASTM && x>=-650 && x< -558 && z> -397 && z< -249 && shoreClear(...worldToTown(x,z));
+}
+// From the boardwalk to the jetty, up the ten risers, then onto the springboard.
 export function coveDeckAt(x, z) { if (!COASTM) return null; const [lx, lz] = worldToTown(x, z), J = CO.SWIM_COVE.jetty, a = J.lx0 - lx, dz = Math.abs(lz - J.lz);
   const aS = J.lx0 - J.lx1, aT0 = J.lx0 - J.tower.lx0, aT1 = J.lx0 - J.tower.lx1;
+  if(PV2 && a<0 && !(typeof location!=='undefined'&&/[?&]boardwalkArt=0(?:&|$)/.test(location.search)))return boardwalkAt(lx,lz);
   if (a < 0 || a > J.lx0 - J.board.lx1 || dz > J.tower.hw) return null;
-  if (a > aT1) return dz <= J.board.hw ? J.tower.y + 0.1 : null;
+  if (lx <= J.board.heel && dz <= J.board.hw) return J.tower.y + 0.1;
+  if (a > aT1) return null;
   if (a >= aT0) return J.tower.y;
-  if (dz > J.hw) return null; return a < aS ? J.y : J.steps[Math.min(J.steps.length - 1, Math.floor(a - aS))]; }
+  if (dz > J.hw) return null;
+  const i=Math.floor((a-aS)/(aT0-aS)*(J.steps.length+1)+1e-8);
+  return i<=0?J.y:J.steps[Math.min(J.steps.length,i)-1]; }
 const coveTower = (x, z) => coveDeckAt(x, z) === CO.SWIM_COVE.jetty.tower.y;   // the tower deck itself (not the board)
 // [Emerly] battle areas: the walk height on the SWORD PIT / MUSKET RANGE dirt paths = the drawn LOD-1 terrain triangles (chunkGeo splits each
 // 4 m cell on the (i+1, j)-(i, j+1) diagonal), not the bilinear H(), so feet sit on the slope there to the mm (tools/battle/feet_battle.py)
@@ -1680,8 +1695,10 @@ export function chunkGeo(ci, cj, step) {
   if (FALLS_LIP_ON && overlaps(FALLS_LIP)) lips.push(FALLS_LIP);
   // Beachside west landing: only the native 8m LOD skips the last dry coastal row.
   // Existing H stays authoritative; stitched subtiles keep the sand shoulder under the deck.
-  const westLandingLip={x0:-652,x1:-620,z0:-276,z1:-244};
-  if (COASTM && PV2 && fine===2 && overlaps(westLandingLip)) lips.push(westLandingLip);
+  // Refine just the narrow shoreline and two bends, not the whole pool.
+  const westLandingLips=[{x0:-652,x1:-620,z0:-276,z1:-244},{x0:-651,x1:-626,z0:-398,z1:-260},
+    {x0:-648,x1:-614,z0:-280,z1:-248},{x0:-622,x1:-588,z0:-294,z1:-260}];
+  if(COASTM&&PV2&&fine===2)for(const lip of westLandingLips)if(overlaps(lip))lips.push(lip);
   const skullTrace = overlaps(skullLip) ? AREA_TERRAIN.paths.find(p=>p.id === 'skull_public_approach').pts : null;
   const yellowTrace=yellowRidge&&fine<=2&&overlaps({x0:20,x1:168,z0:136,z1:552});
   // The source is smaller than one 32 m far tile. Preserve its native 4 m
@@ -2206,7 +2223,8 @@ function foliageSpots() {
       retireRockCirc(x,z);
       continue;
     }
-    if (h < 0.9) continue; const [lx, lz] = worldToTown(x, z); if (Math.hypot(lx, lz) < 110) continue; if (PV.villageClear && PV.villageClear(lx, lz)) continue; // [post-village] if (COASTM && CO.coveQ(lx, lz) < 1.5) continue; // [Raul] swim cove
+    if (h < 0.9) continue; const [lx, lz] = worldToTown(x, z); if (Math.hypot(lx, lz) < 110) continue; if (PV.villageClear && PV.villageClear(lx, lz)) continue;
+    if (COASTM && shoreClear(lx,lz)) continue;
     if (STg[q] < 26 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 4 || RVg[q] < 13.5 || gridAt(RVg, x, z) < 12.5) continue;
     if (inSummit(x,z) && summitDistance(x,z)<4) continue;
     const sl = slopeAt(i, j);
@@ -2231,6 +2249,7 @@ function foliageSpots() {
   // ground position rather than the coarse cell's distance.
   const clear=(t,margin)=>{
     const [x,y,z]=t,d=waterfallWalkDistance(x,z);
+    if(coveVerge(x,z))return false;
     // Ferns can be scattered several metres from their parent tree.
     if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),1)) return false;
     if(EAST_SPUR.length && x>=480 && x<510 && Math.abs(z+156)<6)return false;
@@ -2293,6 +2312,7 @@ export function makeFoliageIndex() {
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z, pathAnchor=false) => {
+  if(coveVerge(x,z))return 0;
   if(inStronghold(x,z))return 0;
   const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
   if(SKULL_DESCENT&&portalClear(x,z))return 0;
@@ -2977,9 +2997,9 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
         const yAt=(x,z)=>H(...T(lx+ac*x+as*z,lz-as*x+ac*z));
         const dk=(g,p,m,mat=brTimber)=>W(k,g,p,mat,m,false);
         const trim=0x574a38, eave=0x806b4e, teal=0x385554;
-        const swatches=[0xb19a78,0x9b8e73,0xa68869,0x968b73],
-          index=(Math.floor(-lx/25)+3)%4, wall=swatches[index],
-          roof=[0x655149,0x58605b,0x78564a,0x745447][index];
+        const index=(Math.floor(-lx/25)+3)%4, wall=lx<-268?0xa95a42:ly!==0?0x397379:lx<-219?0xb08b49:0x39817e,
+          skirt=lx<-268?0x884535:ly!==0?0x315c60:lx<-219?0x855d34:0x2d6060,
+          roof=lx<-268?0x4d625e:ly!==0?0x79503d:lx<-219?0x365357:0x8c5747;
         const roofTint=roof;
         const pitch=.55,top=b+3.10,rise=Math.tan(pitch)*(nose+.31),cabin0=b+.10;
         const hx=half-.3,hz=nose-.3;
@@ -2999,7 +3019,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
         }
         dk(box(w+1.6,.24,d+1.6),brDark,M(0,b+.004,0));
         boardSurface(w+1.6,d+1.6,b+.125,true);
-        dk(box(w,3,d),p=>p.y<-.51?wall:swatches[(index+2)%4],M(0,b+1.60,0),brPlanks);
+        dk(box(w,3,d),p=>p.y<-.51?skirt:wall,M(0,b+1.60,0),brPlanks);
         for(const s of [-1,1])for(const t of [-1,1])dk(box(.16,3.12,.16),eave,M(s*(half-.023),b+1.62,t*(nose-.023)));
         for(const s of [-1,1]){
           dk(box(w+.10,.12,.10),eave,M(0,b+.22,s*(nose+.032)));
@@ -3041,6 +3061,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
             dk(box(w+1.12,.043,.055),roofTint,M(0,top+rise*(1-u)+.098,s*run*u,0,s*pitch),4);
         }
         dk(box(w+1.28,.13,.21),trim,M(0,top+rise+.095,0));
+        beachPorch(k,low,Htri,addDeck,lx,lz,ly,w,d,b,wall);
       });
       return;
     }
@@ -3151,9 +3172,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   // decor ships on 7 berths (the 8th, P4R, gets a real baked game ship in main.js)
   if (!PV2) CO.COAST_BERTHS.forEach((b, i) => { if (decorHulls && b.id !== 'P4') hull(b.lx, b.lz, 20, [0x6b4527, 0x3d2a1c, 0x7b3b20, 0x2c3e50][i % 4], i % 3 !== 2); });
   if (PV2) {
-    const landing=westLandingGeometry(CO.t2w,Htri,PV.bwY);
-    W(k,landing.stone,0xaca08b,10,M(0,0,0),false);
-    W(k,landing.timber,WOOD_L,2,M(0,0,0),false);
+    k.pn+=2; // The original beach spur is now part of the connected cove walk.
   }
   // Shacks on stilts at the waterline and on the beach behind the clear boardwalk.
   for (let i = 0; i < 9; i++) { const lx = -70 - i * 26 - hash(i, 2) * 6, onW = i % 3 === 1; if (PV2 && lx > PV.BOARDWALK.lx0 - 14 && lx < PV.BOARDWALK.lx1) continue; shack(lx, onW ? 12 : -8 - hash(i, 5) * 8, onW ? Math.PI / 2 : 0, 5 + hash(i, 1) * 2, 4.5 + hash(i, 3) * 1.5, onW ? PY : H(...T(lx, -8)) + 1.6, [0xa86a3a, 0x8a5a2b, 0xb98a5a, 0x7a5232][i % 4]);
@@ -3266,20 +3285,10 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
 
   return k;
 }
-// [Raul] SWIM COVE art (merged into the coast kit: 0 extra draw calls): jetty on posts + 4 steps up to a diving tower with rails and
-// a board, a swim ladder, a red / white buoy line on a rope at the chest-deep line. Walk data: coveDeckAt.
-function buildSwimCove(k, at, low) {
-  const C = CO.SWIM_COVE, J = C.jetty, TW = J.tower, PLANK = 0xc99566, L = J.lx0 - J.lx1, PB = C.bottom - 0.3;
-  at(J.lx0 - L / 2, J.lz, 0, () => { W(k, box(L, 0.22, J.hw * 2), PLANK, 2, M(0, J.y - 0.11, 0));                                   // walkway
-    for (let i = 0; i <= 4; i++) for (const s of [-1, 1]) W(k, cyl(0.13, 0.15, J.y - PB, 6), WOOD_D, 2, M(-L / 2 + 0.3 + i * (L - 0.6) / 4, (J.y + PB) / 2 - 0.2, s * (J.hw - 0.15)), false); }, 0);
-  J.steps.forEach((y, i) => at(J.lx1 - i - 0.5, J.lz, 0, () => W(k, box(1.0, y - PB, J.hw * 2), PLANK, 2, M(0, (y + PB) / 2, 0)), 0));
-  const tl = TW.lx0 - TW.lx1;
-  at(TW.lx0 - tl / 2, J.lz, 0, () => { W(k, box(tl, 0.3, TW.hw * 2), PLANK, 2, M(0, TW.y - 0.15, 0));                                // tower deck
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) W(k, cyl(0.18, 0.2, TW.y - PB, 6), WOOD_D, 2, M(sx * (tl / 2 - 0.25), (TW.y + PB) / 2 - 0.3, sz * (TW.hw - 0.25)), false);
-    for (const sz of [-1, 1]) { W(k, box(tl, 0.1, 0.1), WOOD_D, 2, M(0, TW.y + 0.95, sz * (TW.hw - 0.1)), false); for (const sx of [-1, 0, 1]) W(k, cyl(0.05, 0.05, 0.95, 5), WOOD_D, 2, M(sx * (tl / 2 - 0.2), TW.y + 0.47, sz * (TW.hw - 0.1)), false); } }, 0);
-  at(J.lx1 + 2, J.lz - J.hw - 0.12, 0, () => { for (const sx of [-0.3, 0.3]) W(k, cyl(0.04, 0.04, J.y - C.y + 2.2, 5), IRON, 0, M(sx, (J.y + C.y - 2.2) / 2 + 0.6, 0), false);   // swim ladder
-    for (let y = C.y - 1.2; y < J.y; y += 0.4) W(k, cyl(0.03, 0.03, 0.6, 4), IRON, 0, M(0, y, 0, 0, 0, Math.PI / 2), false); }, 0);
-  const bl = TW.lx1 - J.board.lx1; at(TW.lx1 - bl / 2, J.lz, 0, () => { W(k, box(bl + 0.6, 0.12, J.board.hw * 2), 0xf2e4c4, 12, M(0.3, TW.y + 0.04, 0)); }, 0);  // diving board
+// Walk profile and dressing share the same jetty, landing and board dimensions.
+function buildSwimCove(k,at,low){
+  const C=CO.SWIM_COVE;
+  swimJetty(k,at,Htri,low,PV2&&QS.get('boardwalkArt')!=='0');
   // buoy rope at the chest-deep line (static: the cove is calm)
   const B = C.buoys, pts = []; for (let i = 0; i < B.n; i++) { const u = i / (B.n - 1); pts.push([B.lx - Math.sin(u * Math.PI) * 3, B.lz0 + (B.lz1 - B.lz0) * u]); }
   pts.forEach(([lx, lz], i) => { at(lx, lz, 0, () => W(k, new THREE.SphereGeometry(0.38, low ? 8 : 12, low ? 6 : 8), i % 2 ? 0xffffff : 0xe0302a, 12, M(0, C.y + 0.08, 0, 0, 0, 0, [1, 0.85, 1])), 0);
