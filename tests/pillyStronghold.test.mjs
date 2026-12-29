@@ -49,7 +49,10 @@ test('four approaches connect to the dig and keep the seven other Pilly Island s
 test('walls, towers and cargo block shots, north gate and dig are open',()=>{
   for(const x of [-495,-458,-390]){
     assert.ok(strongholdHit([x,7.8,550],[0,0,1],.1,33)>0,x);
-    assert.equal(F.hitCollider(x,564,.45),true,x);
+    // Sample the actual seaward skin. The previous z=564 sample is now
+    // on the walkable gallery floor, inside the curtain and corner room.
+    assert.equal(F.hitCollider(x,x===-390?560.48:562.36,.45),true,x);
+    assert.equal(F.hitCollider(x,564,.45),false,x);
   }
   assert.equal(strongholdHit([-452,7.8,550],[0,0,1],.1,48),null);
   assert.ok(strongholdHit([-452,12,550],[0,0,1],.1,48)>0);

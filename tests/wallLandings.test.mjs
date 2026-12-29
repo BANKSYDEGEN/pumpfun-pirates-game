@@ -87,7 +87,11 @@ test('old stuck positions can back out, never continue through a thin wall',()=>
   });
   query(6.5,()=>{
     assert.equal(floor.blocked(X,Z+31),false,'under the gate');
-    assert.equal(floor.blocked(X+20,Z+31),true,'solid curtain');
+    assert.equal(floor.blocked(X+20,Z+31),false,'covered passage');
+    assert.equal(floor.blocked(X+20,Z+33.6),true,'solid outer curtain');
+    assert.equal(floor.blocked(X+14,Z+28.4),true,'pier between doorways');
+    assert.equal(floor.blocked(X+20,Z+33.3,X+20,Z+33.2),true,'pushing into outer curtain');
+    assert.equal(floor.blocked(X+20,Z+33.1,X+20,Z+33.2),false,'backing into passage');
   });
 });
 test('exposed box faces across the map permit retreat and reject further entry',t=>{

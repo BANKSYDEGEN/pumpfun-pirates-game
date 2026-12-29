@@ -91,6 +91,20 @@ export function marksmanReloadLeg(e,p,walk,mates,clear=()=>true){
 
 function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded, streamActor=null, crewDefender=null, crewHurt=null }) {
   if (!PILLY_PATROL_ON) return null;
+  // All twelve ordinary fort guards are authored on the 6.5 m courtyard.
+  // The new wall galleries share x/z with their 13.7 m roof. Never sample
+  // the captain's global collision layer when placing/moving a guard.
+  const fortLayer=site.stronghold&&typeof world.groundAtHeight==='function'&&typeof world.waterAtHeight==='function'&&typeof world.blockedAtHeight==='function';
+  const fortFloor=6.5;
+  if(fortLayer){
+    const base=world;
+    world={root:base.root,
+      ground:(x,z)=>base.groundAtHeight(x,z,fortFloor),
+      water:(x,z)=>base.waterAtHeight(x,z,fortFloor),
+      blocked:(x,z,px,pz)=>base.blockedAtHeight(x,z,fortFloor,px,pz),
+      deckAt:(x,z)=>base.deckAt?.(x,z),
+      rayTrees:(...args)=>base.rayTrees?.(...args)};
+  }
   const [hx, hz] = layout.footToHarbor(...site.home);
   const stops = site.stops.map(p => layout.footToHarbor(...p));
   const radius = site.leash;
@@ -101,9 +115,13 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
   // Fixed world safety mask even with the global PvP debug override enabled.
   const outside = (x, z) => !pointInPoly(...layout.harborToFoot(x,z));
   const walk = (x, z, e) => ring(x,z) && outside(x,z) && world.water(x,z) == null && world.deckAt?.(x,z) == null &&
+    // Keep the ordinary garrison on the actual ground gallery, not the
+    // upper stair flight. Their existing independent patrol lanes stay put.
+    (!fortLayer||Math.abs(world.ground(x,z)-fortFloor)<.65) &&
     !world.blocked(x,z,e?.x,e?.z) && (!e || Math.abs(world.ground(x,z)-world.ground(e.x,e.z)) < 0.65);
   const openActor = (p) => p && (p.alive||p.p&&!p.shoreDead) && ring(p.x,p.z) && outside(p.x,p.z) &&
-    world.water(p.x,p.z) == null && world.deckAt?.(p.x,p.z) == null;
+    world.water(p.x,p.z) == null && world.deckAt?.(p.x,p.z) == null &&
+    (!fortLayer||p.y==null||(Math.abs(p.y-fortFloor)<1.5&&Math.abs(world.ground(p.x,p.z)-p.y)<1.5));
   const respawnBySlot = new Map();
   let now = 0, spawnIn = 0, nextSpawn = 0, nextWarning = 0, nextSwingNotice = 0, gunMat;
   function clearDistance(x,y,z,dx,dy,dz,max) {

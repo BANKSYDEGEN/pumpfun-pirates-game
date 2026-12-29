@@ -15,6 +15,7 @@ import { createOutdoorWeather, surfaceWeatherMaterial } from '../island/surfaceW
 import {HILL_PLACES,squadHall} from '../island/hillStreet.js';
 import {CASINO_KIT} from '../island/casino.js';
 import {createIndoorWalls} from './indoorWalls.js';
+import {strongholdCameraFraction} from '../island/areas/pillyStronghold.js';
 // [Emerly] PUMPFUN PIRATES: builds the walkable harbor world for a layout (js/dock/layout.js) inside the GAME scene:
 // the main island with Raul's coast town (js/island/foot.js coast mode, placed by the layout's frame) plus berth markers. Exposes the walk API in harbor coordinates (ground / blocked / interact).
 import * as THREE from 'three';
@@ -746,6 +747,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [tx, tz] = toF(out.x, out.z), f = fortCameraFraction(fx, hy, fz, tx, out.y, tz);
       if (f < 1) out.set(hx + (out.x-hx)*f, hy + (out.y-hy)*f, hz + (out.z-hz)*f);
     }
+    // Pilly has genuinely layered wall galleries. Clamp the lower camera
+    // against the same open door/solid wall volumes, before the ordinary
+    // room clamps. No change for the exposed upper ramparts.
+    if(fx>=-523&&fx<=-381&&fz>=559&&fz<=633){
+      const [tx,tz]=toF(out.x,out.z),f=strongholdCameraFraction(fx,hy,fz,tx,out.y,tz);
+      if(f<1)out.set(hx+(out.x-hx)*f,hy+(out.y-hy)*f,hz+(out.z-hz)*f);
+    }
     indoorWalls(out,hx,hy,hz);
     if (!CAM_ROOMS.length) return out;
     for (const R of CAM_ROOMS) {
@@ -843,6 +851,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     try { return api[key](x,z); }
     finally { layer(saved); }
   }
+  function blockProbeAtHeight(x,z,y,px,pz) {
+    const saved=lhLayer;
+    layer(y);
+    try { return blocked(x,z,px,pz); }
+    finally { layer(saved); }
+  }
   function ledgePoseFloor(x,z,y){
     const [fx,fz]=toF(x,z),o=FM.climbTopAt?.(fx,fz,y+.4,true);
     if(!o||o.vaultOnly)return null;
@@ -854,6 +868,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     get harborLife(){return harborLife;},
     waterAtHeight(x,z,y){return heightProbe(this,'water',x,z,y);},
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},
+    blockedAtHeight:blockProbeAtHeight,
     // Cosmetic peer elevation is verified against real surfaces.
     ledgePoseFloor,
     ...edgeActions(grab,toF,FM.climbTopAt,(x,z,y)=>heightProbe({ground},'ground',x,z,y)),

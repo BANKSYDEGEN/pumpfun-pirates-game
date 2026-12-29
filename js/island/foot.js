@@ -3,7 +3,7 @@ import { THORN_BRIDGE, thornTrail } from './thornTrail.js';
 import { buildThornBridge } from './thornBridge.js';
 import {walkField,plankPose,gradeWalks} from './walkField.js';
 import { SOUTH_ON, COAST_LIGHTS, STATIONS, southLight, sandbarSpec, gradeSouth, clearSouth } from './areas/southSites.js';
-import { inStronghold, strongholdHit, PILLY_BATTERY } from './areas/pillyStronghold.js';
+import { inStronghold, strongholdHit, strongholdCeiling, PILLY_BATTERY } from './areas/pillyStronghold.js';
 import { southHit } from './areas/southCoast.js';
 import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
 import { LANDING_ON, GILLY_BOUNDS, gradeShore, FISH_PATHS } from './areas/gillySite.js';
@@ -2290,7 +2290,9 @@ export function makeFoliageIndex() {
   } };
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
-const grassOK = (x, z, pathAnchor=false) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
+const grassOK = (x, z, pathAnchor=false) => {
+  if(inStronghold(x,z))return 0;
+  const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
   if(SKULL_DESCENT&&portalClear(x,z))return 0;
   if(FALLS_PASSAGE&&northClear(x,z))return 0;
   if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),.5)) return 0;
@@ -4604,7 +4606,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   }
   function jumpCeiling(x,z,y) {
     const cap=tops.ceiling(x,z,y);
-    return cap ?? (COASTM && FORT_WALKIN ? fortJumpCeiling(x,z,y) : null) ?? skullJumpCeiling(x,z,y);
+    return cap ?? strongholdCeiling(x,z,y) ?? (COASTM && FORT_WALKIN ? fortJumpCeiling(x,z,y) : null) ?? skullJumpCeiling(x,z,y);
   }
   return { areas, root, update, hideMeadow, battery, lighthouses: lhs, H, groundAt:walkFloor,
     addWharfCrates(){for(const [x,z,w,y] of wharfCrates)addBox(x,z,w,w,0,{walkTop:true,y0:y,y1:y+w});},

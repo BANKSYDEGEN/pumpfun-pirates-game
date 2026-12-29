@@ -43,6 +43,60 @@ function stair(a,b){
     part('rail',x+s*2.79,b*(start+(i+.5)*run/8),.42,run/8,(i+1)*top/8+.69);
   }
 }
+// Covered wall walk. u runs away from a gate, r runs from the courtyard
+// to the sea. A single set of piers, heads and slabs drives art, clearance,
+// projectiles and the camera on both storeys. Never register an infill box.
+const roofY=5.48, headY=4.48, jamb=.78, back=5.24, halfDoor=2.04;
+const runs=[],corners=[];
+// Full leaves beside the main gate, folded pairs at stairs and returns.
+// Keep a capsule clear between the parked leaf and the nearest buttress.
+const shutter=(wide,u)=>wide&&u<36 ?
+  {width:1.91,inner:2.257,edge:-.463,fold:false} :
+  {width:1.06,inner:2.201,edge:-.564,fold:true};
+function curtain(a,b,wide){
+  const end=wide?53:20,doors=wide?[9.35,19.05,38.45,48.15]:[8.375,16.125];
+  const at=(u,r)=>wide?[u*a,(28+r)*b]:[(61+r)*a,u*b];
+  const wall=(kind,l,h,i,j,topY,base)=>part(kind,...at((l+h)/2,(i+j)/2),wide?h-l:j-i,wide?j-i:h-l,topY,base);
+  const front=[];
+  wall('wall',4.5,end,0,6,top,roofY);
+  wall('masonry',4.5,end,back,6,roofY);
+  let prev=4.5;
+  for(const u of doors){
+    front.push([prev,u-halfDoor]);
+    for(const s of sides){
+      const {width,inner:l,edge}=shutter(wide,u),r=l+width;
+      wall('leaf',u+(s>0?l:-r),u+(s>0?r:-l),edge-.08,0,3.47);
+    }
+    wall('head',u-halfDoor,u+halfDoor,0,jamb,roofY,headY);
+    prev=u+halfDoor;
+  }
+  front.push([prev,end]);
+  for(const [l,r] of front)wall('masonry',l,r,0,jamb,roofY);
+  runs.push({wide,a,b,end,doors,front,at});
+}
+function corner(a,b){
+  corners.push({a,b});
+  part('bastion',a*61,b*28,16,16,top,roofY);
+  const panel=(x,X,z,Z)=>part('masonry',a*(x+X)/2,b*(z+Z)/2,X-x,Z-z,roofY);
+  panel(68.1,69,20,36);panel(53,68.1,35.1,36);
+  panel(53,53.78,20,28+jamb);panel(53.78,61+jamb,20,20.78);
+  panel(53,53.78,28+back,35.1);panel(61+back,68.1,20,20.78);
+  part('cargo',a*56.34,b*22.48,4.02,2.72,2.03);
+  part('fittings',57.89*a,34.63*b,6.23,.834,b>0?2.21:2.08);
+  part('fittings',67.65*a,26*b,.852,8.94,2.01);
+  part('casks',a*66.41,b*33.42,3,2.91,1.79);
+}
+export function strongholdCeiling(x,z,y){
+  if(y<Y-.6||y>=Y+top-.96||!insideCourt(x,z))return null;
+  x=Math.abs(x-X);z=Math.abs(z-Z);
+  if((x>=53 && x<=69 && z>=20 && z<=36))return Y+roofY;
+  const wide=x<53&&z>=28&&z<=34;
+  if(!wide&&!(z<20&&x>=61&&x<=67))return null;
+  const u=wide?x:z,r=wide?z-28:x-61;
+  if(u<=4.5)return Y+4.43;
+  // Allow for the transverse arches and door heads on a high jump.
+  return Y+(r<=jamb+.28 ? headY : 4.51);
+}
 // The square bastions intersect the four curtain walks. The two middle
 // spans in each wall are open underneath, with a clear 9 m passage.
 for(const a of sides){
@@ -57,9 +111,9 @@ for(const a of sides){
   part('inner',a*61.26,0,.52,40,top+.91,top);
   for(const b of sides){
     platform('bastion_'+a+'_'+b,61*a,28*b,16,16);
-    part('bastion',61*a,28*b,16,16,top);
-    part('wall',28.75*a,31*b,48.5,6,top);
-    part('wall',64*a,12.25*b,6,15.5,top);
+    corner(a,b);
+    curtain(a,b,true);
+    curtain(a,b,false);
     part('inner',43.75*a,28.26*b,18.5,.52,top+.91,top);
     // Full traverse and depression through a 4.6 m embrasure. Leave
     // a boot-height stone curb in the opening and a clear lane behind it.
@@ -106,6 +160,26 @@ for(const q of solids)if(q.type==='outer'&&Math.max(q.w,q.d)>3){
 }
 // Keep static carriage blockers, but ray cover follows the rendered swivelling tube.
 const cover=[...solids,...battlements];
+// Camera only: use the authored solid gallery shell and door openings, not
+// a blanket room rectangle. The lower gallery and rampart share X/Z, so
+// only a lower head in/near an entrance is eligible. The upper orbit is
+// unchanged. A small capsule around the boom keeps its near plane out of
+// the stone; an open doorway remains an open doorway.
+export function strongholdCameraFraction(x,y,z,tx,ty,tz){
+  if(y<Y+.12||y>=Y+roofY-.08)return 1;
+  const a=Math.abs(x-X),b=Math.abs(z-Z);
+  const gallery=(a<=54&&b>=27.2&&b<=34.8)||(a>=60.2&&a<=67.8&&b<=20.8)||
+    (a>=52.2&&a<=69.8&&b>=19.2&&b<=36.8);
+  if(!gallery)return 1;
+  const lx=x-X,ly=y-Y,lz=z-Z,dx=tx-x,dy=ty-y,dz=tz-z;
+  const pad=.23;
+  let t=1;
+  for(const q of solids){
+    const hit=hitBox(lx-q.x,ly,lz-q.z,dx,dy,dz,q.w/2+pad,q.d/2+pad,q.lo-pad,q.h+pad,0,t);
+    if(hit!==null)t=Math.min(t,hit);
+  }
+  return t;
+}
 const origin=new T.Vector3(),direction=new T.Vector3();
 for(const s of sides)cover.push({x:0,z:s*34.46,w:9.1,d:1.2,h:9.32,lo:top});
 export function strongholdHit(o,d,min,max,ignoreGun=null){
@@ -203,9 +277,9 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
     piece('stone',sandstone,0,4.98,0,9.2,.36,6.38);
     piece('stone',sandstone,0,7.06,0,9.2,.28,6.28);
     for(const i of sides){
-      piece('stone',ash,4.85*i,2.37,0,.72,5.1,6.3);
+      for(const side of sides)piece('stone',ash,4.85*i,2.37,2.75*side,.72,5.1,.8);
       piece('stone',sandstone,4.87*i,4.56,0,.75,.48,6.7);
-      if(!far)for(let j=0;j<5;j++)piece('stone',0xa48f70,4.81*i,.5+j*.85,0,.66,.56,6.5);
+      if(!far)for(const side of sides)for(let j=0;j<5;j++)piece('stone',0xa48f70,4.81*i,.5+j*.85,2.77*side,.66,.56,.96);
     }
     if(!far)for(let i=-5;i<=5;i++){
       piece('iron',coal,i*.72,4.69,1.78,.13,.55,.18);
@@ -239,6 +313,51 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
     flag(x,top+8.3,z,1.21);
     if(!far)lamp(x-1.43*a,top+2.76,z-2.14*b);
   }
+  // Compact gallery finish: all 24 open doors have visible leaves,
+  // stone lintels and thresholds, with a warm lantern opposite. Use
+  // two-sided low-segment arches (above head height) rather than thousands
+  // of decorative fittings. The registered shell is the only wall body.
+  for(const {wide,a,b,end,doors,at} of runs){
+    const pt=(u,y,r)=>{const [x,z]=at(u,r);return [x,y,z];};
+    const place=(k,c,u,y,r,l,h,d)=>B(k,c,...pt(u,y,r),wide?l:d,h,wide?d:l);
+    const mid=(4.5+end)/2,len=end-4.5;
+    if(!far){
+      place('stone',0x97846c,mid,.02,3,len,.06,5.95);
+      for(const r of [1.17,4.83])place('stone',ash,mid,.051,r,len,.012,.28);
+    }
+    // Exterior fascia above the old stone shell, preserving the silhouette.
+    for(const r of [5.9])place('stone',sandstone,mid,5.45,r,len,.26,.2);
+    for(const u of doors){
+      if(far)continue; // retain the actual open shell/parked leaf at distance
+      place('stone',sandstone,u,.017,-.42,4.32,.055,1.05);
+      // Stone surrounds stay outside the 4.08 m clear doorway.
+      for(const side of sides){
+        place('stone',sandstone,u+side*(halfDoor+.19),1.8,.22,.34,3.6,.70);
+        if(!low)place('stone',sandstone,u+side*(halfDoor+.19),3.54,.22,.54,.20,.78);
+      }
+      const n=5,arc=(j,outer,r)=>{
+        const ang=(j/n-.5)*Math.PI,s=outer?1.105:1;
+        return pt(u+halfDoor*s*Math.sin(ang),3.59+.89*s*Math.cos(ang)+(outer?.12:0),r);
+      };
+      for(let j=0;j<n;j++)for(const r of [-.012,.79]){
+        const pts=[arc(j,false,r),arc(j+1,false,r),arc(j+1,true,r),arc(j,true,r)];
+        // Double-sided material winding follows the wall axis.
+        P.quad('stone',j%2?0xc2a77f:sandstone,...pts);
+      }
+      if(!far){
+        const [lx,,lz]=pt(u,0,4.62);
+        lamp(lx,3.26,lz);
+      }
+    }
+  }
+  // Simple finished corner rooms. Distinct names make routes legible
+  // without a second decorative structure or extra collision.
+  if(!far)for(const {a,b} of corners){
+    B('stone',0x97846c,a*61,.018,b*28,15.8,.06,15.8);
+    const label=a<0?(b<0?'PROVISIONS':'WEST WATCH'):(b<0?'ORDNANCE':'EAST WATCH');
+    P.sign(label,a*61,3.45,b*34.98,5.5,.67,chalk,spruce,b>0?Math.PI:0);
+    lamp(a*63,3.45,b*34.35);
+  }
   for(const {x,z,w,d,lo,h} of battlements){
     B('stone',rock,x,(lo+h)/2,z,w,h-lo,d);
     if(!far)B('stone',sandstone,x,h+.055,z,w+.12,.16,d+.12);
@@ -261,28 +380,28 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
   }
   for(const {type,x,z,w,d,h,lo} of solids){
     switch(type){
-      case 'wall':
-      case 'bastion':{
-        B('stone',rock,x,3.19,z,w,7.1,d);
+      case 'wall':case 'bastion':{
+        // Actual roof slabs only. No masonry infill across the new lower
+        // passage. Preserve the existing fort palette and top outline.
+        B('stone',rock,x,(lo+6.7)/2,z,w,6.7-lo,d);
         B('stone',sandstone,x,6.88,z,w+.04,.42,d+.04);
         B('stone',0x9c8971,x,7.14,z,w,.12,d);
-        if(type==='wall'){stoneFace(x,z,w,d);break;}
-        B('stone',ash,x,.73,z,16.5,1.8,16.5);
-        B('stone',sandstone,x,1.61,z,16.62,.28,16.62);
-        B('stone',ash,x,6.35,z,16.52,.44,16.52);
-        for(const a of sides)for(const b of sides){
-          B('stone',0xad956f,x+a*7.62,3.96,z+b*7.62,1.2,4.8,1.2);
-          if(detail)for(let j=0;j<5;j++)B('stone',rock,x+a*7.62,2.22+j*.9,z+b*7.62,1.4,.41,1.4);
-        }
-        if(!far)for(let j=-1;j<=1;j++){
-          const a=Math.sign(x),b=Math.sign(z);
-          B('iron',coal,x+a*8,4,z+j*4.6,.13,1.95,.63);
-          B('iron',coal,x+j*4.6,4,z+b*8,.63,1.95,.13);
-          B('stone',sandstone,x+a*8,5.04,z+j*4.6,.59,.24,1.5);
-          B('stone',sandstone,x+j*4.6,5.04,z+b*8,1.5,.24,.59);
-        }
         break;
       }
+      case 'masonry':case 'head':
+        B('stone',rock,x,(lo+h)/2,z,w,h-lo,d);
+        break;
+      case 'leaf':
+        B('wood',oak,x,(lo+h)/2,z,w,h-lo,d);
+        if(!far)for(const y of low?[2.96]:[.56,2.96])B('iron',coal,x,y,z,w+(w>d?.03:.05),.16,d+(w>d?.05:.03));
+        break;
+      case 'fittings':
+        B('wood',beam,x,h/2,z,w,h,d);
+        break;
+      case 'casks':
+        B('wood',oak,x,h/2,z,w,h,d);
+        if(!far)B('iron',coal,x,h*.64,z,w+.035,.18,d+.035);
+        break;
       case 'outer':case 'inner':
         B('stone',rock,x,(lo+h)/2,z,w,h-lo,d);
         B('stone',sandstone,x,h-.048,z,w+.068,.16,d+.068);
@@ -432,7 +551,7 @@ export const pillyStronghold={
       const support=q.type==='wall'||q.type==='bridge'||q.type==='bastion';
       // The wall walk and the raised coping are separate floors. Keep the
       // gate passage underneath and the original cover / gun geometry.
-      const walkTop=['cargo','stores','cover','inner','outer','sill','rail','loot'].includes(q.type);
+      const walkTop=['cargo','stores','cover','casks','inner','outer','sill','rail','loot'].includes(q.type);
       h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h-(support ? .52 : 0),walkTop});
     }
     for(const q of battlements)h.addBox(X+q.x,Z+q.z,q.w,q.d,0,{y0:Y+q.lo,y1:Y+q.h,walkTop:true});

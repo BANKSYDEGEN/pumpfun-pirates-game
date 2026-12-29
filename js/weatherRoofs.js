@@ -6,7 +6,7 @@ export const ROOF_LIMIT=4;
 // One small immutable map of its authored floor and ceiling protects the
 // particles AND surface film, without shifting those rectangles or town maps.
 export function makeCaveWeatherUniforms(){
-  return {uCaveEnabled:{value:0},uCaveMap:{value:null},uCaveUV:{value:new Matrix3()},uCaveBaseY:{value:0},
+  return {uPillyRoof:{value:new Vector4()},uCaveEnabled:{value:0},uCaveMap:{value:null},uCaveUV:{value:new Matrix3()},uCaveBaseY:{value:0},
     uFallsUV:{value:new Matrix3()},uCaveLimit:{value:new Vector4(1,1,0,0)},
     uGrottoEnabled:{value:0},uGrottoRoof:{value:new Vector4()},uGrottoBounds:{value:new Vector4()},
     uGillyEnabled:{value:0},uGillyRoof:{value:new Vector4()},uGillyBounds:{value:new Vector4()},
@@ -32,6 +32,10 @@ export function footWeatherVolume(r,worldToFoot){
 }
 export function createCaveWeather(FM,worldToFoot){
   const uniforms=makeCaveWeatherUniforms();
+  // Cover the four galleries and the square returns separately from the
+  // open parade ground. Keep the walk above the roof exposed to weather.
+  const pilly=footWeatherVolume({x:-452,z:596,hw:69,hd:36,y0:6.35,ceil:12.6},worldToFoot);
+  if(pilly)uniforms.uPillyRoof.value.set(pilly.x,pilly.z,pilly.ux,pilly.uz);
   // Gill's is far from town. A bounded local volume avoids stretching the
   // town surface-shelter atlas and leaves its texel density unchanged.
   const gilly=footWeatherVolume(GILLY_WEATHER_ROOM,worldToFoot);
@@ -125,8 +129,16 @@ uniform int uGrottoEnabled;
 uniform vec4 uGrottoRoof,uGrottoBounds;
 uniform int uGillyEnabled;
 uniform vec4 uGillyRoof,uGillyBounds;
-uniform vec4 uFortRoof,uFortBounds,uFortWell;
+uniform vec4 uPillyRoof,uFortRoof,uFortBounds,uFortWell;
 uniform float uFortTop;
+bool insidePillyGalleryWeather(vec3 p){
+  if(p.y<6.35||p.y>=12.6)return false;
+  vec2 d=p.xz-uPillyRoof.xy;
+  if(dot(d,d)>6080.)return false;
+  vec2 q=abs(vec2(dot(d,uPillyRoof.zw),dot(d,vec2(-uPillyRoof.w,uPillyRoof.z))));
+  return (q.x<53.0&&q.y>28.0&&q.y<34.0)||(q.x>61.0&&q.x<67.0&&q.y<20.0)
+    ||(q.x>=53.0&&q.x<69.0&&q.y>=20.0&&q.y<36.0);
+}
 bool insideFortGalleryWeather(vec3 p){
   if(p.y<uFortWell.w||p.y>=uFortTop)return false;
   vec2 d=p.xz-uFortRoof.xy;
@@ -146,7 +158,7 @@ bool insideGrottoWeather(vec3 p){
 }
 float caveUnpack(vec2 v){return dot(floor(v*255.0+.5),vec2(256.0,1.0))*128.0/65535.0-112.0;}
 bool insideCaveWeather(vec3 p){
-  if(insideGrottoWeather(p)||insideFortGalleryWeather(p))return true;
+  if(insideGrottoWeather(p)||insideFortGalleryWeather(p)||insidePillyGalleryWeather(p))return true;
   if(uGillyEnabled!=0&&insideStaticWeatherBox(p,uGillyRoof,uGillyBounds))return true;
   if(uCaveEnabled==0)return false;
   if(uCaveLimit.w>0.0&&p.y>2.5&&p.y<32.0){
@@ -216,7 +228,7 @@ export function writeRoofs(uniforms,selection){
  const n=selection?.len||0;
  uniforms.uRoofCount.value=n;
  const cave=selection?.caveWeather;
- for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY','uFallsUV','uCaveLimit','uGrottoEnabled','uGrottoRoof','uGrottoBounds','uGillyEnabled','uGillyRoof','uGillyBounds','uFortRoof','uFortBounds','uFortWell','uFortTop'])
+ for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY','uFallsUV','uCaveLimit','uGrottoEnabled','uGrottoRoof','uGrottoBounds','uGillyEnabled','uGillyRoof','uGillyBounds','uPillyRoof','uFortRoof','uFortBounds','uFortWell','uFortTop'])
    if(uniforms[k]){if(cave?.[k])uniforms[k].value=cave[k].value;else if(k==='uCaveEnabled'||k==='uGrottoEnabled'||k==='uGillyEnabled'||k==='uFortTop')uniforms[k].value=0;}
  for(let i=0;i<n;i++){
   const r=selection.rooms[i];uniforms.uRoofFrame.value[i].set(r.x,r.z,r.ux,r.uz);
