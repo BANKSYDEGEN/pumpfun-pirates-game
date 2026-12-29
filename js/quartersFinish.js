@@ -248,7 +248,7 @@ function islandChartTexture(){
     const canvas=wallChart.image;canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);
     wallChart.needsUpdate=true;
   };
-  im.src=new URL('../assets/ships/kit/cabin-island-chart.webp?v=1241',import.meta.url).href;
+  im.src=new URL('../assets/ships/kit/cabin-island-chart.webp?v=1352',import.meta.url).href;
   return wallChart;
 }
 const cache=new Map();

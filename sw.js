@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1351'; // Fitted treasure coffer art
+const VERSION = 'pfp-v1352'; // Current island chart in captain quarters
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -603,7 +603,7 @@ const ASSETS = [
   "./assets/ships/kit/player_kit.glb",
   "./assets/ships/kit/player_kit_lo.glb",
   "./assets/ships/kit/pilly-fleet-lod-v1.bin",
-  "./assets/ships/kit/cabin-island-chart.webp?v=1241",
+  "./assets/ships/kit/cabin-island-chart.webp?v=1352",
   "./assets/ships/gear/figureheads_hi.glb",
   "./assets/ships/gear/figureheads_lo.glb",
   "./assets/ships/kit/deck_d.jpg",
@@ -835,7 +835,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1351",
+  "version": "v1352",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -845,7 +845,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "712130d112c5d330f46b4d29119e8155884de5e5f0f61cdaf8e4173f46947bc2",
+    "./index.html": "edf44e67256ffda9668f1e0c6db398970cd0450d0d7c9e163936da9168191b2f",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "f5d4bd6032a828e33fd8219ce29cc3ce754289cf3024a10872ceb5e757d30c35",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -858,7 +858,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "6d947ff4a3e3ad88c7b68c9a50a69673b097abf56ced5c73c4fb4ce05fdcafdb",
+    "./js/buildVersion.js": "abafdf0b1a9a06032a40e7f205f75a08165f314c9b8baf17cfaba211535eea1e",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "ecb7abd045dca5bbbb76aff0b50c011e60b895ab862fcb6c65fc290fc65a1c86",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1131,7 +1131,7 @@ const RELEASE_INTEGRITY = {
     "./js/pvp.js": "d969b2db73aa8a2dd96fe69ed7f0bac945436651bce54e0128dfc23dfd1e36ec",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
     "./js/pvpSave.js": "dd0d6c41d91a61fdb0533e4495f950dc80f2e1e90a6a0fce44a044cc94c5443f",
-    "./js/quartersFinish.js": "99143172f67e890c1e796d3246a310bcac33373d7c8b292e91e27580abbd31fb",
+    "./js/quartersFinish.js": "8f9b59d78cf768a8cc3cd83c698dc45a882412b2a01e039b6cdbae20a2d3faae",
     "./js/raiderMotion.js": "6b35386c6a1f84bb464b8f78f21ebc2ad7ca26cfbb2a536c9c290a0c7c28fa10",
     "./js/seaLife.js": "ecc5037328a85b80eee85cef728df179c336104fdf6e9e24fb9b709e88b069b2",
     "./js/serverPicker.js": "f33f956aaa15c6502d78dbfa8a078a5fbe697cba9a080ce9bb898715e0504035",
