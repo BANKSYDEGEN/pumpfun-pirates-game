@@ -62,7 +62,7 @@ export function renderWorkshopUpgrades(root,plan,{busy=false,actionOf=upgradeAct
     const show=materialsLive||!!bundle;
     supplies.hidden=!show;supplies.style.display=show?'':'none';
     const rows=materialsLive?recipe(t.id,t.level+1):bundle||[];
-    supplies.replaceChildren(node('b',null,tr(materialsLive?(t.next?'Next tier supplies':'Supplies'):'Supplies included in next tier')));
+    supplies.replaceChildren(node('b',null,tr(materialsLive?(t.next?'Next tier supplies':'Supplies'):'Current direct-install bundle')));
     if(rows.length){
       for(const r of rows){
         const owned=partsOwned(parts,r.sku);
@@ -74,7 +74,7 @@ export function renderWorkshopUpgrades(root,plan,{busy=false,actionOf=upgradeAct
       if(bundle){
         const total=node('div','work-upgrade-supply work-upgrade-supply-total');
         total.append(node('span',null,tr('Bundle total')),node('strong',null,booty(t.cost)));
-        supplies.append(total,node('small',null,tr('Installed immediately · no loose inventory stock')));
+        supplies.append(total,node('small',null,tr('Current direct-install quote · no loose inventory stock')));
       }
     }else{supplies.append(node('span','work-upgrade-no-supplies',tr('No further supplies needed.')));}
     const button=art.querySelector('[data-install-upgrade]');

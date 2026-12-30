@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1416'; // Confirmed underwater Musket Parts receipt
+const VERSION = 'pfp-v1417'; // Correct direct-install supply quote display
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -839,7 +839,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1416",
+  "version": "v1417",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "0be8e7b1254251aaaf14c1f3d919e54f405f66eddab0f53a91c60b97f5ad1727",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "42236f861b1a781c578eafb1cd6b53789e5d98ba14108ba125e9ef066055206a",
+    "./index.html": "ebedc2241ebd70f254db08b6a7993bd185d82f482e732c44d5382b85ae2c7ad0",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -862,7 +862,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "f6b93c6380116a2b3edbdc415a8509fbb53baab5987bfd4400b199da229a4d00",
+    "./js/buildVersion.js": "27717c5314153e3ee849f67c19df5f9cdefa96f08f4b3165c434972e81e4e145",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1145,11 +1145,11 @@ const RELEASE_INTEGRITY = {
     "./js/shipFinish.js": "300e76635c415fc399bbfd22acbb3401fad52a9851f4a47a18dbb612030c4e4c",
     "./js/shipKit.js": "dcb9b3fe9aa6a3417cce2f5fa8fc0eb30af64ee5c74beee617c39ed17929faac",
     "./js/shipPaint.js": "0513585c63c71a68c107eee8d3c0e1008ec3728a781e9322458299d76177e0be",
-    "./js/shipPaintDialog.js": "f1138a981dbb6972dc4f9a547995d71e2cff720c6a2e6a70bd6e4c8bcd82de2b",
+    "./js/shipPaintDialog.js": "a3bb412420beac7be1eafba59858748a3254b49fc2c031fdb9d6b8380c798bdd",
     "./js/shipPaintLocal.js": "b2b3fca467dfcd39a7a637d67bda59cc84a3c702d2af5758a9b4ff8b428a5e3b",
-    "./js/shipPartsCatalog.js": "bcad46439e03053f8455bc94de748450568a57f1101a478bb736187f260b55d7",
+    "./js/shipPartsCatalog.js": "1d07b4eff4c48372915e0f8d6b5c516a4ef95ec754d616105e8a0928f9dcc160",
     "./js/shipProgression.js": "02255e656055b147a70a1e79d59a2acaec70fe8bd09f9a19f3cac04b0081412f",
-    "./js/shipWorkshopUpgrades.js": "b3227e8f262afd0f76016514784844e0cb4ec5775911379ba146d2e56231a8c8",
+    "./js/shipWorkshopUpgrades.js": "634b195c8097b81a7c35376220521202a51a1fba27491f0dbe175987fe363a41",
     "./js/ships.js": "e6d47b3b931ca5382b8ee11c66e7f3668319c29698dcf102dbdf076880d72ab6",
     "./js/shop.js": "3494e8b50b9569c25fb47534b5a0cf31606eb80d024c0dc3a7f8f6b0a0d07511",
     "./js/shopCatalog.js": "3e122eeefc06ca001722b8e0a41852700e8bcd64c1bb42a11b95fe80b659a2a8",
