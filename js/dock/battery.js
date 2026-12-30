@@ -126,15 +126,20 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
   // The safe-zone mask describes ground, not an infinitely tall wall.
   // Forecast the first landing only on trigger pull using the eased barrel.
   // Do not spend the reload or publish a packet for a protected landing.
-  const probe=new THREE.Vector3(),velocity=new THREE.Vector3();
+  const ground=(x,z)=>world.batteryGround?.(x,z)??world.ground(x,z);
+  const bridgeHit=(a,b)=>world.batteryBridgeHit?.(a,b)??null;
+  const probe=new THREE.Vector3(),velocity=new THREE.Vector3(),probePrev=new THREE.Vector3();
   function protectedLanding(g){
     if(!roofProtected)return false;
     B.muzzle(g,probe,velocity);toW(probe);velocity.multiplyScalar(BALL.speed);
     const start=pts[g.i];
     for(let age=STEP;age<=BALL.life;age+=STEP){
+      probePrev.copy(probe);
       stepShot(probe,velocity,STEP,BALL.g);
       if(g.roof&&Math.hypot(probe.x-start.x,probe.z-start.z)>BATTERY_RANGE)return false;
-      if(probe.y<waveHeight(probe.x,probe.z,t+age)||probe.y<world.ground(probe.x,probe.z)-.2)
+      const hit=bridgeHit(probePrev,probe);
+      if(hit!==null){probe.lerpVectors(probePrev,probe,hit);return roofProtected(probe.x,probe.z);}
+      if(probe.y<waveHeight(probe.x,probe.z,t+age)||probe.y<ground(probe.x,probe.z)-.2)
         return roofProtected(probe.x,probe.z);
     }
     return false;
@@ -157,7 +162,7 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
   }
   function fire(q,W) { return (!B.guns[q.gun]?.roof || (W && roofReach(pts[q.gun],W))) && shoot(q.gun, undefined, undefined, true); }
   // Manual aim only. Use the barrel's eased pose, not the camera's demand.
-  const blocked = p => p.y < waveHeight(p.x, p.z, t) || p.y < world.ground(p.x, p.z) - .2;
+  const blocked = p => bridgeHit(p,p)!==null || p.y < waveHeight(p.x, p.z, t) || p.y < ground(p.x, p.z) - .2;
   function showSight() {
     const g = B.guns[manned];
     if (!g || g.cool > 0 || !fx?.showSight) return false;
@@ -199,6 +204,12 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
         fx?.shotTrail?.(b, p, step, BALL.g);
         if (b.life <= 0) { done = true; break; }
         if (b.maxD && Math.hypot(p.x-b.x0,p.z-b.z0)>b.maxD) { done=true; break; }
+        const bridgeContact=bridgeHit(_prev,p);
+        if(bridgeContact!==null){
+          p.lerpVectors(_prev,p,bridgeContact);
+          if(!roofProtected?.(p.x,p.z)){fx?.hit(p.clone());for(let k=0;k<2;k++)fx?.smoke(p.clone(),false);}
+          done=true;break;
+        }
         const lh = b.roof ? null : hitLhSeg(_prev, p);
         if (lh) {
           if(!roofProtected?.(lh.x,lh.z)&&!roofProtected?.(lh.L.x,lh.L.z))spawnLhFx(lh);
@@ -207,13 +218,13 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
         // Recheck at impact for moving water, replay quantization and zone changes.
         // A crossing above the ground keeps its full velocity and remaining range.
         if(roofProtected?.(p.x,p.z)){
-          if(p.y<waveHeight(p.x,p.z,t)||p.y<world.ground(p.x,p.z)-.2)done=true;
+          if(p.y<waveHeight(p.x,p.z,t)||p.y<ground(p.x,p.z)-.2)done=true;
           continue;
         }
         if (b.live && hitShip) { try { if (hitShip(p, b.gun)) { done = true; break; } } catch (e) { console.warn('[battery] hit', e); } }
         if (!b.roof && !b.live && hitFoot) { try { if (hitFoot(p, b.by, false)) { fx?.hit(p.clone()); done = true; break; } } catch (e) { console.warn('[battery] foot', e); } } // [v347] t1823u
         if (p.y < waveHeight(p.x, p.z, t)) { fx?.splash(p.clone()); ocean?.addSplash?.(p.x, p.z, 2.8, t); sfx?.splash?.(vol(p) * 0.8); done = true; break; }
-        if (p.y < world.ground(p.x, p.z) - 0.2) { fx?.hit(p.clone()); for (let k = 0; k < 2; k++) fx?.smoke(p.clone(), false); if (!b.roof && !b.live) try { hitFoot?.(p, b.by, true); } catch {} done = true; break; } // [v347] lands on the coast: dust + splash kill
+        if (p.y < ground(p.x, p.z) - 0.2) { fx?.hit(p.clone()); for (let k = 0; k < 2; k++) fx?.smoke(p.clone(), false); if (!b.roof && !b.live) try { hitFoot?.(p, b.by, true); } catch {} done = true; break; } // [v347] lands on the coast: dust + splash kill
       }
       if (done) { b.m.removeFromParent(); balls.splice(i, 1); }
     }

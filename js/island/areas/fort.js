@@ -241,14 +241,14 @@ function buildFortMiddle(MATS,OUT,low){
     B(d.x,(WT+Y)/2-.18,d.z,2*d.hw,.38,len,light,PI/2,-Math.atan2(WT-Y,2*d.hl));
   }
   for(const t of towers){
-    const {x,z,az,s}=t,h=WT-base;
+    const {x,z,az}=t,h=WT-base;
     add(cyl(3.55,3.99,h,low?12:18),stone,M(x,base+h/2,z));
     add(cyl(3.75,3.59,.95,low?12:18),light,M(x,WT-.46,z));
     const forward=(r,y)=>[x+r*sin(az),y,z+r*cos(az)];
     B(...forward(3.76,WT-4.22),2.52,5.18,.09,black,az);
     brand(...forward(3.84,WT-3.68),2.12,az);
-    B(x+3.29*s,WT+4.34,z,.119,4.1,.119,oak);
-    brand(x+3.29*s+.68,WT+5.44,z+1.055,2.54,-1);
+    // Obsolete roof-height standard: retain the former pole editor slot.
+    k.pn+=1;
   }
   for(const a of turns){
     const [x,z]=place(a,0,a===-PI/2?13.4:13.04);
@@ -311,8 +311,12 @@ export function buildFortFar({MATS,OUT,low=false}){
     const h=WT+2.31-base,g=cyl(3.67,4.08,h,8);
     g.setIndex(Array.from(g.index.array).slice(0,72));
     prism(g,0xa79b88,M(t.x,base+h/2,t.z));
-    prism(box(.13,4.02,.13),oak,M(t.x+t.s*3.29,WT+4.32,t.z),[0,1,4,5]);
-    prism(box(2.54,1.68,.04),black,M(t.x+t.s*3.29+.68,WT+5.44,t.z+1.055,-1),[4,5]);
+    // Retire the old raised standard and pole from the skyline too.
+    // The horizon now shows only the silhouette of the existing wall banner,
+    // at the same lower height/face as the middle and detailed tower art.
+    k.pn+=2;
+    k.detail('fort_horizon_wall_standard',()=>prism(box(2.52,5.18,.09),black,
+      M(t.x+3.88*sin(t.az),WT-4.22,t.z+3.88*cos(t.az),t.az),[4,5]));
   }
   prism(box(.26,13,.26),oak,M(MAST.x,Y+6.5,MAST.z),[0,1,4,5]);
   compactStair(k);
@@ -507,18 +511,11 @@ function* stonework(k,near,low){
       mount(i*.278,3.74,WT-6.71-h/2,.278,h,.068,black,A.cloth);
     }
     crest(x+3.873*sin(az),WT-3.68,z+3.873*cos(az),2.12,az,true);
-    // A folded standard on the outer merlon leaves the diagonal open.
-    const pole=x+3.29*t.s;
-    R(pole,WT+4.32,z,.045,.088,4.17,oak,8,0,A.wood);
-    for(const h of [2.49,4.56,6.34])R(pole,WT+h,z,.11,.11,.114,brass,8,0,A.iron);
-    R(pole,WT+6.59,z,.008,.122,.42,glint,6,0,A.iron);
-    const cloth=new THREE.PlaneGeometry(2.58,1.71,low?6:14,low?2:5);
-    const pts=cloth.attributes.position;
-    for(let j=0;j<pts.count;j++){
-      const u=pts.getX(j)+1.29,v=pts.getY(j);
-      pts.setXYZ(j,u,v-.095*u+.059*sin(u*4.21),(.12*sin(u*4.12+v*.48)+.065*sin(u*7.4+v*.7))*Math.min(u,1));
-    }
-    cloth.applyMatrix4(M(pole,WT+5.54,z,-1));fixtures.push(cloth);
+    // Remove the redundant roof-height pole, collars, finial and cloth.
+    // The original lower wall standard and its skull remain untouched, as
+    // does the independent daily courtyard flag. Preserve the five former
+    // Kit slots so saved edits to anything below still select the same piece.
+    k.pn+=5;
     if(!t.zip){
       for(const s of sides){
         const a=az+s*5*PI/12;

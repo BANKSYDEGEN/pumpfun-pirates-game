@@ -293,7 +293,9 @@ const SIGNS = CLEAN ? [] : RBB_ON ? [[PX1 - 1.4, RB2.az + 3.6], [-429.6, PZ1 - 1
 // flanking the foot, planters either side of the apron; lanterns + red banners on Post's parapets are visual only (no collider changes there)
 const FORT_FOOT = { x: -434, z0: -72, z1: -46.5, y0: 20.2, y1: 31, hw: 2 }, GPIERS = [[-437.0, -72.7], [-431.0, -72.7]], CPLANT = [[-438.1, -73.6], [-429.4, -73.4]];
 const CASTLE = { x0: -436, x1: -431, z0: PZ1 - 0.1, z1: COLISEUM_ON ? -63.6 : Math.max(-71.6, PZ1 + 0.4) };   // the approach to the fort stair (fort.js fort_stair_1 starts at z -72)
-const HB = { ax: PX1 - 0.3, az: RB2.az, bx: 0, bz: 0, L: 0, yaw: 0, ya: Y, yb: Y, half: RB2.half, sag: RB2.sag, piers: RB2.piers, yAt: null };
+const HB = { ax: PX1 - 0.3, az: RB2.az, bx: 0, bz: 0, L: 0, yaw: 0, ya: Y, yb: Y, half: RB2.half, sag: RB2.sag, piers: RB2.piers, yAt: null,
+  // Match plank()'s shared near walkway width and slab thickness.
+  shotDeck:{half:RB2.half+.4,top:0,depth:.12} };
 HB.yAt = (u) => { u = Math.min(1, Math.max(0, u)); const P = [0, ...HB.piers, 1]; let k = 0; while (k < P.length - 2 && u > P[k + 1]) k++;
   const f = (u - P[k]) / (P[k + 1] - P[k]); return HB.ya + (HB.yb - HB.ya) * u - Math.sin(f * Math.PI) * HB.sag; };
 export const _hb = HB;
@@ -467,6 +469,46 @@ export default {
     const { H, AREA_DECKS = [], collidersOff = null } = h;   // (from foot.js: no import, no module cycle)
     // the plateau end: walk in from the target until the ground stops rising (the cliff top), deck end = that ground
     Object.assign(HB, landingSurvey ?? surveyEdge(H));
+    // The same stone shafts, footings and caps emitted by buildSteps.
+    // Local x/y/z centres and exact box sizes, not the walking safety boxes.
+    // Cache them at registration, independently of which LOD is rendered.
+    HB.shotSupports=[];
+    const support=(x,y,z,w,h,d)=>{if(h>0)HB.shotSupports.push([x,y,z,w,h,d]);};
+    const bottom=(x,z,r)=>Math.min(H(x,z),H(x+r,z),H(x-r,z),H(x,z+r),H(x,z-r));
+    for(const t of HB.piers){
+      const [x,z]=along(t),top=HB.yAt(t)-.3,g=bottom(x,z,3)-.6,hh=top-g,u=t*HB.L;
+      support(0,g+hh/2,u,6,hh,4);
+      support(0,top-.1,u,6.6,.45,4.6);
+      support(0,g+1.6,u,6.8,3.2,4.8);
+      for(let v=2.4;v<hh-1;v+=2.4)support(0,g+v,u,6.06,.14,4.06);
+      if(RBB_ON)support(0,top+.05,u,7.6,.5,5.4);
+    }
+    for(const t of [0,1]){
+      const [x,z]=along(t),y=t?HB.yb:Y,back=t?.6:-.6,u=t*HB.L+back;
+      for(const sign of [-1,1]){
+        const across=sign*3.25,px=x+Math.cos(HB.yaw)*across+Math.sin(HB.yaw)*back,
+          pz=z-Math.sin(HB.yaw)*across+Math.cos(HB.yaw)*back,
+          g=Math.min(y,bottom(px,pz,.8))-.3,top=y+(ARCH_OFF?1.55:5.4),hh=top-g;
+        support(across,g+hh/2,u,ARCH_OFF?1.1:1.4,hh,ARCH_OFF?1.1:1.4);
+        if(ARCH_OFF){
+          support(across,top+.11,u,1.36,.22,1.36);
+          for(let v=1.75;v<hh-.8;v+=1.4)support(across,top-v,u,1.16,.1,1.16);
+        }else{
+          support(across,y+5.5,u,1.7,.3,1.7);
+          support(across,y+5.9,u,1.1,.5,1.1);
+          for(let v=1.2;v<hh-.8;v+=1.4)support(across,top-v,u,1.46,.1,1.46);
+        }
+      }
+    }
+    if(RBB_ON)for(const t of [0,...HB.piers,1]){
+      const y0=t===0?Y:t===1?HB.yb:HB.yAt(t)-.3,
+        top=(t===0?Y:t===1?HB.yb:HB.yAt(t))+6.2,u=t*HB.L;
+      for(const sign of [-1,1]){
+        const across=sign*(HB.half+.55);
+        support(across,(top+y0)/2,u,.42,top-y0+.3,.42);
+        support(across,top+.15,u,.6,.3,.6);
+      }
+    }
     h.addHighBridge?.(HB);
     // [v328] BANKSY t1735u: east plateau landing was VISUAL ONLY (10×7 m white tiles at ~HB.yb) while
     // highBridgeAt stops at L+0.6 and H() under the cliff edge drops 0.3–18 m — pirate sank waist-deep /

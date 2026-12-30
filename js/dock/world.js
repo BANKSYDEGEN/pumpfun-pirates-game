@@ -525,6 +525,66 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     // Authored wreck floors remain solid. Never change
     // the ocean wave or its sailing collisions/safe boundaries.
     return Math.max(d ?? -Infinity, g, wrecks?.floor(fx, fz) ?? -Infinity); }
+  // Fixed high bridge decks are finite slabs, not height-map columns.
+  // Read the same registered surveys as the walking system, without their
+  // walker-layer filtering. No generic collision or movement changes.
+  function batteryBridgeHit(a,b){
+    const [ax,az]=toF(a.x,a.z),[bx,bz]=toF(b.x,b.z);
+    let first=null;
+    for(const B of FM.HIGH_BRIDGES||[]){
+      const D=B.shotDeck;if(!D||!B.L)continue;
+      const sn=Math.sin(B.yaw),cs=Math.cos(B.yaw);
+      const x0=(ax-B.ax)*cs-(az-B.az)*sn,z0=(ax-B.ax)*sn+(az-B.az)*cs;
+      const dx=(bx-ax)*cs-(bz-az)*sn,dz=(bx-ax)*sn+(bz-az)*cs;
+      let lo=0,hi=first??1;
+      function clip(o,d,min,max){
+        if(Math.abs(d)<1e-9)return o>=min&&o<=max;
+        let u=(min-o)/d,v=(max-o)/d;if(u>v)[u,v]=[v,u];
+        lo=Math.max(lo,u);hi=Math.min(hi,v);return lo<=hi;
+      }
+      // Include only the actual authored box-shaped structural supports.
+      // A coarse footprint rejects remote spans before checking courses.
+      if(clip(x0,dx,-4.2,4.2)&&clip(z0,dz,-1.6,B.L+1.6)){
+        const broadLo=lo,broadHi=hi;
+        for(const [x,y,z,w,h,d] of B.shotSupports||[]){
+          lo=broadLo;hi=Math.min(broadHi,first??1);
+          if(lo<=hi&&clip(x0,dx,x-w/2,x+w/2)&&clip(z0,dz,z-d/2,z+d/2)&&
+            clip(a.y,b.y-a.y,y-h/2,y+h/2))first=lo;
+        }
+      }
+      lo=0;hi=first??1;
+      if(!clip(x0,dx,-D.half,D.half)||!clip(z0,dz,0,B.L))continue;
+      // Bridge spans follow gentle, surveyed curves. Subdivide the clipped
+      // visual segment against those surfaces, preserving the air underneath.
+      const rel=u=>a.y+(b.y-a.y)*u-B.yAt((z0+dz*u)/B.L)-D.top;
+      const n=Math.max(1,Math.ceil((hi-lo)*Math.abs(dz)/.2));
+      let u=lo,y=rel(lo);
+      for(let i=1;i<=n;i++){
+        const v=lo+(hi-lo)*i/n,w=rel(v);
+        if(y>=-D.depth&&y<=0){first=u;break;}
+        if((y>0&&w<=0)||(y< -D.depth&&w>= -D.depth)){
+          const edge=y>0?0:-D.depth;
+          first=u+(v-u)*(edge-y)/(w-y);break;
+        }
+        if(w>=-D.depth&&w<=0){first=v;break;}
+        u=v;y=w;
+      }
+    }
+    return first;
+  }
+  function batteryGround(x,z){
+    const [fx,fz]=toF(x,z);
+    for(const B of FM.HIGH_BRIDGES||[]){
+      if(!B.shotDeck||!B.L)continue;
+      const sn=Math.sin(B.yaw),cs=Math.cos(B.yaw),dx=fx-B.ax,dz=fz-B.az;
+      if(Math.abs(dx*cs-dz*sn)>B.half+.6||dx*sn+dz*cs < -.6||dx*sn+dz*cs>B.L+.6)continue;
+      // Avoid treating the deck as ground all the way down to the valley.
+      // Retain the height-map and existing non-bridge surfaces.
+      const saved=lhLayer;layer(null);
+      try{return ground(x,z);}finally{layer(saved);}
+    }
+    return ground(x,z);
+  }
   function batteryFooting(x,z){return foot.batteryTreadAt(...toF(x,z));}
   function curvedStairFooting(x,z){return foot.curvedTreadAt(...toF(x,z));}
   function stairContact(x,z,floor) {
@@ -865,7 +925,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     return Math.abs(y-height)<=.4?height:null;
   }
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor, pierViews,
+  return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor, pierViews, batteryBridgeHit,batteryGround,
     get harborLife(){return harborLife;},
     waterAtHeight(x,z,y){return heightProbe(this,'water',x,z,y);},
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},

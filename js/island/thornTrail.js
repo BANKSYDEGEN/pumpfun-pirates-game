@@ -8,6 +8,12 @@ const L=Math.hypot(bx-ax,bz-az),yaw=Math.atan2(bx-ax,bz-az);
 const landing=20.5;
 export const THORN_BRIDGE={
   id:'thornwatch_bridge',ax,az,bx,bz,L,yaw,half:2.42,landing,
+  // Same wearing surface and continuous backing as thornBridge.js.
+  shotDeck:{half:2.955,top:.12,depth:.33},
+  // Core masonry courses and caps from thornBridge.js (both detail tiers).
+  shotSupports:[5.85,L-5.85].flatMap(z=>[...Array.from({length:14},(_,i)=>
+    [0,landing-10.75+i*.735,z,6.446-i*.043,.73,2.16]),
+    [0,landing-.72,z,6.52,.37,2.52]]),
   // highBridgeAt adds the 12 cm wearing surface. Flatten the ends so
   // stepping between earth and timber works in both directions.
   yAt(u){return landing-.12+(u<=0||u>=1?0:.72*Math.sin(Math.PI*u)**2);}
