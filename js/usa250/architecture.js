@@ -70,6 +70,122 @@ const white=0xfff1d6,marble=0xede4d5,cream=0xf0d8ad,ash=0xc8bba5,shade=0x897967,
  blue=0x193353,navy=0x101e37,ink=0x0c1223,red=0xaa2032,wine=0x671523,
  walnut=0x653222,oak=0x9b5731,heart=0x391e19,ebony=0x251314,light=0xfff4ba;
 const pair=[-1,1], clamp=x=>Math.max(0,Math.min(x,1));
+// The village already supplies the distant shell, real stairs and portico
+// columns. Keep a tiny replica of the revised dressing on that shell when
+// the full residence is not streamed: same flag height, roof caps, lanterns,
+// navy glazing, bunting and sign frames as the detailed counterpart.
+let farStone, farGlass;
+export function buildResidenceFar(uTime){
+  const stone=meshBuffer(),lit=meshBuffer(),group=new T.Group();
+  let tr=(x,y,z)=>[x,y,z];
+  const local=(x,z,a=0)=>{
+    const c=Math.cos(a),s=Math.sin(a);
+    tr=(u,y,v)=>[x+c*u+s*v,y,z+c*v-s*u];
+  };
+  const face=(b,a,c,d,e,col,k=1)=>b.face(tr(...a),tr(...c),tr(...d),e&&tr(...e),col,k);
+  const rect=(b,x,y,z,w,h,c,k=1)=>face(b,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z],c,k);
+  function box(x,y,z,w,h,d,c,k=1){
+    const a=x-w/2,b=x+w/2,f=y-h/2,g=y+h/2,l=z-d/2,m=z+d/2;
+    rect(stone,x,y,m,w,h,c,k);rect(stone,x,y,l,w,h,c,k*.72);
+    face(stone,[a,f,l],[a,f,m],[a,g,m],[a,g,l],c,k*.76);
+    face(stone,[b,f,l],[b,f,m],[b,g,m],[b,g,l],c,k*.88);
+    face(stone,[a,g,l],[b,g,l],[b,g,m],[a,g,m],c,k*1.08);
+    face(stone,[a,f,l],[b,f,l],[b,f,m],[a,f,m],c,k*.58);
+  }
+  function strip(x,y,X,Y,z,w,c){
+    const f=w/2/Math.hypot(Y-y,X-x),dx=(Y-y)*f,dy=(x-X)*f;
+    face(stone,[x-dx,y-dy,z],[x+dx,y+dy,z],[X+dx,Y+dy,z],[X-dx,Y-dy,z],c);
+  }
+  function round(x,y,z,r,c,n=10){
+    for(let i=0;i<n;i++){
+      const p=a=>[x+r*Math.sin(a*TAU/n),y+r*Math.cos(a*TAU/n),z];
+      face(stone,[x,y,z],p(i),p(i+1),null,c);
+    }
+  }
+  function swag(x,y,z,r){
+    const n=8,p=(i,t)=>[x-r*t*Math.cos(i*PI/n),y-r*t*Math.sin(i*PI/n),z];
+    for(const [a,b,c] of [[0,.24,red],[.24,.35,white],[.35,.68,blue],[.68,.795,white],[.795,.98,red],[.98,1,gold]])
+      for(let i=0;i<n;i++)face(stone,p(i,a),p(i,b),p(i+1,b),a?p(i+1,a):null,c,i%2?.88:1);
+  }
+  for(const front of [true,false]){
+    if(front)local(0,8.4);else local(-9.75,0,-PI/2);
+    const q=front?P.front:P.side,d=Math.max(q.out-.1,q.at+.46)-.08,span=front?9.75:8.4;
+    for(const s of pair){
+      const w=span-2.51,x=s*(2.51+w/2);
+      // Leave both real 5 m portals open and let base shell supply the
+      // stone support; the new cream courses lie just ahead of it.
+      rect(stone,x,4.514,.019,w-.02,7.902,marble,.95);
+      for(let j=0;j<10;j++)rect(stone,x,.914+j*.72,.024,w-.02,.012,ash,.76);
+      for(const k of (front?[4.75,7.7]:[5.2])){
+        const u=s*k;
+        rect(stone,u,3.6,.118,1.60,3.62,shade,.72);
+        rect(lit,u,3.6,.136,1.235,3.32,white,.95);
+        rect(stone,u,3.6,.159,.062,3.39,cream);
+        for(let j=1;j<5;j++)rect(stone,u,1.905+j*3.39/5,.157,1.27,.048,marble);
+        for(const e of pair)rect(stone,u+e*.699,3.6,.17,.08,3.62,white);
+        box(u,1.747,.195,1.95,.123,.37,marble);
+        box(u,5.68,.25,2.129,.098,.442,white);
+        if(k<6){
+          face(stone,[u-.925,5.75,.383],[u+.925,5.75,.383],[u,6.218,.383],null,cream);
+          for(const e of pair)strip(u,6.293,u+e*1.087,5.727,.41,.105,white);
+          box(u,1.526,.295,1.496,.27,.346,0x435446);
+          box(u,1.73,.38,1.35,.16,.22,0x385c31);
+        }
+      }
+      box(s*3.197,4.214,.451,.275,.89,.12,iron);
+      box(s*3.197,3.963,.803,.345,.49,.36,iron);
+      rect(lit,s*3.197,3.98,1.001,.24,.33,light);
+      box(s*3.197,4.24,.803,.39,.13,.36,brass);
+      rect(stone,s*4.943,9.26,d+.03,3.3,1.168,ash);
+      rect(stone,s*4.943,9.26,d+.049,3.17,1.042,cream);
+      swag(s*(front?4.75:5.2),8.06,d+.187,front?1.355:1.117);
+    }
+    // Moldings and carved medallion match the new near portico, without
+    // repeating the old structural columns or the stair contact treads.
+    for(const [y,h,z,c] of [[8.137,.148,.158,white],[8.329,.207,.098,ash],[8.514,.074,.203,white],[9.961,.073,.215,ash],[10.114,.16,.363,cream],[10.258,.116,.403,white]])
+      box(0,y,d+z-.126,13.96,h,.252,c);
+    for(const s of pair)strip(0,12.177,s*7.08,10.401,q.out+.034,.251,white);
+    round(0,11.013,q.out-.076,.632,brass);round(0,11.013,q.out-.054,.552,blue);round(0,11.013,q.out-.045,.36,gold);
+    box(0,9.25,d+.003,6.236,1.467,.041,bronze);
+    for(const s of pair){
+      rect(stone,s*3.064,9.25,d+.057,.061,1.445,gold);
+      rect(stone,0,9.25+s*.69,d+.057,6.15,.061,gold);
+    }
+  }
+  // The four new lead slopes, paired chimneys and tall flag are the
+  // long-range skyline identifiers. No old roof is removed or edit retargeted.
+  local(0,0);
+  for(let i=0;i<4;i++){
+    const v=i%2?8.694:7.36,w=i%2?7.36:8.694;
+    local(0,0,PI*i/2);
+    face(stone,[-w,9.781,v],[w,9.781,v],[w*.08,10.659,v*.08],[-w*.08,10.659,v*.08],0x475967,[.56,.65,1,.93]);
+  }
+  local(0,0);
+  for(const s of pair){
+    const x=s*5.58,z=-3.28;
+    box(x,10.897,z,1.322,2.12,1.116,marble);
+    box(x,12.062,z,1.602,.172,1.39,white);
+    for(const k of pair)box(x+k*.324,12.28,z,.36,.39,.36,0x897967);
+  }
+  box(0,10.79,0,1.76,.42,1.76,0x495766);
+  box(0,13.795,0,.128,5.17,.128,white);
+  box(0,16.384,0,.30,.26,.30,gold);
+  // One shared material for the compact opaque batch and one for the glass;
+  // the area manager disposes geometry on unload; these two tiny materials
+  // live once per application rather than leaking per distant preview.
+  if(!farStone){farStone=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});farStone.userData.shared=true;}
+  if(!farGlass){farGlass=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});farGlass.userData.shared=true;}
+  group.add(stone.mesh(farStone,'USA250 • distant porticos and skyline'),lit.mesh(farGlass,'USA250 • distant glass'));
+  const flag=typeof document!=='undefined'?paradeFlag(true):null;if(flag)group.add(flag);
+  group.selectRange=()=>{
+    const day=clamp((sunElevation(skyPhase())+.19)*1.89);
+    farStone.color.setRGB(.285+.715*day,.284+.716*day,.352+.648*day);
+    farGlass.color.setRGB(1.12-.993*day,.61-.32*day,.205+.245*day);
+    if(flag)flag.material.userData.time.value=uTime?.value||0;
+  };
+  group.selectRange();group.name='USA250 • residence far';return group;
+}
+
 export function buildResidence(low,S){
   const yard=meshBuffer(),hall=meshBuffer(),outsidePane=meshBuffer(),insidePane=meshBuffer(),random=rng(2501776),pools=[];
   let batch=yard,space;

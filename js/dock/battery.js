@@ -22,7 +22,7 @@ import { triggerLighthouseHit } from '../lighthouseKit.js';
 const LH_HIT = !(typeof location !== 'undefined' && /[?&]lhhit=0(?:&|$)/.test(location.search || ''));
 // Local aim / ball overrides (leave island/battery.js AIM alone so Timothy's cannon-hill branch stays clean).
 const AIM = LH_HIT
-  ? { yaw: 0.85, pitch: [-0.30, 0.36], rest: -0.02, reload: AIM0.reload ?? 5 }
+  ? { yaw: 0.85, pitch: [-0.30, 0.36], rest: -0.02, reload: AIM0.reload }
   : { ...AIM0 };
 const BALL = LH_HIT ? { speed: 122, g: 9.8, life: 18 } : { speed: 104, g: 14, life: 18 };
 // All four open ramparts train like Cannon Hill. Keep the fort's

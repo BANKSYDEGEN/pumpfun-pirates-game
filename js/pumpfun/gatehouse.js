@@ -86,10 +86,14 @@ export function meshBuffer(){
   }
   return {face,mesh};
 }
-export function buildGatehouse(low=false,emblem=null){
+export function buildGatehouse(low=false,emblem=null,{far=false}={}){
+  // Same authored landmarks, materials and extents; distance detail trims
+  // individual ashlar joints, foil subdivisions and lamp halos.
+  if(far)low=true;
   const body=meshBuffer(),lit=meshBuffer(),F=body.face;
   const pools=[];
   function spill(x,y,z,w,h,k){
+    if(far)return;
     const p=(u,v)=>at(x+w*u,y+h*v,z);
     pools.push([p(-.5,-.5),p(.5,-.5),p(.5,.5),p(-.5,.5),k]);
   }
@@ -107,9 +111,9 @@ export function buildGatehouse(low=false,emblem=null){
     const a=at(u,s,e),m=at(v,s,e),n=at(v,t,e),p=at(u,t,e);
     F(A,B,C,D,c,[l*.8,l*.81,l*1.14,l*1.12]);
     if(!back && (b<.106||low&&b<.197))return;
-    F(a,m,B,A,c,l*.65);
+    if(!far)F(a,m,B,A,c,l*.65);
     F(D,C,n,p,c,l*1.18);F(a,A,D,p,c,l*.85);F(B,m,n,C,c,l*.85);
-    if(back)F(m,a,p,n,c,l*.76);
+    if(back&&!far)F(m,a,p,n,c,l*.76);
   }
   function post(a,b,w,c,l=1){
     const [x,y,d]=a,[X,h,D]=b,dx=X-x,dy=h-y,r=w*.5/Math.hypot(dx,dy);
@@ -122,6 +126,7 @@ export function buildGatehouse(low=false,emblem=null){
     }
   }
   function ring(x,y,d,ri,ro,c,n=low?20:36,a0=0,a1=TAU){
+    if(far)n=Math.min(n,16);
     const p=(a,r)=>at(x+Math.cos(a)*r,y+Math.sin(a)*r,d);
     for(let i=0;i<n;i++){
       const a=a0+(a1-a0)*i/n,b=a+(a1-a0)/n,l=1+.27*Math.sin(a+.6);
@@ -149,7 +154,7 @@ export function buildGatehouse(low=false,emblem=null){
       }
       plane(u,(h+r+11.89)/2,.057,2*r,11.89-h-r,shadow);
     }else plane(0,5.91,.057,span,11.96,shadow);
-    const rows=low?17:21,w=low?1.99:1.55,dy=11.86/rows;
+    const rows=far?7:low?17:21,w=far?3.75:low?1.99:1.55,dy=11.86/rows;
     for(let i=0;i<rows;i++){
       const b=i*dy-.075,t=b+dy;
       let x=-span/2-.055;
@@ -192,6 +197,7 @@ export function buildGatehouse(low=false,emblem=null){
   // A true arch with radial joints and closed reveals. The intrados stays
   // outside the original walking span, even at the springing line.
   function vault(u,h,ri,ro,d,depth,count,c,gap=.007){
+    if(far)count=Math.min(count,12);
     const ph=PI/count;
     for(let i=0;i<count;i++){
       const a=i*ph+gap/2,b=(i+1)*ph-gap/2;
@@ -224,7 +230,7 @@ export function buildGatehouse(low=false,emblem=null){
       for(const j of [-1,1])block(x,y+j*.299*s,d-.15,1.85*s,.059*s,.24,gold);
       for(let i=0;i<3;i++)star(side*(1.36+i*.364)*s,y,d-.099,s*(i===1 ? .18:.114),gleam);
     }
-    const n=low?20:36;
+    const n=far?12:low?20:36;
     for(let i=0;i<n;i++){
       const a=TAU*i/n,b=TAU*(i+1)/n;
       const p=(t,r,d)=>at(s*Math.cos(t)*r,y+s*Math.sin(t)*r,d);
@@ -253,6 +259,14 @@ export function buildGatehouse(low=false,emblem=null){
   }
   function lantern(x,y,d,s){
     const b=(u,v,z,w,h,t,c)=>block(x+s*u,y+s*v,d+s*z,s*w,s*h,s*t,c,1,true);
+    if(far){
+      b(0,.23,-.317,.234,.958,.171,iron);
+      b(0,.37,.25,.5,.14,.57,bronze);
+      b(0,-.37,.25,.5,.14,.57,iron);
+      b(0,0,.18,.48,.62,.43,iron);
+      plane(x,y,d+.405*s,.401*s,.593*s,0xffcc68,[.82,.84,1.37,1.37],-2);
+      return;
+    }
     b(0,.23,-.317,.234,.958,.171,iron);
     b(0,.673,.12,.086,.082,.62,iron);
     b(0,.52,.048,.061,.311,.086,bronze);
@@ -342,7 +356,7 @@ export function buildGatehouse(low=false,emblem=null){
 
   function drum(t){
     const x=t.lx,z=t.lz;
-    const n=low?9:14;
+    const n=far?6:low?9:14;
     const pt=(a,r,y)=>[x+Math.cos(a)*r,Y+y,z+Math.sin(a)*r];
     const course=(lo,hi,r0,r1,c,full=false,shift=0,joints=true)=>{
       const stop=full?TAU:PI;
@@ -363,10 +377,14 @@ export function buildGatehouse(low=false,emblem=null){
         }
       }
     };
-    for(let i=0;i<5;i++)course(i*.636,(i+1)*.636-.021,3.089-.134*i,2.961-.134*i,foot,false,i%2);
+    if(far)course(0,3.159,3.089,2.425,foot,false,0,false);
+    else for(let i=0;i<5;i++)course(i*.636,(i+1)*.636-.021,3.089-.134*i,2.961-.134*i,foot,false,i%2);
     course(3.13,3.41,2.56,2.51,stone,false,0,false);
     course(3.41,3.56,2.49,2.36,foot,false,0,false);
-    for(let i=0;i<20;i++)course(3.55+i*.589,4.12+i*.589,2.347-i*.007,2.34-i*.007,
+    if(far){
+      course(3.55,12.385,2.347,2.235,stone,false,0,false);
+      course(12.385,15.311,2.235,2.207,stone,true,0,false);
+    }else for(let i=0;i<20;i++)course(3.55+i*.589,4.12+i*.589,2.347-i*.007,2.34-i*.007,
       i===7||i===14?foot:stone,i>=15,i%2);
     for(const h of [3.59,7.85,12.16,15.27]){
       const r=2.492-h*.012;
@@ -456,7 +474,7 @@ export function buildGatehouse(low=false,emblem=null){
         block(x,15.389,d+.059,1.062,.069,.973,pale,1,true);
       }
     }
-    const corbels=Math.floor((span-.6)/1.25);
+    const corbels=Math.floor((span-.6)/(far?2.5:1.25));
     for(let i=0;i<corbels;i++){
       const x=(span-.6)*((i+.5)/corbels-.5);
       if(east&&Math.abs(x-m)<gap+.26)continue;
@@ -468,15 +486,15 @@ export function buildGatehouse(low=false,emblem=null){
     for(const x of [HQ.lx0,HQ.lx1])for(const z of [HQ.lz0,HQ.lz1]){
       const sign=x===HQ.lx0?-1:1,k=z===HQ.lz1?1:-1;
       wall(x,z,0,k);
-      for(let i=0;i<16;i++){
+      for(let i=0;i<16;i+=far?2:1){
         const w=i%2 ? .813:1.125,b=i%2?1.145:.824;
-        block((.253-w/2)*sign*k,.372+i*.742,.261,w,.721,b,i<2?foot:pale,.976,true);
+        block((.253-w/2)*sign*k,(far?.743:.372)+i*.742,.261,w,far?1.463:.721,b,i<2?foot:pale,.976,true);
       }
     }
   }
   // Broad paving slabs with narrow joints and two copper drainage strips.
   function terrace(){
-    const h=HQ_ROOF.y+.012,step=low?3:2,rows=low?12:17;
+    const h=HQ_ROOF.y+.012,step=far?7.25:low?3:2,rows=far?5:low?12:17;
     for(let i=0;i<rows;i++){
       const z=HQ.lz0+.54+i*(33.92/rows),f=z+33.92/rows-.018;
       let x=HQ.lx0+.535;
@@ -519,12 +537,13 @@ export function buildGatehouse(low=false,emblem=null){
   for(const t of HQ_TOWERS)drum(t);
   facade(false);facade(true);
 
-  const group=new T.Group();group.name='HQ gatehouse';
+  const group=new T.Group();group.name=far?'HQ gatehouse distance':'HQ gatehouse';
   const map=quarry(low);
   const surface=new T.MeshLambertMaterial({map,vertexColors:true,emissive:0x201b14,emissiveMap:map});
   group.add(body.mesh(surface,'HQ ashlar and bronze'));
   group.add(lit.mesh(new T.MeshBasicMaterial({map:enamel(low,emblem),vertexColors:true,
     alphaTest:.35,toneMapped:false}),'HQ glass and enamel'));
+  if(far)return group;
   // A shared soft spill on the glass and adjacent stone, no scene lights.
   const xy=[],uv=[],colors=[],indices=[];
   for(const [a,b,c,d,k] of pools){
@@ -547,5 +566,26 @@ export function buildGatehouse(low=false,emblem=null){
   const light=new T.Mesh(geom,new T.MeshBasicMaterial({map:soft,vertexColors:true,transparent:true,
     depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}));
   light.name='HQ lantern light';light.renderOrder=1;group.add(light);
+  return group;
+}
+
+// Only this small authored exterior remains resident. The actual board
+// canvases, hall finish and near gatehouse still stream together as before.
+export function buildHQFar(){
+  const emblem=new Promise(resolve=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>resolve(null);image.src='assets/skull_transparent.png';});
+  const group=buildGatehouse(true,emblem,{far:true});
+  const loader=new T.TextureLoader();
+  const sign=loader.load('assets/pumpfun/referral_sign.webp');sign.colorSpace=T.SRGBColorSpace;
+  const material=new T.MeshBasicMaterial({map:sign,color:0xe6e6e6,toneMapped:false});
+  const geometry=new T.PlaneGeometry(APP_SIGN.w,APP_SIGN.h);
+  for(const [x,y,z,yaw] of [[APP_SIGN.front.lx,Y+APP_SIGN.front.yOff,APP_SIGN.front.lz,APP_SIGN.front.yaw],[HQ.lx1+APP_SIGN.hill.lxOff,Y+APP_SIGN.hill.yOff,HQ.hillDoor.lz+APP_SIGN.hill.lzOff,APP_SIGN.hill.yaw]]){
+    const m=new T.Mesh(geometry,material);m.position.set(x,y,z);m.rotation.y=yaw;group.add(m);
+  }
+  const flag=loader.load('assets/pumpfun/flag_logo_256.webp');flag.colorSpace=T.SRGBColorSpace;
+  const cloth=new T.MeshLambertMaterial({map:flag,side:T.DoubleSide});
+  const plane=new T.PlaneGeometry(2,2);plane.translate(1,-1,0);
+  for(const t of HQ_TOWERS){
+    const m=new T.Mesh(plane,cloth);m.position.set(t.lx+.08,Y+HQ.wallTop+7.1,t.lz);group.add(m);
+  }
   return group;
 }

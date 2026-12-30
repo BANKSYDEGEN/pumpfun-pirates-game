@@ -861,7 +861,7 @@ function legacyHouse(low){
   return mesh('Doubloon shell');
 }
 
-function house(low,stonework){
+function house(low,stonework,farStonework=null){
   const kit=batch(low);
   highSeas(kit,low);
   const {D,ball,hoop,beam,arch,roof,mesh,quad:Q}=kit;
@@ -871,13 +871,12 @@ function house(low,stonework){
   // Same 50 cm bond, 4 cm reveals and packed stone_trim selector as
   // the arched entrance. Keep relief on the street, flat courses at the rear.
   const blocks=[0xc9c0ae,0xd0c7b4,0xcac1af,0xc6bdaa,0xd2c9b6,0xcec5b2];
-  function masonryFace(axis,sign,edge,a,b,y0,y1,exclude=null){
+  function masonryFace(axis,sign,edge,a,b,y0,y1,exclude=null,face=stonework||kit,compact=low){
     const front=axis==='z'&&sign===1;
-    const face=stonework||kit;
     // The high frieze is viewed from below. Discard its buried backs and
     // sides. Use longer stones on distant returns on small devices only.
-    const solid=front&&!low&&y0<9.5,depth=solid ? .07 : .052;
-    const distant=low&&!front;
+    const solid=front&&!compact&&y0<9.5,depth=solid ? .07 : .052;
+    const distant=compact&&!front;
     if(!front)y0=Math.max(0,y0);
     const pos=(u,y)=>axis==='x'?[edge+sign*depth,y,u]:[u,y,edge+sign*depth];
     if(front&&edge===7.25){
@@ -1065,15 +1064,18 @@ function house(low,stonework){
   }
   // Close the reveal behind the meeting pilasters at oblique views.
   B(-8.338,4.59,7.315,.195,9.78,.15,ash);
-  // The lightweight hall omits the entrance relief. Continue courses
-  // around both open grilles without closing the arch or the glass.
-  if(low){
+  // The lightweight packed model omits the entrance relief. Its LOD1
+  // is also used by desktop past 55m, not just by mobile. Only the far
+  // batch gets the missing courses on desktop: the near relief stays intact.
+  // Continue around both open grilles without closing the arch or the glass.
+  if(low||farStonework){
+    const face=low?(stonework||kit):farStonework;
     for(const side of [-1,1]){
-      const span=(a,b,y0,y1)=>masonryFace('z',1,7.25,side<0?-b:a,side<0?-a:b,y0,y1);
+      const span=(a,b,y0,y1)=>masonryFace('z',1,7.25,side<0?-b:a,side<0?-a:b,y0,y1,null,face,true);
       span(2.5,4.82,0,4.05);span(6.38,8.35,0,4.05);
       span(4.82,6.38,0,1);span(2.5,8.35,4.05,6);
     }
-    masonryFace('z',1,7.25,-2.5,2.5,4.4,6);
+    masonryFace('z',1,7.25,-2.5,2.5,4.4,6,null,face,true);
   }
   for(const [a,b] of [[-8.34,-6.22],[-4.98,-3.52],[-2.28,-.82],[.82,2.28],[3.52,4.98],[6.22,8.34]])
     masonryFace('z',1,7.25,a,b,6,9.5);
@@ -1939,12 +1941,17 @@ function dressGallery(low,wall,glass,solid,glow){
   fitLanterns(low,wall,glass,solid,glow);
 }
 
-export function buildDoubloon(low,probe,placements=[],source=null,litSource=null){
+export function buildDoubloon(low,probe,placements=[],source=null,litSource=null,farLevel=null,renderProbe=null){
   const root=new T.Group();root.name='Doubloon';
   const solidParts=source&&galleryPatterns(source,false),glowParts=litSource&&galleryPatterns(litSource,true);
   const ready=!!(solidParts?.arch&&solidParts?.lamp&&solidParts?.sash&&solidParts?.dormer&&glowParts?.arch&&glowParts?.lamp&&glowParts?.sash&&glowParts?.dormer);
   const exterior=ready?batch(low,source):null;
-  root.add(exterior?house(low,exterior):legacyHouse(low));
+  // Use the original compact model's material and transform. Attach to its
+  // actual LOD group so there is no competing threshold or old-face flash.
+  const farSource=!low&&exterior&&farLevel?.children.find(o=>o.material===source.material);
+  const farStonework=farSource?batch(true,farSource):null;
+  root.add(exterior?house(low,exterior,farStonework):legacyHouse(low));
+  if(farStonework)farLevel.add(farStonework.mesh('Doubloon distant entrance ashlar'));
   if(exterior){
     const glass=batch(low,litSource);
     dressGallery(low,exterior,glass,solidParts,glowParts);
@@ -1962,9 +1969,12 @@ export function buildDoubloon(low,probe,placements=[],source=null,litSource=null
     ()=>{if(legacySlots()){const reels=houseReels();if(reels)near.add(reels);}}
   ];
   let pending=false;
+  // A real walker over a room keeps its visual detail regardless of jump
+  // height. Porch/standalone previews still obey the original distance gate.
+  const available=()=>renderProbe?.()===true || (gate.getCurrentLevel()===0&&probe?.()!==false);
   function step(){
     pending=false;
-    if(gate.getCurrentLevel()!==0 || probe?.()===false)return;
+    if(!available())return;
     jobs.shift()?.();
     queue();
   }
@@ -1978,7 +1988,7 @@ export function buildDoubloon(low,probe,placements=[],source=null,litSource=null
   const update=gate.update.bind(gate);
   gate.update=cam=>{
     update(cam);
-    near.visible=gate.getCurrentLevel()===0&&probe?.()!==false;
+    near.visible=available();
     if(near.visible)queue();
   };
   return root;

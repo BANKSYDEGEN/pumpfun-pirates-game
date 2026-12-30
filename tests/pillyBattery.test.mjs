@@ -63,12 +63,14 @@ for(const low of [true,false])test('aim, actual muzzle, cooldown, clear gunports
     barrel.getMatrixAt(g.i-18,mat);
     const tip=v().set(barrel.geometry.boundingBox.max.x,0,0).applyMatrix4(mat).add(new T.Vector3(890,0,150));
     eps(fx.pos.distanceTo(tip),0);
-    assert.ok(b.fire(b.points[g.i],w));assert.equal(g.cool,5);assert.equal(g.recoil,1);
+    assert.ok(b.fire(b.points[g.i],w));assert.equal(g.cool,2);assert.equal(g.recoil,1);
     eps(fx.start.distanceTo(tip),0);eps(b.lastBall.distanceTo(tip),0);
     assert.equal(b.fire(b.points[g.i],w),false);
     assert.equal(b.netState().bc[1],g.i);assert.ok(shotRecent('a7755c0ffee0',g.i));
     b.clear();
-    for(let i=0;i<156;i++)b.tick(1/30,{w},true);
+    for(let i=0;i<59;i++)b.tick(1/30,{w},true);
+    assert.ok(g.cool>0);assert.equal(b.fire(b.points[g.i],w),false);
+    for(let i=0;i<2;i++)b.tick(1/30,{w},true);
     assert.equal(g.cool,0);assert.ok(b.fire(b.points[g.i],w));b.clear();
   }
 });

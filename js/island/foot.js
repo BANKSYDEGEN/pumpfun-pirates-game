@@ -1,3 +1,4 @@
+import { STREET_BOUNCE } from './courtFinish.js';
 import { aboveTop, topY, topIndex, roofBand, wharfCrates, leavingBox } from './climbTops.js';
 import { THORN_BRIDGE, thornTrail } from './thornTrail.js';
 import { buildThornBridge } from './thornBridge.js';
@@ -3355,8 +3356,158 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     };
   }
 
+  frameExchange(k,at,low,PLAZA_TOKENS_ON);
   return k;
 }
+
+// The exchange faces on the west wing belong to the existing Outfit Store.
+// Coordinates use the three interaction slots. Left-to-right is increasing lz.
+
+function frameExchange(k,at,low,slots){
+  const panels=slots.filter(t=>t.wall);
+  if(!panels.length||!k.visualSection)return;
+  // Fixed authored wing anchor, even when one token is hidden by settings.
+  const {lx,lz,ly}={lx:-59.05,lz:-39,ly:-Math.PI/2};
+  if(panels.some(t=>t.lx!==lx||t.ly!==ly||![-45,-39,-33].includes(t.lz)))return;
+  const sides=[-1,1],oak=0x804832,dark=0x391d1a,oil=0x231f20,brass=0xc69148,
+    gold=0xecc477,red=0x722632,enamel=0x193338,ash=0xb4a18b,lime=0xe5d7b7;
+  const shape=(g,c,m,id=0)=>k.add(g,c,{m,mat:id,outline:false});
+  const b=(x,y,z,w,h,d,c,id=0)=>shape(new THREE.BoxGeometry(w,h,d),c,M(x,y,z),id);
+  const plane=(x,y,z,w,h,c,id=0)=>shape(new THREE.PlaneGeometry(w,h),c,M(x,y,z),id);
+  const rim=(x,y,z,w,h,c,r=.052)=>{
+    for(const sign of sides){
+      plane(x+sign*(w-r)/2,y,z,r,h-2*r,c);
+      plane(x,y+sign*(h-r)/2,z,w,r,c);
+    }
+  };
+  const bolt=(x,y,z,r,c)=>shape(new THREE.CircleGeometry(r,r>.5?48:8),c,M(x,y,z));
+  function lamp(x,y,z){
+    b(x,y+.23,z-.255,.282,.632,.12,oil);
+    b(x,y+.57,z-.117,.102,.094,.454,brass);
+    const ring=(h,rt,rb,d,c,id=0)=>shape(new THREE.CylinderGeometry(rt,rb,d,6,1,false,.524),c,M(x,y+h,z),id);
+    ring(.443,.044,.114,.256,brass);
+    ring(.326,.081,.321,.181,oil);ring(.225,.321,.32,.053,gold);
+    ring(-.051,.241,.171,.514,0xffd678,4);
+    ring(-.337,.229,.211,.064,brass);ring(-.424,.214,.052,.13,oil);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3+.524;
+      shape(new THREE.BoxGeometry(.036,.556,.039),oil,M(x+.209*Math.sin(a),y-.064,z+.209*Math.cos(a),a,.127));
+    }
+  }
+  function pilaster(x,lit){
+    b(x,7.317,.029,.531,5.926,.49,dark,1);
+    b(x,7.044,.289,.368,5.107,.112,oak,1);
+    rim(x,7.11,.356,.29,4.771,brass,.028);
+    for(const [a,w,h,c] of [[4.457,.76,.29,ash],[4.699,.709,.183,brass],[4.941,.622,.227,dark],
+      [9.527,.61,.119,brass],[9.71,.732,.246,oak],[9.907,.864,.13,gold]])b(x,a,.174,w,h,.483,c);
+    // The existing walk grade/collision is retained; no projecting base at foot level.
+    if(lit)lamp(x,7.446,.676);
+  }
+  function molding(a,w){
+    for(const [y,h,d,c] of [[9.991,.16,.54,dark],[10.132,.147,.606,brass],
+      [10.363,.319,.635,red],[10.567,.122,.755,gold],[10.749,.239,.87,dark],[10.921,.119,.915,0x45605b]])
+      b(0,y,d*.5-.358,w+a,h,d,c,1);
+    const n=low?Math.round(w/.64):Math.round(w/.4);
+    for(let j=0;j<n;j++)b(w*((j+.5)/n-.5),10.355,.328,.148,.192,.124,brass);
+  }
+  k.detail('outfit_exchange',()=>k.visualSection('powderFrame',()=>{
+    at(lx,lz,ly,()=>{
+      b(0,6.841,-.121,17.779,6.344,.098,red,1);
+      // Flush masonry treatment; omit the producer’s projecting base courses.
+      for(let j=1;j<3;j++)for(let i=0;i<12;i++){
+        const x=-8.25+i*1.5;
+        b(x,3.129+j*.449,-.005,1.488,.435,.055,[ash,0xad9b85,0xc7b49b][(i+j+3)%3],2);
+      }
+      b(0,4.394,.037,17.845,.211,.409,lime,2);
+      molding(.28,17.829);
+      for(const x of [-8.682,-3,3,8.682])pilaster(x,true);
+      for(const t of panels){
+        const x=t.lz-lz,y=t.y;
+        // Leave a recessed reveal around each of the existing six atlas faces.
+        b(x,y+3.433,-.007,4.953,5.447,.218,dark,1);
+        for(const z of sides){
+          b(x+z*2.32,y+3.43,.187,.241,5.267,.241,oak,1);
+          b(x+z*2.177,y+3.413,.159,.074,5.186,.175,brass);
+          for(const h of [1.013,2.02,4.823,5.83])bolt(x+z*2.306,h+y,.316,.053,gold);
+        }
+        b(x,y+6.02,.152,5.043,.237,.534,oak,1);
+        b(x,y+5.889,.159,4.49,.077,.239,gold);
+        b(x,y+1.996,.154,4.441,.084,.189,brass);
+        b(x,y+.911,.151,4.812,.159,.41,brass);
+        b(x,y+.77,.145,5.013,.124,.514,dark);
+        for(const z of sides)b(x+z*2.024,y+1.47,.195,.226,.921,.082,enamel);
+      }
+    },0);
+    // Return the timber casing into the Clothing frontage and dress the end panel.
+    at(-56.463,-30.04,0,()=>{
+      molding(.214,4.934);
+      b(0,7.014,.016,4.852,6.061,.174,red,1);
+      for(const s of sides)pilaster(s*2.148,false);
+      // Keep the open Clothing corner and existing paving/collider unchanged.
+      b(0,4.369,.107,4.857,.258,.316,lime,2);
+      for(let j=0;j<4;j++)b(0,5.589+j*1.013,.144,3.666,.984,.091,0x51272a,1);
+      rim(0,7.06,.211,3.27,4.079,brass);
+      rim(0,7.06,.217,3.07,3.895,0xc2995b,.018);
+      bolt(0,7.207,.222,1.256,brass);bolt(0,7.207,.238,1.194,enamel);
+      // Crossed tailor's shears with a pivot rivet.
+      for(const sign of sides){
+        const g=new THREE.RingGeometry(.187,.263,16);
+        shape(g,gold,M(sign*.361,6.666,.269));
+        const blade=new THREE.Shape();
+        blade.moveTo(-.318*sign,-.392);blade.lineTo(.419*sign,.917);
+        blade.lineTo(.185*sign,.762);blade.lineTo(-.43*sign,-.318);blade.closePath();
+        shape(new THREE.ShapeGeometry(blade),lime,M(0,7.207,.293+.012*sign));
+      }
+      bolt(0,7.219,.328,.129,brass);bolt(0,7.219,.345,.062,gold);
+      lamp(0,9.222,.569);
+      // One continuous quoin and wrapped cornice at the end of the lane.
+      const corner=-2.633;
+      b(corner,6.975,.009,.613,6.1,.632,dark,1);
+      for(const [y,h,d,c] of [[4.374,.196,.817,lime],[4.562,.228,.763,brass],
+        [4.768,.222,.711,dark],[9.776,.388,.752,oak],[9.991,.16,.801,dark],[10.132,.147,.838,brass],
+        [10.36,.32,.865,red],[10.567,.13,.913,gold],[10.749,.248,.944,dark],[10.923,.127,.975,0x45605b]])
+        b(corner,y,.021,d,h,d,c);
+      for(const dir of [-1,1])b(corner+dir*.181,7.265,.335,.035,4.831,.031,brass);
+      b(corner-.319,7.265,.229,.037,4.831,.034,brass);
+    },0);
+  }));
+  const prev=k.finishBeds;
+  k.finishBeds=group=>{
+    prev?.(group);
+    for(const m of group.children){
+      const id=m.userData.visualSection;
+      if(id!=='powderFrame')continue;
+      const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.84});
+      mat.onBeforeCompile=s=>{
+        const head='varying vec3 woodP; varying float kind;\n';
+        s.vertexShader=head+'attribute float aMat;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n woodP=position;kind=aMat;');
+        s.fragmentShader=head+s.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          ${STREET_BOUNCE}
+          float u=woodP.x+woodP.z,v=woodP.y;
+          if(kind>1.5&&kind<2.5){
+            float marble=sin(u*5.+v*8.4+sin(v*6.-u*5.))*sin(u*4.5+v*2.3);
+            diffuseColor.rgb*=.96+.084*marble;
+          }
+          float grain=sin(25.*u+sin(13.*v+u*1.3)+sin(48.*v+4.*u));
+          float amount=1.-smoothstep(.3,2.7,fwidth(25.*u));
+          diffuseColor.rgb*=1.+grain*amount*(kind>1.5?.016:kind>.5?.065:.023);
+          totalEmissiveRadiance+=diffuseColor.rgb*(streetFill+vec3(.13,.081,.044));
+          // Four lamp positions on the sloping facade and one on the return.
+          float s=woodP.x+601.;
+          float side=min(abs(abs(s)-3.),abs(abs(s)-8.682));
+          vec3 lamp=vec3(side,v-7.446,woodP.z+149.726);
+          vec3 back=woodP-vec3(-610.529,9.222,-146.463);
+          float pool=1./(.36+min(dot(lamp,lamp),dot(back,back)));
+          totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.12,.56,.212)*pool;
+          if(kind>3.5)totalEmissiveRadiance+=vec3(2.32,1.049,.315);
+        `);
+      };
+      m.material=mat;
+    }
+  };
+}
+
 // Walk profile and dressing share the same jetty, landing and board dimensions.
 function buildSwimCove(k,at,low){
   const C=CO.SWIM_COVE;

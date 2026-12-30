@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildFelts, loadFeltFont } from './casinoFelt.js';
-import { casinoFootInside, casinoStaffApproach, lazyCasinoTables, CASINO_LAZY_ON } from './casinoLazy.js';   // [v659] the working 3D tables are built only when the player enters the casino
+import { casinoFootInside, casinoFootRenderable, casinoStaffApproach, lazyCasinoTables, CASINO_LAZY_ON } from './casinoLazy.js';   // [v659] the working 3D tables are built only when the player enters the casino
 import { stripDecorChips, stripDecorRegions, DECOR_REGIONS } from './decorChips.js';
 const TABLE3D_ON = !(typeof location !== 'undefined' && /[?&]table3d=0(?![^&])/.test(location.search));   // [v659] same flag as table3d.js, without loading that module at world load   // [Emerly casino3d] blackjack / dice / slots play on the real tables
 import { softRamp } from './look.js';
@@ -346,12 +346,12 @@ export function buildCasino(roadY) {
     const m = new THREE.Mesh(geo,K.mats.solid); m.name='casino_entry_trim';m.receiveShadow=!K.low;g.add(m);
   }
   if(K.club){
-    const decorFeet=()=>{const inside=casinoFootInside();if (inside !== false) return inside;
+    const decorFeet=()=>{const inside=casinoFootRenderable();if (inside !== false) return inside;
       return !globalThis.__pfpTutOpen && casinoStaffApproach(K.low, K.low ? 15 : 22);};
     const stoneSource=K.lods[0].children.find(o=>o.material===K.mats.solid);
     const litSource=K.lods[0].children.find(o=>o.material===K.mats.glow);
-    g.add(buildDoubloon(K.low,decorFeet,K.placements,stoneSource,litSource));
-    mountRooms(g,K.low,casinoFootInside); // Watching shared tables still requires actual interior feet.
+    g.add(buildDoubloon(K.low,decorFeet,K.placements,stoneSource,litSource,K.low?null:K.lods[1],casinoFootRenderable));
+    mountRooms(g,K.low,casinoFootInside,false,casinoFootRenderable); // Watching shared tables still requires actual interior feet.
   }
   try { casinoLookSetup(K, P); } catch (e) { console.warn('[casino] pass2 look', e); }
   const dressInterior = () => {
@@ -382,7 +382,18 @@ export function buildCasino(roadY) {
   if (!prefetchDecor) dressInterior();
   if (CASINO_LAZY_ON) lazyCasinoTables(K, g, prefetchDecor);
   if (K.low) g.add(K.lods[0]);
-  else { const lod = new THREE.LOD(); lod.name = 'casino_lod'; K.lods.forEach((lv, i) => lod.addLevel(lv, i ? LOD_D : 0)); g.add(lod); }
+  else { const lod = new THREE.LOD(); lod.name = 'casino_lod'; K.lods.forEach((lv, i) => lod.addLevel(lv, i ? LOD_D : 0)); g.add(lod);
+    const update=lod.update.bind(lod);
+    lod.update=cam=>{
+      update(cam);
+      // A boosted jump above the occupied footprint must not select the
+      // exterior-only packed LOD or hide the actual 3D table groups.
+      if(casinoFootRenderable()===true){
+        lod._currentLevel=0;
+        lod.levels.forEach(({object},i)=>{object.visible=i===0;});
+      }
+    };
+  }
   // warm chandelier light (desktop only, a fixed count so shaders never recompile): [AAA] the grand chandelier + down the wing, hung under the
   // raised ceilings (with the club, hall 11.2 m, wing 10.0 m), plus one low fill over the hall's tables. ?caslights=0 = off // [v394 hotfix] realtime casino point lights off by default after a GPU context-loss report; &caslights=1 to test
   if (!K.low && !/[?&]caslights=0(&|$)/.test(location.search)) {
@@ -417,12 +428,12 @@ export function v7Dealers(g, list, low = false) {
   const upd=dl.update.bind(dl);
   dl.update = cam => {
     upd(cam);
-    const playerInside=casinoFootInside();
+    const playerInside=casinoFootRenderable();
     if (playerInside === null) {
       if (!started && dl.getCurrentLevel()===0) { started=true; load().then(m => { if(m)list.forEach((row,i)=>spawn(row,i,m)); }); }
       return;
     }
-    const inside=playerInside && dl.getCurrentLevel()===0;
+    const inside=playerInside===true;
     const approaching=!inside && dl.getCurrentLevel()===0 && casinoStaffApproach(low);
     near.visible=inside||approaching;
     const now=performance.now(), dt=Math.min(.075,Math.max(0,(now-lastPose)*.001));

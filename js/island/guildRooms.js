@@ -223,7 +223,17 @@ export function guildRooms(P,s,{low=false,far=false}={}){
     for(let j=0;j<n;j++){
       for(const d of pair){
         const p=point(j,d*.49,.85),q=point(j+1,d*.49,.85);
-        Q('wood',wood[j%7],point(j,0,1),point(j+1,0,1),q,p);
+        if(fine){
+          // Keep the original flat stave planes; make the seams and grain
+          // continuous through the bulge, rather than growing the rack.
+          const a=point(j,0,1),b=point(j+1,0,1);
+          const along=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+          const panel=(c,l,h)=>Q('wood',c,along(a,b,l),along(a,b,h),along(p,q,h),along(p,q,l));
+          panel(0x533320,0,.045);
+          panel(wood[j%7],.045,.68);
+          panel(wood[(j+3)%7],.68,.965);
+          panel(0x73472c,.965,1);
+        }else Q('wood',wood[j%7],point(j,0,1),point(j+1,0,1),q,p);
         const k=d*.397;
         Q('iron',iron,point(j,k,.913),point(j+1,k,.913),point(j+1,k+.046*d,.902),point(j,k+.046*d,.902));
       }
@@ -237,6 +247,15 @@ export function guildRooms(P,s,{low=false,far=false}={}){
         face('wood',mahogany,u,y2,v+.496*l,2*r*Math.sqrt(.56-(j*.222)**2),.008);
       }
       disk('wood',mahogany,u,y-.36*r,v+.496*l,.058,.025,7);
+      // Cooper's burnt diamond and tally marks, adapted from the producer
+      // rack heads. Fit inside the existing display rim and tap clearance.
+      const mark=(a,b)=>[u+a*r,y+(b+.17)*r,v+.498*l];
+      for(const d of pair)for(const e of pair){
+        const pts=[mark(d*.19,0),mark(0,e*.085),mark(0,e*.128),mark(d*.254,0)];
+        Q('wood',0x512e1f,...(d*e>0?pts.reverse():pts));
+      }
+      const count=1+Math.abs(Math.round(u*3+y*2))%3;
+      for(let i=0;i<count;i++)face('wood',0x41211a,u+(i-(count-1)*.5)*r*.075,y+.162*r,v+.499*l,r*.027,r*.112);
     }
     if(tap){
       disk('brass',brass,u,y-.36*r,v+.49*l,.047,.142,8);
@@ -249,9 +268,37 @@ export function guildRooms(P,s,{low=false,far=false}={}){
     const tint=[0x486c49,0xb85c22,0x224b42,0x815128,0x486e70,0x7c2224][j%6];
     const r=h*(j%2?.167:.218);
     const profile=[[0,.96],[.564,1,tint],[.71,.31,tint],[.926,.31,tint],[1,.414,brass]];
-    lathe('glass',u,y,v,r,h,profile,fine?7:5);
-    face('cloth',j%3?linen:gold,u,y+h*.305,v+.983*r,r*1.29,.263*h);
-    if(fine)face('paint',color,u,y+h*.305,v+.996*r,r*.92,.064*h);
+    if(!fine){
+      lathe('glass',u,y,v,r,h,profile,5);
+      face('cloth',j%3?linen:gold,u,y+h*.305,v+.983*r,r*1.29,.263*h);
+      return;
+    }
+    // Seven producer-inspired rum bottle finishes. Preserve original
+    // maximum height/radius and the shelf count, pitch and placement.
+    const k=j%7, neck=[.287,.343,.372,.295,.38,.314,.312][k],
+      shoulder=[.48,.56,.61,.446,.49,.514,.637][k],
+      hue=[0x1e5642,0x8c471d,0x185159,0x566139,0x653125,0x1f615d,0x75642d][k],
+      paper=[0xd9b273,0xe7cf98,0xc6b989,0xd2a65e,0xd7c590,0xeddbb2,0xcfba7a][k],
+      seal=[0x732620,0x263d37,0x203447,0x832921,0x343739,0x892d26,0x472920][k];
+    const n=7, glassProfile=[[0,.96],[.056,1,hue],[shoulder,1,hue],[shoulder+.06,.91,hue],[.76,neck,hue],[.907,neck,hue],[.924,neck*1.33,seal],[.971,neck*1.33,seal],[1,neck*.91,0xa4794b]];
+    // Retain the original seven-sided orientation and bound.
+    lathe('glass',u,y,v,r,h,glassProfile,n);
+    const point=(a,b)=>[u+cos(tau*a/n)*r,y+b*h,v+sin(tau*a/n)*r];
+    const onFacet=(f,t,b,depth)=>{const a=point(f,b),z=point(f+1,b);
+      const x=a[0]+(z[0]-a[0])*t, zz=a[2]+(z[2]-a[2])*t;
+      return [u+(x-u)*depth,y+b*h,v+(zz-v)*depth];};
+    const wrap=(f,l,a,z,b,c,material,depth=1.006)=>Q(material,c,onFacet(f,l,a,depth),onFacet(f,l,b,depth),onFacet(f,z,b,depth),onFacet(f,z,a,depth));
+    // Follow the three front facets instead of floating a flat label
+    // in front of the glass; leave a glass gap at each outer edge.
+    for(const f of [0,1,2]){
+      const l=f===0?.75:0, z=f===2?.25:1;
+      wrap(f,l,.17,z,.43,paper,'cloth');
+      for(const b of [.193,.394])wrap(f,l,b,z,b+.013,seal,'paint',1.009);
+    }
+    const badge=k%3;
+    if(badge===0)Q('paint',seal,onFacet(1,.29,.30,1.01),onFacet(1,.5,.365,1.01),onFacet(1,.71,.30,1.01),onFacet(1,.5,.235,1.01));
+    else if(badge===1)wrap(1,.25,.25,.75,.35,seal,'paint',1.01);
+    else T('paint',seal,onFacet(1,.25,.25,1.01),onFacet(1,.5,.355,1.01),onFacet(1,.75,.25,1.01));
   }
   function runner(u,v,a,b){
     flat('velvet',color,u,.045,v,a,b);
@@ -313,13 +360,48 @@ export function guildRooms(P,s,{low=false,far=false}={}){
           const top=1.262;
           lathe('wood',a,top,v,.438,.974,[[0,.843],[.49,1,j?cedar:oak],[1,.851,oak]],fine?12:8);
           for(const t of [.123,.809])post('iron',iron,a,top+t,v,.93*.438,.066,low?8:12);
-          if(fine)post('wood',mahogany,a,top+.972,v,.05,.027,7);
+          if(fine){
+            // Keep exact standing cask loft and hoop dimensions. The lid
+            // receives planked end-grain, a small tally and the old bung.
+            const yy=top+.975;
+            for(let k=-2;k<=2;k++){
+              const offset=k*.117, half=Math.sqrt(.355**2-offset**2)-.008;
+              flat('wood',0x4d301d,a,yy,v+offset,2*half,.006);
+            }
+            for(const t of pair)flat('wood',0x89532f,a+t*.152,yy+.001,v+.037,.016,.12);
+            post('wood',mahogany,a,top+.972,v,.05,.027,7);
+          }
         }
       }
       for(const v of [-1.14,.17,1.49]){
         B('wood',oak,a,.672,v,.968,.824,1.268);
         for(const t of [-.316,.316])B('iron',iron,a,.672+t,v,1.006,.069,1.299);
-        if(fine)for(let i=-2;i<=2;i++)B('wood',mahogany,a-d*.487,.68,v+i*.237,.012,.705,.018);
+        if(fine){
+          // Bonded store casework: recessed grain colours and corner
+          // fittings sit on the original aisle-facing box, inside its
+          // existing iron-band and batten envelope.
+          const faceX=a-d*.487;
+          const panel=(kind,c,l,r,b,t,offset=0)=>{
+            const x=faceX-d*offset, pts=[[x,b,v+l],[x,b,v+r],[x,t,v+r],[x,t,v+l]];
+            Q(kind,c,...(d<0?pts.reverse():pts));
+          };
+          const grain=[0x956033,0xa57442,0x89532e,0xb07c4c];
+          for(let i=-2;i<=2;i++){
+            const c=v+i*.237;
+            B('wood',mahogany,faceX,.68,c,.012,.705,.018);
+            if(i<2){
+              const l=i*.237+.012,r=(i+1)*.237-.012;
+              panel('wood',grain[(i+2)%4],l,r,.34,.99,-.001);
+              panel('wood',0xb59162,l+.018,l+.025,.37,.965);
+            }
+          }
+          for(const t of pair){
+            for(const q of pair)panel('iron',0x433831,t*.53-.033,t*.53+.033,.672+q*.316-.022,.672+q*.316+.022,.004);
+          }
+          panel('wood',0x604025,.040,.197,.565,.745,.002);
+          panel('wood',0xb0804e,.055,.182,.578,.732,.003);
+          panel('wood',0x512e1f,.104,.133,.595,.715,.004);
+        }
       }
       for(let j=0;j<3;j++)flask(d*(2.22-.189*j),1.036,z+.05*cos(j*2),.39+.05*j,5+j+(d>0?1:0));
       B('wood',mahogany,d*1.235,1.082,z,.648,.097,.45,0,0,0);

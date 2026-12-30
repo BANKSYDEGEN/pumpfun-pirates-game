@@ -80,7 +80,7 @@ function setup(){
 }
 test('original station, launch, aiming, and packet match the newly fitted visible bore',()=>{
   const {battery,fx}=setup(),barrel=art.meshes[1],m=new T.Matrix4(),reach=art.guns[0].recoil;
-  assert.equal(reach,0);assert.deepEqual(battery.AIM,{yaw:.85,pitch:[-.30,.36],rest:-.02,reload:5});
+  assert.equal(reach,0);assert.deepEqual(battery.AIM,{yaw:.85,pitch:[-.30,.36],rest:-.02,reload:2});
   assert.deepEqual(battery.BALL,{speed:122,g:9.8,life:18});
   root.updateMatrixWorld(true);barrel.geometry.computeBoundingBox();
   for(const g of art.guns){

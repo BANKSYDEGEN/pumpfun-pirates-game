@@ -7,7 +7,7 @@
 //                on new feed data / once a minute); the chart feed only reads while you are inside or at the door (js/usa250/feed.js)
 // Copy + links: js/usa250/data.js (only the projects' own words, shortened). Village off (VILLAGE_ON false) = nothing at all.
 import * as THREE from 'three';
-import { buildResidence } from '../../usa250/architecture.js';
+import { buildResidence, buildResidenceFar } from '../../usa250/architecture.js';
 import { VILLAGE_ON, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, USA_PORTICO, lotFrame, floorOf } from '../village.js';
 import { USA250, BRAND, DIN_LOGO, STEPS, KEY_HOOK } from '../../usa250/data.js';
 // registered at module load so it runs before the dock's capture-phase walker keys (the open walkthrough owns the keyboard)
@@ -115,16 +115,34 @@ function chartStatus(board,text){
   g.fillStyle=BRAND.white;g.font='bold 26px Arial, sans-serif';g.fillText(text,320,323);
   g.restore();t.needsUpdate=true;
 }
+// A compact visual proxy uses the same local frame and sign artwork as
+// the full residence. Keep it separate from the existing editable shell.
+function distantResidence({uTime}={}){
+  const far=new THREE.Group();far.name='area_usa250_far';if(!F||!S.t2w)return far;
+  const root=new THREE.Group();root.name='usa250_hall_far';root.position.set(S.at[0],Y,S.at[1]);root.rotation.y=S.yaw;far.add(root);
+  const model=buildResidenceFar(uTime);root.add(model);far.selectRange=model.selectRange;
+  if(typeof document!=='undefined'){
+    const cv=document.createElement('canvas');cv.width=640;cv.height=144;drawAtlas(cv);const t=tex(cv);
+    const im=img();if(im&&!im.complete)im.addEventListener('load',()=>{drawAtlas(cv);t.needsUpdate=true;},{once:true});
+    for(const [q,ry] of [[SPOTS.signFront,0],[SPOTS.signSide,-Math.PI/2]]){
+      const m=plane(t,q.w,q.h);m.position.set(q.u,q.y,q.v);m.rotation.y=ry;root.add(m);
+    }
+  }
+  return far;
+}
 let wallMod = null;
 export default {
   id: 'usa250', name: '$USA250 / USA250 DIN hall (village #23)', rect: S.rect,
   terrain: { pads: [], paths: [] },
+  nearRadius:[92,145],loadRadius:[136,198],
+  farShowFloor:1180,retainBeyond:25,releaseNearOnRetreat:true,
+  buildFar:distantResidence,
   register(h) { if (!F || !h.townToWorld) return; S.t2w = h.townToWorld; const fr = frame(S.t2w); S.yaw = fr.yaw; S.at = fr.p(0, 0);
     const cs = [[-Wd / 2 - 8, -Dd / 2 - 8], [Wd / 2 + 8, Dd / 2 + 8], [-Wd / 2 - 8, Dd / 2 + 8], [Wd / 2 + 8, -Dd / 2 - 8]].map(([u, v]) => fr.p(u, v));
     S.rect[0] = Math.min(...cs.map(c => c[0])); S.rect[1] = Math.max(...cs.map(c => c[0])); S.rect[2] = Math.min(...cs.map(c => c[1])); S.rect[3] = Math.max(...cs.map(c => c[1]));
     const D = SPOTS.desk, dc = fr.p(D.u, D.v); h.addBox(dc[0], dc[1], D.w, D.d, fr.yaw);   // desk collider = the desk art (5.6 x 1.1)
     for (const q of interactSpots(S.t2w)) h.INTERACT.push(q); },
-  build({ low }) {
+  build({ low, uTime, farPreview }) {
     const near = new THREE.Group(); near.name = 'area_usa250'; if (!F || !S.t2w) return { near };
     const root = new THREE.Group(); root.name = 'usa250_hall'; root.position.set(S.at[0], Y, S.at[1]); root.rotation.y = S.yaw; near.add(root);
     // The old provisional furniture/flag rug is replaced, not reused as
@@ -147,7 +165,7 @@ export default {
       boards.chart = { cv: cc, t: ct }; root.updateMatrixWorld(true);
       chartStatus(boards.chart, 'Loading chart…'); };
     let feed = null, loading = false, retryAt = 0;
-    return { near, onDispose: residence.dispose, tick(t, cam) {
+    return { near, far:farPreview||distantResidence({uTime}), onNearDispose:residence.dispose, onDispose: residence.dispose, tick(t, cam) {
       residence.update(t);
       if (!cam) return; const dx = cam.x - S.at[0], dz = cam.z - S.at[1], dd = Math.hypot(dx, dz); if (dd > 45) return;
       if (!boards) { makeBoards().catch(() => {}); return; }

@@ -1,3 +1,4 @@
+import { buildHQFar } from '../pumpfun/gatehouse.js';
 import { GUILD_PET } from '../island/guildSwitch.js';
 import { gfxFlags } from '../phoneMode.js';
 import { warmBuildingGPU } from './gpuWarmup.js';
@@ -20,23 +21,30 @@ export const PET_STREAM = Object.freeze({prepare:36, draw:22, actors:17, keeperL
 const localIdle=()=>new Promise(resolve=>typeof requestIdleCallback==='function'?requestIdleCallback(resolve,{timeout:240}):setTimeout(resolve,0));
 export function createPumpfun({world,layout,camera,canvas,low=false}) {
  const root=new THREE.Group();root.name='pumpfun_hq';root.position.set(t2w(0,0)[0],0,t2w(0,0)[1]);root.rotation.y=t2wYaw(0);(world.footGroup||world.root).add(root);
- // A distant, texture-free shell only; expensive detail, canvases, pets and keeper load near their respective rooms.
- const proxy=new THREE.Group(); // Shell is merged into the plaza stone kit, not a mismatched distant box.
+ // Use the real new exterior's economical distant variant, not the old
+ // castle shell. Full hall/boards/near finish still load only on approach.
+ let farArt=null;
  const coast=(world.footGroup||world.root).getObjectByName('foot_coast');
  const originalShell=coast?.children.filter(o=>o.userData.visualSection==='hq_legacy_shell')||[];
  const producerShell=coast?.children.filter(o=>o.userData.visualSection==='hq_producer_shell')||[];
  const tracks=new Set(originalShell);
  const savedParts=[...(coast?.userData.kitItems?.values()||[])].filter(it=>it.ranges.some(([m])=>tracks.has(m)));
  const upgradeAvailable=!!(originalShell.length&&producerShell.length);
+ if(upgradeAvailable)try{farArt=buildHQFar();root.add(farArt);}catch(e){console.warn('[pumpfun] HQ distance art unavailable',e.message);}
  function switchHQ(on){
   const editing=globalThis.document?.documentElement?.classList?.contains('pfp-tedit')||savedParts.some(it=>it.cur);
-  const showUpgrade=!!(on&&upgradeAvailable&&hq?.buildingUpgrade&&!editing);
+  const nearReady=!!(on&&hq?.buildingUpgrade);
+  const failedNear=!!(on&&hq&&!hq.buildingUpgrade);
+  const showUpgrade=!!(upgradeAvailable&&!editing&&!failedNear&&(nearReady||farArt));
   for(const mesh of originalShell)mesh.visible=!showUpgrade;
   for(const mesh of producerShell)mesh.visible=showUpgrade;
-  hq?.setBuildingUpgrade?.(showUpgrade);
+  if(farArt)farArt.visible=showUpgrade&&!nearReady;
+  hq?.setBuildingUpgrade?.(showUpgrade&&nearReady);
  }
- // Always leave the indexed original visible before near geometry is ready.
- for(const mesh of producerShell)mesh.visible=false;
+ // The genuine far art is ready before the first frame. Keep the indexed
+ // shell only as a fallback for an edit or if constructing the art fails.
+ for(const mesh of originalShell)mesh.visible=!farArt;
+ for(const mesh of producerShell)mesh.visible=!!farArt;
 
 
  let preloadedHQ=false;
@@ -54,7 +62,7 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
  const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();let down=null;
  function localPoint(p){return w2t(...layout.harborToFoot(p.x,p.z));}
  function loadRender(){return loading||(loading=import('../pumpfun/render.js').then(m=>(mod=m)).catch(e=>{loading=null;console.warn('[pumpfun] render unavailable',e.message);}));}
- function dress(){if(hq||!mod)return;try{hq=mod.buildHQ(low,{deferPanels:true,buildingUpgrade:upgradeAvailable});hqBoardAt=dexAt=0;root.add(hq.group);proxy.visible=false;try{dex=mod.attachDexPanel?.(hq,low,compact)||null;dexRev=-1;}catch(e){console.warn('[pumpfun] dex panel skipped',e.message);dex=null;}try{walls=mod.attachWallPanels?.(hq,low,compact)||[];wallRev=-1;}catch(e){console.warn('[pumpfun] wall boards skipped',e.message);walls=[];}hq.finalizePanels?.();}catch(e){console.warn('[pumpfun] hall detail unavailable',e.message);hq=null;mod=null;loading=Promise.resolve();}}
+ function dress(){if(hq||!mod)return;try{hq=mod.buildHQ(low,{deferPanels:true,buildingUpgrade:upgradeAvailable});hqBoardAt=dexAt=0;root.add(hq.group);try{dex=mod.attachDexPanel?.(hq,low,compact)||null;dexRev=-1;}catch(e){console.warn('[pumpfun] dex panel skipped',e.message);dex=null;}try{walls=mod.attachWallPanels?.(hq,low,compact)||[];wallRev=-1;}catch(e){console.warn('[pumpfun] wall boards skipped',e.message);walls=[];}hq.finalizePanels?.();}catch(e){console.warn('[pumpfun] hall detail unavailable',e.message);hq=null;mod=null;loading=Promise.resolve();}}
  function preparePetDress(){
   if(petDress||petLoad||petTried>=2||performance.now()<petRetryAt)return;
   petLoad=loadRender().then(async()=>{
@@ -228,7 +236,7 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
  function update(on,position,t){active=!!on&&!document.hidden;lastPos=position||null;const [lx,lz]=position?localPoint(position):[1e6,1e6];nearHQ=active&&hqDistance(lx,lz)<32;approachHQ=active&&hqDistance(lx,lz)<70;petDist=Math.hypot(lx-PET_SHOP.lx,lz-PET_SHOP.lz);nearPet=active&&petDist<PET_STREAM.actors;
   if(!active){close();switchHQ(false);if(hq)hq.group.visible=false;if(petDress)petDress.visible=false;petActors.visible=false;petKeeper.visible=false;return;}
   if(nearHQ)preloadedHQ=false;
-  const dist=hqDistance(lx,lz);if(hq&&dist>(preloadedHQ?180:70)){try{hq.dispose();}catch(e){}hq=null;rev=-1;dex=null;walls=[];}proxy.visible=dist>=40||!hq;if(dist<40&&!hq)loadRender().then(dress).catch(()=>{});switchHQ(dist<40);if(hq){hq.group.visible=dist<40;
+  const dist=hqDistance(lx,lz);if(hq&&dist>(preloadedHQ?180:70)){try{hq.dispose();}catch(e){}hq=null;rev=-1;dex=null;walls=[];}if(dist<40&&!hq)loadRender().then(dress).catch(()=>{});switchHQ(dist<40);if(hq){hq.group.visible=dist<40;
    const now=Date.now();if(nearHQ&&now-boardCheckAt>=250){boardCheckAt=now;camera.updateMatrixWorld();boardVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);boardFrustum.setFromProjectionMatrix(boardVP);const logos=mod?.logoRev?.()||0,revision=boardDataKey(marketFeed.state,'main',logos);
     if(boardVisible(hq.board)&&boardRefreshDue(rev,revision,hqBoardAt,now)){try{mod.drawHQBoard(hq.cv,marketFeed.state,now);hq.tex.needsUpdate=true;rev=revision;hqBoardAt=now;}catch(e){console.warn('[pumpfun] board draw',e.message);}}
     if(dex&&boardVisible(dex.mesh)&&boardRefreshDue(dexRev,boardDataKey(marketFeed.state,'dexpaid',logos),dexAt,now)){try{mod.drawDexPanel(dex.cv,marketFeed.state,now,compact);dex.tex.needsUpdate=true;dexRev=boardDataKey(marketFeed.state,'dexpaid',logos);dexAt=now;}catch(e){console.warn('[pumpfun] dex panel draw',e.message);dex=null;}}

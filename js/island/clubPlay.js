@@ -237,7 +237,7 @@ export function roomTick(t,now){
  if(dt>1400)t.motion.length=0;
  t.group.updateMatrixWorld(true);
 }
-export function mountRooms(root,low=false,probe=null,preview=false){
+export function mountRooms(root,low=false,probe=null,preview=false,renderProbe=null){
  root.userData.cardSeats=[true,true,true,true];
  for(const [id,[x,y,z,angle,width,game]] of Object.entries(surfaces)){
    const group=new T.Group();group.name='shared_'+id;group.position.set(x,y,z);group.rotation.y=angle;
@@ -253,7 +253,12 @@ export function mountRooms(root,low=false,probe=null,preview=false){
    if(prior)roomTick(prior,now);
    if(now<due||waiting)return;
    due=now+1500;
-   if(!probe()||document.hidden){if(prior){clear(prior);prior.key='';prior=null;}return;}
+   if(!probe()||document.hidden){
+     // Keep cards/chips already presented during a jump. No new watch
+     // request occurs without strict interior feet, and hidden tabs still clear.
+     if(!document.hidden&&renderProbe?.()===true)return;
+     if(prior){clear(prior);prior.key='';prior=null;}return;
+   }
    let pick=null,min=low?4.6:7;
    for(const t of rooms.values()){
      const d=t.group.getWorldPosition(pos).distanceTo(cam.position);

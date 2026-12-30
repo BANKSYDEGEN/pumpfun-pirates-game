@@ -27,6 +27,23 @@ export function casinoFootInside(margin = 0) {
     // The existing opening between the hall and wing spans this half-metre gap.
     (lx>CASINO_HALL.inner.lx1 && lx<CASINO_WING.inner.lx0 && Math.abs(lz-CASINO_HALL.lz)<2.2);
 }
+// Display availability is horizontal room membership, not interaction reach.
+// On-foot jumps (including admin boosted jumps) may be much higher than the
+// 1.6m strict table threshold. Keep the interior and dealer art present without
+// allowing polling at altitude. The walker probe still excludes boats,
+// flyovers, house/zipline views and tutorials; reject subsurface positions.
+export function casinoFootRenderable() {
+  if (!footProbe) return null;
+  const p=footProbe();
+  if(!p||p.length<3||!p.every(Number.isFinite))return false;
+  const [lx,lz]=w2t(p[0],p[1]);
+  if(p[2]<CASINO_Y-1.6)return false;
+  if(CLUB_ON && (Math.abs(lx-35.15)<1.2||Math.abs(lx-22.67)<1.22) && lz>=-58.83 && lz<=-57.51)return true;
+  if(CLUB_ON && CLUB_ROOMS.some(({rect})=>inRect(rect,lx,lz,0)))return true;
+  return inRect(CASINO_HALL.inner,lx,lz,0) ||
+    inRect(CASINO_WING.inner,lx,lz,0) ||
+    (lx>CASINO_HALL.inner.lx1 && lx<CASINO_WING.inner.lx0 && Math.abs(lz-CASINO_HALL.lz)<2.2);
+}
 // Presentation-only porch corridor. The strict interior probe above still
 // exclusively gates the live tables/seat polling and gameplay interiors.
 export const CASINO_STAFF_APPROACH = Object.freeze({low:18,high:28});
@@ -52,11 +69,11 @@ export const lazyCasinoState = () => LAZY && { inside: LAZY.inside, approaching:
 
 if (typeof globalThis !== 'undefined') { globalThis.__ensureCasinoTables = ensureCasinoTables; globalThis.__ensureCasinoTablesAsync = ensureCasinoTables; }
 export function lazyCasinoTables(K, hall, prefetchDecor) {
-  const S = { inside: false, approaching: false, built: false, building: false, jobs: [], leftAt: 0, paused: false, builtCount: 0, mods: null };
+  const S = { inside: false, rendering: false, approaching: false, built: false, building: false, jobs: [], leftAt: 0, paused: false, builtCount: 0, mods: null };
   hall.userData.lazyCasino = S; LAZY = S;
   K.allowLiveTables = () => S.inside;
   const setVisible = (on) => { S.mods?.W?.setLiveTablesVisible(on); S.mods?.T?.setTables3dVisible(on); S.paused = !on; };
-  const runOne = (forced = false) => { S.scheduled = false; if (!forced && !S.inside && !S.approaching && (K.low || footProbe)) return; const j = S.jobs.shift(); if (!j) { S.building = false; S.built = true; return; } try { j(); S.builtCount++; } catch (e) { console.warn('[casino] lazy table', e); } if (!S.jobs.length) { S.building = false; S.built = true; } else if (!forced) schedule(); };
+  const runOne = (forced = false) => { S.scheduled = false; if (!forced && !S.inside && !S.rendering && !S.approaching && (K.low || footProbe)) return; const j = S.jobs.shift(); if (!j) { S.building = false; S.built = true; return; } try { j(); S.builtCount++; } catch (e) { console.warn('[casino] lazy table', e); } if (!S.jobs.length) { S.building = false; S.built = true; } else if (!forced) schedule(); };
   const schedule = () => { if (S.scheduled) return; S.scheduled = true; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(() => runOne(), 0)); else setTimeout(() => runOne(), 16); };
   // [v667] the modules are loaded on demand (an async import), so a table opened right after walking in found NO table yet and fell back to the flat 2D panel.
   // makeJobs() / drain() now run as soon as the modules are there, and ensure() hands back a promise the table UIs wait on.
@@ -110,13 +127,15 @@ export function lazyCasinoTables(K, hall, prefetchDecor) {
     const p = cam.position, m = S.inside ? OUT_M : IN_M, B = S.box, inBox = !!B && !B.isEmpty() && p.x >= B.min.x - m && p.x <= B.max.x + m && p.z >= B.min.z - m && p.z <= B.max.z + m;
     const feet = casinoFootInside();
     const inside = (feet ?? (inBox || casinoZone(p.x, p.z, S.inside))) || viewing();
-    const approaching = !inside && feet !== null && casinoStaffApproach(K.low, K.low ? 12 : 18);
-    const changed = approaching !== S.approaching || inside !== S.inside;
+    const rendering = inside || casinoFootRenderable()===true;
+    const approaching = !rendering && feet !== null && casinoStaffApproach(K.low, K.low ? 12 : 18);
+    const changed = approaching !== S.approaching || rendering !== S.rendering || inside !== S.inside;
     S.approaching = approaching;
-    S.inside = inside;
-    if(prefetchDecor && !K.decorReady && !inside && !approaching && feet!==null && casinoStaffApproach(K.low))
+    S.inside = inside; // K.allowLiveTables continues to use the strict probe.
+    S.rendering = rendering;
+    if(prefetchDecor && !K.decorReady && !rendering && !approaching && feet!==null && casinoStaffApproach(K.low))
       K.warmDecor?.();
-    if (inside || approaching) {
+    if (rendering || approaching) {
       S.leftAt = 0;
       if (changed || (retryAt ? now>=retryAt : S.paused)) start();
     } else if (changed) {

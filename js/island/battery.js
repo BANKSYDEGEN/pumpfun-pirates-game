@@ -39,7 +39,7 @@ export const MAG = { a: -1.95, r: 16.5, w: 6.2, d: 4.6 };
 const magAt = (x, y) => { const a = MAG.a, lx0 = BATTERY.lx + Math.sin(a) * MAG.r, lz0 = BATTERY.lz + Math.cos(a) * MAG.r;   // magazine-local (x along the arc, y in) -> town
   return [lx0 + x * Math.cos(a) - y * Math.sin(a), lz0 - x * Math.sin(a) - y * Math.cos(a)]; };
 export const MAG_COLLIDERS = [{ box: magAt(0, 0), w: MAG.w + 0.5, d: MAG.d + 0.5 }, { box: magAt(0, MAG.d / 2 + 0.85), w: MAG.w + 0.1, d: 1.7 }, { circ: magAt(2.0, MAG.d / 2 + 2.05), r: 0.95 }];
-export const AIM = { yaw: 0.5, pitch: [0.03, 0.45], rest: 0.1, reload: 5 };    // [v171] live shots: up to 0.45 rad (long range), 5 s reload    // radians either side of the embrasure; elevation range
+export const AIM = { yaw: 0.5, pitch: [0.03, 0.45], rest: 0.1, reload: 2 };    // Shared fixed land-gun reload (Cannon Hill, Crown Citadel, Pilly Island)    // radians either side of the embrasure; elevation range
 
 const rectD = (lx, lz, R) => Math.hypot(Math.max(R.lx0 - lx, 0, lx - R.lx1), Math.max(R.lz0 - lz, 0, lz - R.lz1));
 const near = (lx, lz) => lx > 96 && lx < 214 && lz > -24 && lz < 80;
