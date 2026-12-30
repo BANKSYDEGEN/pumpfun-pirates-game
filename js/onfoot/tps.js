@@ -14,9 +14,10 @@
 // marker (X) + the hit sound; each shot kicks (phone: the camera, PC: the reticle). Stats, reload, KOs and the boost rules are battle.js's,
 // unchanged. Off in build mode, paused and on the leaderboard board; while knocked out it stays.
 import * as THREE from 'three';
+import { activeFittingArt } from '../musketFittingArt.js';
 import { padActive } from '../gamepad.js'; // [Emerly gamepad] a pad on a PC aims like the phone: over the shoulder, centre crosshair, right stick looks
 import { pillyRay } from '../raiderMotion.js';
-import { TPS, tpsOn, sensLoad, sensSave, spreadTarget, spreadReal, approach, aimDir, shoulderCam, yawTo, angleTo, raySphere, rayCyl, spreadPx, zoomWindow, clamp, adsZoomAt, adsLookScale, hasScope } from './tpsMath.js';
+import { TPS, tpsOn, sensLoad, sensSave, spreadTarget, spreadReal, approach, aimDir, shoulderCam, yawTo, angleTo, raySphere, rayCyl, spreadPx, zoomWindow, clamp, adsZoomAt, adsZoom, adsLookScale, hasScope } from './tpsMath.js';
 
 export const TPS_ON = tpsOn(typeof location !== 'undefined' ? location.search : '');
 
@@ -56,6 +57,7 @@ html.dk-touch.tps-on #bt-atk{width:108px;height:108px;font-size:32px;right:calc(
 #tps-scope .xh .l,#tps-scope .xh .r{width:14px;height:2px;top:-1px}
 #tps-scope .xh .l{left:-28px}#tps-scope .xh .r{left:14px}
 #tps-scope .xh .d{width:3px;height:3px;left:-1.5px;top:-1.5px;border-radius:50%;background:#ffe2a8}
+#tps-scope .lens-label{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);font:700 13px system-ui,sans-serif;letter-spacing:.1em;color:#ffe2a8;text-shadow:0 1px 3px #000;background:#14242ac9;border:1px solid #b89b63;border-radius:5px;padding:4px 9px}
 #tps-scope.pc .xh{display:none} /* PC: vignette only; the cursor reticle is the aim */
 html.tps-menu #tps-scope{display:none!important;opacity:0}
 `;
@@ -71,7 +73,7 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
   const el = (tag, id, html = '') => { const e = document.createElement(tag); e.id = id; e.innerHTML = html; document.body.appendChild(e); return e; };
   const xh = el('div', 'tps-x', '<i class="d"></i><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i>'), hm = el('div', 'tps-hm', '<i></i><i></i><i></i><i></i>');
   const adsB = el('button', 'tps-ads', 'AIM'), swB = el('button', 'tps-sw', '⇄');
-  const scopeOv = el('div', 'tps-scope', '<div class="xh"><i class="d"></i><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>');
+  const scopeOv = el('div', 'tps-scope', '<div class="xh"><i class="d"></i><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div><span class="lens-label"></span>');
   adsB.type = swB.type = 'button';
   adsB.setAttribute('aria-label', 'Hold to aim');
   swB.setAttribute('aria-label', 'Switch shoulder');
@@ -84,7 +86,14 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
   stopBtn(adsB, () => { st.adsHeld = true; adsB.classList.add('on'); }, () => { st.adsHeld = false; adsB.classList.remove('on'); });
   stopBtn(swB, swap);
   // look: a touch on the right side (runs before the walker's own drag look); aim assist slows it near a target / pirate
-  const gunAccLive = () => (typeof window !== 'undefined' ? window.PFP_GUN_ACC : null); // [v351] fitted on the ACTIVE equipped musket
+  const lensLabel = scopeOv.querySelector('.lens-label');
+  const gunAccLive = () => {
+    const acc=typeof window !== 'undefined' ? window.PFP_GUN_ACC : null;
+    // activeFittingArt is populated only by the confirmed equipped instance
+    // and validates the saved lens against its level and actual fitted scope.
+    const lens=activeFittingArt().scope;
+    return acc?.scope&&lens?{...acc,scopeLens:lens}:acc;
+  }; // [v351] fitted on the ACTIVE equipped musket
   function look(dx, dy, k) { const w = W(); let a = k * st.sens * adsLookScale(st.ads, gunAccLive());
     const o = camera.position.toArray(), d = aimDir(w.camYaw, st.pitch + st.kick); if (pointers().some(p => angleTo(o, d, p) < TPS.assist.cone)) a *= TPS.assist.k;
     w.camYaw -= dx * a; st.pitch = clamp(st.pitch - dy * a, TPS.pitch[0], TPS.pitch[1]); w.look = performance.now(); }
@@ -196,6 +205,7 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     w.lookK = adsLookScale(st.ads, acc); // [v351] PC left-drag look slows while scoped (walker.js)
     const scoped = hasScope(acc) && st.ads > 0.55;
     scopeOv.classList.toggle('on', scoped && !blocked());
+    if(scoped&&lensLabel){const text=adsZoom(acc)+'×';if(lensLabel.textContent!==text)lensLabel.textContent=text;}
     doc.classList.toggle('tps-menu', blocked());
     st.eyeZoom = zoom;
     if (w.eyeView) {

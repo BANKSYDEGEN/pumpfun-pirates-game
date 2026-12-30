@@ -478,3 +478,7 @@
 
 #island-shop[data-tab=muskupg] .musk-work-art{font:600 34px/1 system-ui,sans-serif}
 #island-shop[data-tab=muskupg] .musk-work-picture{place-content:center;text-align:center}
+
+#island-shop[data-tab=muskupg] .musk-work-route { background:linear-gradient(135deg,#203d40,#10252b); border-color:#c6a266; }
+#island-shop[data-tab=muskupg] .musk-work-route .ishop-act { min-height:44px; width:100%; margin:0; white-space:normal; font-size:clamp(12px,1.35vw,17px); }
+#island-shop[data-tab=muskupg] .musk-work-route p { font:500 11px/1.4 system-ui,sans-serif; color:#dce5df; }

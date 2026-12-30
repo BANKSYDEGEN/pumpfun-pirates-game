@@ -74,3 +74,12 @@ test('v351: GUN_ACC fx label + tps.js wires the shared helper on all three paths
   const walk = readFileSync(new URL('../js/onfoot/walker.js', import.meta.url), 'utf8');
   assert.match(walk, /lookK/);
 });
+
+test('each unlocked lens uses its game-camera zoom; missing scope and malformed style never magnify',()=>{
+  for(const [scopeLens,zoom] of [['brass',3],['deck',2],['lookout',4],['horizon',6],['other',3]]){
+    const acc={scope:'val:acc_scope',scopeLens};
+    near(adsZoomAt(1,acc),zoom);near(adsZoomAt(0,acc),1);
+    near(adsLookScale(1,acc),TPS.adsSens*TPS.zoom/zoom);
+    near(adsZoomAt(1,{scopeLens}),TPS.zoom);
+  }
+});

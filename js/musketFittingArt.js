@@ -1,4 +1,4 @@
-// Presentation only: these styles never enter combat stats, inventory, or multiplayer.
+// Local presentation preferences (scope lens also sets the game camera zoom). Never enter combat stats, inventory, or multiplayer.
 import { muskLevelOf } from './inventory/catalog.js';
 
 export const FITTING_ART = Object.freeze({

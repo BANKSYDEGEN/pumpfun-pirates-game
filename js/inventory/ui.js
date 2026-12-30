@@ -294,7 +294,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const slots = () => [...data.items.filter(s => s && KEY_RE.test(s.item) && Number.isSafeInteger(s.qty) && s.qty>0).map(s => ({ key: s.item, qty: s.qty, kit: s.kit, tradeable: s.tradeable, info: infoOf(s.item) })).filter(s => s.info),
     ...data.maps.filter(validMap).map(m => ({ chart: treasure?.describeTreasure?.(m), key: 'map:' + m.id, qty: 1, tradeable: 1, map: m, info: { ...infoOf('map:' + m.id), rarity: m.tier, name: `${m.tier.toUpperCase()} MAP` } }))];
   let group='all', query='', sort=getSort('inv'), pins=new Set(), locks=new Set(), prefFor='';
-  let seq=0, revision=0, dataFor='', dataOwner=null, loading=false, failed=false, previousFocus=null;
+  let seq=0, revision=0, dataFor='', dataOwner=null, loading=false, failed=false, previousFocus=null, gunsmithSelect=null;
   const arranging=()=>moveFrom!==-1||splitAsk;
   function resetAction(){
     sel=null;selI=-1;selE='';moveFrom=-1;moveAmt=0;splitAsk=false;splitTo=-1;cancel();menuClose();
@@ -313,6 +313,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const canAct=()=>!busy&&!failed&&!loading&&(!dataFor||dataFor===who()&&dataOwner?.());
   function filter(groupName,term,sorting){
     if(arranging())return;
+    gunsmithSelect=null;
     group=groupName;query=term;sort=sorting;
     resetAction();render();$('.iv-grid').scrollTop=0;
   }
@@ -516,6 +517,13 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         }else pruneGunAcc(accWho(),k=>qtyOf(k)>0);
         migrateLegacyAcc();
       }
+      // One-time UI focus only, after the current identity's actual inventory
+      // arrives. Never choose a synthetic or other account's gun instance.
+      if(gunsmithSelect&&gunsmithSelect()&&mode==='bag'&&group==='arms'&&query==='musket'&&el.classList.contains('on')){
+        const g=eqGun(),key=eqKey('musket');
+        if(EQS&&g?.gid&&g.item===key){selE='musket';selI=-2;sel=key;}
+        gunsmithSelect=null;
+      }
       return r;
     }catch{if(!stale())failed=true;return null;}
     finally{
@@ -708,7 +716,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         panel.onchange=event=>{
           const control=event.target,slot=control.dataset.fitArt,current=eq?eqGun():gunOfBag(selI);
           if(!slot||!canAct()||dataFor!==who()||!gun?.gid||current?.gid!==gun.gid||current.item!==s.key||picked()?.key!==s.key)return;
-          chooseFittingArt(current,slot,control.value);
+          if(chooseFittingArt(current,slot,control.value)&&slot==='scope'){render();$('.iv-act [data-fit-art="scope"]')?.focus({preventScroll:true});}
         };
         // Use existing receipt-backed fitting action from this exact equipped
         // musket panel. No virtual fitting or optimistic grant.
@@ -1005,9 +1013,11 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     }
     return true;
   }
-  function open(m='bag'){
+  function open(m='bag',musketFocus=false){
     mode=m;prefFor='';trade.reset();poleError='';
     resetFilter();resetAction();loadPrefs();
+    gunsmithSelect=musketFocus?receiptIsCurrent():null;
+    if(musketFocus){group='arms';query='musket';}
     if(dataFor&&(dataFor!==who()||dataOwner&&!dataOwner())){
       data={items:[],maps:[],flags:{},equipped:{}};listings=[];view=[];order=null;dataFor='';dataOwner=null;
       restored=false;legacyMigrated=false;setGunInstances([]);accWho();
@@ -1018,12 +1028,14 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if(mode==='bag')shopProvider().then(p=>p?.load?.()).then(()=>{if(el.classList.contains('on'))renderEquipment();}).catch(()=>{});
   }
   function close(){
+    gunsmithSelect=null;
     trade.closed();picker.close();resetAction();el.classList.remove('on');
     if(previousFocus?.isConnected)previousFocus.focus?.({preventScroll:true});
     previousFocus=null;
   }
   // [shop-crash] 'pfp-shop' is shared: js/islandShop.js (Pet Store / Crew Shop / gear / weapon shops) fires it with { open, vendor } on EVERY
   // open AND close. Only the plaza shop triggers (js/island/areas/invShops.js) send { shop }; anything else used to pop the INVENTORY over the shop.
+  window.addEventListener('pfp-gunsmith-inventory',()=>open('bag',true));
   window.addEventListener('pfp-parrot-equipped', () => { if (el.classList.contains('on')) refresh(); });
   window.addEventListener('pfp-shop', (e) => { const m = e.detail?.shop; if (m === 'fish' || m === 'antiques' || m === 'market') open(m); });
   // island earnings -> the server (it decides what lands in the bag): a reeled-in fish (server-rolled species), an idol shard / river pearl

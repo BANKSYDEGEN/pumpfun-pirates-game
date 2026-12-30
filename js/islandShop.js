@@ -23,8 +23,9 @@ import { chooseHat, getLocalGear, setLocalGear, getLocalColors } from './pirateG
 import { openGearColorPicker, openWardrobePalette, wardrobePalette, wardrobeToneName } from './gearColorPicker.js';
 
 import { FITTING_ART } from './musketFittingArt.js';
+import { scopeLensZoom } from './onfoot/tpsMath.js';
 import { itemImg } from './inventory/itemArt.js';
-import {GUNSMITH_TIER_PARTS,GUNSMITH_ATTACHMENT_PARTS} from './gunsmithContract.js';
+import {GUNSMITH_TIER_PARTS,GUNSMITH_ATTACHMENT_PARTS,gunsmithLevelParts} from './gunsmithContract.js';
 import { MUSK_TRACKS, MUSK_SKIN, muskKey, muskLevels, setMuskLevels, muskUpgOn, gunAccOn, GUN_ACC, RANK_CAP } from './musketUpgrades.js'; // The walk-in pet counter has exactly two purchases. Management stays in the hull.
 function renderPetStore() {
   stopPreview();
@@ -532,6 +533,9 @@ function renderMuskUpg() {
   }
   const mode=state.source==='mock'?'off':state.gunsmith?.mode,active=mode==='active',available=mode==='off'||active;
   const money=active?state.gunsmith.parts:state.gold;const owner=active?state.gunsmith.owner:state.owner;
+  // Show spendable Parts directly in the header, particularly on mobile
+  // where the footnote is hidden. Never present unavailable as a zero balance.
+  if(state.source!=='mock'&&mode!=='off')$('.ishop-purse',root).textContent=active?(owner?'OWNER · ':'')+String(money)+' PARTS':mode==='loading'?'PARTS …':'PARTS —';
   const fmtPrice=n=>active?`${n} Musket Parts`:fmtGold(n);
   const cards = [];
   if (muskUpgOn()) for (const t of MUSK_TRACKS) t.cost.forEach((c, i) => cards.push({ kind: 'upg', t, n: i + 1, price: active?GUNSMITH_TIER_PARTS[i]:c, key: muskKey(t.id, i + 1) }));
@@ -552,12 +556,19 @@ function renderMuskUpg() {
     : workshopCardArt(x,true))+'</div>':'';
   const heading=x?esc(x.kind==='acc'?x.it.name:x.t.name+' '+'I'.repeat(x.n)):'';
   const finishGuide=x?.kind==='acc'&&FITTING_ART[x.it.acc]?
-    '<div class="musk-work-finishes"><small>Cosmetic finishes · musket level</small>'+
-    FITTING_ART[x.it.acc].map(([,name,level])=>'<span>'+esc(name)+'<b>Lv '+level+'</b></span>').join('')+'</div>':'';
+    '<div class="musk-work-finishes"><small>'+(x.it.acc==='scope'?'Scope lenses · unlocked by musket level':'Cosmetic finishes · musket level')+'</small>'+
+    FITTING_ART[x.it.acc].map(([id,name,level])=>'<span>'+esc(name)+(x.it.acc==='scope'?' · '+scopeLensZoom(id)+'×':'')+'<b>Lv '+level+'</b></span>').join('')+'</div>':'';
   const status=x?{owned:'Owned',locked:'Previous tier required',paused:'Gunsmith unavailable',buy:owner?'Free · Owner':fmtPrice(x.price),poor:fmtPrice(x.price)+(active?' · Insufficient Musket Parts':' · Insufficient Booty')}[st(x)]:'';
+  const levelTotal=Array.from({length:19},(_,i)=>gunsmithLevelParts(i+1)).reduce((n,v)=>n+v,0);
+  const workshopGuide=state.source==='mock'?'':`<section class="musk-work-ledger musk-work-route" aria-label="Musket workbench"><small>YOUR MUSKET · LEVELS &amp; FITTINGS</small><p>${active?(owner?'Owner upgrades are free.':esc(money)+' Musket Parts available · '+levelTotal+' Parts from Lv 1 to Lv 20.'):mode==='off'?'Check your exact musket for current upgrade costs.':mode==='loading'?'Checking gunsmith availability.':'Gunsmith unavailable; retry by reopening the counter.'}</p><button type="button" class="ishop-act big" data-work-own>UPGRADE / FIT MY MUSKET</button>${active?'<p>Find Parts in treasure chests, fishing, salvage and eligible field rewards. Base muskets still cost Booty.</p>':''}</section>`;
   det.innerHTML = '<div class="musk-work-detail">'+
-    (x?`<div class="musk-work-focus">${selectedArt}<div class="musk-work-copy"><small>${x.kind==='acc'?'ATTACHMENT':'ACCOUNT UPGRADE'}</small><h3>${heading}</h3><span class="musk-work-status">${status}</span><p>${esc(x.kind==='acc'?(GUN_ACC.find(a=>a.slot===x.it.acc)?.fx||''):x.t.fmt(x.t.mul[x.n-1]))}</p></div></div>${st(x)==='buy'? `<button type="button" class="ishop-act big" data-mb>${owner?'GET · FREE':'BUY · '+fmtPrice(x.price)}</button>` : ''}${x.kind==='acc'?'<p>Fit on the equipped musket from Inventory. Appearance styles do not change the effect.</p>':''}${finishGuide}`:'<p class="muted">Pick an upgrade or accessory.</p>')+
+    (x?`<div class="musk-work-focus">${selectedArt}<div class="musk-work-copy"><small>${x.kind==='acc'?'ATTACHMENT':'ACCOUNT UPGRADE'}</small><h3>${heading}</h3><span class="musk-work-status">${status}</span><p>${esc(x.kind==='acc'?(GUN_ACC.find(a=>a.slot===x.it.acc)?.fx||''):x.t.fmt(x.t.mul[x.n-1]))}</p></div></div>${st(x)==='buy'? `<button type="button" class="ishop-act big" data-mb>${owner?'GET · FREE':'BUY · '+fmtPrice(x.price)}</button>` : ''}${x.kind==='acc'?'<p>Fit on the equipped musket from Inventory. Scope lenses change view zoom only; other finishes are cosmetic.</p>':''}${finishGuide}`:'<p class="muted">Pick an upgrade or accessory.</p>')+
+    workshopGuide+
     `<section class="musk-work-ledger" aria-label="Owned account upgrades"><small>Account upgrades</small>${MUSK_TRACKS.map(t=>'<div class="musk-work-ledger-row">'+workshopMark(t.id)+'<span>'+esc(t.name)+'</span>'+workshopTiers(lv[t.id])+'<b>'+lv[t.id]+'/3</b></div>').join('')}${skinOn?'<small>Gilded finish unlocked</small>':''}</section><p class="muted">Shop tiers don’t add damage. Rank caps the tiers that apply: common ${RANK_CAP.common} · rare ${RANK_CAP.rare} · epic+ ${RANK_CAP.epic}.</p></div>`;
+  const ownButton=$('[data-work-own]',det);if(ownButton)ownButton.onclick=()=>{
+    if(!open||view.tab!=='muskupg'||!ownButton.isConnected)return;
+    closeShop();window.dispatchEvent(new CustomEvent('pfp-gunsmith-inventory'));
+  };
   const b = $('[data-mb]', det); if (b) b.onclick = async () => { b.disabled = true; b.textContent = '…';
     const visit=shopVisit, source=provider, vendor=view.vendor;
     const r=active?await provider.buyParts?.(x.kind==='acc'?x.key:'gear:'+x.key,state.gunsmith.scope):await (x.kind==='acc'?provider.buyAcc?.(x.key):provider.buy('gear',x.key)); if(visit!==shopVisit||source!==provider||vendor!==view.vendor)return;if (r?.state) state = r.state;

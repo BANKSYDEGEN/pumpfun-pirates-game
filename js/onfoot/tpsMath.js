@@ -50,7 +50,9 @@ export const zoomWindow = (ax, ay, W, H, z) => [ax - ax / z, ay - ay / z, W / z,
 
 // [v351] Brass Scope: shared ADS zoom for PC / phone / controller. acc = PFP_GUN_ACC (or { scope }) from the ACTIVE equipped musket; no scope / pistol-without-scope = base TPS.zoom.
 export const hasScope = (acc) => !!(acc && acc.scope);
-export const adsZoom = (acc) => (hasScope(acc) ? TPS.scopeZoom : TPS.zoom);
+// Game-camera lens choices only; no changes to damage, spread, range or peer stats.
+export const scopeLensZoom = id => id==='deck'?2:id==='lookout'?4:id==='horizon'?6:TPS.scopeZoom;
+export const adsZoom = (acc) => (hasScope(acc) ? scopeLensZoom(acc.scopeLens) : TPS.zoom);
 // eased absolute zoom at the current ADS blend (1 at hip -> adsZoom at full ADS)
 export const adsZoomAt = (ads, acc) => 1 + (adsZoom(acc) - 1) * clamp(ads, 0, 1);
 // look sensitivity scale: keep adsSens at unscoped ADS; when scoped, reduce proportionally to zoom so 3x is not twitchy (mouse / touch / pad)
