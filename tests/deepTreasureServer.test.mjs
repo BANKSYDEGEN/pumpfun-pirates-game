@@ -230,3 +230,31 @@ test('SQL migration 20261221020000_deep_treasure_claims.sql enforces RLS, servic
   assert.equal(loot['isl:barnacled_doubloons'], 1);
   assert.equal(loot['isl:black_pearl'], 1);
 });
+
+test('deep salvage discloses only an exact existing Parts ledger entry for its canonical receipt, without writing a grant',async()=>{
+  const receipt='dt_'+'a'.repeat(32);
+  for(const [label,rows,error,retry,expected] of [
+    ['confirmed',[{delta:3}],null,false,3],['same receipt replay',[{delta:3}],null,true,3],
+    ['pre-trigger legacy',[],null,false,undefined],['ambiguous',[{delta:3},{delta:3}],null,false,undefined],
+    ['invalid',[{delta:999}],null,false,undefined],['read unavailable',[{delta:3}],{code:'offline'},false,undefined],
+  ]){
+    const filters=[],rpc=[],query={
+      select(...v){filters.push(['select',...v]);return this;},
+      eq(...v){filters.push(['eq',...v]);return this;},
+      gt(...v){filters.push(['gt',...v]);return this;},
+      async limit(...v){filters.push(['limit',...v]);return {data:rows,error};},
+    };
+    const ctx={xpEnabled:false,db:{
+      async rpc(fn,args){rpc.push([fn,args]);return {data:{ok:true,site:'deep_blackwake',receipt,nextClaimAt:1750014400000,items:{'isl:sea_pearl':1},goods:{'isl:sea_pearl':1},retry},error:null};},
+      from(name){assert.equal(name,'pvp_inv_log');return query;},
+    },whoAmI:async()=>({pid:'dev:canonical',raw:'dev:synthetic',owner:false,wallet:null}),
+      ownedSet:async()=>new Set(['gear:scuba:scuba_kit']),getGear:async()=>({scuba:'scuba_kit'}),
+      json:(status,body)=>new Response(JSON.stringify(body),{status})};
+    const res=await deepTreasureAction(ctx,'deep_treasure_claim',{site:'deep_blackwake',reqId:'req-synthetic-parts',player:'dev:foreign',musketParts:999});
+    assert.equal(res.status,200,label);
+    const body=await res.json();assert.equal(body.musketParts,expected,label);
+    assert.deepEqual(body.items,{'isl:sea_pearl':1},label);
+    assert.equal(rpc.length,1,label);assert.equal(rpc[0][0],'pvp_deep_treasure_claim');
+    assert.deepEqual(filters,[['select','delta'],['eq','player_id','dev:canonical'],['eq','item','val:musket_parts'],['eq','source','find'],['eq','why','parts_wreck'],['eq','ref',receipt],['gt','delta',0],['limit',2]],label);
+  }
+});

@@ -260,6 +260,19 @@ type DeepTreasureCtx = {
 const missingDeepTreasure = (e: any) =>
   /pvp_deep_treasure_|PGRST202|42883|42P01/.test(`${e?.code || ""} ${e?.message || ""}`);
 
+// The existing AFTER INSERT claim trigger grants three Musket Parts, but
+// old claims can predate that trigger or have no grant. Disclose only the
+// exact committed inventory ledger receipt, never assume or re-award it.
+async function readWreckParts(db: any, pid: string, receipt: unknown): Promise<number | null> {
+  if (typeof receipt !== "string" || !/^dt_[a-f0-9]{32}$/.test(receipt)) return null;
+  try {
+    const { data, error } = await db.from("pvp_inv_log").select("delta")
+      .eq("player_id", pid).eq("item", "val:musket_parts").eq("source", "find")
+      .eq("why", "parts_wreck").eq("ref", receipt).gt("delta", 0).limit(2);
+    return !error && Array.isArray(data) && data.length === 1 && data[0]?.delta === 3 ? 3 : null;
+  } catch { return null; } // loot claim remains valid if optional receipt read is unavailable
+}
+
 export async function deepTreasureAction(
   ctx: DeepTreasureCtx,
   action: DeepTreasureAction,
@@ -311,6 +324,9 @@ export async function deepTreasureAction(
       items: data.items ?? {},
       goods: data.goods ?? {},
     };
+    // Scope is the canonical authenticated claim owner, not a request field.
+    const parts = await readWreckParts(ctx.db, who.pid, data.receipt);
+    if (parts !== null) out.musketParts = parts;
     if (data.retry === true) out.retry = true;
     return ctx.json(200, out);
   } catch (e: any) {

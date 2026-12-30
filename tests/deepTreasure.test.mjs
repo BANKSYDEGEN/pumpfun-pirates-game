@@ -157,3 +157,15 @@ test('client acknowledgement accepts each actual fixed-wreck server loot roll',a
  const {rollDeepTreasureLoot}=await import('../supabase/functions/pvp/deepTreasure.ts');
  for(const roll of [0,.35,.55,.78,.90,.98,.99999])assert(validatedTreasureLoot(site.id,rollDeepTreasureLoot(roll)));
 });
+
+test('deep treasure client shows Parts only from exact optional receipt, distinguishes prior recorded claim',async()=>{
+  for(const [parts,retry,expected] of [[3,false,true],[3,true,true],[undefined,false,false],[0,false,false],[6,false,false],['3',false,false]]){
+    const notes=[],refreshes=[];
+    const reply={ok:true,site:site.id,receipt:'dt_'+'a'.repeat(32),nextClaimAt:14400000,items:{'isl:sea_pearl':1},musketParts:parts,retry};
+    const d=createDeepTreasure({sample:()=>ctx,call:async()=>reply,notify:m=>notes.push(m),refresh:r=>refreshes.push(r),now:()=>0,requestId:()=> 'receipt-only'});
+    assert.equal(await d.claim(),true);assert.equal(refreshes.length,1);
+    assert.equal(/3 × MUSKET PARTS/.test(notes[0]),expected);
+    if(retry)assert.match(notes[0],/TREASURE RECORDED/);
+    if(expected)assert.match(notes[0],/PARTS AT GUNSMITH/);
+  }
+});

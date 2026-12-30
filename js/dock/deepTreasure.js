@@ -77,7 +77,10 @@ export function createDeepTreasure({sample,call,notify,refresh,now=()=>Date.now(
       const loot=r?.ok&&r.site===id&&typeof r.receipt==='string'&&r.receipt&&Number.isSafeInteger(r.nextClaimAt)&&r.nextClaimAt>0?validatedTreasureLoot(id,r.items):null;
       if(loot){
         remember(id,r);requests.delete(id);retryAt=now()+2000;
-        notify(`TREASURE SECURED · ${loot}<br><small>ADDED TO INVENTORY · SELL AT TREASURE TRADER</small>`);
+        // The older Edge reply omits Parts; never infer them from a chest.
+        const parts=r.musketParts===3?' · 3 × MUSKET PARTS':'';
+        const use=parts?'VALUABLES AT TREASURE TRADER · PARTS AT GUNSMITH':'SELL AT TREASURE TRADER';
+        notify(`TREASURE ${r.retry===true?'RECORDED':'SECURED'} · ${loot}${parts}<br><small>ADDED TO INVENTORY · ${use}</small>`);
         try{await refresh?.(r);}catch{}return true;
       }
       if(r?.ok){retryAt=now()+3000;notify('TREASURE RECEIPT NOT VERIFIED · TRY AGAIN');return false;}
