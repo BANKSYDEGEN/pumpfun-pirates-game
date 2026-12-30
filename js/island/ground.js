@@ -112,7 +112,7 @@ function declarations(low) {
   return `
 uniform highp sampler2DArray uGround;
 uniform float uGroundReady;
-varying vec3 vOP; varying vec3 vON; varying vec4 vW0; varying vec4 vW1;
+varying float vMat; varying vec3 vOP; varying vec3 vON; varying vec4 vW0; varying vec4 vW1;
 struct Stratum { vec3 pigment; vec3 slope; float height; };
 vec3 groundFetch(vec2 p,float l,vec2 dx,vec2 dy){
   return textureGrad(uGround,vec3(p,l),dx,dy).rgb;
@@ -351,7 +351,9 @@ ${low || gfxFlags.ultra ? `    vec3 dry=mix(vec3(${gfxFlags.ultra&&!low?`.584,.3
   groundGradient=sum.slope*inv*(1.-smoothstep(28.,105.,length(vViewPosition)));
   groundRough=clamp(.93-.077*rock-.19*pave-.47*moist*sand+.092*(stain.g-.5)+.14*(.5-cavity),.32,.99);
   `}
-  diffuseColor.rgb=ground;
+  // Ground is layer 13. Its fractional part carries cavity occlusion on
+  // disturbed beach vertices, with no projected decal or separate shader.
+  diffuseColor.rgb=ground*(1.-clamp(vMat-13.,0.,.91));
   ${dive ? `
   vec2 reefP=vOP.xz-vec2(-663.,-316.);
   if(vOP.y<-.45 && dot(reefP,reefP)<384.){

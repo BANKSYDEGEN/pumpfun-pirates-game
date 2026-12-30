@@ -63,10 +63,10 @@ export function createDigVisual({parent,pirate,ground,low=false,toolHand=()=>'R'
   let action=null, tool=null, dust=null, dustAt=-Infinity;
   function create(){
     tool=shovel();tool.visible=false;tool.name='local_dig_shovel';tool.userData.noFreeze=true;tool.userData.grips={L:.7,R:.99};parent.add(tool);
-    dust=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({color:0xb69464,roughness:1}),N);
+    dust=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({roughness:1}),N);
     const col=new T.Color();
-    for(let i=0;i<N;i++)dust.setColorAt(i,col.setHex([0xb68d5a,0xdfbc85,0xa68059][i%3]));
-    dust.material.color.set(0xf3e3ca);dust.name='local_dig_sand';dust.userData.noFreeze=true;dust.frustumCulled=false;dust.visible=false;parent.add(dust);
+    for(let i=0;i<N;i++)dust.setColorAt(i,col.setScalar([.74,1,.62][i%3]));
+    dust.name='local_dig_sand';dust.userData.noFreeze=true;dust.frustumCulled=false;dust.visible=false;parent.add(dust);
   }
   function stopPose(){
     if(action?.actor)inProgress.delete(action.actor);
@@ -170,6 +170,7 @@ export function createDigVisual({parent,pirate,ground,low=false,toolHand=()=>'R'
         if(!action.p){
           const r=rig(p);if(!r){stopPose();return;}
           if(!tool)create();
+          dust.material.color.setHex(action.q.src?.soilColor??action.q.soilColor??0xb39b78);
           action.actor=pirate.object;
           action.frame={tool,time:k,hand:'R'};
           inProgress.set(action.actor,action.frame);
