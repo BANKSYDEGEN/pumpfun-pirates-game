@@ -783,7 +783,12 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
       ov.style.setProperty('--slot-case',face.case);
       ov.style.setProperty('--slot-ink',face.shade);
       ov.style.setProperty('--slot-gem',face.gem);
-      if(S.lastCabinet!==station){S.lastReels=null;S.lastCabinet=station;}
+      // A closed 3D cabinet can retain a physical spin, including a
+      // spectator's newer result. Its current centre symbols are not this
+      // captain's receipt. Clear the old personal caption on each 3D entry;
+      // flat panels retain their own prior result and fresh spins still settle
+      // through slSpin's exact receipt. Do not reset the cabinet itself.
+      if(S.lastCabinet!==station||ov.classList.contains('wait3d')){S.lastReels=null;S.lastCabinet=station;}
     }
     q('foot').textContent = RULES[game] + ' · Multipliers include your stake; fractional Booty rounded down. In-game Booty only.';
     err(''); VIEWS[game](); paintGold();

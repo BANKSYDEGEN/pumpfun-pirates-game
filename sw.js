@@ -1,114 +1,114 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
 // prev: VERSION = 'pfp-v642'; // [v642] Quest cards drop the fine print; quest idol shards have no daily cap (qst_ spots); return to the giver to start the next quest or close a chapter; chapters start with different characters around the map; one bold gold '!' on the minimap and island map for the next-quest spot (clamped to the edge as an arrow)
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
 // prev: VERSION = 'pfp-v639'; // [v639] Her braid hangs OVER the back of coats, suits and capes (rigid push + reskin to head / spine / hips): no more shredded strands through the coat, no braid inside the body in swim / cannon / jump; look unchanged
 // prev: VERSION = 'pfp-v638'; // [v638] Quest Booty for guests too (device-key save, no sign-in wording) and no daily limit on quest Booty (idol shards keep the server's 2/day, never block the pay)
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
 // prev: VERSION = 'pfp-v636'; // [v636] Shirts/tanks hide covered skin right down to the hem, and all pants hide skin under the cloth down to the hems (fixes knee/hem pokes, crew breeches)
 // prev: VERSION = 'pfp-v635'; // [v635] Her wrestling singlet closed up to her chest (cloth-covered skin only) and at the leg cuffs, seat by the braid ties no longer pokes through
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
-// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
 // prev: // [v178] Raul's shop items 2 (beards, earrings, gold teeth, boots, capes, pets, special pegs, ship flags + figureheads); [v177] Timothy's shared material library + gate junction; [v176] load fix, no SAFE HARBOR pill, moored ships ride higher
 const SHELL = [
   "./",
@@ -839,7 +839,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1410",
+  "version": "v1411",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "b88d9cf0d3bbc2c675a9da507ee0c0c02dcbc4a002dc72f7a47a6baad1754c28",
+    "./index.html": "70371389f0d982028fcafad477cec0e856e10577e550b4f81bc8f4a3f0181d19",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -862,13 +862,13 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "913e7d83104979a43e662aa6ca40b14a81d0ae5c874dff9b511a3dbec64b5288",
+    "./js/buildVersion.js": "51573097acf5e2da5f741fa531aef6961c77b1679e8ed71e9f0254c483204f3a",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
     "./js/casino/engine.js": "0f95392e1eb74eb59e0ce22c40eb8cbd8cc10c6755886f36e25ce56fe3d3961a",
     "./js/casino/liveTable.js": "b4863653935f948f9f650d2a7ee0f6be4faa50acfe7464e5f409ad3199c9d468",
-    "./js/casino/ui.js": "d7fb399705f43557ae39b7eb11312ea5514bc9efe865a88594a20ff737f65786",
+    "./js/casino/ui.js": "b790b415bae0dce3b0c9a4367ba28965c0251237b223a1c3eb1e0e9184f566cc",
     "./js/coastalRig.js": "c14aa0118352baa1cd60aae8e6a143b442dc3425f27c94e1f4c6421f868be27c",
     "./js/coastalSwim.js": "093bf5152be660f6b339d2b1bcef1e180b6678599ede12506352b4b17b0b9f6a",
     "./js/collectionAuthority.js": "7cf39e822cc4951b66ce41bcb0f3b9bb1baa2f379d53366dcc15d07d58609a2a",
