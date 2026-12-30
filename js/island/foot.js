@@ -3311,11 +3311,11 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     if (!tb.wall) for (const sx of [-1, 1]) W(k, box(0.26, 5.8, 0.26), WOOD_D, 2, M(sx * 2.05, 2.9, 0));
     W(k, box(4.5, 4.0, 0.24), WOOD_D, 2, M(0, 3.75, 0));
     const faces=()=>{
-      if (A['bb' + tb.sym]) atlasQuad(k, 4.2, 3.8, A['bb' + tb.sym], M(0, 3.95, 0.13));
-      if (A['tokLive' + tb.sym]) atlasQuad(k, 3.8, 1.0, A['tokLive' + tb.sym], M(0, 1.55, 0.13));
+      if (A['bb' + tb.sym]) atlasQuad(k, 4.2, 3.8, A['bb' + tb.sym], M(0, 3.95, tb.wall?.139:.13));
+      if (A['tokLive' + tb.sym]) atlasQuad(k, 3.8, 1.0, A['tokLive' + tb.sym], M(0, 1.55, tb.wall?.139:.13));
     };
     // Only the three mounted Powder Lane quote signs need daylight-independent readability.
-    if (!low && tb.wall && k.visualSection) k.visualSection('powderQuotes', faces); else faces();
+    if (tb.wall && k.visualSection) k.visualSection('powderQuotes', faces); else faces();
     W(k, box(4.2, 1.2, 0.2), 0x161616, 0, M(0, 1.55, 0.02), false);
     if (A.ppflag && !tb.wall) atlasQuad(k, 4.2, 3.0, A.ppflag, M(0, 3.75, -0.13, Math.PI));                                  // back: the PUMPFUN PIRATES flag
   }, tb.y ?? Y0);
@@ -3352,7 +3352,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   guildFloors(addDeck,addBox);
   BA.buildArt({ k, W, box, cyl, T, H, addBox, addCirc, torchPost:(k,F,x,y,z)=>terrainTorch(k,F,x,y,z,terrainTorches,'coast'), barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Timothy] battle areas: range + pit (static art, colliders)
   COLI.buildArt({ low, rentLot: PV.rentLot, squadOverlap: (a, b, c, d) => !!(PV.squadOverlap?.(a, b, c, d) || PV.casinoOverlap?.(a, b, c, d)), /* [Timothy] + the casino */ k, W, box, cyl, T, H, addBox, addCirc, addDeck, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Emerly] intact colosseum shell + gates + stores
-  if(!low && k.visualSection){
+  if(k.visualSection){
     const previous=k.finishBeds;
     k.finishBeds=group=>{
       previous?.(group);
@@ -3420,7 +3420,10 @@ function frameExchange(k,at,low,slots){
   }
   k.detail('outfit_exchange',()=>k.visualSection('powderFrame',()=>{
     at(lx,lz,ly,()=>{
-      b(0,6.841,-.121,17.779,6.344,.098,red,1);
+      // Move the cladding ahead of the retained wall and its outline, but
+      // behind the board faces (.139). This makes the red wall visible
+      // without a depth-fighting duplicate or a projecting walk obstacle.
+      b(0,6.841,.012,17.779,6.344,.095,red,1);
       // Flush masonry treatment; omit the producer’s projecting base courses.
       for(let j=1;j<3;j++)for(let i=0;i<12;i++){
         const x=-8.25+i*1.5;

@@ -526,8 +526,27 @@ export function makeAtlas(skull) {
   // [v103] plaza (BANKSY): CLOTHES SHOP + SHIP SHOP signs, one token billboard per token (brand: Just Another Hand, red / gold / dark)
   board(0, 2048, 512, 132, '#5a3219'); text('CLOTHES SHOP', 256, 2116, 104, '#ffcd77'); reg('clothesShop', 0, 2048, 512, 132);
   board(512, 2048, 512, 132, '#5a3219'); text('SHIP SKINS', 768, 2116, 70, '#ffcd77'); reg('shipShop', 512, 2048, 512, 132);
+  // The three Powder Lane quotes use the producer's blue/gold artwork.
+  // Keep the original atlas slots and all token-address/logo data.
+  const powderQuote = sym => ['SUNK','AHOY','PUMP'].includes(sym);
   ISLAND_TOKEN_SIGNS.forEach((t, i) => {
     const [x, y] = bbAt(i), w = 332, h = 300; { const [lx, ly] = liveAt(i); reg('tokLive' + t.sym, lx, ly, w, 110); }   // live price strip
+    const powder=powderQuote(t.sym);
+    const hue=({SUNK:'#ff8377',AHOY:'#84bcff',PUMP:'#67e9a7'})[t.sym]||'#ffd28b';
+    const fitPowder=(str,cy,px,col,family='Georgia,serif')=>{
+      g.save();g.textAlign='center';g.textBaseline='middle';
+      while(px>=12){g.font='bold '+px+'px '+family;if(g.measureText(str).width<=w-44)break;px--;}
+      g.fillStyle='#000b';g.fillText(str,x+w/2,cy+2);
+      g.fillStyle=col;g.fillText(str,x+w/2,cy);g.restore();
+    };
+    if(powder){
+      const field=g.createLinearGradient(0,y,0,y+h);
+      field.addColorStop(0,'#19303c');field.addColorStop(.55,'#0b1c27');field.addColorStop(1,'#07121c');
+      g.fillStyle=field;g.fillRect(x,y,w,h);
+      g.lineWidth=2.5;g.strokeStyle='#cb994d';g.strokeRect(x+6,y+6,w-12,h-12);
+      g.strokeStyle='#725535';g.lineWidth=1;g.strokeRect(x+11,y+11,w-22,h-22);
+      fitPowder(t.title,y+48,49,hue);
+    }else{
     g.fillStyle = '#161616'; g.fillRect(x, y, w, h); g.strokeStyle = '#ffcd77'; g.lineWidth = 10; g.strokeRect(x + 5, y + 5, w - 10, h - 10);
     g.strokeStyle = t.color; g.lineWidth = 4; g.strokeRect(x + 16, y + 16, w - 32, h - 32);
     // [v108] title, logo, CA, copy + DexScreener (press E) only: no description lines
@@ -535,19 +554,41 @@ export function makeAtlas(skull) {
     // frame width, logo centred between the title and the CA, CA shortened first4…last4
     const IN = 30, cw = w - 2 * IN, fit = (str, cy, maxPx, col) => { let px = maxPx; g.font = font(px); while (px > 18 && g.measureText(str).width > cw) { px -= 2; g.font = font(px); } text(str, x + w / 2, cy, px, col); };
     fit(t.title, y + 62, 78, t.color);
-    const lx = x + w / 2, ly = y + 146, lr = 50;
+    }
+    const lx=x+w/2,ly=y+(powder?136:146),lr=powder?54:50;
+    if(powder)for(const side of [-1,1]){
+      g.fillStyle='#c18c48';g.fillRect(lx+side*105-33,ly-1,66,2);
+      g.save();g.translate(lx+side*106,ly);g.rotate(Math.PI/4);g.fillStyle='#ffda94';g.fillRect(-5,-5,10,10);g.restore();
+    }
     g.fillStyle = t.color; g.beginPath(); g.arc(lx, ly, lr, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = '#ffcd77'; g.stroke();
     if (t.logo && !hallTokenHidden(t.sym)) { const im = new Image(); im.onload = () => { const k = Math.min(im.width, im.height), sx = (im.width - k) / 2, sy = (im.height - k) / 2; // centred square crop, proportional
         g.save(); g.beginPath(); g.arc(lx, ly, lr - 3, 0, 7); g.clip(); g.drawImage(im, sx, sy, k, k, lx - lr + 3, ly - lr + 3, 2 * (lr - 3), 2 * (lr - 3)); g.restore();
         g.lineWidth = 5; g.strokeStyle = '#ffcd77'; g.beginPath(); g.arc(lx, ly, lr, 0, 7); g.stroke(); if (atlasTex) atlasTex.needsUpdate = true; }; im.src = t.logo; }
     else if (skull) { const k = Math.min(72 / skull.width, 72 / skull.height); g.drawImage(skull, lx - skull.width * k / 2, ly - skull.height * k / 2, skull.width * k, skull.height * k); }
-    fit(t.ca.slice(0, 4) + '…' + t.ca.slice(-4), y + 224, 40, '#ffffff');
-    fit('E · COPY CA · DEXSCREENER', y + 258, 28, '#ffcd77');
+    if(powder){
+      fitPowder(t.ca.slice(0,4)+'…'+t.ca.slice(-4),y+218,27,'#fff8dd','Consolas,monospace');
+      fitPowder('E  ·  TOKEN DETAILS',y+263,19,'#ffcd77','Arial,sans-serif');
+    }else{
+      const fit=(str,cy,maxPx,col)=>{let px=maxPx;g.font=font(px);while(px>18&&g.measureText(str).width>w-60){px-=2;g.font=font(px);}text(str,x+w/2,cy,px,col);};
+      fit(t.ca.slice(0, 4) + '…' + t.ca.slice(-4), y + 224, 40, '#ffffff');
+      fit('E · COPY CA · DEXSCREENER', y + 258, 28, '#ffcd77');
+    }
     reg('bb' + t.sym, x, y, w, h);
   });
   const tex = atlasTex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   // live board: redraw a token's price strip in place (0 extra draw calls; the atlas texture just re-uploads)
   const drawTokenBoard = (sym, lines) => { const i = ISLAND_TOKEN_SIGNS.findIndex(t => t.sym === sym); if (i < 0) return; const [x, y] = liveAt(i);
+    if(powderQuote(sym)){
+      g.save();g.fillStyle='#101a23';g.fillRect(x,y,332,110);
+      const fitS=(str,cy,px,col)=>{
+        g.font='bold '+px+'px Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';
+        g.fillStyle=col;g.fillText(String(str),x+166,cy,300);
+      };
+      const fallback=lines[0]==='CHART ▸';
+      fitS(fallback?'DEXSCREENER':lines[0],y+(lines[1]?34:55),37,'#ffda8d');
+      if(lines[1])fitS(fallback?'Chart  /  Copy CA':lines[1],y+80,28,lines[2]||'#fff2d9');
+      g.restore();tex.needsUpdate=true;return;
+    }
     g.fillStyle = '#161616'; g.fillRect(x, y, 332, 110);
     const fitS = (str, cy, maxPx, col) => { let px = maxPx; g.font = font(px); while (px > 18 && g.measureText(str).width > 292) { px -= 2; g.font = font(px); } text(str, x + 166, cy, px, col); }; // [v111] 20 px margins
     fitS(lines[0], y + 36, 54, '#ffcd77'); fitS(lines[1] || '', y + 80, 42, lines[2] || '#ffffff'); tex.needsUpdate = true; };

@@ -278,9 +278,12 @@ export function buildVillage(h, { camRoom, Y0, C }) {
     let lo = yr; for (const u of [0, .5, 1]) for (const v of [0, .5, 1]) lo = Math.min(lo, h.H(...T(a0 + u * aw, b0 + v * ad)));
     const Hw = 6.4, base = yr + .1, ph = base - lo + .6;
     at(cx, cz, 0, () => {
-      W(k, box(aw + .3, ph, ad + .3), QUOIN, TRIM, M(0, -ph / 2, 0));
-      W(k, box(aw, Hw, ad), 0xe6dccb, PLASTER, M(0, Hw / 2, 0));
-      W(k, box(aw + .4, .45, ad + .4), 0x6b4a2a, TIMBER, M(0, Hw + .2, 0));
+      // Match the near producer's ash plinth, lacquer wall and dark cornice
+      // on the original three permanent wing pieces. Flat material avoids
+      // the old speckled plaster showing through at any stream/LOD stage.
+      W(k, box(aw + .3, ph, ad + .3), 0xb4a18b, 0, M(0, -ph / 2, 0));
+      W(k, box(aw, Hw, ad), 0x722632, 0, M(0, Hw / 2, 0));
+      W(k, box(aw + .4, .45, ad + .4), 0x193338, 0, M(0, Hw + .2, 0));
       // [v5] BANKSY t342/t343: no shop windows or awnings; the live $SUNK / $AHOY / $PUMP boards hang here (site.js TOKEN_BOARD_SPOTS)
     }, base);
     addBox(...T(cx, cz), aw, ad, yaw0);
