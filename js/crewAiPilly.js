@@ -122,17 +122,20 @@ export { bakeLite as bakeAiPillyRestPose };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const deckInverse=new THREE.Vector3();
 const liteLean=new THREE.Euler();
-function updateLite(state, t) {
+function updateLite(state, t, patrolOnly=false) {
   const far = state.far, T = state.T, u = state.mesh.material.uniforms;
   deckInverseAxes(far.matrixWorld,deckInverse);
+  let j=0;
   for (let i = 0; i < state.seats.length; i++) {
+    if(patrolOnly&&!state.seats[i].nativeOnly)continue;
     const p = move({ seat: state.seats[i], motion: state.liteMotion[i] || (state.liteMotion[i] = {}) }, u, t, state.fleetMotion);
     const k = p.hidden ? 1e-7 : T.k * p.size;
     const bob = p.clip === 'walk' ? Math.abs(Math.sin((t+(p.patrolClock||0)) * 7 + i)) * 0.08 : Math.sin(t * 2 + i) * 0.015;
     _p.set(p.x, p.y + (bob - T.y0 * k)*deckInverse.y, p.z); _q.setFromAxisAngle(_up, p.yaw); _s.setScalar(k);
     if(p.lean||p.roll)_q.setFromEuler(liteLean.set(p.lean,p.yaw,p.roll,'YXZ'));
-    far.setMatrixAt(i, compensateDeckBasis(_m.compose(_p, _q, _s),deckInverse));
+    far.setMatrixAt(j++, compensateDeckBasis(_m.compose(_p, _q, _s),deckInverse));
   }
+  if(far.count!==j)far.count=j;
   far.instanceMatrix.needsUpdate = true;
 }
 
@@ -161,7 +164,7 @@ function clearNear(state) {
 }
 function createNear(state, T) {
   if (state.actors.length) return;
-  state.actors = state.seats.map((seat) => {
+  state.actors = state.seats.filter(seat=>!seat.nativeOnly).map((seat) => {
     const root = cloneRig(T.root);
     root.name = 'ai-pilly-crew';
     const mixer = new THREE.AnimationMixer(root);
@@ -192,6 +195,7 @@ async function populate(state) {
   // All tiers preload just the shared instanced body. Full rig clones are
   // only needed for the one/two closest visible crews, not every AI ship.
   state.T = T; state.midCrew=false;
+  state.compactPatrolCount=state.low?state.seats.filter(seat=>seat.nativeOnly).length:0;
   const L = state.low ? T.liteLow : T.lite; // LOW / phones: decimated rest pose
   if (L && state.seats.length) {
     state.far = new THREE.InstancedMesh(L.geo, L.mat, state.seats.length);
@@ -373,6 +377,13 @@ function register(scene) {
       s.mesh.material.uniforms.uNativeCrew.value = 1;
       showProps(s);
       update(s, s.mesh.material.uniforms.uT.value, dt);
+      // Restored Low patrols stay cheap at close range too. Reuse the existing
+      // far batch for just those walkers; full gunner and captain rigs are unchanged.
+      if(s.compactPatrolCount&&s.far){
+        if(s.far.parent!==s.group){s.group.add(s.far);s.far.updateMatrixWorld(true);}
+        s.far.geometry=s.T.liteLow.geo;s.far.visible=true;
+        updateLite(s,s.mesh.material.uniforms.uT.value,true);
+      }
       s.group.updatePosedCrew();
     }
     // Every other AI ship in crew range (all qualities): cheap instanced Pilly instead of the generic chibi bodies.

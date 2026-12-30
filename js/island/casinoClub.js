@@ -43,7 +43,7 @@ export const CLUB_BOXES=[...WALLS,
  ...POKER.flatMap(([x,z])=>[[x-1.87,x+1.87,z-1.16,z+1.16],[x-1.65,x+1.65,z-2.62,z-1.16]])];
 export const CLUB_ACTORS=[
  ...POKER.flatMap(([x,z])=>[[-1,.56],[1,-.56]].map(([dx,a])=>[x+dx,1.42-z,RISE,a,2])),
- [-25.4,6.32,RISE,0,3],
+ [-25.4,6.32,RISE+.377,0,3],
   // These two pirates have their own local cabinets, away from the player bank.
  [-18.7,20.19,RISE,Math.PI,4],[-10.75,20.19,RISE,Math.PI,4]
 ];

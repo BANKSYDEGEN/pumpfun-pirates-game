@@ -465,17 +465,20 @@ export function addCrew(ship, { lower = [], guns = [], walk = null, boss = false
     guns = anchors.filter(a => a.role === 'gunner').map(a => { const sx = a.side === 'port' ? 1 : -1; return { x: a.pos.x + sx * 0.95, y: a.pos.y, z: a.pos.z - 0.42, sx, i: a.index }; });
     helm = cap ? { x: cap.pos.x, y: cap.pos.y, z: cap.pos.z + 0.40 * s0 } : null;
   }
-  // [v82] phones + LOW keep a gunner at EVERY cannon (BANKSY). Cheap tier: gunners only (no walkers), the same single
-  // merged draw call per ship, no shadows; desktop Medium keeps one gunner per gun pair.
+  // [v82] phones + LOW keep a gunner at EVERY cannon (BANKSY). Low AI Pilly
+  // also gets the three clear patrol lanes via its existing compact instance batch.
   const lite = Q === 'low', med = PHONE || Q === 'medium';
   const crew = []; let k = 0;
   // [v97] one gunner at EVERY gun on every quality: each CANNONS upgrade adds a gun + its gunner on both sides (still one draw call)
   for (const g of guns) crew.push({ v: k++, o: [g.x - g.sx * 0.95, g.y, g.z + 0.42], info: [0, g.sx, hash(k * 3.3), g.i | 0] });
-  if (walk && (!lite || transferDeckhands)) { const n = transferDeckhands ? 3 : med ? 2 : 3; for (let i = 0; i < n; i++) {
+  const lowPillyPatrol=lite&&aiPilly&&AI_PILLY_CREW&&!transferDeckhands;
+  if (walk && (!lite || transferDeckhands || lowPillyPatrol)) { const n = transferDeckhands||lowPillyPatrol ? 3 : med ? 2 : 3; for (let i = 0; i < n; i++) {
     const L = walk.lanes ? walk.lanes[i] : null; if (walk.lanes && !L) continue; // [Raul] a clear lane per walker (ships.js walkLanes): no walking through walls, masts, guns or gunners
     const v=transferDeckhands?deckhandSeed(i):k; k++;
     crew.push(L ? { v, o: [L.x, walk.y, (L.a + L.b) / 2], info: [1, transferDeckhands?i+1:0, hash(i * 5.1 + 2), L.b - L.a] }
-      : { v, o: [(i % 2 ? -0.75 : 0.75), walk.y, walk.z0 + (walk.z1 - walk.z0) * 0.5], info: [1, transferDeckhands?i+1:0, hash(i * 5.1 + 2), Math.max(1, walk.z1 - walk.z0) * (0.85 - i * 0.12)] }); } }
+      : { v, o: [(i % 2 ? -0.75 : 0.75), walk.y, walk.z0 + (walk.z1 - walk.z0) * 0.5], info: [1, transferDeckhands?i+1:0, hash(i * 5.1 + 2), Math.max(1, walk.z1 - walk.z0) * (0.85 - i * 0.12)] });
+    if(lowPillyPatrol)crew.at(-1).nativeOnly=true;
+  } }
   if (helm) crew.push({ v: 17, cap: true, o: [helm.x, helm.y, helm.z - 0.40 * (boss ? 1.6 : 1.35)], info: [3, 0, hash(helm.z * 3.7), 0] }); // [v95] captain at the wheel
   // Share the deck crew's native V8 rig, outfits, broadside clip, light,
   // and fallback batch. Append stations after the existing roster so
@@ -609,7 +612,10 @@ function crewGeo(seats, chunks, tag, prepared = null) {
     // origins and roles directly, avoiding per-seat copies and a growable
     // JS array of every triangle index at the peak of a ship rebuild.
     let vertices = 0, corners = 0;
-    const parts = seats.map((c,i) => {
+    // Low Pilly-only patrols render through the compact native instance batch,
+    // never duplicate atlas bodies in this fallback. Preserve prepared seat indexes.
+    const fallback=seats.map((c,i)=>({c,i})).filter(({c})=>!c.nativeOnly);
+    const parts = fallback.map(({c,i}) => {
       const g = prepared?.[i] || seatGeo(c, chunks, tag);
       if (c.scope && g !== lookoutBase?.geometry) owned.push(g);
       vertices += g.attributes.position.count;
@@ -627,10 +633,11 @@ function crewGeo(seats, chunks, tag, prepared = null) {
       // Only the captain wheel and lookout telescope author parts >= 4.5.
       // Seat triangles are contiguous in this concatenated index, so save
       // their spans here with no second index/vertex pass.
-      if (seats[i].cap || seats[i].scope) propSpans.push([offset, offset+src.length]);
+      const c=fallback[i].c;
+      if (c.cap || c.scope) propSpans.push([offset, offset+src.length]);
       for (let j = 0; j < src.length; j++) index[offset++] = start + src[j];
-      repeatSeatRecord(origins.subarray(start * 3, end * 3), seats[i].o);
-      repeatSeatRecord(roles.subarray(start * 4, end * 4), seats[i].info);
+      repeatSeatRecord(origins.subarray(start * 3, end * 3), c.o);
+      repeatSeatRecord(roles.subarray(start * 4, end * 4), c.info);
       start = end;
     }
     geo.setIndex(new THREE.BufferAttribute(index, 1));

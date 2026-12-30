@@ -234,7 +234,12 @@ function bakeCabin(room,B,door,lite,plan){
     slab('teak',0,sill-.043,.046,span,.10,.293);
     slab('brass',0,H+.935,0,span+.13,.055,.242);
     // Recessed cherry panels inside and a continuous cap below the glass.
-    slab('ebony',0,.104,.106,span,.13,.062);
+    if(lite)slab('ebony',0,.104,.106,span,.13,.062);
+    else {
+      // Genuine gallery kickboard: deep enough to screen the fastener ends.
+      slab('ebony',0,.096,.135,span,.177,.115);
+      slab('teak',0,.052,.197,span,.081,.034);
+    }
     slab('teak',0,.191,.124,span,.034,.072);
     for(let i=0;i<count;i++){
       const u=(i-(count-1)/2)*pitch;
@@ -364,10 +369,15 @@ function bakeCabin(room,B,door,lite,plan){
   for(const s of [-1,1])for(let i=1;i<=4;i++){
     box('brass',s*(.152+i*.088),dy+dh+.31,dz+.188,.018,.257-.035*i,.013,[0,0,-s*.85]);
   }
-  add('brass',new THREE.TorusGeometry(.144,.021,6,24),[0,dy+dh+.304,dz+.186]);
-  for(let i=0;i<8;i++){
-    const a=i*Math.PI/4;
-    add('gilding',new THREE.OctahedronGeometry(1),[.068*Math.sin(a),dy+dh+.304+.068*Math.cos(a),dz+.188],[0,0,-a],[.022,.075,.025]);
+  if(!lite){
+    add('brass',new THREE.TorusGeometry(.169,.019,6,24),[0,dy+dh+.304,dz+.201]);
+    add('seal',new THREE.CircleGeometry(.165,32),[0,dy+dh+.304,dz+.202]);
+  }else{
+    add('brass',new THREE.TorusGeometry(.144,.021,6,24),[0,dy+dh+.304,dz+.186]);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      add('gilding',new THREE.OctahedronGeometry(1),[.068*Math.sin(a),dy+dh+.304+.068*Math.cos(a),dz+.188],[0,0,-a],[.022,.075,.025]);
+    }
   }
   structure=false;
   // Each end curtain gathers into a braided tie below the arch, leaving
@@ -403,6 +413,38 @@ function bakeCabin(room,B,door,lite,plan){
     const y=.958+.39*(H-1.185);
     cord([[s*(B-.1),y+.08,.154],[s*(B-.237),y,.293],[s*(B-.32),y,.195],[s*(B-.292),y-.05,.282],[s*(B-.289),y-.19,.278]],.019);
     add('brass',new THREE.CylinderGeometry(.012,.046,.093,7),[s*(B-.287),y-.21,.278]);
+  }
+  if(!lite){
+    // Pleated pelmet. Follow the actual mullions as the gallery goes from
+    // three lights to seven. The scalloped hem is clear of the sight line.
+    const pitch=(2*B-.36)/bays;
+    box('walnut',0,H-.264,.298,2*B-.25,.156,.158,zero,.021);
+    box('brass',0,H-.32,.389,2*B-.25,.023,.026);
+    for(let i=0;i<bays;i++){
+      const x=(i-bays/2)*pitch, n=16,rows=3;
+      const points=[],uv=[],idx=[],hem=[];
+      for(let j=0;j<=rows;j++)for(let k=0;k<=n;k++){
+        const u=k/n,v=j/rows,fold=Math.cos(8*Math.PI*u),hang=4*u*(1-u);
+        const px=x+pitch*u,py=H-.30-(.16+.21*hang+.017*fold)*v;
+        const pz=.344+.033*fold*(1.-v*.74)+.046*v+.036*hang*Math.sin(v*Math.PI*2.4);
+        const a=points.length/3,b=a-n-1;
+        points.push(px,py,pz);uv.push(u,1-v);
+        if(k&&j)idx.push(b-1,a-1,b,a-1,a,b);
+        if(j===rows)hem.push(new THREE.Vector3(px,py,pz+.008));
+      }
+      const valance=new THREE.BufferGeometry();
+      valance.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+      valance.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+      valance.setIndex(idx);valance.computeVertexNormals();add('red',valance);
+      add('brass',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hem),n,.016,4));
+      if(i){
+        add('brass',new THREE.CylinderGeometry(.022,.048,.118,7),[x,H-.526,.412]);
+        add('gilding',new THREE.OctahedronGeometry(.057),[x,H-.425,.416],zero,[1,1.27,.6]);
+      }
+    }
+    add('walnut',new THREE.CylinderGeometry(.248,.272,.094,24),[0,H-.51,.432],[Math.PI/2,0,0]);
+    add('brass',new THREE.TorusGeometry(.235,.019,6,32),[0,H-.51,.481]);
+    add('seal',new THREE.CircleGeometry(.23,32),[0,H-.51,.483]);
   }
   // An octant and its suspension cord on the forward bulkhead of the
   // larger cabins. Shallow enough to leave the wardrobe and aisle clear.
@@ -457,7 +499,10 @@ function bakeCabin(room,B,door,lite,plan){
   buildChartDesk(kit,room);
   buildBerth(kit,room);
   const runnerWidth=Math.min(1.48,2*(W-1.22));
-  for(const [a,b] of [[.34,Math.min(L-.34,hatch-hatchHalf-.035)],[Math.max(.34,hatch+hatchHalf+.035),L-.34]]){
+  // A side hatch need not interrupt the central runner. Low keeps its old geometry.
+  const spans=!lite&&(!o||Math.abs(o.x)-o.hx>runnerWidth/2+.035) ? [[.34,L-.34]] :
+    [[.34,Math.min(L-.34,hatch-hatchHalf-.035)],[Math.max(.34,hatch+hatchHalf+.035),L-.34]];
+  for(const [a,b] of spans){
     if(b-a>.08)add('carpet',new THREE.PlaneGeometry(runnerWidth,b-a),[0,.019,(a+b)/2],[-Math.PI/2,0,0]);
   }
   const merge=list=>{

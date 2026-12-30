@@ -1820,7 +1820,10 @@ export function chunkGeo(ci, cj, step) {
   const landingTiles=LANDING_ON&&fine>=2&&overlaps(GILLY_BOUNDS);
   const hillTiles=COASTM && fine>=2 && overlaps(BT.HILL_BOUNDS);
   const tavernTiles=PV2 && fine>=2 && overlaps(TAVERN_LOT);
-  const lipN = grottoFar || summitFar || skullFar || rookFar || eastFar || ridgeFar || (gorgeLod && fine>=4) || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !yellowTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  // Producer Paths and Shipwreck: keep distant trail bends on the native
+  // grade with the existing stitch fans, without changing authored heights.
+  const gradeFar=fine>=4 && COASTM && overlaps({x0:-460,x1:508,z0:-456,z1:560});
+  const lipN = gradeFar || grottoFar || summitFar || skullFar || rookFar || eastFar || ridgeFar || (gorgeLod && fine>=4) || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !yellowTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   // Include the adjoining stitched tiles just outside the 9 m plank lip.
   // Otherwise an 8 m shoulder chord can lift one corner off the sand.
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
@@ -1833,6 +1836,10 @@ export function chunkGeo(ci, cj, step) {
     if(hillTiles && farTile(x,z,BT.HILL_BOUNDS))return true;
     if(landingTiles && farTile(x,z,GILLY_BOUNDS))return true;
     if(tavernTiles && farTile(x,z,TAVERN_LOT))return true;
+    if(gradeFar){
+      const half=G*fine*.5;
+      if(gridBi(TRP_G,x+half,z+half)<half*1.42+3.8)return true;
+    }
     if(eastFar)return farTile(x,z,eastLanding);
     if(ridgeFar&&farTile(x,z,fallsRidge))return true;
     if(gorgeLod&&farTile(x,z,gorgeStrip))return true;

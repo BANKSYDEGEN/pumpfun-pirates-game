@@ -230,24 +230,57 @@ export function fitOut(kit,room,door,p=quartersPlan({room,door})){
     const shelf=Math.min(.92,p.w*.5);
     box('teak',0,.857,.206,2*shelf,.08,.42);
     box('brass',0,.858,.419,2*shelf,.014,.012);
+    // Built into the dead space beneath the sill. The larger ships have
+    // two banks of drawers, small hulls keep a single central case.
+    const bays=p.w>2.8?2:1;
+    const half=Math.min(shelf-.03,bays===2?.862:.65);
+    box('walnut',0,.46,.232,half*2,.74,.334);
+    box('ebony',0,.127,.233,half*2+.05,.102,.37);
+    for(let j=0;j<bays;j++){
+      const u=half*((2*j+1)/bays-1),w=2*half/bays-.074;
+      for(let k=0;k<3;k++){
+        const y=.273+.216*k;
+        box('teak',u,y,.407,w,.199,.028);
+        box('paint',u,y,.425,w-.05,.157,.022);
+        for(const s of [-1,1]){
+          add('brass',new T.TorusGeometry(.033,.008,4,8),[u+s*w*.31,y-.012,.453]);
+          add('brass',new T.SphereGeometry(.018,6,4),[u+s*w*.31,y+.018,.448]);
+        }
+      }
+    }
     add('walnut',new T.CylinderGeometry(.157,.184,.067,20),[0,.93,.268]);
     add('brass',new T.CylinderGeometry(.022,.047,.229,12),[0,1.07,.268]);
     for(let j=0;j<5;j++)add('brass',new T.TorusGeometry(.217-j*.012,.008,6,36),[0,1.202,.268],[j*.68,.26+j*.33,j*.48]);
     add('gilding',new T.SphereGeometry(.061,14,9),[0,1.202,.268]);
     for(const side of [-1,1]){
       const x=side*p.w*.708,y=room.height-.68,z=Math.min(1.84,p.l*.4);
-      add('iron',new T.CylinderGeometry(.012,.012,.36,7),[x,y+.35,z]);
-      add('candle',new T.CylinderGeometry(.072,.075,.242,10),[x,y,z]);
-      add('brass',new T.CylinderGeometry(.031,.134,.105,12),[x,y+.196,z]);
+      add('iron',new T.CylinderGeometry(.014,.014,.34,7),[x,y+.36,z]);
+      add('candle',new T.CylinderGeometry(.084,.072,.235,8),[x,y,z]);
+      add('walnut',new T.CylinderGeometry(.042,.148,.096,8),[x,y+.192,z]);
+      add('brass',new T.SphereGeometry(.045,8,5),[x,y+.243,z]);
+      add('iron',new T.CylinderGeometry(.096,.051,.056,8),[x,y-.176,z]);
       for(const t of [-1,1]){
-        add('brass',new T.CylinderGeometry(.117,.117,.036,12),[x,y+t*.13,z]);
-        for(const k of [-1,1])box('iron',x+t*.066,y,z+k*.066,.014,.248,.014);
+        add('brass',new T.CylinderGeometry(.132,.124,.033,8),[x,y+t*.131,z]);
+        for(const k of [-1,1])box('ebony',x+t*.072,y,z+k*.072,.023,.255,.023);
       }
-      for(let j=0;j<3;j++){
-        const u=side*(.36+j*.144),height=.162+(j%2)*.071;
-        add(j%2?'leather':'green',new T.CylinderGeometry(.046,.055,height,10),[u,.898+height*.5,.22]);
-        add('brass',new T.CylinderGeometry(.019,.029,.058,8),[u,.919+height,.22]);
-        add('parchment',new T.CylinderGeometry(.054,.055,.063,10),[u,.962,.22]);
+      add('brass',new T.CylinderGeometry(.103,.103,.014,8,1,true),[x,y,z]);
+      if(side===1){
+        const dist=[.338,.492,.624],levels=[.142,.217,.173];
+        for(let j=0;j<3;j++){
+          const u=dist[j]*Math.min(1,shelf/.72),height=levels[j],v=j===1?.225:.312,col=j===1?'leather':'green';
+          const profile=[[.0,.0],[.054,0],[.056,.02],[.053,height-.038],[.048,height-.02],
+            [.021,height+.004],[.018,height+.056],[.023,height+.061],[.023,height+.076],[0,height+.076]];
+          add(col,new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),8),[u,.897,v]);
+          add('walnut',new T.CylinderGeometry(.015,.016,.025,8),[u,.984+height,v]);
+          add('parchment',new T.CylinderGeometry(.056,.057,.05,10,1,true),[u,.962,v]);
+        }
+      }else{
+        // Mess books with gilt spine bands.
+        for(let j=0;j<5;j++){
+          const u=(-.68+j*.065)*Math.min(1,shelf/.72),h=[.28,.32,.248,.245,.296][j];
+          box(['blue','red','ebony','leather','paint'][j],u,.897+h/2,.26,.061,h,.206);
+          for(const f of [.18,.84])box('brass',u,.897+h*f,.365,.061,.012,.009);
+        }
       }
     }
   }

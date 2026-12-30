@@ -1264,9 +1264,12 @@ function salon(low){
 
   // Bottle gallery with a mirrored arch and lit alternating shelves.
   const ax=-26.13;
+  // Fitted service duckboard remains within the closed counter footprint.
+  B(-25.4,RISE+.186,-6.32,2.111,.381,.822,walnut);
+  for(let i=-3;i<=3;i++)B(-25.4+i*.296,RISE+.367,-6.32,.286,.02,.82,oak);
   B(ax,4.97,-7.46,9.37,4.71,.26,walnut);
   B(ax,4.79,-7.288,9.05,4.13,.08,teal);
-  arch(ax,5.97,-7.19,2.14,.157,.139,gold);
+  arch(ax,6.07,-7.19,3.07,.139,.122,gold);
   for(const x of [-30.68,-28.52,-23.74,-21.59]){
     B(x,4.84,-7.1,.15,4.39,.36,oak);B(x,4.84,-6.911,.035,4.4,.026,gold);
   }
@@ -1345,7 +1348,20 @@ function salon(low){
     hoop(x,2.92,-4.61,.247,.247,gold);D(x,3.36,-4.61,.34,.148,red);
   }
   for(const x of [-29.6,-27.1,-24.18,-22.63]){
-    D(x,3.87,-5.45,.196,.067,gold);D(x,4,-5.45,.119,.239,ivory);
+    D(x,3.851,-5.45,.186,.036,copper);
+    D(x,3.88,-5.45,.15,.027,gold);
+    D(x,4.011,-5.45,.095,.238,0xffc169);
+    D(x,4.13,-5.45,.129,.032,gold);
+    D(x,4.157,-5.45,.078,.039,copper);
+    if(!low){
+      for(let i=0;i<4;i++){
+        const a=i*PI*.5+.63;
+        D(x+.109*Math.cos(a),4.01,-5.45+.109*Math.sin(a),.012,.253,copper);
+      }
+      ball(x,4.194,-5.45,.039,gold);
+      D(x,4.01,-5.45,.1,.012,gold);
+      D(x,3.905,-5.45,.105,.021,light);
+    }
     bottle(x+.32,3.84,-5.69,Math.floor(-x));
   }
   B(-27.24,4.62,6.602,4.62,2.77,.353,oak);

@@ -193,14 +193,14 @@ function beaconStack(circles, height, seed, mat, low) {
   const rnd=rng(5147+seed), pos=[], rgb=[],uv=[], sine=Math.sin, cosine=Math.cos;
   const R=circles[0].r;
   function tor(x,z,y,r,d,h,angle,kind,rand){
-    const n=kind===0?(low?24:30):kind===1?(low?6:7):low?4:5;
+    const n=kind===0?(low?24:38):kind===1?(low?6:12):low?4:8;
     const a0=rand()*.4,c=cosine(angle),s=sine(angle),edge=[],rings=[];
     const cut=kind?(rand()-.5)*.45:0, slide=kind?(rand()-.5)*.42:0,shade=.77+rand()*.33;
     const stone=new THREE.Color().setHex([0x99938a,0xa7a197,0x908d89,0x8d8983,0x999184][Math.floor(rand()*5)]).multiplyScalar(shade);
     const profile=kind===2?
-      [[0,1.06,.51],[.745,.946,.91],[1,.577,1.1]]:kind===0?
-      [[0,1,.53],[.265,1,.95],[.3,.93,.69],[.466,.9,1],[.58,.791,1.04],[.69,.72,1],[.812,.581,1.05],[.974,.412,1],[1,.265,1.08]]:
-      [[0,1.08,.49],[.52,1,.93],[.774,.94,.88],[.926,.844,1.02],[1,.598,1.12]];
+      (low?[[0,1.06,.51],[.745,.946,.91],[1,.577,1.1]]:[[0,1.06,.51],[.745,.946,.91],[.94,.81,1.02],[1,.577,1.1]]):kind===0?
+      (low?[[0,1,.53],[.265,1,.95],[.3,.93,.69],[.466,.9,1],[.58,.791,1.04],[.69,.72,1],[.812,.581,1.05],[.974,.412,1],[1,.265,1.08]]:[[0,1,.53],[.265,1,.95],[.3,.93,.69],[.466,.9,1],[.525,.858,.82],[.58,.791,1.04],[.69,.72,1],[.755,.645,.86],[.812,.581,1.05],[.921,.491,.93],[.974,.412,1],[1,.265,1.08]]):
+      (low?[[0,1.08,.49],[.52,1,.93],[.774,.94,.88],[.926,.844,1.02],[1,.598,1.12]]:[[0,1.08,.49],[.52,1,.93],[.774,.94,.88],[.926,.844,1.02],[.996,.71,1.09],[1,.598,1.12]]);
     for(let j=0;j<n;j++){
       const a=a0+(j+.48*rand())*Math.PI*2/n,l=kind===0?.86+.14*rand():.79+.24*rand();
       const f=t=>Math.sign(t)*Math.pow(Math.abs(t),kind===0?.92:.67);
@@ -250,7 +250,7 @@ function beaconStack(circles, height, seed, mat, low) {
   }
   for(const [j,q] of circles.entries()){
     if(j)tor(q.x,q.z,-9,q.r*.86,q.r*.79,9+q.h*.84,.68,1,rng(711+j));
-    const count=j?4:12;
+    const count=low?(j?4:12):(j?7:29);
     for(let i=0;i<count;i++){
       const a=(i+rnd())*Math.PI*2/count,r=q.r*(.70+rnd()*.17),d=q.r*(.077+.116*rnd());
       const h=1.2+d*(.22+1.17*rnd());
@@ -263,7 +263,7 @@ function beaconStack(circles, height, seed, mat, low) {
     const span=1.42+1.4*rnd(),h=9.68+rnd()*.82;
     if(!low||i%2===0)tor(r*cosine(a),r*sine(a),height-10.1,span,1.86,h,.72,2,rng(210+i));
   }
-  if(!low)for(let i=0;i<10;i++){
+  if(!low)for(let i=0;i<63;i++){
     const a=rnd()*6.283,r=R*(.78+.18*rnd()),d=.46+rnd()*1.85;
     tor(r*cosine(a),r*sine(a),-3,d,d*.68,3.25+rnd()*d,.77,2,rng(23+i));
   }

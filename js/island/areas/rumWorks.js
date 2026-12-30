@@ -323,9 +323,10 @@ function rotor(w,low,far) {
 // Coopered barrel, local axis +y (rotated onto the rack by the writer).
 // Four smooth stave rings and two flat end fans use exactly the old two
 // overlapping cylinders' 96 triangles. Keep the original footprint and
-// iron hoop/face/bung positions; Low and Far retain their old compact art.
-export function cooperageCaskGeometry() {
-  const n=12,ys=[-.69,-.255,.255,.69],rs=[.441,.47,.47,.441];
+// iron hoop/face/bung positions. Low keeps a compact eight-sided shape;
+// Far remains the original simplified rack.
+export function cooperageCaskGeometry(n=12) {
+  const ys=[-.69,-.255,.255,.69],rs=[.441,.47,.47,.441];
   const p=[],normal=[],uv=[],idx=[];
   for(let i=0;i<ys.length;i++){
     const slope=-.058*ys[i]/(.69*.69);
@@ -375,7 +376,7 @@ function headLines(segments) {
 
 function cooperage(w,low,far) {
   const {box,cyl,ring,link,emit,turn}=w;
-  const cask=!low&&!far?cooperageCaskGeometry():null;
+  const cask=!far?cooperageCaskGeometry(low?8:12):null;
   const seams=low||far?null:headLines([-.211,-.058,.147].map(x=>{
     const r=Math.sqrt(.351*.351-x*x);
     return [x,-r,x,r,.0045];
@@ -394,7 +395,7 @@ function cooperage(w,low,far) {
     if(far) { box('wood',oak,x,.94,z,n*.96,1.8,1.37);continue; }
     for(let row=0;row<2;row++)for(let i=0;i<n-row;i++) {
       const ox=x+(i-(n-1-row)/2)*.967,y=.76+row*.85;
-      if(cask)emit(cask,'wood',i%2?0xc0874f:0x926039,ox,y,z,turn(PI/2));
+      if(cask)emit(cask,'wood',low?(i%2?oak:beam):(i%2?0xc0874f:0x926039),ox,y,z,turn(PI/2));
       else cyl('wood',i%2?oak:beam,ox,y,z,.441,.441,1.38,8,PI/2);
       for(const s of sides){
         cyl('metal',iron,ox,y,z+.58*s,.477,.477,.123,low?8:12,PI/2);
@@ -413,7 +414,7 @@ function cooperage(w,low,far) {
           cyl('wood',tar,ox,y-.187,z+.706*s,.053,.053,.047,6,PI/2);
         }
       }
-      if(cask&&!row)for(const s of sides)
+      if(cask&&!low&&!row)for(const s of sides)
         box('wood',end,ox+s*.35,.366,z,.19,.154,1.19,0,0,s*.31);
     }
   }

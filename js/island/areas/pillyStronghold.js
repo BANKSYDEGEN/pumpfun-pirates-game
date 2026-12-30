@@ -597,8 +597,11 @@ const site={id:'pilly_stronghold',dress(P,_,{low,far}){
         B('stone',sandstone,x,1.48,z,w+.08,.25,d+.08);break;
       case 'stores':case 'cargo':{
         if(!detail){
-          crate(x,z,w,d,h);
-          if(type==='stores'&&!far)for(const s of sides)B('iron',coal,x,h/2,z+s*d*.32,w+.13,h+.1,.19);
+          if(far){crate(x,z,w,d,h);break;}
+          // Realistic Props specifies compact casework on Low, using the
+          // same climbable cover envelope as the detailed cases.
+          const put=(kind,color,A,B,C,D)=>D?P.quad(kind,color,A,B,C,D):P.tri(kind,color,A,B,C);
+          strongholdCasework(put,x,0,z,w,h,d,{low:true,rope:false,top:true});
           break;
         }
         // Two exact tiers are kept flush with the authored cover/walkTop.

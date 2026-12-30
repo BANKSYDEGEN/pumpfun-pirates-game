@@ -73,7 +73,13 @@ for(const quality of ['low','high'])test(quality+' actual max player Diamond + m
  const def=PILLY_FLEET.at(-1),work={},steps=compileRemoteSteps(def.levels,fleetOptions({quality,flagMap:new T.Texture()}),work);for(let s=steps.next();!s.done;s=steps.next()){}
  const ship=work.mesh;
  try{const l=crewLodOf(ship.userData.body),u=l.children[0].material.uniforms,seats=l.userData.seats.filter(s=>s.info[0]===1&&s.info[3]>.05);
-   assert.equal(seats.length,quality==='low'?0:3,'existing low Pilly roaming budget retained');for(const [i,seat]of seats.entries())check('Pilly '+quality+' '+i,seat,u);
+   assert.equal(seats.length,3,'Pilly patrol stations visible on both tiers');
+   assert.equal(l.userData.transferDeckhands,false,'AI patrols never transfer ashore');
+   assert.ok(seats.every(s=>!!s.nativeOnly===(quality==='low')),'only Low patrols use compact batch');
+   const info=l.children[0].geometry.attributes.aInfo;
+   let walkerVertices=0;for(let i=0;i<info.count;i++)if(info.getX(i)===1)walkerVertices++;
+   assert.equal(walkerVertices>0,quality!=='low','no duplicate Low fallback bodies');
+   for(const [i,seat]of seats.entries())check('Pilly '+quality+' '+i,seat,u);
  }finally{disposeShip(ship);}
 });
 test('stationary seat, other roles, and held escort remain independent of the new turn clock',()=>{
