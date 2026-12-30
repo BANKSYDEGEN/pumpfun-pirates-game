@@ -379,15 +379,15 @@ function greenCourt(k,H,far,low = far) {
   setts(k,H,ring,true,low,far);
   for(const walk of GREEN_WALKS)setts(k,H,walk,false,low,far);
 }
-function lanternPost(k, x, y, z, H) {
-  // Same roadside positions/light bucket, with limestone foot, capped timber
-  // and paned hanging lamp. No actual point lights or shadows added.
+function lanternPost(k, x, y, z, H, low) {
+  // Cast fittings in the same nine saved slots: footing, shaft, rim,
+  // bonnet, glow, four independently editable bars. Light anchor unchanged.
   const floor=Math.min(y-.025,H(x-.17,z-.17),H(x-.17,z+.17),H(x+.17,z-.17),H(x+.17,z+.17))-.05, top=y+.255;
   W(k,box(.34,top-floor,.34),C.STONE_D,M(x,(floor+top)*.5,z),false);
-  W(k,box(.15,2.15,.15),C.WOOD_D,M(x,y+1.18,z),false);
-  W(k,box(.4,.10,.39),C.IRON,M(x,y+2.26,z),false);
-  W(k,cyl(.025,.24,.16,4),C.IRON,M(x,y+2.68,z,Math.PI/4),false);
-  k.add(box(.26,.28,.26),0xffd69a,{bucket:'glow',m:M(x,y+2.45,z),outline:false});
+  k.fixture('shaft',box(.15,2.15,.15),C.WOOD_D,{m:M(x,y+1.18,z),outline:false},low);
+  k.fixture('rim',box(.4,.10,.39),C.IRON,{m:M(x,y+2.26,z),outline:false},low);
+  k.fixture('cap',cyl(.025,.24,.16,4),C.IRON,{m:M(x,y+2.68,z,Math.PI/4),outline:false},low);
+  k.fixture('glass',box(.26,.28,.26),0xffd69a,{bucket:'glow',m:M(x,y+2.45,z),outline:false},low);
   (k.quayLights??=[]).push({x,y:y+2.45,z,lamp:true,flameGain:.70,key:k.pieces.at(-1)?.key});
   for(const a of [-.145,.145])for(const b of [-.145,.145])
     W(k,box(.037,.37,.037),C.IRON,M(x+a,y+2.45,z+b),false);
@@ -673,7 +673,7 @@ function buildLegacy(k,H,low) {
     }
 
     // Street lanterns along the INNER kerb of cottage_lane (3.3 m off centerline, never in the path)
-    for (const [x, z] of LAMPS) lanternPost(k,x,H(x,z),z,H);
+    for (const [x, z] of LAMPS) lanternPost(k,x,H(x,z),z,H,low);
 }
 
 function drain(steps) {
@@ -750,13 +750,13 @@ const area = {
         yield;
       }
       yield* dressCourt(k,H,WELL,tier);
-      for (const [x,z] of lamps) k.detail('court-lamp-'+x,()=>lanternPost(k,x,H(x,z),z,H));
+      for (const [x,z] of lamps) k.detail('court-lamp-'+x,()=>lanternPost(k,x,H(x,z),z,H,low));
       yield;
     } else buildLegacy(k,H,low);
 
     const { x: laneX, z: laneZ } = HILL_LANE_MARKER;
     const marker=()=>{
-      lanternPost(k,laneX,H(laneX,laneZ),laneZ,H);
+      lanternPost(k,laneX,H(laneX,laneZ),laneZ,H,low);
       laneWayfinding(k, near, laneX, H(laneX, laneZ), laneZ);
     };
     if (courtOn) k.detail('court-wayfinding',marker);

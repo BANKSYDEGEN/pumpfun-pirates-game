@@ -40,8 +40,113 @@ function expandPiece(geo, atlas) {
   finally { geo.attributes = original; }
 }
 
+// Ralph-Tavern-and-Lights cast street fittings, kept in the old per-piece
+// editor slots. The source mould's section/rim colours and profile are retained;
+// each section is fitted to its original primitive's local envelope.
+const fixtureMoulds=new Map();
+function fixtureMould(part,low){
+  const key=part+':'+low;
+  if(fixtureMoulds.has(key))return fixtureMoulds.get(key);
+  const pos=[],paint=[],ink=new THREE.Color();
+  const iron=0x282930,patina=0x39605b,bronze=0x956039,trim=0xd8a660,brass=0xb37b3e;
+  const pt=(r,y,a)=>[Math.sin(a)*r,y,Math.cos(a)*r];
+  function vertex(p,c){pos.push(...p);ink.set(c);paint.push(ink.r,ink.g,ink.b);}
+  function quad(a,b,c,d,tint){
+    vertex(a,tint);vertex(b,tint);vertex(c,tint);vertex(a,tint);vertex(c,tint);vertex(d,tint);
+  }
+  function cast(rows,n=low?6:10){
+    for(let i=1;i<rows.length;i++){
+      const [r,h]=rows[i-1],[R,H,c]=rows[i];
+      for(let j=0;j<n;j++){
+        const a=(j+.5)*Math.PI*2/n,b=(j+1.5)*Math.PI*2/n;
+        quad(pt(r,h,a),pt(r,h,b),pt(R,H,b),pt(R,H,a),c);
+      }
+    }
+  }
+  function bar(a,r,h,R,H,w,d,c){
+    const q=(x,r,y)=>[r*Math.sin(a)+x*Math.cos(a),y,r*Math.cos(a)-x*Math.sin(a)];
+    const lo=[q(-w,r+d,h),q(w,r+d,h),q(w,r-d,h),q(-w,r-d,h)];
+    const hi=[q(-w,R+d,H),q(w,R+d,H),q(w,R-d,H),q(-w,R-d,H)];
+    for(let i=0;i<4;i++){const j=(i+1)%4;quad(lo[i],lo[j],hi[j],hi[i],c);}
+  }
+  const rim=()=>cast([[.073,3.32],[.094,3.399,iron],[.286,3.502,iron],[.293,3.559,trim],[.277,3.604,iron]]);
+  const cap=()=>cast([[.342,4.251],[.369,4.292,iron],[.393,4.33,trim],[.399,4.366,iron],
+    [.252,4.431,patina],[.095,4.573,patina],[.091,4.62,bronze],[.054,4.648,iron],
+    [.081,4.722,brass],[.0,4.828,trim]],6);
+  if(part==='shaft'){
+    cast([[.184,.251],[.138,.681,iron],[.17,.699,brass],[.17,.77,iron],[.103,.86,patina],
+      [.074,3.147,iron],[.117,3.183,brass],[.117,3.271,iron],[.073,3.32,patina]]);
+    if(!low)for(let j=0;j<6;j++)bar((j+.5)*Math.PI/3,.135,.254,.092,.672,.012,.043,bronze);
+  }else if(part==='rim')rim();
+  else if(part==='cap')cap();
+  else if(part==='cage'||part==='sconce'){
+    rim();
+    for(let j=0;j<6;j++){
+      const a=(j+.5)*Math.PI/3;
+      bar(a,.246,3.589,.344,4.287,.019,.024,iron);
+      if(!low){
+        bar(a,.095,3.207,.266,3.515,.015,.017,bronze);
+        if(part==='sconce')bar(a,.337,4.356,.096,4.556,.015,.018,brass);
+      }
+    }
+    cast([[.342,4.251],[.369,4.292,iron],[.393,4.33,trim]],6);
+    cast([[.261,3.712],[.266,3.738,bronze]],6);
+    if(part==='sconce')cap();
+  }else{
+    // Original leaded amber glass profile. Two cross-box editor slots keep
+    // opposing face sets; both are fitted once to the same physical pane.
+    const rows=[[.231,3.581,0xf59939],[.25,3.702,0xffbd63],[.283,3.934,0xfff5bd],
+      [.32,4.175,0xffd781],[.332,4.274,0xee9732]];
+    for(let j=0;j<6;j++){
+      const a=(j+.5)*Math.PI/3,b=a+Math.PI/3,mid=(a+b)/2;
+      const xWing=Math.abs(Math.sin(mid))>Math.abs(Math.cos(mid));
+      if(part==='glassX'&&!xWing||part==='glassZ'&&xWing)continue;
+      for(let i=1;i<rows.length;i++){
+        const [r,y,c]=rows[i-1],[R,Y,C]=rows[i];
+        for(const [v,k] of [[pt(r,y,a),c],[pt(r,y,b),c],[pt(R,Y,b),C],
+          [pt(r,y,a),c],[pt(R,Y,b),C],[pt(R,Y,a),C]])vertex(v,k);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.computeVertexNormals();g.setAttribute('color',new THREE.Float32BufferAttribute(paint,3));g.computeBoundingBox();
+  fixtureMoulds.set(key,g);return g;
+}
+
+// Retain the legacy editor bbox (including rotation and parent matrix) so
+// saved hide/move/rotate operations and collider matching use the old pivot.
+// No new Kit.add calls, tag changes, or numbering reservations.
+function legacyFixturePart(k,part,reference,color,opts,low){
+  reference.computeBoundingBox();
+  const src=fixtureMould(part,low),g=src.clone();
+  const split=part==='glassX'||part==='glassZ';
+  const a=(split?fixtureMould('glass',low):src).boundingBox;
+  const b=reference.boundingBox.clone();
+  if(split){
+    const c=b.getCenter(new THREE.Vector3()),w=Math.min(b.max.x-b.min.x,b.max.z-b.min.z)*.5;
+    b.min.x=c.x-w;b.max.x=c.x+w;b.min.z=c.z-w;b.max.z=c.z+w;
+  }
+  const as=a.getSize(new THREE.Vector3()),bs=b.getSize(new THREE.Vector3());
+  g.translate(-a.min.x,-a.min.y,-a.min.z);
+  g.scale(bs.x/as.x,bs.y/as.y,bs.z/as.z);g.translate(b.min.x,b.min.y,b.min.z);
+  // Preserve the original site-specific warm tint, as the producer did for
+  // leaded glass; keep cast iron/brass/patina colours authored in the mould.
+  if(part.startsWith('glass')){
+    const C=g.attributes.color,t=new THREE.Color(color),warm=new THREE.Color(0xffd27a);
+    for(let i=0;i<C.count;i++)C.setXYZ(i,Math.min(1,C.getX(i)*t.r/warm.r),
+      Math.min(1,C.getY(i)*t.g/warm.g),Math.min(1,C.getZ(i)*t.b/warm.b));
+  }
+  const mm=k.stack[k.stack.length-1].clone();if(opts.m)mm.multiply(opts.m);
+  reference.applyMatrix4(mm);reference.computeBoundingBox();const oldBox=reference.boundingBox.clone();
+  reference.dispose();
+  const result=k.add(g,color,{...opts,mat:0,keepPaint:true});
+  k.pieces[k.pieces.length-1].box=oldBox;
+  return result;
+}
+
 export class Kit {
   constructor({ outlineK = 0.09 } = {}) { this.b = new Map(); this.out = []; this.stack = [new THREE.Matrix4()]; this.outlineK = outlineK; this.tag = null; this.pn = 0; this.pieces = []; } // [build-mode] tag = the selectable item the next add()s belong to (null: each add is its own piece)
+  fixture(part,reference,color,opts,low){return legacyFixturePart(this,part,reference,color,opts,low);}
   // run fn with every add() placed inside parent matrix m
   // Decorative layers must not renumber saved Build Mode selections.
   detail(key, fn) {

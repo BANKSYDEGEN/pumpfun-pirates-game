@@ -657,10 +657,18 @@ export default {
     }
     yield;
     // ---- lamps (iron post on a stone plinth), benches, planters with flowers
-    const lamp = (x, y, z) => { if(clearCastleDressing(x,z)) return; W(k, box(0.55, 0.45, 0.55), 0xb0a99c, M(x, y + 0.22, z)); W(k, cyl(0.08, 0.11, 3.4, 6), C.IRON, M(x, y + 2.1, z)); W(k, box(0.5, 0.6, 0.5), 0x2b2f36, M(x, y + 3.95, z));
-      W(k, box(0.38, 0.46, 0.52), COURT_ON ? courtPalette.light : 0xffd27a, M(x, y + 3.95, z), false);
+    const lamp = (x, y, z) => {
+      if(clearCastleDressing(x,z))return;
+      const m=M(x,y+3.95,z),light=COURT_ON?courtPalette.light:0xffd27a;
+      // Preserve footing, shaft, cage, each pane and bonnet edit slots.
+      W(k,box(.55,.45,.55),0xb0a99c,M(x,y+.22,z));
+      k.fixture('shaft',cyl(.08,.11,3.4,6),C.IRON,{m:M(x,y+2.1,z)},low);
+      k.fixture('cage',box(.5,.6,.5),0x2b2f36,{m},low);
+      k.fixture('glassX',box(.38,.46,.52),light,{m,outline:false},low);
       (k.quayLights??=[]).push({x,y:y+3.95,z,lamp:true,flameGain:.82,key:k.pieces.at(-1)?.key});
-      W(k, box(0.52, 0.46, 0.38), COURT_ON ? courtPalette.light : 0xffd27a, M(x, y + 3.95, z), false); W(k, cyl(0.02, 0.42, 0.3, 4), C.IRON, M(x, y + 4.4, z, Math.PI / 4), false); };
+      k.fixture('glassZ',box(.52,.46,.38),light,{m,outline:false},low);
+      k.fixture('cap',cyl(.02,.42,.3,4),C.IRON,{m:M(x,y+4.4,z,Math.PI/4),outline:false},low);
+    };
     for (const [x, z] of LAMPS) lamp(x, Y, z);
     for (const b of BENCHES) { const cs = Math.cos(b.yaw), sn = Math.sin(b.yaw); W(k, box(2.0, 0.12, 0.6), 0xd9a36b, M(b.x, Y + 0.48, b.z, b.yaw + Math.PI / 2)); W(k, box(2.0, 0.5, 0.1), 0xa86a3a, M(b.x + sn * 0.3, Y + 0.8, b.z + cs * 0.3, b.yaw + Math.PI / 2), false);
       for (const s of [-0.8, 0.8]) W(k, box(0.5, 0.45, 0.14), 0x8a837a, M(b.x + cs * s, Y + 0.22, b.z - sn * s, b.yaw + Math.PI / 2), false); }
@@ -689,9 +697,11 @@ export default {
         SB('pcap', box(0.56, 0.16, 1.0), 0xd2c9b6, M(p.x + p.nx * 0.05, p.top - 0.08, p.z + p.nz * 0.05, p.yaw), false);
         if (p.i % 2 === 0 && !clearCastleDressing(p.x,p.z)) { const lx = p.x + p.nx * 0.36, lz = p.z + p.nz * 0.36, ly = p.top - 1.15;   // a wall lantern on an iron bracket
           W(k, box(0.08, 0.08, 0.42), C.IRON, M(p.x + p.nx * 0.3, ly + 0.42, p.z + p.nz * 0.3, p.yaw + Math.PI / 2), false);
-          W(k, box(0.34, 0.44, 0.34), 0x2b2f36, M(lx + p.nx * 0.08, ly, lz + p.nz * 0.08, p.yaw)); W(k, box(0.26, 0.34, 0.36), 0xffd27a, M(lx + p.nx * 0.08, ly, lz + p.nz * 0.08, p.yaw), false);
+          const lm=M(lx+p.nx*.08,ly,lz+p.nz*.08,p.yaw);
+          k.fixture('sconce',box(.34,.44,.34),0x2b2f36,{m:lm},low);
+          k.fixture('glassX',box(.26,.34,.36),0xffd27a,{m:lm,outline:false},low);
           (k.quayLights??=[]).push({x:lx+p.nx*.08,y:ly,z:lz+p.nz*.08,lamp:true,flameGain:.53,key:k.pieces.at(-1)?.key});
-          W(k, box(0.36, 0.34, 0.26), 0xffd27a, M(lx + p.nx * 0.08, ly, lz + p.nz * 0.08, p.yaw), false); } }
+          k.fixture('glassZ',box(.36,.34,.26),0xffd27a,{m:lm,outline:false},low); } }
       // Keep the castle/plaza retaining face clean. Remove the old faceted
       // hanging ivy, floating shrub blobs and their flower embellishments.
       // Reserve their exact previous editor slots without allocating meshes.
