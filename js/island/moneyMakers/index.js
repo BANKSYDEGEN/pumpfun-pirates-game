@@ -156,7 +156,7 @@ export function createMoneyMakers(ctx) {
   const { scene, world, layout, walker, pirate, battle, houses, fnet, game, toast, sfx, touch } = ctx;
   if (!C.MM_ON) return null;
   const root = new THREE.Group(); root.name = 'mm_money_makers'; world.root.add(root);
-  const api = createMMApi({ pvp: ctx.pvp, game, updateHud: ctx.updateHud, sfx,suppressPendingRead:()=>ctx.directObjective?.pending?.()===true });
+  const api = createMMApi({ pvp: ctx.pvp, game, updateHud: ctx.updateHud, sfx,suppressPendingRead:()=>ctx.directObjective?.pending?.()===true,captureOwner:ctx.directOwnerProof,contractScope:ctx.contractScope });
   const ui = createMMUi();
   const G = (x, z) => world.ground(x, z);
   const put = (o, x, z, ry = 0, y = null) => { o.position.set(x, y ?? G(x, z), z); o.rotation.y = ry; root.add(o); if(o.isGroup) batchShopFront(o); return o; };
@@ -229,7 +229,7 @@ export function createMoneyMakers(ctx) {
     say('💀 OVERWHELMED<small>you crawl back to safety · no haul lost</small>', 2400);
   }
   addEventListener('pfp-pve-kill', (e) => { const k = e.detail?.kind; if (!k || e.detail?.tag === 'story') return; /* [story-missions] chapter raiders never count toward contracts */ const pr = api.onKill(k);
-    const c = C.CONTRACTS.find(c => c.kind === k); if (c && (pr[c.id] | 0) <= c.need && !api.st.claimed[c.id]) say(`${c.icon} ${c.name.toUpperCase()} ${pr[c.id]}/${c.need}${pr[c.id] >= c.need ? '<small>contract done · claim it at the WANTED board</small>' : ''}`, 1500);
+    const c = C.CONTRACTS.find(c => c.kind === k); if (c && (pr[c.id] | 0)>0 && (pr[c.id] | 0) < c.need && !api.contracts().find(x=>x.id===c.id)?.claimed) say(`${c.icon} ${c.name.toUpperCase()} ${pr[c.id]}/${c.need}`, 1500);
     if (horde.on && e.detail.tag === 'horde') horde.kills++; });
 
   // camps: keep raiders / stalkers topped up while you are near (perf: nothing when far)
@@ -242,27 +242,72 @@ export function createMoneyMakers(ctx) {
 
   // ======================= 1. WANTED board: contracts + bounties =======================
   let board = { wanted: [], duels: [], claims: [] }, boardAt = 0, tab = 'contracts', lastClaimSeen = '';
+  let trackedContract=null, trackedOwner=null, trackedDay='', checkingContracts=false, claimInFlight=false;
+  function activeTrack(){
+    if(trackedContract&&(trackedDay!==C.dayKey()||trackedOwner&&!trackedOwner()))trackedContract=null;
+    return trackedContract?api.contracts().find(c=>c.id===trackedContract&&!c.claimed):null;
+  }
+  function trackHint(c){
+    const site=c.done?SITES.wanted:c.route&&SITES[c.route];
+    const target=c.done?'Return to the Wanted Board':c.where;
+    if(!site)return target;
+    const w=W(),dist=Math.round(Math.hypot(w.x-site.x,w.z-site.z));
+    return target+' · '+dist+' m away';
+  }
+  function trackHud(){
+    const c=activeTrack();if(!c)return '';
+    return c.icon+' '+c.name.toUpperCase()+' · '+c.prog+'/'+c.need+'<small>'+trackHint(c)+'</small>';
+  }
+  async function checkContracts(view){
+    checkingContracts=true;if(ui.view===view)ui.draw();
+    try{await api.refreshContracts();}finally{checkingContracts=false;if(ui.view===view)ui.draw();}
+  }
+  function contractCards(cs){
+    const ready=api.contractReady(),claimed=cs.filter(c=>c.claimed).length,complete=cs.filter(c=>c.done&&!c.claimed).length;
+    const cards=cs.map(c=>{
+      const status=c.claimed?'Claim recorded':c.done?(ready?'Ready to claim':'Completion recorded locally'):(c.prog?'In progress':'Available');
+      return `<article class="mm-contract ${c.claimed?'recorded':c.done?'complete':''}"><div class="mm-contract-top"><div class="mm-contract-icon">${c.icon}</div><div><b class="mm-contract-rank">${c.rank} · ${status}</b><h3>${c.name}</h3></div><div class="mm-contract-reward">${gfmt(c.gold)}<small>listed reward</small></div></div><p>${c.task}</p><div class="mm-contract-place">${trackHint(c)}</div><div class="mm-contract-progress"><span>${c.prog} / ${c.need} complete</span><progress aria-label="${c.name} progress" value="${c.prog}" max="${c.need}"></progress></div><div class="mm-contract-actions">${c.claimed?'<span class="mm-contract-stamp">CLAIM RECORDED</span>':`<button class="mm-btn" data-a="track:${c.id}" aria-pressed="${activeTrack()?.id===c.id}">${activeTrack()?.id===c.id?'STOP TRACKING':c.done?'TRACK RETURN':'TRACK CONTRACT'}</button><button class="mm-btn grn" data-a="claim:${c.id}" ${c.done&&ready&&!checkingContracts&&!claimInFlight?'':'disabled'}>${c.done?'CLAIM REWARD':'COMPLETE OBJECTIVE'}</button>`}</div></article>`;
+    }).join('');
+    return `<div class="mm-contract-summary"><div><b>${cs.length} daily contracts</b><span>${ready?claimed+' recorded · '+complete+' ready':checkingContracts?'Checking your claim ledger…':'Claim ledger not connected'}</span></div><div><b>${gfmt(C.DAY_CAPS.contract)}</b><span>maximum listed daily rewards</span></div></div>${ready?'':'<div class="mm-note mm-contract-warning">Reward claims require a live server connection. Your captain’s local completion counters are retained.<button class="mm-btn" data-a="refresh-contracts" '+(checkingContracts?'disabled':'')+'>CHECK CONNECTION</button></div>'}${cards}<div class="mm-note">The board resets at midnight in Indianapolis. Captain-scoped completion counters guide you; claims are recorded by the server once per contract per day. Wallet limits may reduce actual credit. Old device-wide counters cannot be safely transferred between captains.</div>`;
+  }
+
   async function pullBoard(force = false) { if (!force && performance.now() - boardAt < 8000) return board; boardAt = performance.now();
     const r = await api.call('isl_board'); if (r?.ok && !r.practice) { board = { wanted: r.wanted || [], duels: r.duels || [], claims: r.claims || [] }; wanted.userData.setPosters(board.wanted.slice(0, 3));
       const c = board.claims[0]; const sig = c ? `${c.killer}:${c.target}:${c.at}` : ''; if (c && sig !== lastClaimSeen && lastClaimSeen !== '') say(`🪙 BOUNTY CLAIMED<small>${esc(c.killer)} took ${gfmt(c.gold)} for ${esc(c.target)}</small>`, 3000); lastClaimSeen = sig; }
     return board; }
   const practiceNote = () => api.live === false ? '<div class="mm-prac">⚓ PRACTICE MODE · the island Booty server is offline here: contracts, hauls and goods pay this device. Bounties, prize fights + bets open when it is live.</div>' : '';
   function boardView() {
-    return { html: () => {
-      const cs = api.contracts(); let h = `<h2>☠ WANTED BOARD</h2><div class="mm-sub">daily contracts · live bounties on pirates</div>${practiceNote()}<div class="mm-tabs"><button data-a="t:contracts" class="${tab === 'contracts' ? 'on' : ''}">CONTRACTS</button><button data-a="t:wanted" class="${tab === 'wanted' ? 'on' : ''}">WANTED</button><button data-a="t:post" class="${tab === 'post' ? 'on' : ''}">POST A BOUNTY</button></div>`;
-      if (tab === 'contracts') h += cs.map(c => `<div class="mm-row"><div class="ic">${c.icon}</div><div class="tx">${c.name}<small>${c.where} · ${c.prog}/${c.need}</small><div class="mm-bar"><i style="width:${Math.round(100 * c.prog / c.need)}%"></i></div></div><div class="g">${gfmt(c.gold)}</div><button class="mm-btn grn" data-a="claim:${c.id}" ${c.done && !c.claimed ? '' : 'disabled'}>${c.claimed ? 'PAID ✓' : 'CLAIM'}</button></div>`).join('') + '<div class="mm-note">progress resets at midnight (Indianapolis) · each pays once a day</div>';
+    const view={ wantedBoard:true, html: () => {
+      const cs = api.contracts(); let h = `<h2>☠ WANTED BOARD</h2><div class="mm-sub">daily contracts · live bounties on pirates</div><div class="mm-tabs"><button data-a="t:contracts" class="${tab === 'contracts' ? 'on' : ''}">CONTRACTS</button><button data-a="t:wanted" class="${tab === 'wanted' ? 'on' : ''}">WANTED</button><button data-a="t:post" class="${tab === 'post' ? 'on' : ''}">POST A BOUNTY</button></div>`;
+      if (tab === 'contracts') h += contractCards(cs);
       else if (tab === 'wanted') h += (board.wanted.length ? board.wanted.map(w => `<div class="mm-row"><div class="ic">💀</div><div class="tx">${esc(w.name)}<small>${w.posts | 0} poster${(w.posts | 0) === 1 ? '' : 's'} · KO them outside a Safe Zone</small></div><div class="g">${gfmt(w.pot)}</div></div>`).join('') : '<div class="mm-note">no bounties posted · be the first</div>')
         + (board.claims.length ? `<div class="mm-note">recent: ${board.claims.slice(0, 3).map(c => `${esc(c.killer)} → ${esc(c.target)} ${gfmt(c.gold)}`).join(' · ')}</div>` : '');
       else { const me0 = C.nameKey(myName() || ''), names = [...new Set([...(fnet?.peers?.values?.() || [])].map(p => p.name).concat((() => { try { return window.PFP_PVP?.playerNames?.() || []; } catch { return []; } })()).map(n => String(n || '').trim()).filter(n => n && C.nameKey(n) !== me0))].sort((x, y) => x.localeCompare(y)).slice(0, 60);   // [v370] BANKSY t1968u: pick a pirate in YOUR server (no typing)
         h += `<div class="mm-note">your Booty goes into the pot on their head · whoever KOs them takes it all · ${C.BOUNTY.min}-${formatGoldAmount(C.BOUNTY.max)} Booty</div><div class="mm-inline">${names.length ? `<select id="mm-bt"><option value="">☠ PICK A PIRATE (${names.length} IN THIS SERVER)</option>${names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>` : `<div class="mm-note">no other pirates in this server right now</div>`}</div>
           <div class="mm-inline">${C.BOUNTY.stakes.map(s => `<button class="mm-btn red" data-a="post:${s}" ${api.live === false ? 'disabled' : ''}>POST ${gfmt(s)}</button>`).join('')}</div>`; }
       return h; },
-      act: async (a, b, body) => { if (a.startsWith('t:')) { tab = a.slice(2); if (tab !== 'contracts') await pullBoard(true); ui.draw(); return; }
-        if (a.startsWith('claim:')) { b.disabled = true; const id = a.slice(6); const r = await api.call('isl_contract', { contract: id }); if (r?.ok) { api.st.claimed[id] = 1; api.save(); say(`📜 CONTRACT PAID · +${gfmt(r.delta || r.paid || C.CONTRACT_BY_ID[id].gold)}`); } else say(why(r)); ui.draw(); return; }
+      act: async (a, b, body) => { if (a.startsWith('t:')) { tab = a.slice(2); if (tab !== 'contracts') await pullBoard(true); else if(!api.contractReady())void checkContracts(view); if(ui.view===view)ui.draw(); return; }
+        if(a==='refresh-contracts'){void checkContracts(view);return;}
+        if(a.startsWith('track:')){
+          const id=a.slice(6);if(!C.CONTRACT_BY_ID[id])return;
+          if(activeTrack()?.id===id){trackedContract=null;ui.draw();return;}
+          trackedContract=id;trackedDay=C.dayKey();trackedOwner=ctx.directOwnerProof?.()||null;ui.close();return;
+        }
+        if (a.startsWith('claim:')) {
+          if(claimInFlight||!api.contractReady())return;
+          claimInFlight=true;const id=a.slice(6);b.disabled=true;ui.draw();
+          try{const r=await api.claimContract(id);
+            if(r?.ok){if(trackedContract===id)trackedContract=null;say('📜 '+C.contractReceiptNotice(r));}
+            else if(r?.claimed)say('📜 CONTRACT ALREADY RECORDED');
+            else if(r?.error!=='identity_changed')say(why(r));
+          }finally{claimInFlight=false;if(ui.view===view)ui.draw();}
+          return;
+        }
         if (a.startsWith('post:')) { const t = (body.querySelector('#mm-bt')?.value || '').trim(); if (!t) { say('PICK A PIRATE FIRST'); return; } b.disabled = true;
-          const r = await api.call('isl_bounty_post', { target: t, amount: +a.slice(5), name: myName() }); if (r?.ok) say(`☠ BOUNTY POSTED<small>${esc(t)} · pot ${gfmt(r.pot)}</small>`, 2600); else say(why(r)); await pullBoard(true); tab = 'wanted'; ui.draw(); } } };
+          const r = await api.call('isl_bounty_post', { target: t, amount: +a.slice(5), name: myName() }); if (r?.ok) say(`☠ BOUNTY POSTED<small>${esc(t)} · pot ${gfmt(r.pot)}</small>`, 2600); else say(why(r)); await pullBoard(true); tab = 'wanted'; if(ui.view===view)ui.draw(); } } };
+    return view;
   }
-  function openBoard() { tab = 'contracts'; ui.open(boardView()); pullBoard(true).then(() => ui.view && ui.draw()); }
+  function openBoard() { tab='contracts';const view=boardView();ui.open(view);void checkContracts(view);pullBoard(true).then(()=>ui.view===view&&ui.draw()); }
   // a KO of a wanted pirate claims their pot (the server pays only a real pot, never on yourself, rate-limited)
   addEventListener('pfp-pvp-kill', async (e) => { const n = e.detail?.name; if (!n) return;
     if (duel.id && duel.status === 'live' && C.nameKey(n) === C.nameKey(duel.opp)) settleDuel('won');
@@ -487,13 +532,13 @@ export function createMoneyMakers(ctx) {
           if(payment.sameOwner()&&!payment.hasReceipt&&/^(daily cap|no save yet|closed)$/.test(String(result.error)))returnUnpaidCrate(original);
           if(result.error!=='identity_changed')say(why({error:result.error}));return;
         }
-        const r=result.receipt,g=r.credited|0;api.st.crates=(api.st.crates|0)+1;api.save();api.onKill('salvage');
+        const r=result.receipt,g=r.credited|0;api.st.crates=(api.st.crates|0)+1;api.save();if(payment.sameOwner())api.onKill('salvage',()=>payment.sameOwner());
         say('📦 DELIVERED · '+(g?'+'+gfmt(g):'WALLET FULL'),2400);
       }};
       stopCarry();haulPayment=job;return servicePayment(job,true);
     }
     stopCarry();
-    const voyage=captureVoyage(); const r = await api.call('isl_crate', { tier, run }); if (r?.ok) { if (!r.practice && !r.retry && Number(r.delta)>0) { voyage('haul'); } api.st.crates = (api.st.crates | 0) + (r.retry ? 0 : (r.practice ? 0 : 1)); api.save(); api.onKill('salvage'); say(`📦 DELIVERED · +${gfmt(r.delta || C.crateGold(tier))}`, 2400); } else say(why(r)); }
+    const voyage=captureVoyage(),contractOwner=ctx.directOwnerProof?.()||(()=>true); const r = await api.call('isl_crate', { tier, run }); if (r?.ok) { if (!r.practice && !r.retry && Number(r.delta)>0) { voyage('haul'); } api.st.crates = (api.st.crates | 0) + (r.retry ? 0 : (r.practice ? 0 : 1)); api.save(); if(!r.practice&&!r.retry)api.onKill('salvage',contractOwner); say(`📦 DELIVERED · +${gfmt(r.delta || C.crateGold(tier))}`, 2400); } else say(why(r)); }
   function tickCrate(dt) { if (!carry) return; const w = W(); const d = Math.hypot(w.x - carry.lx, w.z - carry.lz); if (d < 30 && !ctx.insideSafe?.(w.x, w.z)) carry.pvpM += d; carry.lx = w.x; carry.lz = w.z;
     if (w.ride || w.swim || w.body?.swim) { if (w.body?.swim) { dropCrate('water'); say('📦 THE CRATE SANK TO THE SHALLOWS<small>wade back and grab it</small>'); } } }
   // the crate others see: in your hands (1) or dropped (2) — netState mc: [state, x, z, tier 0/1, run]
@@ -529,12 +574,12 @@ export function createMoneyMakers(ctx) {
   async function usePot(p) { const t = api.timers()[potKey(p.id)];
     if (!t) { const r = await api.call('isl_timer_start', { kind: 'crab', slot: p.id }); if (r?.ok) { if (!r.practice) api.st.timers[potKey(p.id)] = { t0: Date.parse(r.started_at) || Date.now(), meta: {} }; api.save(); say(`🦀 POT SET<small>haul it in ${C.fmtClock(C.CRAB.fillS)}</small>`); } else say(why(r)); return; }
     const s = C.potState(t.t0, Date.now()); if (!s.full) { say(`🦀 SOAKING · ${C.fmtClock(s.left)}`); return; }
-    const r = await api.call('isl_timer_finish', { kind: 'crab', slot: p.id }); if (r?.ok) { if (!r.practice) delete api.st.timers[potKey(p.id)]; api.save(); api.onKill('salvage'); say(`🦀 HAULED ${itemsTxt(r.items)}<small>sell at the Fish Market</small>`, 2600, awardedCrewCue('pots', r)); refreshInv(); } else say(why(r)); }
+    const contractOwner=ctx.directOwnerProof?.()||(()=>true),r = await api.call('isl_timer_finish', { kind: 'crab', slot: p.id }); if (r?.ok) { if (!r.practice) delete api.st.timers[potKey(p.id)]; api.save(); if(!r.practice&&!r.retry)api.onKill('salvage',contractOwner); say(`🦀 HAULED ${itemsTxt(r.items)}<small>sell at the Fish Market</small>`, 2600, awardedCrewCue('pots', r)); refreshInv(); } else say(why(r)); }
   // mining
   let swinging = 0;
   async function mineAt(m) { m=mineM[m?.id]?.site; const w=W(); if (swinging > 0||!m||Math.hypot(w.x-m.x,w.z-m.z)>2.6||(m.nativeOre&&Math.abs(w.y-m.scopeFloor)>m.yReach)) return; swinging = C.MINE.swingS; try { pirate.emote?.(4); const motion=pirate.object?.userData?.emote; if(motion?.e===4)motion.mine=true; } catch {} try { sfx?.hit?.(0.6); } catch {}
-    const r = await api.call('isl_gather', { src: 'mine', spot: m.id, kind: m.kind });
-    if (r?.ok) { api.onKill('salvage'); const left = r.left ?? null; mineM[m.id].o?.userData.setCharges(left ?? 2); say(`⛏️ ${itemsTxt(r.items)}${left != null ? `<small>${left} swing${left === 1 ? '' : 's'} left in this vein</small>` : ''}`, 1800); refreshInv(); }
+    const contractOwner=ctx.directOwnerProof?.()||(()=>true),r = await api.call('isl_gather', { src: 'mine', spot: m.id, kind: m.kind });
+    if (r?.ok) { if(!r.practice&&!r.retry)api.onKill('salvage',contractOwner); const left = r.left ?? null; mineM[m.id].o?.userData.setCharges(left ?? 2); say(`⛏️ ${itemsTxt(r.items)}${left != null ? `<small>${left} swing${left === 1 ? '' : 's'} left in this vein</small>` : ''}`, 1800); refreshInv(); }
     else { if (/deplet|mined out|empty/i.test(String(r?.error))) mineM[m.id].o?.userData.setCharges(0); say(why(r)); } }
 
   // ======================= 5. COTTAGE SPICE PLOTS + COPPER STILL + RUM STALL =======================
@@ -750,7 +795,7 @@ export function createMoneyMakers(ctx) {
     const H = carry ? `${C.crateBanner(carry.buyer)}${carry.tier === 'cutthroat' ? `<small>PvP ground ${Math.min(C.CRATE.tiers.cutthroat.pvpMeters, Math.round(carry.pvpM))}/${C.CRATE.tiers.cutthroat.pvpMeters} m · ${Math.round(Math.hypot(W().x - SITES.buyers[carry.to].x, W().z - SITES.buyers[carry.to].z))} m to go</small>` : `<small>${Math.round(Math.hypot(W().x - SITES.buyers[carry.to].x, W().z - SITES.buyers[carry.to].z))} m to go</small>`}`
       : haulPayment ? '📦 CONTRABAND RECEIVED<small>payment pending · retry the fence</small>'
       : horde.on ? `💀 PILLY HORDE · WAVE ${Math.max(1, horde.wave)}/5<small>${wavePayment?.run===horde.run?'payment pending':horde.next ? `next wave in ${Math.ceil(horde.next - performance.now() / 1000)}s` : `${pve.alive('horde').length} left`} · earned ${gfmt(horde.paid)}</small>`
-      : duel.id && duel.status === 'live' ? `⚔ PRIZE FIGHT vs ${esc(duel.opp)}<small>pot ${gfmt(C.duelPot(duel.stake))} · KO them in the Sword Pit</small>` : '';
+      : duel.id && duel.status === 'live' ? `⚔ PRIZE FIGHT vs ${esc(duel.opp)}<small>pot ${gfmt(C.duelPot(duel.stake))} · KO them in the Sword Pit</small>` : trackHud();
     ui.setHud(H);
   }
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && ui.isOpen) { ui.close(); e.preventDefault(); } });

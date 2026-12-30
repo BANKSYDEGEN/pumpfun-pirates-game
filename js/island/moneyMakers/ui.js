@@ -87,6 +87,25 @@ const CSS = `
 #mm-modal:not([data-rum-counter]) #mm-card{display:flex;flex-direction:column;overflow:hidden}
 #mm-modal:not([data-rum-counter]) #mm-body{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #mm-modal:not([data-rum-counter]) #mm-x{z-index:1}
+#mm-card .mm-contract-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px;border-radius:9px;border:1px solid #ac925d;background:#15282e}
+#mm-card .mm-contract-summary>div{display:grid;gap:3px;font:600 14px system-ui,sans-serif;color:#f3d5a1}
+#mm-card .mm-contract-summary span,#mm-card .mm-contract-reward small{font:500 11px system-ui,sans-serif;color:#bcd1c9}
+#mm-card .mm-contract{margin:10px 0;padding:12px;border:1px solid #758984;background:linear-gradient(155deg,#293b43,#15232a);border-radius:10px;font:500 13px/1.45 system-ui,sans-serif}
+#mm-card .mm-contract.complete{border-color:#9eab75}#mm-card .mm-contract.recorded{border-color:#619876;background:linear-gradient(145deg,#263c36,#192826)}
+#mm-card .mm-contract-top{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:9px}
+#mm-card .mm-contract-icon{font-size:25px;display:grid;place-items:center;height:44px;border:1px solid #98734c;border-radius:8px;background:#17262b}
+#mm-card .mm-contract h3{margin:2px 0;font:700 18px/1.1 Georgia,serif;overflow-wrap:anywhere}
+#mm-card .mm-contract-rank{color:#a9cbbc;font:700 11px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.03em}
+#mm-card .mm-contract-reward{font:750 14px system-ui,sans-serif;color:#f1cb90;text-align:right;display:grid;gap:3px;white-space:nowrap}
+#mm-card .mm-contract p{margin:9px 0 5px;color:#e8e4d7}
+#mm-card .mm-contract-place{color:#c1cec4;font:500 12px/1.4 system-ui,sans-serif}
+#mm-card .mm-contract-progress{margin:8px 0;display:grid;gap:4px;color:#b9dfc5;font:650 12px system-ui,sans-serif}
+#mm-card .mm-contract-progress progress{width:100%;height:11px;accent-color:#74bc8b}
+#mm-card .mm-contract-actions{display:flex;flex-wrap:wrap;gap:7px}#mm-card .mm-contract-actions .mm-btn{flex:1 1 140px}
+#mm-card .mm-contract-actions [aria-pressed=true]{outline:1px solid #eccb91;color:#fff4d9;background:#33454a}
+#mm-card .mm-contract-stamp{color:#bce9c3;border:1px solid #72a77b;border-radius:5px;padding:6px 12px;font-weight:750}
+#mm-card .mm-contract-warning{margin:8px 0;padding:8px;background:#3a3427;border-radius:7px;color:#f3d5a1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+@media(max-width:400px){#mm-card .mm-contract{padding:9px}#mm-card .mm-contract-top{grid-template-columns:36px minmax(0,1fr) auto;gap:6px}#mm-card .mm-contract h3{font-size:16px}#mm-card .mm-contract-reward{font-size:12px}#mm-card .mm-contract-icon{height:38px;font-size:21px}#mm-card .mm-contract-actions .mm-btn{flex-basis:120px}}
 #mm-card button:focus-visible,#mm-card input:focus-visible,#mm-card select:focus-visible{outline:2px solid #f6d195;outline-offset:2px}
 @media(max-width:600px){#mm-card{align-self:center;width:95vw;padding:12px;border-radius:13px}#mm-card .mm-row{padding:8px;gap:7px}#mm-card .mm-ingredient{padding:7px;gap:6px}#mm-card .mm-ingredient .ic{width:33px;height:33px}}
 

@@ -13,9 +13,51 @@ const PVP_ONLY = new Set(['isl_bounty_post', 'isl_bounty_claim', 'isl_duel_post'
 const rid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 export { rid };
 
-export function createMMApi({ pvp, game, updateHud, sfx, suppressPendingRead } = {}) {
+export function createMMApi({ pvp, game, updateHud, sfx, suppressPendingRead, captureOwner=()=>()=>true, contractScope=null } = {}) {
   let live = null;              // null = not asked yet, true = 053 answered, false = practice mode
   const st = load();
+  // Legacy device-wide progress has no proven captain. Never import it into
+  // the new per-captain namespace or delete it as part of this contract revamp.
+  let contractStatus=null, claimCheck=null, claimBusy=false, claimRequest=null;
+  let scopeState=null,scopePending=null;
+  const ownerNow=()=>{try{return captureOwner();}catch{return ()=>false;}};
+  const validScope=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+  function currentScope(){
+    return scopeState?.same?.()&&scopeState.day===dayKey()?scopeState:null;
+  }
+  const progress=()=>contractScope?currentScope()?.prog||{}:st.prog;
+  function scopeSave(state){
+    try{localStorage.setItem('pfp_wanted_contract_v2:'+state.hash,JSON.stringify({day:state.day,prog:state.prog}));}catch{}
+  }
+  function ensureScope(){
+    if(!contractScope)return Promise.resolve({same:ownerNow(),day:dayKey()});
+    const valid=currentScope();if(valid)return Promise.resolve(valid);
+    const same=ownerNow(),day=dayKey();
+    if(scopePending?.same?.()&&scopePending.day===day)return scopePending.promise;
+    const pending={same,day};scopePending=pending;
+    pending.promise=(async()=>{
+      let hash;try{hash=await contractScope();}catch{return null;}
+      if(scopePending!==pending||!same()||dayKey()!==day||!validScope(hash))return null;
+      let saved;try{saved=JSON.parse(localStorage.getItem('pfp_wanted_contract_v2:'+hash)||'null');}catch{}
+      const prog={};if(saved?.day===day&&saved.prog)for(const c of CONTRACTS){
+        const n=saved.prog[c.id];if(Number.isInteger(n)&&n>0)prog[c.id]=Math.min(c.need,n);
+      }
+      scopeState={hash,same,day,prog};return scopeState;
+    })().finally(()=>{if(scopePending===pending)scopePending=null;});
+    return pending.promise;
+  }
+  function rollover(){
+    const today=dayKey();
+    // Only legacy callers use the old shared counter. Runtime scoped progress
+    // rolls over by its own saved day and leaves unrelated legacy bytes alone.
+    if(!contractScope&&st.day!==today){st.day=today;st.prog={};st.claimed={};save();}
+    if(contractStatus?.day!==today)contractStatus=null;
+    if(claimRequest?.day!==today)claimRequest=null;
+  }
+  function contractReady(){
+    rollover();return !!((!contractScope||currentScope())&&contractStatus?.same?.()&&contractStatus.day===dayKey());
+  }
+
   function load() { let s = null; try { s = JSON.parse(localStorage.getItem(LS) || 'null'); } catch {} s ||= {};
     const today = dayKey();
     s.goods ||= {}; s.timers ||= {}; s.nodes ||= {}; s.day ||= today; s.prog ||= {}; s.claimed ||= {}; s.horde ||= 0; s.crates ||= 0; s.paid ||= {};
@@ -37,12 +79,14 @@ export function createMMApi({ pvp, game, updateHud, sfx, suppressPendingRead } =
   function takeGoods(r) { if (r?.goods && typeof r.goods === 'object') { const g = {}; for (const [k, v] of Object.entries(r.goods)) { const id = String(k).replace(/^isl:/, ''); if (ISLAND_GOODS[id] && (v | 0) > 0) g[id] = v | 0; } st.goods = g; save(); } }
   function takeTimers(r) { if (Array.isArray(r?.timers)) { const t = {}; for (const x of r.timers) { if (!x?.kind) continue; t[`${x.kind}:${x.slot}`] = { t0: Date.parse(x.started_at) || Date.now(), meta: x.meta || {}, server: true }; } st.timers = t; save(); } }
 
-  async function server(action, body) {
+  async function server(action, body, same=()=>true, strictContract=false) {
     const p = pv(); if (!p?.inv?.call) return live === true ? { ok: false, error: 'offline' } : { ok: false, error: 'offline', fallback: true };
     if (/^isl_(bounty_post|duel_post|duel_accept|bet|timer_start)$/.test(action)) { try { await p.flushNow?.(); } catch {} } // sea gold reaches the server before a stake
     let r = null; try { r = await p.inv.call(action, body); } catch { r = null; }
+    if(!same())return {ok:false,error:'identity_changed'};
     if (!r) return live === true ? { ok: false, error: 'offline' } : { ok: false, error: 'offline', fallback: true };
-    if (r.ok) { live = true; rebase(r,action); takeGoods(r); return r; }
+    if(strictContract&&r.ok&&action==='isl_contract'&&(r.contract!==body.contract||r.practice))return {ok:false,error:'claim not confirmed'};
+    if (r.ok) { live = true; if(!strictContract||action!=='isl_contract'||r.retry!==true)rebase(r,action); takeGoods(r); return r; }
     if (FALLBACK.test(String(r.error || '')) || (r.status | 0) >= 500 || r.status === 404 || /^pvp isl_\w+ \d+$/.test(String(r.error || ''))) { if (live === true) return { ok: false, error: 'offline' }; live = false; return { ...r, fallback: true }; } // no 053 / no server: practice (never after the live server answered this session)
     live = true; if (r.gold != null) rebase({ gold: r.gold, owner: r.owner }); return r;
   }
@@ -89,13 +133,68 @@ export function createMMApi({ pvp, game, updateHud, sfx, suppressPendingRead } =
     }
     return { ok: false, error: 'live only' };
   }
-  // contracts progress lives on this device (the server re-checks the claim once a day)
-  function onKill(kind) { st.prog = contractProgress(st.prog, kind); save(); return st.prog; }
+  // Completion counters remain local and identity-scoped; the server confirms
+  // today's existing claim ledger. The live board never calls local gold fallback.
+  function onKill(kind,eventOwner=ownerNow()){
+    rollover();const day=dayKey();
+    if(!eventOwner())return progress();
+    if(!contractScope){st.prog=contractProgress(st.prog,kind);save();return st.prog;}
+    const add=state=>{
+      if(!state||!eventOwner()||state!==currentScope()||state.day!==day)return progress();
+      state.prog=contractProgress(state.prog,kind);scopeSave(state);return state.prog;
+    };
+    const current=currentScope();if(current)return add(current);
+    void ensureScope().then(add);return {};
+  }
+  async function refreshContracts(){
+    rollover();const same=ownerNow(),today=dayKey();
+    if(claimCheck?.same?.()&&claimCheck.day===today)return claimCheck.promise;
+    contractStatus=null;
+    const probe={same,day:today};claimCheck=probe;
+    probe.promise=(async()=>{
+      const scope=await ensureScope();
+      if(!scope||probe!==claimCheck||!same()||dayKey()!==today)return false;
+      const r=await server('isl_state',{since:0,reqId:rid('cstate')},()=>same()&&dayKey()===today);
+      if(probe!==claimCheck||!same()||dayKey()!==today)return false;
+      if(r?.ok&&!r.practice&&Array.isArray(r.contracts)){
+        const claimed={};for(const id of r.contracts)if(CONTRACT_BY_ID[id])claimed[id]=1;
+        contractStatus={same,day:today,claimed};return true;
+      }
+      return false;
+    })().finally(()=>{if(claimCheck===probe)claimCheck=null;});
+    return probe.promise;
+  }
+  async function claimContract(id){
+    rollover();if(claimBusy||!contractReady()||!contractDone(id,progress())||contractStatus.claimed[id])return {ok:false,error:'contract not ready'};
+    const same=ownerNow(),today=dayKey();
+    if(claimRequest&&(!claimRequest.same()||claimRequest.day!==today))claimRequest=null;
+    if(claimRequest&&claimRequest.id!==id)return {ok:false,error:'previous claim pending'};
+    claimRequest??={id,day:today,same,req:rid('contract')};const request=claimRequest;
+    claimBusy=true;
+    try{
+      const r=await server('isl_contract',{contract:id,reqId:request.req},()=>same()&&dayKey()===today,true);
+      if(!same()||dayKey()!==today)return {ok:false,error:'identity_changed'};
+      if(r?.ok&&!r.practice&&r.contract===id){
+        if(contractReady())contractStatus.claimed[id]=1;claimRequest=null;
+        if(r.retry===true||!contractReady())await refreshContracts();
+        return r;
+      }
+      if(r?.error==='claimed today'||r?.error==='already claimed today'){
+        claimRequest=null;await refreshContracts();return {...r,claimed:contractReady()&&!!contractStatus.claimed[id]};
+      }
+      if(r?.ok)return {ok:false,error:'claim not confirmed'};
+      if(!r?.fallback&&r?.status>=400&&r?.status<500&&!/offline|slow down|identity/i.test(String(r.error)))claimRequest=null;
+      return r;
+    }finally{claimBusy=false;}
+  }
+  if(contractScope)void ensureScope();
   return {
     call, local, onKill, save, st, rid,
     get live() { return live; }, set live(v) { live = v; },
-    goods: () => ({ ...st.goods }), qty: (id) => st.goods[id] | 0, timers: () => st.timers, contracts: () => CONTRACTS.map(c => ({ ...c, prog: st.prog[c.id] | 0, claimed: !!st.claimed[c.id], done: contractDone(c.id, st.prog) })),
-    async refresh() { const r = await call('isl_state', { since: 0 }); if (r?.ok && !r.practice) { takeGoods(r); takeTimers(r); if (Array.isArray(r.contracts)) for (const c of r.contracts) st.claimed[c] = 1; save(); } return r; },
+    goods: () => ({ ...st.goods }), qty: (id) => st.goods[id] | 0, timers: () => st.timers,
+    contractReady, refreshContracts, claimContract,
+    contracts: () => {rollover();const ready=contractReady(),p=progress();return CONTRACTS.map(c=>({...c,prog:Math.max(0,Math.min(c.need,p[c.id]|0)),claimed:ready&&!!contractStatus.claimed[c.id],done:contractDone(c.id,p)}));},
+    async refresh() { const r = await call('isl_state', { since: 0 }); if (r?.ok && !r.practice) { takeGoods(r); takeTimers(r); if(!contractScope&&Array.isArray(r.contracts))for(const c of r.contracts)st.claimed[c]=1;save(); } return r; },
     takeTimers, takeGoods,
   };
 }

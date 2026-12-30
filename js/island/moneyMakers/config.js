@@ -19,11 +19,20 @@ export const dayKey = (t = Date.now()) => {
 // ---------------- 1. WANTED & BOUNTY BOARDS ----------------
 // Daily PvE contracts: progress from real on-foot enemy kills (event 'pfp-pve-kill' { kind }), 1 claim / contract / day.
 export const CONTRACTS = [
-  { id: 'cave_raiders',    name: 'Clear Skeleton Raiders', where: "Dead Man's Cave · Smugglers' Cove camp", kind: 'raider',  need: 5, gold: 150, icon: '💀' },
-  { id: 'jungle_stalkers', name: 'Drive Off Blackwake’s Scouts',   where: 'Temple Jungle ruins',                     kind: 'stalker', need: 4, gold: 120, icon: '⚔️' },
-  { id: 'cursed_captains', name: 'Slay Cursed Skeleton Captains', where: 'Coliseum Pilly Horde · waves 3-5', kind: 'captain', need: 2, gold: 250, icon: '☠️' },
-  { id: 'salvage_patrol',  name: 'Salvage & Patrol Duty',  where: 'any island kill, dive or mine',           kind: 'any',     need: 6, gold: 100, icon: '⚓' },
+  { id: 'cave_raiders', name: 'Clear the Cove', where: "Smugglers' Cove · raider camp near Skull Cave", kind: 'raider', need: 5, gold: 150, icon: '💀', rank: 'Patrol', route: 'raiders', task: 'Defeat 5 island raiders. The cove camp replenishes as you approach from outside.' },
+  { id: 'jungle_stalkers', name: 'Jungle Interdiction', where: 'Temple Jungle ruins · scout camp', kind: 'stalker', need: 4, gold: 120, icon: '⚔️', rank: 'Patrol', route: 'stalkers', task: 'Defeat 4 Blackwake scouts. Find their camp at the jungle ruins, outside the Safe Zone.' },
+  { id: 'cursed_captains', name: 'Break the Captains', where: 'Coliseum · Fight Master', kind: 'captain', need: 2, gold: 250, icon: '☠️', rank: 'Elite', route: 'fight', task: 'Start the Pilly Horde at the Fight Master. Defeat 2 captains in waves 3–5.' },
+  { id: 'salvage_patrol', name: 'Island Supply Run', where: 'Skull Cave mines · shore crab pots · Contraband · patrols', kind: 'any', need: 6, gold: 100, icon: '⚓', rank: 'Supply', route: null, task: 'Complete 6 island jobs: enemy defeats, mining yields, crab-pot hauls or successful Contraband deliveries. Mix any of them.' },
 ];
+// Contract order, IDs, objectives and payout amounts remain compatible with all
+// existing daily claims. This is a presentation/route revision, not new minting.
+export function contractReceiptNotice(r) {
+  if(r?.retry===true||r?.already===true) return 'CONTRACT ALREADY RECORDED';
+  // Legacy contract delta is nominal, even at the wallet cap.
+  // No authoritative credited field exists on every current account path.
+  if(Number.isSafeInteger(r?.credited)&&r.credited>=0)return r.credited===0?'CONTRACT RECORDED · NO NEW BOOTY':'CONTRACT RECORDED · CHECK YOUR BOOTY';
+  return 'CONTRACT RECORDED · CHECK YOUR BOOTY';
+}
 export const CONTRACT_BY_ID = Object.fromEntries(CONTRACTS.map(c => [c.id, c]));
 // which contracts one event moves: a kill of `kind` (raider / stalker / captain / gladiator) or a salvage ('salvage': dive, mine, crab haul)
 export function contractHits(kind) { return CONTRACTS.filter(c => c.kind === kind || (c.kind === 'any')).map(c => c.id); }
