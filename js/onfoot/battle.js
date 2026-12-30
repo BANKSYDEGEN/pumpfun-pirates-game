@@ -725,11 +725,34 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function setTeam(t = (me.team + 1) % 3) { if (me.down > 0 || storyAt(walker.w.x, walker.w.z)) return; me.team = t; hudSig = ''; drawHud(); say(t ? `TEAM ${TEAM[t]}<small>2v2: teammates can't hurt each other</small>` : 'FREE-FOR-ALL<small>every pirate for themselves</small>', 1300); }
   const tmBtn = hud.querySelector('.tm'); for (const ev of ['pointerdown', 'touchstart', 'mousedown']) tmBtn.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   tmBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setTeam(); });
+  // Deliberate Settings action: never reclaim L1 or focus the always-on HUD.
+  const pauseTeam=document.getElementById('btn-battle-team'), pausePane=document.getElementById('pause');
+  function ordinaryTeamAvailable(){
+    if(!pausePane||pausePane.classList.contains('hidden')||!walker.active||me.down>0||raidVisual||
+       captureFlag?.()?.mine?.()||prizeFightActive?.())return false;
+    const W=walker.w, area=STANCES_ON?(me.onFoot&&me.arena):me.zone;
+    return !!area&&!storyAt(W.x,W.z)&&zoneAt(W.x,W.z)===area;
+  }
+  function syncPauseTeam(){
+    if(!pauseTeam)return;
+    const ok=ordinaryTeamAvailable();
+    pauseTeam.hidden=pauseTeam.disabled=!ok;
+    if(ok){
+      const label='Battle team · '+TEAM[me.team];
+      if(pauseTeam.textContent!==label)pauseTeam.textContent=label;
+    }
+  }
+  pauseTeam?.addEventListener('click',()=>{
+    // Recheck the live area and existing restrictions even if a stale focus
+    // ring or an incoming knockout changed eligibility after the last draw.
+    if(ordinaryTeamAvailable())tmBtn.click();
+    syncPauseTeam();
+  });
   // [v328] Coliseum 2v2 team mate OR Harbor/Island squad mate — NEVER friendly fire
   const isMate = (id, r) => { const relation=captureFlag?.()?.relation(id); return relation==null ? ((!!me.team && r?.team === me.team) || !!isSquadMate?.(id)) : relation; };
   const mate = (r) => isMate(null, r); // legacy team-only callers (prefer isMate with id)
   let hudSig = '';
-  function drawHud() { const story = !!storyAt(walker.w.x, walker.w.z), z = me.zone, showH = STANCES_ON ? !!(me.arena || me.down > 0) : !!z; /* [t1724u] one HP bar: the captain card #player-hp; #bt-hud = a tiny arena / KO pill only */ document.documentElement.classList.toggle('bt-on', !!z);
+  function drawHud() { syncPauseTeam(); const story = !!storyAt(walker.w.x, walker.w.z), z = me.zone, showH = STANCES_ON ? !!(me.arena || me.down > 0) : !!z; /* [t1724u] one HP bar: the captain card #player-hp; #bt-hud = a tiny arena / KO pill only */ document.documentElement.classList.toggle('bt-on', !!z);
     // The arena scoreboard hides in the open world. Keep the action current
     // even there, or switching weapons can leave a stale, disabled FIRE button.
     if (touch && z) {

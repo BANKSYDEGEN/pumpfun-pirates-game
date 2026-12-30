@@ -1,114 +1,114 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
 // prev: VERSION = 'pfp-v642'; // [v642] Quest cards drop the fine print; quest idol shards have no daily cap (qst_ spots); return to the giver to start the next quest or close a chapter; chapters start with different characters around the map; one bold gold '!' on the minimap and island map for the next-quest spot (clamped to the edge as an arrow)
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
 // prev: VERSION = 'pfp-v639'; // [v639] Her braid hangs OVER the back of coats, suits and capes (rigid push + reskin to head / spine / hips): no more shredded strands through the coat, no braid inside the body in swim / cannon / jump; look unchanged
 // prev: VERSION = 'pfp-v638'; // [v638] Quest Booty for guests too (device-key save, no sign-in wording) and no daily limit on quest Booty (idol shards keep the server's 2/day, never block the pay)
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
 // prev: VERSION = 'pfp-v636'; // [v636] Shirts/tanks hide covered skin right down to the hem, and all pants hide skin under the cloth down to the hems (fixes knee/hem pokes, crew breeches)
 // prev: VERSION = 'pfp-v635'; // [v635] Her wrestling singlet closed up to her chest (cloth-covered skin only) and at the leg cuffs, seat by the braid ties no longer pokes through
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
-// prev: const VERSION = 'pfp-v1411'; // Clear stale 3D slot result captions
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
 // prev: // [v178] Raul's shop items 2 (beards, earrings, gold teeth, boots, capes, pets, special pegs, ship flags + figureheads); [v177] Timothy's shared material library + gate junction; [v176] load fix, no SAFE HARBOR pill, moored ships ride higher
 const SHELL = [
   "./",
@@ -839,7 +839,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1411",
+  "version": "v1412",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "70371389f0d982028fcafad477cec0e856e10577e550b4f81bc8f4a3f0181d19",
+    "./index.html": "f376caf9b171b22181b6c12ccda6ce6b9f2995334e32157345a5c55d91eef701",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -862,7 +862,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "51573097acf5e2da5f741fa531aef6961c77b1679e8ed71e9f0254c483204f3a",
+    "./js/buildVersion.js": "ed3df6c15d05a8d3af67fa9e61035292d8f6604a1f2c9cf9cfef0434390a6691",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1080,7 +1080,7 @@ const RELEASE_INTEGRITY = {
     "./js/newWardrobePreview.js": "99b181e2306661493b89c0fda2349bc26c92a26d49059f971179d6c32c9df62c",
     "./js/npc/islandPirates.js": "420f3ca8417e3d5187705e9e3a82f09a14e69d311dabc220f17fbbce94a54322",
     "./js/ocean.js": "791baaa9d64fd1733a10ec40b93d8663aba998cec559bbbdb844cc88ec4e8859",
-    "./js/onfoot/battle.js": "bc9fc8cc4c283802615d24b078d49c42c93639be2cbcd2d9f87b1504c6ad6656",
+    "./js/onfoot/battle.js": "3a83a01223caec4e077f11517b7241d72d6019533a5f29381fe6ebe74fb37ac9",
     "./js/onfoot/canoeSeat.js": "18f22ee914c849af42f3d0727cc3a9b034889c05d4fcc539e20f1b48063dde1a",
     "./js/onfoot/combatFeedback.js": "10054f7f8ebd480853f3c0f22e055ca63caf23876873c29cdfb97056d28f6d49",
     "./js/onfoot/crewFight.js": "2bfeb5ab913eed2e8cfd15c482f6b75d11ac6b5e379897887d868c7616b94f6d",
