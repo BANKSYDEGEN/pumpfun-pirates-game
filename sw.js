@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1414'; // Gunsmith workbench and actual scope lens camera choices
+const VERSION = 'pfp-v1415'; // Ship supplies immediate install bundles
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -839,7 +839,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1414",
+  "version": "v1415",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -847,9 +847,9 @@ const RELEASE_INTEGRITY = {
     "./assets/ships/pvp/flameFlow.js": "26f94f25e781d05deeccf496e1fdc0c754d5e9e227e8f453933926e4f31ef90d",
     "./assets/ships/pvp/flamingRedesign.js": "93d8274f9f3f5a32f58cfc5da61ed64a0860bae55962766e92bfbb73a83b3835",
     "./css/islandShop.css": "0be8e7b1254251aaaf14c1f3d919e54f405f66eddab0f53a91c60b97f5ad1727",
-    "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
+    "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "dad7d23bf82c187ad259649af2847ba1b8526df17662bad92f3f31940a69a5f3",
+    "./index.html": "38a4a2ad43d9b029d25316d60bf39578951310f019fbd12dd1e9631c2462712f",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -862,7 +862,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "05731ac693d075b478e80ecd54c8192b2c4f0c03f33201e311d18c50ad5cde9d",
+    "./js/buildVersion.js": "311eb4382bc4d872c6f16b80313ed70a955269c5621bab5dc6b178e226fc2439",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1145,14 +1145,14 @@ const RELEASE_INTEGRITY = {
     "./js/shipFinish.js": "300e76635c415fc399bbfd22acbb3401fad52a9851f4a47a18dbb612030c4e4c",
     "./js/shipKit.js": "dcb9b3fe9aa6a3417cce2f5fa8fc0eb30af64ee5c74beee617c39ed17929faac",
     "./js/shipPaint.js": "0513585c63c71a68c107eee8d3c0e1008ec3728a781e9322458299d76177e0be",
-    "./js/shipPaintDialog.js": "7444fb6f1e739d795e4098b36a736452950ba239084cce56bd42ac77dd1848b3",
+    "./js/shipPaintDialog.js": "f1138a981dbb6972dc4f9a547995d71e2cff720c6a2e6a70bd6e4c8bcd82de2b",
     "./js/shipPaintLocal.js": "b2b3fca467dfcd39a7a637d67bda59cc84a3c702d2af5758a9b4ff8b428a5e3b",
-    "./js/shipPartsCatalog.js": "a28aadde161bca199e71cdcc3221a77f017636e4df46d351dd665657cb36da97",
+    "./js/shipPartsCatalog.js": "bcad46439e03053f8455bc94de748450568a57f1101a478bb736187f260b55d7",
     "./js/shipProgression.js": "02255e656055b147a70a1e79d59a2acaec70fe8bd09f9a19f3cac04b0081412f",
-    "./js/shipWorkshopUpgrades.js": "b218f275c531ea87e3e33fe611210b6368af13e8b68480d0bb6d85d3ce7dd90d",
+    "./js/shipWorkshopUpgrades.js": "b3227e8f262afd0f76016514784844e0cb4ec5775911379ba146d2e56231a8c8",
     "./js/ships.js": "e6d47b3b931ca5382b8ee11c66e7f3668319c29698dcf102dbdf076880d72ab6",
-    "./js/shop.js": "3c4908ae95cafa4cf7ed2916e086639247fd286f1751892d4a679e8000c6dd0c",
-    "./js/shopCatalog.js": "40d0b7993683162d9bb87a84b6395a0d9046764145aadac287ba178884580588",
+    "./js/shop.js": "3494e8b50b9569c25fb47534b5a0cf31606eb80d024c0dc3a7f8f6b0a0d07511",
+    "./js/shopCatalog.js": "3e122eeefc06ca001722b8e0a41852700e8bcd64c1bb42a11b95fe80b659a2a8",
     "./js/skins.js": "3d8849a3c52fdd11885ff7d00e2382c3336fedfcc2b67673c69355a8706d12e3",
     "./js/skyCycle.js": "14fb4dcf08b42f38d87358ea2b60068610e55f26de46193e8c73afdc54798ee7",
     "./js/stingrayForm.js": "1fb57fdf2609441b28dda24b431f7663385ceb06d659146192723a9db5f865d1",

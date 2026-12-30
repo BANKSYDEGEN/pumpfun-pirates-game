@@ -165,3 +165,6 @@
 .paint-layout-sample {display:block;background:#14242e;border:1px solid #8d754d;border-radius:5px;padding:3px}
 .paint-layout-sample svg {display:block;width:100%;height:64px}
 @media(max-width:640px){.paint-layout-sample svg{height:42px}.paint-decor-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.work-upgrade-supply-total{border-top:1px solid #856e4c;padding-top:5px;color:#eac88e;font-weight:700}
+.work-upgrade-supplies>small{font:500 10px/1.3 system-ui,sans-serif;color:#cbded9}

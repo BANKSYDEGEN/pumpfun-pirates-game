@@ -29,6 +29,15 @@ export function recipe(track,tier){
  const cost=pvpTierCost(tier-1);
  return [{sku:pairs[track][0],qty:Math.floor(cost/50),price:50},{sku:pairs[track][1],qty:(cost%50)/5,price:5}].filter(r=>r.qty>0).map(r=>({...r,label:names[r.sku],category:r.sku.split(':')[0]}));
 }
+// Immediate installation bundles may be shown only where the exact existing
+// Harbor upgrade price matches every catalog line. This never creates stock.
+export function supplyBundle(track,tier,cost){
+ const rows=recipe(track,tier);
+ if(!Number.isSafeInteger(cost)||cost<=0||!rows.length||
+    rows.some(r=>!Number.isSafeInteger(r.qty)||r.qty<=0)||
+    rows.reduce((n,r)=>n+r.qty*r.price,0)!==cost)return null;
+ return rows;
+}
 export function partsState(s){
  if(s?.ok!==true||typeof s.enabled!=='boolean')return null;
  if(s.enabled===false)return {enabled:false};

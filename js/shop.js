@@ -242,7 +242,7 @@ function repair() {
 
 // Harbor upgrades are offered at the player's own berth workshop. Otto sells skins.
 // Storm/run upgrades are separate.
-const ISLE_MSG = '⛵ Upgrade your ship at your berth workshop. Visit Otto for ship skins.';
+const ISLE_MSG = '⛵ Buy ship supply bundles at your berth workshop → Supplies. Visit Otto for ship skins.';
 export function islandPointer(msg = ISLE_MSG) {
   let t = $('shop-pointer'); if (!t) { t = document.createElement('div'); t.id = 'shop-pointer'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
   t.textContent = msg; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200);

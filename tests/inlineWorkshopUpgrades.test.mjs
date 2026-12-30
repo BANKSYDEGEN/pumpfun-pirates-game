@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {UPGRADES,newRun,maxRun,modeStats} from '../js/upgrades.js';
 import {pvpTierCost,PVP_BASE_HP,PVP_HULL_MUL} from '../js/config.js';
 import {shipProgression} from '../js/shipProgression.js';
-import {recipe,partsOwned,partsState,PARTS} from '../js/shipPartsCatalog.js';
+import {recipe,partsOwned,partsState,PARTS,supplyBundle} from '../js/shipPartsCatalog.js';
 import {upgradeAction} from '../js/shipWorkshopUpgrades.js';
 
 const plan=(run,gold)=>shipProgression(run,gold,{pvp:true,statsOf:r=>modeStats(r,{base:PVP_BASE_HP,mul:PVP_HULL_MUL,boost:true}),costOf:t=>pvpTierCost(UPGRADES.find(u=>u.tiers.includes(t)).tiers.indexOf(t))});
@@ -42,4 +42,23 @@ test('berth tab has one inline Harbor route while Storm Hunt keeps its shop',()=
  assert.doesNotMatch(src('pvp.js'),/openUpgradesPanel\(\{ island: true \}\)/);
  assert.match(src('shop.js'),/return buy\(id,\{inline:true\}\)/);
  assert.match(src('shop.js'),/run\.levels\[id\]!==expectedLevel/);
+});
+
+test('Supplies uses the exact current next-tier upgrade price, never fabricates stored parts',()=>{
+ for(const u of UPGRADES)for(let tier=1;tier<=u.tiers.length;tier++){
+   const cost=pvpTierCost(tier-1);
+   assert.deepEqual(supplyBundle(u.id,tier,cost),recipe(u.id,tier));
+   assert.equal(supplyBundle(u.id,tier,cost+5),null);
+ }
+ assert.equal(supplyBundle('hull',99,350),null);
+ assert.equal(supplyBundle('fake',1,350),null);
+ const t=plan(newRun(),1e6).byId.hull;
+ assert.match(upgradeAction(t,false,true).label,/Buy supplies & install/);
+ assert.equal(upgradeAction(t,false,true).disabled,false);
+ assert.equal(upgradeAction({...t,short:1},false,true).disabled,true);
+ assert.equal(upgradeAction(t,true,true).disabled,true);
+ const dialog=readFileSync(new URL('../js/shipPaintDialog.js',import.meta.url),'utf8');
+ assert.match(dialog,/bundles:true/);
+ assert.match(dialog,/do not create loose inventory stock/);
+ assert.match(dialog,/work\.installUpgrade\(id,expectedLevel\)/);
 });
