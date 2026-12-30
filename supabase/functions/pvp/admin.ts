@@ -7,7 +7,7 @@
 // broadcasts can freeze anyone or move an item.
 import { KEY_RE, itemInfo, isMapExclusiveRelic } from "./invCatalog.ts";
 import { terrainMemo } from "./memo.ts"; // [cache-queue] a world write drops the cached public terrain
-import { mergeWorld, worldOf, isDensityId, populationDensityDefault, MINIMAP_ID } from "./adminWorld.ts"; // [v346] owner sky / weather + collision edits (pvp_terrain.pieces)
+import { mergeWorld, worldOf, isDensityId, populationDensityDefault, MINIMAP_ID, CREW_ASHORE_ID } from "./adminWorld.ts"; // [v346] owner sky / weather + collision edits (pvp_terrain.pieces)
 import { isXpEnabled, levelProgressFromCycleXp, formatKd } from "./xp.ts";
 
 export const ADMIN_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_spawn_relic", "admin_pocket_gold", "admin_register_net", "admin_my_state", "admin_world_get", "admin_world_put", "admin_weapon_upgrade", "admin_parrot_upgrade", "admin_self_booty"] as const;
@@ -271,7 +271,7 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
     if (error) return json(503, { ok: false, error: "World settings unavailable." });
     const [raidResult,strongholdFlags]=await Promise.all([c.raidCapability?.(),strongholdWorldFlags(db)]);
     const raid=raidResult??{enabled:false,room:null,rewardReady:false,roleProbeReady:false,roleCertified:false};
-    return json(200, { ok: true, populationV1: true, populationDensityV1:densityEnabled, marineDensityV1:densityEnabled, ...strongholdFlags, minimapV1:true, holidayV1: true, raidV1:raid.enabled, raidEventRoom:raid.room, raidRewardV1:raid.rewardReady,raidRoleProbeV1:raid.roleProbeReady,raidRoleCertifiedV1:raid.roleCertified, serverNow: c.now ? c.now() : Date.now(), world: worldOf(data?.pieces), at: data?.updated_at ?? null });
+    return json(200, { ok: true, populationV1: true, populationDensityV1:densityEnabled, marineDensityV1:densityEnabled, ...strongholdFlags, minimapV1:true, crewAshoreV1:true, holidayV1: true, raidV1:raid.enabled, raidEventRoom:raid.room, raidRewardV1:raid.rewardReady,raidRoleProbeV1:raid.roleProbeReady,raidRoleCertifiedV1:raid.roleCertified, serverNow: c.now ? c.now() : Date.now(), world: worldOf(data?.pieces), at: data?.updated_at ?? null });
   }
   const who = await c.whoAmI(b).catch(() => null);
   if (OWNER_ACTIONS.includes(action) && !who?.owner) return json(403, { error: "Owner only." });
@@ -517,7 +517,8 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
       case "admin_world_put": { // [v346] OWNER: merge { id: record | null } ('!env', '!col_*', '!noc_*', '!cmod_*', '!cdel_*') into pvp_terrain.pieces
         const keys=b.set&&typeof b.set==="object"?Object.keys(b.set):[];
         const densityEdit=keys.some(isDensityId);
-        if(densityEdit||keys.includes(MINIMAP_ID)){
+        const crewEdit=keys.includes(CREW_ASHORE_ID);
+        if(densityEdit||keys.includes(MINIMAP_ID)||crewEdit){
           if(densityEdit&&!densityEnabled)return noStoreJson(409,{error:"Population density not enabled."});
           const proof=await adminOwnerProof(who,b);
           if(!proof.ok)return noStoreJson(403,{error:"Owner session required."});
@@ -527,6 +528,7 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
         }
         for (let tries = 0; tries < 4; tries++) { // optimistic: only writes over the row it read (updated_at), else re-reads; the terrain rev is untouched (Build Mode never 409s)
           const { data: cur,error:readError } = await db.from("pvp_terrain").select("pieces, updated_at").eq("id", "island").maybeSingle();if(readError)throw readError;
+          if(crewEdit&&b.expectedAt!==(cur?.updated_at??null))return noStoreJson(409,{error:"World changed. Refresh and try again."});
           const m = mergeWorld(cur?.pieces, b.set, now); if (m.error) return json(400, { error: m.error });
           const at = new Date(Math.max(now + tries, (Date.parse(cur?.updated_at || "") || 0) + 1)).toISOString();
           if (!cur) { const { error } = await db.from("pvp_terrain").insert({ id: "island", cells: {}, pieces: m.pieces, paint: {}, rev: 0, log: [], updated_at: at }); if (error) { if (tries < 3) continue; throw error; } }

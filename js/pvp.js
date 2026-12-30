@@ -1171,7 +1171,8 @@ export function createPvp(K) {
     e.netState = st; e.peerName = p.name; e.cannons = p.guns;
     e.anchor = e._safe = p.inHarbor && !!p.dk;
     e._unmanned = p.inHarbor && (p.um || !!p.dk);
-    setDeckCrewAway(e.mesh?.userData?.body,!!(p.inHarbor&&p.voiceOnFoot));
+    setDeckCrewAway(e.mesh?.userData?.body,!!(game.worldCrewAshore!==false&&p.inHarbor&&p.voiceOnFoot));
+    e._crewAshore=game.worldCrewAshore!==false; e._crewFoot=!!(p.inHarbor&&p.voiceOnFoot);
     hbPaint(p, p.inHarbor);
   }
   function dressPeer(p, mesh) {
@@ -1343,6 +1344,7 @@ export function createPvp(K) {
   let rateRoom, rateAt = -Infinity, sampleStep = .25;
   function updateRemote(e, dt) {
     const st = e.netState;
+    if(e.net?.kind==='player'&&e._crewAshore!==(game.worldCrewAshore!==false)){e._crewAshore=game.worldCrewAshore!==false;setDeckCrewAway(e.mesh?.userData?.body,e._crewAshore&&e._crewFoot);}
     if (st) {
       // [v339] t1800u: scale dead-reckon clamps with the live tick interval so 1.2 Hz (8-ship) arcs stay smooth (4 Hz unchanged)
       // Avoid rescanning every peer for every ship on every render frame.

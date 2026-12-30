@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1401'; // Read-only blackjack hand recovery and direct owned musket fittings
+const VERSION = 'pfp-v1402'; // Shared admin crew follows ashore toggle
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -836,7 +836,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1401",
+  "version": "v1402",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -846,7 +846,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "244d189f6914f285360c895ae7f60fabc6e74f3ecfec2ea49a4634afe6059880",
+    "./index.html": "8ec2e419cb791e47d24f72b46936cffa0c5a109e8423d059b431381af40f88fe",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -854,12 +854,12 @@ const RELEASE_INTEGRITY = {
     "./js/adminPortal.js": "79e65882df95ac2e173c657145ce8f15e54e7c00509f0376d59cc7aabefc7a13",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "66c135f82d2edcbc0808643807571864bc4dff90cd37d46b488ec6c77664ba03",
-    "./js/adminWorld.js": "22eba1783b99fc7802ee411c048b91a1d2f09dca4ce5de3c080e6c473c971ba8",
+    "./js/adminWorld.js": "53c2dbe248a8f126f96f4f0748b225ea95e575a04f7715b9904bff1d21986be9",
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "1b421a1489e2c7b1efcb9063306579a99de5e1b25412b0d94322137f537d95cd",
+    "./js/buildVersion.js": "60aa4d4d366085fe09501a773fc93b2d1da11f310d62186b0381222f82dd6ed3",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -899,7 +899,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/harborShipModel.js": "47b0ca759b74291b8d97b2659c915a460f529676cb5c9b0fe5b757f663200dc0",
     "./js/dock/holdWater.js": "bac6de583d9ffe65e7b158db629579159540af540cc2c6f2c4b44229c841e15a",
     "./js/dock/houses.js": "b91f73a711782dfdcc817b7dff6412d4dcdf82992f5db21cf7b98f2b0feb5f9e",
-    "./js/dock/index.js": "78d7444d539371ae665f33236a5c3c6f04bbdacf537f9d88d8186849853f559e",
+    "./js/dock/index.js": "490d6a3ab84eb7f30c63d95b406ae6d341e6f62dff377797d6258a1616b10c4c",
     "./js/dock/indoorWalls.js": "351ab012f792346851c07ed4682b86dfda2e58d5a5326cb77350738e1a74ba32",
     "./js/dock/ladders.js": "011ae0c249b75f87e8cceaed2d44ef6dec2b2561a55adb80d503575d279253aa",
     "./js/dock/ledgeMantle.js": "cf185921c21c27ff7a3d4d7cf829b09d8d046945ae44a2c76f5d641a8836ef8b",
@@ -1086,10 +1086,10 @@ const RELEASE_INTEGRITY = {
     "./js/onfoot/dockFollowerFooting.js": "83616faf2cc0a293cc2343ee88b87d23071f352940407551aa268a0db9211af4",
     "./js/onfoot/fieldMotion.js": "a47fbc592771765b5b5a4f93ff7637262984dc8d3ce2b428f1bfa204285d763c",
     "./js/onfoot/followPath.js": "43167de5f5a31a1b7cc482dd3f53a9521a815764c0c53d4e007c70e9cfb85eab",
-    "./js/onfoot/followers.js": "2d2b6c4fa88853a2ba1141ff5fd5672e990fa12d93da2de346bc29c2095fb4ac",
+    "./js/onfoot/followers.js": "a09e7ac4bc749d86f576ff5c92f64bad3700ec39a3f9895556e5dffae1c5b81e",
     "./js/onfoot/freeSwim.js": "d9c1c4fde4cec6c9bdbe6c5797fed73e1016802f6ca7045ac6d691b2d3f93e3a",
     "./js/onfoot/melee.js": "6a4f2bd375ebd41102ca4f6ce8df8c74353516edc80b10b9e4ecdfcacc8fb1fc",
-    "./js/onfoot/net.js": "152aa3a148fb13955363b48d477cbfa0551ca24e591abddd88889c23ba8fc3f9",
+    "./js/onfoot/net.js": "5b74bae017beadcf81a549cd754b6ec0fd85f59858389399569a115195751c16",
     "./js/onfoot/pets.js": "814051cb05c8bf08b18eadc1661210f55bdb6dcd3b9ba1ac34924e75b2a4b58d",
     "./js/onfoot/physics.js": "880cb50d49b11946ee6c129f58480b8d7b4523a7eda5e92e9c3c063573bb8620",
     "./js/onfoot/pirate.js": "20bed1ce34e2cb4814516140e69723912b37e8b503aab79bcb7aba8c9f7c4a94",
@@ -1130,7 +1130,7 @@ const RELEASE_INTEGRITY = {
     "./js/pumpfun/model.js": "5cf4e3e2037d0be5b703d52b0947f23ed22df5d675254a60e0bb6fe5ad81f5ed",
     "./js/pumpfun/render.js": "a5c1543ca0d9aa8dc7522c925796285559dfc9b5659e0e33590ecfadaa0f3a1c",
     "./js/pumpfun/wallboards.js": "6586b7e3258b74e5a024f90b4b1743eac71b877f20c1bd8db54ff5b99e6d8d50",
-    "./js/pvp.js": "d969b2db73aa8a2dd96fe69ed7f0bac945436651bce54e0128dfc23dfd1e36ec",
+    "./js/pvp.js": "7d32e2cb99b3862057ba75dde09264b3d15ed0b036d81d26c3b01143ba1cb968",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
     "./js/pvpSave.js": "de28b2126a61d6945b7121bd2d3ebbf5ebd21bd117f4bb9688ea36384763d228",
     "./js/quartersFinish.js": "fdfb3e392396898f6bb498ecf41e06c20693ba36fbca89c1e87095c808fda070",
@@ -1217,7 +1217,8 @@ const RELEASE_INTEGRITY = {
     "./js/island/art.js": "15a4bf54491bdc124bfa8123a486cfb9ff483c52210aa577eaeb389e8420233f",
     "./js/shipJoinery.js": "e011e931a80194716b7935ffc21d8ab174bd5ac130aead56f09f8148385b9375",
     "./js/island/casinoClub.js": "6d39bb2f495945e91d6854d458ac8ac8cff25ef4c7cea40c3e6dcc97fbb5d255",
-    "./js/island/kit.js": "1e884656bcde95a95873706df07b999a6fc015cfad380fe3b2ab12c4c2c4ca17"
+    "./js/island/kit.js": "1e884656bcde95a95873706df07b999a6fc015cfad380fe3b2ab12c4c2c4ca17",
+    "./js/onfoot/coliseumSpectators.js": "9a37843a94dd9117eaf59d6b24ba88b596526a4e7d186107059719a313b52f36"
   }
 };
 // END GENERATED RELEASE INTEGRITY

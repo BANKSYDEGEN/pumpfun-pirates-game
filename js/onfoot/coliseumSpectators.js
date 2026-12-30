@@ -76,11 +76,11 @@ export function coliseumSpectators(layout, benches=COLISEUM.COLISEUM_CREW_SEATS 
     const g=groups[slots.get(id)];
     return g?.length===CREW_PER_BENCH ? g : null;
   }
-  function drawOverflow(scene,camera,localId,peers) {
+  function drawOverflow(scene,camera,localId,peers,shoreAllowed=true) {
     overflow.length=0;
     // Position/color only change when an occupied cushion switches renderer.
     let pattern=0;
-    if (CREW_DRAW_ON) for (const [id,slot] of slots) {
+    if (CREW_DRAW_ON&&shoreAllowed) for (const [id,slot] of slots) {
       if (id===localId) continue;
       const bench=seatsFor(id);
       if (!bench) continue;

@@ -151,14 +151,15 @@ export function createWorldAdmin(o) {
   const sky = () => globalThis.__pfpSky ? { setPhase: globalThis.__pfpSky.setPhase, clearPhase: globalThis.__pfpSky.clearPhase, runFrom: globalThis.__pfpSky.cycle?.runFrom } : null;
   const skyApi = () => { const s = sky(); return s && s.runFrom ? s : null; };
   // ---- the SERVER's world -> this client (everyone) ----
-  const MINIMAP_ID = "!hud_minimap";
+  const MINIMAP_ID = "!hud_minimap", CREW_ASHORE_ID = "!crew_ashore";
+  let crewAshoreReady=false,crewAshoreBusy=false,crewAshoreMessage="";
   let minimapReady=false,minimapBusy=false,minimapMessage="",worldRoom=null;
   let populationReady=false, densityReady=false, marineDensityReady=false, holidayReady=false, populationBusy=false, practiceBusy=false, populationMessage='';
   function applyWorld(world, fromServer = true) {
     // A newer authoritative snapshot invalidates any uncommitted local drag.
     drag = null; rec2 = null;
     st.world = { ...(world || {}) };
-    if(fromServer){applyPopulationWorld(st.world,densityReady,marineDensityReady);game.worldMinimapHidden=minimapReady&&st.world[MINIMAP_ID]?.enabled===false;}
+    if(fromServer){applyPopulationWorld(st.world,densityReady,marineDensityReady);game.worldMinimapHidden=minimapReady&&st.world[MINIMAP_ID]?.enabled===false;game.worldCrewAshore=!(crewAshoreReady&&st.world[CREW_ASHORE_ID]?.enabled===false);}
     const env = st.world['!env'];
     if (!(isOwner() && !st.sync && fromServer)) { // the owner in LOCAL keeps his own sky
       const e = env ? { ...DEFAULT_ENV, ...env } : { ...DEFAULT_ENV };
@@ -178,7 +179,7 @@ export function createWorldAdmin(o) {
       applyStrongholdStatus(r.strongholdV1,r.serverNow,performance.now(),r.strongholdGoldV1);
       game.raidRoleProbeV1=r.raidRoleProbeV1===true;game.raidRoleCertifiedV1=r.raidRoleCertifiedV1===true;game.raidRewardV1=r.raidRewardV1===true;game.raidV1=r.raidV1===true;game.raidV1Until=performance.now()+90000;
       game.raidEventRoom=typeof r.raidEventRoom==="string"?r.raidEventRoom:null;
-      minimapReady=r.minimapV1===true;populationReady=r.populationV1===true;densityReady=r.populationDensityV1===true;marineDensityReady=densityReady&&r.marineDensityV1===true;holidayReady=r.holidayV1===true;st.at=r.at;applyWorld(r.world,true);
+      crewAshoreReady=r.crewAshoreV1===true;minimapReady=r.minimapV1===true;populationReady=r.populationV1===true;densityReady=r.populationDensityV1===true;marineDensityReady=densityReady&&r.marineDensityV1===true;holidayReady=r.holidayV1===true;st.at=r.at;applyWorld(r.world,true);
     } return r; }
   function poke(m) { if (!m || typeof m !== 'object' || !['env','col','population','navigation','raid'].includes(m.k)) return false;
     const wait = Math.max(0, 600 - (performance.now() - st.lastFetch)); clearTimeout(st.fetchT); st.fetchT = setTimeout(() => fetchWorld(), wait + Math.random() * 250); return true; }
@@ -193,6 +194,18 @@ export function createWorldAdmin(o) {
       minimapMessage='Saved for all Harbor servers.';send('adm',{k:'navigation'});
     }else minimapMessage='Could not save. Setting unchanged.';
     paintMinimap();
+  }
+  async function toggleCrewAshore(){
+    if(!isOwner()||!crewAshoreReady||crewAshoreBusy)return;
+    const enabled=game.worldCrewAshore===false;
+    crewAshoreBusy=true;crewAshoreMessage='Saving shared crew setting…';paintCrewAshore();
+    const r=await call('admin_world_put',{set:{[CREW_ASHORE_ID]:{enabled}},expectedAt:st.at??null}).catch(()=>null);
+    crewAshoreBusy=false;
+    if(r?.ok&&r.world?.[CREW_ASHORE_ID]?.enabled===enabled){
+      if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);game.worldCrewAshore=enabled;}
+      crewAshoreMessage='Saved for all Harbor servers.';send('adm',{k:'navigation'});
+    }else {crewAshoreMessage='Could not save. Refreshing the server setting.';await fetchWorld();}
+    paintCrewAshore();
   }
   async function togglePopulation(id){
     if(!isOwner()||!populationReady||populationBusy||!Object.hasOwn(POPULATION,id))return;
@@ -408,7 +421,10 @@ export function createWorldAdmin(o) {
   let box = null;
   function html() { return `<h4>Navigation</h4><div class="tw" aria-label="Shared Harbor navigation">
     <button type="button" class="wide minimap-setting" data-w="minimap" aria-pressed="true" disabled>Harbor minimap · ON</button>
-    <p>All Harbor servers. Hides the ship and shore minimap, not the full chart or spyglass.</p><span role="status" data-wb="minimap"></span></div><h4>Harbor population</h4><div class="tw pop-world" aria-label="Global Harbor population">
+    <p>All Harbor servers. Hides the ship and shore minimap, not the full chart or spyglass.</p><span role="status" data-wb="minimap"></span>
+    <button type="button" class="wide minimap-setting" data-w="crew-ashore" aria-pressed="true" disabled>Crew follows ashore · ON</button>
+    <p>All Harbor servers. OFF keeps your crew aboard when you leave the ship, including swimming and canoe trips.</p>
+    <span role="status" data-wb="crew-ashore"></span></div><h4>Harbor population</h4><div class="tw pop-world" aria-label="Global Harbor population">
     ${Object.entries(POPULATION).map(([id,o])=>`<button type="button" data-w="population" data-id="${id}" disabled>${o.label}</button>`).join('')}
     <p>All Harbor servers. Shops, story NPCs, pets and the Commodore are unchanged.</p>
     <label class="holiday-row">Nearby Pilly patrol density <span class="badge" data-density-value="land">100%</span></label>
@@ -497,6 +513,13 @@ export function createWorldAdmin(o) {
     b.disabled=!isOwner()||!minimapReady||minimapBusy;b.classList.toggle('on',on);
     const n=q('[data-wb="minimap"]');n.textContent=minimapMessage||(!minimapReady?'Waiting for server support.':'');
   }
+  function paintCrewAshore(){
+    const b=q('[data-w="crew-ashore"]');if(!b)return;
+    const on=game.worldCrewAshore!==false;
+    b.textContent='Crew follows ashore · '+(on?'ON':'OFF');b.setAttribute('aria-pressed',String(on));
+    b.disabled=!isOwner()||!crewAshoreReady||crewAshoreBusy;b.classList.toggle('on',on);
+    const n=q('[data-wb="crew-ashore"]');n.textContent=crewAshoreMessage||(!crewAshoreReady?'Waiting for server support.':'');
+  }
   function paintPopulation(){
     if(!box)return;
     for(const b of box.querySelectorAll('[data-w="population"]')){
@@ -521,7 +544,7 @@ export function createWorldAdmin(o) {
     const note=q('[data-wb="population"]');
     if(note)note.textContent=populationMessage||(!populationReady?'Waiting for the server settings.':'');
   }
-  function paint() { if (!box && !box2) return; paintMinimap(); paintPopulation(); paintEnv(); paintSave(); const sh = q('[data-w="show"]'), ed = q('[data-w="edit"]');
+  function paint() { if (!box && !box2) return; paintMinimap(); paintCrewAshore(); paintPopulation(); paintEnv(); paintSave(); const sh = q('[data-w="show"]'), ed = q('[data-w="edit"]');
     if (sh) { sh.classList.toggle('on', st.show); sh.setAttribute('aria-pressed', String(st.show)); sh.textContent = st.show ? 'Hide outlines' : 'Show outlines'; }
     if (ed) { ed.classList.toggle('on', st.edit); ed.setAttribute('aria-pressed', String(st.edit)); ed.textContent = st.edit ? 'Exit edit mode' : 'Edit volumes'; }
     const tip = q('[data-wb="mode"]');
@@ -533,6 +556,7 @@ export function createWorldAdmin(o) {
     paintSel(); paintRest(); paintDrag(); }
   function click(b) { const w = b.dataset.w, id = b.dataset.id;
     if (w === 'minimap') return toggleMinimap();
+    if (w === 'crew-ashore') return toggleCrewAshore();
     if (w === 'population') return togglePopulation(id);
     if(w==='practice-pilly')return spawnPracticePilly();
     if(w==='rehearse' && !st.sync && ['newyear','july'].includes(game.holiday)){
@@ -608,6 +632,6 @@ export function createWorldAdmin(o) {
     const FM = FMod(); if (!FM) return;
     if (now - lastObCheck > 2000) { lastObCheck = now; const n = FM.MAP_CIRCS().length + FM.MAP_BOXES().length; if (n !== st.obN && Object.keys(st.world).length) applyCols(); }   // area kits add colliders late
     if (isOwner()) { if (st.show || G.root?.visible) { const me = meFoot(); if (me && (st.vizDirty || !G.at || Math.hypot(me.x - G.at.x, me.z - G.at.z) > 10 || now - lastViz > 1500)) { lastViz = now; rebuildViz(me); } }
-      if (box && now - (frame._p || 0) > 500) { frame._p = now; paintEnv();paintPopulation();paintMinimap(); } } }
+      if (box && now - (frame._p || 0) > 500) { frame._p = now; paintEnv();paintPopulation();paintMinimap();paintCrewAshore(); } } }
   return { st, cancelDrag, cancelRemoval, leaveCollisionEdit, fetchWorld, applyWorld, poke, mount, mountCols, paint, click, input, frame, add, remove, restore, setEnv, envStep: (a) => setEnv(envStep(st.env, a)), bolt, selRec, select: (s) => { st.sel = s; st.vizDirty = true; paint(); }, flush: () => Promise.all([flushEnv(), flushCols()]), viz: G, pickAt };
 }

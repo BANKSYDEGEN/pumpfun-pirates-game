@@ -77,7 +77,7 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // [Emerly] keepOut(x, z, i) -> null | [x, z]: places the crew must not walk into (the SWORD PIT / MUSKET RANGE, js/onfoot/battle.js);
 // a target inside one becomes that place's waiting spot for follower i (outside the gate), and they never step across its edge.
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
-export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, weaponLookOf = gearOf ? null : localWeaponLook, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null, flagEscort = null, lookSeedOf = deckhandSeed, onActive = null, holdArt = null, onMovementNotice = null }) {
+export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, weaponLookOf = gearOf ? null : localWeaponLook, stageLocal = false, mirror = null, crewSafe = null, shoreRoster = null, flagEscort = null, lookSeedOf = deckhandSeed, onActive = null, holdArt = null, onMovementNotice = null, shoreAllowed = ()=>true }) {
   // Three actual combat slots on every local quality; remote/cosmetic legacy budgets remain intact.
   const n = count ?? (shoreRoster ? 3 : low ? 2 : 3), base = [], crew = [];
   const treadCrew=!gearOf&&!!world.batteryFooting;
@@ -228,6 +228,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   }
   const hops=createCrewHops();
   function enterCanoe(){
+    if(!shoreAllowed())return false;
     orders.clear();orderTrail.clear();
     // The boat owns every seat transform. No shore formation search or ground probes.
     endPatrol();departure=null;clearRecovery();
@@ -240,6 +241,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     onActive?.(true);
   }
   function enter(paceFirstPaint = false, fromDeck=null) {
+    if(!shoreAllowed())return false;
     orders.clear();orderTrail.clear();
     const fromPatrol=deckPatrolling;endPatrol();departure=fromDeck;clearRecovery();
     inCanoe=false;
@@ -329,6 +331,19 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   }
   function setScubaOutfit(on){on=!!on;if(scubaOutfit===on)return;scubaOutfit=on;for(const c of crew)c.p.setScubaOutfit(on);}
   function exit() { orders.clear();orderTrail.clear();endPatrol();departure=null;clearRecovery();hops.clear(); setScubaOutfit(false); if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true); active = inCanoe = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false;c.deckTransfer=null;c.warmTransfer=false; c.p.object.visible=false; } onActive?.(false); }
+  // Server recall is distinct from an ordinary boarding exit: detach any
+  // in-flight cosmetic transfer handles and hide the independent health HUD.
+  // The actual shore roster and its injury/death records remain untouched.
+  function recall() {
+    for(const c of crew){
+      c.zip?.handle?.removeFromParent();c.zip=c.zipVx=c.zipVz=null;
+      clearRecoveryPose(c);delete c.p.object.userData.canoeSeat;
+      c.p.object.rotation.set(0,0,0);c.p.object.scale.setScalar(1);
+      const zp=c.p.readyRig?._zip;if(zp){zp.w=0;zp.free=null;}
+      if(c.healthHud)c.healthHud.bar.visible=false;
+    }
+    exit();
+  }
   function setSeats(next) {
     if (!active || seats===next) return;
     const was=seats; seats=next;orders.clear();clearRecovery();hops.clear();
@@ -532,12 +547,12 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     if(shoreRoster)for(const c of base)tickCrewHp(c,dt,walker.w,!!seats);
   }
   function dispose() { orders.clear();endPatrol();departure=null;clearRecovery();hops.clear(); staging = false; active = inCanoe = false; for (const c of crew) { releaseCrewHp(c); c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; onActive?.(false); } // [remote-crew] a remote pirate left / went aboard
-  function hurtShore(c,n){if(!shoreRoster||!base.includes(c)||c.shoreDead)return false;const before=shoreRoster.health(c.shoreSlot);if(!shoreRoster.hurt(c.shoreSlot,n))return false;
+  function hurtShore(c,n){if(!shoreAllowed()||!shoreRoster||!base.includes(c)||c.shoreDead)return false;const before=shoreRoster.health(c.shoreSlot);if(!shoreRoster.hurt(c.shoreSlot,n))return false;
     syncCrewHp(c,shoreRoster.health(c.shoreSlot),100,before);
     if(!shoreRoster.health(c.shoreSlot)){c.shoreDead=true;c.shoreFall=1.15;if(c.shoreBladePose){c.shoreBladePose.anger=0;if(c.shoreBladePose.blade)c.shoreBladePose.blade.visible=false;}c.shoreFight=false;c.fight=null;c.speed=0;c.zip=null;c.p.object.userData.shoreCrewStrike=0;}
     return true;
   }
   function syncShoreIdentity(){if(!shoreRoster)return;orders.clear();hops.clear();for(const c of base){const dead=!shoreRoster.health(c.shoreSlot);syncCrewHp(c,shoreRoster.health(c.shoreSlot),100);c.shoreDead=dead;c.shoreFall=0;c.shoreFight=false;c.fight=null;if(dead)c.p.object.visible=false;else c.p.object.rotation.x=0;}}
   function recoverShore(){if(!shoreRoster)return false;const recovered=shoreRoster.recover();for(const c of base){syncCrewHp(c,100,100);c.shoreDead=false;c.shoreFall=0;c.p.object.rotation.x=0;}return recovered;}
-  return { enter, enterCanoe, exit, patrol,endPatrol,movementOrder,queueRecoveryLadder,cancelRecoveryLadder,finishRecoveryLadder,get deckPatrolling(){return deckPatrolling;}, update, dispose, prepareNext, setSeats, setScubaOutfit, hurtShore,recoverShore,syncShoreIdentity,get list() { return shoreRoster?(seats ? crew : base).filter(c=>!c.shoreDead):(seats ? crew : base); }, get active() { return active; } };
+  return { enter, enterCanoe, exit, recall, patrol,endPatrol,movementOrder,queueRecoveryLadder,cancelRecoveryLadder,finishRecoveryLadder,get deckPatrolling(){return deckPatrolling;}, update, dispose, prepareNext, setSeats, setScubaOutfit, hurtShore,recoverShore,syncShoreIdentity,get list() { if(!shoreAllowed()&&!active&&!deckPatrolling)return [];return shoreRoster?(seats ? crew : base).filter(c=>!c.shoreDead):(seats ? crew : base); }, get active() { return active; } };
 }

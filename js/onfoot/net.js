@@ -86,7 +86,7 @@ export function validatedRookHeight(code,ft,world){
  const h=world?.rookPoseFloor?.(ft[0],ft[1],code/10);
  return Number.isFinite(h)&&Math.abs(h-code/10)<.75?h:null;
 }
-export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, scopeTarget = null, crewSeats = null, spectatorRoster = null, followerStance = null, crewSafe = null }) {
+export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, scopeTarget = null, crewSeats = null, spectatorRoster = null, followerStance = null, crewSafe = null, shoreAllowed = ()=>true }) {
   const peers = new Map();
   // Presentation-only scope roster. The existing room supplies these
   // positions; the normal 3-player combat/crew model budget is unchanged.
@@ -186,7 +186,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     // Coliseum benches use every valid room pose, independent of the walking-model budget below.
     if (!spawning) {spectatorRoster?.observe(m.i, ft, 'ft' in m, m.fy, m.cn);rememberScopePeer(m,ft);}
     if (ft) {
-      if (!p && parked.has(m.i)) { p = parked.get(m.i); parked.delete(m.i); p.pirate.object.visible = true; if (p.tag) p.tag.visible = true; p.body = null; p.heard = performance.now(); p.x = p.tx = ft[0]; p.z = p.tz = ft[1]; peers.set(m.i, p); if (p.crew && !p.crew.active) { try { p.crew.enter(); } catch {} } }
+      if (!p && parked.has(m.i)) { p = parked.get(m.i); parked.delete(m.i); p.pirate.object.visible = true; if (p.tag) p.tag.visible = true; p.body = null; p.heard = performance.now(); p.x = p.tx = ft[0]; p.z = p.tz = ft[1]; peers.set(m.i, p); if (shoreAllowed() && p.crew && !p.crew.active) { try { p.crew.enter(); } catch {} } }
       if (!p && !spawning) {
         if (peers.size < maxPeers) queueSpawn(m);
         return moved;
@@ -286,21 +286,25 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
         if (!p.canoe) { p.canoe = makeCanoeMesh(); scene.add(p.canoe); }
         alignRemoteCanoe(p.pirate.object, p.canoe);
       } else if (p.canoe) p.canoe.visible = false;
-      if (CREW_N && !p.crew && !p.queuedCrew && p.body && crewCount() < CREW_PEERS) {
+      if (shoreAllowed() && CREW_N && !p.crew && !p.queuedCrew && p.body && crewCount() < CREW_PEERS) {
         p.queuedCrew = true;
         arrivals.add(p, () => {
           p.queuedCrew = false;
-          if (peers.get(id) !== p || !p.body || p.crew || crewCount() >= CREW_PEERS) return;
+          if (!shoreAllowed() || peers.get(id) !== p || !p.body || p.crew || crewCount() >= CREW_PEERS) return;
           const W = { get x() { return p.x; }, get z() { return p.z; }, get yaw() { return p.yaw; }, get y() { return p.body?.y ?? 0; }, get jumps() { return p.fj | 0; }, get speed() { return p.speed || 0; } };
           p.crew = createFollowers({ scene, world, walker: { w: W }, low, count: CREW_N, gearOf: () => p.crewG, weaponLookOf: () => p.look, colorsOf: () => ({ skin: p.sk || 'classic' }), crewSafe, mirror:(obj,dt,suppress,fight=0,skirmish=null)=>followerStance?.(obj,skirmish&&suppress?0:fight||(suppress||p.cn||p.ladder!=null?0:p.crewStance),dt,p.look,!!fight&&!skirmish,skirmish,p.crewWeaponLook,p.capG) }); p.crew.enter();
         }, () => nearRank(getCamera?.(), p) + 60);
       }
-      if (!p.cn) for (const c of p.crew?.list || []) delete c.p.object.userData.canoeSeat;
+      if(!shoreAllowed()){if(p.crew?.active)p.crew.exit();}
+      else if(p.crew&&!p.crew.active)p.crew.enter();
+      if (shoreAllowed() && !p.cn) for (const c of p.crew?.list || []) delete c.p.object.userData.canoeSeat;
+      if(shoreAllowed()) {
       p.crew?.setSeats(!p.cn && p.fy==null ? crewSeats?.(id) || null : null);
       p.crew?.setScubaOutfit(peerScuba);p.crew?.update(dt, camera);
       if (p.cn && p.canoe) for (const [i, c] of (p.crew?.list || []).entries()) {
         if (i >= CANOE_CREW_BENCHES.length) { c.p.object.visible = false; continue; }
         seatCanoeRider(c.p, p.canoe, CANOE_CREW_BENCHES[i], dt);
+      }
       }
       if (p.petId && p.petId !== 'none') (p.pet ||= createPetFollower({ scene, world, low })).update(dt, p, { camera, pirateObj: p.pirate.object, petId: p.petId }); else if (p.pet) { p.pet.dispose(); p.pet = null; }
     }
