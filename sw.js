@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1403'; // Controller wall cover and reliable normal and high-speed double-jump mantling
+const VERSION = 'pfp-v1404'; // Shared crew preference owner proof and fresh compare-and-save
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -836,7 +836,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1403",
+  "version": "v1404",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -846,7 +846,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "8e36cd29fbdd280bde9c5df1d0eb21f1bf0d8d425db2a298159ca0663b16154c",
+    "./index.html": "c8b2a845bd841d6962c548a859812c774813f6869f90a79691bc2414e56cf434",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -854,12 +854,12 @@ const RELEASE_INTEGRITY = {
     "./js/adminPortal.js": "79e65882df95ac2e173c657145ce8f15e54e7c00509f0376d59cc7aabefc7a13",
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "66c135f82d2edcbc0808643807571864bc4dff90cd37d46b488ec6c77664ba03",
-    "./js/adminWorld.js": "53c2dbe248a8f126f96f4f0748b225ea95e575a04f7715b9904bff1d21986be9",
+    "./js/adminWorld.js": "e8ad8b3b7d13822e7ccebe7e0f2c3886780d00076ffc2df42c670064c2a03daf",
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "62f5a1ca65a65f2df523cc093e8eb24ec8240a0e8453093efa3295788f9ab1ae",
+    "./js/buildVersion.js": "70c23d463eb1347a9e96d761f6f1e16a48f2eb3fda01e851ae31f5c6f937781d",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1132,7 +1132,7 @@ const RELEASE_INTEGRITY = {
     "./js/pumpfun/wallboards.js": "6586b7e3258b74e5a024f90b4b1743eac71b877f20c1bd8db54ff5b99e6d8d50",
     "./js/pvp.js": "7d32e2cb99b3862057ba75dde09264b3d15ed0b036d81d26c3b01143ba1cb968",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
-    "./js/pvpSave.js": "de28b2126a61d6945b7121bd2d3ebbf5ebd21bd117f4bb9688ea36384763d228",
+    "./js/pvpSave.js": "93004f08866d4881676b221324e25d0ebde475e526ed1ee5aaca1b19e5c8a035",
     "./js/quartersFinish.js": "fdfb3e392396898f6bb498ecf41e06c20693ba36fbca89c1e87095c808fda070",
     "./js/raiderMotion.js": "6b35386c6a1f84bb464b8f78f21ebc2ad7ca26cfbb2a536c9c290a0c7c28fa10",
     "./js/seaLife.js": "3b8f8ea9c089bda5e62e2057b1637270fa25d6414aa2b1c12a43b2ebc10bb92c",

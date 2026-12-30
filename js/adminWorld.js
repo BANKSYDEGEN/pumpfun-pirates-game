@@ -199,13 +199,27 @@ export function createWorldAdmin(o) {
     if(!isOwner()||!crewAshoreReady||crewAshoreBusy)return;
     const enabled=game.worldCrewAshore===false;
     crewAshoreBusy=true;crewAshoreMessage='Saving shared crew setting…';paintCrewAshore();
+    // A user can click after unrelated world edits. Refresh the actual CAS
+    // timestamp first, while retaining the user's explicitly clicked intent.
+    const fresh=await fetchWorld().catch(()=>null);
+    if(!fresh?.ok||fresh.crewAshoreV1!==true){
+      crewAshoreBusy=false;crewAshoreMessage='Unable to read current server setting. Try again.';paintCrewAshore();return;
+    }
+    if((game.worldCrewAshore!==false)===enabled){
+      crewAshoreBusy=false;crewAshoreMessage='Already saved for all Harbor servers.';paintCrewAshore();return;
+    }
     const r=await call('admin_world_put',{set:{[CREW_ASHORE_ID]:{enabled}},expectedAt:st.at??null}).catch(()=>null);
-    crewAshoreBusy=false;
     if(r?.ok&&r.world?.[CREW_ASHORE_ID]?.enabled===enabled){
       if(newer(r.at)){st.at=r.at;Object.assign(st.world,r.world);game.worldCrewAshore=enabled;}
       crewAshoreMessage='Saved for all Harbor servers.';send('adm',{k:'navigation'});
-    }else {crewAshoreMessage='Could not save. Refreshing the server setting.';await fetchWorld();}
-    paintCrewAshore();
+    }else {
+      await fetchWorld().catch(()=>null);
+      crewAshoreMessage=(game.worldCrewAshore!==false)===enabled?'Already saved for all Harbor servers.':
+        r?.status===403?'Owner session required. Sign in again and retry.':
+        r?.status===409?'Server setting changed. Try again.':
+        'Could not save server setting. Try again.';
+    }
+    crewAshoreBusy=false;paintCrewAshore();
   }
   async function togglePopulation(id){
     if(!isOwner()||!populationReady||populationBusy||!Object.hasOwn(POPULATION,id))return;
