@@ -40,7 +40,9 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (!slide) slideLeft = 0;
     if (crouch) w.running = false;
   }
-  function cancelCrouch() { stance(false); }
+  let cover=null;
+  function cancelCover(){if(cover){cover=null;stance(false);}}
+  function cancelCrouch() { cover=null; stance(false); }
   cancelCrouch();
   function canCrouch() {
     const b = w.body;
@@ -54,7 +56,37 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   let probe=0;
   const shoreMotion=()=>world.shoreMotionAllowed?.(w)===true;
   const canTuck=()=>shoreMotion()&&!!(w.active&&!w.down&&!w.rest&&!w.carryK&&!w.moveK&&w.zipVx==null&&!w.freeSwimming&&w.ride?.grip);
+  function canCover(){return canCrouch()&&shoreMotion()&&!w.carryK&&!w.slide&&!w.jumpQ;}
+  function toggleCover(){
+    if(cover){cancelCover();return true;}
+    if(!canCover())return false;
+    for(const q of world.wallCoverCandidates?.(w.x,w.z,w.y)||[]){
+      const dx=q.x-w.x,dz=q.z-w.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.075));
+      let ok=true,px=w.x,pz=w.z;
+      // Validate every short step with the ordinary movement collider first.
+      // A slope, floor drop, water or another body cannot be crossed.
+      world.layer?.(w.y);
+      try{
+        for(let i=1;i<=n;i++){
+          const x=w.x+dx*i/n,z=w.z+dz*i/n;
+          const g=world.ground(x,z),water=world.water(x,z);
+          if(!Number.isFinite(g)||Math.abs(g-w.y)>.14||water!==null&&water-g>.12||world.blocked(x,z,px,pz)){ok=false;break;}
+          px=x;pz=z;
+        }
+        if(ok&&!world.blockedAtHeight?.(q.x-q.nx*.22,q.z-q.nz*.22,w.y))ok=false;
+      }finally{world.layer?.(null);}
+      if(!ok)continue;
+      // The regular swept translation (no wall deflection) owns the actual
+      // approach. We never teleport through a door or change ground height.
+      if(step(dx,dz,true)!==1)return false;
+      cover=q;vx=vz=w.speed=0;
+      stance(true);w.yaw=Math.atan2(q.nx,q.nz);
+      return true;
+    }
+    return false;
+  }
   function toggleCrouch() {
+    if(cover){cancelCover();return true;}
     if(canTuck()){w.ride.grip();return true;}
     if (!canCrouch()) { cancelCrouch(); return false; }
     if (w.crouch) cancelCrouch();
@@ -144,17 +176,19 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if(queued&&(!air||b.airT>queued.until))return false;
     if(w.carryK||w.moveK||w.crouch||w.slide||w.down||w.ride||w.rest||b.swim||b.hop||b.climb||b.wade>.12||
        w.zipVx!=null||w.freeSwimming||
-       (air?(!world.mantle||launch===null||b.airT>.65||mag<.3||f<.38||f/Math.hypot(f,s)<.67):!world.climb))return false;
-    const yaw=mag>.01?w.camYaw:w.eyeView?w.camYaw:w.yaw;
-    const sin=Math.sin(yaw),cos=Math.cos(yaw),n=mag>.01?Math.hypot(f,s):1;
-    const dx=mag>.01?(sin*f-cos*s)/n:sin,dz=mag>.01?(cos*f+sin*s)/n:cos;
+       (air?(!world.mantle||launch===null||b.airT>.85||(mag>.12&&(f<.22||f/Math.hypot(f,s)<.50))):!world.climb))return false;
+    const moving=mag>.12, yaw=moving||w.eyeView?w.camYaw:w.yaw;
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),n=moving?Math.hypot(f,s):1;
+    // A released stick/key at the wall is still a deliberate second jump.
+    // Keep the original direction while a buffered grab is waiting.
+    const dx=moving?(sin*f-cos*s)/n:queued?.dx??sin,dz=moving?(cos*f+sin*s)/n:queued?.dz??cos;
     if(queued){
       if(dx*queued.dx+dz*queued.dz<.72)return false;
       if(b.airT<queued.next){pendingGrab=queued;return false;}
     }
     const plan=air?world.mantle(w.x,w.z,w.y,launch,dx,dz,!!queued):world.climb(w.x,w.z,w.y,dx,dz);
     if(!plan){
-      // An early tap is still one attempt. Recheck only surveyed tops,
+      // An early tap is still one attempt. Recheck surveyed tops and bounded physical wall sweeps,
       // at most 30 times/s, without changing impulse or jump sequence.
       if(air&&world.mantleBuffer>0){
         pendingGrab=queued||{launch,dx,dz,until:b.airT+world.mantleBuffer};
@@ -376,6 +410,8 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     const K = w.keys; let f = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0), s = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
     let mag = Math.min(1, Math.hypot(f, s)), run = held('sprint', K);
     if (w.joy.on && Math.hypot(w.joy.x, w.joy.y) > 0.12) { f = -w.joy.y; s = w.joy.x; mag = Math.min(1, Math.hypot(f, s)); run = mag > 0.88; }
+    if(cover&&(!canCover()||mag>.12||w.jumpQ||Math.hypot(w.x-cover.x,w.z-cover.z)>.15||
+      !world.blockedAtHeight?.(cover.x-cover.nx*.22,cover.z-cover.nz*.22,w.y)))cancelCover();
     if (w.down) { resetMotion(); w.jumpQ = false; w.speed = mag = 0; }
     if (w.crouch && !canCrouch()) cancelCrouch();
     if (w.slide && w.carryK) stance(true);
@@ -465,7 +501,8 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       w.speed += (0 - w.speed) * Math.min(1, dt * 12);
       if (drift.x || drift.z) step(drift.x * dt, drift.z * dt);
     }
-    if (w.eyeView && !w.slide && !w.body.swim) w.yaw = w.camYaw;
+    if (cover&&!w.eyeView&&w.faceYaw==null) w.yaw=Math.atan2(cover.nx,cover.nz);
+    else if (w.eyeView && !w.slide && !w.body.swim) w.yaw = w.camYaw;
     else if (w.faceYaw !== undefined && w.faceYaw !== null) w.yaw = w.faceYaw; // [Timothy tps] aiming / just fired: face the crosshair
     // [Raul] vertical: exact ground on slopes (no smoothing lag), eased steps, gravity off ledges + jumps, swim at the surface
     const B = w.body;
@@ -528,6 +565,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     }
     w.y = B.y; w.air = B.air; w.vy = B.vy; w.swim = B.swim; w.wade = B.wade; w.jh = 0;
     if(diveOnEntry&&freeSwim.enter())w.pitch=.48;
+    if(cover&&!canCover())cancelCover();
     if (w.crouch && !canCrouch()) cancelCrouch();
     w.cameraDrop += (stanceDrop(w) - w.cameraDrop) * (1 - Math.exp(-15 * dt));
     fx ||= waterFX(pirate.object.parent, low); bodyFX(fx, B, w.x, w.z, w.speed, dt, world.water); if (fx) fx.update();
@@ -547,5 +585,5 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     cancelCrouch();place(dt);pirate.groundFrame?.(world,w);pirate.update(dt,w.speed,w.pose);
     if(w.camHook){w.camHook(dt);return;}followCam(dt,10);
   }
-  return { w, world, freeSwim, enter, exit, raidFrame, clearPlanarMotion:()=>{vx=vz=0;},update, onKey, snapCam, canCrouch, canTuck, canSlide, toggleCrouch, cancelCrouch, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
+  return { w, world, freeSwim, enter, exit, raidFrame, clearPlanarMotion:()=>{vx=vz=0;},update, onKey, snapCam, canCrouch, canTuck, canSlide, toggleCrouch, cancelCrouch, canCover, toggleCover, cancelCover, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
 }

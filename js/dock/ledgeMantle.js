@@ -7,7 +7,7 @@ export function ledgeMantle({toF,at,ground,water,layer,getLayer,blocked,clearanc
   const radius=.22;
   return function plan(x,z,y,launch,dx,dz,mode){
     const vault=mode==='vault';
-    if(!at||(!vault&&y<launch+.10)||y>launch+1.48)return null;
+    if(!at||(!vault&&(y<launch+.10||y>launch+3.95))||(vault&&y>launch+1.48))return null;
     const saved=getLayer(),reach=Math.min(launch+3.51,y+2.08);
     const [sx,sz]=toF(x,z);
     const [nx,nz]=toF(x+dx,z+dz);

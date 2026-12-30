@@ -712,8 +712,10 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     }});
   function mantle(x,z,y,launch,dx,dz,retry=false){
     const top=grab(x,z,y,launch,dx,dz);
-    if(top||retry)return top;
-    if(y<launch+.18||y>launch+1.48)return null;
+    if(top)return top;
+    // A fast second press may precede enough vertical clearance on a
+    // non-indexed stone coping. Re-run the same physical sweep on retries.
+    if(y<launch+.18||y>launch+2.62)return null;
     const saved=lhLayer, ux=-dz,uz=dx, reach=1.54, width=.195;
     const ceilings=weatherShelter.rooms().filter(r=>y+3>=r.y0&&y<r.ceil&&Math.hypot(x-r.x,z-r.z)<=Math.hypot(r.hw,r.hd)+2);
     const hitsCeiling=(a,h,b)=>ceilings.some(r=>{
@@ -930,6 +932,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     waterAtHeight(x,z,y){return heightProbe(this,'water',x,z,y);},
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},
     blockedAtHeight:blockProbeAtHeight,
+    wallCoverCandidates(x,z,y){
+      const [fx,fz]=toF(x,z);
+      return FM.wallCoverCandidates(fx,fz,y).map(q=>{
+        const [a,b]=layout.footToHarbor(q.x,q.z),[u,v]=layout.footToHarbor(q.x+q.nx,q.z+q.nz);
+        return {x:a,z:b,nx:u-a,nz:v-b};
+      });
+    },
     // Cosmetic peer elevation is verified against real surfaces.
     ledgePoseFloor,
     ...edgeActions(grab,toF,FM.climbTopAt,(x,z,y)=>heightProbe({ground},'ground',x,z,y)),
@@ -945,7 +954,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
     get holidayHaze(){return !!display?.haze;},
     hideHolidayMist(v){display?.setBlocked?.(v);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, mantleBuffer:.24, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, indoorCameraNear(camera){const near=indoorWalls.near(camera);return tavernRoot?Math.min(near,tavernCameraNear(camera,tavernRoot.children.some(o=>o.name==='The Gilded Kraken'&&o.visible))):near;}, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, mantleBuffer:.34, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, indoorCameraNear(camera){const near=indoorWalls.near(camera);return tavernRoot?Math.min(near,tavernCameraNear(camera,tavernRoot.children.some(o=>o.name==='The Gilded Kraken'&&o.visible))):near;}, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

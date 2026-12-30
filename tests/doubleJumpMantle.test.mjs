@@ -31,8 +31,8 @@ test('new airborne jump edge and forward intent mantle; key repeat does not',()=
  key(walker);frames(walker,1);assert.equal(calls(),1);assert.ok(w.ride?.mantle);
  w.keys.KeyW=false;frames(walker,43);assert.equal(w.y,1.20);assert.equal(w.jumps,1);assert.equal(w.ride,null);
 });
-test('shared controller/touch jump entry point works, neutral and sideways do not',()=>{
- for(const [x,y,expected] of [[0,-.74,1],[0,0,0],[.7,0,0]]){
+test('shared controller/touch jump entry point works, neutral uses facing, sideways does not',()=>{
+ for(const [x,y,expected] of [[0,-.74,1],[0,0,1],[.7,0,0]]){
   const {walker,w,calls}=setup();
   Object.assign(w.joy,{on:true,x,y});
   walker.jump();frames(walker,13);walker.jump();frames(walker,1);

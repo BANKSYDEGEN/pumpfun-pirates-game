@@ -1868,6 +1868,8 @@ export async function createDock(ctx) {
       // Keep R3 assigned to movement while jumping. The walker can reject
       // the press without unexpectedly swapping the camera in mid-air.
       canCrouch: () => on && (onFoot || deckMobility()) && (!walker.w.ride||walker.canTuck()) && !inCanoe(), crouch: crouchInput.press,
+      canCover:()=>!sharedRaid?.active&&walker.canCover(), cover:()=>{if(!sharedRaid?.active&&walker.toggleCover())return true;return false;},
+      cancelCover:()=>walker.cancelCover(),
       noclipActive:()=>ADM.noclip&&on&&onFoot&&!inCanoe()&&walker.active,
       noclipPad:(x,y,rx,ry,up,boost,dt)=>{
         const w=walker.w;

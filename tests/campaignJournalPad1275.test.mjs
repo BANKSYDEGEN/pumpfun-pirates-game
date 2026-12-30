@@ -96,7 +96,7 @@ test('dock routes the explicit standalone intent only if campaign is ready; acti
  side=false;ready=false;assert.equal(route.campaignPadReady(),false);route.questLog(false);
  assert.deepEqual(calls,[['main',true],'side',['main',false]]);
 });
-test('actual pad driver: combined entry and held exit input do not jump, attack, move or look; fresh input works',async()=>{
+test('actual pad driver: menu-opened journal and held exit input do not jump, attack, move or look; fresh input works',async()=>{
  const win=new EventTarget(),body=new EventTarget(),classes=new Set(),pad=[null],calls=[],journalEl={dataset:{campaignPad:'0'}},keep={};
  const el=()=>({classList:{add(){},remove(){},contains:()=>false},style:{},querySelector:()=>null,querySelectorAll:()=>[],appendChild(){},matches:()=>false});
  body.querySelectorAll=()=>[];body.matches=()=>false;body.appendChild=()=>{};body.closest=()=>null;body.tagName='BODY';
@@ -116,7 +116,9 @@ test('actual pad driver: combined entry and held exit input do not jump, attack,
   const input=(b=[],axes=[0,0,0,0])=>{const first=!pad[0];pad[0]={index:0,id:'Xbox Wireless Controller',connected:true,mapping:'standard',axes,buttons:Array.from({length:17},(_,i)=>({pressed:b.includes(i),value:b.includes(i)?1:0}))};
    if(first)win.dispatchEvent(Object.assign(new Event('gamepadconnected'),{gamepad:pad[0]}));drv.tick(.016);};
   input([BTN.RB]);input();calls.length=0;
-  input([BTN.LB,BTN.A,BTN.RT],[.9,.4,.9,.3]);assert.deepEqual(calls,['entry']);assert.equal(drv.mode,'ui');
+  // Missions / pause menu owns explicit journal entry now, not L1.
+  journalEl.dataset.campaignPad='1';calls.push('entry');
+  input([BTN.A,BTN.RT],[.9,.4,.9,.3]);assert.deepEqual(calls,['entry']);assert.equal(drv.mode,'ui');
   // Account, block or Back may remove the explicit layer before the next poll.
   journalEl.dataset.campaignPad='0';
   input([BTN.A,BTN.RT],[.9,.4,.9,.3]);input([BTN.A,BTN.RT],[.9,.4,.9,.3]);

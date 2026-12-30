@@ -747,7 +747,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const reload = z === Z_RANGE && me.cool > 0, teams = me.team || [...peerR.values()].some(r => r.ba[0] === z && r.team), pd = padActive(), sig = [z, me.arena, story, me.down > 0, me.kos, me.downs, reload ? Math.ceil(me.cool * 2) : 0, me.team, teams, pd && padGlyph('RT'), ...me.score].join('|'); if (sig === hudSig) return; hudSig = sig;
     hud.style.display = 'block'; hud.querySelector('b').textContent = story ? '⚔ STORY FIGHT · RAIDERS ONLY' : !STANCES_ON ? (z === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : rangeLabel) : me.arena === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : me.arena === Z_RANGE ? rangeLabel : STANCE_LABEL[z] + (z ? ' DRAWN' : '') + (isleSafe._isleSafe ? ' · 🛡️ SAFE' : ' · ⚔ OPEN PvP');
     tmBtn.hidden = story;
-    tmBtn.textContent = (me.team ? 'TEAM ' : '') + TEAM[me.team] + (pd ? ' · ' + padGlyph('LB') : touch ? '' : ' · G'); tmBtn.className = 'tm t' + me.team;
+    tmBtn.textContent = (me.team ? 'TEAM ' : '') + TEAM[me.team] + (touch || pd ? '' : ' · G'); tmBtn.className = 'tm t' + me.team;
     hud.querySelector('.sc').innerHTML = !story && teams ? `<i>RED ${me.score[1]}</i> · <u>BLUE ${me.score[2]}</u>` : '';
     hud.querySelector('small').textContent = me.down > 0 ? 'KNOCKED OUT · back up in a moment' : ''; // [t1724u] no KOs / DOWNS / hint clutter
   }

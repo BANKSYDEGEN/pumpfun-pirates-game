@@ -1,3 +1,4 @@
+import { wallFaceCandidates } from '../onfoot/wallCover.js';
 import { STREET_BOUNCE } from './courtFinish.js';
 import { aboveTop, topY, topIndex, roofBand, wharfCrates, leavingBox } from './climbTops.js';
 import { THORN_BRIDGE, thornTrail } from './thornTrail.js';
@@ -2539,6 +2540,16 @@ export function areaDeckAt(x, z, contact=null) {
 const addDeck = (d) => { AREA_DECKS.push({ ...d, c: Math.cos(d.yaw || 0), s: Math.sin(d.yaw || 0) }); };
 export const MAP_CIRCS = () => CIRC.filter(o=>!o.retiredRouteProp); // [v300] coli_check: wing props inside the kerb
 export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb&&!o.retiredSkullRear&&!o.retiredRouteStair&&!o.retiredRouteProp); // omit retired built-in obstacle IDs
+// Cover is derived from the same live wall boxes, never the visual mesh or
+// dynamic actors. Adjacent hash cells matter just outside the body padding.
+export function wallCoverCandidates(x,z,y) {
+  if (ADMIN_COL.nocs.length && nocAt(x,z)) return [];
+  const nearby=new Set(ADMIN_COL.cols);
+  for(let i=Math.floor((x-2)/CELL);i<=Math.floor((x+2)/CELL);i++)
+    for(let j=Math.floor((z-2)/CELL);j<=Math.floor((z+2)/CELL);j++)
+      for(const o of HASH.get(i*4096+j)||[])nearby.add(o);
+  return wallFaceCandidates(nearby,x,z,y);
+}
 export function hitCollider(x, z, rad = 0.45, fromX, fromZ) {
   if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; // [v346] BANKSY's PASS ZONE: nothing blocks inside it
   if(FALLS_PASSAGE?.level(x,z,LAYER)!=null)return FALLS_PASSAGE.level(x,z,LAYER,rad)==null||FALLS_PASSAGE.prop(x,z);

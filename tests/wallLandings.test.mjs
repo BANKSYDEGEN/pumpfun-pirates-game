@@ -249,3 +249,80 @@ test('world-specific collision and footing veto a recovery even when its endpoin
  assert.deepEqual(make(false)(0,0,2,false),{x:.65,z:0,floor:2});
  assert.equal(active,null);
 });
+
+test('actual Pilly merlon: second jump still grips after releasing movement',()=>{
+  const x=X+106*((29+.5)/38-.5);
+  for(const f of [30,60,120]){
+    const priorJumps=w.jumps;
+    start(x,Z+32.52,Y,0);
+    w.keys.KeyW=true;walker.jump();tick(f,.1);
+    w.keys.KeyW=false;walker.jump();
+    for(let i=0;i<f*.34&&!w.ride;i++)walker.update(1/f);
+    assert.ok(w.ride?.mantle,'neutral press '+f);
+    tick(f,.95);clear('neutral merlon');near(w.y,Y+1.86);
+    assert.equal(w.jumps,priorJumps+1);
+  }
+});
+
+test('5x admin jump: early second press on actual Pilly merlon with neutral stick',async()=>{
+  const {ADM}=await import('../js/adminState.js');
+  const x=X+106*((29+.5)/38-.5);
+  ADM.jumpMul=5;
+  try {
+    for(const fps of [20,30,60,120]){
+      start(x,Z+32.52,Y,0);
+      const prior=w.jumps;w.keys.KeyW=true;
+      walker.jump();tick(fps,.05);w.keys.KeyW=false;walker.jump();
+      for(let i=0;i<fps*.34&&!w.ride;i++)walker.update(1/fps);
+      assert.ok(w.ride?.mantle,'boosted press '+fps);
+      tick(fps,.95);clear('boosted merlon');near(w.y,Y+1.86);
+      assert.equal(w.jumps,prior+1);
+    }
+  } finally {ADM.jumpMul=1;}
+});
+
+test('actual Crown Citadel coping uses generic wall retry, not only indexed props',async()=>{
+  const {FORT,fortMantleFloor,fortCameraFraction}=await import('../js/island/areas/fort.js');
+  const {readFileSync}=await import('node:fs');
+  const src=readFileSync(new URL('../js/dock/world.js',import.meta.url),'utf8');
+  const code=src.slice(src.indexOf('  function mantle('),src.indexOf('  // A companion can fly'));
+  // The same actual generic planner, map ground, collisions, and fort occlusion.
+  // Non-applicable deck and indoor room checks are empty in open fort ramparts.
+  const make=new Function('grab','ground','water','foot','fortCameraFraction','fortMantleFloor','blocked','toF','set','let lhLayer=null; const layer=h=>{lhLayer=h;set(h);}; const weatherShelter={rooms:()=>[]}; const deckAt=()=>null;'+code+'return mantle;');
+  const indexed=world.mantle;
+  world.mantle=make(indexed,ground,world.water,floor,fortCameraFraction,fortMantleFloor,world.blocked,id,layer);
+  const previous=w.jumps;
+  try {
+    for(const fps of [30,60,120]){
+      const x=FORT.x+FORT.half-1.1,z=FORT.z-2.08;
+      start(x,z,FORT.wallTop,Math.PI/2);
+      w.keys.KeyW=true;walker.jump();tick(fps,1/fps);walker.jump();
+      for(let i=0;i<fps*.36&&!w.ride;i++)walker.update(1/fps);
+      assert.ok(w.ride?.mantle,'Crown merlon '+fps+' '+[w.x,w.y,w.z]);
+      w.keys.KeyW=false;tick(fps,.95);
+      near(w.y,FORT.wallTop+2.08);
+    }
+    assert.equal(w.jumps,previous+3);
+  } finally {world.mantle=indexed;}
+});
+
+test('actual 2.7m Pilly crate accepts 5x second press above old 1.48m cutoff',async()=>{
+  const {ADM}=await import('../js/adminState.js');
+  const o=F.MAP_BOXES().find(o=>o.walkTop&&o.x===-507&&o.z===580);
+  assert.ok(o);
+  const y0=6.5,dx=o.s,dz=o.c;
+  ADM.jumpMul=5;
+  try{
+    for(const fps of [30,60,120]){
+      const x=o.x-dx*(o.hz+1),z=o.z-dz*(o.hz+1);
+      start(x,z,y0,Math.atan2(dx,dz));
+      const prior=w.jumps;w.keys.KeyW=true;walker.jump();tick(fps,.10);
+      assert.ok(w.y>y0+1.48);
+      walker.jump();
+      for(let i=0;i<fps*.34&&!w.ride;i++)walker.update(1/fps);
+      assert.ok(w.ride?.mantle,'boosted crate '+fps+' '+[w.x,w.y,w.z]);
+      w.keys.KeyW=false;tick(fps,.95);clear('boosted crate');
+      near(w.y,F.topY(o,w.x,w.z));assert.equal(w.jumps,prior+1);
+    }
+  }finally{ADM.jumpMul=1;}
+});
