@@ -65,65 +65,61 @@
     if (!playingStage() || !allowed() || film || blocked) return;
     const v = film = document.createElement('video');
     const options = [];
-    const small = compact(), vp9 = v.canPlayType('video/webm; codecs="vp9"');
-    // Query the actual H.264 level, not just the MP4 container: a browser
-    // may play the old compact reel without supporting our sharp profile.
-    const h264=level=>!!v.canPlayType('video/mp4; codecs="avc1.6400'+level+'"');
-    let variant=small?(portrait.matches?'portrait':'compact'):'wide';
-    // Measure cover size in physical pixels. Keep a single decoder and the
-    // existing small profiles on constrained connections and older hardware.
+    // Actual 45-second, 30fps flyover renditions. Use the conservative
+    // encode ceiling rather than the former montage's 24fps decode probe.
+    const profiles = {
+      hd: {width:1600,height:900,bitrate:2400000,codec:'640028'},
+      wide: {width:1280,height:720,bitrate:2400000,codec:'64001f'},
+      portrait: {width:720,height:1280,bitrate:2400000,codec:'64001f'},
+      lite: {width:1024,height:576,bitrate:1600000,codec:'42c01f'}
+    };
+    const contentType = p => 'video/mp4; codecs="avc1.'+p.codec+'"';
+    const supports = name => !!v.canPlayType(contentType(profiles[name]));
+    const add = name => { if (supports(name) && !options.includes(name)) options.push(name); };
     const mobile = handheld.matches;
     const framed = typeof v.requestVideoFrameCallback === 'function';
-    const pixels = Math.max(innerWidth, (window.innerHeight || 0) * (portrait.matches ? 9/16 : 2))
-      * Math.min(devicePixelRatio || 1, 2.5);
-    const profile = portrait.matches ? 'portrait' : !mobile && pixels >= 1500 ? 'wide' : 'compact';
-    const [width,height,bitrate,level,minMbps] = {
-      wide: [1920,960,2200000,'28',10],
-      compact: [1280,640,2200000,'1f',7],
-      portrait: [720,1280,1700000,'1f',6]
-    }[profile];
-    const enoughLink = () => !slowLink() &&
-      connection?.downlink >= minMbps;
+    const pixels = innerWidth * Math.min(devicePixelRatio || 1, 2.5);
     const cap = navigator.mediaCapabilities;
-    async function smooth(w,h,bps,lev) {
+    async function smooth(name) {
       if (!cap?.decodingInfo) return false;
+      const {width,height,bitrate}=profiles[name];
       let timer;
       try {
         const info = await Promise.race([
-          cap.decodingInfo({type:'file',video:{contentType:'video/mp4; codecs="avc1.6400'+lev+'"',
-            width:w,height:h,bitrate:bps,framerate:24}}),
+          cap.decodingInfo({type:'file',video:{contentType:contentType(profiles[name]),
+            width,height,bitrate,framerate:30}}),
           new Promise(resolve => {timer=setTimeout(()=>resolve(null),100);})
         ]);
         return !!(info?.supported && info.smooth && (!mobile || info.powerEfficient));
       } catch { return false; } finally { clearTimeout(timer); }
     }
     const cancelled = () => film !== v || stage !== 'title' || !allowed();
-    let sharp = h264('1f') && !slowLink(), hd = false;
-    if (sharp && framed && enoughLink() && h264(level) && navigator.hardwareConcurrency >= 6 &&
-        (navigator.deviceMemory == null || navigator.deviceMemory >= 6) &&
-        pixels >= (profile === 'portrait' ? 540 : 1000)) {
-      hd = await smooth(width,height,bitrate,level) && enoughLink();
-      if (cancelled()) { if (film===v) stop(); return; }
-      sharp = sharp && !slowLink();
+    const enoughHD = () => !slowLink() && connection?.downlink >= 8;
+    const ordinary = portrait.matches ? 'portrait' : 'wide';
+    // Slow enough that even Lite cannot sustain its average bitrate: use
+    // the already cached still, without a competing media fetch.
+    if (slowLink() && connection?.downlink > 0 && connection.downlink < 1.5) {
+      blocked=true; return stop();
     }
-    if (sharp && mobile && !hd) {
-      const previous = variant==='portrait' ? [480,854,736379] : [960,480,860012];
-      sharp = !!cap?.decodingInfo && await smooth(...previous,'1f') && !slowLink();
-      if (cancelled()) { if (film===v) stop(); return; }
+    if (!mobile && !portrait.matches && framed && pixels>=1500 &&
+        navigator.hardwareConcurrency>=6 && (navigator.deviceMemory==null||navigator.deviceMemory>=6) &&
+        enoughHD() && supports('hd')) {
+      if (await smooth('hd') && enoughHD()) add('hd');
+      if (cancelled()) { if(film===v)stop(); return; }
     }
-    if (slowLink() && variant==='wide') {
-      variant='compact';
-      shell.dataset.passageQuality='compact';
+    if (!slowLink() && supports(ordinary)) {
+      // Older phones without a positive smooth/power-efficient probe use
+      // the small baseline rendition. Ordinary desktops can use HD fallback.
+      if (!mobile || (await smooth(ordinary) && !slowLink())) add(ordinary);
+      if (cancelled()) { if(film===v)stop(); return; }
     }
-    if (hd) options.push('assets/passage/montage-hd-'+profile+'.mp4');
-    if(sharp) options.push('assets/passage/montage-sharp-'+variant+'.mp4');
-    if(h264(variant==='wide'?'1f':variant==='portrait'?'15':'16')) options.push('assets/passage/montage-'+variant+'.mp4');
-    if((variant==='portrait'||(variant==='wide'&&!h264('1f'))) && h264('16')) options.push('assets/passage/montage-compact.mp4');
-    // The existing VP9 file is the last fallback. No parallel decoder.
-    if(vp9) options.push('assets/passage/montage-compact.webm');
+    if (slowLink() && connection?.downlink>0 && connection.downlink<1.5) {
+      blocked=true; return stop();
+    }
+    add('lite');
     let candidate = 0, loadSeq = 0;
     const active = () => film === v && playingStage();
-    const isHD = () => hd && candidate === 0;
+    const isHD = () => options[candidate] === 'hd';
     // A downgrade uses the same element. Keep a single still until the new
     // source paints so the player doesn't flash black or replay the opener.
     function holdFrame() {
@@ -169,7 +165,7 @@
       v.onwaiting = () => {
         if (!current() || priming) return;
         waiting = true; checkJoinStall();
-        if (isHD() && stage==='title' && !starveTimer) starveTimer = setTimeout(() => {
+        if (stage==='title' && !starveTimer) starveTimer = setTimeout(() => {
           starveTimer = 0;
           if (current() && stage==='title' && waiting && v.readyState < 3) fallback(seq);
         },shown ? 750 : 1800);
@@ -181,11 +177,11 @@
       let total = 0, dropped = 0, bad = 0;
       v.ontimeupdate = () => {
         if (!current() || !shown) return;
-        if (stage!=='title' || !isHD() || !v.getVideoPlaybackQuality) {
+        if (stage!=='title' || !v.getVideoPlaybackQuality) {
           v.ontimeupdate = null; return;
         }
         const q = v.getVideoPlaybackQuality(), frames = q.totalVideoFrames - total;
-        if (frames < 24) return;
+        if (frames < 30) return;
         bad = q.droppedVideoFrames-dropped >= frames*.12 ? bad+1 : 0;
         total = q.totalVideoFrames; dropped = q.droppedVideoFrames;
         if (bad >= 2) fallback(seq);
@@ -208,7 +204,7 @@
       } : null;
       priming=true;
       v.preload = isHD() ? 'auto' : 'metadata';
-      v.src = options[candidate];
+      v.src = 'assets/passage/flyover-'+options[candidate]+'-v1418.mp4';
       if (!isHD() || !framed || !v.buffered) return begin();
       // Let a short runway build behind the poster. This timer controls only
       // the optional video, never the Enter button or the scene's readiness.
