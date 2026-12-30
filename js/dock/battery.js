@@ -67,6 +67,12 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
   const balls = [], seen = new Map(); let seq = 0, mine = null, t = 0, manned = -1;
   const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3(), _prev = new THREE.Vector3();
   const vol = (p) => Math.max(0.05, Math.min(1, 1 - p.distanceTo(camera.position) / 180));
+  // The same pooled fire, smoke, glow and splinters used by ship impacts.
+  // Move only the visual origin to the visible surface, not the shot/contact.
+  const visibleImpact = (p, surfaceY = p.y) => {
+    const at = p.clone().setY(Math.max(p.y, surfaceY + .15));
+    fx?.hit(at);
+  };
 
   const _lh = new THREE.Vector3(), cylinders = [];
   function lhCyls() {
@@ -207,7 +213,7 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
         const bridgeContact=bridgeHit(_prev,p);
         if(bridgeContact!==null){
           p.lerpVectors(_prev,p,bridgeContact);
-          if(!roofProtected?.(p.x,p.z)){fx?.hit(p.clone());for(let k=0;k<2;k++)fx?.smoke(p.clone(),false);}
+          if(!roofProtected?.(p.x,p.z))visibleImpact(p);
           done=true;break;
         }
         const lh = b.roof ? null : hitLhSeg(_prev, p);
@@ -223,8 +229,18 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
         }
         if (b.live && hitShip) { try { if (hitShip(p, b.gun)) { done = true; break; } } catch (e) { console.warn('[battery] hit', e); } }
         if (!b.roof && !b.live && hitFoot) { try { if (hitFoot(p, b.by, false)) { fx?.hit(p.clone()); done = true; break; } } catch (e) { console.warn('[battery] foot', e); } } // [v347] t1823u
-        if (p.y < waveHeight(p.x, p.z, t)) { fx?.splash(p.clone()); ocean?.addSplash?.(p.x, p.z, 2.8, t); sfx?.splash?.(vol(p) * 0.8); done = true; break; }
-        if (p.y < ground(p.x, p.z) - 0.2) { fx?.hit(p.clone()); for (let k = 0; k < 2; k++) fx?.smoke(p.clone(), false); if (!b.roof && !b.live) try { hitFoot?.(p, b.by, true); } catch {} done = true; break; } // [v347] lands on the coast: dust + splash kill
+        const seaY = waveHeight(p.x, p.z, t);
+        if (p.y < seaY) {
+          visibleImpact(p, seaY);
+          fx?.splash(p.clone()); ocean?.addSplash?.(p.x, p.z, 2.8, t); sfx?.splash?.(vol(p) * 0.8);
+          done = true; break;
+        }
+        const groundY = ground(p.x, p.z);
+        if (p.y < groundY - 0.2) {
+          visibleImpact(p, groundY);
+          if (!b.roof && !b.live) try { hitFoot?.(p, b.by, true); } catch {}
+          done = true; break;
+        } // [v347] lands on the coast: dust + splash kill
       }
       if (done) { b.m.removeFromParent(); balls.splice(i, 1); }
     }

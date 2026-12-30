@@ -6,6 +6,9 @@ export type CasinoAction = (typeof CASINO_ACTIONS)[number];
 
 export const MIN_BET = 10;
 export const MAX_BET = 10000000;   // [v673] BANKSY "take off cap": only the balance limits a bet (DB debit clip is 10M)
+// The interactive hand relation still has CHECK bet between 10 and 25000.
+// Do not charge a wager that cannot produce a playable persisted hand.
+export const BLACKJACK_HAND_MAX_BET = 25000;
 
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 const SLOT_SYMS = ["doubloon", "anchor", "skull", "crown", "ruby", "chest", "seven"] as const;
@@ -349,12 +352,44 @@ async function playBlackjack(c: Ctx, who: any, b: Record<string, unknown>) {
 
   if (!sub || sub === "deal") {   // no subAction = instant resolve (deal + auto stand)
     const asked = betOf(b.bet); if (!asked) return c.json(400, { error: "bad bet" });
+    if (sub === "deal" && asked > BLACKJACK_HAND_MAX_BET) {
+      return c.json(400, { error: "Blackjack hand limit is 25,000 Booty. Choose a smaller bet.", maxBet: BLACKJACK_HAND_MAX_BET });
+    }
+    // A player who reconnects or taps Deal again can resume the actual active
+    // hand at zero additional cost. Refuse to start a new wager if the row
+    // cannot be read. This is a read guard, not a cross-isolate DB lock.
+    if (sub === "deal") {
+      const { data: active, error: activeError } = await db.from("pvp_casino_hands").select("*").eq("player_id", pid).eq("status", "open").maybeSingle();
+      if (activeError) throw activeError;
+      if (active) {
+        const player: number[] = active.player || [], dealer: number[] = active.dealer || [];
+        if (!stateIdOf(active.state_id) || player.length < 2 || dealer.length < 2) return busy(c);
+        const cur = await credit(db, pid, 0, "blackjack", "resume");
+        if (!cur?.ok) return busy(c);
+        return c.json(200, { ok: true, game: "blackjack", outcome: "deal", delta: 0, payout: 0, retry: true, resumed: true,
+          ...meta(who, null, cur), gold: cur.gold, bet: Number(active.bet),
+          detail: { player: fmtHand(player), dealer: [fmtCard(dealer[0]), null], total: handTotal(player), playerTotal: handTotal(player) },
+          state: { stateId: active.state_id, status: "open", canHit: true, canDouble: player.length === 2 && !active.doubled } });
+      }
+    }
     const req = reqOf(b.reqId) || newReq();
     const deb = await debit(db, pid, asked, req, "blackjack");
     if (!deb?.ok) return c.json(deb?.why === "not enough gold" ? 402 : 409, { error: playerError(deb?.why), gold: deb?.gold });
     if (deb.retry) {
       if (deb.game && deb.game !== "blackjack") return c.json(409, { error: "that request id was already used" });
-      if (deb.result) return replay(c, who, "blackjack", deb.result);
+      if (deb.result) {
+        if (deb.result.outcome === "deal") {
+          // The old deal receipt is not evidence that the later hand INSERT
+          // committed. Never replay a ghost hand, or start a replacement wager.
+          const priorId = stateIdOf(deb.result.state?.stateId);
+          const final = priorId ? await storedResult(db, pid, "bjs:" + priorId) : null;
+          return final ? replay(c, who, "blackjack", final) : c.json(409, { error: "Previous blackjack wager has no active hand. Do not place another bet; contact support." });
+        }
+        return replay(c, who, "blackjack", deb.result);
+      }
+      // A preexisting debit lacking a recorded outcome is ambiguous. Don't
+      // redraw it as a new blackjack hand.
+      return busy(c);
     }
     if (!who.wallet && !who.owner && !deb.owner && !deb.retry) await c.acctBump?.(db, who.raw, -Math.floor(Number(deb.debited)||0));
     const bet = Math.floor(Number(deb.debited)) || asked;

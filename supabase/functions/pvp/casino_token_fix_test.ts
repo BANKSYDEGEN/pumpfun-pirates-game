@@ -43,13 +43,14 @@ const signed = (game: string, extra: Record<string, unknown> = {}) => ({
 });
 const device = (game: string, extra: Record<string, unknown> = {}) => { const { token: _t, ...rest } = signed(game, extra); return { ...rest, dk: DK }; };
 const GAMES = ["blackjack", "dice", "slots", "roulette"];
+const debitCalls = (game: string) => [...(game === "blackjack" ? ["from:pvp_casino_hands"] : []), "rpc:pvp_casino_debit"];
 
 Deno.test("signed-in token: every classic game passes the Booty guard and reaches the debit stub (no write)", async () => {
   for (const game of GAMES) {
     const r = await run(signed(game));
     assertEquals(r.status, 409, game + " " + JSON.stringify(r.body));
     assertEquals(r.body.error, "fixture stopped before debit");
-    assertEquals(r.calls, ["rpc:pvp_casino_debit"], game);
+    assertEquals(r.calls, debitCalls(game), game);
   }
 });
 
@@ -57,7 +58,7 @@ Deno.test("signed-in token: an opaque credential containing guarded words is sti
   for (const game of GAMES) {
     const r = await run(signed(game, { token: TOKEN_WORDY }));
     assertEquals(r.status, 409, game);
-    assertEquals(r.calls, ["rpc:pvp_casino_debit"]);
+    assertEquals(r.calls, debitCalls(game));
   }
 });
 
@@ -84,7 +85,7 @@ Deno.test("device-key (dk) fixture unchanged: reaches the debit stub exactly as 
   for (const game of GAMES) {
     const r = await run(device(game));
     assertEquals(r.status, 409, game); assertEquals(r.body.error, "fixture stopped before debit");
-    assertEquals(r.calls, ["rpc:pvp_casino_debit"]);
+    assertEquals(r.calls, debitCalls(game));
   }
   const bad = await run(device("slots", { bet: 1 }));
   assertEquals(bad.status, 400); assertEquals(bad.body.error, "bad bet");
@@ -122,5 +123,14 @@ Deno.test("a non-string token / dk object cannot carry currency/payment data bes
     const { token: _t, ...rest } = signed(game);
     const r = await run({ ...rest, ...extra });
     assertEquals(r.status, 400, game); assertEquals(r.body.error, "Booty only"); assertEquals(r.calls, []);
+  }
+});
+
+Deno.test("interactive Blackjack over the persisted hand limit is rejected before any debit", async () => {
+  for (const id of [signed, device]) {
+    const invalid = await run(id("blackjack", { bet: 176395 }));
+    assertEquals(invalid.status, 400); assertEquals(invalid.body.maxBet, 25000); assertEquals(invalid.calls, []);
+    const limit = await run(id("blackjack", { bet: 25000 }));
+    assertEquals(limit.calls, debitCalls("blackjack"));
   }
 });

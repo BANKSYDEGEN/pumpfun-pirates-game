@@ -11,6 +11,7 @@ export const CHIPS = [10, 100, 500, 1000, 5000, 25000];   // [v672] same chips a
 // Shared screen/felt colours; decorative 25, 50 and 250 chips make small exact stakes legible.
 export const TABLE_CHIP_COLORS = Object.freeze({10:'#6b7b8c',25:'#a27549',50:'#394a62',100:'#2e7d32',250:'#979095',500:'#6a1b9a',1000:'#c62828',5000:'#1565c0',25000:'#b8860b'});
 export const MIN_BET = 10, MAX_BET = 10000000;   // [v673] BANKSY 'take off cap': only the player's Booty balance limits a bet (10M balance cap)
+export const BLACKJACK_LIVE_MAX_BET = 25000; // current pvp_casino_hands CHECK; solo live only
 export const GAMES = ['blackjack', 'roulette', 'dice', 'slots'];
 export const SLOT_SYMBOLS = ['doubloon', 'anchor', 'skull', 'crown', 'ruby', 'chest', 'seven'];
 export const SLOT_PAYS = { seven: 25, chest: 15, crown: 10, doubloon: 8, ruby: 6, anchor: 4, skull: 3 };   // three of a kind (x bet, total return)
@@ -181,28 +182,106 @@ export function localChange(game, action, raw, res) {
   return Math.round(delta + first);
 }
 // ---- the client: the server casino when it is there, else the practice table (sticky for the session) ----
-export function createCasinoClient({ pvp = () => null, getGold = () => 0, setGold = () => {}, qa = false, purse } = {}) {
+// A DEAL has exactly one request ID until a dealer reply is known. Keep the
+// original intent across a reload of this tab. Never replay a HIT blindly:
+// Edge162 has no nonfinal-hit receipt keyed by reqId.
+export function createCasinoClient({ pvp = () => null, getGold = () => 0, setGold = () => {}, qa = false, purse,
+  bjScope = null, bjCurrent = () => () => true, bjStorage = null } = {}) {
   let practice = null, why = qa ? 'qa' : null, pending = false;
   const local = () => (practice ||= createLocalCasino({ purse: purse ?? Math.max(1000, Math.floor(getGold() || 0)) }));
   const live = () => !qa && !why && typeof pvp()?.inv?.call === 'function';
-  async function playRound(game, { bet, choice, action, stateId, table, name } = {}) {
+  const memory = new Map(), PREFIX='pfp_blackjack_journal_v1:';
+  const handOf = (res, bet) => ({ stateId:res.stateId, player:res.player, dealer:res.dealer, finished:false, canDouble:!!res.canDouble, bet:res.bet||bet });
+  const validBet = n => Number.isInteger(n)&&n>=MIN_BET&&n<=MAX_BET;
+  const validHand=h=>h&&typeof h.stateId==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(h.stateId)&&validBet(h.bet)&&Array.isArray(h.player)&&h.player.length>=2&&h.player.every(c=>readCard(c))&&Array.isArray(h.dealer)&&h.dealer.length>=2&&!!readCard(h.dealer[0])&&h.finished===false;
+  function validRecord(r){
+    if(r===null)return true;
+    if(r?.kind==='hand')return validHand(r.hand);
+    const q=r?.req;
+    return r?.kind==='pending'&&q?.game==='blackjack'&&['deal','hit','stand','double'].includes(q.action)&&/^cas_[0-9a-f]{24}$/.test(q.reqId)&&validBet(q.bet)&&(q.action==='deal'?q.stateId===null:validHand(r.hand)&&q.stateId===r.hand.stateId)&&(!q.table||/^casino_blackjack(_\d{1,2})?$/.test(q.table));
+  }
+  async function journal(){
+    const same=bjCurrent();
+    if(typeof same!=='function'||!same())throw Error('Account changed.');
+    const scope=bjScope?await bjScope():'memory';
+    if(!same()||typeof scope!=='string'||(bjScope&&!/^[a-f0-9]{64}$/.test(scope)))throw Error('Dealer identity unavailable.');
+    const key=PREFIX+scope;
+    if(bjScope&&!bjStorage)throw Error('Local hand recovery unavailable.');
+    const raw=bjStorage?bjStorage.getItem(key):memory.get(key)||null;
+    const record=raw===null?null:JSON.parse(raw);
+    if(!same()||!validRecord(record))throw Error('Hand recovery unavailable. Do not place another bet.');
+    return {same,record,write(r){
+      if(!same()||!validRecord(r))throw Error('Dealer identity changed.');
+      const raw=r===null?null:JSON.stringify(r);
+      if(bjStorage){if(raw===null)bjStorage.removeItem(key);else bjStorage.setItem(key,raw);
+        if(bjStorage.getItem(key)!==raw)throw Error('Hand recovery could not be saved.');}
+      else if(raw===null)memory.delete(key);else memory.set(key,raw);
+      if(!same())throw Error('Dealer identity changed.');
+    }};
+  }
+  const blocked = (message,record=null) => ({ok:false,mode:'live',error:message,recovery:record?.kind==='pending'?(record.req.action==='deal'?'deal':'hold'):'hold'});
+  async function blackjackStatus(){
+    if(!live())return {hand:null,recovery:null};
+    try{const j=await journal(),r=j.record;return {hand:r?.hand||null,recovery:r?.kind==='pending'?(r.req.action==='deal'?'deal':'hold'):null,bet:r?.req?.bet||null};}
+    catch{return {hand:null,recovery:'hold'};}
+  }
+  // Only explicit definite pre-debit rejections can unlock an initial deal.
+  const rejectedDeal = raw => raw?.ok===false&&(
+    raw.status===402&&/not enough gold/i.test(raw.error||'')||
+    raw.status===400&&/^(bad bet|bad game|Booty only|bad action)$/i.test(raw.error||'')||
+    raw.status===401&&/^no identity$/i.test(raw.error||''));
+
+  async function playRound(game, { bet, choice, action, stateId, table, name, recover = false } = {}) {
     const req = { game, bet: Math.floor(Number(bet) || 0), choice: choice ?? null, action: action || null, stateId: stateId || null, reqId: newReqId() };
     if (table && /^casino_(blackjack|dice|slots)(_\d{1,2})?$/.test(String(table))) req.table = String(table);   // [Emerly casino3d] the feed tag (pvp feed.ts); older servers ignore it
     const nm = String(name || '').replace(/[\u0000-\u001f<>&"\x60\\]/g, '').trim().slice(0, 16); if (req.table && nm && !/\b(sol|usdc|crypto|token|wallet.?pay|phantom|spl)\b/i.test(nm)) req.name = nm;   // the server refuses those words in a casino call
     if (live()) {
+      let bj=null, recovering=false, prior=null;
+      if(game==='blackjack'){
+        try{
+          bj=await journal();prior=bj.record;
+          if(prior?.kind==='pending'){
+            if(!recover||prior.req.action!=='deal')return blocked(prior.req.action==='deal'?'Recover the original deal before betting again.':'The prior hand action is unconfirmed. Do not wager again until support verifies the hand.',prior);
+            // Replay ONLY the original immutable DEAL request; never rebase a
+            // potentially stale balance by flushing a fresh save first.
+            for(const k of Object.keys(req))delete req[k];Object.assign(req,prior.req);recovering=true;
+          }else{
+            if(recover)return blocked('There is no pending deal to recover.');
+            if((!action||action==='deal')&&prior?.kind==='hand')return {ok:false,mode:'live',error:'Finish the existing hand first.',hand:prior.hand};
+            if(!action||action==='deal'){req.action='deal';req.stateId=null;}
+            else if(prior?.kind!=='hand'||prior.hand.stateId!==stateId)return blocked('No confirmed current hand; do not wager again.');
+            if(!validBet(req.bet))return {ok:false,mode:'live',error:'Bad bet.'};
+            if(req.action==='deal'&&req.bet>BLACKJACK_LIVE_MAX_BET)return {ok:false,mode:'live',error:'Live blackjack maximum is 25,000 Booty per initial bet.'};
+            bj.write({kind:'pending',req,hand:prior?.hand||null});
+          }
+        }catch{return blocked('Hand recovery is unavailable. No new bet was submitted.');}
+      }
       const wager = game !== 'blackjack' || !action || action === 'deal' || action === 'double';
-      if (wager) await flushSave(pvp);   // [v342] gold earned at sea / in the harbor reaches the server BEFORE it debits the bet
-      const send = async () => { try { return await pvp().inv.call('casino_play', req); } catch (e) { return null; } };
+      if (wager && !recovering) await flushSave(pvp);   // [v342] gold earned at sea / in the harbor reaches the server BEFORE it debits the bet
+      const send = async () => { try { if(bj&&!bj.same())return null; return await pvp().inv.call('casino_play', req); } catch (e) { return null; } };
       let raw = await send();
-      if (raw && raw.ok === false && /no save yet/i.test(String(raw.error || raw.why || ''))) { await flushSave(pvp); req.reqId = newReqId(); raw = await send(); }   // [v342] first wager on a new device: save, then retry once
+      if (!bj && raw && raw.ok === false && /no save yet/i.test(String(raw.error || raw.why || ''))) { await flushSave(pvp); req.reqId = newReqId(); raw = await send(); }   // [v342] first wager on a new device: save, then retry once
+      if(bj){
+        // The reply is authoritative, but it is unusable under a changed
+        // account or without an actual dealer hand. Keep the journal locked.
+        if(!bj.same())return blocked('Account changed. The original wager remains recorded.',{kind:'pending',req});
+        const res=readResult(raw,game);
+        const complete=raw&&res.ok&&(!raw.resumed||validBet(res.bet))&&typeof res.stateId==='string'&&res.player.length>=2&&res.player.every(c=>readCard(c))&&res.dealer.length>=2&&!!readCard(res.dealer[0])&&(res.finished?res.dealer.every(c=>readCard(c)):validHand(handOf(res,req.bet)));
+        if(!complete){
+          if(!recovering&&req.action==='deal'&&rejectedDeal(raw)){try{bj.write(null);}catch{return blocked('Could not clear refused bet.',{kind:'pending',req});}return {...res,mode:'live'};}
+          return blocked('Dealer reply unconfirmed. '+(req.action==='deal'?'Use RECOVER DEAL; no second wager will be placed.':'Do not bet again; request hand verification.'),{kind:'pending',req});
+        }
+        try{bj.write(res.finished?null:{kind:'hand',hand:handOf(res,req.action==='double'?req.bet*2:req.bet)});}catch{return blocked('Dealer replied but local recovery could not be saved. Do not bet again.',{kind:'pending',req});}
+      }
       if (!unavailable(raw)) { const res = readResult(raw, game);
         if (res.ok) {
           // [v342] BANKSY t1810u/t1811u: the server's balance IS the balance (it already debited / credited it): re-base every save path on it
-          if (typeof res.gold === 'number' && res.gold >= 0) { const meta = { ...raw, ...(raw?.result || raw?.data || {}) }; setGold(res.gold, { fromServer: true, rev: meta.rev ?? null, owner: !!meta.owner }); }
+          if (typeof res.gold === 'number' && res.gold >= 0) { const meta = { ...raw, ...(raw?.result || raw?.data || {}) }; try { setGold(res.gold, { fromServer: true, rev: meta.rev ?? null, owner: !!meta.owner }); } catch {} }
           // A missing balance is NOT permission to mint gold from a payout/delta. The next server sync owns it.
         }
         res.mode = 'live';
-        if (res.ok && wager && req.bet > 0) { try { dispatchEvent(new CustomEvent('pfp-casino-wager', { detail: { game, bet: req.bet, mode: 'live' } })); } catch {} }   // [chapters] the story's "wager N at the tables" step
+        if(bj&&res.ok){res.bet ||= req.action==='double'?req.bet*2:req.bet;res.recovered=recovering||!!raw?.retry||!!raw?.resumed;}
+        if (res.ok && wager && !recovering && !raw?.retry && !raw?.resumed && req.bet > 0) { try { dispatchEvent(new CustomEvent('pfp-casino-wager', { detail: { game, bet: req.bet, mode: 'live' } })); } catch {} }   // [chapters] the story's "wager N at the tables" step
         return res; }
       // A dropped reply may already have debited the wager. Never replay it as a practice win or retry automatically.
       if (!raw || /offline|network|fetch|timeout/i.test(String(raw.error || '')) || (game === 'blackjack' && action && action !== 'deal')) {
@@ -219,5 +298,5 @@ export function createCasinoClient({ pvp = () => null, getGold = () => 0, setGol
     pending = true;
     try { return await playRound(game, body); } finally { pending = false; }
   }
-  return { play, get mode() { return live() ? 'live' : 'practice'; }, get why() { return why; }, get purse() { return practice ? practice.gold : null; }, gold: () => (live() ? Number(getGold()) || 0 : local().gold), local };
+  return { play, blackjackStatus, get mode() { return live() ? 'live' : 'practice'; }, get why() { return why; }, get purse() { return practice ? practice.gold : null; }, gold: () => (live() ? Number(getGold()) || 0 : local().gold), local };
 }

@@ -8,7 +8,7 @@ import { formatGoldAmount, setGoldText } from '../goldFormat.js';
 // (pvp.inv.call('casino_play', ...), js/casino/engine.js createCasinoClient); ?casinoqa=1 or no server casino = the practice table (own purse).
 // Styles are injected once (#cas-css). Esc / x closes; pending results retain their DOM until settled.
 import { CASINO_THEME } from './theme.js';
-import { CHIPS, TABLE_CHIP_COLORS, MIN_BET, MAX_BET, SLOT_SYMBOLS, SLOT_PAYS, SLOT_PAIR, slotsMult, DICE_BETS, WHEEL, REDS, pocketColor, fmtGold, fmtG, readCard, handTotal, SUIT_GLYPH,
+import { CHIPS, TABLE_CHIP_COLORS, MIN_BET, MAX_BET, BLACKJACK_LIVE_MAX_BET, SLOT_SYMBOLS, SLOT_PAYS, SLOT_PAIR, slotsMult, DICE_BETS, WHEEL, REDS, pocketColor, fmtGold, fmtG, readCard, handTotal, SUIT_GLYPH,
   parseRouletteChoice, rouletteLabel, ROULETTE_PAYS, createCasinoClient } from './engine.js';
 
 // Parsing only; staking still goes through the unchanged casino client.
@@ -385,14 +385,15 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
-export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = () => {}, qa = CASINO_QA, sfx = null, onClose = null, ownKeys = false, tableView = null } = {}) {
+export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = () => {}, qa = CASINO_QA, sfx = null, onClose = null, ownKeys = false, tableView = null, bjScope = null, bjCurrent = undefined } = {}) {
   injectCss();
   // [casino2] the bet leaves your Booty the moment the chips go down; the server's balance (win or loss) is held back until the 3D table
   // is at rest (cards dealt, dice still, reels stopped), so nothing gives the result away early. A refused bet puts the Booty back.
   const H = { on: false, shown: null, pending: null };
   const holdSet = (g, meta) => { if (H.on) H.pending = [g, meta]; setGold(g, meta); };   // [v671] BANKSY pt2975u: the real balance follows the server at once (a save / sync while the hand plays used to carry the PRE-bet gold and refund the stake); the HUD still shows the held figure until release
-  const client = createCasinoClient({ pvp, getGold, setGold: holdSet, qa });
-  const S = { game: 'blackjack', open: false, busy: false, bet: { blackjack: 50, roulette: 50, dice: 50, slots: 25 }, rl: { kind: 'color', value: 'red' }, dice: 'under7', bj: null, hist: [], wheelDeg: 0, ballDeg: 0, lastGold: null };
+  let recoveryStorage=null;try{recoveryStorage=globalThis.sessionStorage;}catch{}
+  const client = createCasinoClient({ pvp, getGold, setGold: holdSet, qa, bjScope, bjCurrent, bjStorage:bjScope?recoveryStorage:null });
+  const S = { game: 'blackjack', open: false, busy: false, bet: { blackjack: 50, roulette: 50, dice: 50, slots: 25 }, rl: { kind: 'color', value: 'red' }, dice: 'under7', bj: null, bjRecovery:null, bjLoading:false, hist: [], wheelDeg: 0, ballDeg: 0, lastGold: null };
   const ov = document.createElement('div'); ov.className = 'cas-ov'; ov.id = 'casino-ui';
   ov.innerHTML = `<div class="cas-box" role="dialog" aria-modal="true" aria-labelledby="cas-title" aria-describedby="cas-rules" tabindex="-1">
     <div class="cas-head"><div class="cas-brand"><small>THE GOLDEN DOUBLOON</small><b id="cas-title" data-k="title">PIRATE BLACKJACK</b></div>
@@ -458,7 +459,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   function hold(stake) { if (!H.on) { H.on = true; H.shown = gold(); } H.shown = Math.max(0, Math.min(H.shown, gold()) - stake); paintGold(); hudPaint(); if (stake > 0) pop('-' + fmtGold(stake), false); }
   function release(flash = 0) { const p = H.pending; H.on = false; H.shown = null; H.pending = null; globalThis.__pfpGoldHold = 0; if (p) { try { setGold(p[0], p[1]); } catch {} } paintGold(flash); hudPaint(); }
   const t3dId = () => S.t3d?.table?.id || null;
-  async function settled() { const id = t3dId(); if (id && S.t3dMod?.whenSettled) await Promise.race([S.t3dMod.whenSettled(id), sleep(9000)]); }
+  async function settled() { const id = t3dId(); if (id && S.t3dMod?.whenSettled)try{await Promise.race([S.t3dMod.whenSettled(id), sleep(9000)]);}catch{} }
   function chipsBack(T) { try { const st = T?.chips?.stacks?.at(-1); if (st) T.chips.sweep(st, [0, 1.6]); } catch {} }
   function paintGold(flash = 0) { const g = shownGold(); q('gold').textContent = fmtGold(g); const p = q('pill'); p.classList.remove('up', 'dn'); if (flash) { void p.offsetWidth; p.classList.add(flash > 0 ? 'up' : 'dn'); } S.lastGold = g;
     const m = q('mode'); const live = client.mode === 'live'; m.textContent = live ? 'LIVE TABLE' : qa ? 'PRACTICE TABLE · QA PURSE' : 'PRACTICE TABLE · NO BOOTY MOVES'; m.classList.toggle('prac', !live); }
@@ -472,7 +473,8 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     if (d > 0) return ['YOU WIN +' + fmtGold(d), 'win']; if (d < 0) return [(res.outcome === 'bust' ? 'BUST · ' : 'YOU LOSE −') + fmtGold(-d), 'lose']; return ['PUSH · NO BOOTY LOST', 'push']; }
 
   // ---- bet controls ----
-  const funds = () => Math.min(MAX_BET, Math.max(0, Math.floor(gold())));
+  const stakeLimit = () => S.game==='blackjack'&&client.mode==='live'?BLACKJACK_LIVE_MAX_BET:MAX_BET;
+  const funds = () => Math.min(stakeLimit(), Math.max(0, Math.floor(gold())));
   const adjust = (v, action, cap) => action === 'minus' ? v - 10 : action === 'plus' ? v + 10 : action === 'half' ? Math.floor(v / 2) : action === 'dbl' ? v * 2 : cap;
   function bets(disabled = false) {
     const b = S.bet[S.game], el = q('bets'), cap = funds();
@@ -489,6 +491,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
         if (n === null) {
           input.setAttribute('aria-invalid', 'true');
           err(`Enter a whole number from ${fmtG(MIN_BET)} to ${fmtGold(funds())}.`);
+          if(S.game==='blackjack'){const deal=q('felt').querySelector('[data-a=deal]');if(deal)deal.disabled=true;}
           return;
         }
         input.removeAttribute('aria-invalid');
@@ -517,7 +520,8 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
         x.setAttribute('aria-label', selected && b + c <= cap ? `Add ${formatGoldAmount(c)} Booty to the selected bet` : `Select ${formatGoldAmount(c)} Booty`);
       }
     });
-    q('stake-range', el).textContent = cap < MIN_BET ? `Minimum bet: ${fmtGold(MIN_BET)}` : `${fmtG(MIN_BET)}–${fmtGold(cap)} available`;
+    q('stake-range', el).textContent = cap < MIN_BET ? `Minimum bet: ${fmtGold(MIN_BET)}` : `${fmtG(MIN_BET)}–${fmtGold(cap)} available${S.game==='blackjack'&&client.mode==='live'?' · Live table max 25,000 Booty':''}`;
+    if(S.game==='blackjack'&&!S.bj&&!S.bjRecovery&&!S.bjLoading){const deal=q('felt').querySelector('[data-a=deal]');if(deal)deal.disabled=disabled||cap<MIN_BET||b>cap||input.hasAttribute('aria-invalid');}
     ticket();
   }
   function ticket() {
@@ -533,9 +537,13 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     if (input && !input.disabled && input.value !== formatGoldAmount(S.bet[S.game])) {
       input.dispatchEvent(new Event('change')); // Covers keyboard/controller activation while an edit still has focus.
     }
-    if (input?.hasAttribute('aria-invalid')) { input.focus(); return false; } const b = S.bet[S.game]; if (b > gold()) { err('Not enough Booty for that bet: enter a lower amount or pick a smaller chip.'); return false; } err(''); return true; };
-  async function call(game, body) { let res; const tid = S.t3d?.table?.id || null; if (tid) { body = { ...body, table: tid, name: (() => { try { return pvp()?.name || ''; } catch { return ''; } })() }; S.t3dMod?.markMine(tid); }
-    try { res = await client.play(game, body); if (res?.ok && tid) S.t3dMod?.playOn(tid, game, res); } catch { res = { ok: false, error: 'The dealer could not confirm the wager. Check your balance before playing again.' }; } paintGold(0); if (!res.ok) err(res.error ? res.error.toUpperCase() : 'THE TABLE IS CLOSED' + (res.mode ? ' (' + String(res.mode).toUpperCase() + ')' : '')); return res; }
+    if (input?.hasAttribute('aria-invalid')) { input.focus(); return false; } const b = S.bet[S.game]; if(b>stakeLimit()){err('Live blackjack maximum is 25,000 Booty per initial bet.');return false;} if (b > gold()) { err('Not enough Booty for that bet: enter a lower amount or pick a smaller chip.'); return false; } err(''); return true; };
+  async function call(game, body) { let res; const tid = S.t3d?.table?.id || null; if (tid) { body = { ...body, table: tid, name: (() => { try { return pvp()?.name || ''; } catch { return ''; } })() }; try{S.t3dMod?.markMine(tid);}catch{} }
+    try { res = await client.play(game, body); } catch { res = { ok: false, recovery:game==='blackjack'?'hold':null, error: 'The dealer could not confirm the wager. Check your balance before playing again.' }; }
+    // A presentation failure is never a failed wager; the dealer receipt is
+    // still valid. Preserve it even if the lazy 3D table cannot draw it.
+    if(res?.ok && tid)try{S.t3dMod?.playOn(tid,game,res);}catch(e){console.warn('[casino] table presentation',e);}
+    paintGold(0); if (!res.ok) err(res.error ? res.error.toUpperCase() : 'THE TABLE IS CLOSED' + (res.mode ? ' (' + String(res.mode).toUpperCase() + ')' : '')); return res; }
 
   // ---- PIRATE BLACKJACK ----
   function cardHtml(c0, i) { const c = readCard(c0); if (!c) return `<div class="cas-card back" role="img" aria-label="Face-down card" style="animation-delay:${i * 0.12}s"><em>☠</em></div>`;
@@ -553,7 +561,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     bjWake = 0;
     const row = q('bj-timer');
     if (!row) return;
-    const usable = S.open && S.game === 'blackjack' && !S.busy && !S.bj && !ov.classList.contains('wait3d');
+    const usable = S.open && S.game === 'blackjack' && !S.busy && !S.bj && !S.bjRecovery && !S.bjLoading && !ov.classList.contains('wait3d');
     if (!usable) stopBlackjackTimer();
     row.hidden = !usable || gold() < MIN_BET || !!q('err').textContent;
     if (row.hidden) return;
@@ -583,23 +591,28 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
       </div>
       <div class="cas-res" role="status" aria-live="polite" data-k="res"></div>`;
     const btn = (a) => f.querySelector(`[data-a="${a}"]`);
-    btn('deal').hidden = live; btn('deal').disabled = live || S.busy || gold() < MIN_BET; btn('hit').disabled = btn('stand').disabled = !live || S.busy; btn('double').disabled = !live || S.busy || !st.canDouble || (st.bet || S.bet.blackjack) > gold();
+    const locked=!!S.bjRecovery||S.bjLoading;
+    btn('deal').hidden = live && S.bjRecovery!=='deal'; btn('deal').textContent=S.bjRecovery==='deal'?'RECOVER DEAL':S.bjLoading?'CHECKING HAND…':S.bjRecovery?'HAND UNCONFIRMED':'DEAL';
+    btn('deal').disabled = S.busy||S.bjLoading||S.bjRecovery==='hold'||(S.bjRecovery!=='deal'&&(live||gold()<MIN_BET));
+    btn('hit').disabled = btn('stand').disabled = !live || S.busy || locked;
+    btn('double').disabled = !live || S.busy || locked || !st.canDouble || (st.bet || S.bet.blackjack) > gold();
     for (const a of ['hit', 'stand', 'double']) btn(a).hidden = !live;
     for (const a of ['deal', 'hit', 'stand', 'double']) btn(a).onclick = () => bjAct(a);
     q('bj-restart', f).onclick = () => { stopBlackjackTimer(); paintBlackjackTimer(); };
-    bets(live || S.busy);
+    bets(live || S.busy || locked);
     paintBlackjackTimer();
   }
   function focusBlackjack(a){if(!S.open||S.game!=='blackjack')return;const f=q('felt');(f.querySelector('[data-a='+a+']:not(:disabled):not([hidden])')||f.querySelector('.cas-btn:not(:disabled):not([hidden])'))?.focus({preventScroll:true});}
   async function bjAct(a) {
-    if (S.busy || (a !== 'deal' && !S.bj) || (a === 'deal' && S.bj)) return; if (a === 'deal' && !betOk()) return; const returnFocus=q('felt').contains(document.activeElement); S.busy = true; err(''); bjView(S.bj); result(a === 'deal' ? 'DEALING…' : a === 'stand' ? 'DEALER REVEAL…' : 'DRAWING…');
-    const bet = S.bj?.bet || S.bet.blackjack, stake = a === 'deal' ? bet : a === 'double' ? bet : 0, total = a === 'double' ? bet * 2 : bet, T = S.t3d?.table;
+    const recover=a==='deal'&&S.bjRecovery==='deal'; if(S.busy||S.bjLoading||(S.bjRecovery&&!recover)||(a!=='deal'&&!S.bj)||(a==='deal'&&S.bj&&!recover))return; if(a==='deal'&&!recover&&!betOk())return; const returnFocus=q('felt').contains(document.activeElement); S.busy = true; err(''); bjView(S.bj); result(a === 'deal' ? 'DEALING…' : a === 'stand' ? 'DEALER REVEAL…' : 'DRAWING…');
+    const bet = S.bj?.bet || S.bet.blackjack, stake = recover ? 0 : a === 'deal' ? bet : a === 'double' ? bet : 0, total = a === 'double' ? bet * 2 : bet, T = S.t3d?.table;
     hold(stake); if (stake) { try { T?.bet?.(stake, a === 'double'); } catch {} }
-    const res = await call('blackjack', a === 'deal' ? { bet, action: 'deal' } : { action: a, stateId: S.bj?.stateId, bet: S.bj?.bet || bet });
-    if (!res.ok) { if (stake) chipsBack(T); release(); S.busy = false; if (/no hand|bad state|hand is over/i.test(res.error || '')) S.bj = null; bjView(S.bj); if(returnFocus)focusBlackjack(a); return; }
-    play('card'); await settled();   // every card is on the felt (and the hole card turned) before anything is shown
-    S.bj = res.finished ? null : { ...res, bet: res.bet || total };
-    if (res.finished) { const d = res.delta || 0, paid = Math.max(0, total + d); try { T?.settle?.(res.outcome, Math.max(0, d)); } catch {} await settled();
+    const res = await call('blackjack', a === 'deal' ? { bet, action: 'deal',recover } : { action: a, stateId: S.bj?.stateId, bet: S.bj?.bet || bet });
+    if (!res.ok) { if (stake) chipsBack(T); release(); S.busy = false; S.bjRecovery=res.recovery||null;if(res.hand)S.bj=res.hand; bjView(S.bj); if(returnFocus)focusBlackjack(a); return; }
+    // Adopt the dealer's hand before waiting for any cosmetic animation.
+    S.bjRecovery=null;S.bj = res.finished ? null : { ...res, bet: res.bet || total };
+    play('card'); await settled();
+    if (res.finished) { const d = res.delta || 0, paid = Math.max(0, (res.bet||total) + d); try { T?.settle?.(res.outcome, Math.max(0, d)); } catch {} await settled();
       release(Math.sign(d)); if (paid > 0 && d >= 0) pop('+' + fmtGold(paid), true); }
     else release();
     S.busy = false; bjView(res);if(returnFocus)focusBlackjack(a);
@@ -756,6 +769,13 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     if (!S.open) previousFocus = document.activeElement;
     S.open = true; ov.classList.add('on'); ov.classList.toggle('world-eye', S.worldEye); try { document.exitPointerLock?.(); } catch {}
     const id3 = lastCasinoStation(); if (tableView && id3 && !S.t3d && /^casino_(blackjack|dice|slots)/.test(id3)) ov.classList.add('wait3d');   // [v668] never the flat game: wait for the 3D table
+    if(game==='blackjack'&&client.mode==='live'){
+      S.bjLoading=true;
+      client.blackjackStatus().then(v=>{if(!stillOpen())return;S.bj=v.hand;S.bjRecovery=v.recovery;S.bjLoading=false;if(v.bet)S.bet.blackjack=v.bet;bjView(S.bj);
+        if(v.recovery)err(v.recovery==='deal'?'Recover your original deal. Do not bet again.':'Previous hand unconfirmed. Request hand verification.');
+        else if(S.bj&&S.t3d?.table?.id)try{S.t3dMod?.playOn(S.t3d.table.id,'blackjack',S.bj);}catch{}
+      }).catch(()=>{if(stillOpen()){S.bjLoading=false;S.bjRecovery='hold';bjView(S.bj);err('Hand recovery unavailable. Do not place another bet.');}});
+    }
     show(game); (S.worldEye ? ov.querySelector('.cas-box') : q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])') || q('x')).focus({ preventScroll: true });
     enter3d(game, id, stillOpen);
   }
@@ -768,7 +788,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     const t0 = performance.now();
     const attempt = () => { if (!stillOpen()) return; tablesReady().then(() => import('../island/table3d.js')).then(m => { if (!stillOpen() || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id);
       if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView: { ...tableView, worldEye: S.worldEye, panel: game==='blackjack'||game==='dice'?ov.querySelector('.cas-box'):null }, insetBottom: 0.5 });
-      if (S.t3d) { ov.classList.remove('wait3d'); ov.classList.add('t3d'); paintBlackjackTimer(); return; }
+      if (S.t3d) { ov.classList.remove('wait3d'); ov.classList.add('t3d'); if(game==='blackjack'&&S.bj)try{S.t3dMod?.playOn(id,'blackjack',S.bj);}catch{} paintBlackjackTimer(); return; }
       console.warn('[casino] 3D table not ready yet, retrying:', id, T ? 'wrong game ' + T.game : 'not built');
       if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }).catch(e => { if (!stillOpen()) return; console.warn('[casino] 3d table', e); if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }); };
     attempt();
