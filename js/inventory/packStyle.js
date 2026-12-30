@@ -106,6 +106,8 @@ export const packStyle=`
 #inv-panel .fit-rows{display:grid;gap:5px;padding-top:7px;border-top:1px solid var(--line)}
 #inv-panel .fit-line{display:grid;grid-template-columns:48px minmax(40px,1fr) minmax(0,1.45fr);font-size:11px;padding:5px;border:1px solid #a58b5e36;border-radius:7px;background:#0d2128;min-width:0;overflow-wrap:anywhere}
 #inv-panel .fit-line select{width:100%;min-width:0;min-height:37px;color:#f4e5c5;border:1px solid #675d43;border-radius:4px;background:#19292a;padding-inline:5px;font:inherit}
+#inv-panel .fit-controls{display:grid;gap:4px;min-width:0}
+#inv-panel .fit-controls button{width:100%;min-height:37px;margin:0;padding:5px 3px;font-size:11px;color:#ffdc91;border:1px solid #a17f48;border-radius:5px;background:#1c343e}
 #inv-panel .fit-rows small{color:#c5d1cb}
 #inv-panel .fit-rank-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;text-align:center;font:600 9px/1.2 system-ui,sans-serif;text-transform:capitalize;color:#bccdc7}
 #inv-panel .fit-rank-strip span{display:grid;align-items:start;gap:4px;min-width:0;overflow-wrap:anywhere}

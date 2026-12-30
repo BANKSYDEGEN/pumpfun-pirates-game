@@ -59,3 +59,19 @@ test('active fitting panel: authoritative parts, every level, milestone, missing
   const free=fittingPanel({...opts,gunsmith:{mode:'active',parts:0,owner:true}});assert.doesNotMatch(free,/Still need|Booty/);if(lv<20)assert.match(free,/Next level · Free/);
  }
 });
+
+test('direct fit controls only for receipt-confirmed equipped copy and available loose stock; all four slots detach independently',()=>{
+  const slots=['scope','stock','horn','bayonet'];
+  const opts={gun:{gid,place:'equip',item:'wpn:musket:navy:common',acc:{}},info:{level:1,rarity:'common'},parts:1,gold:0,owner:false,accessories:true,loose:k=>1,ready:true,fitControls:true,gunsmith:{mode:'active',parts:4,owner:false}};
+  for(const slot of slots)assert.match(fittingPanel(opts),new RegExp('data-fit-add="'+slot+'"'));
+  for(const slot of slots){
+    const withFitting={...opts,gun:{...opts.gun,acc:{[slot]:'val:acc_'+slot}}};
+    const html=fittingPanel(withFitting);
+    assert.match(html,new RegExp('data-fit-drop="'+slot+'"'));
+    assert.doesNotMatch(html,new RegExp('data-fit-add="'+slot+'"'));
+    assert.match(html,new RegExp('data-fit-art="'+slot+'"'));
+  }
+  for(const patch of [{gun:{...opts.gun,place:'bag'}},{gun:{...opts.gun,gid:null}},{ready:false},{fitControls:false},{loose:()=>0}]){
+    assert.doesNotMatch(fittingPanel({...opts,...patch}),/data-fit-(add|drop)=/);
+  }
+});

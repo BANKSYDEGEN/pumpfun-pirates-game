@@ -219,10 +219,10 @@ export function createCasinoClient({ pvp = () => null, getGold = () => 0, setGol
       if(!same())throw Error('Dealer identity changed.');
     }};
   }
-  const blocked = (message,record=null) => ({ok:false,mode:'live',error:message,recovery:record?.kind==='pending'?(record.req.action==='deal'?'deal':'hold'):'hold'});
+  const blocked = (message,record=null) => ({ok:false,mode:'live',error:message,recovery:record?.kind==='pending'?(record.req.action==='deal'?'deal':'hand'):'hold'});
   async function blackjackStatus(){
     if(!live())return {hand:null,recovery:null};
-    try{const j=await journal(),r=j.record;return {hand:r?.hand||null,recovery:r?.kind==='pending'?(r.req.action==='deal'?'deal':'hold'):null,bet:r?.req?.bet||null};}
+    try{const j=await journal(),r=j.record;return {hand:r?.hand||null,recovery:r?.kind==='pending'?(r.req.action==='deal'?'deal':'hand'):null,bet:r?.req?.bet||null};}
     catch{return {hand:null,recovery:'hold'};}
   }
   // Only explicit definite pre-debit rejections can unlock an initial deal.
@@ -235,18 +235,23 @@ export function createCasinoClient({ pvp = () => null, getGold = () => 0, setGol
     const req = { game, bet: Math.floor(Number(bet) || 0), choice: choice ?? null, action: action || null, stateId: stateId || null, reqId: newReqId() };
     if (table && /^casino_(blackjack|dice|slots)(_\d{1,2})?$/.test(String(table))) req.table = String(table);   // [Emerly casino3d] the feed tag (pvp feed.ts); older servers ignore it
     const nm = String(name || '').replace(/[\u0000-\u001f<>&"\x60\\]/g, '').trim().slice(0, 16); if (req.table && nm && !/\b(sol|usdc|crypto|token|wallet.?pay|phantom|spl)\b/i.test(nm)) req.name = nm;   // the server refuses those words in a casino call
+    if(game==='blackjack'&&(recover||action==='resume')&&!live())return blocked('The live dealer is offline. No new bet was placed.');
     if (live()) {
-      let bj=null, recovering=false, prior=null;
+      let bj=null, recovering=false, prior=null, resuming=false;
       if(game==='blackjack'){
         try{
           bj=await journal();prior=bj.record;
           if(prior?.kind==='pending'){
-            if(!recover||prior.req.action!=='deal')return blocked(prior.req.action==='deal'?'Recover the original deal before betting again.':'The prior hand action is unconfirmed. Do not wager again until support verifies the hand.',prior);
-            // Replay ONLY the original immutable DEAL request; never rebase a
-            // potentially stale balance by flushing a fresh save first.
-            for(const k of Object.keys(req))delete req[k];Object.assign(req,prior.req);recovering=true;
+            if(!recover)return blocked(prior.req.action==='deal'?'Recover the original deal before betting again.':'The prior hand action is unconfirmed. Use RECOVER HAND to check it without placing another bet.',prior);
+            // Replay ONLY the original immutable DEAL request. For HIT / STAND /
+            // DOUBLE, ask the dealer to read the existing state: never repeat
+            // a possibly completed action, and never flush a fresh save.
+            for(const k of Object.keys(req))delete req[k];
+            if(prior.req.action==='deal')Object.assign(req,prior.req);
+            else {Object.assign(req,{game:'blackjack',action:'resume',stateId:prior.req.stateId});resuming=true;}
+            recovering=true;
           }else{
-            if(recover)return blocked('There is no pending deal to recover.');
+            if(recover||action==='resume')return blocked('There is no pending hand to recover.');
             if((!action||action==='deal')&&prior?.kind==='hand')return {ok:false,mode:'live',error:'Finish the existing hand first.',hand:prior.hand};
             if(!action||action==='deal'){req.action='deal';req.stateId=null;}
             else if(prior?.kind!=='hand'||prior.hand.stateId!==stateId)return blocked('No confirmed current hand; do not wager again.');
@@ -264,14 +269,14 @@ export function createCasinoClient({ pvp = () => null, getGold = () => 0, setGol
       if(bj){
         // The reply is authoritative, but it is unusable under a changed
         // account or without an actual dealer hand. Keep the journal locked.
-        if(!bj.same())return blocked('Account changed. The original wager remains recorded.',{kind:'pending',req});
+        if(!bj.same())return blocked('Account changed. The original wager remains recorded.',prior?.kind==='pending'?prior:{kind:'pending',req});
         const res=readResult(raw,game);
-        const complete=raw&&res.ok&&(!raw.resumed||validBet(res.bet))&&typeof res.stateId==='string'&&res.player.length>=2&&res.player.every(c=>readCard(c))&&res.dealer.length>=2&&!!readCard(res.dealer[0])&&(res.finished?res.dealer.every(c=>readCard(c)):validHand(handOf(res,req.bet)));
+        const complete=raw&&res.ok&&(!resuming||(raw.resumed===true&&raw.retry===true&&res.stateId===prior.req.stateId&&validBet(res.bet)))&&(!raw.resumed||validBet(res.bet))&&typeof res.stateId==='string'&&res.player.length>=2&&res.player.every(c=>readCard(c))&&res.dealer.length>=2&&!!readCard(res.dealer[0])&&(res.finished?res.dealer.every(c=>readCard(c)):validHand(handOf(res,req.bet)));
         if(!complete){
           if(!recovering&&req.action==='deal'&&rejectedDeal(raw)){try{bj.write(null);}catch{return blocked('Could not clear refused bet.',{kind:'pending',req});}return {...res,mode:'live'};}
-          return blocked('Dealer reply unconfirmed. '+(req.action==='deal'?'Use RECOVER DEAL; no second wager will be placed.':'Do not bet again; request hand verification.'),{kind:'pending',req});
+          return blocked('Dealer reply unconfirmed. '+(req.action==='deal'?'Use RECOVER DEAL; no second wager will be placed.':'Use RECOVER HAND to check the existing hand; no new wager will be placed.'),prior?.kind==='pending'?prior:{kind:'pending',req});
         }
-        try{bj.write(res.finished?null:{kind:'hand',hand:handOf(res,req.action==='double'?req.bet*2:req.bet)});}catch{return blocked('Dealer replied but local recovery could not be saved. Do not bet again.',{kind:'pending',req});}
+        try{bj.write(res.finished?null:{kind:'hand',hand:handOf(res,req.action==='double'?req.bet*2:req.bet)});}catch{return blocked('Dealer replied but local recovery could not be saved. Do not bet again.',prior?.kind==='pending'?prior:{kind:'pending',req});}
       }
       if (!unavailable(raw)) { const res = readResult(raw, game);
         if (res.ok) {

@@ -592,8 +592,9 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
       <div class="cas-res" role="status" aria-live="polite" data-k="res"></div>`;
     const btn = (a) => f.querySelector(`[data-a="${a}"]`);
     const locked=!!S.bjRecovery||S.bjLoading;
-    btn('deal').hidden = live && S.bjRecovery!=='deal'; btn('deal').textContent=S.bjRecovery==='deal'?'RECOVER DEAL':S.bjLoading?'CHECKING HAND…':S.bjRecovery?'HAND UNCONFIRMED':'DEAL';
-    btn('deal').disabled = S.busy||S.bjLoading||S.bjRecovery==='hold'||(S.bjRecovery!=='deal'&&(live||gold()<MIN_BET));
+    const recovering=['deal','hand'].includes(S.bjRecovery);
+    btn('deal').hidden = live && !recovering; btn('deal').textContent=S.bjRecovery==='deal'?'RECOVER DEAL':S.bjRecovery==='hand'?'RECOVER HAND':S.bjLoading?'CHECKING HAND…':S.bjRecovery?'HAND UNCONFIRMED':'DEAL';
+    btn('deal').disabled = S.busy||S.bjLoading||S.bjRecovery==='hold'||(!recovering&&(live||gold()<MIN_BET));
     btn('hit').disabled = btn('stand').disabled = !live || S.busy || locked;
     btn('double').disabled = !live || S.busy || locked || !st.canDouble || (st.bet || S.bet.blackjack) > gold();
     for (const a of ['hit', 'stand', 'double']) btn(a).hidden = !live;
@@ -604,7 +605,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   }
   function focusBlackjack(a){if(!S.open||S.game!=='blackjack')return;const f=q('felt');(f.querySelector('[data-a='+a+']:not(:disabled):not([hidden])')||f.querySelector('.cas-btn:not(:disabled):not([hidden])'))?.focus({preventScroll:true});}
   async function bjAct(a) {
-    const recover=a==='deal'&&S.bjRecovery==='deal'; if(S.busy||S.bjLoading||(S.bjRecovery&&!recover)||(a!=='deal'&&!S.bj)||(a==='deal'&&S.bj&&!recover))return; if(a==='deal'&&!recover&&!betOk())return; const returnFocus=q('felt').contains(document.activeElement); S.busy = true; err(''); bjView(S.bj); result(a === 'deal' ? 'DEALING…' : a === 'stand' ? 'DEALER REVEAL…' : 'DRAWING…');
+    const recover=a==='deal'&&['deal','hand'].includes(S.bjRecovery); if(S.busy||S.bjLoading||(S.bjRecovery&&!recover)||(a!=='deal'&&!S.bj)||(a==='deal'&&S.bj&&!recover))return; if(a==='deal'&&!recover&&!betOk())return; const returnFocus=q('felt').contains(document.activeElement); S.busy = true; err(''); bjView(S.bj); result(recover?'CHECKING EXISTING HAND…':a === 'deal' ? 'DEALING…' : a === 'stand' ? 'DEALER REVEAL…' : 'DRAWING…');
     const bet = S.bj?.bet || S.bet.blackjack, stake = recover ? 0 : a === 'deal' ? bet : a === 'double' ? bet : 0, total = a === 'double' ? bet * 2 : bet, T = S.t3d?.table;
     hold(stake); if (stake) { try { T?.bet?.(stake, a === 'double'); } catch {} }
     const res = await call('blackjack', a === 'deal' ? { bet, action: 'deal',recover } : { action: a, stateId: S.bj?.stateId, bet: S.bj?.bet || bet });
@@ -613,10 +614,10 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     S.bjRecovery=null;S.bj = res.finished ? null : { ...res, bet: res.bet || total };
     play('card'); await settled();
     if (res.finished) { const d = res.delta || 0, paid = Math.max(0, (res.bet||total) + d); try { T?.settle?.(res.outcome, Math.max(0, d)); } catch {} await settled();
-      release(Math.sign(d)); if (paid > 0 && d >= 0) pop('+' + fmtGold(paid), true); }
+      release(Math.sign(d)); if (!res.recovered && paid > 0 && d >= 0) pop('+' + fmtGold(paid), true); }
     else release();
     S.busy = false; bjView(res);if(returnFocus)focusBlackjack(a);
-    if (res.finished) { const [t, k] = settleText(res, res.bet || total); result(t, k); hist(res.delta || 0, res.bet || total); play(k === 'win' ? 'win' : 'lose'); }
+    if (res.finished) { const [t, k] = settleText(res, res.bet || total); result(res.recovered?'RECOVERED · '+t:t, k); hist(res.delta || 0, res.bet || total); play(k === 'win' ? 'win' : 'lose'); }
   }
 
   // ---- BUCCANEER ROULETTE ----
@@ -772,7 +773,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     if(game==='blackjack'&&client.mode==='live'){
       S.bjLoading=true;
       client.blackjackStatus().then(v=>{if(!stillOpen())return;S.bj=v.hand;S.bjRecovery=v.recovery;S.bjLoading=false;if(v.bet)S.bet.blackjack=v.bet;bjView(S.bj);
-        if(v.recovery)err(v.recovery==='deal'?'Recover your original deal. Do not bet again.':'Previous hand unconfirmed. Request hand verification.');
+        if(v.recovery)err(v.recovery==='deal'?'Recover your original deal. Do not bet again.':v.recovery==='hand'?'Recover the existing hand without another bet.':'Previous hand unconfirmed. Request hand verification.');
         else if(S.bj&&S.t3d?.table?.id)try{S.t3dMod?.playOn(S.t3d.table.id,'blackjack',S.bj);}catch{}
       }).catch(()=>{if(stillOpen()){S.bjLoading=false;S.bjRecovery='hold';bjView(S.bj);err('Hand recovery unavailable. Do not place another bet.');}});
     }

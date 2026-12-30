@@ -350,6 +350,37 @@ async function playBlackjack(c: Ctx, who: any, b: Record<string, unknown>) {
   const sub = b.subAction ? String(b.subAction) : (b.bjAction ? String(b.bjAction) : "");
   const db = c.db, pid = who.pid;
 
+  // Read-only recovery for an ambiguous HIT / STAND / DOUBLE transport reply.
+  // Authenticate the caller as usual, bind both receipt and hand to this exact
+  // canonical player and state, and NEVER retry or perform the action itself.
+  if (sub === "resume") {
+    const id = stateIdOf(b.stateId);
+    if (!id) return c.json(400, { error: "bad state" });
+    const { data: result, error: resultError } = await db.from("pvp_casino_results").select("body,bet").eq("req", "bjs:" + id).eq("player_id", pid).eq("game", "blackjack").maybeSingle();
+    if (resultError) throw resultError;
+    if (result) {
+      const body = result.body;
+      const bet = Number(result.bet);
+      if (!Number.isSafeInteger(bet) || bet < MIN_BET || bet > BLACKJACK_HAND_MAX_BET * 2 || body?.game !== "blackjack" || body?.state?.stateId !== id || body?.state?.status !== "done") return busy(c);
+      const cur = await credit(db, pid, 0, "blackjack", "resume");
+      if (!cur?.ok) return busy(c);
+      return c.json(200, { ...body, ...meta(who, null, cur), gold: cur.gold, bet, retry: true, resumed: true });
+    }
+    const { data: active, error: activeError } = await db.from("pvp_casino_hands").select("state_id,status,bet,player,dealer,doubled").eq("player_id", pid).eq("state_id", id).eq("status", "open").maybeSingle();
+    if (activeError) throw activeError;
+    if (!active || active.state_id !== id || active.status !== "open") return c.json(409, { error: "Blackjack hand cannot be recovered yet. No new bet was placed." });
+    const player: number[] = active.player, dealer: number[] = active.dealer;
+    const validCards = (cards: number[]) => Array.isArray(cards) && cards.length >= 2 && cards.every((card) => Number.isInteger(card) && card >= 0 && card < 52);
+    const bet = Number(active.bet);
+    if (!validCards(player) || !validCards(dealer) || !Number.isSafeInteger(bet) || bet < MIN_BET || bet > BLACKJACK_HAND_MAX_BET) return busy(c);
+    const cur = await credit(db, pid, 0, "blackjack", "resume");
+    if (!cur?.ok) return busy(c);
+    return c.json(200, { ok: true, game: "blackjack", outcome: "deal", delta: 0, payout: 0, retry: true, resumed: true,
+      ...meta(who, null, cur), gold: cur.gold, bet,
+      detail: { player: fmtHand(player), dealer: [fmtCard(dealer[0]), null], total: handTotal(player), playerTotal: handTotal(player) },
+      state: { stateId: id, status: "open", canHit: true, canDouble: player.length === 2 && !active.doubled } });
+  }
+
   if (!sub || sub === "deal") {   // no subAction = instant resolve (deal + auto stand)
     const asked = betOf(b.bet); if (!asked) return c.json(400, { error: "bad bet" });
     if (sub === "deal" && asked > BLACKJACK_HAND_MAX_BET) {

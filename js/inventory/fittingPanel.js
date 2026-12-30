@@ -6,7 +6,7 @@ import { formatGoldAmount as fmt } from '../goldFormat.js';
 
 const costText=c=>fmt(c.gold)+' Booty'+(c.parts?' + '+c.parts+' musket part'+(c.parts===1?'':'s'):'');
 const partsText=n=>n+' musket part'+(n===1?'':'s');
-export function fittingPanel({gun,info,parts,gold,owner,accessories,loose,ready,gunsmith={mode:'off'}}) {
+export function fittingPanel({gun,info,parts,gold,owner,accessories,loose,ready,fitControls=false,gunsmith={mode:'off'}}) {
   const mode=gunsmith.mode, active=mode==='active', available=active||mode==='off';
   if(active){parts=gunsmith.parts; owner=gunsmith.owner;}
   const step=active?(lv=>{const n=gunsmithLevelParts(lv);return n==null?null:{gold:0,parts:n};}):muskLevelCost;
@@ -33,8 +33,10 @@ export function fittingPanel({gun,info,parts,gold,owner,accessories,loose,ready,
     const finishId=fittingArtId(gun,slot);
     const select='<select aria-label="'+label+' appearance" data-fit-art="'+slot+'">'+entries.map(([id,name,at])=>
       '<option value="'+id+'"'+(at>lv?' disabled':'')+(id===finishId?' selected':'')+'>'+name+(at>lv?' · Lv '+at:'')+'</option>').join('')+'</select>';
+    const direct=fitControls&&ready&&gun.place==='equip';
+    const action=direct?(fitted?'<button type="button" data-fit-drop="'+slot+'" aria-label="Detach '+label+'">Detach</button>':loose(key)>0?'<button type="button" data-fit-add="'+slot+'" aria-label="Fit '+label+'">Fit now</button>':''):'';
     const effect=ready&&fitted?GUN_ACC.find(a=>a.slot===slot)?.fx:null;
-    return '<div class="fit-line'+(ready&&fitted?' fit-line-fitted':'')+'">'+image+'<b>'+label+(ready&&fitted?'<small class="fit-fitted">Fitted</small>':'')+'</b>'+(fitted&&styles?select:'<span>'+fallback+'</span>')+'</div>'+
+    return '<div class="fit-line'+(ready&&fitted?' fit-line-fitted':'')+'">'+image+'<b>'+label+(ready&&fitted?'<small class="fit-fitted">Fitted</small>':'')+'</b>'+(action?'<div class="fit-controls">'+(fitted&&styles?select:!fitted?'':'<span>'+fallback+'</span>')+action+'</div>':(fitted&&styles?select:'<span>'+fallback+'</span>'))+'</div>'+
       (effect?'<small>'+label+' · '+effectHeading+': '+effect+'</small>':'');
   }).join(''):'';
   return '<section class="fit-panel" aria-label="Musket progression">'+

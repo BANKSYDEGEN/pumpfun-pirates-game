@@ -700,7 +700,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if(s.info.slot==='musket'&&s.info.level&&LV_ON()){
         const box=document.createElement('div');
         box.innerHTML=fittingPanel({gun,info:s.info,parts:qtyOf(PARTS_KEY),gold:pvp()?.gold??pvp()?.profile?.gold,
-          owner:!!data.owner,gunsmith:data.gunsmith,accessories:ACC_ON,loose:qtyOf,ready:canAct()&&dataFor===who()});
+          owner:!!data.owner,gunsmith:data.gunsmith,accessories:ACC_ON,loose:key=>view.reduce((n,v)=>n+(v?.s?.key===key?v.n:0),0),ready:canAct()&&dataFor===who(),fitControls:EQS&&eq&&selE==='musket'});
         const panel=box.firstElementChild;
         a.insertBefore(panel,buttons);
         const level=buttons.querySelector('[data-a="level"]');
@@ -709,6 +709,18 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
           const control=event.target,slot=control.dataset.fitArt,current=eq?eqGun():gunOfBag(selI);
           if(!slot||!canAct()||dataFor!==who()||!gun?.gid||current?.gid!==gun.gid||current.item!==s.key||picked()?.key!==s.key)return;
           chooseFittingArt(current,slot,control.value);
+        };
+        // Use existing receipt-backed fitting action from this exact equipped
+        // musket panel. No virtual fitting or optimistic grant.
+        panel.onclick=event=>{
+          const b=event.target.closest?.('button[data-fit-add],button[data-fit-drop]'), slot=b?.dataset.fitAdd||b?.dataset.fitDrop;
+          if(!b||!b.isConnected||!eq||selI!==-2||selE!=='musket'||!ACC_ON||!canAct()||dataFor!==who()||!gun?.gid||!GUN_ACC.some(a=>a.slot===slot))return;
+          const current=eqGun(),key='val:acc_'+slot;
+          if(current?.gid!==gun.gid||current.item!==s.key||picked()?.key!==s.key)return;
+          if(b.dataset.fitAdd&&!current.acc?.[slot]){
+            const i=view.findIndex((v,j)=>v?.s?.key===key&&v.n>0&&order?.[j]?.k===key);
+            if(i>=0)dropOn({i},{e:'acc:'+slot});
+          }else if(b.dataset.fitDrop&&current.acc?.[slot]===key)dropOn({e:'acc:'+slot},{i:freeBag()});
         };
       }
       const tip=document.createElement('p');tip.className='ip-tip';tip.textContent=itemGuide(s).tip;

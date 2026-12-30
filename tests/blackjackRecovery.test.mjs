@@ -31,10 +31,37 @@ test('lost deal response is locked across reload; explicit recovery replays only
  const a=await c.play('blackjack',{...deal(500),recover:true,table:'casino_blackjack_4'});assert.equal(a.ok,true);assert.equal(a.bet,25000);assert.deepEqual(f.sent[1],f.sent[0]);assert.equal(f.flushes(),1);assert.equal(f.credits.length,1);
  c=f.create();assert.equal((await c.blackjackStatus()).hand.bet,25000);assert.equal((await c.play('blackjack',deal(500))).ok,false);assert.equal(f.sent.length,2);
 });
-test('nonfinal HIT with missing reply is held; no automated replay or new debit',async()=>{
- const f=fixture((req,n)=>n===1?open():null);let c=f.create();await c.play('blackjack',deal());
- assert.equal((await c.play('blackjack',{bet:25000,action:'hit',stateId:'12345678'})).recovery,'hold');
- c=f.create();assert.equal((await c.blackjackStatus()).recovery,'hold');assert.equal((await c.play('blackjack',{...deal(),recover:true})).recovery,'hold');assert.equal(f.sent.length,2);
+test('nonfinal HIT with missing reply recovers current hand without replay, debit or flush', async()=>{
+ const f=fixture((req,n)=>n===1?open():n===2?null:{...open(),delta:0,resumed:true,retry:true,detail:{player:['8H','7D','3S'],dealer:['8C',null],bet:25000}});let c=f.create();await c.play('blackjack',deal());
+ assert.equal((await c.play('blackjack',{bet:25000,action:'hit',stateId:'12345678'})).recovery,'hand');assert.equal(f.sent.length,2);
+ c=f.create();assert.equal((await c.blackjackStatus()).recovery,'hand');assert.equal((await c.play('blackjack',deal())).recovery,'hand');assert.equal(f.sent.length,2);
+ const result=await c.play('blackjack',{...deal(500),stateId:'not-the-original',recover:true});assert.equal(result.ok,true);assert.equal(result.recovered,true);assert.equal(result.player.length,3);
+ assert.deepEqual(f.sent[2],{game:'blackjack',action:'resume',stateId:'12345678'});assert.equal(f.flushes(),1);
+ assert.equal((await c.blackjackStatus()).hand.player.length,3);
+});
+test('lost final STAND or DOUBLE resolves exact terminal receipt without duplicate action', async()=>{
+ for(const action of ['stand','double']){
+  const finalBet=action==='double'?50000:25000;
+  const f=fixture((req,n)=>n===1?open():n===2?null:{...done(finalBet),resumed:true,retry:true});let c=f.create();await c.play('blackjack',deal());
+  assert.equal((await c.play('blackjack',{bet:25000,action,stateId:'12345678'})).recovery,'hand');
+  const before=f.flushes();c=f.create();const a=await c.play('blackjack',{...deal(),recover:true});assert.equal(a.ok,true);assert.equal(a.finished,true);assert.equal(a.recovered,true);assert.equal(a.bet,finalBet);
+  assert.deepEqual(f.sent[2],{game:'blackjack',action:'resume',stateId:'12345678'});assert.equal(f.flushes(),before);assert.equal(f.credits.length,2);
+  assert.deepEqual(await c.blackjackStatus(),{hand:null,recovery:null,bet:null});
+ }
+});
+test('resume unavailable, malformed cards, wrong state, missing bet or untrusted flags never clears pending', async()=>{
+ const f=fixture((req,n)=>{if(n===1)return open();if(n===2)return null;
+   if(n===3)return {ok:false,status:409,error:'no hand'};
+   if(n===4)return {...done(),resumed:true,retry:true,detail:{player:[],dealer:[],bet:25000}};
+   if(n===5)return {...done(),resumed:true,retry:true,state:{stateId:'87654321',status:'done'}};
+   if(n===6)return {...done(),resumed:true,retry:true,detail:{player:['8H','7D'],dealer:['8C','7S']}};
+   if(n===7)return {...done(),retry:true};
+   return {...done(),resumed:true,retry:true};
+ });
+ let c=f.create();await c.play('blackjack',deal());assert.equal((await c.play('blackjack',{bet:25000,action:'stand',stateId:'12345678'})).recovery,'hand');
+ for(let i=3;i<=7;i++){c=f.create();const a=await c.play('blackjack',{...deal(),recover:true});assert.equal(a.ok,false);assert.equal(a.recovery,'hand');assert.equal((await c.blackjackStatus()).recovery,'hand');assert.equal(f.credits.length,1);}
+ assert.equal((await c.play('blackjack',{...deal(),recover:true})).ok,true);assert.equal(f.credits.length,2);assert.equal(f.flushes(),1);
+ assert.ok(f.sent.slice(2).every(r=>JSON.stringify(r)===JSON.stringify({game:'blackjack',action:'resume',stateId:'12345678'})));
 });
 test('definite pre-debit decline clears pending; response missing cards remains held',async()=>{
  const f=fixture((req,n)=>n===1?{ok:false,status:402,error:'not enough gold'}:{ok:true,gold:175000,state:{stateId:'12345678',status:'open'}});
