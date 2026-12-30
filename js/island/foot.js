@@ -35,7 +35,7 @@ import { Kit, M } from './kit.js';
 import { createSkullGate } from './skullGate.js';
 import { groundY } from './art.js';
 import { groundMaterial } from './ground.js';
-import { buildBirds, buildFlames, buildNets, grassMaterial, islandSurface } from './look.js';
+import { buildBirds, buildFlames, quayLight, buildNets, grassMaterial, islandSurface } from './look.js';
 import { toon } from '../toon.js';
 import { kitMesh, pickHouse, HOUSE_VARIANTS } from './townkit.js';
 import * as CO from './coast.js';
@@ -50,7 +50,7 @@ export { FORT_GALLERY_COVER } from './areas/fort.js';
 import { ropeApronContact, ropeLandingGround } from './areas/ropeBridge.js';
 import { TRADE_ROW_ON } from './tradeConfig.js';
 import { createTradeRow } from './tradeRow.js';
-import { fishMarketStreamEnabled, createFishMarketStream } from './plazaShops.js';
+import { fishMarketStreamEnabled, createFishMarketStream, DOCKS_KIT, BATTERY_KIT } from './plazaShops.js';
 import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut terrain under every street / floor so LOW 8 m LOD cannot poke through
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
 import { guildFloors,clearGuildDoor } from './guildSites.js';
@@ -5098,6 +5098,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // [v108] lighthouses (shared kit): one merged body + lens / glass / beam / flare each; High: the island one adds ONE point light
   const realLights = !low && new URLSearchParams(location.search).get('islandlights') === '1';
   const lhs = LIGHTHOUSES.map((L, i) => { const g = buildLighthouse({ ...L.opts, low, light: L.opts.light && realLights }); g.position.set(L.x, L.y, L.z); g.userData.phase = i * 2.1; g.name = 'lighthouse_' + L.id; root.add(g); return g; });
+  const pierMats=DOCKS_KIT?.mats;
+  const updatePools=realLights?null:quayLight(root,F,[MATS.toon,terrainMat],low,
+    [pierMats?.wood,pierMats?.nearWood,pierMats?.solid,BATTERY_KIT?.mat]);
   const lights = []; if (realLights) for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffa64a, 0, 16, 1.6); root.add(l); lights.push(l); }
   // Collectible shoreline animals are mounted with the island goods system.
   const flocks=[];
@@ -5197,6 +5200,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     }
     for (const g of lhs) tickLighthouse(g, t, opts.camW || cam, opts.storm || 0);
     areas.update(cam, t, all);
+    updatePools?.(cam,t);
     // Distant castle proxies carry their own simple gun silhouettes.
     if(battery){
       for(const m of battery.roofBatch)m.visible=areas.fortDetailed;

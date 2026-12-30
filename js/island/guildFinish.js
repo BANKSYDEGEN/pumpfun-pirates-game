@@ -274,7 +274,7 @@ function finishGuild(site,low,far,P,{signs,lights,marks,projectLights=lights}){
   mesh.castShadow=!low&&!far;mesh.receiveShadow=!far;
   group.userData.noMerge=true;group.add(mesh);
   {
-    for(const o of [lettering(signs,low||far),lamps(lights,low||far),seals(marks,low||far)]){
+    for(const o of [lettering(signs,low||far),lamps(lights,far||(low&&!site.id.startsWith('gilly_'))),seals(marks,low||far)]){
       if(o){fitGrade(o.geometry,site.grade);group.add(o);}
     }
     group.userData.signs=signs.map(s=>s[0]);group.userData.crests=marks.length;

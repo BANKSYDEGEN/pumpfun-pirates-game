@@ -356,7 +356,7 @@ export function buildPlazaDressing(h) {
     const [x,z] = T(lx,lz);
     k.detail('plaza_lamp_'+lx, () => at(lx,lz,0,lantern,STREET_Y));
     // buildFlames raises the anchor .10 m. Cap the tip under the vented hood.
-    F.push({ x, y:STREET_Y+2.75, z, flameGain:.29 });
+    F.push({ x, y:STREET_Y+2.75, z, flameGain:.29, spill:'plaza' });
     addCirc(x,z,.30);
     if (!hasTownKit) k.pn += 2; // replaced fallback torch
   }

@@ -388,6 +388,7 @@ function lanternPost(k, x, y, z, H) {
   W(k,box(.4,.10,.39),C.IRON,M(x,y+2.26,z),false);
   W(k,cyl(.025,.24,.16,4),C.IRON,M(x,y+2.68,z,Math.PI/4),false);
   k.add(box(.26,.28,.26),0xffd69a,{bucket:'glow',m:M(x,y+2.45,z),outline:false});
+  (k.quayLights??=[]).push({x,y:y+2.45,z,lamp:true,flameGain:.70,key:k.pieces.at(-1)?.key});
   for(const a of [-.145,.145])for(const b of [-.145,.145])
     W(k,box(.037,.37,.037),C.IRON,M(x+a,y+2.45,z+b),false);
 }

@@ -166,6 +166,7 @@ export class Kit {
       it.ranges.push([m, a, n]); if (pc.o >= 0 && oOff.has(pc.o)) { const [sw, oa, on] = oOff.get(pc.o); if (oMesh[sw]) it.ranges.push([oMesh[sw], oa, on]); } }
     for (const m of meshes.values()) m.userData.kitItems = items; grp.userData.kitItems = items;
     this.b.clear(); this.out = []; this.pieces = []; this.pn = 0; this.aoSamples = null;
+    if(this.quayLights?.length){grp.userData.quayLights=this.quayLights;this.quayLights=null;}
     grp.userData.tris = stats;
     // Optional grouped planter details retain the parent kit's visibility.
     if(this.finishBeds){this.finishBeds(grp);this.finishBeds=null;}

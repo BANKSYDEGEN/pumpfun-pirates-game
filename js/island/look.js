@@ -1,3 +1,4 @@
+import {skyPhase,sunElevation} from '../skyCycle.js';
 import { courtGroundMaps } from './courtFinish.js';
 import { HARBOR_SURFACE_ON, HARBOR_SURFACE_GLSL } from './harborTerrainLook.js';
 import { gfxFlags } from '../phoneMode.js';
@@ -599,6 +600,116 @@ function instGeo(base, n, attrs) { // base BufferGeometry (non-indexed) -> Insta
 }
 export {buildFlock as buildBirds} from './shoreLifeV9.js';
 // torch flames (High): additive flickering teardrops, HDR so the bloom pass catches them
+// Staged Ralph Tavern-and-Lights irradiance receiver. One bounded filtered
+// texture per island, with no new light objects or receiver geometry.
+export function quayLight(root,sources,materials,low,placed=[]) {
+  const N=low?112:160, step=low?1:.75, span=N*step, data=new Uint8Array(N*N*4);
+  const field=new THREE.DataTexture(data,N,N);
+  field.minFilter=field.magFilter=THREE.LinearFilter;
+  field.name='Harbor lamplight';field.needsUpdate=true;
+  const origin=new THREE.Vector3(0,0,1/span),clock={value:0},night={value:0};
+  const toIsland={value:new THREE.Matrix4()};
+  const scoped=materials.some(m=>m?.customProgramCacheKey?.().includes('_plaza_all_lamps_v1383'));
+  let oldX=Infinity,oldZ=Infinity,last=-Infinity,active=false,owners=0;
+  const decl='uniform sampler2D quayPool; uniform vec3 quayRect; uniform float quayDusk,quayTime;\n';
+  for(const m of new Set([...materials,...placed])) {
+    if(!m)continue;
+    m.userData.quayDetach?.();
+    const nodeSpace=placed.includes(m),compile=m.onBeforeCompile,oldKey=m.customProgramCacheKey,key=oldKey.call(m);
+    m.customProgramCacheKey=()=>key+(nodeSpace?'_pier_pools1396':'_lantern1396');
+    m.onBeforeCompile=function(s,renderer) {
+      compile.call(this,s,renderer);
+      if(s.uniforms.quayPool||!s.fragmentShader.includes('#include <opaque_fragment>'))return;
+      const p=nodeSpace?'quayPoint':'vOP';
+      if(nodeSpace){
+        // Meshopt dock chunks are node-space. Resolve them into the actual
+        // Foot frame, including the harbor group's translation and rotation.
+        s.uniforms.quayLocal=toIsland;
+        s.vertexShader='uniform mat4 quayLocal; varying vec3 quayPoint;\n'+s.vertexShader.replace('#include <project_vertex>',
+          '#include <project_vertex>\nquayPoint=(quayLocal*modelMatrix*vec4(transformed,1.)).xyz;');
+        s.fragmentShader='varying vec3 quayPoint;\n'+s.fragmentShader;
+      }else if(!s.fragmentShader.includes('vOP')||!s.fragmentShader.includes('int isM'))return;
+      const gate=s.fragmentShader.includes('bool insideCaveWeather(')&&s.fragmentShader.includes('vWxPoint')
+        ?' && wxExposure(vWxPoint)>.004':'';
+      const materialGate=nodeSpace?'':' && isM!=6 && isM!=14';
+      const light=`
+        if(quayDusk>.005 && ${p}.y>.12${materialGate}){
+          vec2 qp=(${p}.xz-quayRect.xy)*quayRect.z;
+          float qdist=max(abs(qp.x-.5),abs(qp.y-.5));
+          if(qdist<.499){
+            vec4 flux=texture2D(quayPool,qp);
+            if(max(flux.r,flux.g)>.002${gate}){
+              float dy=${p}.y-(flux.b*255.-16.);
+              float scale=(1.-smoothstep(.32,.495,qdist))*(1.-smoothstep(3.75,5.65,abs(dy)));
+              float diffuse=${nodeSpace?'.83':'.67+.33*clamp(vON.y+.4,0.,1.)'};
+              float torch=1.+.046*sin(quayTime*5.34+flux.a*6.283)+.024*sin(quayTime*8.83+flux.a*13.);
+              vec3 fill=vec3(1.,.493,.171)*flux.r+vec3(1.,.381,.094)*flux.g*torch;
+              outgoingLight+=diffuseColor.rgb*fill*(1.29*diffuse*scale*quayDusk);
+            }
+          }
+        }
+      `;
+      Object.assign(s.uniforms,{quayPool:{value:field},quayRect:{value:origin},quayDusk:night,quayTime:clock});
+      s.fragmentShader=decl+s.fragmentShader.replace('#include <opaque_fragment>',light+'\n#include <opaque_fragment>');
+    };
+    m.needsUpdate=true;owners++;
+    // Shared GLB materials can be reused across harbor builds. Only release
+    // the texture when the last attached receiver is detached/disposed.
+    let detached=false;
+    const detach=()=>{
+      if(detached)return;detached=true;
+      m.onBeforeCompile=compile;m.customProgramCacheKey=oldKey;
+      if(m.userData.quayDetach===detach)delete m.userData.quayDetach;
+      m.removeEventListener('dispose',detach);
+      if(--owners===0)field.dispose();
+    };
+    m.userData.quayDetach=detach;m.addEventListener('dispose',detach);
+  }
+  function add(f,item) {
+    const cur=item?.cur;
+    if(cur?.h||f.cave||f.flameGain===0||f.y< -16||f.y>239)return;
+    // The already shipped plaza and High Thornwatch timber panes retain their
+    // one authored receiving field; don't double it with a second field.
+    if(scoped&&(f.spill==='plaza'||(!low&&f.spill==='thorn')))return;
+    const x=f.x+(cur?.dx||0),y=f.y+(cur?.dy||0),z=f.z+(cur?.dz||0);
+    if(!Number.isFinite(x+y+z))return;
+    const i=(x-origin.x)/step-.5,j=(z-origin.y)/step-.5;
+    const rad=(f.fire?5.6:f.lamp?6.1:4.95)/step;
+    if(i<-rad||j<-rad||i>N+rad||j>N+rad)return;
+    const h=THREE.MathUtils.clamp(Math.round(y+16),0,255),ch=f.lamp?0:1;
+    for(let b=Math.max(0,Math.ceil(j-rad));b<=Math.min(N-1,j+rad);b++)
+      for(let a=Math.max(0,Math.ceil(i-rad));a<=Math.min(N-1,i+rad);a++){
+        const d=((a-i)**2+(b-j)**2)/(rad*rad);
+        if(d>1)continue;
+        const q=4*(a+N*b),v=Math.min(255,Math.round(193*(1-d)**2/(1+d*1.62)*(f.flameGain??1)));
+        if(v>Math.max(data[q],data[q+1])){data[q+2]=h;data[q+3]=128+124*Math.sin(x*.64+z*.22);}
+        data[q+ch]=Math.min(255,Math.max(data[q+ch],v)+Math.min(data[q+ch],v)*.24);
+      }
+  }
+  return (cam,t)=>{
+    if(!owners)return;
+    clock.value=t;
+    night.value=1-THREE.MathUtils.smoothstep(sunElevation(skyPhase()),-.14,.56);
+    if(!(night.value>.005)){active=false;return;}
+    root.updateWorldMatrix(true,false);toIsland.value.copy(root.matrixWorld).invert();
+    const x=Math.round(cam.x/step/12)*12,z=Math.round(cam.z/step/12)*12;
+    if(active&&oldX===x&&oldZ===z&&t>=last&&t-last<1)return;
+    active=true;oldX=x;oldZ=z;last=t;
+    origin.set(x*step-span/2,z*step-span/2,1/span);
+    data.fill(0);
+    for(const f of sources)add(f);
+    // Lazy areas mount Kit batches under their visible near/far root. The
+    // light belongs to the real visible batch and its saved editor pane.
+    function emit(g,depth) {
+      if(!g.visible)return;
+      for(const f of g.userData.quayLights||[])add(f,g.userData.kitItems?.get(f.key));
+      if(depth)for(const c of g.children)emit(c,depth-1);
+    }
+    for(const child of root.children)if(child.userData.quayLights||child.name.startsWith('area_'))emit(child,3);
+    field.needsUpdate=true;
+  };
+}
+
 export function buildFlames(torches,uTime) {
   // One facing quad per flame or lantern. The anchor remains mutable so a
   // terrain LOD swap moves the brazier, flame and light source as one.

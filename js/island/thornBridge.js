@@ -70,7 +70,7 @@ export function buildThornBridge(k,lights,low){
           add(new THREE.TorusGeometry(.084,.016,5,12),0xba8b45,0,x,y+2.874,z);
         });
         lights.push({x:ax+Math.cos(yaw)*x+Math.sin(yaw)*z,y:y+2.28,
-          z:az-Math.sin(yaw)*x+Math.cos(yaw)*z,lamp:true,flameGain:.52});
+          z:az-Math.sin(yaw)*x+Math.cos(yaw)*z,lamp:true,flameGain:.52,spill:'thorn'});
       }
     }
     // Key the masonry back into the dry banks. The arched ribs and their
