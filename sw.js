@@ -1,114 +1,114 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: VERSION = 'pfp-v642'; // [v642] Quest cards drop the fine print; quest idol shards have no daily cap (qst_ spots); return to the giver to start the next quest or close a chapter; chapters start with different characters around the map; one bold gold '!' on the minimap and island map for the next-quest spot (clamped to the edge as an arrow)
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: VERSION = 'pfp-v639'; // [v639] Her braid hangs OVER the back of coats, suits and capes (rigid push + reskin to head / spine / hips): no more shredded strands through the coat, no braid inside the body in swim / cannon / jump; look unchanged
 // prev: VERSION = 'pfp-v638'; // [v638] Quest Booty for guests too (device-key save, no sign-in wording) and no daily limit on quest Booty (idol shards keep the server's 2/day, never block the pay)
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: VERSION = 'pfp-v636'; // [v636] Shirts/tanks hide covered skin right down to the hem, and all pants hide skin under the cloth down to the hems (fixes knee/hem pokes, crew breeches)
 // prev: VERSION = 'pfp-v635'; // [v635] Her wrestling singlet closed up to her chest (cloth-covered skin only) and at the leg cuffs, seat by the braid ties no longer pokes through
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
-// prev: const VERSION = 'pfp-v1412'; // Deliberate controller battle team selection
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
+// prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: // [v178] Raul's shop items 2 (beards, earrings, gold teeth, boots, capes, pets, special pegs, ship flags + figureheads); [v177] Timothy's shared material library + gate junction; [v176] load fix, no SAFE HARBOR pill, moored ships ride higher
 const SHELL = [
   "./",
@@ -839,7 +839,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1412",
+  "version": "v1413",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "f376caf9b171b22181b6c12ccda6ce6b9f2995334e32157345a5c55d91eef701",
+    "./index.html": "95ecf9bda27f44f84a18a5dcfc87465cf5c879135293eeb7364eb531a542c533",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -862,7 +862,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "ed3df6c15d05a8d3af67fa9e61035292d8f6604a1f2c9cf9cfef0434390a6691",
+    "./js/buildVersion.js": "d3ef537a5a2cb701f163ea8007c0f408449002b40c67eaa1dc59eb5e30bcb3bf",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1224,8 +1224,8 @@ const RELEASE_INTEGRITY = {
     "./js/onfoot/coliseumSpectators.js": "9a37843a94dd9117eaf59d6b24ba88b596526a4e7d186107059719a313b52f36",
     "./js/onfoot/wallCover.js": "dc41dfe4f2efc9b51f753d2719cbb51d195bbc41a1d80972bc77ea77c71f42ff",
     "./js/tavern/layout.js": "019162478a954df8b7f33799fd80ca4ffa43101e17be7d5f133f19f2aca9dd8d",
-    "./js/island/terrainEdit.js": "8212e4d6b3b5bd064ec9fa8a7e3082c3d7c27dde6a7ef2e789c4a34c62d7fa3c",
-    "./js/island/terrainSaveQueue.js": "b236b60e503454a8049cf2919463deea9bdffcead6e40913f8b6573bc98d65d6",
+    "./js/island/terrainEdit.js": "88483afab33cbbea88f67dd6d1675ad579e238979aee797e13a6470c9b96a814",
+    "./js/island/terrainSaveQueue.js": "cfc0ff0945b281f1ecd3079d92ed85cae46e185155cce9ae736843f2ff4cddf8",
     "./js/island/tradeRoofWalk.js": "f1c805fe1f3f11bdf5a4c364a2aa6419187b760f2f082b994c4b72527a4e3c98",
     "./js/island/digChest.js": "9b64e83287b1c60807fc693d7c12d8861f0ed9a177a9a0e79ab4d2ac2f87e36d",
     "./js/island/digSpotArt.js": "aafacd51a05b6de23254245a2215fcb34a7684b2d08994a96b947c33b3f45cef",

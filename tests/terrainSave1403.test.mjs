@@ -70,6 +70,30 @@ test('unchanged canonical neutral/unknown and admin-owned records survive a heig
  assert.deepEqual(h.state.calls[0][0].pieces,original.pieces);assert.deepEqual(h.state.host.pieces,original.pieces);
 });
 test('storage refusal is disclosed and no draft is shown as confirmed',async()=>{
- const initial=full({1:10}),notes=[];const q=makeTerrainSaveQueue({initial,rev:1,save:async()=>({ok:false,error:'offline'}),load:async()=>null,apply:()=>{},canonical:()=>{},persist:()=>false,status:(...v)=>notes.push(v)});
- q.note(full({1:11}));assert.equal(notes.at(-1)[0],'storage');assert.equal(await q.flush(),false);assert.match(notes.at(-1)[1],/Local storage unavailable/);assert.ok(q.dirty);
+ const initial=full({1:10},7,{'!env':{fog:1},'@a':{dx:1}},{1:1001}),notes=[],calls=[];
+ let active=true,release,writes=0,loads=0,applies=0,canonical=0;
+ const q=makeTerrainSaveQueue({initial,rev:7,current:()=>active,save:async(row,rev)=>{calls.push([clone(row),rev]);await new Promise(r=>release=r);return{ok:false,error:'offline'};},load:async()=>{loads++;return null;},apply:()=>applies++,canonical:()=>canonical++,persist:()=>{writes++;return false;},status:(...v)=>notes.push(v)});
+ assert.equal(q.exportUnsaved(),null);
+ q.note(full({1:11},7,{'@a':{dx:2},'!env':{fog:0}},{1:1002}));
+ assert.equal(notes.at(-1)[0],'storage');assert.equal(q.canExportUnsaved,true);
+ assert.equal(q.exportUnsaved().rev,7);
+ const pending=q.flush();
+ q.note(full({1:12,2:4},7,{'@a':{dx:3},'+abcd':{t:2,x:3,y:4,z:5,ry:0},'!env':{fog:0}},{1:1003,2:2004}));
+ const before=[writes,loads,applies,canonical,calls.length,notes.length];
+ const archive=q.exportUnsaved();
+ assert.deepEqual(archive,{format:'pfp-terrain-current-unsaved-v1',confirmed:false,rev:7,
+   base:{cells:{1:10},pieces:{'@a':{dx:1}},paint:{1:1001}},
+   target:{cells:{1:12,2:4},pieces:{'@a':{dx:3},'+abcd':{t:2,x:3,y:4,z:5,ry:0}},paint:{1:1003,2:2004}},
+   flight:{rev:7,sent:{cells:{1:11},pieces:{'@a':{dx:2}},paint:{1:1002}}}});
+ assert.equal(validTerrainDraft(archive),false);
+ archive.target.pieces['@a'].dx=123;archive.base.cells[1]=99;archive.flight.sent.paint[1]=999;
+ assert.equal(q.exportUnsaved().target.pieces['@a'].dx,3);
+ assert.equal(q.exportUnsaved().base.cells[1],10);assert.equal(q.exportUnsaved().flight.sent.paint[1],1002);
+ assert.deepEqual([writes,loads,applies,canonical,calls.length,notes.length],before);
+ assert.equal(q.dirty,true);assert.equal(q.saving,true);assert.equal(q.rev,7);
+ active=false;assert.equal(q.canExportUnsaved,false);assert.equal(q.exportUnsaved(),null);
+ assert.deepEqual([writes,loads,applies,canonical,calls.length,notes.length],before);
+ active=true;release();assert.equal(await pending,false);
+ assert.match(notes.at(-1)[1],/Local storage unavailable/);assert.ok(q.dirty);
+ assert.equal(q.exportUnsaved().target.cells[1],12);assert.deepEqual(calls[0][0].pieces['!env'],{fog:1});
 });

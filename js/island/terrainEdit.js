@@ -259,7 +259,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     <span class="row selrow">${r('sm multi', '➕', 'MULTI', 'add to the selection')}${r('sm mv" data-m="-1,0', '⬅️', 'LEFT')}${r('sm mv" data-m="1,0', '➡️', 'RIGHT')}${r('sm mv" data-m="0,1', '⬆️', 'AWAY')}${r('sm mv" data-m="0,-1', '⬇️', 'NEAR')}${r('sm rot" data-r="1', '⟲', 'ROT')}${r('sm rot" data-r="-1', '⟳', 'ROT')}${r('sm del', '🗑️', 'DELETE')}${r('sm rest', '🧺', 'RESTORE')}</span>
     <span class="row brush"><div class="grp">SIZE ${Object.keys(SIZES).map(k => `<button class="pre" data-s="${k}">${k}</button>`).join('')}<input type="range" class="sz" min="1" max="40" step="0.5"><b class="szv"></b></div>
     <div class="grp">STRENGTH <button class="pre sdn">−</button><input type="range" class="st" min="0.1" max="1" step="0.1"><button class="pre sup">+</button></div>
-    ${r('sm reset', '♻️', 'RESET', 'RESET AREA: clear edits inside the ring')}</span>${r('sm cols', '🧱', 'COLLISIONS', 'show / add / move / remove collisions')}${r('sm exit', '✖️', 'EXIT')}<button class="cancel-preview terrain-retry" hidden type="button">Retry save</button><button class="cancel-preview terrain-recover" hidden type="button">Download old draft</button></div><div class="terrain-save-status" role="status" aria-live="polite"></div><div class="tip"></div>`;
+    ${r('sm reset', '♻️', 'RESET', 'RESET AREA: clear edits inside the ring')}</span>${r('sm cols', '🧱', 'COLLISIONS', 'show / add / move / remove collisions')}${r('sm exit', '✖️', 'EXIT')}<button class="cancel-preview terrain-retry" hidden type="button">Retry save</button><button class="cancel-preview terrain-current" hidden type="button">Download current unsaved edits</button><button class="cancel-preview terrain-recover" hidden type="button">Download old draft</button></div><div class="terrain-save-status" role="status" aria-live="polite"></div><div class="tip"></div>`;
   const chip = document.createElement('div'); chip.id = 'te-chip'; document.body.appendChild(chip); const rest = document.createElement('div'); rest.id = 'te-rest'; document.body.appendChild(rest);
   // [build-mode-buildings] numeric BUILDINGS panel (owner-only; only mounts after owner gate above)
   const bxf = document.createElement('div'); bxf.id = 'te-bxf'; bxf.innerHTML = `<h4>🏛 BUILDINGS</h4><div class="nm" data-bxf="name">—</div>
@@ -386,6 +386,16 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     const t = TOOLS.find(t => t.id === ui.tool); tip.textContent = sampling ? 'tap the ground to pick the LEVEL height' : (t.tip + (ui.tool === 'level' ? ` · target ${target == null ? 'your feet' : target.toFixed(2) + ' m'}` : '')); keepUi(); fillBxf(); paintDock(); paintFloorCheck(); };
   const setSize = (v) => { ui.size = Math.max(1, Math.min(40, Math.round(v * 2) / 2)); paint(); };
   bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
+    if(b.classList.contains('terrain-current')){
+      const snapshot=confirmedOwner&&sameOwner()?saver?.exportUnsaved():null;
+      if(!snapshot){b.hidden=true;return;}
+      let url,a;
+      try{url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));
+        a=document.createElement('a');a.href=url;a.download='pirates-terrain-current-unsaved-edits.json';document.body.append(a);a.click();}
+      catch{toast('DOWNLOAD FAILED · KEEP THIS PAGE OPEN');}
+      finally{a?.remove();if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);}
+      return;
+    }
     if(b.classList.contains('terrain-recover')){if(!legacyRecovery)return;const url=URL.createObjectURL(new Blob([JSON.stringify(legacyRecovery,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='pirates-terrain-unconfirmed-draft.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
     if(b.classList.contains('terrain-retry')){const overwrite=saver?.blocked&&confirm('Another save changed the same terrain. Keep your conflicting edits over the current map? Other changes will be preserved.');if(!saver?.blocked||overwrite)flush(!!overwrite);return;}
     if(b.classList.contains('cancel-preview')){cancelBuildDrag();return;}
@@ -816,6 +826,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     const labels={saved:'TERRAIN SAVED',pending:'TERRAIN EDITS PENDING',saving:'SAVING TERRAIN…',failed:'TERRAIN NOT CONFIRMED · EDITS KEPT',conflict:'TERRAIN CONFLICT · YOUR DRAFT KEPT',identity:'OWNER SESSION CHANGED · DRAFT KEPT',storage:'DRAFT NOT STORED LOCALLY · KEEP THIS PAGE OPEN'};
     $('.terrain-save-status').textContent=(labels[state]||state)+(detail?' · '+detail:'');
     $('.terrain-retry').hidden=!['failed','conflict','identity','storage','pending'].includes(state);
+    $('.terrain-current').hidden=!(confirmedOwner&&sameOwner()&&saver?.canExportUnsaved);
     if(['failed','conflict','identity','storage'].includes(state)||state==='saved'&&lastSaveState==='saving'&&!on)toast(labels[state]+(detail?' · '+detail:''));
     lastSaveState=state;
   };

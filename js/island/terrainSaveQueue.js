@@ -119,5 +119,14 @@ export function makeTerrainSaveQueue({initial,initialWire=initial,rev:initialRev
    keep();report('pending');return false;
  }
  function flush(overwrite=false){if(busy)return busy;failed=false;busy=run(overwrite).finally(()=>{busy=null;});return busy;}
- return {note,restore,flush,applyWhenIdle,get rev(){return rev;},get dirty(){return dirty();},get blocked(){return !!conflict;},get failed(){return failed;},get saving(){return !!busy;}};
+ // The emergency archive is deliberately not an importable journal. Use
+ // detached sanitized snapshots, never rawBase (which may contain world settings).
+ const canExportUnsaved=()=>dirty()&&!durable&&current();
+ function exportUnsaved(){
+   if(!canExportUnsaved())return null;
+   return {format:'pfp-terrain-current-unsaved-v1',confirmed:false,rev,
+     base:terrainSnapshot(base),target:terrainSnapshot(target),
+     ...(uncertain?{flight:{rev:uncertain.rev,sent:terrainSnapshot(uncertain.sent)}}:{})};
+ }
+ return {note,restore,flush,applyWhenIdle,exportUnsaved,get canExportUnsaved(){return canExportUnsaved();},get rev(){return rev;},get dirty(){return dirty();},get blocked(){return !!conflict;},get failed(){return failed;},get saving(){return !!busy;}};
 }
