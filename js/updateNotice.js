@@ -7,7 +7,7 @@ export const updateLaunchBlocked=()=>locked;
 
 export function watchReleaseUpdate(reg,{canUpdate=()=>false}={}){
   if(!reg||!navigator.serviceWorker)return;
-  let timer=0, box,button,note,cover, titlePanel,oldInert=false,requestId=0, replyTimer=0;
+  let timer=0, box,button,check,note,cover, titlePanel,oldInert=false,requestId=0, replyTimer=0;
   const stopEvent=e=>{if(locked){e.preventDefault();e.stopImmediatePropagation();}};
   function mount(){
     if(box)return;
@@ -18,14 +18,18 @@ export function watchReleaseUpdate(reg,{canUpdate=()=>false}={}){
     button=document.createElement('button');button.type='button';button.textContent='Update ready · Reload game';
     Object.assign(button.style,{font:'700 12px/1.3 system-ui,sans-serif',minHeight:'44px',padding:'6px 12px',background:'#162b36',color:'#f8d89c',border:'1px solid #d8b274',borderRadius:'8px',cursor:'pointer'});
     note=document.createElement('p');note.setAttribute('role','status');note.style.margin='4px 0';
-    box.append(button,note);row.after(box);
+    check=document.createElement('button');check.type='button';check.textContent='Check for game updates';
+    Object.assign(check.style,{font:'600 12px/1.3 system-ui,sans-serif',minHeight:'44px',padding:'5px 12px',background:'transparent',color:'#f8d89c',border:'1px solid #806940',borderRadius:'8px',cursor:'pointer'});
+    check.addEventListener('click',()=>{if(!locked&&canUpdate())location.assign('./update.html?nocache=1');});
+    box.append(button,check,note);row.after(box);
     button.addEventListener('click',request);
   }
   function refresh(){
     const waiting=reg.waiting;
-    if(waiting){mount();if(!timer)timer=setInterval(refresh,1000);}
+    mount();
+    if(waiting){if(!timer)timer=setInterval(refresh,1000);}
     else if(timer){clearInterval(timer);timer=0;}
-    if(box)box.hidden=locked||!waiting||!canUpdate();
+    if(box){box.hidden=locked||!canUpdate();button.hidden=!waiting;check.hidden=!!waiting;}
   }
   function coverText(text){
     if(!cover){
