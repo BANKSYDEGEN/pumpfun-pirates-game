@@ -139,7 +139,7 @@ test('height aware roof interaction gate rejects ground prompts only at real sur
  const {readFileSync}=await import('node:fs');
  const s=readFileSync(new URL('../js/dock/world.js',import.meta.url),'utf8');
  const body=s.slice(s.indexOf('  function roofWalkAt('),s.indexOf('  const stats = ',s.indexOf('  function roofWalkAt(')));
- const roofWalkAt=new Function('tavernRoot','tavernRoofFloor','FM','toF',body+'return roofWalkAt;')(true,tavernRoofFloor,F,CO.fromHarbor);
+ const roofWalkAt=new Function('tavernRoot','tavernRoofFloor','FM','toF','tradeRoof',body+'return roofWalkAt;')(true,tavernRoofFloor,F,CO.fromHarbor,{floor:()=>null});
  const [tx,tz]=toHarbor(-10,4),h=tavernRoofAt(-10,4);
  assert.equal(roofWalkAt(tx,tz,h),true);
  assert.equal(roofWalkAt(tx,tz,2.9),false);

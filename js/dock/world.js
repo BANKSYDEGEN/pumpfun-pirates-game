@@ -34,6 +34,8 @@ import { createRiverCurrent } from '../island/riverCurrent.js';
 import * as LH_CLIMB from './lighthouseClimb.js';
 import {towerClimb,towerFloor} from '../island/areas/roostSite.js';
 import { ledgeMantle,edgeActions } from './ledgeMantle.js';
+import {createTradeRoofWalk} from '../island/tradeRoofWalk.js';
+import {TRADE_ROW_ON} from '../island/tradeConfig.js';
 import { fortCameraFraction, fortMantleFloor } from '../island/areas/fort.js';
 import { CAM_ROOMS, HQ_PLAZA_CLEAR, LAMPS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
@@ -460,6 +462,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const SEA_SWELL = !(typeof location !== 'undefined' && /[?&]seaswell=0(&|$)/.test(location.search));
   const DECK_COLL = !(typeof location !== 'undefined' && /[?&]deckcoll=0/.test(location.search));
   const toF = layout.harborToFoot;
+  const tradeRoof=createTradeRoofWalk({CO:layout.CO,streetY:FM.PV?.STREET_Y,toF,
+    enabled:!!(FM.PV?.PLAZA_V2&&TRADE_ROW_ON)});
+  function climbTopAt(fx,fz,y,probe=false){
+    const a=FM.climbTopAt?.(fx,fz,y,probe),b=tradeRoof.at(fx,fz,y,probe);
+    if(!a||!b)return a||b;
+    return FM.topY(a,fx,fz)>=FM.topY(b,fx,fz)?a:b;
+  }
   let openSeabed=null;
   function underwaterFloor(x,z){openSeabed ||= createOpenSeabed(FM,foot.root,LOW);return openSeabed(...toF(x,z));}
   const tower = foot.lighthouses?.find(g => g.userData.gallery);
@@ -510,6 +519,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   let beaconFloor=null, beaconX, beaconZ, beaconLayer;
   const rookFloor={y:null};let rookX,rookZ,rookLayer;
   function ground(x, z) {
+    const trade=tradeRoof.floor(x,z,lhLayer);if(trade!==null)return trade;
     if(tavernRoot){const roof=tavernRoofFloor(x,z,lhLayer);if(roof!==null)return roof;}
     if(beaconFloor)beaconFloor=null;
     if(rookFloor.y!==null)rookFloor.y=null;
@@ -636,6 +646,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const dockStepBlocked = createDockStepCheck({activeDeck, stacks, lighthouse, stand});
   function blocked(x, z, px, pz) {
     if (FM.ADMIN_COL?.nocs.length && FM.nocAt(...toF(x, z))) return false; // [v346] owner PASS ZONE: the harbor decks' step rule too
+    const trade=tradeRoof.block(x,z,lhLayer,px,pz);
+    if(trade!==null){
+      const [fx,fz]=toF(x,z);
+      return trade||FM.ADMIN_COL?.cols.some(o=>FM.shapeHit(o,fx,fz,.45)&&
+        (o.y0==null||lhLayer<o.y1&&lhLayer+1.8>o.y0))||false;
+    }
     if(tavernRoot){
       const roof=tavernRoofBlock(x,z,lhLayer,px,pz);
       if(roof!==null){
@@ -704,9 +720,9 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   }
   // Used only on a new airborne jump edge. Sample the feet, head and
   // a full-width landing before starting; no bypass of ordinary blockers.
-  const grab=ledgeMantle({toF,at:FM.climbTopAt,ground,water,layer,getLayer:()=>lhLayer,blocked,
+  const grab=ledgeMantle({toF,at:climbTopAt,ground,water,layer,getLayer:()=>lhLayer,blocked,
     clearance(x,h,z){
-      const [fx,fz]=toF(x,z), ceiling=foot.jumpCeiling?.(fx,fz,h);
+      const [fx,fz]=toF(x,z), ceiling=tradeRoof.ceiling(x,z,h)??foot.jumpCeiling?.(fx,fz,h);
       if(ceiling!=null&&h+1.78>=ceiling)return false;
       const underside=deckAt(x,z,true);
       if(underside!=null&&h+.03<underside&&h+1.78>underside)return false;
@@ -827,6 +843,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       if(f<1)out.set(hx+(out.x-hx)*f,hy+(out.y-hy)*f,hz+(out.z-hz)*f);
     }
     indoorWalls(out,hx,hy,hz);
+    tradeRoof.clip(out,hx,hy,hz);
     if (!CAM_ROOMS.length) return out;
     for (const R of CAM_ROOMS) {
       const dx = fx - R.x, dz = fz - R.z, rr = R.hw + R.hd; if (dx > rr || dx < -rr || dz > rr || dz < -rr) continue;   // [v5] AABB reject (runs per frame)
@@ -932,6 +949,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   function ledgePoseFloor(x,z,y){
     const roof=tavernRoot?tavernRoofFloor(x,z,y):null;
     if(roof!==null&&Math.abs(y-roof)<=.28)return roof;
+    const trade=tradeRoof.floor(x,z,y);if(trade!==null&&Math.abs(trade-y)<=.28)return trade;
     const [fx,fz]=toF(x,z),o=FM.climbTopAt?.(fx,fz,y+.4,true);
     if(!o||o.vaultOnly)return null;
     const height=FM.topY(o,fx,fz);
@@ -941,6 +959,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if(!Number.isFinite(y))return false;
     const roof=tavernRoot?tavernRoofFloor(x,z,y):null;
     if(roof!==null&&Math.abs(y-roof)<=.28)return true;
+    const trade=tradeRoof.floor(x,z,y);if(trade!==null&&Math.abs(trade-y)<=.28)return true;
     const [fx,fz]=toF(x,z),o=FM.climbTopAt?.(fx,fz,y+.028,true);
     return !!o?.roofWalk&&Math.abs(y-FM.topY(o,fx,fz))<=.28;
   }
@@ -951,6 +970,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},
     blockedAtHeight:blockProbeAtHeight,
     wallCoverCandidates(x,z,y){
+      if(roofWalkAt(x,z,y))return [];
       const [fx,fz]=toF(x,z);
       return FM.wallCoverCandidates(fx,fz,y).map(q=>{
         const [a,b]=layout.footToHarbor(q.x,q.z),[u,v]=layout.footToHarbor(q.x+q.nx,q.z+q.nz);
@@ -959,11 +979,11 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     },
     // Cosmetic peer elevation is verified against real surfaces.
     ledgePoseFloor, roofWalkAt,
-    ...edgeActions(grab,toF,FM.climbTopAt,(x,z,y)=>heightProbe({ground},'ground',x,z,y)),
+    ...edgeActions(grab,toF,climbTopAt,(x,z,y)=>heightProbe({ground},'ground',x,z,y)),
     rookPoseFloor(x,z,y){return ledgePoseFloor(x,z,y)??towerFloor(...toF(x,z),y,{});},
     separateLanding,
     swimCeiling(x,z,y){return underRoof(x,z,y);},
-    jumpCeiling(x,z,y){return (tavernRoot?tavernRoofCeiling(x,z,y):null)??foot.jumpCeiling?.(...toF(x,z),y);},
+    jumpCeiling(x,z,y){return tradeRoof.ceiling(x,z,y)??(tavernRoot?tavernRoofCeiling(x,z,y):null)??foot.jumpCeiling?.(...toF(x,z),y);},
     diveBlocked(x,y,z,cam=false){
       const roof=deckAt(x,z,true), extent=cam ? .12 : .94;
       if(roof!==null && y<roof+1 && y+extent>=roof) return true;
