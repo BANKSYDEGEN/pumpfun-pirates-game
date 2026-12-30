@@ -379,7 +379,7 @@ const BLACKJACK_HUD_CSS=`
  .cas-ov.t3d[data-game=blackjack] .cas-btn,.cas-ov.t3d[data-game=blackjack] .cas-adj,.cas-ov.t3d[data-game=blackjack] .cas-bj-restart{min-height:44px!important}
 }
 `;
-function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS + NOPANEL_CSS + EYE_CSS + SLOT_HUD_CSS + BLACKJACK_HUD_CSS; document.head.appendChild(st); }
+function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS + NOPANEL_CSS + EYE_CSS + SLOT_HUD_CSS + BLACKJACK_HUD_CSS + '@media(pointer:coarse) and (min-aspect-ratio:1/1){.cas-ov.t3d[data-game=dice]{justify-content:flex-end!important;align-items:center!important;padding-right:10px}.cas-ov.t3d[data-game=dice] .cas-box{width:min(42vw,320px)!important;max-height:88dvh!important;overflow:auto!important}}@media(pointer:coarse){.cas-ov.t3d[data-game=dice] [data-k=sum]{font:800 20px/1.3 system-ui!important}.cas-ov.t3d[data-game=dice] .cas-pick,.cas-ov.t3d[data-game=dice] .cas-btn{min-height:44px!important}}'; document.head.appendChild(st); }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -767,7 +767,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     // [v668] no 2D fallback: keep retrying ("SETTING UP THE TABLE…") for up to 30 s, then close
     const t0 = performance.now();
     const attempt = () => { if (!stillOpen()) return; tablesReady().then(() => import('../island/table3d.js')).then(m => { if (!stillOpen() || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id);
-      if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView: { ...tableView, worldEye: S.worldEye, panel: game==='blackjack'?ov.querySelector('.cas-box'):null }, insetBottom: 0.5 });
+      if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView: { ...tableView, worldEye: S.worldEye, panel: game==='blackjack'||game==='dice'?ov.querySelector('.cas-box'):null }, insetBottom: 0.5 });
       if (S.t3d) { ov.classList.remove('wait3d'); ov.classList.add('t3d'); paintBlackjackTimer(); return; }
       console.warn('[casino] 3D table not ready yet, retrying:', id, T ? 'wrong game ' + T.game : 'not built');
       if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }).catch(e => { if (!stillOpen()) return; console.warn('[casino] 3d table', e); if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }); };

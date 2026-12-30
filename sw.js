@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1389'; // Citadel courtyard crates and Roost treehouse fittings
+const VERSION = 'pfp-v1390'; // Mobile physical casino close-ups and readable ranks, dice and roulette
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -326,7 +326,7 @@ const SHELL = [
   "./js/island/plazaTown.js", // [Timothy] ?plaza=2 harbor town blockout (foot.js imports it)
   "./js/island/battery.js", // [Timothy] headland battery: ramp, gun deck, guns (foot.js imports it)
   "./js/island/batteryWorks.js",
-  "./js/island/plazaShops.js", "./js/island/plazaMannequins.js", "./js/island/casino.js", "./js/island/casinoArt.js", "./js/island/casinoClub.js", "./js/island/casinoDoor.js", "./js/island/clubPlay.js", "./js/island/doubloonFinish.js", "./js/casino/parlorUi.js", "./js/island/casinoLazy.js", "./js/island/casinoData.js", "./js/casino/engine.js", "./js/casino/ui.js", "./js/casino/liveRoulette.js", "./js/casino/liveView.js", "./js/casino/liveStore.js", "./js/casino/liveTable.js", "./js/island/liveWheel.js", "./js/island/decorChips.js", "./js/island/table3d.js", "./js/casino/slotCabinet.js", "./js/casino/slotMarks.js", "./js/casino/wheelPhysics.js", "./js/casino/theme.js", // [Timothy] Blender storefronts + battery loader
+  "./js/island/plazaShops.js", "./js/island/plazaMannequins.js", "./js/island/casino.js", "./js/island/casinoArt.js", "./js/island/casinoClub.js", "./js/island/casinoDoor.js", "./js/island/clubPlay.js", "./js/island/doubloonFinish.js", "./js/casino/parlorUi.js", "./js/island/casinoLazy.js", "./js/island/casinoData.js", "./js/casino/engine.js", "./js/casino/ui.js", "./js/casino/liveRoulette.js", "./js/casino/liveView.js", "./js/casino/mobileTableView.js", "./js/casino/liveStore.js", "./js/casino/liveTable.js", "./js/island/liveWheel.js", "./js/island/decorChips.js", "./js/island/table3d.js", "./js/casino/slotCabinet.js", "./js/casino/slotMarks.js", "./js/casino/wheelPhysics.js", "./js/casino/theme.js", // [Timothy] Blender storefronts + battery loader
   "./js/island/hillStreet.js", // [Timothy] Blender hill street loader
   "./js/island/terrainEdit.js", // [v183] owner build mode (terrain tools)
   "./js/island/libTex.js", // [Timothy] shared material library (KTX2 array + triplanar)
@@ -836,7 +836,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1389",
+  "version": "v1390",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -846,7 +846,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "db3ed26358ffea48bb62619b0c98d350210003694659ad31c393a85a525e0f6d",
+    "./index.html": "70195d895732104eecd3bc073c8f69a1606fc27b98f047d1b46406071c210585",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "f5d4bd6032a828e33fd8219ce29cc3ce754289cf3024a10872ceb5e757d30c35",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -859,13 +859,13 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "cbda8813cb3806181f4c4aec216bde85f1df9a7b4b37127bc6f9fe0933d16687",
+    "./js/buildVersion.js": "40256e75c8f2523d83b204b42cb76205198b32cfb9794abce42662353dbdbc99",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "a5fa25d218e584921aa50e27117fdff705ad526dfe2c8073d396cb668ed5118d",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
     "./js/casino/engine.js": "f67f8986128abe73749f364582e60d84e3298c611907d4466c5e07adf7439e70",
-    "./js/casino/liveTable.js": "56ee6b7c64405b365a9f6bf50f200e0081ab7d1712bee9ebed6553da45ebeb6b",
-    "./js/casino/ui.js": "1ccb559521f84328a7d988e4bbae833090ae042a5164f6cc94c5d40d79601645",
+    "./js/casino/liveTable.js": "b4863653935f948f9f650d2a7ee0f6be4faa50acfe7464e5f409ad3199c9d468",
+    "./js/casino/ui.js": "4ebfd92c6a73ad30567ba2af531695130203d4d89736b245a9fb6cc349b9c726",
     "./js/coastalRig.js": "c14aa0118352baa1cd60aae8e6a143b442dc3425f27c94e1f4c6421f868be27c",
     "./js/coastalSwim.js": "093bf5152be660f6b339d2b1bcef1e180b6678599ede12506352b4b17b0b9f6a",
     "./js/collectionAuthority.js": "7cf39e822cc4951b66ce41bcb0f3b9bb1baa2f379d53366dcc15d07d58609a2a",
@@ -1023,7 +1023,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/holidayRoutes.js": "c5dc843c58703a402a1de6b1d77769affb11d51b56e52093ee24eddd1614a48a",
     "./js/island/holidaySanta.js": "5e4c263d48dbd027574e8c2c0b3801d17dad86a2a4c2ed4658d8b1194f4bd2c6",
     "./js/island/libTex.js": "4cf3cf6471bc88440f3792423ff6cbcab27be7507ef98fae0633a2cacd0c193e",
-    "./js/island/liveWheel.js": "e7920185f355898ed67c7fdcfadaa70577d8004f01e3de9dfdea9bf2d4346232",
+    "./js/island/liveWheel.js": "384f259b4f57375a81ed7b14927fd53225130e132a9047a9bc2e92a4ef307748",
     "./js/island/look.js": "53075b42e067d24d13b229596d643f0aad71ab0b76396900f3f9181299bffe2c",
     "./js/island/meadow.js": "594d760f08f2aedef06618d97aa6196fd6022c5ced95fdeb0cc952037712ae91",
     "./js/island/moneyMakers/api.js": "afb0d3cb4750fad7ad547c5f74e5e71800b06e73bb378829cc098ee9187a8160",
@@ -1049,7 +1049,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/skullVaultLook.js": "7d08207fc382d1292dba9d35d2ac2bb073ae99b4c6052e3ad2266af962faefba",
     "./js/island/skullWeathering.js": "409ffa089dd11b517a00b0f23a00d05bc7b68b3a3f6fb2f037aeb16499a66730",
     "./js/island/summit.js": "bab7e83f5ef7d7420f521baa5ecb30b55c32e5d7dbe0ca047b3599969d47347e",
-    "./js/island/table3d.js": "a640cba52660eba1445dfa2f5d130e7b80c36a5b70b4244bfeadbf2c68b8f239",
+    "./js/island/table3d.js": "c4b3965efbbd03d3c009231423a25def9686f04ca61c46185fadc96b376c9d97",
     "./js/island/terrainDetail.js": "351f5e85a2fd690791caf1173de37f69f2dab52945f834abf3501d3142deac80",
     "./js/island/terrainDetailWorker.js": "8a8b808f56ee51179de541943524e048d1a1d0dfd7ebd8d6f68abeb0ebb91c5e",
     "./js/island/townHouses.js": "58585b7772b6c35bdea44c7022991f5833cc6fba794bb42695634ca714a08ce7",
@@ -1207,7 +1207,10 @@ const RELEASE_INTEGRITY = {
     "./js/island/areas/cottageCourt.js": "2243697be4cb0c854ecedb727eccbe415cce22df7d72802e439d1877c63193a9",
     "./js/island/areas/cottagePlanting.js": "c008af5a296e116d70f0ec34fe693cb897557c82969901893b0c7c52a1fb763a",
     "./js/island/exchangeHall.js": "ad5f0c0a8a7e143cd2ad0690a60845c89e33dbd54851213c85e9f2075930cd6a",
-    "./js/island/prizeRooms.js": "dbf8cafbb843c388ba33c67abd2d136f35b1f857a7d85bb86474833bf845af45"
+    "./js/island/prizeRooms.js": "dbf8cafbb843c388ba33c67abd2d136f35b1f857a7d85bb86474833bf845af45",
+    "./js/casino/mobileTableView.js": "7f9de79d54e0a9fe72c2f66c8ba340cec292c269f132d318b4cd7eee209e57f7",
+    "./js/casino/liveView.js": "1e4dcb25c4910cbabed037439ca1d53f782d48125317bf1fda6dc380f81b5743",
+    "./js/island/clubPlay.js": "512ff02062d92be674219407e5f29323fbc0f5ffef2a2d9b45799ce8c1bd2e90"
   }
 };
 // END GENERATED RELEASE INTEGRITY

@@ -6,6 +6,7 @@ import { fitFont } from '../island/liveWheel.js';   // [v658]
 import { betsOfRound, SPOTS, covers, spotLabel, oddsLabel, hitSpot, anchorOf, clock, colorOf, layoutTotal, LIVE_CHIPS, SPOT_CAP, ROUND_CAP, FELT_W, FELT_H, X0, PLAYER_COLORS, WHEEL, BETS_MS, MINE_COLOR } from './liveRoulette.js';
 import * as L from './liveStore.js';
 import { enterTableView } from './liveView.js';
+import { mobileTableView } from './mobileTableView.js';
 import { fmtGold, flushSave } from './engine.js';
 import { setGoldText } from '../goldFormat.js';
 import { denomSplit } from './liveRoulette.js';
@@ -54,7 +55,16 @@ function createLiveTable() {
 .lr-ov.world-eye.hud .lr-msg:empty,.lr-ov.world-eye.hud .lr-pl:empty{display:none}
 .lr-ov.world-eye.hud .lr-pl{gap:3px 8px;max-height:56px;overflow:auto;color:#f1dfbd}
 .lr-chip:focus-visible,.lr-x:focus-visible{outline:2px solid var(--action-focus,#fff0bc);outline-offset:2px}
-@media(pointer:coarse){.lr-b,.lr-x{min-height:44px;min-width:44px}}
+@media(pointer:coarse){.lr-b,.lr-x{min-height:44px;min-width:44px}
+.lr-ov.hud .lr-msg{font:800 18px/1.2 system-ui;color:#ffe8a8}.lr-ov.hud .lr-ph{font:800 15px/1.3 system-ui}
+.lr-ov.hud .lr-pl{max-height:44px;overflow:auto}
+.lr-ov.hud .lr-msg:empty,.lr-ov.hud .lr-pl:empty{display:none}
+}
+@media(pointer:coarse) and (min-aspect-ratio:1/1){
+.lr-ov.hud .lr-p{width:100vw;display:block;padding:6px 10px!important}
+.lr-ov.hud .lr-top,.lr-ov.hud .lr-ph{width:min(46vw,320px);margin-left:auto}
+.lr-ov.hud [data-k=game]{position:absolute;right:8px;top:100px;bottom:8px;width:min(42vw,320px);overflow:auto;padding:6px}
+}
 `; document.head.appendChild(st);   // [v668] no 2D: a label while the 3D table is set up
   const ov = document.createElement('div'); ov.className = 'lr-ov'; ov.id = 'live-roulette-ui'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Live roulette');
   ov.innerHTML = '<div class="lr-p"><div class="lr-top"><div class="lr-t">LIVE ROULETTE</div><div class="lr-g" data-k="gold"></div><button class="lr-x" data-k="x" aria-label="Close">✕</button></div>'
@@ -121,7 +131,7 @@ function createLiveTable() {
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   const spotAt = (e) => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (H / r.height); return hitSpot((x - PAD) / cell + X0, (y - PAD) / cell); };
-  const eyeHint = 'Drag to look · tap the felt to select a spot.';
+  const eyeHint = mobileTableView()?'Tap a number or felt area to select it.':'Drag to look · tap the felt to select a spot.';
   const showInfo = (s) => { L.S.hover = s || null; L.touch(); q('info').textContent = s ? spotLabel(s) + ' · pays ' + oddsLabel(s) + (s.length > 4 && covers(s).length <= 6 ? ' · ' + covers(s).join(', ') : '') : o.tableView?.worldEye ? eyeHint : 'Tap the felt to place a chip.'; };
   cv.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const s = spotAt(e); if (s !== hover) { hover = s; showInfo(s); draw(); } });
   cv.addEventListener('pointerleave', () => { hover = null; draw(); });

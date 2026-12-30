@@ -29,13 +29,16 @@ export function fitFont(g, txt, w, h, maxPx, pad = 0.14) {
   const byW = (w * (1 - 2 * pad)) / tw * base, byH = h * (1 - 2 * pad) / 0.74;   // Georgia caps are about 0.7 em tall
   return Math.max(4, Math.min(maxPx, byW, byH));
 }
-export function paintFelt(g, W, H) {
+export function paintFelt(g, W, H, upright = false) {
   const { X, Y } = frame(W, H), fs = H * 0.115;
   g.fillStyle = '#0f5a2e'; g.fillRect(0, 0, W, H); g.lineJoin = 'round';
   g.strokeStyle = '#d9b45a'; g.lineWidth = H * 0.012; g.strokeRect(H * 0.012, H * 0.012, W - H * 0.024, H - H * 0.024);
   g.lineWidth = Math.max(1, H * 0.005); g.strokeStyle = '#e8d9a8'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const box = (x0, y0, x1, y1, fill, txt, f) => { g.fillStyle = fill; g.fillRect(X(x0), Y(y0), X(x1) - X(x0), Y(y1) - Y(y0)); g.strokeRect(X(x0), Y(y0), X(x1) - X(x0), Y(y1) - Y(y0));
-    if (txt) { const px = fitFont(g, txt, X(x1) - X(x0), Y(y1) - Y(y0), (f || fs) * 1.35); g.fillStyle = '#fff'; g.font = '700 ' + px.toFixed(2) + 'px Georgia'; g.fillText(txt, (X(x0) + X(x1)) / 2, (Y(y0) + Y(y1)) / 2); } };   // [v658] labels fitted to their box
+    if (txt) { const w=X(x1)-X(x0),h=Y(y1)-Y(y0),rw=upright?h:w,rh=upright?w:h;
+      g.save();g.translate((X(x0)+X(x1))/2,(Y(y0)+Y(y1))/2);if(upright)g.rotate(Math.PI/2);
+      g.font='900 100px Arial';const px=Math.min(rw*.88/Math.max(1,g.measureText(txt).width)*100,rh*.90,(f||fs)*1.65);
+      g.fillStyle='#fffdf5';g.font='900 '+px.toFixed(2)+'px Arial';g.fillText(txt,0,0);g.restore(); } };   // [v658] labels fitted to their box
   box(-1, 0, 0, 3, '#1f8a3b', '0');
   for (let c = 0; c < 12; c++) for (let r = 0; r < 3; r++) { const n = 3 * c + 3 - r; box(c, r, c + 1, r + 1, colorOf(n) === 'red' ? '#a3121c' : '#141418', String(n)); }
   for (let k = 1; k <= 3; k++) box(12, 3 - k, 13, 4 - k, '#0f5a2e', '2:1', fs * 0.62);
@@ -69,16 +72,16 @@ export function addLiveWheel(K, parent, opts) {   // [v659] opts.jobs = true: re
     const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = low ? 2 : 8; return t; };
     const polyOff = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -2 * n });
     // felt panel + highlight layer
-    const FW = low ? 640 : 1024, FH = Math.round(FW * PH / PW), feltC = cvs(FW, FH); paintFelt(feltC.getContext('2d'), FW, FH);
+    const FW = low ? 768 : 1024, FH = Math.round(FW * PH / PW), feltC = cvs(FW, FH); paintFelt(feltC.getContext('2d'), FW, FH);
     const geoP = () => { const g = new THREE.PlaneGeometry(PW, PH); g.rotateX(-Math.PI / 2); return g; };
-    const felt = new THREE.Mesh(geoP(), new THREE.MeshBasicMaterial({ map: tex(feltC), color: 0xd2c8a8, ...polyOff(5) })); felt.name = 'live_roulette_felt'; felt.position.set(PANEL_CX, FELT_TOP + 0.004, PANEL_CZ); felt.renderOrder = 2;
+    const felt = new THREE.Mesh(geoP(), new THREE.MeshBasicMaterial({ map: tex(feltC), color: 0xf5f0dc, ...polyOff(5) })); felt.name = 'live_roulette_felt'; felt.position.set(PANEL_CX, FELT_TOP + 0.004, PANEL_CZ); felt.renderOrder = 2;
     const overC = cvs(512, Math.round(512 * PH / PW)), overG = overC.getContext('2d'), overT = tex(overC);
     const over = new THREE.Mesh(geoP(), new THREE.MeshBasicMaterial({ map: overT, transparent: true, depthWrite: false, ...polyOff(6) })); over.name = 'live_roulette_hilite'; over.position.set(PANEL_CX, FELT_TOP + 0.0045, PANEL_CZ); over.renderOrder = 3;
     // the turning pocket ring (over the static bowl's pockets; its fixed ball is hidden under it) + the ball
-    const rc = cvs(256, 256), g = rc.getContext('2d'), A = (Math.PI * 2) / 37, S = 128 / 0.43; g.translate(128, 128);
+    const rc = cvs(512, 512), g = rc.getContext('2d'), A = (Math.PI * 2) / 37, S = 256 / 0.43; g.translate(256, 256);
     WHEEL.forEach((n, i) => { const a0 = i * A - A / 2 - Math.PI / 2, a1 = a0 + A; g.beginPath(); g.arc(0, 0, 0.43 * S, a0, a1); g.arc(0, 0, 0.27 * S, a1, a0, true); g.closePath();
-      g.fillStyle = n === 0 ? '#1f8a3b' : colorOf(n) === 'red' ? '#b3202a' : '#16161a'; g.fill(); g.strokeStyle = '#d9b45a'; g.lineWidth = 2; g.stroke();
-      g.save(); g.rotate(i * A); g.fillStyle = '#fff'; g.font = 'bold 15px Georgia'; g.textAlign = 'center'; g.fillText(String(n), 0, -0.385 * S + 5); g.restore(); });
+      g.fillStyle = n === 0 ? '#1f8a3b' : colorOf(n) === 'red' ? '#b3202a' : '#16161a'; g.fill(); g.strokeStyle = '#d9b45a'; g.lineWidth = 3; g.stroke();
+      g.save(); g.rotate(i * A); g.fillStyle = '#fff'; g.font = '900 32px Arial'; g.textAlign = 'center'; g.fillText(String(n), 0, -0.385 * S + 9); g.restore(); });
     const rotor = new THREE.Mesh((() => { const r = new THREE.RingGeometry(0.27, 0.43, low ? 40 : 64, 1); r.rotateX(-Math.PI / 2); return r; })(), new THREE.MeshBasicMaterial({ map: tex(rc), ...polyOff(3) })); rotor.name = 'live_roulette_rotor'; rotor.position.y = RING_LIFT;   // [v668] lifted clear of the static bowl's printed pocket ring, which was drawing OVER it on phones (a still ring: the wheel looked stopped and the ball sat on the wrong number)
     const holder = new THREE.Group(); holder.name = 'live_roulette_wheel'; holder.position.set(WHEEL_X, 1.0075, 0); holder.add(rotor);
     const ballC = cvs(64, 32), bg = ballC.getContext('2d'); bg.fillStyle = '#f4f1e8'; bg.fillRect(0, 0, 64, 32); bg.fillStyle = '#9a8f78'; bg.fillRect(0, 14, 64, 4); bg.fillRect(15, 0, 3, 32); bg.fillRect(47, 0, 3, 32);   // a faint seam so the roll is visible
@@ -100,7 +103,11 @@ export function addLiveWheel(K, parent, opts) {   // [v659] opts.jobs = true: re
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, transparent: true, depthWrite: false, fog: false })); sign.name = 'live_roulette_sign'; sign.scale.set(1.75, 0.683, 1); sign.position.set(0, 1.98, 0.1);
     group.add(felt, over, holder, chips, rings, dolly, sign); (parent || K.lods[0]).add(group);
 
-    const ballAxis = new THREE.Vector3(); const T = { main: isMain, pl, group, felt, sign, holder, view: false, setView(on) { T.view = !!on; sign.visible = !on; } };
+    const originalFelt= felt.material.map; let portraitFelt=null;
+    const ballAxis = new THREE.Vector3(); const T = { main: isMain, pl, group, felt, sign, holder, view: false, setView(on) { T.view = !!on; sign.visible = !on; if(!on)T.setPortrait(false); }, setPortrait(on){
+      if(on&&!portraitFelt){const c=cvs(FW,FH);paintFelt(c.getContext('2d'),FW,FH,true);portraitFelt=tex(c);}
+      const map=on?portraitFelt:originalFelt;if(felt.material.map!==map)felt.material.map=map;
+    } };
     const POS = (n) => (n === 0 ? [-0.5, 1.5] : [Math.floor((n - 1) / 3) + 0.5, 2.5 - ((n - 1) % 3)]);
     const m4 = new THREE.Matrix4(), col = new THREE.Color(), v = new THREE.Vector3(), QI = new THREE.Quaternion();
     let lastVer = -1, lastRound = -1, lastOver = '', lastSign = '', lastT = 0, lastFelt = '';

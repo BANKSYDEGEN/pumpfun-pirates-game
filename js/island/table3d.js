@@ -1,3 +1,4 @@
+import {mobileTableView,closeTableCamera} from '../casino/mobileTableView.js';
 // [Emerly casino3d] BANKSY "make every current table in there functional 3d": the blackjack tables, the dice tubs and every slot
 // machine in THE GOLDEN DOUBLOON and THE HIGH SEAS ROOM play on the real 3D table. Cards are dealt from the shoe onto the felt, the two
 // dice are thrown down the tub and settle on the rolled faces, the slot reels spin in the machine's window and stop on the result.
@@ -64,7 +65,7 @@ function cardTex(c0, low) {
   g.fillStyle = c ? '#e2dccb' : '#7a1717';   // [matte] warm ivory cardstock instead of near-white
   g.beginPath(); g.roundRect ? g.roundRect(1, 1, 94, 134, 9) : g.rect(1, 1, 94, 134); g.fill(); g.strokeStyle = c ? '#9c8a62' : '#e2c06a'; g.lineWidth = 3; g.stroke();
   if (c) { const red = c.s === 'H' || c.s === 'D', s = SUITS[c.s] || c.s; g.fillStyle = red ? '#b0141f' : '#0e0e12'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '700 34px Georgia'; g.fillText(c.r, 26, 26); g.font = '700 54px Georgia'; g.fillText(s, 52, 84); }
+    g.font = '900 49px Arial'; g.fillText(c.r, 48, 36, 80); g.font = '800 58px Arial'; g.fillText(s, 48, 96, 82); }
   else { g.strokeStyle = '#e2c06a'; g.lineWidth = 2; g.strokeRect(10, 10, 76, 116); g.fillStyle = '#e2c06a'; g.font = '700 40px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';  }
   const t = tex(k, low);
   if (!c && typeof Image !== 'undefined') {
@@ -77,7 +78,7 @@ function cardTex(c0, low) {
 function dieMats(low) {
   const P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
   return [3, 4, 1, 6, 2, 5].map(v => { const k = cvs(64, 64), g = k.getContext('2d'); g.fillStyle = '#f3ead2'; g.fillRect(0, 0, 64, 64); g.fillStyle = v === 1 ? '#b3202a' : '#1a1414';
-    for (const [x, y] of P[v]) { g.beginPath(); g.arc(32 + x * 17, 32 + y * 17, v === 1 ? 9 : 6.5, 0, 7); g.fill(); } return new THREE.MeshBasicMaterial({ map: tex(k, low) }); });
+    for (const [x, y] of P[v]) { g.beginPath(); g.arc(32 + x * 17, 32 + y * 17, v === 1 ? 11 : 8, 0, 7); g.fill(); } return new THREE.MeshBasicMaterial({ map: tex(k, low) }); });
 }
 function signFor(T, low) {
   const c = cvs(384, 96), g = c.getContext('2d'), t = tex(c, low);
@@ -245,7 +246,7 @@ export function dicePath(t, from, wall, to, felt, size) {   // t 0..1 -> [x, y, 
   return [wall[0] + (to[0] - wall[0]) * k, rest + hop, wall[2] + (to[2] - wall[2]) * k];
 }
 function buildDice(T, low) {
-  DICE.size = 0.12; const mats = dieMats(low), g = new THREE.BoxGeometry(DICE.size, DICE.size, DICE.size);
+  DICE.size = 0.16; const mats = dieMats(low), g = new THREE.BoxGeometry(DICE.size, DICE.size, DICE.size);
   const TO = [[-0.2, -0.08], [0.13, 0.0]];
   const dice = [0, 1].map(i => { const d = new THREE.Mesh(g, mats); d.position.set(TO[i][0], DICE.felt + DICE.size / 2, TO[i][1]); d.quaternion.copy(dieBase(i ? 1 : 6)); T.group.add(d); return d; });
   const chips = T.chips = chipLayer(T, DICE.felt + 0.001);
@@ -463,9 +464,12 @@ function blackjackLens(T,cam,canvas,panel){
 export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   try { globalThis.__ensureCasinoTables?.(); } catch {}   // [v659]
   const T = TABLES.get(id), cam = tableView?.camera, W = tableView?.walker?.w, canvas = tableView?.canvas; if (!T || !cam || !W || !canvas) return null;
-  const lens=T.game==='blackjack'?blackjackLens(T,cam,canvas,tableView.panel):null;
+  const close = mobileTableView() && T.game!=='slots' ? closeTableCamera(cam,canvas,T.group,
+    ()=>T.game==='blackjack'?[-.70,.70,BJ.felt+.025,.22,1.04]:[-.68,.68,DICE.felt+.10,-.68,.63],
+    ()=>[tableView.panel,document.querySelector('.cas-ov.on .cas-head')]) : null;
+  const lens=!close&&T.game==='blackjack'?blackjackLens(T,cam,canvas,tableView.panel):null;
   // First person stays at the physical station. Only the HUD can submit a play.
-  if (tableView.worldEye) {
+  if (tableView.worldEye && !close) {
     let active=true;
     const originalZoom=cam.zoom,priorLens=W.casinoLens;
     if(lens)W.casinoLens=lens.fit;
@@ -502,7 +506,7 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
     if (portrait) { const shift = (1 - f) * d * tn; tgt.y -= shift * Math.cos(a); tgt.addScaledVector(ez, shift * Math.sin(a)); pos.y -= shift * Math.cos(a); pos.addScaledVector(ez, shift * Math.sin(a)); }
     dummy.position.copy(pos); dummy.up.set(0, 1, 0); dummy.lookAt(tgt);
   };
-  W.camHook = (dt) => { if (!alive) return; goal(); const k = 1 - Math.exp(-Math.min(0.1, dt || 0.016) * 5); cam.position.lerp(pos, k); cam.quaternion.slerp(dummy.quaternion, k);
+  W.camHook = (dt) => { if (!alive) return; if(close){close.tick();}else{goal(); const k = 1 - Math.exp(-Math.min(0.1, dt || 0.016) * 5); cam.position.lerp(pos, k); cam.quaternion.slerp(dummy.quaternion, k);}
     lens?.fit();if (W.joy) { W.joy.on = false; W.joy.x = 0; W.joy.y = 0; } if (W.keys) for (const c in W.keys) W.keys[c] = false; };
   tableView.lock?.(true); T.setView(true); document.body.classList.add('pfp-seated');
   const body = W.body && W.body.isObject3D ? W.body : null, bodyVis = body ? body.visible : true; if (body) body.visible = false;   // [v669] your own pirate stood between the camera and the felt
@@ -514,5 +518,5 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   const stop = (e) => { if (own(e)) e.stopImmediatePropagation(); };
   const ev = [['pointerdown', onDown], ['pointerup', onUp], ['pointermove', stop], ['mousedown', stop], ['mouseup', stop], ['click', stop], ['touchstart', stop], ['touchend', stop], ['wheel', stop], ['contextmenu', stop]];
   for (const [n, fn] of ev) addEventListener(n, fn, { capture: true, passive: false });
-  return { table: T, exit() { if (!alive) return; alive = false; for (const [n, fn] of ev) removeEventListener(n, fn, { capture: true }); W.camHook = prev;lens?.dispose(); if (body) body.visible = bodyVis; document.body.classList.remove('pfp-seated'); T.setView(false); tableView.lock?.(false); } };
+  return { table: T, exit() { if (!alive) return; alive = false; for (const [n, fn] of ev) removeEventListener(n, fn, { capture: true }); W.camHook = prev;close?.dispose();lens?.dispose(); if (body) body.visible = bodyVis; document.body.classList.remove('pfp-seated'); T.setView(false); tableView.lock?.(false); } };
 }

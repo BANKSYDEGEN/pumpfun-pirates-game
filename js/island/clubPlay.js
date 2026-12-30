@@ -1,3 +1,4 @@
+import {mobileTableView,closeTableCamera} from '../casino/mobileTableView.js';
 import * as T from 'three';
 import {POKER,RISE} from './casinoClub.js';
 
@@ -56,10 +57,10 @@ function paper(c){
    }
    g.fillStyle=col;
    for(let k=0;k<2;k++){
-     g.font='bold 41px Georgia';g.fillText(rank,27,28,44);g.font='34px Georgia';g.fillText(suit,26,64);
+     g.font='900 56px Arial';g.fillText(rank,35,36,65);g.font='700 39px Arial';g.fillText(suit,30,81);
      g.translate(160,224);g.rotate(Math.PI);
    }
-   g.font='88px Georgia';g.fillText(suit,80,111);
+   g.font='900 65px Arial';g.fillText(rank,80,108,114);g.font='800 58px Arial';g.fillText(suit,80,158,102);
    g.strokeStyle='#b49054';g.strokeRect(48,35,64,2);g.strokeRect(48,185,64,2);
  });
 }
@@ -69,7 +70,7 @@ function pipMat(n){
    g.fillStyle=grad;g.fillRect(0,0,96,96);g.strokeStyle='#847057';g.strokeRect(0,0,96,96);
    const points=n===1?[[0,0]]:[[-1,-1],[1,1]];
    if(n>=4)points.push([-1,1],[1,-1]);if(n===6)points.push([-1,0],[1,0]);if(n===3||n===5)points.push([0,0]);
-   for(const [x,y] of points){g.fillStyle=n===1?'#b61d2f':'#1d1818';g.beginPath();g.arc(48+x*29,48+y*29,n===1?13:9,0,TAU);g.fill();}
+   for(const [x,y] of points){g.fillStyle=n===1?'#b61d2f':'#1d1818';g.beginPath();g.arc(48+x*29,48+y*29,n===1?15:11,0,TAU);g.fill();}
  });
 }
 function die(t,v,x,z,size,seed,toss){
@@ -286,7 +287,9 @@ export function seatCamera(t,cam){
 export function occupy(id,view,toggle){
  const t=rooms.get(id),cam=view?.camera,walker=view?.walker?.w,canvas=view?.canvas;
  if(!t||!cam||!walker||!canvas)return null;
- const orig=walker.camHook,body=walker.body,vis=body?.visible,old=cam.fov,eye=!!view.worldEye;
+ const orig=walker.camHook,body=walker.body,vis=body?.visible,old=cam.fov,close=mobileTableView()&&t.game!=='bar'?closeTableCamera(cam,canvas,t.group,
+   ()=>t.game==='blackjack'?[-.73,.73,.025,.35,1.24]:t.game==='draw'?[-.71,.71,.04,.19,.84]:[-.72,.72,.13,-.45,.49],
+   ()=>[document.querySelector('.dbl .cap'),document.querySelector('.dbl .moves')]):null,eye=!!view.worldEye&&!close;
  let raf=0,down=null,alive=true;
  active=t;view.lock?.(true);if(!eye&&body)body.visible=false;
  document.body.classList.add('pfp-seated');
@@ -315,7 +318,7 @@ export function occupy(id,view,toggle){
  const cancel=()=>{down=null;};
  for(const ev of events)addEventListener(ev,select,true);
  if(eye){addEventListener('pointercancel',cancel,true);addEventListener('blur',cancel,true);}
- const hook=()=>{cam.fov=old;seatCamera(t,cam);roomTick(t,performance.now());};
+ const hook=()=>{cam.fov=old;if(close)close.tick();else seatCamera(t,cam);roomTick(t,performance.now());};
  if(eye){const tick=now=>{if(!alive)return;roomTick(t,now);raf=requestAnimationFrame(tick);};raf=requestAnimationFrame(tick);}
  else{walker.camHook=hook;hook();}
  return ()=>{
@@ -325,7 +328,7 @@ export function occupy(id,view,toggle){
    else{
       if(walker.camHook===hook)walker.camHook=orig;
       if(body)body.visible=vis;
-      cam.fov=old;cam.updateProjectionMatrix();
+      cam.fov=old;close?.dispose();cam.updateProjectionMatrix();
    }
    active=null;view.lock?.(false);document.body.classList.remove('pfp-seated');
    clear(t);t.key='';t.last=null;t.drink='';
