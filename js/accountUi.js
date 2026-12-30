@@ -106,6 +106,7 @@ export function renderProfile(sec) {
     copy.innerHTML='<h4 class="acct-subh">LOCAL PROGRESS COPY</h4><p class="pf-note">Save a private reference of this browser’s last saved Booty, ship upgrades, gear and stats. It is not a server inventory backup or an automatic restore. No account changes or upload.</p><div class="pf-row acct-row"><button type="button" class="ghost" data-progress-copy>DOWNLOAD LOCAL COPY</button></div><small class="acct-msg" role="status" aria-live="polite" data-progress-msg></small>';
     sec.append(copy);
     const button=copy.querySelector('[data-progress-copy]'),msg=copy.querySelector('[data-progress-msg]');
+    if(A()?.hasAccountRecovery?.()){const recovery=document.createElement('button');recovery.type='button';recovery.className='ghost';recovery.textContent='DOWNLOAD UNCONFIRMED COPY';copy.querySelector('.acct-row').append(recovery);recovery.onclick=()=>{const r=A()?.exportAccountRecovery();msg.textContent=r?.ok?'Private unsynced copy requested. Not an automatic restore.':r?.error||'Copy unavailable. Keep this tab open.';};}
     button.onclick=()=>{
       const r=A()?.exportLocalProgress();
       msg.textContent=r?.ok?'Local download requested. Keep it private.'+(r.omittedFields?' Some unsupported fields were not included; keep this browser data.':''):(r?.error||'Local copy unavailable. Keep this browser data.');
@@ -141,6 +142,7 @@ function boot() {
   if (note) setTimeout(() => toast(note), 600);
   Promise.resolve(A().check()).then(()=>homeRow()).catch(()=>{}); // logged out elsewhere (password changed)? -> back to this device's own save
 }
+addEventListener('pfp-account-recovery',()=>toast('Unsynced local copy kept. Open PROFILE → ACCOUNT to download it before reloading.'));
 addEventListener('pfp-acct', (e) => { if (e.detail?.out) location.reload(); else homeRow(); });
 if (document.readyState === 'complete') setTimeout(boot, 0); else addEventListener('load', () => setTimeout(boot, 0), { once: true });
 window.PFP_ACCT_UI = { openLogin, closeLogin, renderProfile, nameTaken };

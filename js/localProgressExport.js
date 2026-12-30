@@ -66,3 +66,16 @@ export function localProgressCopy(storage,{levels,skins,gearSlots,build},now=()=
  if(before.some((value,i)=>value!==after[i]))throw Error('Local save changed while making the copy. Retry.');
  return {format:'pfp-local-progress-copy-v1',build,exportedAt:now(),localSnapshotOnly:true,notForAutomaticImport:true,omittedFields:omitted,profile};
 }
+
+// A tab owns only the account/device scope it loaded. No credentials leave this closure.
+export function createAccountPageGuard(storage){
+ const read=()=>{try{const raw=storage.getItem('pfp_acct_v1'),dk=storage.getItem('pfp_pvp_dk_v1');if(raw===null)return {token:null,dk};const token=JSON.parse(raw)?.token;return typeof token==='string'&&token.length?{token,dk}:null;}catch{return null;}};
+ let page=read();const matches=(a,b)=>!!a&&!!b&&a.token===b.token&&a.dk===b.dk;
+ const samePage=()=>{const now=read();if(page&&now&&page.token===null&&page.dk===null&&now.token===null)page=now;return matches(page,now);};
+ return {samePage,request(){if(!samePage())return ()=>false;const issued=read();return ()=>samePage()&&matches(issued,read());},adopt(){page=read();return !!page;}};
+}
+// Preserve only whitelisted progress, never tokens, identity, receipts or a restore path.
+export function accountRecoveryCopy(profiles,schema,now=()=>new Date().toISOString()){
+ const copies=[],seen=new Set();for(const p of profiles.slice(0,3)){if(!p)continue;try{const raw=JSON.stringify({profiles:{device:p}}),copy=localProgressCopy({getItem:k=>k==='pfp_pvp_save_v1'?raw:null},schema,now),tag=JSON.stringify(copy.profile);if(!seen.has(tag)){seen.add(tag);copies.push(copy);}}catch{}}
+ return copies.length?{format:'pfp-unconfirmed-account-copy-v1',localSnapshotOnly:true,notForAutomaticImport:true,snapshots:copies}:null;
+}

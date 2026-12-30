@@ -1,5 +1,5 @@
 import {BUILD_VERSION} from './buildVersion.js';
-import { localProgressCopy } from './localProgressExport.js';
+import { localProgressCopy, createAccountPageGuard, accountRecoveryCopy } from './localProgressExport.js';
 import {itemInfo as receiptItemInfo,KEY_RE as receiptKeyRe} from './inventory/catalog.js';
 import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear,rememberSignedAura,clearAuraProof,auraProof,createOwnerAuraPreview} from './collectionAuthority.js';
 // PUMPFUN PIRATES · PvP progress saving.
@@ -306,6 +306,7 @@ async function syncDeviceBody(body, keepalive, beforeApply, expectedScope=null) 
 function devFlush(keepalive = false) {
   clearTimeout(devTimer); devTimer = 0;
   return (devChain = devChain.then(() => {
+    if(!accountWriteGuard.samePage()||(!session()&&!acct()&&ls.get(ACCT_KEY)))return accountStale(preserveAccountRecovery(devPending));
     const body = devPending, expectedScope=devPendingIdleScope;
     devPending = null; devPendingIdleScope=null;
     if (!body || !PVP_FN_URL || session() || group || acct()) return { ok: true, device: true };
@@ -320,6 +321,7 @@ async function deviceShopResult(pending, ms) {
   } finally { if (timer) clearTimeout(timer); }
 }
 function devSyncNow(p, ms = 0) {
+  if(!accountWriteGuard.samePage()||(!session()&&!acct()&&ls.get(ACCT_KEY))){preserveAccountRecovery(p);return Promise.resolve(null);}
   devPending = p || readDevice(); devPendingIdleScope=idleSaveScope()?.key??null;
   return deviceShopResult(devFlush(), ms);
 }
@@ -688,8 +690,8 @@ export async function wavesScore(e) {
   const s = session();
   return api('waves_score', { ...(s ? { token: s.token } : { dk: deviceKey() }), run: e.run, wallet: e.wallet, name: e.name || null, score: e.score | 0, wave: e.wave | 0, sunk: e.sunk | 0, duration_s: e.duration_s | 0, ...(e.mode === 'daily' ? { mode: 'daily', seed: e.seed } : {}) });
 }
-export function readDevice() { let all; try { all = JSON.parse(ls.get(DEVICE_KEY) || '{}'); } catch { all = {}; } return cleanProfile(all.profiles?.device); }
-function writeDevice(p) { if (acctFrozen) return; let all; try { all = JSON.parse(ls.get(DEVICE_KEY) || '{}'); } catch { all = {}; } all.profiles = all.profiles || {}; all.profiles.device = { ...p, updated: Date.now() }; ls.set(DEVICE_KEY, JSON.stringify(all)); }
+export function readDevice() { const current=accountWriteGuard.request();if(!current())return lastAccountSave?cleanProfile(lastAccountSave):blankProfile();const raw=ls.get(DEVICE_KEY);let all;try{all=JSON.parse(raw||'{}');}catch{all={};}if(!current()||ls.get(DEVICE_KEY)!==raw)return lastAccountSave?cleanProfile(lastAccountSave):blankProfile();return cleanProfile(all.profiles?.device); }
+function writeDevice(p) { if(acctFrozen)return false;const current=accountWriteGuard.request();if(!current()){preserveAccountRecovery(p);return false;}const raw=ls.get(DEVICE_KEY);let all;try{all=JSON.parse(raw||'{}');}catch{all={};}all.profiles=all.profiles||{};all.profiles.device={...p,updated:Date.now()};if(!current()||ls.get(DEVICE_KEY)!==raw){preserveAccountRecovery(p);return false;}const value=JSON.stringify(all);ls.set(DEVICE_KEY,value);if(!current()||ls.get(DEVICE_KEY)!==value){preserveAccountRecovery(p);return false;}lastAccountSave=JSON.parse(JSON.stringify(all.profiles.device));return true;}
 // [t1716u] Harbor skin the player chose (Battle Royale / island SHIP SKINS). Waves wears this — never the old Waves-only unlock list.
 export function harborEquippedSkinId() {
   try {
@@ -707,7 +709,7 @@ export const v6Legacy = (p) => v6Legacy0(p, isBlank(p), Object.fromEntries(Objec
 const entrySyncs = new WeakMap();
 export async function loadEntryProfile(ready) {
   await ownerReady;
-  if (!PVP_FN_URL || session() || acct() || ownerAll || group || devPending || acctFrozen) return null;
+  if (!PVP_FN_URL || session() || acct() || ownerAll || group || devPending || acctFrozen || ls.get(ACCT_KEY) || !accountWriteGuard.samePage()) return null;
   const dk = deviceKey();
   if (ls.get(DK_KEY) !== dk) return null; // storage disabled
   const body = readDevice(), ticket = {};
@@ -737,6 +739,7 @@ export async function loadEntryProfile(ready) {
 
 // Load: the device save, or (when a wallet is linked) the wallet's save if it has progress. Never throws.
 export async function loadProfile(ticket,entry) {
+  if(!accountWriteGuard.samePage())throw Error('Account changed; reload after downloading your local copy.');
   requireEntryCurrent(entry);
   const started = entrySyncs.get(ticket);
   entrySyncs.delete(ticket);
@@ -751,6 +754,7 @@ async function loadProfile0(entry) {
   await ownerReady; requireEntryCurrent(entry);
   if(legacyLogoutPresent()){const r=await recoverLegacyLogout();if(r.ok||r.reload){location.reload();throw Error("Account state changed. Reloading.");}if(legacyLogoutPresent())throw Error("Logout not confirmed. Retry before entering Harbor; saved progress is preserved.");requireEntryCurrent(entry);}
   const dev = readDevice(), s = session(); group = null;
+  if(!accountWriteGuard.samePage())throw Error('Account changed; reload after downloading your local copy.');if(!s&&ls.get(ACCT_KEY)&&!acct()){preserveAccountRecovery(dev);throw Error('Account session expired. Log in again; unsynced local copy kept.');}
   if (!s && ownerAll) { // [v92] owner-only shared save: first sync adds this device's gold once (max of each upgrade)
     try { const j = await api('group_sync', { dk: deviceKey(), profile: dev, delta: 0 },entryRequest(entry)); requireEntryCurrent(entry); const g = cleanProfile({ ...dev, gold: j.gold, levels: j.levels });
       group = { base: g.gold }; writeDevice(g); return { profile: g, source: 'group', seeded: !!j.seeded }; }
@@ -890,6 +894,7 @@ function flushWalletSave(keepalive=false) {
   return inflight;
 }
 export function saveProfile(profile, { now = false, keepalive = false, background = false } = {}) {
+  if(!acctFrozen&&!accountWriteGuard.samePage()){const kept=preserveAccountRecovery(profile);return Promise.resolve(accountStale(kept));}
   const walletIdentity=observeWalletSaveIdentity();
   if (legacyLogoutPresent()) return Promise.resolve({ok:false,error:"Logout pending; retry before playing."});
   if (acctFrozen) return Promise.resolve({ ok: true, frozen: true }); // [v106] this device just switched pirates: nothing more is saved until the reload
@@ -898,8 +903,9 @@ export function saveProfile(profile, { now = false, keepalive = false, backgroun
   // Any non-skipped write cancels old acknowledgement, even if same body.
   // Later confirmations must come from a new actual network request.
   idleSaveAck=null; idleSaveAttempt++;
-  writeDevice(p);
+  if(!writeDevice(p))return Promise.resolve(accountStale(preserveAccountRecovery(p)));
   const s = session();
+  if(!s&&!acct()&&ls.get(ACCT_KEY)){const kept=preserveAccountRecovery(p);return Promise.resolve({ok:false,status:401,error:kept?'Account session expired. Local copy kept.':'Keep this tab open and download local progress.'});}
   if (!s && group) { gPending = p; if (now || keepalive) { clearTimeout(gTimer); return groupFlush(keepalive); } if (!gTimer) gTimer = setTimeout(groupFlush, 3000); return Promise.resolve({ ok: true, queued: true }); }
   if (!s && acct()) { acctPending = p; if (acctBought) { acctBought = false; acctUnhold(); } if (now || keepalive) return acctFlush(keepalive); if (!acctTimer) acctTimer = setTimeout(acctFlush, ACCT_SYNC_MS); return Promise.resolve({ ok: true, account: true }); } // [v106]
   if (!s) { devPending = p; devPendingIdleScope=idleSaveScope()?.key??null; if (now || keepalive) return devFlush(keepalive); if (!devTimer) devTimer = setTimeout(devFlush, DEV_SYNC_MS); return Promise.resolve({ ok: true, device: true }); }
@@ -1080,6 +1086,27 @@ export const takenByAccount = (n) => !!n && nameAccount.toLowerCase() === String
 // Logging in keeps this device's own save aside (pfp_acct_guest_v1); LOG OUT brings it back (or starts fresh on the device that
 // set the password, whose old key was retired).
 const ACCT_KEY = 'pfp_acct_v1', GUEST_KEY = 'pfp_acct_guest_v1', ACCT_NOTE_KEY = 'pfp_acct_note', ACCT_SYNC_MS = 10000;
+const accountWriteGuard=createAccountPageGuard(localStorage);
+let lastAccountSave=null,acctFlightBody=null,accountRecoveryRecord=null,accountRecoverySig=null,accountRecoveryCount=0;
+const RECOVERY_PREFIX='pfp_account_recovery_v1:';
+// Capture the original scope before any later save or account switch.
+try{const current=accountWriteGuard.request(),raw=localStorage.getItem(DEVICE_KEY);if(current()&&localStorage.getItem(DEVICE_KEY)===raw){const first=JSON.parse(raw||'null')?.profiles?.device;if(first&&typeof first==='object')lastAccountSave=first;}}catch{}
+const accountStale=(kept=true)=>({ok:false,status:409,error:kept?'Account changed in another tab. Unsynced copy kept; download it before reloading.':'Account changed. Keep this tab open and download its unsynced copy.'});
+const copySchema=()=>({levels:UPGRADES.map(u=>u.id),skins:['classic',...PVP_SKIN_TIERS.map(t=>t.id),...PVP_UNLOCK_SKINS.map(t=>t.id)],gearSlots:GEAR_SLOTS,build:BUILD_VERSION});
+function preserveAccountRecovery(extra=null){
+ const candidates=[acctFlightBody,acctPending,extra??lastAccountSave];
+ const record=accountRecoveryCopy(candidates,copySchema());if(!record)return !candidates.some(Boolean);
+ const sig=JSON.stringify(record.snapshots.map(c=>c.profile));accountRecoveryRecord=record;
+ if(sig===accountRecoverySig)return true;
+ // Never replace an existing record. A full browser keeps the current copy in memory.
+ if(accountRecoveryCount>=4)return false;
+ try{const key=RECOVERY_PREFIX+reqId(),raw=JSON.stringify(record);if(localStorage.getItem(key)!==null)throw Error('archive collision');localStorage.setItem(key,raw);if(localStorage.getItem(key)!==raw)throw Error('archive write');accountRecoveryCount++;accountRecoverySig=sig;try{dispatchEvent(new Event('pfp-account-recovery'));}catch{}return true;}catch{return false;}
+}
+function recoveryReference(){
+ const record=accountRecoveryRecord; // never expose a previous account's archived progress after navigation/reload
+ return record?.format==='pfp-unconfirmed-account-copy-v1'&&Array.isArray(record.snapshots)?accountRecoveryCopy(record.snapshots.slice(0,3).map(s=>s?.profile),copySchema()):null;
+}
+
 function acct() { try { const a = JSON.parse(ls.get(ACCT_KEY) || 'null'); return a && a.token && Date.parse(a.expires_at) > Date.now() ? a : null; } catch { return null; } }
 export function directObjectiveEligible(){
  if(acctFrozen)return null;
@@ -1126,15 +1153,18 @@ function acctUnhold() { acctHeld = 0; acctBought = false; }
 function acctBoughtFor(price) { if (acctPending) acctPending.gold = Math.max(0, acctPending.gold - (price | 0)); acctBought = true; }
 const newDk = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return b64(a).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 function acctFlush(keepalive = false) {
+  const current=accountWriteGuard.request(),same=()=>!acctFrozen&&current();
+  if(!same())return Promise.resolve(accountStale(acctFrozen||preserveAccountRecovery()));
   clearTimeout(acctTimer); acctTimer = 0;
   return (devChain = devChain.then(async () => {
+    if(!same())return accountStale(acctFrozen||preserveAccountRecovery());
     if(legacyLogoutPresent())return {ok:false,error:'Logout pending; retry before playing.'};
-    const a = acct(); if (!a || a.owner || !PVP_FN_URL || acctFrozen) { acctPending = null; return { ok: true }; }
+    const a = acct(); if(!a&&ls.get(ACCT_KEY)){const kept=preserveAccountRecovery();return {ok:false,status:401,error:kept?'Account session expired. Unsynced copy kept.':'Keep this tab open and download the unsynced copy.'};} if (!a || a.owner || !PVP_FN_URL || acctFrozen) { acctPending = null; return { ok: true }; }
     if (acctHeld && Date.now() - acctHeld < 4000) { if (!acctTimer) acctTimer = setTimeout(acctFlush, 1000); return { ok: true, held: true }; }
-    const body = acctPending || readDevice(); acctPending = null;
-    try { const j = await api('acct_sync', { dk: deviceKey(), acct: a.token, profile: body }, { keepalive }); takeShop(j);
+    const body = acctPending || readDevice(); acctPending = null; acctFlightBody=body;
+    try { const j = await api('acct_sync', { dk: deviceKey(), acct: a.token, profile: body }, { keepalive, receiptCurrent:same }); if(!same())return accountStale(preserveAccountRecovery(body)); takeShop(j);
       if (j.expires_at) ls.set(ACCT_KEY, JSON.stringify({ ...a, expires_at: j.expires_at, name: j.name || a.name }));
-      const x = j.acct; if (!x) return { ok: true, account: true, shop: j };
+      const x = j.acct; if (!x) { acctFlightBody=null; return { ok: true, account: true, shop: j }; }
       const drift = (x.gold | 0) + (x.pend | 0) - body.gold, sd = {}; let sAny = false;
       for (const k of Object.keys(body.stats)) { sd[k] = (x.stats?.[k] | 0) - (body.stats[k] | 0); if (sd[k]) sAny = true; }
       const up = Object.keys(body.levels).some(k => (x.levels?.[k] | 0) > (body.levels[k] | 0));
@@ -1143,15 +1173,16 @@ function acctFlush(keepalive = false) {
         writeDevice(cleanProfile({ ...d, gold: Math.max(0, d.gold + drift), stats: Object.fromEntries(Object.keys(d.stats).map(k => [k, Math.max(0, (d.stats[k] | 0) + (sd[k] | 0))])),
           levels: up ? Object.fromEntries(Object.keys(d.levels).map(k => [k, Math.max(d.levels[k] | 0, x.levels?.[k] | 0)])) : d.levels }));
         try { dispatchEvent(new CustomEvent('pfp-group-sync', { detail: { drift, levels: up ? x.levels : null, stats: sAny ? sd : null } })); } catch {} }
-      return { ok: true, account: true, shop: j };
+      acctFlightBody=null; return { ok: true, account: true, shop: j };
     } catch (e) {
-      if(e.staleCollection)return {ok:false,status:409};
-      if (e.status===401&&legacyLogoutSyncing) { if(!acctPending)acctPending=body;return {ok:false,status:401,error:'Account save not acknowledged.'}; }
-      if (e.status === 401) { acctDrop('You were logged out (the password was changed or the session ended). This device is back to its own save.'); return { ok: false, status: 401 }; }
-      if (!acctPending) acctPending = body; if (!acctTimer) acctTimer = setTimeout(acctFlush, 5000); return { ok: false, error: e.message, status: e.status };
+      if(!same())return accountStale(preserveAccountRecovery(body));
+      if(e.staleCollection){if(!acctPending)acctPending=body;acctFlightBody=null;return {ok:false,status:409};}
+      if (e.status===401&&legacyLogoutSyncing) { if(!acctPending)acctPending=body;acctFlightBody=null;return {ok:false,status:401,error:'Account save not acknowledged.'}; }
+      if (e.status === 401) { if(!acctPending)acctPending=body;const dropped=acctDrop('You were logged out (the password was changed or the session ended). This device is back to its own save.');if(dropped)acctFlightBody=null;return {ok:false,status:401,...(!dropped?{error:'Keep this tab open and download the unsynced copy before logging in.'}:{})}; }
+      if (!acctPending) acctPending = body; acctFlightBody=null; if (!acctTimer) acctTimer = setTimeout(acctFlush, 5000); return { ok: false, error: e.message, status: e.status };
     } }));
 }
-async function acctSyncNow(p, ms = 0) { if (p) acctPending = p; const r = acctFlush(); const o = ms ? await Promise.race([r, new Promise(res => setTimeout(() => res(null), ms))]) : await r; return o?.shop || null; }
+async function acctSyncNow(p, ms = 0) { if(!accountWriteGuard.samePage()){preserveAccountRecovery();return null;} if (p) acctPending = p; const r = acctFlush(); const o = ms ? await Promise.race([r, new Promise(res => setTimeout(() => res(null), ms))]) : await r; return o?.shop || null; }
 // this device leaves the account: its own save (kept aside at login) comes back, or a fresh start on a retired key
 function acctRestore() {
   clearCollectionAccount();acctFreeze(); let g = null; try { g = JSON.parse(ls.get(GUEST_KEY) || 'null'); } catch {}
@@ -1159,17 +1190,21 @@ function acctRestore() {
   if (g && typeof g.dk === 'string') { ls.set(DK_KEY, g.dk); ls.set(DEVICE_KEY, g.save ?? null); ls.set('pfp_name', g.name ?? null); if (g.session) ls.set(SESSION_KEY, g.session); }
   else { ls.set(DK_KEY, newDk()); ls.set(DEVICE_KEY, null); ls.set('pfp_name', null); }
 }
-function acctDrop(why) { adoptCollection(null); acctRestore(); if (why) ls.set(ACCT_NOTE_KEY, why); try { dispatchEvent(new CustomEvent('pfp-acct', { detail: { out: true, why } })); } catch {} }
+function acctDrop(why) { if(!accountWriteGuard.samePage()||!preserveAccountRecovery(lastAccountSave||readDevice()))return false; adoptCollection(null); acctRestore(); if (why) ls.set(ACCT_NOTE_KEY, why); try { dispatchEvent(new CustomEvent('pfp-acct', { detail: { out: true, why } })); } catch {} return true; }
 export const acctNote = () => { const n = ls.get(ACCT_NOTE_KEY); if (n) ls.set(ACCT_NOTE_KEY, null); return n || ''; };
 // SET PASSWORD for this pirate's name (the device that owns the name). Returns { ok, name } or { ok: false, error, taken }.
 export async function acctSetPassword(pw, name = ls.get('pfp_name') || '') {
+  if(!accountWriteGuard.samePage())return accountStale(preserveAccountRecovery());
   if(legacyLogoutPresent())return {ok:false,error:"Recover pending logout first."};
   if (!PVP_FN_URL) return { ok: false, error: 'offline' }; if (acct()) return { ok: false, error: 'already logged in' };
   await ownerReady; const s = session(), nd = ownerAll ? null : newDk();
   if (!s && !ownerAll) await devSyncNow(readDevice(), 4000).catch(() => {}); // the server copy is current first
-  try { const j = await api('acct_set', { dk: deviceKey(), ...(nd ? { newdk: nd } : {}), name: String(name).trim().slice(0, 20), pw, profile: readDevice(), ...(s ? { token: s.token } : {}) });
+  const dk=deviceKey(),current=accountWriteGuard.request();if(!current())return accountStale(preserveAccountRecovery());
+  try { const j = await api('acct_set', { dk, ...(nd ? { newdk: nd } : {}), name: String(name).trim().slice(0, 20), pw, profile: readDevice(), ...(s ? { token: s.token } : {}) },{receiptCurrent:current});if(!current())return accountStale(preserveAccountRecovery());
     if (j.rotated && nd) ls.set(DK_KEY, nd); claimAuth = null; // this device now uses its new key (the old one is retired)
     ls.set(GUEST_KEY, null); ls.set(ACCT_KEY, JSON.stringify({ token: j.token, name: j.name, owner: !!j.owner, expires_at: j.expires_at }));
+    if(legacyRawAccount()?.token!==j.token||(j.rotated&&ls.get(DK_KEY)!==nd)||(!j.rotated&&ls.get(DK_KEY)!==dk))return {ok:false,error:'Account setup not fully stored. Keep this browser data.'};
+    accountWriteGuard.adopt();lastAccountSave=readDevice();
     if (j.name && j.name !== ls.get('pfp_name')) ls.set('pfp_name', j.name); takeShop(j);
     try { dispatchEvent(new CustomEvent('pfp-acct', { detail: { set: true, name: j.name } })); } catch {}
     return { ok: true, name: j.name };
@@ -1177,10 +1212,13 @@ export async function acctSetPassword(pw, name = ls.get('pfp_name') || '') {
 }
 // LOG IN on this device: keeps this device's own save aside, takes the account's save. The caller reloads the page.
 export async function acctLogin(name, pw) {
+  if(!accountWriteGuard.samePage())return accountStale(preserveAccountRecovery());
   if(legacyLogoutPresent())return {ok:false,error:"Recover pending logout first."};
   if (!PVP_FN_URL) return { ok: false, error: 'offline' };
   if (acct()) return { ok: false, error: 'Log out first.' };
-  try { const j = await api('acct_login', { dk: deviceKey(), name: String(name || '').trim().slice(0, 20), pw });
+  if(ls.get(ACCT_KEY)&&!preserveAccountRecovery(lastAccountSave||readDevice()))return {ok:false,error:'Keep this browser open and download its unsynced copy before logging in.'};
+  const dk=deviceKey(),current=accountWriteGuard.request();if(!current())return accountStale(preserveAccountRecovery());
+  try { const j = await api('acct_login', { dk, name: String(name || '').trim().slice(0, 20), pw },{receiptCurrent:current});if(!current())return accountStale(preserveAccountRecovery());
     acctFreeze(); // the guest's in-memory save never lands on the account (page-close save etc.): frozen until the reload
     if (!ls.get(GUEST_KEY)) ls.set(GUEST_KEY, JSON.stringify({ dk: deviceKey(), save: ls.get(DEVICE_KEY), name: ls.get('pfp_name'), session: ls.get(SESSION_KEY) }));
     ls.set(SESSION_KEY, null); // the account's save is used here (LINK WALLET again any time for the wallet's save + boost)
@@ -1277,6 +1315,7 @@ function recoverLegacyLogout(){
 }
 export async function acctLogout(){
  if(legacyLogoutPresent())return recoverLegacyLogout();
+ if(!accountWriteGuard.samePage())return accountStale(preserveAccountRecovery());
  const a=acct();if(!a)return {ok:true};
  if(legacyLogoutSyncing)return {ok:false,error:"Still syncing progress. Retry shortly."};
  legacyLogoutSyncing=true;let syncChain=null;
@@ -1297,18 +1336,21 @@ export async function acctLogout(){
 export async function acctChangePassword(old, pw) {
   if(legacyLogoutPresent())return {ok:false,error:"Recover pending logout first."};
   const a = acct(); if (!a) return { ok: false, error: 'Logged out. Log in again.' };
-  try { const j = await api('acct_change', { dk: deviceKey(), acct: a.token, old, pw }); return { ok: true, loggedOut: j.logged_out | 0 }; }
-  catch (e) { if (e.status === 401 && /log in/i.test(e.message)) acctDrop(''); return { ok: false, error: e.message, status: e.status }; }
+  const dk=deviceKey(),current=accountWriteGuard.request();if(!current())return accountStale(preserveAccountRecovery());
+  try { const j = await api('acct_change', { dk, acct: a.token, old, pw },{receiptCurrent:current});if(!current())return accountStale(preserveAccountRecovery()); return { ok: true, loggedOut: j.logged_out | 0 }; }
+  catch (e) { if(!current())return accountStale(preserveAccountRecovery()); if (e.status === 401 && /log in/i.test(e.message)) acctDrop(''); return { ok: false, error: e.message, status: e.status }; }
 }
 // the session is still alive (owner devices and page start): 401 = logged out elsewhere (password changed)
 export async function acctCheck() { if(legacyLogoutPresent()){const r=await recoverLegacyLogout();if(r.ok||r.reload){location.reload();return r;}return r;} const a = acct(); if (!a || !PVP_FN_URL) return null;
-  if (!a.owner) return acctSyncNow(null, 5000);
-  try { const j = await api('acct_sync', { dk: deviceKey(), acct: a.token }); if (j.expires_at) ls.set(ACCT_KEY, JSON.stringify({ ...a, expires_at: j.expires_at })); return j; }
-  catch (e) { if (e.status === 401) acctDrop('You were logged out (the password was changed or the session ended). This device is back to its own save.'); return null; } }
+  if(!accountWriteGuard.samePage()){preserveAccountRecovery();return null;} if (!a.owner) return acctSyncNow(null, 5000);
+  const dk=deviceKey(),current=accountWriteGuard.request();if(!current())return null;
+  try { const j = await api('acct_sync', { dk, acct: a.token },{receiptCurrent:current});if(!current())return null; if (j.expires_at) ls.set(ACCT_KEY, JSON.stringify({ ...a, expires_at: j.expires_at })); return j; }
+  catch (e) { if(!current()){preserveAccountRecovery();return null;} if (e.status === 401) acctDrop('You were logged out (the password was changed or the session ended). This device is back to its own save.'); return null; } }
 // Local-only file download. No API call, storage write, or restore path.
 export function exportLocalProgress(){
  try{
   if(acctFrozen)throw Error('Account switch pending. Keep this browser open and retry after it is confirmed.');
+  if(!accountWriteGuard.samePage())throw Error('Account changed. Use DOWNLOAD UNCONFIRMED COPY for this tab’s previous progress.');
   const copy=localProgressCopy(localStorage,{levels:UPGRADES.map(u=>u.id),skins:['classic',...PVP_SKIN_TIERS.map(t=>t.id),...PVP_UNLOCK_SKINS.map(t=>t.id)],gearSlots:GEAR_SLOTS,build:BUILD_VERSION});
   const file=new Blob([JSON.stringify(copy,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download='pumpfun-pirates-local-progress-copy.json';
@@ -1316,7 +1358,8 @@ export function exportLocalProgress(){
   return {ok:true,omittedFields:copy.omittedFields};
  }catch(e){return {ok:false,error:e.message||'Local copy unavailable. Keep this browser data.'};}
 }
-window.PFP_ACCT = { exportLocalProgress, info: accountInfo, setPassword: acctSetPassword, login: acctLogin, logout: acctLogout, changePassword: acctChangePassword, check: acctCheck, note: acctNote, takenByAccount };
+function exportAccountRecovery(){try{const copy=recoveryReference();if(!copy)throw Error('No unsynced local copy is available in this tab.');const file=new Blob([JSON.stringify(copy,null,2)],{type:'application/json'}),url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download='pumpfun-pirates-unconfirmed-copy.json';try{document.body.append(a);a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}return {ok:true};}catch(e){return {ok:false,error:e.message};}}
+window.PFP_ACCT = { exportLocalProgress, exportAccountRecovery, hasAccountRecovery:()=>!!recoveryReference(), info: accountInfo, setPassword: acctSetPassword, login: acctLogin, logout: acctLogout, changePassword: acctChangePassword, check: acctCheck, note: acctNote, takenByAccount };
 window.PFP_PVP_SAVE = { prestigeLevel, checkName, renameEverywhere, loadProfile, saveProfile, linkWallet, walletSession, signOut, kd, readDevice, harborEquippedSkinId, claimKill, fetchKillsTop, clearKillsTopCache, fetchMe };
 
 // [terrain-edit] the island's height deltas (pvp function): load = anyone (+ whether YOU are the owner, decided by the server); put = owner only
@@ -1348,6 +1391,7 @@ function signalProgressRefresh() {
 }
 addEventListener('pfp-acct', signalProgressIdentityChange);
 addEventListener('storage', e => {
+  if ((!e.key||e.key===DK_KEY||e.key===ACCT_KEY)&&!acctFrozen&&!accountWriteGuard.samePage())preserveAccountRecovery();
   if (!e.key || e.key === SESSION_KEY || e.key === DK_KEY || e.key === 'pfp_acct_v1') signalProgressIdentityChange();
 });
 function progressIdentity() {

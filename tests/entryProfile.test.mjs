@@ -83,11 +83,16 @@ test('wallet and account entry retain the existing sync path and do not pre-send
   for (const identity of [wallet,account]) {
     reset();
     storage.set(identity,JSON.stringify({wallet:'user',token:'session',expires_at}));
-    const ticket = await pv.loadEntryProfile(Promise.resolve());
+    // A logged-in account loads on a new page after acctLogin confirms/reloads.
+    // A stale guest page must not silently adopt that identity.
+    if(identity===account)await assert.rejects(pv.loadProfile(null),/Account changed/);
+    const fresh = await import('../js/pvpSave.js?entry-fresh='+identity);
+    await fresh.ownerReady;
+    const ticket = await fresh.loadEntryProfile(Promise.resolve());
     assert.equal(ticket,null);
     assert.deepEqual(calls,[]);
     reply = () => ({profile:{gold:42},rev:3});
-    await pv.loadProfile(ticket);
+    await fresh.loadProfile(ticket);
     assert.deepEqual(calls.map(r=>r.action),[identity===wallet?'load':'acct_sync']);
   }
 });
