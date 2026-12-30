@@ -1,4 +1,5 @@
-import { icon as slotIcon, names as slotNames } from './slotMarks.js';
+import { slotFace } from '../island/casinoClub.js';
+import { icon as slotIcon, names as slotNames, finishFor, neighbor } from './slotMarks.js';
 import { createParlor, sharedStation } from './parlorUi.js';
 import { lastCasinoStation } from '../island/casinoData.js';   // [Emerly casino3d]
 import { formatGoldAmount, setGoldText } from '../goldFormat.js';
@@ -317,16 +318,57 @@ const EYE_CSS = `
 `;
 // Only the existing companion controls, restacked below the cabinet glass.
 const SLOT_HUD_CSS = `
-.cas-ov.t3d[data-game=slots] .cas-box{position:relative}
+.cas-ov[data-game=slots] .cas-table-no,.cas-ov[data-game=slots] .cas-gname{color:var(--slot-light)}
+.cas-ov[data-game=slots] .cas-cab{background:linear-gradient(135deg,var(--slot-case),var(--slot-ink) 60%,var(--slot-case))}
+.cas-ov[data-game=slots] .cas-lever{border:none;background:transparent}
+.cas-ov[data-game=slots] .cas-lever:after{background:radial-gradient(circle at 35% 30%,white,var(--slot-gem) 42%,var(--slot-ink))}
+.cas-ov[data-game=slots] .cas-cab:before{display:none}
+.cas-ov[data-game=slots] .cas-reels{background:var(--slot-ink)}
+.cas-ov[data-game=slots] .cas-payguide summary{color:var(--slot-light)}
+.cas-ov .cas-slot-label{display:none}
+.cas-ov.t3d[data-game=slots] .cas-acts{display:flex;flex-wrap:nowrap;align-items:stretch}
+.cas-ov.t3d[data-game=slots] [data-a=spin]{width:auto!important;flex:1;min-width:0}
+.cas-ov.t3d[data-game=slots] .cas-slot-label{display:inline-flex;align-items:center;padding:0 13px;min-height:32px;font:bold 14px Georgia,serif;letter-spacing:.1em;border-radius:5px;color:#fff6d7;border:1px solid #dfbd7b;background:linear-gradient(115deg,var(--slot-ink),#0a1521 90%);box-shadow:inset 4px 0 var(--slot-light)}
+
+.cas-ov.t3d[data-game=slots] .cas-box{position:relative;box-sizing:border-box;max-height:48dvh!important;overflow-y:auto!important;padding:9px 10px max(9px,env(safe-area-inset-bottom))!important;border:1px solid #c59c59ad!important;background:linear-gradient(145deg,var(--slot-ink),#0a1b20ed 53%)!important;border-radius:13px!important}
+.cas-ov.t3d[data-game=slots] .cas-res{font-size:17px;min-height:23px;margin:1px 0}
+.cas-ov.t3d[data-game=slots] .cas-payline{text-align:center;margin:3px auto}
+.cas-ov.t3d[data-game=slots] .cas-payguide summary{padding:6px;box-sizing:border-box}
+.cas-ov[data-game=slots] .cas-payguide li img{width:21px;height:21px}
+.cas-ov.t3d[data-game=slots] .cas-stake-edit{width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+.cas-ov.t3d[data-game=slots] .cas-betv small{letter-spacing:.04em;font-size:9px}
+.cas-ov.t3d[data-game=slots] .cas-bets{grid-template-columns:minmax(0,1fr)}
+.cas-ov.t3d[data-game=slots] .cas-adj{min-width:36px}
+.cas-ov.t3d[data-game=slots] .cas-payguide[open] summary{position:sticky;top:-2px;background:#102823;z-index:1}
+.cas-ov.t3d[data-game=slots] .cas-betv{min-width:0;width:auto;padding:4px 3px}
+.cas-ov.t3d[data-game=slots] .cas-betv input{width:100%;box-sizing:border-box;min-width:0;font-size:16px}
+.cas-ov.t3d[data-game=slots] .cas-adjust{gap:4px}
+.cas-ov.t3d[data-game=slots] .cas-acts{gap:5px}
+.cas-ov.t3d[data-game=slots] .cas-chips{gap:4px}
+.cas-ov.t3d[data-game=slots] .cas-chip{min-width:0;min-height:0;width:clamp(43px,6vw,50px);height:clamp(43px,6vw,50px);font-size:11px}
+.cas-ov.t3d[data-game=slots] .cas-bets{margin:0}
+.cas-ov.t3d[data-game=slots] .cas-x{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
 .cas-ov.t3d[data-game=slots] .cas-eye-banner,.cas-ov.t3d[data-game=slots] .cas-ticket{display:none!important}
 .cas-ov.t3d[data-game=slots] .cas-felt{padding:2px 0!important}
 .cas-ov.t3d[data-game=slots] .cas-acts{margin:2px 0 0}
-.cas-ov.t3d[data-game=slots] .cas-payline{font-size:11px;line-height:1.3;margin:4px 0}
+.cas-ov.t3d[data-game=slots] .cas-payline{font-size:11px;line-height:1.3;margin:4px auto}
 .cas-ov.t3d[data-game=slots] .cas-payguide{padding:2px 8px;margin:2px auto;max-width:min(100%,350px)}
-.cas-ov.t3d[data-game=slots] .cas-payguide[open]{max-height:28dvh;overflow:auto;overscroll-behavior:contain}
-@media(min-width:1080px){
- .cas-ov.t3d[data-game=slots]{justify-content:flex-end!important;padding-right:16px}
- .cas-ov.t3d[data-game=slots] .cas-box{width:360px!important}
+.cas-ov.t3d[data-game=slots] .cas-payguide[open]{max-height:clamp(102px,17dvh,180px);overflow:auto;overscroll-behavior:contain}
+@media (orientation:landscape){
+ .cas-ov.t3d[data-game=slots]{justify-content:flex-end!important;padding-right:max(8px,env(safe-area-inset-right))!important;padding-bottom:max(8px,env(safe-area-inset-bottom))!important}
+ .cas-ov.t3d[data-game=slots] .cas-box{width:clamp(302px,37vw,360px)!important;max-height:calc(100dvh - 65px - env(safe-area-inset-bottom) - env(safe-area-inset-top))!important}
+ .cas-ov.t3d[data-game=slots] .cas-adj{min-width:33px}
+ .cas-ov.t3d[data-game=slots] .cas-chip{width:clamp(44px,5vw,50px);height:clamp(44px,5vw,50px)}
+ .cas-ov.t3d[data-game=slots] .cas-payguide[open]{max-height:min(31dvh,230px)}
+}
+@media(max-height:365px),(max-width:355px){
+ .cas-ov.t3d[data-game=slots] .cas-box{padding:4px 6px!important}
+ .cas-ov.t3d[data-game=slots] .cas-payguide summary{min-height:28px;padding:4px}
+ .cas-ov.t3d[data-game=slots] .cas-felt{padding:0!important}
+ .cas-ov.t3d[data-game=slots] .cas-bets{gap:2px!important;padding:0!important}
+ .cas-ov.t3d[data-game=slots] .cas-res{min-height:19px;font-size:14px}
+ .cas-ov.t3d[data-game=slots] .cas-acts{margin-top:0}
+ .cas-ov.t3d[data-game=slots] .cas-payline{margin:1px auto}
 }
 @media(pointer:coarse){
  .cas-ov.t3d[data-game=slots] .cas-btn[data-a=spin]{min-height:44px!important}
@@ -689,15 +731,15 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
 
   // ---- TREASURE SLOTS ----
   const randSym = () => SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];   // filler symbols on the moving strip (visual only)
-  function slView(reels = S.lastReels || ['seven', 'crown', 'chest']) {
+  function slView(reels = S.lastReels || finishFor(S.lastCabinet).idle) {
     const f = q('felt'), guideOpen = f.querySelector('.cas-payguide')?.open, label = s => slotNames[s] || 'Unknown';
     const names = reels.map(label), mult = S.lastReels ? slotsMult(reels) : 0;
     const match = mult > 0 ? reels.find(s => reels.filter(r => r === s).length >= 2) : null;
     const pays = Object.entries(SLOT_PAYS).map(([s, m]) => `<li>${slotIcon(s)}<span>3 × ${label(s)}</span><b>${m}×</b></li>`).join('') +
       `<li>${slotIcon('crown')}<span>2 × Crown</span><b>${SLOT_PAIR}×</b></li><li>${slotIcon('doubloon')}<span>2 × Doubloon</span><b>1.5×</b></li>`;
-    f.innerHTML = `<div class="cas-gname">TREASURE SLOTS</div><div class="cas-slot"><div class="cas-cab"><div class="cas-reels" data-k="reels" role="group" aria-label="Centre payline">${reels.map((s,i) => `<div class="cas-reel${match === s ? ' win' : ''}" role="img" aria-label="${names[i]}"><div class="cas-strip"><div>${slotIcon(randSym())}</div><div>${slotIcon(s)}</div><div>${slotIcon(randSym())}</div></div></div>`).join('')}</div></div>
-      <button class="cas-lever" type="button" data-k="lever" aria-label="Spin slots"></button></div>
-      <div class="cas-acts"><button class="cas-btn primary" data-a="spin">SPIN</button></div>
+    f.innerHTML = `<div class="cas-gname">${slotFace(S.lastCabinet)}</div><div class="cas-slot"><div class="cas-cab"><div class="cas-reels" data-k="reels" role="group" aria-label="Centre payline">${reels.map((s,i) => `<div class="cas-reel${match === s ? ' win' : ''}" role="img" aria-label="${names[i]}"><div class="cas-strip"><div>${slotIcon(neighbor(s,-1))}</div><div>${slotIcon(s)}</div><div>${slotIcon(neighbor(s,1))}</div></div></div>`).join('')}</div></div>
+      <button class="cas-lever" type="button" data-k="lever" aria-label="Spin ${slotFace(S.lastCabinet)} slots"></button></div>
+      <div class="cas-acts"><span class="cas-slot-label">${slotFace(S.lastCabinet)}</span><button class="cas-btn primary" data-a="spin">SPIN</button></div>
       <p class="cas-payline" data-k="payline">${S.lastReels ? `Centre line: ${names.join(' · ')}${match ? ' · ' + mult + '× return' : ' · no payout'}` : 'The centre row is the only payline.'}</p>
       <div class="cas-res" role="status" aria-live="polite" data-k="res"></div>
       <details class="cas-payguide"${guideOpen ? ' open' : ''}><summary>Paytable</summary><p>Return includes your stake. Reels are weighted.</p><ul>${pays}</ul></details>`;
@@ -712,8 +754,8 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     result('REELS SPINNING…'); const bet = S.bet.slots; hold(bet); const res = await call('slots', { bet, choice: null });
     if (!res.ok || !res.reels) { release(); S.busy = false; slView(); if (returnFocus && S.open) q('felt').querySelector('[data-a=spin]')?.focus({ preventScroll: true }); return; }
     play('spin'); const reels = [...q('reels', q('felt')).children], cell = reels[0].clientHeight / 3 || 96, N = 22;
-    const prev = S.lastReels || ['seven', 'crown', 'chest'];
-    if (!S.t3d && !reducedMotion()) reels.forEach((r, k) => { const strip = r.firstElementChild, syms = [randSym(), prev[k], ...Array.from({ length: N }, randSym), res.reels[k], randSym()], fi = syms.length - 2;   // starts on what is showing, stops with the result on the pay line
+    const prev = S.lastReels || finishFor(S.lastCabinet).idle;
+    if (!S.t3d && !reducedMotion()) reels.forEach((r, k) => { const strip = r.firstElementChild, syms = [neighbor(prev[k],-1), prev[k], neighbor(prev[k],1), ...Array.from({ length: N-2 }, randSym), neighbor(res.reels[k],-1), res.reels[k], neighbor(res.reels[k],1)], fi = syms.length - 2;   // starts on what is showing, stops with the result on the pay line
       strip.innerHTML = syms.map(s => `<div>${slotIcon(s)}</div>`).join(''); strip.style.transition = 'none'; strip.style.transform = 'translateY(0)';
       void strip.offsetWidth; strip.style.transition = `transform ${900 + k * 450}ms cubic-bezier(.25,.1,.25,1.08)`; strip.style.transform = `translateY(${-(fi - 1) * cell}px)`; });
     if (!S.t3d && !reducedMotion()) await sleep(900 + 2 * 450 + 120); await settled();   // [casino2] the 3D reels have stopped (and settled back onto the line)
@@ -735,7 +777,12 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     q('eye-title').textContent = q('title').textContent = TITLES[game];
     if(game==='slots'){
       const station=lastCasinoStation();
-      q('table-no').textContent=({casino_slots_8:'CORAL',casino_slots_9:'PEARL',casino_slots_10:'EMERALD'})[station]||'TREASURE';
+      q('table-no').textContent=slotFace(station);
+      const face=finishFor(station);
+      ov.style.setProperty('--slot-light',face.light);
+      ov.style.setProperty('--slot-case',face.case);
+      ov.style.setProperty('--slot-ink',face.shade);
+      ov.style.setProperty('--slot-gem',face.gem);
       if(S.lastCabinet!==station){S.lastReels=null;S.lastCabinet=station;}
     }
     q('foot').textContent = RULES[game] + ' · Multipliers include your stake; fractional Booty rounded down. In-game Booty only.';
@@ -788,7 +835,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     // [v668] no 2D fallback: keep retrying ("SETTING UP THE TABLE…") for up to 30 s, then close
     const t0 = performance.now();
     const attempt = () => { if (!stillOpen()) return; tablesReady().then(() => import('../island/table3d.js')).then(m => { if (!stillOpen() || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id);
-      if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView: { ...tableView, worldEye: S.worldEye, panel: game==='blackjack'||game==='dice'?ov.querySelector('.cas-box'):null }, insetBottom: 0.5 });
+      if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView: { ...tableView, worldEye: S.worldEye, panel: game==='blackjack'||game==='dice'||game==='slots'?ov.querySelector('.cas-box'):null }, insetBottom: 0.5 });
       if (S.t3d) { ov.classList.remove('wait3d'); ov.classList.add('t3d'); if(game==='blackjack'&&S.bj)try{S.t3dMod?.playOn(id,'blackjack',S.bj);}catch{} paintBlackjackTimer(); return; }
       console.warn('[casino] 3D table not ready yet, retrying:', id, T ? 'wrong game ' + T.game : 'not built');
       if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }).catch(e => { if (!stillOpen()) return; console.warn('[casino] 3d table', e); if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }); };

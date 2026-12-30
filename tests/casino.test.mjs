@@ -12,7 +12,7 @@ const probe = (env = {}) => JSON.parse(execFileSync('node', ['--import', './reg.
 const D = probe(), OFF = probe({ QS: '?coast=1&casino=0' });
 const CD = await import('../js/island/casinoData.js');
 const E = await import('../js/casino/engine.js');
-const IDS = { blackjack: ['casino_blackjack', 'E · PIRATE BLACKJACK'], roulette: ['casino_roulette', 'E · LIVE ROULETTE'], dice: ['casino_dice', "E · DEAD MAN'S DICE"], slots: ['casino_slots', 'E · TREASURE SLOTS'] };
+const IDS = { blackjack: ['casino_blackjack', 'E · PIRATE BLACKJACK'], roulette: ['casino_roulette', 'E · LIVE ROULETTE'], dice: ['casino_dice', "E · DEAD MAN'S DICE"], slots: ['casino_slots', 'E · SAPPHIRE TREASURE SLOTS'] };
 const overlap = (a, b, pad = 0) => a.lx0 < b.lx1 + pad && b.lx0 < a.lx1 + pad && a.lz0 < b.lz1 + pad && b.lz0 < a.lz1 + pad;
 
 test('original Main Street hall, High Seas wing and two upper rooms reserve their lots', async () => {
@@ -96,7 +96,7 @@ test('no crypto anywhere in the casino: no currency signs, tickers, coins, walle
   const filter = String.raw`/\b(sol|usdc|crypto|token|wallet.?pay|phantom|spl)\b/i`;
   assert.ok(src('js/casino/engine.js').includes('!'+filter+'.test(nm)'));
   for (const f of files) {
-    let s = src(f).replace(/\$\)?\/(?=\.(?:test|exec)\()/g, '');
+    let s = src(f).replace(/\$\)?\/(?=i?\.(?:test|exec)\()/g, '');
     if (f==='js/casino/engine.js') s = s.replace(filter,'');
     if (f==='tools/casino_blender/build_casino.py') s = s.replace('sunk margin, field, raised centre','');
     assert.ok(!s.split(TPL).join('').includes(DOLLAR), `${f}: a dollar sign`);

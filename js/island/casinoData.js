@@ -3,7 +3,7 @@
 // -> assets/island/casino_hall.glb (+ _low). Town-local frame (js/island/coast.js): lx along the waterfront (Main Street centre lx 0, the east row's
 // building line lx 14), +lz out to sea. Building frame (Blender): x = lz - CZ, y = lx - CX (front = -y = the street). &casino=0 = no casino at all.
 // Booty only: every amount reads 100 Booty (no currency signs, no tickers, nothing but Booty).
-import { CLUB_ROOMS,LIFT } from './casinoClub.js';
+import { CLUB_ROOMS,LIFT,slotCaption } from './casinoClub.js';
 import { COAST_ON } from './coast.js';
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
@@ -31,7 +31,7 @@ export const CASINO_TABLES = [
   { id: 'casino_blackjack', game: 'blackjack', title: 'PIRATE BLACKJACK', label: 'E · PIRATE BLACKJACK', at: town(-5.6, -1.4), e: town(-4.0, -1.4), r: 2.4 },
   { id: 'casino_roulette', game: 'roulette', live: true, title: 'LIVE ROULETTE', label: 'E · LIVE ROULETTE', at: town(5.6, -1.4), e: town(4.0, -1.4), r: 2.4 },   // [Emerly] the shared table (js/casino/liveTable.js)
   { id: 'casino_dice', game: 'dice', title: "DEAD MAN'S DICE", label: "E · DEAD MAN'S DICE", at: town(-5.7, 4.2), e: town(-4.0, 4.2), r: 2.4 },
-  { id: 'casino_slots', game: 'slots', title: 'TREASURE SLOTS', label: 'E · TREASURE SLOTS', at: town(7.3, 4.2), e: town(5.6, 4.2), r: 2.4 },
+  { id: 'casino_slots', game: 'slots', ...slotCaption('casino_slots'), at: town(7.3, 4.2), e: town(5.6, 4.2), r: 2.4 },
 ];
 // [v378] BANKSY t1984u/t1985u: THE HIGH SEAS ROOM, the wing straight back through an arch in the hall's back wall into the walled yard
 // (rework flag "expand casino to here"). Building frame x -8 .. 8, y 7.25 .. 33.5 (tools/casino_blender/build_casino.py WX / WYE).
@@ -44,7 +44,7 @@ export const CASINO_WING = {
 const WT_ = (game, n, x, y, ex, title) => ({ id: `casino_${game}_${n}`, game, title, label: `E · ${title}`, at: town(x, y), e: town(ex, y), r: 2.2, wing: true, ...(game === 'roulette' ? { live: true, title: 'LIVE ROULETTE ' + 'I'.repeat(n), label: 'E · LIVE ROULETTE ' + 'I'.repeat(n) } : {}) });   // [Emerly casino3d] the wing roulette tables join the shared live round
 const WING_SLOTS = [];
 { let k = 2; for (const [x, y] of [[-6.95, 27.4], [6.95, 27.4]]) for (const dy of [-1.3, 0, 1.3]) { const s = x < 0 ? -1 : 1;
-  WING_SLOTS.push({ id: `casino_slots_${k}`, game: 'slots', title: 'TREASURE SLOTS', label: 'E · TREASURE SLOTS', at: town(x, y + dy), e: town(x - s * 1.55, y + dy), r: 0.6, wing: true }); k++; } }
+  WING_SLOTS.push({ id: `casino_slots_${k}`, game: 'slots', ...slotCaption(`casino_slots_${k}`), at: town(x, y + dy), e: town(x - s * 1.55, y + dy), r: 0.6, wing: true }); k++; } }
 export const CASINO_WING_TABLES = [
   WT_('blackjack', 2, -5.4, 11.0, -3.15, 'FIVE-SEAT BLACKJACK'), WT_('roulette', 2, 5.2, 11.0, 3.6, 'BUCCANEER ROULETTE II'),
   WT_('dice', 2, -5.2, 16.8, -3.5, "SHARED DICE"), WT_('blackjack', 3, 5.4, 16.8, 3.15, 'PIRATE BLACKJACK III'),

@@ -7,9 +7,22 @@ export const CLUB_ROOMS=[
   {id:'casino_gallery',name:'THE LANTERN GALLERY',rect:{lx0:29.35,lx1:43.65,lz0:-70.95,lz1:-58.4}}
 ];
 export const clubAt=(x,z)=>({lx:+(21.25-z).toFixed(3),lz:+(-50.4+x).toFixed(3)});
+// Cabinet faces follow station IDs, even if lazy jobs build a partial row.
+const slotFaces = {
+  casino_slots:'SAPPHIRE',
+  casino_slots_2:'AMETHYST', casino_slots_3:'CORAL', casino_slots_4:'PEARL',
+  casino_slots_5:'EMERALD', casino_slots_6:'SAPPHIRE', casino_slots_7:'AMETHYST',
+  casino_slots_8:'CORAL', casino_slots_9:'PEARL', casino_slots_10:'EMERALD',
+  house_slot_0:'SAPPHIRE', house_slot_1:'AMETHYST'
+};
+export const slotFace = id => Object.hasOwn(slotFaces,id) ? slotFaces[id] : 'SAPPHIRE';
+export const slotCaption = id => {
+  const title=slotFace(id)+' TREASURE SLOTS';
+  return {title,label:'E · '+title};
+};
 export const CLUB_SLOTS=[-1,0,1].map((i,k)=>{
-  const x=BANK[0]+1.3*i,z=BANK[1],title=['CORAL','PEARL','EMERALD'][k]+' TREASURE SLOTS';
-  return {id:'casino_slots_'+(8+k),game:'slots',title,label:'E · '+title,at:clubAt(x,z),e:clubAt(x,z+1.42),r:.85};
+  const x=BANK[0]+1.3*i,z=BANK[1],id='casino_slots_'+(8+k);
+  return {id,game:'slots',...slotCaption(id),at:clubAt(x,z),e:clubAt(x,z+1.42),r:.85};
 });
 export const CLUB_STOPS=[
   ...POKER.map(([x,z],i)=>['draw_'+(i+1),x,z+2.06,1.65,i?'FIVE-CARD DRAW · RED JACK & MARIS':'FIVE-CARD DRAW · PEARL & FLINT','draw']),

@@ -456,7 +456,8 @@ function inscriptions(low){
     sign(id,-6.898,6.82,z,w-.07,PI/2,.975);
     sign(18,-6.944,3.635,z,w-.272,PI/2,1.591,j-1,2);
   }
-  for(let k=0;k<3;k++)sign(13+k,BANK[0]+(k-1)*1.3,RISE+2.76,BANK[1]+.46,1.14);
+  // The live cabinets carry their own names just below the house sign.
+  if(legacySlots())for(let k=0;k<3;k++)sign(13+k,BANK[0]+(k-1)*1.3,RISE+2.76,BANK[1]+.46,1.14);
   const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=low?2:4;
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);

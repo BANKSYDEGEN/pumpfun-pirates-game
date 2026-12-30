@@ -423,7 +423,7 @@ export function applyFeed(plays, now) {
 // Keep the actual table in the viewport area not occupied by the companion
 // controls. This is a lens shift + optional widening, not a teleport or a new
 // camera. Save and restore any previous projection on exit.
-function blackjackLens(T,cam,canvas,panel){
+function tableLens(T,cam,canvas,panel){
  if(!panel)return {fit(){},dispose(){}};
  const zoom=cam.zoom, saved=cam.view?{...cam.view}:null, v=new THREE.Vector3();
  let bounds=null;
@@ -443,16 +443,17 @@ function blackjackLens(T,cam,canvas,panel){
   cam.zoom=zoom;cam.view=null;cam.updateProjectionMatrix();cam.updateMatrixWorld();
   T.group.updateWorldMatrix(true,false);
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-  // Bounds cover the card lanes plus headroom for dealer draws and chips,
-  // without wasting portrait width on the unused side seats.
-  for(const x of [-.69,.69])for(const z of [.23,.95]){
-    v.set(x,BJ.felt+.025,z);T.group.localToWorld(v);v.project(cam);
+  // For slots, frame the front glass, title and lever instead of a horizontal felt.
+  const slots=T.game==='slots';
+  for(const x of (slots?[-.525,.635]:[-.69,.69]))for(const edge of (slots?[.85,2.36]:[.23,.95])){
+    if(slots)v.set(x,edge,.49);else v.set(x,BJ.felt+.025,edge);
+    T.group.localToWorld(v);v.project(cam);
     if(!Number.isFinite(v.x)||!Number.isFinite(v.y)||v.z>1||v.z< -1)return;
     minX=Math.min(minX,v.x);maxX=Math.max(maxX,v.x);
     minY=Math.min(minY,v.y);maxY=Math.max(maxY,v.y);
   }
   const width=(r-l)/W*2,height=(b-t)/H*2;
-  const scale=Math.min(1,width/Math.max(.05,maxX-minX),height/Math.max(.05,maxY-minY));
+  const scale=Math.min(slots?1.45:1,width/Math.max(.05,maxX-minX),height/Math.max(.05,maxY-minY));
   const x=(l+r)/W-1-(minX+maxX)*scale/2;
   const y=1-(t+b)/H-(minY+maxY)*scale/2;
   cam.zoom=zoom*scale;
@@ -467,7 +468,7 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   const close = mobileTableView() && T.game!=='slots' ? closeTableCamera(cam,canvas,T.group,
     ()=>T.game==='blackjack'?[-.70,.70,BJ.felt+.025,.22,1.04]:[-.68,.68,DICE.felt+.10,-.68,.63],
     ()=>[tableView.panel,document.querySelector('.cas-ov.on .cas-head')]) : null;
-  const lens=!close&&T.game==='blackjack'?blackjackLens(T,cam,canvas,tableView.panel):null;
+  const lens=!close&&(T.game==='blackjack'||(T.game==='slots'&&!tableView.worldEye))?tableLens(T,cam,canvas,tableView.panel):null;
   // First person stays at the physical station. Only the HUD can submit a play.
   if (tableView.worldEye && !close) {
     let active=true;
@@ -501,7 +502,7 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
     let pfx = 0; if (portrait) { const a0 = THREE.MathUtils.degToRad(T.game === 'slots' ? 12 : 58), fit = (w, h) => 1.08 * Math.max(w, h * asp / (Math.sin(a0) + 0.9 * asp * Math.cos(a0)));   // [v670] BANKSY pt2969u: phone portrait shows the WHOLE table: fit its bounds to the screen width and height from the FOV
       if (T.game === 'blackjack') span = fit(2.35, 1.7); else if (T.game === 'dice') span = fit(2.5, 1.8); else { span = fit(1.25, 1.3); pfx = 0.04; f = 0.8; } }
     G.localToWorld(tgt.set(T.focus[0] + pfx, T.focus[1], T.focus[2])); ez.set(0, 0, 1).transformDirection(G.matrixWorld);
-    const a = THREE.MathUtils.degToRad(T.game === 'slots' ? 12 : 58), d = Math.max(1.2, (span / 2) / (tn * Math.min(asp, 1.6)) * (portrait ? 1 : 0.8));
+    const a = THREE.MathUtils.degToRad(T.game === 'slots' ? 7 : 58), d = Math.max(T.game==='slots'?1.7:1.2, (span / 2) / (tn * Math.min(asp, 1.6)) * (portrait ? 1 : 0.8));
     pos.copy(tgt).addScaledVector(ez, d * Math.cos(a)); pos.y += d * Math.sin(a);
     if (portrait) { const shift = (1 - f) * d * tn; tgt.y -= shift * Math.cos(a); tgt.addScaledVector(ez, shift * Math.sin(a)); pos.y -= shift * Math.cos(a); pos.addScaledVector(ez, shift * Math.sin(a)); }
     dummy.position.copy(pos); dummy.up.set(0, 1, 0); dummy.lookAt(tgt);

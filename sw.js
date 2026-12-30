@@ -1,114 +1,114 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1409'; // Wanted board contracts and captain-scoped progress tracking
-// prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
-// prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
-// prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
-// prev: const VERSION = 'pfp-v825'; // Optimize phone VRAM/crashes and PC+phone FPS
-// prev: const VERSION = 'pfp-v823'; // Harbor Plaza's winter tree and grounded cottage lanterns
-// prev: const VERSION = 'pfp-v793'; // Smoother desktop wave glint and real shallow bathymetry
-// prev: const VERSION = 'pfp-v787'; // Open-ocean waves and sky reflections
-// prev: const VERSION = 'pfp-v786'; // Relight Skull Cave and fit its hillside traversal
-// prev: const VERSION = 'pfp-v785'; // Calm lake optics and terrain-following shore foam
-// prev: const VERSION = 'pfp-v784'; // Keep a soft outdoor ambient bed while walking on land (was silent inland since v713)
-// prev: const VERSION = 'pfp-v783'; // Optimize mobile loading/VRAM and PC+mobile FPS
-// prev: const VERSION = 'pfp-v772'; // Underwater reefs and fish off Coral Swim Cove
-// prev: const VERSION = 'pfp-v701'; // Plaza–Cannon Hill–lighthouse route and walk-in cameras
-// prev: const VERSION = 'pfp-v700'; // Gallows Hinterland patrols and landmark/interior polish
-// prev: const VERSION = 'pfp-v699'; // Shared Ultra ocean and ship timber finish
-// prev: const VERSION = 'pfp-v698'; // Compact mobile presets and exclusive controller minigame input
-// prev: const VERSION = 'pfp-v697'; // Waterfront, marketplace, Cannon Hill and rain hiss removal
-// prev: const VERSION = 'pfp-v696'; // Faster Harbor entry and foliage budget
-// prev: const VERSION = 'pfp-v695'; // Tree cover, clear zipline corridors and precise V8 tattoo preservation
-// prev: const VERSION = 'pfp-v694'; // Ghost Armada, V8 pirate finish and clothing coverage
-// prev: const VERSION = 'pfp-v693'; // Ultra water, shoreline schools and surface materials
-// prev: const VERSION = 'pfp-v692'; // Winter event controls and free holiday hats
-// prev: const VERSION = 'pfp-v691'; // Harbor paths, shops, wildlife, lighting and coastal water
-// prev: const VERSION = 'pfp-v690'; // [v690] top-left Missions box shrink toggle: a gold ▾ at the right of the box shrinks it to a one-line 📜 MISSIONS ▸ pill; tap the pill to expand; remembered in localStorage pfp_missions_shrunk_v1; tapping the open box still opens the mission menu [BANKSY t3087u t3088u]
-// prev: const VERSION = 'pfp-v689'; // [v689] easy accounts: ENTER GAME goes straight into the Harbor with no name card; new pirates get a unique default name from the pirate list (server name_check + rename); harbor tutorial step: open PROFILE to pick your name + set a password; PROFILE: CHANGE PIRATE NAME + CHANGE PASSWORD form always shown; guests get a NOT SAVED pill, a PROFILE save callout and one dismissible Save your progress pill after a milestone [BANKSY t3081u t3082u t3083u t3084u t3085u]
-// prev: const VERSION = 'pfp-v688'; // [v688] refresh never auto-loads into the game: PC + phone always land on the title screen after a tab refresh / F5 / pull-to-refresh / SW-update reload and wait for ENTER GAME; the saved Harbor spot is used only after that click (BANKSY t3080u)
-// prev: const VERSION = 'pfp-v687'; // [v687] ship skin change lag: a new skin's ship is shader-compiled with its own stern lantern light hidden, so it compiles for the scene's real light count and no longer recompiles on the frame it is swapped in (BANKSY t3079u)
-// prev: const VERSION = 'pfp-v686'; // [v686] sync fix: server gold credits (sales, quests, digs, Storm Hunt, holder claim) bump shop_rev; a stale save with an older rev can't wipe them; after a sale the client re-bases gold + rev; on sync a newer server rev with higher gold is adopted [BANKSY t3079s11130]
-// prev: const VERSION = 'pfp-v684'; // [v684] Storm Hunt pays 10% of the run's score as Booty (100,000 score = 10,000 Booty), on a normal finish and when you return to harbor early with the score so far; holder/owner 2x and pet Gold Find still apply on top; no per-run or daily cap; end screen shows the score x 10% payout and an early return shows a +Booty banner; one payout per run (BANKSY t3064u t3065u)
-// prev: const VERSION = 'pfp-v683'; // [v683] HQ board headers: checkered racing-flag strips removed from both ends, clean gold header all the way across (BANKSY t3074u). Earlier: HQ token boards redesigned as a Vegas sportsbook / racetrack tote board: obsidian LED lanes, glowing gold header strips with emerald LIVE badge, gold/silver/bronze post badges, bigger rounded-square token art, heavy condensed Barlow Condensed Black ticker font with dark outline, emerald/crimson odds pills, neon bonding bars, bigger main-board lanes and price tape; no DexScreener text on boards; board textures anisotropy 16
-// prev: const VERSION = 'pfp-v682'; // [v682] matte 3D blackjack cards: card faces/backs switch from unlit full-bright MeshBasic to a matte MeshStandardMaterial (roughness 0.96, metalness 0, envMapIntensity 0.18, emissiveMap = card texture at 0.62, base color 0x8c8c8c) and faces use warm ivory #e2dccb stock with darker suit/rank ink, so casino lights and desktop bloom no longer make the cards glare
-// prev: const VERSION = 'pfp-v681'; // [v681] HQ board headers: checkered racing-flag strips removed from both ends, clean gold header all the way across (BANKSY t3074u). Earlier: HQ token boards redesigned as a Vegas sportsbook / racetrack tote board: obsidian LED lanes, glowing gold header strips with emerald LIVE badge, gold/silver/bronze post badges, bigger rounded-square token art, heavy condensed Barlow Condensed Black ticker font with dark outline, emerald/crimson odds pills, neon bonding bars, bigger main-board lanes and price tape; no DexScreener text on boards; board textures anisotropy 16
-// prev: const VERSION = 'pfp-v680'; // [v680] dock lag: step-ashore warm-up also draws YOUR walking pirate + shore crew + pet and builds the ashore terrain LODs / foliage (and runs at the GO ASHORE press if the berth was not warmed yet); terrain LOD builds capped at one new chunk geometry per frame; foliage refill reuses scratch arrays; grass refill skips noise on paved dock / town cells. Other players in/out: remote ships attach gear + captain before compileAsync, skin/upgrade rebuilds keep the old ship until the new one is compiled, at most one new remote ship per frame; on-foot peers going aboard are parked (hidden) ~20 s and reused when they step off again, freed one per frame; at most one new on-foot peer per frame
-// prev: const VERSION = 'pfp-v679'; // [v679] proximity voice chat: WebRTC peer-to-peer voice with nearby pirates (signalled over the room link), distance volume, on-screen mic button (starts muted, V toggles), map-page per-player mutes, Settings PROXIMITY CHAT on/off
-// prev: const VERSION = 'pfp-v678'; // [v678] minimap nametags: other real players' names shown at their dots on the minimap (on foot, harbor sailing + arena radar, full island map); bold cream / squad light green with dark outline + pill, trimmed, kept inside the ring
-// prev: const VERSION = 'pfp-v677'; // [v677] your ship no longer shows twice: another session of your own pirate (same name, other network id: reload / second device or tab) is not drawn as a peer ship; stray local ship meshes swept on rebuild. Solo/Squads lobby: supabaseNet.lobby p_prefix uses prefix (was undefined pfx -> SEAS ARE CROWDED)
-// prev: const VERSION = 'pfp-v676'; // [v676] one profile: LINK WALLET saves the wallet on your profile instead of switching to a wallet save; PROFILE password, change password and LOG IN are real forms with a username so phones / browsers offer to save the password
-// prev: const VERSION = 'pfp-v675'; // [v675] token images: HQ boards and the HQ panel show real token logos from pump.fun's public image CDN (images.pump.fun, CORS-clean), keyed by mint
-// prev: const VERSION = 'pfp-v674'; // [v674] mobile crash: on phones the harbor tutorial no longer flies the camera through the whole town (each town step stays at the ship with the map pin), and the tutorial camera never builds the 3D casino tables (headless iPhone through the tutorial: JS heap peak 563 -> 429 MB, GL buffers 187 -> 97 MB, textures 271 -> 208 MB)
-// prev: const VERSION = 'pfp-v673'; // [v673] roulette bets are sent while betting is open again; casino bet cap removed (balance only), same chip tapped again adds it
-// prev: const VERSION = 'pfp-v672'; // [v672] blackjack, dice and slots bet up to 25,000 Booty like live roulette (chips 10..25K); leaving a cottage never keeps the indoor camera
-// prev: const VERSION = 'pfp-v671'; // [v671] roulette loss: the real Booty follows the server at once (a save / sync during the spin no longer carries the pre-bet gold and refunds the lost stake); REBET button removed; the E prompt is hidden while seated at a casino table
-// prev: const VERSION = 'pfp-v670'; // [v670] casino dealers stepped 0.6 m back behind their tables; casino on phone portrait: zoomed out so the whole table fits (roulette wheel + felt, blackjack, dice) and the slots 3D lever is fully visible
-// prev: const VERSION = 'pfp-v669'; // [v669] casino: no 2D panel at all while playing (small see-through buttons only, top-left HUD is the only Booty and drops/rises for every game), 3D cards/dice/chips move again, real 3D slot lever, roulette chips stay while in flight, open tabs reload once on a new version
-// prev: const VERSION = 'pfp-v668'; // [v668] casino: never a 2D game (a short SETTING UP THE TABLE label until the 3D table is ready); live roulette tables no longer vanish 20 s after you sit down (chips stayed, board swapped), the top-left Booty drops with every chip, the phone camera shows the wheel while it spins, the ball only ever slows (rim, spiral, 1-3 shrinking hops into the winning pocket); 3D blackjack/dice/slots show only the controls (no 2D cards/dice/reels)
-// prev: const VERSION = 'pfp-v667'; // [v667] the casino tables open in 3D again (phone and PC): the 3D tables are built lazily and opening one right after walking in found none yet and showed the flat panel; now the table waits for them to be built (blackjack, dice, slots and live roulette)
-// prev: const VERSION = 'pfp-v666'; // [v666] casino open hardening: if the casino screen fails to load (half-updated phone cache / dropped connection) it retries once with a fresh copy and, if it still can't open, the toast now says why; 'table is closed' says which mode answered
-// prev: const VERSION = 'pfp-v665'; // [v665] TREASURE SLOTS on the 3D machines: the reels slow down, run a little past the pay line and settle back onto the result; your Booty and the result only change once the last reel has stopped
-// prev: const VERSION = 'pfp-v664'; // [v664] DEAD MAN'S DICE on the 3D tub: your chips sit on the box you bet until the dice stop; the dice are thrown to the far wall, bounce back and roll to rest on the rolled faces; the sum, the result and your Booty only change once they are still
-// prev: const VERSION = 'pfp-v663'; // [v663] BLACKJACK on the 3D table: your chips sit in the betting circle until the hand is over (lost chips go to the dealer, wins are paid next to them); cards come out of the shoe in the real order and turn over as they land, the dealer turns the hole card and draws one at a time; the result, the totals and your Booty only change once every card has landed; other players' hands show on the tables
-// prev: const VERSION = 'pfp-v662'; // [v662] lag fix 2: no freeze stepping off the ship: the ashore view (deck-crew near LOD, battle-area rings, cottage plaques, island meshes / textures) is drawn once ahead of time into a 1x1 corner (under the harbor loading cover + right after you moor) so the first on-foot frame compiles no shaders (~0.55-1.25 s -> ~0.1 s at 4x CPU); the hill-round plaza area builds in small steps across frames (was one ~0.65 s frame)
-// prev: const VERSION = 'pfp-v661'; // [v661] lag fix: the on-foot island areas (hill round, fort, route, ...) build at most ONE per frame instead of every area in range in a single frame (was a ~1.2 s freeze at 4x CPU when going back aboard / moving between the ship and the island)
-// prev: const VERSION = 'pfp-v660'; // [v660] NO TABLE LIMITS are live (edge pvp v103 + DB debit clip 10M): a roulette bet is no longer split into 25K pieces, only the Booty balance limits it; the casino bystander feed (casino_feed) is live so other players' blackjack / dice / slots plays show on the 3D tables
-// prev: const VERSION = 'pfp-v659'; // [v659] the gilded crown baked on the roulette 10 is removed (HIGH / desktop table kit); the working 3D casino tables (live roulette x3, blackjack, dice, slots, chips, felt textures, live polling) are built only when the player enters the casino, one table per frame, and paused 20 s after leaving
-// prev: const VERSION = 'pfp-v658'; // [v658] LIVE ROULETTE: bet chips stay on the felt through NO MORE BETS, the roll and the winning number, losers slide off toward the dealer in the reward phase (all 3 live tables); Booty drops as each chip is placed (+ rollback if rejected) and a win shows +X when paid; ball back to the original v654 motion with a brief 1-3 hop pocket bounce that settles on the server number; the winning number is revealed only after the ball settles; no table limits on the client (only the Booty balance); felt labels fitted inside their boxes.
-// prev: const VERSION = 'pfp-v657'; // [v657] ROULETTE BALL PHYSICS (BANKSY t2928u 'make it natural'): the ball is a real simulation seeded by the round: outer track with rolling friction + drag (speed decays smoothly), it sinks down the curved wall as it slows, rolls down the cone, glances off the diamond deflectors, drops on the spinning pocket ring and hops across the frets in damped parabolas until it rattles to rest, in the server's pocket, never steered or teleported (a tiny wheel-phase tweak picks which precomputed path). Path sampled at 120 Hz, same for everyone. The wheel spins up and slows smoothly and keeps turning; the ball rolls (seam visible). All 3 live tables.
-// prev: const VERSION = 'pfp-v656'; // [v656] EVERY CASINO TABLE IS A PLAYABLE 3D TABLE (BANKSY): press E at any blackjack table, dice tub or slot machine in the hall or the High Seas room and the camera goes over the real table; cards are dealt from the shoe onto the felt, the dice are thrown down the tub and land on the rolled faces, the reels spin in the machine window and stop on the result (server-decided, Booty only); tap the table = deal / roll / spin. The decorative cards, chips and dice baked into those tables are gone. The two High Seas roulette tables join the shared live round. Others see your plays once the casino feed server part is deployed.
-// prev: const VERSION = 'pfp-v655'; // [v655] LIVE ROULETTE polish (BANKSY t2922u): the decorative chip stacks baked into the roulette tables are removed (only real bets show); bets are 3D stacks of one chip per chip placed, each chip the colour of its denomination (10 grey, 100 green, 500 purple, 1K red, 5K blue, 25K gold), sized like the old decorative chips (radius 0.045), with a thin player-coloured ring under each stack; stacks capped at 12 chips and set side by side when several players share a spot. The ball now spins like real roulette: wheel one way, ball the other way fast on the outer track, slowing and spiralling in, dropping off, hopping across 3-6 pockets (seeded by the round) and settling in the server's winning pocket, then riding with the wheel
-// prev: const VERSION = 'pfp-v654'; // [v654] LIVE ROULETTE is a PHYSICAL TABLE (BANKSY t2919u, like Rob Run): the casino hall's main roulette table now has the printed 157-spot felt, a turning pocket ring + ball that lands in the server's number for everyone in the hall, everyone's chips as 3D stacks in their colour, the dolly on the winning number and a sign above the table (phase + countdown, last numbers, who is betting). Press E and the camera flies over the real table (top-down on a phone in portrait, angled on a wide screen): tap the 3D felt to place chips (raycast), HUD for chips / timer / clear / rebet, Esc or X returns the normal camera. The pop-up is only the fallback (island viewer, ?livepopup=1). Booty only, server decides (needs the pvp casino_table_* part, not deployed yet: until then the sign says OPENS SOON). Fix: chips on the straight 0 had no anchor
-// prev: const VERSION = 'pfp-v653'; // [v653] LIVE ROULETTE (BANKSY t2911u/t2912u, like Rob Run): the casino hall's roulette table is one shared European wheel for everyone. 43 s rounds (bets 20 s, rolling 15, dolly 5, reward 3), 157-spot felt (straight 35:1 ... even money 1:1), everyone's chips with names, last numbers, chips 10..25K, Booty only, server decides and pays (pvp casino_table_bet / casino_table_state). Until that server part is live the table says OPENS SOON and offers the classic Buccaneer Roulette. ?liveroulette=0 = classic, ?livewheel=0 = no 3D wheel
-// prev: const VERSION = 'pfp-v652'; // [v652] Cannonballs launch from just OUTSIDE the hull on the fired side (pushed out past the half-beam if a barrel tip / stale muzzle sits on deck) and always leave that side (inward velocity turned straight out of the gunports); NaN / expired balls cleaned up; null-muzzle safe. Same-arc original volley from v651 unchanged
-// prev: const VERSION = 'pfp-v651'; // [v651] Ship targeting back to the ORIGINAL Storm Hunt aim (a7115e6f) for every ship: lock the nearest ship within ~43° of the broadside, full lead, fire straight at it, no homing / intercept; every ball in a volley flies the SAME arc (one velocity, parallel from each current muzzle; no per-gun fan, jitter or speed spread)
-// prev: const VERSION = 'pfp-v650'; // [v650] Prestige confirm: ARE YOU SURE? You will lose all Booty, items, clothes and properties. Keep: prestige skins, pets, paid items. Accepted prestige resets quests to Chapter 1, sets Booty to 0, removes cottages (ship quarters kept), wipes gold/loot bag items and gold-bought clothes; prestige skins and pets kept. Quest idol shards can pay again after prestige (server prestige level in the once-key).
-// prev: const VERSION = 'pfp-v649'; // [v649] Coliseum horde fights spawn Pilly: the Skeleton Gladiators (and the Cursed Captains, Pilly since v622) wear the same Pilly raider body + sword as the cove / story raiders (lazy import, shared template; LOW / phones the one shared ~3k-tri static Pilly); waves, counts, payouts unchanged; horde UI text says PILLY HORDE; jungle stalkers unchanged
-// prev: const VERSION = 'pfp-v648'; // [v648] The gold Pirate King crown covers the whole scalp inside the ring with a hair-textured lid (follows the skull, just inside the band and under his strands; body hair material + tight tiled hair-only UVs so dye/NFT follow; head-bone parent; NFT mesh untouched); no skin shows between the points from high-front, front, top or side-back in idle/walk/jump/swim; forehead below the band stays skin; player + crew, hi + lo; women and imperial unchanged; shop thumbs re-baked
-// prev: const VERSION = 'pfp-v647'; // [v647] The gold Pirate King crown's male front hairline patch is actually visible: a hair-textured fill in the bare skin V between the front points (body hair material + tight hair-only UVs so dye/NFT follow, head-bone parent, NFT mesh untouched); only while the gold crown is on; women and imperial unchanged
-// prev: const VERSION = 'pfp-v646'; // [v646] The gold Pirate King crown fills the bare skin wedge at his front hairline (between the front points, just above the band) with a small hair-textured patch: body hair material and UVs, parented to the head bone, dye and locked NFT hair follow, NFT mesh untouched; only while the gold crown is on; imperial unchanged
-// prev: const VERSION = 'pfp-v645'; // [v645] The gold Pirate King crown sits on the pirate's REAL hair: the inner velvet cap is dropped so skull-top hair (and dyed / locked NFT hair) shows through; her gap under the rim is filled with a hair-textured pad (body hair material + UVs, hair mesh untouched); imperial purple crown unchanged; shop thumbs re-baked
-// prev: const VERSION = 'pfp-v644'; // [v644] Crew wearing a crown no longer throw on every bake (crown velvet colour read a HAIR list removed 11-08: deck + shore crew bakes failed and retried)
-// prev: const VERSION = 'pfp-v643'; // [v643] The gold crown's inside on men (and women) is the wearer's hair colour: default and locked NFT hair are sampled from the live V7 hair texture, picker swatches still apply; imperial purple velvet unchanged, beards unchanged
+const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
 // prev: VERSION = 'pfp-v642'; // [v642] Quest cards drop the fine print; quest idol shards have no daily cap (qst_ spots); return to the giver to start the next quest or close a chapter; chapters start with different characters around the map; one bold gold '!' on the minimap and island map for the next-quest spot (clamped to the edge as an arrow)
-// prev: const VERSION = 'pfp-v641'; // [v641] Phones: the title screen waits for your ENTER GAME tap again (a crash reload no longer drops you straight into the Harbor, so you can copy the CA, log in or pick graphics); the saved Harbor spot is used on that tap. PC unchanged
-// prev: const VERSION = 'pfp-v640'; // [v640] Controller on-screen keyboard when picking a pirate name or typing a password (pad only; hides on touch or a real keyboard)
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
 // prev: VERSION = 'pfp-v639'; // [v639] Her braid hangs OVER the back of coats, suits and capes (rigid push + reskin to head / spine / hips): no more shredded strands through the coat, no braid inside the body in swim / cannon / jump; look unchanged
 // prev: VERSION = 'pfp-v638'; // [v638] Quest Booty for guests too (device-key save, no sign-in wording) and no daily limit on quest Booty (idol shards keep the server's 2/day, never block the pay)
-// prev: const VERSION = 'pfp-v637'; // [v637] Swim-pose skin slivers under shirts/tanks/coats gone (edge triangles under a cloth band drop), royal/captain capes lose the dark outline blotches (both sexes), cape thumbs re-baked
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
 // prev: VERSION = 'pfp-v636'; // [v636] Shirts/tanks hide covered skin right down to the hem, and all pants hide skin under the cloth down to the hems (fixes knee/hem pokes, crew breeches)
 // prev: VERSION = 'pfp-v635'; // [v635] Her wrestling singlet closed up to her chest (cloth-covered skin only) and at the leg cuffs, seat by the braid ties no longer pokes through
-// prev: const VERSION = 'pfp-v634'; // [v634] Her capes rebuilt from his V7 capes: collar on her shoulders, gold cord on her chest (no longer floating in front of her bust), his cape cloth motion; her cape thumbs re-baked
-// prev: const VERSION = 'pfp-v633'; // [v633] Her boots rebuilt: every female boot / buckle shoe is now his textured leather boot (stitched cuffs, soles, buckles) fitted to her legs at her rim height, no shin poke; her boot thumbs re-baked
-// prev: const VERSION = 'pfp-v632'; // [v632] Clothes batch 2d: cloth cover test is a real ray along the skin normal (no see-through under open coats / cropped hems), her shirt / t-shirt / coat / suit closed too
-// prev: const VERSION = 'pfp-v631'; // [v631] Controller sea loop: at sea Y / △ = ANCHOR & CANOE and A / ✕ = ANCHOR & HULL from any speed (anchor drops, ship eases to a stop, then canoe / hull), X = weigh anchor, hull stations pick the closest zone (bed / wardrobe no longer lost to the door), shop + crew tabs keep focus, the wake-up press no longer acts
-// prev: const VERSION = 'pfp-v630'; // [v630] Controller: grid-aware inventory / wardrobe / shop nav (visual rows, held-direction repeat, scroll-into-view, focus stays put after equip), Y = item actions, wake-up press no longer clicks the focused ✕, B closes the item menu; PC inventory EQUIPPED strip no longer overlaps the first item row (all sizes + 90-125% zoom)
-// prev: const VERSION = 'pfp-v629'; // [v629] Clothes batch 2c: band hides only skin really under the cloth (fixes v628 tank shoulders), his shirt / suit / coat / t-shirt / singlet closed too (back + arms through sleeves in swim / cannon / emotes), player + crew
-// prev: const VERSION = 'pfp-v628'; // [v628] Clothes batch 2b: tank tops closed (his back / shoulder blades no longer poke out in swim + cannon, her chest side under a raised arm), player + crew, male + female
-// prev: const VERSION = 'pfp-v627'; // [v627] Clothes batch 2a: her long coat / suit skirts follow her thighs + 3 cm hip clearance (no seat / thigh poke), her singlet hides the skin under it, her tops' black texel holes filled; clothes QA tool loads crew bodies
-// prev: const VERSION = 'pfp-v626'; // [v626] Clothes batch 1: red sash/ribbon off every pants (male+female, crew, thumbs), her pants' black texel holes filled, his waistband follows the skin (no back-of-waist poke), her sailor trousers band to the knee, V7 male hook cuff flush on the forearm
-// prev: const VERSION = 'pfp-v625'; // [v625] Chapter 6 BLACKWAKE'S LAST STAND: 6 missions (rally Gill + Mossbeard + your crew + Redcoat per your Ch4 choice, canoe rapids -> swim behind the falls -> pearl shell game for the password, high-roller wager -> strongbox or dice-ghost by your Ch4 key -> timed no-knockdown card run, zipline into a 2-wave pit fight, escorts + the flagship at sea, 3-phase Admiral boss on a clock -> hard lockpick -> seal to Redcoat), Ch7 THE GHOST ARMADA coming soon
-// prev: const VERSION = 'pfp-v624'; // [v624] Chapter 5 THE DROWNED VAULT: 5 missions (3 symbols any order at the falls / Gill's grotto / the village well, cipher wheel read off the world, treasure trader ledger + timed no-knockdown deserter escort, battery cannon practice then 2 sloops + a chest at sea, hot-or-cold vault door at Smugglers' Cove), anchor fallbacks, Ch6 coming soon
-// prev: const VERSION = 'pfp-v623'; // [v623] Chapter 4 THE GOLDEN IDOL: 5 missions (Gill's reel mini-game + tale, STEEL or LUCK branch: Coliseum cursed captain or high-low dice, timed no-knockdown run to the Skull Cave altar, boot-prints + who-do-you-tell branch, Captain Vane duel in 2 phases on a clock), idol story-only (no item), Ch5 coming soon
-// prev: const VERSION = 'pfp-v622'; // [v622] Chapter 3 THE JUNGLE CHART: 5 missions (gate mark + Mossbeard, pages any-order + stalkers, Hangman's Bridge knot mini-game, ruin chest lockpick + zipline, Gallows lantern), generic data steps (use/event/game/choice/frags, when/limit/noKo, fight phases), lazy mini-games (9, no gold), captains are Pilly, Ch4 coming soon
-// prev: const VERSION = 'pfp-v621'; // [v621] Controller parity 2: pad hint bar on every menu, quest log on LB + pause QUESTS, casino X/LB/RB, storage Y = move all, quick-chat wheel by stick, zipline TURN BACK = V (Q stays weapon), focus ring no longer shifts absolute buttons
-// prev: const VERSION = 'pfp-v620'; // [v620] Chapter 2 BLACKWAKE'S PRIZES (at sea): 5 missions (sink 3 ships, scoop sea gold, rum cask to the sandbar lamp, sink the Commodore under a quest-only black flag, the wet chart), tips after 90 s, 1,000 Booty + shard each via isl_quest; ends on the jungle chart hook
-// prev: const VERSION = 'pfp-v619'; // [v619] Chapter 1 THE BURIED MANIFEST: 6 riddle-led story missions (no plain waypoints; map hint after 90 s), real 1,000 Booty server payout per mission (isl_quest, same reqId retry, no double pay), Pilly raiders with swords (lazy, LOW static), example quests removed, Ch2-4 coming soon
-// prev: const VERSION = 'pfp-v618'; // [v618] Controller parity: every overlay is pad-navigable + B closes it, X/A/Y prompts (3rd prompt on Y), zipline TURN BACK on Y (X stays weapon), in-page drop confirm, helm hysteresis + look curve
-// prev: const VERSION = 'pfp-v617'; // [v617] regular harbor AI rolls 25-75 Booty at L 0, scaled with the ship; HUD shows the range
-// prev: const VERSION = 'pfp-v616'; // [v616] V7 pirate shopkeepers at every shop that had none (idle, LOD-culled, lazy)
-// prev: const VERSION = 'pfp-v615'; // [v615] Unique pirate names: compared by a folded key (case, spaces, punctuation, look-alikes); BANKSY names reserved for the owner
-// prev: const VERSION = 'pfp-v613'; // [v613] Death/sink loot drops are materials only (fish, island goods, valuables); no pets, weapons, parts
-// prev: const VERSION = 'pfp-v612'; // [v612] Harbor AI ships pick up sea gold (+50%, cap 1,500); sinking a hoarder pays it
-// prev: const VERSION = 'pfp-v611'; // [v611] Pilly crew on every AI ship at every quality (instanced lite crew)
-// prev: const VERSION = 'pfp-v610'; // [v610] Crew Room Shirt tab lists every owned player shirt, including Tank
-// prev: const VERSION = 'pfp-v608'; // [v608] Ship Skins prestige hulls at the bottom in P1-P7 order
-// prev: const VERSION = 'pfp-v607'; // [v607] dress chips: standardized Hat, Shirt, Pants, Shoes, Accessories tabs in Crew Room, shops and wardrobe
-// prev: const VERSION = 'pfp-v606'; // [v606] Rum Row / Hill Street east junction: connect cobbles to flagstone, remove the 3 sacks and the stone edge in that mouth
-// prev: const VERSION = 'pfp-v605'; // [v605] ground/floor: cut terrain under streets and floors so LOW earth cannot poke through; walk uses the paved surface
-// prev: const VERSION = 'pfp-v604'; // [v604] $USA250 hall tidy: one SE corner pier, mitred cornice / balustrade corner, sandstone window hoods + sills + keystones
-// prev: const VERSION = 'pfp-v603'; // [v603] story missions: Chapter 1 "The Rugged Ledger" (Redcoat / Neon Ned / Goldie), plaza quest hub (START QUEST / CANCEL QUEST), 5 daily idol-shard spawns of 50, Skull Cave quest at 21
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
+// prev: const VERSION = 'pfp-v1410'; // Treasure Slots cabinet presentation
 // prev: // [v178] Raul's shop items 2 (beards, earrings, gold teeth, boots, capes, pets, special pegs, ship flags + figureheads); [v177] Timothy's shared material library + gate junction; [v176] load fix, no SAFE HARBOR pill, moored ships ride higher
 const SHELL = [
   "./",
@@ -839,7 +839,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1409",
+  "version": "v1410",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "ca350b8d6d7919cbafb902bac24e9abcdaa09b320b009eae83c040bb64028361",
     "./css/shipPaint.css": "a18e4292c1b612a38315b3a6f17a6500131a2e52a5ba1374766bbfa741855ce9",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "25e5ffa80822783bf2266b823930bd57d3876994f2aacb78795b313b9cfdd2bc",
+    "./index.html": "b88d9cf0d3bbc2c675a9da507ee0c0c02dcbc4a002dc72f7a47a6baad1754c28",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -862,13 +862,13 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "f47e9d015433fb95ea96aba782518ff2984dc66be3e429231d993ad92c135746",
+    "./js/buildVersion.js": "913e7d83104979a43e662aa6ca40b14a81d0ae5c874dff9b511a3dbec64b5288",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
     "./js/casino/engine.js": "0f95392e1eb74eb59e0ce22c40eb8cbd8cc10c6755886f36e25ce56fe3d3961a",
     "./js/casino/liveTable.js": "b4863653935f948f9f650d2a7ee0f6be4faa50acfe7464e5f409ad3199c9d468",
-    "./js/casino/ui.js": "0b5442585cf848a949b99ccfbaa2f3447395501b3d926c3e74e51edc7d6bef2c",
+    "./js/casino/ui.js": "d7fb399705f43557ae39b7eb11312ea5514bc9efe865a88594a20ff737f65786",
     "./js/coastalRig.js": "c14aa0118352baa1cd60aae8e6a143b442dc3425f27c94e1f4c6421f868be27c",
     "./js/coastalSwim.js": "093bf5152be660f6b339d2b1bcef1e180b6678599ede12506352b4b17b0b9f6a",
     "./js/collectionAuthority.js": "7cf39e822cc4951b66ce41bcb0f3b9bb1baa2f379d53366dcc15d07d58609a2a",
@@ -988,7 +988,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/batteryWorks.js": "0fab8040817da56b5673d4d0d11b9a604c88db7f71206ded405a868a6d892ad5",
     "./js/island/battleAreas.js": "9d5a08784437bcdb97237346e7db3231cbef9a1e1ac3243e2a6a45865406c5a2",
     "./js/island/casino.js": "a93b75c2a03f40c0275c2463480ad5d6f53a93e25add5a9e89a4761a7db9efb1",
-    "./js/island/casinoArt.js": "f89ca07e0f818fc4fe1a8cb7558d53b5cbee0546f45ec38b0d55011d2e420148",
+    "./js/island/casinoArt.js": "c7fbaf3edc49b220567d7d3691f6a1ad84721d6c6c93387567f76b9ce1bf8995",
     "./js/island/casinoLazy.js": "13dcf8a4ec878e732313434fca3d3c317f376bebd1c5b0f5f5858e33dbe769d0",
     "./js/island/casinoLook.js": "5472cb55cec17c74de3eab88649ccef035d21d76e2188ebbc5187759690386e4",
     "./js/island/climbTops.js": "8e277191d458eae7dbb67821d70c79eeb01ac971ed596f08dbf00a4264778430",
@@ -1052,7 +1052,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/skullVaultLook.js": "7d08207fc382d1292dba9d35d2ac2bb073ae99b4c6052e3ad2266af962faefba",
     "./js/island/skullWeathering.js": "409ffa089dd11b517a00b0f23a00d05bc7b68b3a3f6fb2f037aeb16499a66730",
     "./js/island/summit.js": "bab7e83f5ef7d7420f521baa5ecb30b55c32e5d7dbe0ca047b3599969d47347e",
-    "./js/island/table3d.js": "c4b3965efbbd03d3c009231423a25def9686f04ca61c46185fadc96b376c9d97",
+    "./js/island/table3d.js": "f09a370db6b1452b0ff314613c31b201f05fbd6990bd97070d727c56f8d809c2",
     "./js/island/terrainDetail.js": "351f5e85a2fd690791caf1173de37f69f2dab52945f834abf3501d3142deac80",
     "./js/island/terrainDetailWorker.js": "8a8b808f56ee51179de541943524e048d1a1d0dfd7ebd8d6f68abeb0ebb91c5e",
     "./js/island/townHouses.js": "fab6c851915cdb928b1930e944c1444a88560af461d94f987e3b0cc3ed972868",
@@ -1219,7 +1219,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/gateJunction.js": "ab9472bda4c3a44c2ca78d0d2c3aa03c0cd35c397aed23bd3f2c0d183786421b",
     "./js/island/art.js": "15a4bf54491bdc124bfa8123a486cfb9ff483c52210aa577eaeb389e8420233f",
     "./js/shipJoinery.js": "e011e931a80194716b7935ffc21d8ab174bd5ac130aead56f09f8148385b9375",
-    "./js/island/casinoClub.js": "6d39bb2f495945e91d6854d458ac8ac8cff25ef4c7cea40c3e6dcc97fbb5d255",
+    "./js/island/casinoClub.js": "04a55e55a65ca964b190ea3385959d5d2c5c9cee3ef3f5c46f0e73de400f058b",
     "./js/island/kit.js": "1e884656bcde95a95873706df07b999a6fc015cfad380fe3b2ab12c4c2c4ca17",
     "./js/onfoot/coliseumSpectators.js": "9a37843a94dd9117eaf59d6b24ba88b596526a4e7d186107059719a313b52f36",
     "./js/onfoot/wallCover.js": "dc41dfe4f2efc9b51f753d2719cbb51d195bbc41a1d80972bc77ea77c71f42ff",
@@ -1229,7 +1229,10 @@ const RELEASE_INTEGRITY = {
     "./js/island/tradeRoofWalk.js": "f1c805fe1f3f11bdf5a4c364a2aa6419187b760f2f082b994c4b72527a4e3c98",
     "./js/island/digChest.js": "9b64e83287b1c60807fc693d7c12d8861f0ed9a177a9a0e79ab4d2ac2f87e36d",
     "./js/island/digSpotArt.js": "aafacd51a05b6de23254245a2215fcb34a7684b2d08994a96b947c33b3f45cef",
-    "./js/island/moneyMakers/config.js": "52c758c35c2707be136fbf26e7533a6843a84b15405938c5ea37753f02df8d1b"
+    "./js/island/moneyMakers/config.js": "52c758c35c2707be136fbf26e7533a6843a84b15405938c5ea37753f02df8d1b",
+    "./js/casino/slotCabinet.js": "8c4b9e1d2bfb139304baca4549364bedf07602d19fe1e202e30b837c73f12a5e",
+    "./js/casino/slotMarks.js": "1590c648be3cecfe07775b6ddcfaadb35894197ba53a42d1a86cf2c4dcf8acad",
+    "./js/island/casinoData.js": "42a830df462f1bf699bfb6379a0083d3ed193945892045367c8ffc0cbe5b6506"
   }
 };
 // END GENERATED RELEASE INTEGRITY

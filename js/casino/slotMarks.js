@@ -1,3 +1,17 @@
+import {slotFace} from '../island/casinoClub.js';
+
+// Enamel, inlay, lamp glass and attract position. These symbols are for
+// idle display only. An actual play always settles on the original keys.
+export const reelOrder = ['seven','ruby','chest','doubloon','crown','skull','anchor'];
+export const neighbor = (key,dir) => reelOrder[(reelOrder.indexOf(key)+dir+reelOrder.length)%reelOrder.length];
+export const finishes = {
+  CORAL:    {case:'#bb3026', shade:'#500e24', light:'#ff8861', gem:'#ff4634', idle:['doubloon','ruby','anchor']},
+  PEARL:    {case:'#f5e9ce', shade:'#15324c', light:'#b1f8ff', gem:'#e2f9ff', idle:['seven','chest','doubloon']},
+  EMERALD:  {case:'#079565', shade:'#023c30', light:'#5dffbf', gem:'#03e290', idle:['ruby','skull','crown']},
+  SAPPHIRE: {case:'#2857ac', shade:'#101d52', light:'#5bd2ff', gem:'#4c9cff', idle:['skull','anchor','seven']},
+  AMETHYST: {case:'#883fa4', shade:'#381443', light:'#efa4ff', gem:'#d857ff', idle:['chest','crown','ruby']}
+};
+export const finishFor = id => finishes[slotFace(id)];
 // Presentation only. Keys are the existing wire values.
 export const names = {seven:'Skull',chest:'Ship',crown:'Crown',doubloon:'Doubloon',ruby:'Ruby',anchor:'Anchor',skull:'Emerald'};
 const gold = '#743707 #f8b340 #fff9cc #e49e33 #85420e #ffd372 #fff8d7';
