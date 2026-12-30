@@ -90,8 +90,8 @@ function prep(h) {
   // R1 Main Street (town-local x 6, lz -64 -> -205): kerbs, landing bands, benches, the notice board, planters (walk = the terrain)
   { const [x0, z0] = h.townToWorld(h.STREET.x, ROUTE.streetLz0), [x1, z1] = h.GATE, L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L;
     RT.street = { x0, z0, x1, z1, L, ux, uz, half: h.STREET.half, yaw: Math.atan2(ux, uz) };
-    const bench = (f, s) => { const x = x0 + ux * f + uz * (h.STREET.half - 1.4) * s, z = z0 + uz * f - ux * (h.STREET.half - 1.4) * s; h.addBox(x, z, 0.7, 2.2, RT.street.yaw); return { x, z, s }; };
-    RT.street.benches = [bench(L * 0.33, 1), bench(L * 0.66, -1)];
+    const bench = (f, s, retired = false) => { const x = x0 + ux * f + uz * (h.STREET.half - 1.4) * s, z = z0 + uz * f - ux * (h.STREET.half - 1.4) * s; h.addBox(x, z, 0.7, 2.2, RT.street.yaw, retired ? {off:true, retiredRouteProp:true} : undefined); return { x, z, s }; };
+    RT.street.benches = [bench(L * 0.33, 1, true), bench(L * 0.66, -1, true)];
     if (SHOW_NOTICE_BOARD) { const nb = bench(L * 0.5, 1); RT.street.board = { x: nb.x, z: nb.z, s: nb.s }; // [hide-notice] collider + interact only when restored
       h.INTERACT.push({ id: 'route_board', area: 'route_street', x: nb.x - uz * 1.4, z: nb.z + ux * 1.4, r: 2.2, label: 'E · NOTICE BOARD' }); }
     else RT.street.board = null; }
@@ -166,7 +166,9 @@ function buildStreet({ MATS, OUT, H }) {
     if (COAST_ON) k.add(box(s.half*2,.08,1.1),0xc9bfae,{m,mat:10,outline:false});
     else W(k,box(s.half*2,.08,1.1),0xd8d0bf,m,false);
   }
-  for (const b of [...s.benches]) { const y = gy(b.x, b.z); W(k, box(0.6, 0.12, 2.0), C.WOOD, M(b.x, y + 0.5, b.z, s.yaw)); for (const e of [-0.8, 0.8]) W(k, box(0.5, 0.45, 0.16), C.STONE_D, M(b.x + s.ux * e, y + 0.22, b.z + s.uz * e, s.yaw), false); }
+  // Retire both original street benches with their collision footprints.
+  // Preserve the seat + two stone supports' editor IDs per bench.
+  k.pn += 3 * s.benches.length;
   if (s.board) { const b = s.board, y = gy(b.x, b.z); for (const e of [-0.9, 0.9]) W(k, box(0.14, 2.2, 0.14), C.WOOD_D, M(b.x + s.ux * e, y + 1.1, b.z + s.uz * e, s.yaw)); W(k, box(0.12, 1.1, 2.1), C.WOOD, M(b.x, y + 1.6, b.z, s.yaw)); // [hide-notice]
     for (let i = 0; i < 4; i++) W(k, box(0.03, 0.4, 0.34), [0xf4e9c8, C.WHITE, 0xf4e9c8, C.RED][i], M(b.x - s.uz * 0.07 * ((b.s || 1) > 0 ? 1 : -1), y + 1.4 + (i % 2) * 0.45, b.z + s.ux * 0.07 + (i - 1.5) * 0.45, s.yaw), false); }
   for (const sd of [-1, 1]) { const f = s.L - 3, x = s.x0 + s.ux * f + s.uz * (s.half - 0.9) * sd, z = s.z0 + s.uz * f - s.ux * (s.half - 0.9) * sd, y = gy(x, z); // planters at the gate
