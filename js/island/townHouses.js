@@ -72,6 +72,57 @@ function rgb(c){
   return v;
 }
 const ink=0x18252b,light=0xffdf94,brass=0xd49a42,iron=0x2b2e32;
+// The same real roof rings as houseGeometry. Height is local to the lot,
+// including the dormer slopes, ridge, seam and chimney caps that a player
+// can see. No new terrain or phantom plane above the house.
+function roofShape(spec){
+ const {w,d,style}=spec,village=spec.district==='Village';
+ const over=village?.038:.19,rx=w/2+over,rz=d/2+.314;
+ const rise=Math.min(village?3.6:2.86,Math.min(w,d)*.244)+.24;
+ return {over,rx,rz,rise,hip:style===1?0:Math.min(w*.29,d*.34)};
+}
+export function houseRoofSurvey(spec){
+ const {w,d,h,style,seed}=spec,{rx,rz,rise,hip}=roofShape(spec),manor=spec.key==='V7';
+ const y0=h+.068,seam=h+rise*.714,peak=h+rise;
+ const ratio=(a,b,x)=>b>0?Math.max(0,(a-Math.abs(x))/b):Infinity;
+ const cap=(x,z,cx,cz,hx,hz)=>Math.abs(x-cx)<=hx&&Math.abs(z-cz)<=hz;
+ const slope=(q,run)=>run>0?q/run:0;
+ const grade=style===5?Math.max(slope(seam-y0,rz*.234),slope(seam-y0,hip*.52),
+   slope(peak-seam,rz*.766),slope(peak-seam,hip*.48)):
+   Math.max(slope(peak-y0,rz),slope(peak-y0,hip));
+ function at(x,z){
+   let y=y0;
+   if(style===5){
+     const t=Math.min(1,ratio(rz,rz*.234,z),ratio(rx,hip*.52,x));
+     y=y0+(seam-y0)*t;
+     if(t===1){
+       const u=Math.min(1,ratio(rz*.766,rz*.766,z),ratio(rx-hip*.52,hip*.48,x));
+       y=seam+(peak-seam)*u;
+     }
+     if(cap(x,z,0,0,rx-hip*.52+.0195,rz*.77))y=Math.max(y,seam+.069);
+   }else{
+     const t=Math.min(1,ratio(rz,rz,z),ratio(rx,hip,x));
+     y=y0+(peak-y0)*t;
+   }
+   if(cap(x,z,0,0,rx-hip+.0285,.16))y=Math.max(y,peak+.0985);
+   const dormer=(u,span,a,b,v)=>{
+     if(z>=0&&z<=v&&Math.abs(x-u)<=span)y=Math.max(y,a+(b-a)*(1-Math.abs(x-u)/span));
+   };
+   if(style===1||style===4||style===2||manor){
+     const tall=style===1||manor;
+     dormer(0,Math.min(w*(tall?.34:.27),manor?5:3.43),h+.058,h+rise*(tall?.98:.72),rz+.066);
+   }
+   if(style===5)for(const s of [-1,1])dormer(s*w*.203,1.05,h+.075,h+rise*.67,rz+.044);
+   if(style!==3&&seed%4!==1){
+     const px=(seed%2?1:-1)*Math.min(w*.308,rx-.71),pz=-d*.153,py=peak+.31;
+     for(const [a,b,top] of [[.358,.3975,py],[.44,.4655,py+.21],[.373,.402,py+.2895]])
+       if(cap(x,z,px,pz,a,b))y=Math.max(y,top);
+   }
+   return y;
+ }
+ return {at,eave:y0,max:peak+.60,grade};
+}
+
 export function houseGeometry(spec,low=false){
   const {w,d,h,floors,style,seed,slope,du,doorW,base}=spec;
   const village=spec.district==='Village', manor=spec.key==='V7';
@@ -376,9 +427,7 @@ export function houseGeometry(spec,low=false){
     gallery(railY,length,.82,center,false);
   }
   // Hipped, clipped gable and broken-slope roofs share a ridge and drip edge.
-  const over=village?.038:.19,rx=xh+over,rz=z+.314;
-  const rise=Math.min(village?3.6:2.86,Math.min(w,d)*.244)+.24;
-  const hip=style===1?0:Math.min(w*.29,d*.34);
+  const {over,rx,rz,rise,hip}=roofShape(spec);
   block(0,h-.156,0,w+over*1.27,.254,d+.26,wood,TIMBER,true);
   block(0,h-.01,0,rx*2,.16,rz*2,cream,TRIM,true);
   const ring=(y,u,v)=>[[-u,y,v],[u,y,v],[u,y,-v],[-u,y,-v]];

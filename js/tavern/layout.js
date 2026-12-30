@@ -69,13 +69,53 @@ export function hit(x,z,r=.31,y=.78){
  }
  return false;
 }
+// Both the lazy hall and fallback exterior author the same 17.1 x .30
+// x 28.5 pitched slate slabs, with exact ridge cap and two cross-gables.
+// This is the real outer face, not the flat parcel/deck or an indoor floor.
+const ROOF_BASE=2.9, ROOF_COS=1/Math.hypot(1,.36);
+export function tavernRoofAt(x,z){
+ const u=Math.abs(x),v=Math.abs(z);
+ let h=null;
+ if(u<=8.01+8.55*ROOF_COS+.15*.36*ROOF_COS && v<=14.25){
+   h=9.37+.36*(8.01-u)+.15/ROOF_COS;
+   if(u<=.34&&v<=14.46)h=Math.max(h,12.525);
+ }
+ // Cross gable sections are trapezoids narrowing toward the ridge.
+ const side=x<0?-1:1, d=Math.abs(z-(side===1?8.5:0)),b=u-16.44;
+ if(d<=3.8&&b>=-7+6.58*d/3.8&&b<=.35)
+   h=Math.max(h??-Infinity,8.94-2.73*d/3.8);
+ return h===null?null:h+ROOF_BASE;
+}
+export function tavernRoofFloor(hx,hz,y){
+ const roof=tavernRoofAt(...toLocal(hx,hz));
+ return roof!==null&&y!=null&&y>=roof-.28?roof:null;
+}
+export function tavernRoofBlock(hx,hz,y,px,pz){
+ const [x,z]=toLocal(hx,hz),roof=tavernRoofAt(x,z);
+ if(roof===null||y==null)return null;
+ const previous=px==null?null:tavernRoofAt(...toLocal(px,pz));
+ const standing=y>=roof-.015||previous!==null&&y>=previous-.035&&y>=roof-.28;
+ if(!standing)return null;
+ // The lantern cupola is an actual solid obstacle, not a walk-through sign.
+ if(Math.hypot(x,z-1)<1.9&&y<ROOF_BASE+15.8)return true;
+ return false;
+}
+export function tavernRoofCeiling(hx,hz,y){
+ const [x,z]=toLocal(hx,hz);
+ if(!indoors(x,z))return null;
+ const roof=tavernRoofAt(x,z),bottom=roof===null?null:roof-.40;
+ return bottom!==null&&y<bottom?bottom:null;
+}
+
 // Step the short third-person camera boom only when near the building.
 export function clipBoom(out,hx,hy,hz){
  const [x,z]=toLocal(hx,hz);if(x<-29||x>37||Math.abs(z)>27)return;
  const dx=out.x-hx,dy=out.y-hy,dz=out.z-hz,n=Math.ceil(Math.hypot(dx,dy,dz)/.13);
+ const roof=tavernRoofAt(x,z),above=roof!==null&&hy>=roof+.25;
  for(let i=1;i<=n;i++){
   const f=i/n,u=x+dz*f,v=z-dx*f,h=hy-2.9+dy*f;
-  if(hit(u,v,.21,h)||(indoors(u,v)&&(h>11.1-.355*Math.abs(u)||h<.28))){
+  const surface=tavernRoofAt(u,v);
+  if(above?surface!==null&&h+ROOF_BASE<surface+.18:hit(u,v,.21,h)||(indoors(u,v)&&(h>11.1-.355*Math.abs(u)||h<.28))){
    const t=Math.max(.035,(i-1)/n);out.set(hx+dx*t,hy+dy*t,hz+dz*t);break;
   }
  }

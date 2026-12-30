@@ -6,7 +6,7 @@ import { createOpenSeabed } from '../dive/seabedLight.js';
 import {createEastLanding} from '../island/eastLanding.js';
 import { createCaveWeather } from '../weatherRoofs.js';
 import { attachHarborHolidayTree, HARBOR_HOLIDAY_SITE } from '../island/harborHolidayTree.js';
-import { hit as tavernHit, clipBoom as tavernBoom } from '../tavern/layout.js';
+import { hit as tavernHit, clipBoom as tavernBoom, tavernRoofFloor, tavernRoofBlock, tavernRoofCeiling } from '../tavern/layout.js';
 import { tavernCameraNear, clipTavernJambs } from '../tavern/cameraLens.js';
 import {createTavernExterior} from '../tavern/exterior.js';
 import { createHarborShelter } from './weatherShelter.js';
@@ -510,6 +510,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   let beaconFloor=null, beaconX, beaconZ, beaconLayer;
   const rookFloor={y:null};let rookX,rookZ,rookLayer;
   function ground(x, z) {
+    if(tavernRoot){const roof=tavernRoofFloor(x,z,lhLayer);if(roof!==null)return roof;}
     if(beaconFloor)beaconFloor=null;
     if(rookFloor.y!==null)rookFloor.y=null;
     const stack = stacks.height(x, z); if (stack !== null) return stack;
@@ -635,7 +636,15 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const dockStepBlocked = createDockStepCheck({activeDeck, stacks, lighthouse, stand});
   function blocked(x, z, px, pz) {
     if (FM.ADMIN_COL?.nocs.length && FM.nocAt(...toF(x, z))) return false; // [v346] owner PASS ZONE: the harbor decks' step rule too
-    if (tavernRoot && tavernHit(z-178,274-x)) return true;
+    if(tavernRoot){
+      const roof=tavernRoofBlock(x,z,lhLayer,px,pz);
+      if(roof!==null){
+        const [fx,fz]=toF(x,z);
+        return roof||FM.ADMIN_COL?.cols.some(o=>FM.shapeHit(o,fx,fz,.45)&&
+          (o.y0==null||lhLayer<o.y1&&lhLayer+1.8>o.y0))||false;
+      }
+      if(tavernHit(z-178,274-x))return true;
+    }
     const stack = stacks.blocked(x, z, px, pz); if (stack !== null) return stack;
     const rail = lighthouse?.blocked(x, z, px, pz, lhLayer); if (rail != null) return rail;
     const ceiling=underRoof(x,z);
@@ -921,10 +930,19 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     finally { layer(saved); }
   }
   function ledgePoseFloor(x,z,y){
+    const roof=tavernRoot?tavernRoofFloor(x,z,y):null;
+    if(roof!==null&&Math.abs(y-roof)<=.28)return roof;
     const [fx,fz]=toF(x,z),o=FM.climbTopAt?.(fx,fz,y+.4,true);
     if(!o||o.vaultOnly)return null;
     const height=FM.topY(o,fx,fz);
     return Math.abs(y-height)<=.4?height:null;
+  }
+  function roofWalkAt(x,z,y){
+    if(!Number.isFinite(y))return false;
+    const roof=tavernRoot?tavernRoofFloor(x,z,y):null;
+    if(roof!==null&&Math.abs(y-roof)<=.28)return true;
+    const [fx,fz]=toF(x,z),o=FM.climbTopAt?.(fx,fz,y+.028,true);
+    return !!o?.roofWalk&&Math.abs(y-FM.topY(o,fx,fz))<=.28;
   }
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
   return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor, pierViews, batteryBridgeHit,batteryGround,
@@ -940,12 +958,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       });
     },
     // Cosmetic peer elevation is verified against real surfaces.
-    ledgePoseFloor,
+    ledgePoseFloor, roofWalkAt,
     ...edgeActions(grab,toF,FM.climbTopAt,(x,z,y)=>heightProbe({ground},'ground',x,z,y)),
     rookPoseFloor(x,z,y){return ledgePoseFloor(x,z,y)??towerFloor(...toF(x,z),y,{});},
     separateLanding,
     swimCeiling(x,z,y){return underRoof(x,z,y);},
-    jumpCeiling(x,z,y){return foot.jumpCeiling?.(...toF(x,z),y);},
+    jumpCeiling(x,z,y){return (tavernRoot?tavernRoofCeiling(x,z,y):null)??foot.jumpCeiling?.(...toF(x,z),y);},
     diveBlocked(x,y,z,cam=false){
       const roof=deckAt(x,z,true), extent=cam ? .12 : .94;
       if(roof!==null && y<roof+1 && y+extent>=roof) return true;

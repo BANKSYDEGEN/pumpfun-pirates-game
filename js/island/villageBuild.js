@@ -2,7 +2,7 @@
 // The houses share their geometry and texture palette with Hill Street.
 import * as THREE from 'three';
 import { Kit } from './kit.js';
-import { villageHouse, houseGeometry } from './townHouses.js';
+import { villageHouse, houseGeometry, houseRoofSurvey } from './townHouses.js';
 import { HQ } from '../pumpfun/site.js';
 import { VILLAGE_ON, VILLAGE_ROADS, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, USA_PORTICO, PLAZA_EXT, lotFrame, floorOf, roadY, roadLift, RUM_HILL_EDGE } from './village.js';
 const POOLS = [];   // [x, y, z, r] foot-world, filled by buildVillage, drawn by buildVillagePools
@@ -178,7 +178,7 @@ export function buildVillage(h, { camRoom, Y0, C }) {
     kr.length = 0; }
   // ---- buildings ----
   const rot = (f, u, v) => [f.cx + u * Math.cos(f.yaw) + v * Math.sin(f.yaw), f.cz - u * Math.sin(f.yaw) + v * Math.cos(f.yaw)];
-  const wallBox = (f, u, v, a, b) => { const [lx, lz] = rot(f, u, v), sw = Math.abs(Math.cos(f.yaw)) > .5; addBox(...T(lx, lz), sw ? a : b, sw ? b : a, yaw0); };
+  const wallBox = (f, u, v, a, b, height) => { const [lx, lz] = rot(f, u, v), sw = Math.abs(Math.cos(f.yaw)) > .5; addBox(...T(lx, lz), sw ? a : b, sw ? b : a, yaw0,height); };
   INTERIORS.length = 0;
   let ki = null; const WI = (g, c, mat, m, o) => { ki.stack.push(k.stack[k.stack.length - 1].clone()); W(ki, g, c, mat, m, o); ki.stack.pop(); };
   // Keep the hall lanterns in the same transform as the interior.
@@ -195,7 +195,12 @@ export function buildVillage(h, { camRoom, Y0, C }) {
       at(f.cx, f.cz, f.yaw, () => {
         k.add(LAZY(() => houseGeometry(spec, low)), 0, { house: 'village_house_' + o.n });
       }, y);
-      wallBox(f, 0, 0, spec.w, spec.d);
+      // Reuse the exact existing body footprint and ID. Its solid sides
+      // now end at the surveyed near/far roof instead of infinity.
+      const roof=houseRoofSurvey(spec),[bx,bz]=T(f.cx,f.cz),a=yaw0+f.yaw,c=Math.cos(a),s=Math.sin(a);
+      wallBox(f,0,0,spec.w,spec.d,{walkTop:true,roofWalk:true,grade:roof.grade,eave:y+roof.eave,y0:y-ph-1,y1:y+roof.max,
+        copingY(x,z){const dx=x-bx,dz=z-bz;return y+roof.at(dx*c-dz*s,dx*s+dz*c);}});
+
       if (o.annex) { const [a0, a1, b0, b1] = o.annex, cx = (a0 + a1) / 2, cz = (b0 + b1) / 2, aw = a1 - a0, ad = b1 - b0, hh = top0(o);
         at(cx, cz, 0, () => { W(k, box(aw, hh + 4.5, ad), STONES[2], MASON, M(0, (hh + 4.5) / 2 - 4.5, 0));   // [v7] down to the cut yard grade
           for (const s of [-1, 1]) W(k, box(aw + .4, .32, ad / 2 / Math.cos(.5) + .3), ROOFS[(o.n * 5) % ROOFS.length], 4, M(0, hh + Math.tan(.5) * ad / 4, s * ad / 4, 0, s * .5)); }, y);

@@ -53,7 +53,7 @@ import {createAboardParrot} from './aboardParrot.js';
 import * as THREE from 'three';
 import { focusLookoutSpyglass, applyLookoutProjection, lookoutScopeFov, lookoutZoomState, stepLookoutZoom, scrollLookoutZoom, lookoutZoomKey } from '../lookoutRoute.js';
 import { coastLayout } from './layout.js';
-import { toLocal as tavernLocal } from '../tavern/layout.js';
+import { toLocal as tavernLocal, tavernRoofFloor } from '../tavern/layout.js';
 import { FLAG_DAILY } from '../config.js'; // [castle-flag-daily]
 import { buildWorld, colliderSets } from './world.js';
 import { plazaShopsReady } from '../island/plazaTown.js';
@@ -1728,7 +1728,9 @@ export async function createDock(ctx) {
   }
   function tavernAshore() {
     const w = walker.w;
-    return tavernPresent() && !w.air && !w.body?.air;
+    // The detailed hall stays visible from the roof, but indoor games,
+    // bar, seats and prompts require actual ground-level access.
+    return tavernPresent() && !w.air && !w.body?.air && tavernRoofFloor(w.x,w.z,w.y)===null;
   }
   function tavernStillNeeded() {
     if (!world.tavernRoot || !tavernPresent()) return false;
@@ -1766,7 +1768,7 @@ export async function createDock(ctx) {
       roomKey: () => { const h = ctx.pvp?.()?.harborInfo?.(); return h?.prefix && h.copy > 0 ? `${h.prefix}-${h.copy}` : ''; },
       dropContext: () => {
         if (!on || !onFoot || walker.freeSwim.active || houses?.inHouse || shipHull?.inHull || game.state !== 'playing' || ctx.pvp?.()?.where !== 'harbor') return null;
-        const W = walker.w; if (W.air || zip?.riding) return null; return { x: W.x, z: W.z, y: W.y, sea: !!W.swim };
+        const W = walker.w; if (W.air || zip?.riding || world.roofWalkAt?.(W.x,W.z,W.y)) return null; return { x: W.x, z: W.z, y: W.y, sea: !!W.swim };
       },
       myId: () => { const v = typeof myId === 'function' ? myId() : myId; return v || 'local'; },
       myName: () => ctx.pvp?.()?.name || 'PIRATE',
@@ -2967,6 +2969,11 @@ export async function createDock(ctx) {
                 null);
         }
       else if (houses?.inHouse) { const hp = houses.prompts({ onFoot: true, W }); const a = hp?.a || (hp && { label: hp.label, key: hp.key || 'E', primary: !!hp.primary, tag: hp.tag }); const b = hp?.b || null; setActs(a ? { label: a.label, key: a.key || 'E', primary: !!a.primary, fn: () => houses.act(a.tag, { door: hp.door }) } : null, b ? { label: b.label, key: b.key || 'Q', primary: !!b.primary, fn: () => houses.act(b.tag) } : null); }
+      else if(world.roofWalkAt?.(W.x,W.z,W.y)){
+        // No ground-floor shop, house door, berth, loot or mission prompt
+        // through a real roof. The legacy loot query is planar-only.
+        setActs(null,null);
+      }
       else {
         const paint=nearbyPaintStand(b,W);
         if(paint)best={label:'WORK ON SHIP',tag:'shipPaintStand',pad:'A',fn:()=>usePaintStand(paint.id)};
