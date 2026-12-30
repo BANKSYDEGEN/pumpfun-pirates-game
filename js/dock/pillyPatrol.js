@@ -108,7 +108,7 @@ export function marksmanReloadLeg(e,p,walk,mates,clear=()=>true){
   return null;
 }
 
-function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded, streamActor=null, crewDefender=null, crewHurt=null }) {
+function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded, streamActor=null, godView=null, crewDefender=null, crewHurt=null }) {
   if (!PILLY_PATROL_ON) return null;
   // All twelve ordinary fort guards are authored on the 6.5 m courtyard.
   // The new wall galleries share x/z with their 13.7 m roof. Never sample
@@ -144,6 +144,12 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     world.water(p.x,p.z) == null && world.deckAt?.(p.x,p.z) == null;
   const onLayer = p => !fortLayer||p.y==null||(Math.abs(p.y-fortFloor)<1.5&&Math.abs(world.ground(p.x,p.z)-p.y)<1.5);
   const openActor = p=>pursueActor(p)&&ring(p.x,p.z)&&onLayer(p);
+  // The whole island raises a defensive alarm. Only the original ring,
+  // safe-zone, actual floor and clear-sight checks permit actual damage.
+  // The owner may observe the same movements in godmode, but that never
+  // enters the ordinary actor() path for incoming damage or paid hits.
+  const islandAlarm=p=>site.stronghold&&p?.onPillyIsland===true&&pursueActor(p);
+  const target=()=>actor()||(site.stronghold?godView?.():null);
   // The slot list is local to this eligible land visit. Streamed actors
   // still recover normal authoritative HP on their next existing receipt.
   const engagedSlots=new Set();
@@ -248,18 +254,19 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     // Keep the established simulation line and damage origin unchanged.
     // Effects sample the fitted gun at the end of this same render tick.
     (e.shotVisual ??= new THREE.Vector3()).set(x+dx*end,y+dy*end,z+dz*end);
-    if (hit&&!e.practice) {if(p.p)crewHurt?.(p,PATROL_SHOT.dmg);else hurt?.(PATROL_SHOT.dmg, {x,z});}
+    if (hit&&!e.practice&&!p.godView) {if(p.p)crewHurt?.(p,PATROL_SHOT.dmg);else hurt?.(PATROL_SHOT.dmg, {x,z});}
   }
   const pve = enemies({
-    root:world.root, ground:world.ground, low, emitKills:false, me:actor,
+    root:world.root, ground:world.ground, low, emitKills:false, me:target,
     poseWeapon,
     blocked:(x,z,e)=>!walk(x,z,e),
     separation: expanded ? PATROL_SEPARATION : undefined,
     directive(e,cap,dt) {
       // Only a living eligible captain activates a camp. A nearby living crew
       // member can draw attacks. Windup/aim stays locked to the original victim.
-      const diversion=e.challengeUntil>now&&openActor(e.challenger)&&!e.challenger.shoreDead&&e.challenger.shoreFight&&distance(e.challenger,e.x,e.z)<=SHORE_MUSKET.reach&&see(e,e.challenger)?e.challenger:null;
+      const diversion=!cap?.godView&&e.challengeUntil>now&&openActor(e.challenger)&&!e.challenger.shoreDead&&e.challenger.shoreFight&&distance(e.challenger,e.x,e.z)<=SHORE_MUSKET.reach&&see(e,e.challenger)?e.challenger:null;
       const captainEligible=pursueActor(cap);
+      if(islandAlarm(cap)&&!e.engagedCaptain)alert(e,true);
       // Spot a captain at the wider range even when they approach from just
       // outside our ring. LOS is mandatory; only this spotter stays engaged.
       if(!e.engagedCaptain&&captainEligible&&onLayer(cap)&&distance(cap,e.x,e.z)<=(site.stronghold?PATROL_AGGRO.stronghold:PATROL_AGGRO.mainland)&&now>=(e.nextSee||0)){
@@ -272,7 +279,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
       if(!captainEligible&&e.engagedCaptain){
         e.engagedCaptain=false;engagedSlots.delete(e.slot);e.alertUntil=0;
       }
-      const p=openActor(cap)?(e.aim?e.aim.target||cap:e.wind>0?e.windTarget||cap:diversion||(!e.engagedCaptain&&crewDefender?.(e,cap,c=>openActor(c)&&see(e,c)))||cap):
+      const p=openActor(cap)?(e.aim?e.aim.target||cap:e.wind>0?e.windTarget||cap:diversion||(!cap?.godView&&!e.engagedCaptain&&crewDefender?.(e,cap,c=>openActor(c)&&see(e,c)))||cap):
         captainEligible&&e.engagedCaptain?cap:null;
       e.nextVictim=p;
       const valid = openActor(p) && (p.y == null || Math.abs(world.ground(p.x,p.z)-p.y)<1.5);
@@ -293,7 +300,7 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         e.wind -= dt;
         if (e.wind < 1e-9) e.wind = 0;
         if (e.wind <= 0 && valid && inRaiderArc(e,p,.08) && !e.hitT && see(e,p) &&
-            !world.blocked((e.x+p.x)*.5,(e.z+p.z)*.5,e.x,e.z)) {if(!e.practice){if(p.p)crewHurt?.(p,e.K.dmg);else hurt?.(e.K.dmg);}}
+            !world.blocked((e.x+p.x)*.5,(e.z+p.z)*.5,e.x,e.z)) {if(!e.practice&&!p.godView){if(p.p)crewHurt?.(p,e.K.dmg);else hurt?.(e.K.dmg);}}
         return { x:e.x, z:e.z, chase:false, hold:true };
       }
       if (e.swing > 0) return { x:e.x, z:e.z, chase:false, hold:true };
@@ -301,9 +308,9 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
         // Continue toward the edge (never outside the authorized NPC ring
         // or through water, walls, or an upper/lower floor). When the
         // captain returns to attackable ground, resume the existing combat.
-        const goal=onLayer(cap)&&!ring(cap.x,cap.z)&&distance(cap,e.x,e.z)>e.K.reach
+        const goal=(onLayer(cap)||islandAlarm(cap))&&!ring(cap.x,cap.z)&&distance(cap,e.x,e.z)>e.K.reach
           ?patrolPursuitGoal(e,cap,walk,pve.list):null;
-        if(goal)return{x:goal.x,z:goal.z,chase:true,attackTarget:cap};
+        if(goal)return{x:goal.x,z:goal.z,chase:true,attackTarget:site.stronghold?null:cap};
         return{x:e.x,z:e.z,chase:false,hold:true};
       }
       if(valid&&p?.p&&!e.engagedCaptain&&dd<=(site.stronghold?PATROL_AGGRO.stronghold:PATROL_AGGRO.mainland)&&now>=(e.nextSee||0)){
@@ -337,7 +344,9 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
           return{x:lane.x,z:lane.z,chase:true,attackTarget:p};
         }
         e.reloadMove=null;
-        const aim=expanded?patrolFormation(e,p,walk,pve.list):pillyApproach(e,p,dd,walk);
+        let aim=expanded?patrolFormation(e,p,walk,pve.list):pillyApproach(e,p,dd,walk);
+        if(site.stronghold&&dd>e.K.reach&&distance(e,aim.x,aim.z)<.15)
+          aim=patrolPursuitGoal(e,p,walk,pve.list)||aim;
         return { x:aim.x, z:aim.z, chase:true,attackTarget:p };
       }
       e.reloadMove=null;
@@ -427,7 +436,8 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     now+=dt;
     if(!active){clear(retain);return;}
     const eligible=active?actor():null;
-    const p=eligible||(active&&site.stronghold?streamActor?.():null);
+    const visual=active&&site.stronghold&&!eligible?godView?.():null;
+    const p=eligible||visual||(active&&site.stronghold?streamActor?.():null);
     // The old protected transition despawned every encounter. Preserve that
     // boundary: visual-only guards must not carry a queued paid encounter
     // into (or back out of) protection. Refill immediately within the cap.
@@ -435,20 +445,21 @@ function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemie
     if(site.stronghold&&streamActor&&viewing!==streamOnly){
       clear();nextSpawn=now;streamOnly=viewing;
     }
-    if(!eligible||!pursueActor(eligible))dropThreats();
-    const pursuing=!!eligible&&pursueActor(eligible)&&hasThreat();
+    if(!(eligible||visual)||!pursueActor(eligible||visual))dropThreats();
+    const pursuing=!!(eligible||visual)&&pursueActor(eligible||visual)&&hasThreat();
     const limit=pursuing?Math.max(sleep,PATROL_AGGRO.retain):sleep;
     if(!p||!p.alive){clear();return;}
-    if(distance(p,hx,hz)>limit){clear(pursuing);return;}
+    const alarm=!!(eligible||visual)&&islandAlarm(p);
+    if(!alarm&&distance(p,hx,hz)>limit){clear(pursuing);return;}
     const d=distance(p,hx,hz);
     // Trim only untouched, idle actors when density drops. Never erase a
     // paid encounter mid-fight or a pending server receipt.
     if(pve.list.length>capacity)for(const e of [...pve.list].filter(e=>!e.dead&&!e.rewardBusy&&e.hp===e.max&&e.alertUntil<=now).sort((a,b)=>distance(p,b.x,b.z)-distance(p,a.x,a.z))){
       if(pve.list.length<=capacity)break;pve.remove(e);
     }
-    if ((d<wake||pursuing&&d<=PATROL_AGGRO.retain) && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<capacity) {
+    if ((alarm||d<wake||pursuing&&d<=PATROL_AGGRO.retain) && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<capacity) {
       nextSpawn=now+1;
-      spawnSlot(p,capacity,false,d>=wake);
+      spawnSlot(p,capacity,false,!alarm&&d>=wake);
     }
     if (pve.list.length) pve.tick(Math.min(.05,dt),now);
     if(drops.length)tickDrops(dt);
@@ -631,10 +642,12 @@ export function createPillyPatrol(opts) {
   function clear(){for(const c of camps.values())c.clear();active=[];current=-1;}
   function tick(dt,on){
     const a=on?opts.actor():null;
-    const p=a||(on?opts.streamActor?.():null);
+    const visual=on&&!a?opts.godView?.():null;
+    const p=a||visual||(on?opts.streamActor?.():null);
     if(!p?.alive){clear();return;}
     const d=centers.map(([x,z])=>distance(p,x,z));
-    const retain=!!a?.alive&&!pointInPoly(...opts.layout.harborToFoot(a.x,a.z))&&opts.world.water(a.x,a.z)==null&&opts.world.deckAt?.(a.x,a.z)==null;
+    const target=a||visual;
+    const retain=!!target?.alive&&!pointInPoly(...opts.layout.harborToFoot(target.x,target.z))&&opts.world.water(target.x,target.z)==null&&opts.world.deckAt?.(target.x,target.z)==null;
     if(!retain)for(const c of camps.values())c.dropThreats();
     // A protected viewer may only stream the fort; preserve mainland patrol
     // eligibility. The camp's combat target remains actor(), never this view.
@@ -644,12 +657,12 @@ export function createPillyPatrol(opts) {
     // Do not evict a live fight merely because another camp is nearer.
     // A distant ring is suspended, not forgotten, preserving the existing
     // device actor budget while the captain travels across the island.
-    const pinned=retain?ranked.find(i=>camps.get(i)?.hasThreat()&&d[i]<=PATROL_AGGRO.retain):undefined;
+    const pinned=retain?ranked.find(i=>camps.get(i)?.hasThreat()&&d[i]<=PATROL_AGGRO.retain&&(!sites[i].stronghold||!p.onPillyIsland||d[i]<=sites[i].leash+7||d[i]<=d[nearest]+7)):undefined;
     if(pinned!==undefined)nearest=pinned;
     else if(current>=0&&ranked.includes(current)&&d[current]<sleep&&
        (sites[current].stronghold ? d[nearest]+7>=d[current] : d[current]<60||d[nearest]+12>=d[current]))nearest=current;
     const fort=sites[nearest].stronghold;
-    if(d[nearest]>=(fort?148:sleep)&&pinned===undefined){
+    if(d[nearest]>=(fort?148:sleep)&&pinned===undefined&&!(fort&&p.onPillyIsland&&(a||visual))){
       for(const c of camps.values())c.tick(dt,false,0,retain);
       active=[];current=-1;return;
     }

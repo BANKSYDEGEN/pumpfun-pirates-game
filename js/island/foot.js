@@ -109,6 +109,14 @@ const bellShore = polygonDistance(bellRim);
 const bellX = bellRim.map(p=>p[0]), bellZ = bellRim.map(p=>p[1]);
 const bellWest = Math.min(...bellX), bellEast = Math.max(...bellX);
 const bellNorth = Math.min(...bellZ), bellSouth = Math.max(...bellZ);
+// Same spline and bounded ripple used in coastSD. The garrison alarm
+// covers this whole island, not just the rectangular fort or another isle.
+export function onPillyIsland(x,z) {
+  if (!Number.isFinite(x+z)||x<bellWest-4||x>bellEast+4||z<bellNorth-4||z>bellSouth+4)return false;
+  const shore=bellShore(x,z);
+  const ripple=Math.abs(shore)<32?(vnoise(x*.055,z*.055)-.5)*8*(1-sm(0,32,Math.abs(shore))):0;
+  return shore+ripple<=0;
+}
 const HEADLANDS = [[-548, -232, 34]];                                                                              // lighthouse point
 const COVES = [[262, 300, 46, 'smugglers'], [-420, -470, 50], [470, 120, 40], [-240, 170, 36]];                    // bays cut into the coast
 // mountain ranges: polylines [x, z, height, width]

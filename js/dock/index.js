@@ -1289,10 +1289,18 @@ export async function createDock(ctx) {
   const patrolStreamActor=()=>{
     const w=walker.w;
     if(!harborOn()||!onFoot||!w.active||w.swim||zip?.riding||ladders?.climbing)return null;
-    return {x:w.x,y:w.y,z:w.z,alive:true};
+    return {x:w.x,y:w.y,z:w.z,alive:true,onPillyIsland:!!layout.FM.onPillyIsland?.(...layout.harborToFoot(w.x,w.z))};
+  };
+  // Invulnerable owner can observe the stronghold's actual attack behavior.
+  // No godmode damage, crew targeting or paid hit eligibility.
+  const patrolGodView=()=>{
+    const p=patrolStreamActor();
+    if(!p?.onPillyIsland||!ADM.god||ADM.frozen||ADM.noclip||battle.me.down>0||battle.me.guard>0||
+       graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)>0)return null;
+    return {...p,godView:true};
   };
   patrol = createPillyPatrol({ world, layout, low: LOW || touch, say: toast, reward:patrolRewards,
-    strongholdEnabled:strongholdPopulationEnabled, streamActor:patrolStreamActor,
+    strongholdEnabled:strongholdPopulationEnabled, streamActor:patrolStreamActor, godView:patrolGodView,
     actor: () => {
       const p=patrolStreamActor();
       if (!p || battle.me.down > 0 || battle.me.guard > 0 || ADM.god || ADM.frozen ||
