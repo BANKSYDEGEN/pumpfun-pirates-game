@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { TERRAIN as T, H, pieceBlockers, PROP_CAT, propKit, propBlock, propUnblock, waterAt, CO, MAP_CIRCS, MAP_BOXES } from './foot.js';
 import { BUILDING_UNIT, cleanBuildOv, followBuildingColliders, snapVal, copyTransform } from './buildBuildings.js';
 import { locatePoint } from '../islandGeography.js'; // [v335] rework flags name the district they sit in
-import { terrainLoad, terrainSave, roomGenApi } from '../pvpSave.js';
+import { terrainLoad, terrainSave, roomGenApi, captureInventoryOwner, adminPreferenceScope, ownerReady } from '../pvpSave.js';
+import { makeTerrainSaveQueue, terrainSnapshot, terrainEqual, validTerrainDraft } from './terrainSaveQueue.js';
 import * as RG from './roomGen.js'; // [sims-build] 2 m kit: drag lines / areas, room presets, describe-a-room, grow a room
 // [post/cottages] BANKSY's two Build Mode HOUSE pieces are village LOCATION MARKERS only —
 // areas/cottages.js builds the real cottages. &cottages=0 restores the stock markers.
@@ -134,7 +135,10 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   let cached = null; try { const c = JSON.parse(localStorage.getItem(LS) || 'null'); cached = c; if (c?.cells) T.replace(c.cells); if (c?.pieces) replacePieces(c.pieces); if (c?.paint) T.replacePaint(c.paint); } catch {}
   let rev = 0, owner = false;
   // [cache-queue] send the saved copy's etag: an unchanged island comes back as { same: true } and the saved copy (already applied) stays
+  await ownerReady;
+  const sameTerrainOwner=captureInventoryOwner();
   const j = await terrainLoad(cached?.cells && typeof cached.etag === 'string' ? cached.etag : null);
+  if(!sameTerrainOwner())return {owner:false};
   if (j?.ok && j.same && cached?.cells) { rev = j.rev | 0; owner = !!j.owner; }
   else if (j?.ok && j.cells) { rev = j.rev | 0; owner = !!j.owner; T.replace(j.cells); replacePieces(j.pieces); T.replacePaint(j.paint); try { localStorage.setItem(LS, JSON.stringify({ rev, etag: typeof j.etag === 'string' ? j.etag : null, cells: j.cells, pieces: j.pieces || {}, paint: j.paint || {} })); } catch {} }
   // Everyone refreshes anchored props and blockers after initial or live ground edits.
@@ -151,6 +155,10 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     }
   }
   reseatPlaced(); setInterval(reseatPlaced, 200);
+  // A draft is never applied before the actual server grants owner access.
+  const confirmedOwner=owner, sameOwner=captureInventoryOwner();
+  const saveScope=confirmedOwner?await adminPreferenceScope():null;
+  if(confirmedOwner&&!sameOwner())return {owner:false};
   const checkFloorAllowed = owner && !!floorProbe;
   // [build-mode-buildings] ?buildshot=1 forces owner UI for local screenshot harness only
   if (!owner && typeof location !== 'undefined' && /[?&](?:buildshot|shot)=1(?:&|$)/.test(location.search)) owner = true;
@@ -159,7 +167,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   const ui = Object.assign({ tool: 'level', size: 8, str: 0.5, mat: 'path', prop: 0, rot: 0, grid: true, rwColor: 'red', rwR: 0, rwShow: true }, (() => { try { return JSON.parse(localStorage.getItem(LS_UI) || '{}'); } catch { return {}; } })());
   if ((!checkFloorAllowed && ui.tool === 'floorCheck') || !TOOLS.some(t => t.id === ui.tool)) ui.tool = 'level'; // [v183] a saved SELECT tool falls back to LEVEL while it is hidden
   const keepUi = () => { try { localStorage.setItem(LS_UI, JSON.stringify(ui)); } catch {} };
-  let on = false, target = null, sampling = false, stroke = null, saveT = 0, ptr = null, pinch = null, multi = false; const sel = new Set();
+  let saver=null,on = false, target = null, sampling = false, stroke = null, saveT = 0, ptr = null, pinch = null, multi = false; const sel = new Set();
   // ONE shared history for every tool (BANKSY: 'Add undo button'): cells strokes + piece changes, 60 steps, kept for the session (sessionStorage)
   let undo = [], redo = []; try { const h = JSON.parse(sessionStorage.getItem(HIST) || 'null'); if (h) { undo = h.u.map(dec); redo = h.r.map(dec); } } catch {}
   function enc(e) { return e.k === 'multi' ? { k: 'multi', e: e.e.map(enc) } : (e.k === 'cells' || e.k === 'paint') ? { k: e.k, o: [...e.o], n: [...e.n] } : e; } function dec(e) { return e.k === 'multi' ? { k: 'multi', e: e.e.map(dec) } : (e.k === 'cells' || e.k === 'paint') ? { k: e.k, o: new Map(e.o), n: new Map(e.n) } : e; }
@@ -190,6 +198,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   #te-bar .pre { font-family: inherit; font-size: 20px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid #ffcd77; background: #161616; color: #ffcd77; }
   #te-bar .pre.sel { background: #ffcd77; color: #161616; }
   #te-bar input[type=range] { width: 130px; height: 28px; accent-color: #fa0d0d; }
+  #te-bar .terrain-save-status {text-align:center;color:#ffefb6;font:650 14px system-ui;margin-top:5px;}
   #te-bar .tip { text-align: center; font-size: 20px; margin-top: 4px; color: #fff3c4; text-shadow: 0 2px 0 #000; }
   #te-bar .big { width: 70px; height: 70px; font-size: 16px; border-color: #fff3c4; } #te-bar .big .i { font-size: 28px; } #te-bar .sm[disabled] { opacity: .4; }
   #te-bar .paintrow { display: none; } #te-bar.paint-on .paintrow { display: flex; } #te-bar .sw { width: 56px; height: 56px; font-size: 14px; } #te-bar .sw .i { font-size: 22px; } #te-bar .sw.sel { box-shadow: 0 0 16px 5px rgba(255,205,119,.85), 0 4px 0 #000; border-color: #fff; }
@@ -250,7 +259,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     <span class="row selrow">${r('sm multi', '➕', 'MULTI', 'add to the selection')}${r('sm mv" data-m="-1,0', '⬅️', 'LEFT')}${r('sm mv" data-m="1,0', '➡️', 'RIGHT')}${r('sm mv" data-m="0,1', '⬆️', 'AWAY')}${r('sm mv" data-m="0,-1', '⬇️', 'NEAR')}${r('sm rot" data-r="1', '⟲', 'ROT')}${r('sm rot" data-r="-1', '⟳', 'ROT')}${r('sm del', '🗑️', 'DELETE')}${r('sm rest', '🧺', 'RESTORE')}</span>
     <span class="row brush"><div class="grp">SIZE ${Object.keys(SIZES).map(k => `<button class="pre" data-s="${k}">${k}</button>`).join('')}<input type="range" class="sz" min="1" max="40" step="0.5"><b class="szv"></b></div>
     <div class="grp">STRENGTH <button class="pre sdn">−</button><input type="range" class="st" min="0.1" max="1" step="0.1"><button class="pre sup">+</button></div>
-    ${r('sm reset', '♻️', 'RESET', 'RESET AREA: clear edits inside the ring')}</span>${r('sm cols', '🧱', 'COLLISIONS', 'show / add / move / remove collisions')}${r('sm exit', '✖️', 'EXIT')}</div><div class="tip"></div>`;
+    ${r('sm reset', '♻️', 'RESET', 'RESET AREA: clear edits inside the ring')}</span>${r('sm cols', '🧱', 'COLLISIONS', 'show / add / move / remove collisions')}${r('sm exit', '✖️', 'EXIT')}<button class="cancel-preview terrain-retry" hidden type="button">Retry save</button><button class="cancel-preview terrain-recover" hidden type="button">Download old draft</button></div><div class="terrain-save-status" role="status" aria-live="polite"></div><div class="tip"></div>`;
   const chip = document.createElement('div'); chip.id = 'te-chip'; document.body.appendChild(chip); const rest = document.createElement('div'); rest.id = 'te-rest'; document.body.appendChild(rest);
   // [build-mode-buildings] numeric BUILDINGS panel (owner-only; only mounts after owner gate above)
   const bxf = document.createElement('div'); bxf.id = 'te-bxf'; bxf.innerHTML = `<h4>🏛 BUILDINGS</h4><div class="nm" data-bxf="name">—</div>
@@ -377,6 +386,8 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     const t = TOOLS.find(t => t.id === ui.tool); tip.textContent = sampling ? 'tap the ground to pick the LEVEL height' : (t.tip + (ui.tool === 'level' ? ` · target ${target == null ? 'your feet' : target.toFixed(2) + ' m'}` : '')); keepUi(); fillBxf(); paintDock(); paintFloorCheck(); };
   const setSize = (v) => { ui.size = Math.max(1, Math.min(40, Math.round(v * 2) / 2)); paint(); };
   bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
+    if(b.classList.contains('terrain-recover')){if(!legacyRecovery)return;const url=URL.createObjectURL(new Blob([JSON.stringify(legacyRecovery,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='pirates-terrain-unconfirmed-draft.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
+    if(b.classList.contains('terrain-retry')){const overwrite=saver?.blocked&&confirm('Another save changed the same terrain. Keep your conflicting edits over the current map? Other changes will be preserved.');if(!saver?.blocked||overwrite)flush(!!overwrite);return;}
     if(b.classList.contains('cancel-preview')){cancelBuildDrag();return;}
     if (b.classList.contains('dock-sample')) { sampleDock(); return; }
     if (b.classList.contains('dock-turn')) { turnDock(1); return; }
@@ -413,7 +424,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
       new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); sync();
       sb.addEventListener('click', () => { if (!document.documentElement.classList.contains('pfp-onfoot')) { toast('GO ASHORE FIRST, THEN OPEN BUILD MODE'); return; }
         if (!document.getElementById('pause').classList.contains('hidden')) res?.click(); document.getElementById('pause').classList.add('hidden'); setOn(true); }); } }
-  function setOn(v) { if(!v){cancelBuildDrag(false);clearDock(false);floorResult='';} on = v; live.on = v; if (v) scan(); rwDraw(); document.documentElement.classList.toggle('pfp-tedit', v); ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (!v) { sel.clear(); drawSel(); rest.style.display = 'none'; if (ui.tool !== 'floorCheck' || saveT) flush(); if (colOn) setCols(false); } paint(); }
+  function setOn(v) { if(!v){cancelBuildDrag(false);clearDock(false);endStroke();rwCommit();floorResult='';} on = v; live.on = v; if (v) scan(); rwDraw(); document.documentElement.classList.toggle('pfp-tedit', v); ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (!v) { sel.clear(); drawSel(); rest.style.display = 'none'; if (saver?.dirty || saveT) flush(); if (colOn) setCols(false); } paint(); }
   // ring + height grid preview (in the foot island's frame: footRoot's parent)
   const frame = footRoot.parent || footRoot, N = 64, GN = 9;
   const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)), new THREE.LineBasicMaterial({ color: 0xffcd77, depthTest: false, transparent: true }));
@@ -676,12 +687,19 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     if (ui.tool === 'select') { const f = findPiece(e.clientX, e.clientY); if (f?.it && sel.has(f.it.id) && !(multi || e.shiftKey) && h) { bdrag = { kind: 'move', a: P2(h), b: null, start: [...sel].map((id) => [id, PIECES.get(id) || null]) }; return true; } return false; }
     return false; }
   function bdragMove(e) { if (!bdrag) return; const h = pick(e.clientX, e.clientY); if (!h) return; hit = h; bdrag.b = P2(h); bdragUpdate(); }
-  function queueSave() { clearTimeout(saveT); saveT = setTimeout(flush, 1500); }
-  async function flush() { clearTimeout(saveT); saveT = 0;
-    // A previous save timer can fall inside a new live preview. Only serialize committed transforms.
-    if (bdrag?.kind==='move'||bdrag?.kind==='stretch'){queueSave();return;}
-    const cells = T.dump(), pieces = dumpPieces(), paintD = T.dumpPaint(); try { localStorage.setItem(LS, JSON.stringify({ rev, cells, pieces, paint: paintD })); } catch {}
-    const r = await terrainSave(cells, rev, pieces, paintD); if (r?.ok) rev = r.rev; else if (r?.status === 409 && r.body) { cancelBuildDrag(false); rev = r.body.rev | 0; toast('TERRAIN CHANGED ELSEWHERE · RELOADED'); T.replace(r.body.cells); replacePieces(r.body.pieces); T.replacePaint(r.body.paint); } else toast('TERRAIN SAVE FAILED: ' + (r?.error || '?')); }
+  const draftSnapshot=()=>({cells:T.dump(),pieces:dumpPieces(),paint:T.dumpPaint()});
+  function queueSave() {
+    saver?.note(draftSnapshot());
+    clearTimeout(saveT);saveT=setTimeout(()=>flush(),1500);
+  }
+  async function flush(overwrite=false) {
+    clearTimeout(saveT);saveT=0;
+    if(!saver)return false;
+    if(stroke||bdrag?.kind==='move'||bdrag?.kind==='stretch'||rwPend){saveT=setTimeout(()=>flush(overwrite),300);return false;}
+    const outcome=await saver.flush(overwrite);
+    if(saver.dirty&&!saver.failed&&!saver.blocked&&sameOwner()&&!saveT)saveT=setTimeout(()=>flush(),1500);
+    return outcome;
+  }
   // input: one pointer paints (or picks), two pointers pinch the ring; wheel / [ ] resize on desktop
   const pts = new Map();
   ov.addEventListener('pointerdown', (e) => { ov.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -785,5 +803,65 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     if (ui.tool === 'rooms' || ui.tool === 'grow') { ring.visible = grid.visible = false; if (ghost) ghost.visible = false; return; }
     drawGhost(); if (bdrag && ghost) ghost.visible = false; if (ui.tool === 'build') { ring.visible = grid.visible = false; return; } if (stroke) apply(dt); drawRing(); }
   tick(); paint();
+  // Keep drafts separate from the confirmed public map cache. Each tab
+  // has its own recovery key, so an older response cannot erase another
+  // tab's draft. Only the verified owner of this identity can reopen it.
+  let journalKey=null,lastJournal=null,legacyRecovery=null,lastSaveState=null;
+  if(saveScope)try{
+    let tab=sessionStorage.getItem('pfp_terrain_tab_v2');
+    if(!tab||performance.getEntriesByType?.('navigation')?.[0]?.type==='navigate'){tab=crypto.randomUUID();sessionStorage.setItem('pfp_terrain_tab_v2',tab);}
+    journalKey='pfp_terrain_draft_v2:'+saveScope+':'+tab;lastJournal=localStorage.getItem(journalKey);
+  }catch{}
+  const saveStatus=(state,detail)=>{
+    const labels={saved:'TERRAIN SAVED',pending:'TERRAIN EDITS PENDING',saving:'SAVING TERRAIN…',failed:'TERRAIN NOT CONFIRMED · EDITS KEPT',conflict:'TERRAIN CONFLICT · YOUR DRAFT KEPT',identity:'OWNER SESSION CHANGED · DRAFT KEPT',storage:'DRAFT NOT STORED LOCALLY · KEEP THIS PAGE OPEN'};
+    $('.terrain-save-status').textContent=(labels[state]||state)+(detail?' · '+detail:'');
+    $('.terrain-retry').hidden=!['failed','conflict','identity','storage','pending'].includes(state);
+    if(['failed','conflict','identity','storage'].includes(state)||state==='saved'&&lastSaveState==='saving'&&!on)toast(labels[state]+(detail?' · '+detail:''));
+    lastSaveState=state;
+  };
+  const canonicalSave=r=>{try{localStorage.setItem(LS,JSON.stringify({rev:r.rev,etag:typeof r.etag==='string'?r.etag:null,cells:r.cells,pieces:r.pieces||{},paint:r.paint||{}}));}catch{}};
+  const initial=terrainSnapshot(draftSnapshot());
+  saver=makeTerrainSaveQueue({
+    initial,initialWire:j?.same?cached:j||initial,rev,save:(q,r)=>confirmedOwner?terrainSave(q.cells,r,q.pieces,q.paint):Promise.resolve({ok:false,error:'Owner session required'}),
+    load:()=>terrainLoad(),apply:q=>{T.replace(q.cells);replacePieces(q.pieces);T.replacePaint(q.paint);drawSel();},
+    canonical:r=>{rev=r.rev;canonicalSave(r);},persist:d=>{if(!journalKey)return false;try{
+      // A browser may clone sessionStorage when opening a tab. Never
+      // acknowledge/delete another tab's newer draft; fork on divergence.
+      if(localStorage.getItem(journalKey)!==lastJournal){
+        if(!d)return true;
+        const tab=crypto.randomUUID();sessionStorage.setItem('pfp_terrain_tab_v2',tab);journalKey='pfp_terrain_draft_v2:'+saveScope+':'+tab;
+      }
+      if(d){lastJournal=JSON.stringify(d);localStorage.setItem(journalKey,lastJournal);if(localStorage.getItem(journalKey)!==lastJournal)return false;}
+      else{localStorage.removeItem(journalKey);lastJournal=null;}
+      return true;
+    }catch{return false;}},
+    current:()=>confirmedOwner&&sameOwner(),canApply:()=>!stroke&&!(bdrag?.kind==='move'||bdrag?.kind==='stretch')&&!rwPend,
+    status:saveStatus
+  });
+  saveStatus(confirmedOwner?'saved':'identity');
+  let recovered=null;
+  if(journalKey)try{
+    recovered=JSON.parse(localStorage.getItem(journalKey)||'null');
+    // Never adopt/delete another tab's draft automatically. Its distinct
+    // local key preserves it for the original tab after reload.
+  }catch{}
+  if(validTerrainDraft(recovered)&&confirmedOwner){
+    const canonical={ok:true,owner:true,rev,cells:j?.same?cached.cells:j?.cells||initial.cells,pieces:j?.same?cached.pieces||{}:j?.pieces||initial.pieces,paint:j?.same?cached.paint||{}:j?.paint||initial.paint,etag:j?.etag};
+    if(saver.restore(recovered,canonical)&&saver.dirty)saveT=setTimeout(()=>flush(),1500);
+  }
+  // Old caches had no authenticated draft envelope or commit receipt.
+  // Preserve an ambiguous snapshot for an explicit recovery download,
+  // never replay it (even when its old revision matches).
+  if(confirmedOwner&&saveScope)try{
+    const key='pfp_terrain_legacy_recovery_v2:'+saveScope;
+    legacyRecovery=JSON.parse(localStorage.getItem(key)||'null');
+    if(cached?.cells&&cached?.pieces&&cached?.paint&&!cached.etag&&!terrainEqual(terrainSnapshot(cached),initial)){
+      legacyRecovery=cached;localStorage.setItem(key,JSON.stringify(cached));
+    }
+    const prefix='pfp_terrain_draft_v2:'+saveScope+':';
+    const other=Object.keys(localStorage).filter(k=>k.startsWith(prefix)&&k!==journalKey).map(k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}}).filter(validTerrainDraft);
+    if(other.length)legacyRecovery={legacy:legacyRecovery,otherDrafts:other};
+    if(legacyRecovery){$('.terrain-recover').hidden=false;toast('OTHER UNCONFIRMED TERRAIN COPY KEPT · DOWNLOAD IN BUILD MODE');}
+  }catch{}
   return { owner: true, setOn, placeHere, commit, describeHere, RG, PROP_CAT, TYPES, placeRoot, REG, PIECES, sel, pickPiece, findPiece, delSel, rwPlace, rwTarget, rwClick, rwDelete, rwClear, rwSetR, rwSetColor, rwEdit, rwCommit, rwRoot, RW_COLORS, drawSel, get selReworkId() { return selReworkId; }, set selReworkId(v) { selReworkId = v; rwSync(); }, doUndo, doRedo, get undo() { return undo; }, get on() { return on; }, ui, flush, get rev() { return rev; }, fillBxf, setSelAbs, get colFollow() { return colFollow; }, setColFollow, UNIT: BUILDING_UNIT };
 }

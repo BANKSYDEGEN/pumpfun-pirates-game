@@ -1365,9 +1365,10 @@ window.PFP_PVP_SAVE = { prestigeLevel, checkName, renameEverywhere, loadProfile,
 // [terrain-edit] the island's height deltas (pvp function): load = anyone (+ whether YOU are the owner, decided by the server); put = owner only
 const ident = () => { const s = session(); return s ? { token: s.token } : { dk: deviceKey() }; };
 // [cache-queue] `have` = the etag of the copy this device already holds: an unchanged island answers { same: true } (~100 B instead of ~100 KB)
-export async function terrainLoad(have = null) { if (!PVP_FN_URL) return null; try { return await api('terrain_get', { ...ident(), ...(typeof have === 'string' && /^[a-f0-9]{16,64}$/.test(have) ? { have } : {}) }); } catch { return null; } }
-export async function terrainSave(cells, rev, pieces = {}, paint = undefined) { if (!PVP_FN_URL) return { ok: false, error: 'offline' };
-  try { return await api('terrain_put', { ...ident(), cells, pieces, rev, ...(paint ? { paint } : {}) }); } catch (e) { return { ok: false, status: e.status, error: e.message, body: e.body }; } }
+export async function terrainLoad(have = null) { if (!PVP_FN_URL) return null; await ownerReady;const same=captureInventoryOwner();if(!same())return null;
+  try { return await api('terrain_get', { ...ident(), ...(typeof have === 'string' && /^(?:[a-f0-9]{16,64}|o[a-f0-9]{15,63})$/.test(have) ? { have } : {}) },{receiptCurrent:same}); } catch { return null; } }
+export async function terrainSave(cells, rev, pieces = {}, paint = undefined) { if (!PVP_FN_URL) return { ok: false, error: 'offline' };const same=captureInventoryOwner();await ownerReady;if(!same())return {ok:false,error:'identity_changed'};
+  try { return await api('terrain_put', { ...ident(), cells, pieces, rev, ...(paint ? { paint } : {}) },{receiptCurrent:same}); } catch (e) { return { ok: false, status: e.status, error: e.message, body: e.body }; } }
 // [sims-build] owner "describe a room": the pvp action parses the words into kit pieces (roomGen.ts); null = not deployed / offline
 export async function roomGenApi(text, at, y, door) { if (!PVP_FN_URL) return null; try { return await api('admin_room_gen', { ...ident(), text: String(text || '').slice(0, 200), at, y, door }); } catch (e) { return { ok: false, status: e.status, error: e.message }; } }
 // Read-only account XP. Never create a guest identity or import browser receipts here.
