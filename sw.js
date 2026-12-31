@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1433'; // Hill Street and Fountain Plaza producer handoff
+const VERSION = 'pfp-v1434'; // ship supply chest receipts
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -844,7 +844,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1433",
+  "version": "v1434",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -854,7 +854,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "0be8e7b1254251aaaf14c1f3d919e54f405f66eddab0f53a91c60b97f5ad1727",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "4d0bb712023807e9a3f64eeeb835ec7c5db2c5e2d9561a2427675fb0e45eb221",
+    "./index.html": "8ba417443bf7a09ff7acb4bdce81b1f409d916c3975d3e0b04080e98d7a734d6",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -867,7 +867,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "ecda7b93d721b1306e62e3c478d2789d1e18aef685d88d92fec61992dbc2f9d7",
+    "./js/buildVersion.js": "dff2674bf1c26dc9a5450863ead558d8ff93168636e1c9063cdb5adde487c2f0",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -891,9 +891,9 @@ const RELEASE_INTEGRITY = {
     "./js/dock/berthSync.js": "65d37b4048f1b27c10bd8b8f5c62f0711eac5d3e33daa9a1d08d0c31a1f754e8",
     "./js/dock/canoe.js": "ca91176793d09a6bce3374a93525416f09536bb48494ccd86c95df1744fde753",
     "./js/dock/chapters.js": "73907dc9eddfb3b437ac66447eaffe9c1c1ae69ffc457034c71be044782236b3",
-    "./js/dock/chestReveal.js": "816dfca2c44e65bf98ffa892c14d4bcc93891d8d03562d9e5ce492c7cbb6373f",
+    "./js/dock/chestReveal.js": "b56935cc1f624a10995e0e4c1ac1a9c4942fd8bb48014e93f66ef4e3645b5a1c",
     "./js/dock/deckWalk.js": "a0d621cbcd4ccf43b75c5be91d777e83ad6dda1ff00726dacb7c006580d3559e",
-    "./js/dock/deepTreasure.js": "6417468cc9cb8c83f28f564011762f06ce03dcac1fe2f00cd930686322a16e0c",
+    "./js/dock/deepTreasure.js": "60fd2a5c7c85fb57a47ac95f14f9ccd87f0eb2992a73aaff837397eac8150f2c",
     "./js/dock/digVisual.js": "5da2d45987fdb4d690bb99601c0c8ba30cfccd27f63314b23ba68eb75cb9d5db",
     "./js/dock/drownedBellPlayable.js": "49516ec614870386af9a9652d9ba1da6e7c40dbc72c60190425c239fd7a1ce5e",
     "./js/dock/drownedBellScenes.js": "6aea91423ec97f74db27883d15d283a273dbebd4832f94080ada6519ee2eb1df",
@@ -960,7 +960,7 @@ const RELEASE_INTEGRITY = {
     "./js/inventory/fittingPanel.js": "2a2873e73f7db3cf24e464dd7c205b18760b308cc1ed61965373d8f532db5078",
     "./js/inventory/itemGuide.js": "5a43bc02dcd1eb63d8c0f6b1c0d249e25a08e99dd21b67bcc5b649e85ef3c3f3",
     "./js/inventory/packStyle.js": "dc9160b347b66249498748af444b93252d4e9c1a2659c8b5fca72443558ee64e",
-    "./js/inventory/ui.js": "3a70de3e90b7d43aa598875cf7b800df8ee6231d76c9c27ffc91767bc3aff55e",
+    "./js/inventory/ui.js": "6d02111f0e9c7d7b41237c4bd4b2a5096792aa3acc3a3331138a0b5da0bb9719",
     "./js/island/areas/capeEmber.js": "87695d9ba3c667db952d203c226a5cad231ffab35b82b5362cfc898c199af957",
     "./js/island/areas/cascade.js": "80c1cfabb53dc10c80d35622183a37d4dba4b4b52ee321237f0ca8489c0869f8",
     "./js/island/areas/coastPanel.js": "1fe9e543a76ab20b57f7a2b70f54fae4f3221603a9fef07edec6cd2d540701f5",
@@ -1140,7 +1140,7 @@ const RELEASE_INTEGRITY = {
     "./js/pumpfun/wallboards.js": "16b2931b9ea7753e3ee777fa394118f7f62e9c3c3efaeb534a566414e97bd4b3",
     "./js/pvp.js": "255d7b783bbccae46faf76ce40ed7ad6ab0c40abb9181cfc970c1c2ca74119b5",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
-    "./js/pvpSave.js": "96e9827af243bc6d73e9249a1ff16efb6f46c2e0e5eee8e60a074e2ef0d16028",
+    "./js/pvpSave.js": "8c50fa7594f2fbae52183f51e8a8447d1ab73cdcea393026453151a2a4065732",
     "./js/quartersFinish.js": "fdfb3e392396898f6bb498ecf41e06c20693ba36fbca89c1e87095c808fda070",
     "./js/raiderMotion.js": "6b35386c6a1f84bb464b8f78f21ebc2ad7ca26cfbb2a536c9c290a0c7c28fa10",
     "./js/seaLife.js": "3b8f8ea9c089bda5e62e2057b1637270fa25d6414aa2b1c12a43b2ebc10bb92c",
@@ -1673,7 +1673,7 @@ const RELEASE_INTEGRITY = {
     "./js/v7mFitData.js": "8160d78b65982247e4ecd6d394a853c80b55a9b3bc880ab9e41cb8fa6068c78c",
     "./js/walletVerify.js": "389aa00d74f060e340281a8e95da33359113c0e460e453263584fbef02839724",
     "./js/retailController.js": "0058975c558125ae81eb394d6c029f6a44795b50e2e5cdb400ca5a815aa52fbe",
-    "./js/retailReceipt.js": "ea57c1a50a1ab46b733f32f7d99d4a1dabbffe18586aaf8659de704f1d6b18fe",
+    "./js/retailReceipt.js": "2397cc37c2302b5247ab8df8ec29491f57e784cb3b91534f8d0577ce893759f9",
     "./js/retailRegistry.js": "93c79b5b92f624d05519266636f64b503e38fe7ebadef7d70ae15efa9742118f",
     "./js/shipRackDialog.js": "6daf237c07657788942d9703084da8cd50b181e75584feca68cd3962af94f1a1",
     "./js/shipSupplyItems.js": "66c5dd289d92309e945aed135ece904c41a16c44ae0665dd62e8ef708f8d5fb6"

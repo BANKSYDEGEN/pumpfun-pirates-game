@@ -1051,14 +1051,14 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     window.dispatchEvent(new CustomEvent('pfp-find-done', { detail: { ...body, r: r || null } }));
   });   // [story-missions] read-only echo of the SERVER's answer (quests show the truth: in the bag / found today / not signed in)
   // [ruins] jungle ruin chests: the SERVER rolls the valuable (once per chest per day); idol altar: 21 shards -> Golden Idol
-  const lootOf = (k, title) => { const i = infoOf(k); if (!i) return; import('../lootCard.js').then(L => L.showLootCard({ title, items: [{ name: i.name, icon: i.icon, iconImage: itemImg(k, i), qty: 1 }], note: 'sell it at the Treasure Trader' })).catch(() => toast(`${itemIconHtml(i, '❔', k)} ${i.name.toUpperCase()} · IN YOUR INVENTORY`, 2200)); };
+  const lootOf = (k, title, extras=[]) => { const i = infoOf(k); if (!i) return; const items=[{ name:i.name,icon:i.icon,iconImage:itemImg(k,i),qty:1 },...extras.filter(x=>Number.isInteger(x.qty)&&x.qty>0&&x.qty<=6&&infoOf(x.item)?.kind==='part').map(x=>{const n=infoOf(x.item);return {name:n.name,icon:n.icon,iconImage:itemImg(x.item,n),qty:x.qty};})]; import('../lootCard.js').then(L => L.showLootCard({ title, items, note: items.length>1?'Valuables at Treasure Trader · Supplies at Workshop / Parts at Gunsmith':'sell it at the Treasure Trader' })).catch(() => toast(`${itemIconHtml(i, '❔', k)} ${i.name.toUpperCase()} · IN YOUR INVENTORY`, 2200)); };
   window.addEventListener('pfp-ruin', async (e) => {
     const same=receiptIsCurrent(), d=e.detail||{};
     d.start?.(same);
     let r=null;try{r=await pvp()?.inv?.call('inv_ruin_chest',{spot:d.spot});}catch{}
     const current=same(),status=d.done?.(current?r:null);
     if(!current)return;
-    if(status==='collected'){refresh();lootOf(r.item,'RUIN CHEST');}
+    if(status==='collected'){refresh();lootOf(r.item,'RUIN CHEST',r.retailItems||[]);}
     else if(status==='recovered')toast('TREASURE RECOVERED TODAY<br><small>this chest refills tomorrow</small>',1800);
     else toast('TREASURE NOT RECOVERED<br><small>try opening the chest again</small>',2000);
   });

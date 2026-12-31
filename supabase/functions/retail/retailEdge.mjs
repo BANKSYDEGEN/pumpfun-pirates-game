@@ -1,4 +1,4 @@
-// This narrowly scoped Edge handler only reaches two generic retail RPCs.
+// This narrowly scoped Edge handler reaches the generic retail RPCs and one read-only receipt.
 // No admin, currency-credit, arbitrary item grant or player-save operation.
 const tokenOk=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{24,128}$/.test(s);
 const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s);
@@ -23,6 +23,10 @@ export async function retailAction({db,sha256,json},body){
  if(body.action==='state'||body.action==='receipt'){
   if(body.action==='receipt'&&!uuid(body.requestId))return json(400,{ok:false,error:'request'});
   name='pfp_retail_state_v1';args={p_raw:raw,p_pid:pid,p_proof:proof,p_req:body.action==='receipt'?body.requestId:null};
+ }else if(body.action==='chest'){
+  const {kind,ref}=body;
+  if(!(kind==='map'&&uuid(ref)||kind==='wreck'&&typeof ref==='string'&&/^dt_[0-9a-f]{32}$/.test(ref)||kind==='ruin'&&['jungle_ruin_chest','j_moss','j_idol','j_ledge'].includes(ref)))return json(400,{ok:false,error:'request'});
+  name='pfp_retail_chest_receipt_v1';args={p_raw:raw,p_pid:pid,p_proof:proof,p_kind:kind,p_ref:ref};
  }else if(body.action==='order'){
   if(!uuid(body.requestId)||!int(body.gold,0,10000000)||!int(body.rev,0,2147483647))return json(400,{ok:false,error:'request'});
   const o=body.op;let op;

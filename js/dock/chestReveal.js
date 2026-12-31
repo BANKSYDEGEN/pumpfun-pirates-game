@@ -34,7 +34,7 @@ export const rewardNames = r=>receiptItems(r).map(x=>`${x.name}${x.qty>1?' × '+
 export function chestRewardMarkup(r) {
   const gold=Number.isFinite(r?.gold)&&r.gold>0?r.gold:0, L=r?.loot, names=rewardNames(r);
   const x2=r?.holder?' · x2 holder':'';
-  if(names.length)return `<div class="ch-gold">${names.map(escHtml).join(' · ')}<small>Added to inventory · Treasure Trader${x2}</small>${gold?'<small>+'+formatGoldAmount(gold)+' Booty</small>':''}</div>`;
+  if(names.length)return `<div class="ch-gold">${names.map(escHtml).join(' · ')}<small>Added to inventory${receiptItems(r).some(x=>x.item.startsWith('val:ship_')||x.item==='val:musket_parts')?' · Supplies at Workshop / Parts at Gunsmith':' · Treasure Trader'}${x2}</small>${gold?'<small>+'+formatGoldAmount(gold)+' Booty</small>':''}</div>`;
   if(gold)return `<div class="ch-gold">+${formatGoldAmount(gold)} Booty<small>${L?.dup?'Includes spare item proceeds':'Treasure Booty'}${x2}</small></div>`;
   if(L?.item&&!L.dup)return '<div class="ch-gold"><small>Added to your collection</small></div>';
   return '<div class="ch-gold"><small>Reward receipt unavailable · check inventory</small></div>';

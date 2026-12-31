@@ -1,4 +1,4 @@
-import {planRetailReceipt,sameRetailBaseline} from './retailReceipt.js';
+import {planRetailReceipt,sameRetailBaseline,validChestRef,chestSupplement,appendChestSupplement} from './retailReceipt.js';
 import {BUILD_VERSION} from './buildVersion.js';
 import { localProgressCopy, createAccountPageGuard, accountRecoveryCopy } from './localProgressExport.js';
 import {itemInfo as receiptItemInfo,KEY_RE as receiptKeyRe} from './inventory/catalog.js';
@@ -560,14 +560,14 @@ export async function mapDig(map, spot, profile) {
     if(alreadyDug||!failed||failed.status==null||failed.status>=500||failed.status===409&&failed.error==='already dug'){
       const r=await readMapReceipt(auth,id,site,same);
       if(!same())return stale;
-      if(r){clearMapReceipt(scope,id,site);signalProgressRefresh();return r;}
+      if(r){const extra=await retailChestReceipt('map',id);if(!same())return stale;clearMapReceipt(scope,id,site);signalProgressRefresh();return appendChestSupplement(r,extra);}
     }
     if(!same())return stale;
     return failed||j||{ok:false,error:'treasure receipt unavailable'};
   }
   if(j?.ok)clearMapReceipt(scope,id,site);
   if (j?.ok && j.loot?.item && !j.loot.dup && shop.gear) shop.gear = normalizeGearOwned([...shop.gear, String(j.loot.item)]);
-  if(j?.ok&&!j.error)signalProgressRefresh();
+  if(j?.ok&&!j.error){const extra=await retailChestReceipt('map',id);if(!same())return stale;signalProgressRefresh();return appendChestSupplement(j,extra);}
   return j;
   }finally{if(inFlight){const n=(mapReceiptInFlight.get(inFlight)||1)-1;if(n>0)mapReceiptInFlight.set(inFlight,n);else mapReceiptInFlight.delete(inFlight);}}
 }
@@ -1490,16 +1490,20 @@ async function retailScope(){
  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pfp-retail-v1:'+seed)));
  return same()?Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join(''):null;
 }
-async function retailApi(action,body={}){
+async function retailApi(action,body={},timeout=6500){
  const same=captureInventoryOwner();await ownerReady;if(!same()||!PVP_FN_URL)return null;
  const signed=session(),a=acct(),url=PVP_FN_URL.replace(/\/pvp$/,'/retail');
  if(url===PVP_FN_URL)return null;
  try{
- const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),6500);let r;try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY},signal:ctrl.signal,body:JSON.stringify({action,...body,...(signed?{token:signed.token}:{dk:deviceKey(),...(a?{acct:a.token}:{})})})});}finally{clearTimeout(timer);}
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeout);let r;try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY},signal:ctrl.signal,body:JSON.stringify({action,...body,...(signed?{token:signed.token}:{dk:deviceKey(),...(a?{acct:a.token}:{})})})});}finally{clearTimeout(timer);}
  const j=await r.json();return same()?j:null;
  }catch{return null;}
 }
 export const retailState=()=>retailApi('state');
+async function retailChestReceipt(kind,ref){
+ if(!validChestRef(kind,ref))return [];
+ return chestSupplement(kind,ref,await retailApi('chest',{kind,ref},1800));
+}
 function updateRetailEnvelope(guard,edit){
  const raw=ls.get(DEVICE_KEY),all=retailEnvelope();if(!all||!guard()||ls.get(DEVICE_KEY)!==raw)return false;
  if(!edit(all))return false;
@@ -1576,6 +1580,10 @@ export async function invApi(action, body = {}) {
     // refusal must eject through the actual transport before that filtering.
     if(action==='raid_reward_v1'&&r?.ok===true&&r.protocol==='thorn_raid_reward_v1')signalProgressRefresh();
     if(action==='pulse'&&r?.banned===true&&r.state==='banned')globalThis.dispatchEvent?.(new Event('pfp-account-online-ban'));
+    if(r?.ok===true){
+      const kind=action==='deep_treasure_claim'&&r.site===rest.site?'wreck':action==='inv_ruin_chest'?'ruin':null;
+      if(kind){const items=await retailChestReceipt(kind,kind==='wreck'?r.receipt:rest.spot);if(!same())return stale;if(items.length)return {...r,retailItems:items};}
+    }
     return r;
   }catch(e){return same()?{...((action==='admin_raid_role_probe_v1'||action==='raid_reward_v1'||action==='deep_treasure_claim'||action==='gunsmith_state_v2'||action==='gunsmith_order_v2'||action==='gunsmith_receipt_v2')&&e.body?e.body:{}),ok:false,error:e.message,status:e.status}:stale;}
 }

@@ -1,3 +1,4 @@
+import {SHIP_SUPPLY_ITEMS} from '../shipSupplyItems.js';
 // Deep-water salvage: client discovery only; reward requires a server receipt.
 // Foot-world coordinates, distinct from harbor coordinates. Static IDs are the
 // server's allowlist; no arbitrary spot IDs or local/practice reward.
@@ -79,8 +80,9 @@ export function createDeepTreasure({sample,call,notify,refresh,now=()=>Date.now(
         remember(id,r);requests.delete(id);retryAt=now()+2000;
         // The older Edge reply omits Parts; never infer them from a chest.
         const parts=r.musketParts===3?' · 3 × MUSKET PARTS':'';
-        const use=parts?'VALUABLES AT TREASURE TRADER · PARTS AT GUNSMITH':'SELL AT TREASURE TRADER';
-        notify(`TREASURE ${r.retry===true?'RECORDED':'SECURED'} · ${loot}${parts}<br><small>ADDED TO INVENTORY · ${use}</small>`);
+        const extra=(r.retailItems||[]).filter(x=>Number.isInteger(x.qty)&&x.qty>0&&x.qty<=6&&(Object.hasOwn(SHIP_SUPPLY_ITEMS,x.item)||x.item==='val:musket_parts'&&!parts)).map(x=>' · '+x.qty+' × '+(SHIP_SUPPLY_ITEMS[x.item]?.name||'Musket Parts').toUpperCase()).join('');
+        const use=extra?'VALUABLES AT TREASURE TRADER · SUPPLIES AT WORKSHOP · PARTS AT GUNSMITH':parts?'VALUABLES AT TREASURE TRADER · PARTS AT GUNSMITH':'SELL AT TREASURE TRADER';
+        notify(`TREASURE ${r.retry===true?'RECORDED':'SECURED'} · ${loot}${parts}${extra}<br><small>ADDED TO INVENTORY · ${use}</small>`);
         try{await refresh?.(r);}catch{}return true;
       }
       if(r?.ok){retryAt=now()+3000;notify('TREASURE RECEIPT NOT VERIFIED · TRY AGAIN');return false;}
