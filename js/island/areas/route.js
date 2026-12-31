@@ -160,8 +160,12 @@ function buildStreet({ MATS, OUT, H }) {
     W(k, box(s.half * 2, 0.1, 1.4), 0x8a837a, M(x, gy(x, z) + 0.035, z, s.yaw, -Math.atan(g), 0), false);
     for (const sd of [-1, 1]) { const px = x + s.uz * (s.half + 0.5) * sd, pz = z - s.ux * (s.half + 0.5) * sd, py = gy(px, pz); W(k, box(0.7, 1.1, 0.7), C.STONE, M(px, py + 0.55, pz, s.yaw)); W(k, box(0.85, 0.2, 0.85), C.STONE_D, M(px, py + 1.2, pz, s.yaw), false); } }
   for (let f = 12; f < s.L - 4; f += 12) { const x = s.x0 + s.ux * f, z = s.z0 + s.uz * f, g = (gy(x + s.ux, z + s.uz) - gy(x - s.ux, z - s.uz)) / 2; // landing bands (flush, tilted to the street)
-    // These old decorative courses sat above the gravel, producing repeated pale bands across
-    // every approach. Keep the same piece IDs and footprint, but seat them below the pavement.
+    // The second cross-course (town lz -82, beside the Doubloon/Musket
+    // Shop join) protruded like a floating white ramp over the sunken verge.
+    // Retire the actual slab; reserve its editor key. The walk deck is the
+    // continuous street gravel, not this decorative band.
+    if(COAST_ON && f===24){k.pn++;continue;}
+    // Other decorative courses stay buried below their existing pavement.
     const m = M(x, gy(x,z) + (COAST_ON ? -.065 : .03), z, s.yaw, -Math.atan(g), 0);
     if (COAST_ON) k.add(box(s.half*2,.08,1.1),0xc9bfae,{m,mat:10,outline:false});
     else W(k,box(s.half*2,.08,1.1),0xd8d0bf,m,false);

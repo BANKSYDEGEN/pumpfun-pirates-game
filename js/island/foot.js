@@ -2809,6 +2809,17 @@ export function streetGravelY(lx, lz) {
     y += .025*sm(-58,-57,lz)*(1-sm(-57,-54,lz));
   }
   if (lz < Gv.end + 4) y += (Gv.fountainY - y) * (1 - sm(Gv.end, Gv.end + 4, lz));
+  // The old casino floor cut lowers the four-metre terrain cells at the
+  // right wall. Carry the real street's walking surface across that verge
+  // instead of following the resulting 1.4 m dip at the uphill corner.
+  // Keep the uphill grade, the existing casino floor/collision and saved
+  // terrain deltas. The same profile builds the drawn gravel and walk deck.
+  if (PV.CLUB_ON && lx > 6 && lz > -90 && lz < -68) {
+    const [cx,cz]=townToWorld(STREET.x,lz);
+    const level=Math.max(H(cx,cz),Htri(cx,cz))+Gv.lift;
+    const weight=sm(6,10,lx)*sm(-90,-86,lz)*(1-sm(-74,-68,lz));
+    y+=Math.max(0,level-y)*weight;
+  }
   // Shared crossfall at Rum Row and the coliseum arcade.
   if (lx < 3 && lz < -108 && lz > -122) y = 3 + (-lz - 50) * .11 + Gv.lift;
   const gate = COLI.COLISEUM_ON && COLI.MAIN_GATE;
