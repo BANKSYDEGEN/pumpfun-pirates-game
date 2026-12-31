@@ -2,6 +2,38 @@
 // Every pirate in Harbor sees the same sunrise / sunny day / sunset / starry night (Date.now() UTC, no net messages).
 // Override: ?sky=sunny|sunrise|sunset|night|storm|auto  OR  sky.setPhase(...) / window.__pfpSkyPhase
 
+// Spread clear air over the long sight line during free flight. Keep
+// the storm term intact and enough night haze to separate ridge layers.
+export function flightFog(density, range, storm = 0) {
+  if (range <= 350) return density;
+  const night = Math.max(0, density - .0007 - .002 * storm);
+  const climb = ((range - 350) / 570) ** 2;
+  const excess = Math.max(0, range - 800);
+  const spread = .0007 * (excess / range) * (excess / (excess + 330));
+  const horizon = Math.max(0, Math.min(1, (range - 3600) / 2500));
+  return density - (Math.min(.00046, spread) + night * (climb / (1 + climb))) * (1 - horizon * horizon * (3 - 2 * horizon));
+}
+
+// In the direct renderer Three applies FogExp2 *after* tone mapping.
+// Match the linear fog used by the sky and water at the horizon, using
+// the same ACES fit as the vendored Three shader. HDR composer views
+// already mix in linear space and must not get this a second time.
+function acesFit(x) {
+  return (x*(x+.0245786)-.000090537) / (x*(.983729*x+.432951)+.238081);
+}
+export function directFlightFog(color, exposure, range) {
+  if (range <= 800) return;
+  const {r,g,b}=color, k=exposure/.6, u=Math.min(1,(range-800)/1100);
+  const red=acesFit((.59719*r+.35458*g+.04823*b)*k);
+  const green=acesFit((.076*r+.90834*g+.01566*b)*k);
+  const blue=acesFit((.0284*r+.13383*g+.83777*b)*k);
+  const f=u*u*(3-2*u);
+  const mix=(v,x)=>v+f*(Math.max(0,Math.min(1,x))-v);
+  color.r=mix(r,1.60475*red-.53108*green-.07367*blue);
+  color.g=mix(g,-.10208*red+1.10813*green-.00605*blue);
+  color.b=mix(b,-.00327*red-.07276*green+1.07602*blue);
+}
+
 export const SKY_CYCLE_S = 1200; // 20-minute full day
 
 const PHASE_ALIAS = {

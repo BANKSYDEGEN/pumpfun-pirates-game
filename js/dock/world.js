@@ -1,6 +1,7 @@
 import {SUMMIT,summitOutletCurrent,landingHeight} from '../island/summit.js';
 import { setWalkFrame } from '../island/libTex.js';
 import { lagoonTreasureAt } from './deepTreasure.js';
+import { ADM } from '../adminState.js';
 import { SAIL_ALL, inSailSea } from './canoe.js';
 import { createOpenSeabed } from '../dive/seabedLight.js';
 import {createEastLanding} from '../island/eastLanding.js';
@@ -934,7 +935,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   let meadowWalker=null;
   function update(cam, t, storm = 0, viewCamera = null, allowArt = null, walker = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); eastUpdate?.(fx,fz);
     if(walker){meadowWalker||=new THREE.Vector3();const [wx,wz]=toF(walker.x,walker.z);meadowWalker.set(wx,walker.y,wz);}
-    foot.update(_cf, t, { storm, camW: cam, viewCamera, walker:walker?meadowWalker:null, winter:walker&&!!isWinter?.() }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t,allowArt); tickWinterLights(_cf,t,allowArt); tickHoliday(_cf,t); tickHarborLife(cam,t,fx,fz); }
+    foot.update(_cf, t, { noclip: !!ADM.noclip, storm, camW: cam, viewCamera, walker:walker?meadowWalker:null, winter:walker&&!!isWinter?.() }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t,allowArt); tickWinterLights(_cf,t,allowArt); tickHoliday(_cf,t); tickHarborLife(cam,t,fx,fz); }
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.kind==='spyglass' ? 'spyglass' : q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
 

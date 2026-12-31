@@ -106,18 +106,23 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
   function focusLandmark(id){
     focused=id?S.find(s=>s.a.id===id&&s.a.buildFar):null;
   }
-  function update(cam, t, all = false) {
+  function update(cam, t, all = false, flight = false) {
     // Load the player's surroundings first, including after a respawn. A
     // distant in-progress generator can wait while a closer area streams.
-    let next = null, preview = null;
+    let next = null, preview = null, retire = null;
     for (const s of S) {
       s.d = dRect(cam.x, cam.z, s.a.rect);
       if (s.a.height !== undefined) s.d = Math.hypot(s.d, Math.max(0, Math.abs(cam.y - s.a.height) - 5));
+      // Reuse only the existing skyline previews. Full interiors, guards,
+      // effects and other districts still retire at their normal distances.
+      s.skyline = flight && !!s.a.buildFar &&
+        (s.a.id === 'hilltop_fort' || s.a.id === 'pilly_stronghold' || s.a.id === 'waterfall_summit');
       if (!all && s!==focused && s.d > s.dropR) {
         s.gen = null;
-        if (s.preview) { root.remove(s.preview); disposeTree(s.preview); s.preview = null; }
+        if (s.preview && !s.skyline) { root.remove(s.preview); disposeTree(s.preview); s.preview = null; }
+        if (s.skyline && s.b) { retire ||= s; continue; }
         if (s.b) dispose(s);
-        continue;
+        if (!s.skyline) continue;
       }
       // A skyline landmark may remain visible far beyond its detailed
       // loading radius. Demote it without removing or rebuilding its proxy.
@@ -129,7 +134,7 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
       if (all) { if (s.gen) stepBuild(s, Infinity); else build(s); continue; }
       if ((s.gen || s.d < s.loadR) && (!next || s.d < next.d)) next = s;
       if (!s.preview && s.a.buildFar && (!preview || preview!==focused)) {
-        if (s===focused || (s.d < s.showR && (!preview || s.d < preview.d))) preview=s;
+        if (s===focused || ((s.skyline || s.d < s.showR) && (!preview || s.d < preview.d))) preview=s;
       }
     }
     // One full build slice and at most one cheap silhouette per frame.
@@ -141,8 +146,14 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
       else startBuild(next);
     }
     if (preview && !makesPreview) addPreview(preview);
+    else if (retire && !makesPreview) {
+      // onDispose may own both meshes. Retire and replace in the same
+      // tick, using the normal one-preview budget so no landmark blinks.
+      dispose(retire);
+      addPreview(retire);
+    }
     for (const s of S) {
-      const visible=s===focused || s.d < s.showR;
+      const visible=s===focused || s.skyline || s.d < s.showR;
       if (s.preview) {
         s.preview.visible = visible;
         if(visible)s.preview.selectRange?.(s.d);

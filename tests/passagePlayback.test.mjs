@@ -32,7 +32,7 @@ function scene({modern=false,cores=8,memory=8,width=1545,dpr=1,phone=false,portr
 }
 
 
-const url = n => 'assets/passage/flyover-'+n+'-v1418.mp4';
+const url = n => 'assets/passage/flyover-'+n+'-v1424.mp4';
 const ok=async()=>({supported:true,smooth:true,powerEfficient:true});
 const settle=()=>new Promise(r=>setImmediate(r));
 async function open(op={}) {

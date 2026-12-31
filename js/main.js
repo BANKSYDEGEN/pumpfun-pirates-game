@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import * as BA from './broadsideAim.js'; // [v347] t1824u broadside aim (no homing)
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createOcean, createSky, createRain, createSnow, createBolt, waveHeight, stepSeaWeather, FOG_COLOR, STORM_FOG, MAX_HULLS } from './ocean.js';
-import { evalSkyNow, setPhase as setSkyPhase, clearPhase as clearSkyPhase, skyPhase, phaseName, isStormForced, skyCycle } from './skyCycle.js'; // [v343] day/night sky
+import { evalSkyNow, flightFog, directFlightFog, setPhase as setSkyPhase, clearPhase as clearSkyPhase, skyPhase, phaseName, isStormForced, skyCycle } from './skyCycle.js'; // [v343] day/night sky
 import { createWakes } from './wake.js'; // [aaa water] Kelvin wake trails
 import { initKit } from './shipKit.js'; // [Timothy] Blender ship art kit
 import { attachCaptain, localCaptain, registerCaptainBuilder, setLocalCaptain } from './captainSlot.js'; // [Timothy v2] your captain pirate at the wheel
@@ -2375,7 +2375,11 @@ function frame() {
     const autumn=game.holiday==='halloween'&&dock?.on;
     const haze=autumn&&dock.world?.holidayHaze&&!dock.indoorWeatherBlocked&&camera.position.y>.08;
     sky.uniforms.uHarvest.value=autumn?1:0;
-    const weatherDensity = Math.max(haze ? .0039 : 0, skySt.fogDensity * FOG_K);
+    const flightOrigin = ADM.noclip && dock?.on && dock.world?.footGroup?.position;
+    const flightRange = flightOrigin ? camera.position.distanceTo(flightOrigin) : 0;
+    const air = flightRange ? flightFog(skySt.fogDensity, flightRange, sm) : skySt.fogDensity;
+    const weatherDensity = Math.max(haze ? .0039 : 0, air * FOG_K);
+    ocean.uniforms.uFlight.value = sky.uniforms.uFlight.value = flightOrigin ? 1 : 0;
     // Optics extend the readable fair-weather skyline; storm fog still
     // grows with the actual weather. No occluder or multiplayer state changes.
     const dens = dock?.walker?.w?.spyglass
@@ -2385,6 +2389,7 @@ function frame() {
     if (game.snow) moodColor.lerp(winterFog, 0.18);
     if(haze)moodColor.lerp(hauntedFog,.39-.18*sm);
     scene.fog.color.copy(moodColor); scene.fog.density = dens;
+    if (flightRange && !composer) directFlightFog(scene.fog.color, skySt.exposure, flightRange);
     // [v344] background tracks zenith (not pale horizon) so any dome edge stays Caribbean blue / night indigo
     scene.background.setRGB(skySt.zenith.r, skySt.zenith.g, skySt.zenith.b);
     if (sm > 0.01) scene.background.lerp(STORM_FOG, sm * 0.9);

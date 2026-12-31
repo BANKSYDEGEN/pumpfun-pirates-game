@@ -4622,9 +4622,9 @@ export function terrainStep(levels, current, distance, cache) {
 // queued terrain work even if the player stops moving after spawn.
 export function createTerrainStream({ chunks, low, paceColdChunks, LODS, VIEW_R, build = chunkGeo }) {
   const cache = { margin: 0 };
-  let x, z, lastAll, revision, settled = false;
-  return function streamTerrain(cam, all, rev) {
-    if (settled && all === lastAll && revision === rev &&
+  let x, z, lastAll, lastFlight, revision, settled = false;
+  return function streamTerrain(cam, all, rev, flight = false) {
+    if (settled && flight === lastFlight && all === lastAll && revision === rev &&
         ((cam.x === x && cam.z === z) || (cam.x - x)**2 + (cam.z - z)**2 < cache.margin**2)) {
       // Fog culling can temporarily change visible flags between updates.
       let changed = false;
@@ -4654,9 +4654,29 @@ export function createTerrainStream({ chunks, low, paceColdChunks, LODS, VIEW_R,
       if (nearest.length) cold = new Set(nearest.map(q=>q.c));
     }
     const dropChunkR = VIEW_R + (low ? 90 : 220);
+    // A noclip flight can leave the entire chart behind. Extend the native
+    // terrain grid past the streaming cutoff. Spend a separate budget
+    // here so a distant tile never takes a cold build from the landing site.
+    let horizonBudget = paceColdChunks ? 2 : 3, queued = false;
+    const horizonStep = low ? 8 : 4;
     for (const c of chunks) { const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) - 160;
       if (!all) cache.margin = Math.min(cache.margin, Math.abs(d - VIEW_R), Math.abs(d - dropChunkR));
       const extended=keepSkullBackdrop&&c.skullBackdrop&&d>VIEW_R;
+      if (flight && !all && d > VIEW_R && !extended) {
+        if (!c.geos[horizonStep]) {
+          if (horizonBudget <= 0) { queued = true; continue; }
+          horizonBudget--;
+          c.geos[horizonStep] = build(c.ci, c.cj, horizonStep);
+        }
+        if (!c.mesh.visible || c.lod !== horizonStep) foliageChunksChanged = true;
+        c.mesh.geometry = c.geos[horizonStep];
+        c.lod = horizonStep;
+        c.streamVisible = c.mesh.visible = true;
+        if (d > dropChunkR) for (const k of Object.keys(c.geos)) {
+          if (+k !== horizonStep) { c.geos[k].dispose(); delete c.geos[k]; }
+        }
+        continue;
+      }
       if (!all && d > VIEW_R && !extended) {
         if(c.mesh.visible)foliageChunksChanged=true;
         c.streamVisible = c.mesh.visible = false;
@@ -4668,15 +4688,16 @@ export function createTerrainStream({ chunks, low, paceColdChunks, LODS, VIEW_R,
       }
       let lv = all ? 4 : terrainStep(LODS, c.lod, d, cache);
       if (extended)lv=8;else if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
+      if (flight) lv = Math.min(lv, horizonStep);
       if (c.lod !== lv) { if (!c.geos[lv] && !all && (c.lod >= 0 ? (chunkBuilds >= 1 || cold) : (cold && !cold.has(c)))) { c.streamVisible = c.mesh.visible = c.lod >= 0; continue; }   // keep cached terrain visible; cold chunks stay hidden until built
         foliageChunksChanged=true;
         if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || build(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv;
         if (low && !all) { for (const k of Object.keys(c.geos)) if (+k !== lv) { c.geos[k]?.dispose?.(); delete c.geos[k]; } } }
       if(!c.mesh.visible)foliageChunksChanged=true;
       c.streamVisible = c.mesh.visible = true; }
-    x = cam.x; z = cam.z; lastAll = all; revision = rev;
+    x = cam.x; z = cam.z; lastAll = all; lastFlight = flight; revision = rev;
     // A swap also changes the hysteresis edge. Measure again next tick.
-    settled = !cold && !chunkBuilds && !foliageChunksChanged;
+    settled = !queued && !cold && !chunkBuilds && !foliageChunksChanged;
     return foliageChunksChanged;
   };
 }
@@ -4864,8 +4885,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const horizon=woodland&&FARTREE?createHorizonForest({low}):null;
   if(horizon)root.add(horizon.mesh);
   const renderedTrees=new Set();
-  let horizonReady=false;
-  const fillHorizon=(x,z)=>horizon?.fill(spots.trees,chunkForTree,renderedTrees,x,z);
+  let horizonReady=false, flight=false, flightHeight=0;
+  const fillHorizon=(x,z)=>horizon?.fill(spots.trees,chunkForTree,renderedTrees,x,z,flight,flightHeight);
 
   // Ferns are scenery-only. Unlike the bilinear gameplay height, the
   // shown triangle can drop substantially on an 8/16 m hillside tile.
@@ -4930,7 +4951,11 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       const R = all ? 5000 : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;
       foliageIndex.collect(spots[k], cx, cz, R, near, FILL_PAIR, all);
       const bl = BUCKETS_BY_KIND[k];
-      for (const [d,t] of near) {
+      for (const [groundDistance,t] of near) {
+        // A camera a kilometre above the forest should not draw the dense
+        // walk-radius disk directly underneath it.
+        const d = flight && horizon?.ready() && k === 'trees'
+          ? Math.hypot(groundDistance,flightHeight-t[1]) : groundDistance;
         const v=Math.floor(t[3]*37)%3;
         const b=all ? bl[bl.length - 1] : bl.find(b => d >= b.r0 && d < b.r1 && (b.v < 0 || b.v === v) && b.n < b.cap);
         if (!b || b.n >= b.cap) continue;
@@ -5166,14 +5191,18 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       foliageTerrainRev = TERRAIN.rev;
       lastP.set(1e9, 0, 0); lastG.set(1e9, 0, 0); allDone = false;
     }
-    const foliageChunksChanged = streamTerrain(cam, all, foliageTerrainRev);
+    const nextFlight = !all && !!opts.noclip;
+    const modeChanged = nextFlight !== flight;
+    flight = nextFlight;
+    flightHeight = flight ? cam.y : 0;
+    const foliageChunksChanged = streamTerrain(cam, all, foliageTerrainRev, flight);
     if(skullRock?.gate)skullRock.gate.group.visible=!!skullTerrainChunk?.mesh.visible;
     if(vault)vault.root.visible=!!skullTerrainChunk?.mesh.visible;
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; if (imFlow) imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
     else { allDone = false;
       const ready=!!horizon?.ready(), changed=ready!==horizonReady;
       horizonReady=ready;
-      const refill=cam.distanceTo(lastP)>6||changed;
+      const refill=cam.distanceTo(lastP)>6||changed||modeChanged;
       if (refill) { fill(cam.x, cam.z); lastP.copy(cam); }
       // Cold terrain can finish streaming under a stationary ship.
       else if(foliageChunksChanged&&ready)fillHorizon(cam.x,cam.z);
@@ -5212,7 +5241,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       }
     }
     for (const g of lhs) tickLighthouse(g, t, opts.camW || cam, opts.storm || 0);
-    areas.update(cam, t, all);
+    areas.update(cam, t, all, flight);
     updatePools?.(cam,t);
     // Distant castle proxies carry their own simple gun silhouettes.
     if(battery){

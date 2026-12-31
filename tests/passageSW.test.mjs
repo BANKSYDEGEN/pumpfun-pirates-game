@@ -13,7 +13,7 @@ function mock({portrait=false,wide=true,offline=true}={}){
 }
 test('optional portrait and VP9 movie variants bypass the service worker including Range requests',async()=>{
  const h=mock();
- for(const f of ['flyover-hd-v1418.mp4','flyover-wide-v1418.mp4','flyover-portrait-v1418.mp4','flyover-lite-v1418.mp4','montage-hd-portrait.mp4','montage-hd-compact.mp4','montage-hd-wide.mp4','montage-sharp-portrait.mp4','montage-sharp-compact.mp4','montage-sharp-wide.mp4','montage-portrait.mp4','montage-wide.webm','montage-wide.mp4','montage-compact.mp4','montage-compact.webm'])for(const range of [false,true])assert.equal(await h.get('/assets/passage/'+f,range),undefined);
+ for(const f of ['flyover-hd-v1424.mp4','flyover-wide-v1424.mp4','flyover-portrait-v1424.mp4','flyover-lite-v1424.mp4','flyover-hd-v1418.mp4','flyover-wide-v1418.mp4','flyover-portrait-v1418.mp4','flyover-lite-v1418.mp4','montage-hd-portrait.mp4','montage-hd-compact.mp4','montage-hd-wide.mp4','montage-sharp-portrait.mp4','montage-sharp-compact.mp4','montage-sharp-wide.mp4','montage-portrait.mp4','montage-wide.webm','montage-wide.mp4','montage-compact.mp4','montage-compact.webm'])for(const range of [false,true])assert.equal(await h.get('/assets/passage/'+f,range),undefined);
  assert.deepEqual(h.requests,[]);assert.deepEqual(h.writes,[]);assert.deepEqual(h.reads,[]);
  const shell=vm.runInContext('SHELL',h.ctx),assets=vm.runInContext('ASSETS',h.ctx);
  assert.ok(assets.includes('./assets/passage/montage-poster-portrait.webp'));

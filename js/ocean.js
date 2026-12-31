@@ -273,6 +273,7 @@ export function createOcean(quality, stormLook = false) {
     uSkyHorizon: { value: new THREE.Color(0.72, 0.86, 0.94) },
     uFogColor: { value: FOG_COLOR.clone() },
     uFogDensity: { value: 0.0042 },
+    uFlight: { value: 0 },
     uFlash: { value: 0 },
     uStorm: { value: 0 },
     uHulls: { value: Array.from({ length: MAX_HULLS }, () => new THREE.Vector4(0, 0, 0, 0)) },
@@ -376,7 +377,7 @@ export function createOcean(quality, stormLook = false) {
       uniform vec4 uReefFish[${MAX_REEF_FISH}];
       uniform vec4 uReefBearing[${MAX_REEF_FISH}]; // forward XZ, inverse size, tail sway
       #endif
-      uniform float uTime; uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon; uniform vec3 uFogColor; uniform float uFogDensity; uniform float uFlash; uniform float uStorm;
+      uniform float uTime; uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon; uniform vec3 uFogColor; uniform float uFogDensity; uniform float uFlight; uniform float uFlash; uniform float uStorm;
       uniform vec4 uWaves[4];
       uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform float uHullV[${MAX_HULLS}]; uniform int uMooredFoam;
       uniform int uCanoeHull;
@@ -494,6 +495,27 @@ ${low || ultra ? `        vec2 roll = chop + bend*.39;
         // Never multiply world coordinates by a camera-dependent wavenumber.
         float ph0 = uWaves[0].w * dot(uWaves[0].xy,p) - sqrt(9.8*uWaves[0].w)*uTime;
         float ph1 = uWaves[1].w * dot(uWaves[1].xy,p) - sqrt(9.8*uWaves[1].w)*uTime;
+        // Above the playable camera the last two swells otherwise resolve
+        // into a regular lattice. Bend their fronts in world space, with
+        // slow moving groups and a smaller crosswind train. The CPU sea,
+        // deck views and the wavelengths under the ship stay unchanged.
+        float aerial = uFlight * smoothstep(65.,310.,cameraPosition.y);
+        float packet = .5, crossSea = .5, windChop = .5;
+        if (aerial > 0.) {
+          vec2 front = p - wind * (uTime * 2.3);
+          vec2 drift=vec2(dot(front,wind),dot(front,vec2(-wind.y,wind.x)));
+          packet = fbm2(front*.0061);
+          crossSea = fbm2(drift*vec2(.027,.014));
+          float gust = noise(front*.058);
+          #ifdef LOW_Q
+          float resolveChop = 1.-smoothstep(900.,3200.,dist);
+          #else
+          float resolveChop = 1.-smoothstep(2.,11.,waterFootprint);
+          #endif
+          windChop = mix(.5,fbm2(drift*vec2(.157,.052)+vec2(1.8*gust,packet)),resolveChop);
+          ph0 += aerial * (10.0*(packet-.5) + 5.8*(crossSea-.5) + 2.2*(gust-.5));
+          ph1 += aerial * (8.0*(crossSea-.5) - 7.0*(packet-.5) + 2.7*(gust-.5));
+        }
         float h0 = uWaves[0].z * sin(ph0), h1 = uWaves[1].z * sin(ph1);
         float farFlow = smoothstep(135.0, 360.0, dist);
         float band0 = 1.0, band1 = 1.0;
@@ -507,11 +529,17 @@ ${low || ultra ? `        vec2 roll = chop + bend*.39;
           band0 = waterBand(waterFootprint,uWaves[0].w);
           band1 = waterBand(waterFootprint,uWaves[1].w);
           #endif
+          band0 *= mix(1.,.065+.24*packet,aerial);
+          band1 *= mix(1.,.03+.24*crossSea,aerial);
           vec2 swellSlope = uWaves[0].xy * (cos(ph0)*uWaves[0].w*uWaves[0].z*band0)
                           + uWaves[1].xy * (cos(ph1)*uWaves[1].w*uWaves[1].z*band1);
           baseN = mix(vNormal,normalize(vec3(-swellSlope.x,1.0,-swellSlope.y)),farFlow);
         }
         float visualH = mix(vH,h0*band0+h1*band1,farFlow);
+        if(aerial>0.){
+          vec2 chopSlope=(vec2(windChop,crossSea)-.5)*vec2(.20,.10);
+          baseN.xz+=aerial*(wind*chopSlope.x+vec2(-wind.y,wind.x)*chopSlope.y);
+        }
         // The river grade is altitude, not a breaking wave.
         if (reach.x>0. && reach.x<154. && abs(reach.y)<28.) {
           visualH*=1.-smoothstep(0.,66.,reach.x)*(1.-smoothstep(15.,28.,abs(reach.y)));
@@ -628,9 +656,23 @@ ${low || ultra ? `          hullFoam = max(hullFoam, max(collar * (0.45 + 0.55 *
           vec2 basin=(uv-pool.xy)*pool.zw;
           if(dot(basin,basin)<1.06)discard;
           #endif
-          if(all(greaterThanEqual(uv,vec2(0.0))) && all(lessThanEqual(uv,vec2(1.0)))){
+          if(all(greaterThanEqual(uv,vec2(-.02*aerial))) && all(lessThanEqual(uv,vec2(1.+.02*aerial)))){
             float coastHeight = texture2D(uCoast,uv).r*70.0;
             depth = max(0.0,vH+30.0-coastHeight);
+            if (aerial>0.) {
+              // Smooth the hard survey cuts around lighthouse foundations
+              // when the camera resolves entire reef shelves. Keep the dry
+              // height and the original water column at deck level.
+              vec2 stepUV=1.8/vec2(textureSize(uCoast,0));
+              float apron=texture2D(uCoast,uv+stepUV).r+texture2D(uCoast,uv-stepUV).r
+                         +texture2D(uCoast,uv+vec2(stepUV.x,-stepUV.y)).r
+                         +texture2D(uCoast,uv+vec2(-stepUV.x,stepUV.y)).r;
+              float broad=max(0.,30.-17.5*apron);
+              depth=mix(depth,clamp(broad,depth*.5,depth+4.),aerial*.65);
+              vec2 border=min(uv,1.-uv);
+              float edgeDist=min(border.x,border.y);
+              depth=mix(depth,max(depth,27.),aerial*(1.-smoothstep(-.02*aerial,.016,edgeDist)));
+            }
             bedY = coastHeight-30.0;
             hasCoast = true;
           }
@@ -1132,8 +1174,19 @@ ${low || ultra ? `        col = mix(col, foamCol, clamp(foam, 0.0, 1.0));` : `  
           #ifndef LOW_Q
           coarse *= waterBand(waterFootprint, uWaves[0].w / 7.0);
           #endif
-          fogSea *= 1.0 + cos(ph0/7.0)*coarse*.085*(1.0-.40*st);
+          fogSea *= 1.0 + mix(cos(ph0/7.0),packet-.5,aerial)*coarse*.085*(1.0-.40*st);
         }
+        if(aerial>0.){
+          col *= 1.0 + aerial*((packet-.5)*.26+(crossSea-.5)*.12+(windChop-.5)*.28);
+          // Moonlight can be high in the sky too. Match reef exposure to
+          // the sky, so shallows never glow like a continuous neon outline.
+          float daylight=smoothstep(.06,.37,uSkyZenith.b);
+          float reef=aerial*(1.-smoothstep(.0,15.,depth))*(1.-.8*st);
+          vec3 atoll=mix(vec3(.28,.59,.55),vec3(.012,.27,.31),smoothstep(.0,7.,depth));
+          col=mix(col,atoll*(.30+.66*smoothstep(-.05,.48,uSun.y))*(.83+.32*crossSea),.72*reef);
+          col*=mix(1.,mix(.195,.42,smoothstep(1.,12.,depth)),aerial*(1.-daylight)*(1.-st));
+        }
+        fogSea = mix(fogSea,uFogColor,uFlight*smoothstep(1.15,2.10,uFogDensity*dist));
         vec3 seaC = mix(col, fogSea * (1.0 + uFlash * 1.5), fog);
         // Match createSky's below-horizon blend at the last covered pixels.
         // Retain a smooth optical gradient, not a flat darker strip against the sky dome.
@@ -1326,7 +1379,7 @@ export function createSky(stormLook = false) {
     uMid: { value: new THREE.Color(0.38, 0.62, 0.92) },
     uHorizon: { value: new THREE.Color(0.72, 0.86, 0.94) },
     uSunColor: { value: new THREE.Color(1.0, 0.92, 0.78) },
-    uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uHarvest: { value: 0 }, uStarVis: { value: 0 },
+    uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uHarvest: { value: 0 }, uFlight: { value: 0 }, uStarVis: { value: 0 },
     ...(stormLook ? {uTempestLight:{value:new THREE.Vector4(-.52,.35,.79,1.)}} : {}),
     uCloudWarm: { value: 0 }, uGolden: { value: 0 },
     uDiveWindow: { value: new THREE.Vector4(0,0,0,0) }, uDiveTint: { value: new THREE.Color() },
@@ -1338,7 +1391,7 @@ export function createSky(stormLook = false) {
     fragmentShader: /* glsl */`
       uniform float uTime; uniform float uFlash; uniform vec3 uFogColor; uniform vec3 uBolt; uniform float uStorm;
       uniform vec3 uSunDir; uniform vec3 uMoonDir; uniform vec3 uZenith; uniform vec3 uMid; uniform vec3 uHorizon;
-      uniform vec3 uSunColor; uniform float uSunVis; uniform float uMoonVis; uniform float uHarvest; uniform float uStarVis;
+      uniform vec3 uSunColor; uniform float uSunVis; uniform float uMoonVis; uniform float uHarvest; uniform float uFlight; uniform float uStarVis;
       uniform float uCloudWarm; uniform float uGolden;
       varying vec3 vDir;
       ${DIVE_WINDOW}
@@ -1460,6 +1513,7 @@ export function createSky(stormLook = false) {
         // Twilight's scattered light swamps the stars while the disc is up.
         float twilight = 1.0 - smoothstep(-0.19, 0.010, uSunDir.y);
         float starGate = uStarVis * twilight * (1.0 - cloudAmt * 0.95) * smoothstep(0.01, 0.09, y01);
+        starGate *= mix(1.,.45*smoothstep(.03,.27,y01),uFlight*smoothstep(65.,310.,cameraPosition.y));
         // Suppress sub-pixel star glitter through moving water. Moon and
         // twilight radiance still come from the shared atmosphere above.
         if (uDiveWindow.x > 0.) starGate *= .14*exp(-.46*path);
@@ -1523,13 +1577,15 @@ export function createSky(stormLook = false) {
         col += uFlash * vec3(0.5, 0.58, 0.8) * (0.25 + c * 0.6 + near * 2.0 * s1) * uStorm;
 
         // below horizon: fog/sea color
-        if (y < 0.0) {
-          float down = smoothstep(0.0, -0.15, y);
+        if (y < 0.0 || (uFlight > 0. && y < .055)) {
+          float down = smoothstep(0.,.15,-y);
           vec3 lowerHorizon=uHorizon;
           #ifdef TEMPEST_FILM
           lowerHorizon=tempestHorizon(lowerHorizon,uFogColor,stormLens);
           #endif
-          col = mix(lowerHorizon, uFogColor, down);
+          // Ease the gradient and solar glow into the sea haze from
+          // above. A hard cutoff is especially visible from altitude.
+          col = mix(mix(lowerHorizon,uFogColor,down),col,smoothstep(0.,.055,y));
         }
         if (uDiveWindow.x > 0.) {
           vec3 transmission = exp(-vec3(.092,.030,.022)*path);

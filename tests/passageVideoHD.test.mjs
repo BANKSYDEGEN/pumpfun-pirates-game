@@ -59,7 +59,7 @@ for(const [name,w,h,profile,compat,level] of [
  ['hd',1600,900,100,0,40],['wide',1280,720,100,0,31],
  ['portrait',720,1280,100,0,31],['lite',1024,576,66,192,31]
 ])test('new silent 45-second flyover '+name+' is fast-start and seekable',()=>{
- const data=read('assets/passage/flyover-'+name+'-v1418.mp4'),file=boxes(data);
+ const data=read('assets/passage/flyover-'+name+'-v1424.mp4'),file=boxes(data);
  assert.deepEqual(Object.keys(file),['ftyp','moov','free','mdat']);
  assert.ok(data.length<=11500000);
  // Single track: no audio. Verify actual avcC and presentation timestamps.

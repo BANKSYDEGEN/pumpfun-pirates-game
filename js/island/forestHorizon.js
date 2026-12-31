@@ -123,12 +123,27 @@ export function createHorizonForest({low=false}={}){
     const map=new T.TextureLoader().load('assets/island/tex/forest-horizon.webp',()=>{ready=true;},undefined,()=>{ready=false;});
     map.colorSpace=T.SRGBColorSpace;map.anisotropy=1;mat.map=map;
   }
+  const overhead={value:0};
   mat.name='forest_horizon';mat.customProgramCacheKey=()=>mat.name;
   mat.onBeforeCompile=s=>{
-    s.vertexShader='attribute float horizonForm;\n'+s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+    // At steep sight angles turn the second crossed plane into a crown
+    // using just the leafy part of its own atlas cell. Keep the same four
+    // triangles, the rooted first plane and a stable per-tree orientation.
+    s.uniforms.uOverhead=overhead;
+    s.vertexShader='attribute float horizonForm; uniform float uOverhead;\n'+s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+      float crown=0.;
+      if(uOverhead>0. && normal.x>.5){
+        vec3 toEye=cameraPosition-(modelMatrix*instanceMatrix[3]).xyz;
+        crown=smoothstep(.15,.70,toEye.y/max(length(toEye),1.));
+      }
       #ifdef USE_MAP
         vMapUv=vec2((5.+170.*horizonForm+160.*vMapUv.x)/512.,(38.+180.*vMapUv.y)/256.);
-      #endif`);
+        vMapUv.y=mix(vMapUv.y,(119.+80.*uv.y)/256.,crown);
+      #endif`).replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+        objectNormal=normalize(mix(objectNormal,vec3(0.,1.,0.),crown));
+      `).replace('#include <begin_vertex>',`#include <begin_vertex>
+        transformed=mix(transformed,vec3(14.5*(.5-uv.y),10.4,position.z*1.17),crown);
+      `);
   };
   const mesh=new T.InstancedMesh(horizonGeometry(rules.cap),mat,rules.cap);
   mesh.name='foot_trees_horizon';mesh.userData.noMerge=true;
@@ -136,7 +151,8 @@ export function createHorizonForest({low=false}={}){
   const m=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3(),up=new T.Vector3(0,1,0),forms=mesh.geometry.attributes.horizonForm;
   const slots=new Array(rules.cap);
   let source=null,entries=[];
-  function fill(spots,chunkFor,rendered,cx,cz){
+  function fill(spots,chunkFor,rendered,cx,cz,flight=false,eyeY=0){
+    overhead.value=flight?1:0;
     if(!ready){mesh.visible=false;return;}
     if(spots!==source){
       entries=horizonSites(spots,rules,chunkFor);
@@ -148,8 +164,8 @@ export function createHorizonForest({low=false}={}){
       if(n===rules.cap)break;
       const {t,chunk}=e;
       if(!chunk.mesh.visible||rendered.has(t))continue;
-      const d=(t[0]-cx)**2+(t[2]-cz)**2;
-      if(d<rules.min**2||d>=rules.max**2)continue;
+      const d=(t[0]-cx)**2+(t[2]-cz)**2+(flight?(t[1]-eyeY)**2:0);
+      if(d<rules.min**2||(!flight&&d>=rules.max**2))continue;
       // Terrain edits and LOD changes replace the geometry. Store only its
       // id so the cache cannot keep disposed mobile chunks alive.
       const geo=chunk.mesh.geometry;

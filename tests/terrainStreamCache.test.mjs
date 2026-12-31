@@ -66,3 +66,56 @@ for (const low of [true, false]) {
     for (let i=0; i<60; i++) compare(-530,-50);
   });
 }
+
+const { flightFog, directFlightFog } = await import('../js/skyCycle.js');
+
+for (const low of [true, false]) {
+  test('noclip keeps terrain under every visible landmark through flight and releases it on exit, Low='+low,()=>{
+    const f=fixture(low), cam={x:-2250,y:560,z:-300};
+    for(let i=0;i<4;i++) f.stream(cam,false,0);
+    assert.equal(f.builds,0);
+    for(let i=0;i<20;i++){
+      const before=f.builds;
+      f.stream(cam,false,0,true);
+      assert.ok(f.builds-before<=(low?2:3));
+    }
+    assert.equal(f.builds,f.chunks.length);
+    const step=low?8:4;
+    assert.ok(f.chunks.every(c=>c.mesh.visible&&c.lod===step&&c.mesh.geometry===c.geos[step]));
+    const calls=f.reads;
+    f.stream(cam,false,0,true);
+    assert.equal(f.reads,calls,'stationary flight reuses settled terrain');
+    // Cross each loading and retention radius both ways. No empty tick.
+    for (let i=0;i<=240;i++) {
+      cam.x=-2250+Math.min(i,240-i)*18;
+      f.stream(cam,false,i>120?1:0,true);
+      assert.ok(f.chunks.every(c=>c.mesh.visible&&c.mesh.geometry?.step===c.lod));
+    }
+    for(let i=0;i<20;i++)f.stream(cam,false,1,true);
+    assert.ok(f.chunks.every(c=>Object.keys(c.geos).length===1&&c.lod===step));
+    f.stream(cam,false,1);
+    assert.ok(f.chunks.every(c=>!c.mesh.visible&&c.lod===-1));
+    assert.equal(f.snapshot()[1],f.builds,'all cached buffers released');
+  });
+}
+
+test('flight haze preserves weather and fades continuously at long range',()=>{
+  let last=0;
+  for(let r=0;r<8000;r++){
+    const air=flightFog(.0007,r);
+    assert.ok(air>0 && air<=.0007);
+    assert.ok(Math.abs(flightFog(.0027,r,1)-air-.002)<1e-10);
+    assert.ok(air*r>=last && air*r-last<.003);
+    last=air*r;
+  }
+  assert.equal(flightFog(.0007,750),.0007);
+  assert.ok(flightFog(.0007,2200)*2200<.9);
+  assert.ok(flightFog(.0007,5700)*5700>3.3);
+  assert.ok(flightFog(.0021,2100) > flightFog(.0007,2100));
+  assert.ok(flightFog(.0021,2100) < .0006);
+  const sky={r:.48,g:.68,b:1.2},fog={...sky};
+  directFlightFog(fog,1.2,600);
+  assert.deepEqual(fog,sky);
+  directFlightFog(fog,1.2,2500);
+  assert.ok(fog.r>0&&fog.g>fog.r&&fog.b>fog.g&&fog.b<=1);
+});
