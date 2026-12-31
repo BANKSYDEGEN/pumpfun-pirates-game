@@ -80,7 +80,9 @@ export const BOARDWALK_JOIN = Object.freeze([
   Object.freeze({ a:JOIN_X, b:JOIN_X+JOIN_REACH, minA:westJoin.lz0, minB:eastJoin.lz0, maxA:eastJoin.lz1, maxB:eastJoin.lz1, side:'shore', inner:eastJoin.lz0, ya:eastJoin.yW, yb:bwY(JOIN_X+JOIN_REACH) }),
 ]);
 export const JETTY = { w: 12, lz0: BOARDWALK.lz1, lz1: 59, shipOff: 13.75, shipLz: 40 }; // [berth-halfback] t2442u: halfway between pre-bc4faea9 (13/35) and v568 push (14.5/45)
-// Signage stays on the original jetty stations, independently of ship parking.
+// The legacy authoring datum stays intact for the baked plaques; the live
+// shared name board/workshop sits between the boardwalk and inner ladder.
+export const BERTH_WORKSHOP_LZ = BOARDWALK.lz1 + 3.5;
 export const BERTH_SIGN_LZ = 35 - 18;
 const JETTY_LX = [-150, -98, -46, 6, 58];                      // lx 6 = on the Main Street axis (arrival looks straight up it)
 export const JETTIES = JETTY_LX.map((lx, i) => ({ id: 'J' + (i + 1), lx, y: +bwY(lx).toFixed(3), lz0: JETTY.lz0 }));   // timber, rooted flush in the boardwalk
@@ -199,8 +201,10 @@ export const BW_SEGS = (() => { const out = [], B = BOARDWALK, n = 12, step = (B
 export function harborParts(L, yawW) {
   const sea = (() => { const [a, b] = L(0, 0), [c, d] = L(0, 1); return { x: c - a, z: d - b }; })();
   const berths = BERTHS.map(b => { const [x, z] = L(b.lx, b.lz), [ax, az] = L(b.ashore.lx, b.ashore.lz);
+    const [wx, wz] = L(b.ashore.lx, BERTH_WORKSHOP_LZ);
     const j = JETTIES.find(j => j.id === b.jetty), [ex, ez] = L(j.lx + b.side * JETTY.w / 2, b.lz), [nx, nz] = L(j.lx + b.side * (JETTY.w / 2 + 1), b.lz);
     return { id: b.id, x, z, edge: { x: ex, z: ez }, away: { x: nx-ex, z: nz-ez }, yaw: yawW(b.ly), len: SHIP.hullLen, beam: SHIP.beam, quay: false, ashore: { x: ax, z: az, y: b.ashore.y },
+      workshopPost: { x: wx, z: wz },
       signBollards: [L(b.ashore.lx, BERTH_SIGN_LZ + 2), L(b.ashore.lx, BERTH_SIGN_LZ + 34)],
       bollards: [L(b.ashore.lx, b.lz - 16), L(b.ashore.lx, b.lz + 16)], out: sea }; });
   // Use the same tapered-section solver as the two western filler planks.

@@ -37,11 +37,11 @@ test('after the grace the moved ship is established and keeps its berth', () => 
   const { d, s } = moored('B1'); d.moveTo(s, B('B3')); d.st.spawnAt = performance.now() - 7000;
   assert.equal(d.onPeer('zzzzzz', 'B3', 0), null); assert.equal(d.berth.id, 'B3');
 });
-test('one sign per berth, on the baked plaque station, covering it', () => {
+test('one sign per berth, at the shared shoreward workshop between ladder and boardwalk', () => {
   for (const b of parts.berths) { const P = berthSignPost(b); assert.ok(P, b.id);
-    const [p] = b.signBollards; assert.ok(Math.abs(Math.hypot(P.x - p[0], P.z - p[1]) - 2) < 1e-6, b.id + ' 2 m shoreward of the sign bollard (plaque lz 17)');
-    assert.ok(Math.abs(P.y - (b.ashore.y + 1.95)) < 1e-6); }
-  assert.ok(BERTH_SIGN.w > 1.85 + 0.1 && BERTH_SIGN.t > 0.18 + 0.1 && BERTH_SIGN.h > 1.14, 'cover is larger than the baked plaque');
+    assert.equal(P.x,b.ashore.x,b.id);assert.equal(P.z,PV.BERTH_WORKSHOP_LZ,b.id);
+    assert.equal(P.y,b.ashore.y + BERTH_SIGN.y,b.id); }
+  assert.ok(BERTH_SIGN.w > 1.85 + 0.1 && BERTH_SIGN.t > 0.18 + 0.1 && BERTH_SIGN.h > 1.14, 'existing board dimensions unchanged');
   const src = readFileSync(new URL('../js/dock/berthSigns.js', import.meta.url), 'utf8');
   assert.match(src, /'OPEN'/); assert.doesNotMatch(src, /2\.2\) \/ dl/, 'no second board 2.2 m away');
   const idx = readFileSync(new URL('../js/dock/index.js', import.meta.url), 'utf8');

@@ -14,7 +14,7 @@ export function berthOccupantName(b, docking, localName, peerNames) {
   return raw ? cleanBerthName(raw) : '';
 }
 const clean = cleanBerthName;
-// The berth name board now shares the far-end shipwright stand.
+// The berth name board shares the live shipwright stand at the authored station.
 // Normals point toward the dock centre so signs and workshop controls face dry land.
 export const BERTH_SIGN = { w: 2.0, h: 1.24, t: 0.30, y: 2.18, face: 0.152 };
 export function berthSignPost(b) {
@@ -22,6 +22,11 @@ export function berthSignPost(b) {
   if(!p || !q || !/^B\d+$/.test(b.id))return null;
   const dx=p[0]-q[0],dz=p[1]-q[1],dl=Math.hypot(dx,dz)||1;
   let nx=-dz/dl,nz=dx/dl;if(nx*ax+nz*az<0){nx=-nx;nz=-nz;}
+  // The main Harbor authoring sets a shoreward station, off the ladder mouth.
+  // Other layouts (including Crimson Wharf) retain their own existing berth datum.
+  const authored=b.workshopPost;
+  if(Number.isFinite(authored?.x)&&Number.isFinite(authored?.z))
+    return {x:authored.x,z:authored.z,y:(b.ashore.y??0)+BERTH_SIGN.y,nx,nz};
   // Near the opposite bollard, clear of ladder, plank and outermost pier signal.
   const k=(b.remote?5:-3)/dl;
   return {x:q[0]+dx*k,z:q[1]+dz*k,y:(b.ashore.y??0)+BERTH_SIGN.y,nx,nz};

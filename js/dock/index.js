@@ -199,6 +199,9 @@ html #dk-acts button:disabled,html.dk-touch #dk-acts button:disabled { backgroun
 html #dk-acts button:focus-visible { outline:2px solid var(--action-focus,#fff0bc); outline-offset:2px; }
 @media(hover:hover){html #dk-acts button:hover:not(:disabled){filter:brightness(1.13)}}
 html.dk-touch #dk-acts{--dock-action-hit:var(--action-hit,44px)}
+@media (orientation:portrait){
+  html.dk-touch.pfp-onfoot:not(.pfp-pad):not(.pfp-console):not(.pfp-desktop) #dk-acts[data-center-context='1'] button:not([hidden]){min-height:50px;min-width:120px;font-size:14px;padding:9px 16px;box-shadow:0 3px 12px #0008;}
+}
 html #dk-acts kbd { font:800 11px/1.1 var(--action-face,system-ui,sans-serif); background:var(--action-glyph-fill,#f5d391);color:var(--action-glyph-ink,#211709);border-radius:4px;padding:2px 5px;margin-right:5px;vertical-align:1px; }
 /* Keep all four berth actions tappable on narrow screens. */
 html.dk-moored #dk-acts.berth-four { left:calc(50% + (var(--safe-l,0px) - var(--safe-r,0px)) / 2); max-width:calc(100vw - var(--safe-l,0px) - var(--safe-r,0px) - 24px); }
@@ -1574,9 +1577,16 @@ export async function createDock(ctx) {
       riding:!!(zip?.riding||(deckWalk?.cancelLadder&&walker.w.ride)),deckMotion:!!deckMobility(),overboard:!!deckWalk?.dockJumpReady||canJumpOffRopeTop(deckWalk,walker.w),
       fishing:!!poleContext||actions.some(s=>s?.tag==='dockFish'),collectSlot:actions.findIndex(s=>s?.tag==='collect'),surfaceSlot:actions.findIndex(s=>s?.tag==='surface')}):[];
     const mooredPair=firstDockHelm()&&b?.label==='SET SAIL'&&d?.label==='EXIT HELM';
-    const sig = JSON.stringify([language(),footPad,footRoute,mooredPair, actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
+    // All visible actionable context prompts are centered on touch portrait.
+    // Dedicated reel/punch and helm controls retain their existing placement.
+    const centerContext=!mooredPair&&visible.some((shown,i)=>{
+      const s=actions[i];return shown&&!!s?.fn&&!s.disabled&&!['dockFish','portableFish','sharkPunch'].includes(s.tag)&&s.label!=='SET SAIL'&&s.label!=='EXIT HELM';
+    });
+    const sig = JSON.stringify([language(),footPad,footRoute,mooredPair,centerContext, actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
     if (sig === uiSig) { refreshActionLayout?.(false); return; } uiSig = sig;
     acts.style.display = visible.some(Boolean) ? 'flex' : 'none';
+    const positionChanged=(acts.dataset.centerContext==='1')!==!!centerContext;
+    if(centerContext)acts.dataset.centerContext='1';else delete acts.dataset.centerContext;
     acts.classList.toggle('berth-four', visible[3]);
     // Keep the logical B/D action slots (including pad/headset bindings),
     // but present Exit Helm before Set Sail in both visual and tab order.
@@ -1594,7 +1604,7 @@ export async function createDock(ctx) {
       const kbd = !showKbd || (pd&&footPad&&!contextualPad) ? '' : `<kbd>${s.key && !pd ? s.key : promptKey(s.key || 'E', i, contextualPad || (s.label === 'ENTER HULL' ? 'A' : null))}</kbd>`;
       btn.innerHTML = icon ? kbd + castIcon : kbd + localLabel(pd && s.padLabel ? s.padLabel : s.label); btn.disabled = !!s.disabled; btn.classList.toggle('primary', !!s.primary);
     }
-    refreshActionLayout?.();
+    refreshActionLayout?.(true,positionChanged);
   }
   const movementIds = ['dk-joy', 'dk-jump', 'dk-crouch', 'bt-stance', 'bt-atk', 'btn-emote'];
   const hudIds = ['radar', 'tps-ads', 'tps-sw', 'btn-sound', 'px-mic', 'btn-cam', 'btn-pause', 'btn-full', 'captain', 'hb-hub-btn', 'inv-hud-btn', 'btn-inv', 'tm-btn', 'sq-note'];
@@ -1623,7 +1633,7 @@ export async function createDock(ctx) {
     const { width, height } = acts.getBoundingClientRect();
     if (!width || !height) return;
     const W = innerWidth, H = innerHeight, cs = getComputedStyle(document.documentElement), px = (v) => parseFloat(cs.getPropertyValue(v)) || 0;
-    const sr = px('--safe-r'), sb = px('--safe-b'), pad = 10;
+    const sr = px('--safe-r'), sl = px('--safe-l'), sb = px('--safe-b'), pad = 10;
     const rects = (elements) => {
       const result = [];
       for (const e of elements) {
@@ -1651,6 +1661,14 @@ export async function createDock(ctx) {
       if (st.transform !== 'none') st.transform = 'none';
       return true;
     };
+    // Interaction prompts: higher central action in portrait
+    // touch mode. Use the same obstacle checks as every other prompt and move
+    // up if a visible control or HUD occupies the requested 68% band.
+    if(W<H&&acts.dataset?.centerContext==='1'){
+      const center=sl+(W-sl-sr-width)/2;
+      for(const fraction of [.68,.65,.62,.59,.56,.53,.50])
+        if(center>=sl+8&&place(center,H*(1-fraction)-height/2,true))return;
+    }
     if (left.length && height <= 64 && place(gapL, sb + 24, true)) return;
     const aboveStick = H - Math.min(H, ...left.map(c => c.top)) + pad;
     if (place(edge, sb + 14) || place(inset, sb + 14) || place(edge, aboveStick) ||
@@ -1702,7 +1720,7 @@ export async function createDock(ctx) {
       else requestPlacement();
     }
     addEventListener('resize', requestPlacement);
-    return function refresh(changed=true) {
+    return function refresh(changed=true, positionChanged=false) {
       const active = acts.style.display !== 'none' && manualActionPosition();
       if (active && !watching) {
         watching = true;
@@ -1715,7 +1733,7 @@ export async function createDock(ctx) {
           changes?.disconnect();
         }
         placeActs(); // Hidden, aboard or using a controller. CSS only, no reads.
-      } else if (!size && changed) requestPlacement();
+      } else if (positionChanged||(!size && changed)) requestPlacement();
     };
   }
   const press = (s) => { if (!story?.showing?.() && s && !s.disabled && (s.tag!=='dockFish'&&s.tag!=='portableFish'||confirmedRod())) s.fn(); };
@@ -3100,7 +3118,8 @@ export async function createDock(ctx) {
         if (!best) {
           const q = nearestHarborPrompt(W, layout.interact, world.footInteract, zip?.spots, confirmedRod());
           if (q && !(world.tavernRoot && q.kind === 'tavern')) {
-            const label=(q.src?.area&&world.foot.areas?.label(q.src))||treasure.label(q)||q.label;
+            const label=q.kind==='shop'&&q.vendor==='shipwright'&&q.id==='shop_upgrades'?'BUY SKINS':
+              (q.src?.area&&world.foot.areas?.label(q.src))||treasure.label(q)||q.label;
             const nativeFish=q.src?.id==='lagoon_fish';
             const quiet=nativeFish&&['CAST YOUR LINE','CAST AGAIN'].includes(label);
             const collects=q.kind==='idol_shard'||q.kind==='dig'||q.kind==='cave'||['jungle_ruin_chest','j_moss','j_idol','j_ledge'].includes(q.src?.id||q.id);

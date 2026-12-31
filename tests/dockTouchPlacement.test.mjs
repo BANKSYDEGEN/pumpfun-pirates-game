@@ -70,3 +70,36 @@ test('helm and controller positions revert to CSS without measuring or disturbin
   run();
   assert.equal(trace.length,0);
 });
+
+test('all actionable portrait interactions prefer the higher centered band; dedicated controls retain their prior placement',()=>{
+  const {run,env,style,controls}=hud(140,50);
+  env.innerWidth=390;env.innerHeight=844;
+  controls['dk-joy']=rect(18,697,128,128);
+  controls['dk-crouch']=rect(30,622,64,50);
+  controls['dk-jump']=rect(296,746,74,74);
+  controls['bt-stance']=rect(249,679,52,52);
+  controls['btn-emote']=rect(322,679,48,48);
+  env.acts.dataset={centerContext:'1'};
+  run();
+  assert.equal(style.left,'125px');
+  assert.ok(Math.abs((844-parseFloat(style.bottom)-25)/844-.68)<1e-9);
+  // A live HUD or control in the target region gets first priority.
+  controls['btn-emote']=rect(125,540,140,60);
+  run();
+  assert.equal(style.left,'125px');
+  assert.ok((844-parseFloat(style.bottom)-25)/844<.62);
+  delete env.acts.dataset.centerContext;
+  run();assert.notEqual(style.left,'125px','ordinary prompts retain their original thumb placement');
+  const code=src.slice(src.indexOf('const centerContext='),src.indexOf('const sig = JSON.stringify([language()'));
+  const fn=(a,b=null,mooredPair=false)=>runInNewContext(code+'\ncenterContext',{visible:[!!a,!!b],actions:[a,b],mooredPair});
+  for(const label of ['WORK ON SHIP','TAKE HELM','BUY SKINS','TRADE','SELL TREASURE','LIVE ROULETTE','PIRATE BLACKJACK','DEAD MAN’S DICE','FITTINGS · BUY SUPPLIES','OPEN STORAGE','DIG']){
+    assert.equal(fn({label,fn(){}}),true,label);
+  }
+  assert.equal(fn({label:'SET SAIL',fn(){}},{label:'EXIT HELM',fn(){}},true),false);
+  assert.equal(fn({label:'EXIT HELM',fn(){}}),false);
+  for(const tag of ['dockFish','portableFish','sharkPunch'])assert.equal(fn({tag,fn(){}}),false);
+  assert.equal(fn({label:'NO ITEMS',disabled:true,fn(){}}),false);
+  assert.equal(fn({label:'WAITING'}),false);
+
+  assert.match(src,/q.kind==='shop'&&q.vendor==='shipwright'&&q.id==='shop_upgrades'\?'BUY SKINS'/,'Otto prompt only; identity and shop title unchanged');
+});
