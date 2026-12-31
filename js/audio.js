@@ -19,7 +19,7 @@ import { soundProfile, hitTier, HIT_THROTTLE } from './soundProfile.js';
 let ctx = null, comp = null, master = null, sfxBus = null, voiceBus = null, musicBus = null, musicDuck = null, ambBus = null, noiseBuf = null;
 const SET_KEY = 'pfp_audio_v1';
 const settings = (() => {
-  const d = { master: 0.8, sfx: 0.9, music: 0.35 };
+  const d = { master: 0.8, sfx: 0.15, music: 0.35 };
   try { return { ...d, ...JSON.parse(localStorage.getItem(SET_KEY) || '{}') }; } catch { return d; }
 })();
 export let muted = localStorage.getItem('pfp_muted') === '1';
@@ -184,6 +184,9 @@ const LVL = { cannon: 0.83, enemy: 1.9, impact: 0.85, splashNear: 0.3, splash: 0
   thunder: 0.719, hornWave: 0.556, hornBoss: 1.122, legendary: 0.589 };
 // [ocean-vol] BANKSY t2750u "lower the ocean sound effects volume": looping sea wash + wind-on-water bed is 45% quieter (×0.55). One-shot splashes, rain, cannons, UI, music, and the master/SFX sliders are unchanged.
 const OCEAN_AMB = 0.55;
+// Keep start-screen ocean at most the 15% effects mix; never raise a
+// player's quieter preference or change their stored in-game sliders.
+const titleOceanMix = () => Math.min(1, .165 / Math.max(.165, Math.min(1, settings.sfx * 1.1)));
 const bufs = {};
 let queue = null, loading = 0, idleScheduled = false, shantyQueued = true;
 function decode(ab) { return new Promise((res, rej) => { try { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); } catch (e) { rej(e); } }); }
@@ -599,13 +602,13 @@ function startAmbient() {
   const c = ctx, loop = (f) => { const s = c.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.playbackRate.value = f; return s; };
   // ocean: low rolling noise with a slow swell
   const sea = loop(0.5), seaLp = c.createBiquadFilter(); seaLp.type = 'lowpass'; seaLp.frequency.value = 420;
-  const seaG = c.createGain(); seaG.gain.value = 0.08 * OCEAN_AMB;
-  const swell = c.createOscillator(); swell.frequency.value = 0.11; const swellG = c.createGain(); swellG.gain.value = 0.05 * OCEAN_AMB; swell.connect(swellG).connect(seaG.gain);
+  const seaG = c.createGain(); seaG.gain.value = 0.08 * OCEAN_AMB * titleOceanMix();
+  const swell = c.createOscillator(); swell.frequency.value = 0.11; const swellG = c.createGain(); swellG.gain.value = 0.05 * OCEAN_AMB * titleOceanMix(); swell.connect(swellG).connect(seaG.gain);
   sea.connect(seaLp).connect(seaG).connect(ambBus);
   // wind: band-passed noise, gusts; louder with speed and SAILS tier
   const wind = loop(1), windBp = c.createBiquadFilter(); windBp.type = 'bandpass'; windBp.Q.value = 1.4; windBp.frequency.value = 520;
   const gust = c.createOscillator(); gust.frequency.value = 0.17; const gustG = c.createGain(); gustG.gain.value = 180; gust.connect(gustG).connect(windBp.frequency);
-  const windG = c.createGain(); windG.gain.value = 0.02 * OCEAN_AMB;
+  const windG = c.createGain(); windG.gain.value = 0.02 * OCEAN_AMB * titleOceanMix();
   wind.connect(windBp).connect(windG).connect(ambBus);
   // Do not add a steady high-passed white-noise rain bed: it reads as radio static.
   // Storm visuals and the separately triggered thunder are unaffected.
@@ -615,7 +618,7 @@ function startAmbient() {
   amb = { seaG, swellG, windG, windBp, hb, nextCreak: 0, nextFlap: 0, nextBeat: 0, low: false, timberSince: null, nextTimber: 0, mixAt: -Infinity, locationAt:-Infinity, locatedBy:null, here:null, mode: null };
 }
 // call every frame: speed (m/s), sail 0..3, playing (bool), hpFrac 0..1, roll (rad)
-export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1, roll = 0, location, storm = 0 } = {}) {
+export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1, roll = 0, location, storm = 0, title = false } = {}) {
   if (!amb || !ctx || ctx.state !== 'running') return;
   // Queue recordings only when the current frame is uncovered. This also
   // works on subsequent visits after the one-time playable event has fired.
@@ -644,8 +647,9 @@ export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1
   }
   // AudioParam ramps run on the audio clock; sample the location a few times a second instead
   // of scheduling three new ramps per render frame (including on Low / 120 Hz devices).
-  if(t-amb.mixAt>=.16||amb.mode!==mode) {
-    amb.mode=mode;amb.mixAt=t;
+  if(t-amb.mixAt>=.16||amb.mode!==mode||amb.title!==title) {
+    amb.mode=mode;amb.title=title;amb.mixAt=t;
+    const startMix=title?titleOceanMix():1;
     // Walking on land keeps a soft, low-passed outdoor bed (quieter than the boardwalk). v713 dropped it to 0,
     // so stepping off the dock / out of the water faded every ambient layer out and walking went silent.
     const fallbackSea = atSea || mode==='deck' ? 1 : mode==='canoe' ? .73 : mode==='swim' ? .39 : mode==='land' ? LAND_AMB : 0;
@@ -656,15 +660,15 @@ export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1
     // Small wind change only, at the existing parameter update cadence. Do
     // not alter the proven coast/recording/sea mix or add a rain hiss loop.
     const squall=Number.isFinite(storm)?Math.max(0,Math.min(1,storm)):0;
-    amb.windG.gain.setTargetAtTime(wind*(1+.30*squall)*outside*(1-.65*falls),t,.43);
+    amb.windG.gain.setTargetAtTime(wind*(1+.30*squall)*outside*(1-.65*falls)*startMix,t,.43);
     amb.windBp.frequency.setTargetAtTime(420+sp*380*S.wind+180*squall*outside,t,.5);
     // Without the recording, keep inland falls silent rather than revive a white-noise bed.
-    const seaFactor = sea*OCEAN_AMB*outside*(1-falls);
+    const seaFactor = sea*OCEAN_AMB*outside*(1-falls)*startMix;
     amb.seaG.gain.setTargetAtTime((.07+sp*.05)*(amb.rec ? .4 : 1)*seaFactor,t,.55);
     amb.swellG.gain.setTargetAtTime(.05*seaFactor,t,.55); // gate its LFO as well as its carrier
     if(amb.rec){
       const wash=(.07+sp*.05)*LVL.amb*sea*(1-falls)+.055*LVL.amb*falls;
-      amb.recG.gain.setTargetAtTime(wash*outside*OCEAN_AMB,t,.56);
+      amb.recG.gain.setTargetAtTime(wash*outside*OCEAN_AMB*startMix,t,.56);
       const coastal=mode==='land'||mode==='deck'?Math.max(0,Math.min(1,(sea-LAND_AMB)/(1-LAND_AMB))):0;
       amb.recLP.frequency.setTargetAtTime(atSea?18500:Math.max(640,6200+12300*coastal-4500*falls-3300*shelter),t,.47);
     }

@@ -1,4 +1,4 @@
-// HELD: physical rack prompt list and category-specific native dialog.
+// Physical rack prompt list and category-specific native dialog.
 // No fake catalog purchase; requires confirmed stock state and exact receipt
 // controller. Otto's existing interaction is never moved or intercepted.
 export function shipRackPrompts({stands,shipStore,toHarbor,enabled,floorY}){
@@ -8,7 +8,7 @@ export function shipRackPrompts({stands,shipStore,toHarbor,enabled,floorY}){
 export function createShipRackDialog({controller,document=globalThis.document,formatGold=n=>n.toLocaleString('en-US')+' Booty'}){
  let root=null,category=null,busy=false,disposed=false,message='';
  const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;return n;};
- function close(){category=null;if(root)root.hidden=true;}
+ function close(){category=null;if(root)root.hidden=true;document.documentElement?.classList.remove('supply-rack-open');}
  function ensure(){if(root)return;root=el('section');root.id='pfp-ship-supply-rack';root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Ship supply rack');Object.assign(root.style,{position:'fixed',inset:'0',zIndex:'210',display:'grid',placeItems:'center',background:'#071521b5'});root.style.display='none';
  document.body.append(root);
  for(const ev of ['pointerdown','mousedown','touchstart','wheel'])root.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
@@ -17,24 +17,26 @@ export function createShipRackDialog({controller,document=globalThis.document,fo
  function hide(){close();if(root)root.style.display='none';}
  function redraw(){
   if(!root||!category)return;const v=controller.view(category);if(!v.open){hide();return;}
-  const box=el('div');Object.assign(box.style,{width:'min(570px,94vw)',maxHeight:'min(82vh,640px)',overflow:'auto',padding:'18px',border:'2px solid #e3bd70',borderRadius:'14px',color:'#f7e6c6',background:'#122532',font:'16px system-ui'});
-  const head=el('header');Object.assign(head.style,{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'12px'});const title=el('h2',category.toUpperCase()+' SUPPLIES');title.style.margin='0';const x=el('button','Close');x.type='button';x.dataset.close='';x.disabled=busy;x.onclick=()=>{if(!busy)hide();};head.append(title,x);box.append(head);
-  const status=el('p',message||(v.recoverable?'Recover your original purchase before buying again.':!v.enabled?'Supplies are not available for this account yet.':'Choose a quantity to purchase.'));status.setAttribute('role','status');status.setAttribute('aria-live','polite');box.append(status);
-  for(const p of v.products){const row=el('section');Object.assign(row.style,{display:'grid',gridTemplateColumns:'minmax(100px,1fr) auto',gap:'8px',padding:'12px 0',borderTop:'1px solid #bfa36d66'});
-   const info=el('div');info.append(el('strong',p.label),el('div',formatGold(p.price)+' each · Owned: '+(p.owned??'—')));row.append(info);
-   const controls=el('div');const qty=el('input');qty.type='number';qty.min='1';qty.max='9999';qty.step='1';qty.value='1';qty.setAttribute('aria-label',p.label+' quantity');qty.style.width='64px';const buy=el('button','Buy '+formatGold(p.price));buy.type='button';const valid=()=>Number.isSafeInteger(Number(qty.value))&&Number(qty.value)>=1&&Number(qty.value)<=9999;
-   function sync(){buy.disabled=busy||!v.enabled||!valid();buy.textContent=valid()?'Buy '+formatGold(p.price*Number(qty.value)):'Enter quantity';}qty.oninput=sync;sync();
-   buy.onclick=async()=>{if(buy.disabled)return;busy=true;message='Waiting for confirmed receipt…';redraw();await settle(Promise.resolve().then(()=>controller.buy(category,p.sku,Number(qty.value))));};
+  const box=el('div');box.className='supply-panel';
+  const head=el('header');head.className='supply-header';const title=el('h2',category.toUpperCase()+' SUPPLIES');title.id='supply-rack-heading';root.setAttribute('aria-labelledby',title.id);const x=el('button','Close');x.className='supply-close';x.type='button';x.dataset.close='';x.disabled=busy;x.onclick=()=>{if(!busy)hide();};head.append(title,x);box.append(head);
+  const status=el('p',message||(v.recoverable?'Recover your original purchase before buying again.':!v.enabled?'Supplies are not available for this account yet.':'Choose a quantity to purchase.'));status.className='supply-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');box.append(status);
+  const list=el('div');list.className='supply-list';box.append(list);
+  const previousScroll=root.querySelector('.supply-list')?.scrollTop||0;
+  for(const p of v.products){const row=el('section');row.className='supply-product';
+   const info=el('div');info.className='supply-info';const price=el('span',formatGold(p.price)+' each');price.className='supply-price';const owned=el('span','Owned: '+(p.owned??'—'));owned.className='supply-owned';info.append(el('strong',p.label),price,owned);row.append(info);
+   const controls=el('div');controls.className='supply-controls';const stepper=el('div');stepper.className='supply-stepper';const qty=el('input');qty.type='number';qty.min='1';qty.max='9999';qty.step='1';qty.value='1';qty.setAttribute('aria-label',p.label+' quantity');qty.inputMode='numeric';qty.disabled=busy||!v.enabled;const minus=el('button','−'),plus=el('button','+');for(const [b,dir] of [[minus,'Decrease'],[plus,'Increase']]){b.type='button';b.setAttribute('aria-label',dir+' '+p.label+' quantity');}stepper.append(minus,qty,plus);const buy=el('button','Buy '+formatGold(p.price));buy.type='button';buy.className='supply-buy';const valid=()=>Number.isSafeInteger(Number(qty.value))&&Number(qty.value)>=1&&Number(qty.value)<=9999;
+   function sync(){buy.disabled=busy||!v.enabled||!valid();buy.textContent=valid()?'Buy · '+formatGold(p.price*Number(qty.value)):'Enter quantity';minus.disabled=busy||!v.enabled||(valid()&&Number(qty.value)<=1);plus.disabled=busy||!v.enabled||(valid()&&Number(qty.value)>=9999);}qty.oninput=sync;const step=change=>{qty.value=String(Math.max(1,Math.min(9999,(valid()?Number(qty.value):1)+change)));sync();};minus.onclick=()=>step(-1);plus.onclick=()=>step(1);sync();
+   buy.onclick=async()=>{if(buy.disabled)return;const n=Number(qty.value),rack=category;busy=true;message='Waiting for confirmed receipt…';redraw();await settle(Promise.resolve().then(()=>controller.buy(rack,p.sku,n)));};
    if(Number.isSafeInteger(p.nextQty)&&p.nextQty>=1&&p.nextQty<=9999){
     const nextQty=el('button','Next upgrade: '+p.nextQty);nextQty.type='button';nextQty.disabled=busy||!v.enabled;
     nextQty.setAttribute('aria-label','Set '+p.label+' quantity for next upgrade');
     nextQty.onclick=()=>{if(!nextQty.disabled){qty.value=String(p.nextQty);sync();}};
-    nextQty.style.display='block';nextQty.style.marginTop='6px';
-    controls.append(qty,buy,nextQty);
-   }else controls.append(qty,buy);
-   row.append(controls);box.append(row);
+    nextQty.className='supply-next';
+    controls.append(stepper,buy,nextQty);
+   }else controls.append(stepper,buy);
+   row.append(controls);list.append(row);
   }
-  const recovery=el('button','Recover pending purchase');recovery.type='button';recovery.disabled=busy;recovery.onclick=async()=>{busy=true;message='Checking original receipt…';redraw();await settle(Promise.resolve().then(()=>controller.recover()));};box.append(recovery);root.replaceChildren(box);
+  const recovery=el('button','Recover pending purchase');recovery.type='button';recovery.className='supply-recovery';recovery.disabled=busy;recovery.onclick=async()=>{busy=true;message='Checking original receipt…';redraw();await settle(Promise.resolve().then(()=>controller.recover()));};box.append(recovery);root.replaceChildren(box);list.scrollTop=previousScroll;
  }
  async function settle(work){
   try{const r=await work;
@@ -46,5 +48,5 @@ export function createShipRackDialog({controller,document=globalThis.document,fo
   }catch{message='Purchase status uncertain. Recover the original receipt before trying again.';}
   finally{busy=false;if(!disposed)redraw();}
  }
- return {open(rack){if(disposed||busy||!(controller.view(rack).enabled||controller.view(rack).recoverable))return false;ensure();category=rack;message='';root.hidden=false;root.style.display='grid';redraw();return true;},close:hide,refresh(){if(category&&!controller.view(category).open)hide();},dispose(){disposed=true;close();root?.remove();root=null;}};
+ return {open(rack){if(disposed||busy||!(controller.view(rack).enabled||controller.view(rack).recoverable))return false;ensure();category=rack;message='';document.documentElement?.classList.add('supply-rack-open');root.hidden=false;root.style.display='grid';redraw();return true;},close:hide,refresh(){if(category&&!controller.view(category).open)hide();},dispose(){disposed=true;close();root?.remove();root=null;}};
 }

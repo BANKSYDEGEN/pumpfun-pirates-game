@@ -482,3 +482,10 @@
 #island-shop[data-tab=muskupg] .musk-work-route { background:linear-gradient(135deg,#203d40,#10252b); border-color:#c6a266; }
 #island-shop[data-tab=muskupg] .musk-work-route .ishop-act { min-height:44px; width:100%; margin:0; white-space:normal; font-size:clamp(12px,1.35vw,17px); }
 #island-shop[data-tab=muskupg] .musk-work-route p { font:500 11px/1.4 system-ui,sans-serif; color:#dce5df; }
+
+/* Shared catalogue controls: readable mobile inputs and touch targets. */
+@media (pointer:coarse) {
+  #island-shop .ishop-search,#island-shop .ishop-filter { min-height:44px; font-size:16px; }
+  #island-shop .ishop-tabs button,#island-shop .ishop-chips button,#island-shop .ishop-subchips button { min-height:44px; }
+  #island-shop .ishop-actbar .ishop-act,#island-shop .ishop-cbtns button { min-height:48px; font-size:14px; }
+}

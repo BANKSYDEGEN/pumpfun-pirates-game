@@ -3466,3 +3466,45 @@ html.pvp-spec-harbor #spec-pan button:active{background:#e5bd74;color:#112431;}
   width:auto!important;margin:0!important;min-height:44px!important;
   padding-inline:12px!important;white-space:nowrap;max-width:100%;
 }
+
+/* Shared retail supply rack: touch-sized controls, stable game chrome, no horizontal overflow. */
+html.supply-rack-open,html.supply-rack-open body { touch-action:auto; }
+#pfp-ship-supply-rack input { user-select:text; -webkit-user-select:text; }
+#pfp-ship-supply-rack { padding: max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left)); box-sizing:border-box; }
+#pfp-ship-supply-rack [hidden] { display:none!important; }
+#pfp-ship-supply-rack .supply-panel { width:min(620px,100%); max-height:min(88dvh,740px); min-width:0; display:flex; flex-direction:column; gap:10px; box-sizing:border-box; padding:16px; border:2px solid #dcb778; border-radius:16px; color:#f4e5cd; background:linear-gradient(150deg,#1b303b,#10212d); box-shadow:0 16px 48px #0009; font:500 15px/1.35 system-ui,sans-serif; }
+#pfp-ship-supply-rack .supply-header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex:none; }
+#pfp-ship-supply-rack h2 { margin:0; min-width:0; font:700 clamp(21px,4vw,29px)/1.12 Georgia,serif; letter-spacing:.015em; color:#f6d79c; }
+#pfp-ship-supply-rack .supply-status { margin:0; padding:8px 10px; background:#0c1b24; border-radius:8px; color:#d8e3e0; font-size:14px; flex:none; }
+#pfp-ship-supply-rack .supply-list { min-height:0; overflow:auto; display:flex; flex-direction:column; gap:8px; overscroll-behavior:contain; touch-action:pan-y; }
+#pfp-ship-supply-rack .supply-product { flex:none; display:grid; grid-template-columns:minmax(0,1fr) minmax(200px,1fr); gap:12px; align-items:center; padding:12px; background:#172e39; border:1px solid #c6a16655; border-radius:11px; }
+#pfp-ship-supply-rack .supply-info { min-width:0; display:flex; flex-direction:column; gap:4px; }
+#pfp-ship-supply-rack .supply-info strong { font:750 17px/1.2 system-ui,sans-serif; overflow-wrap:anywhere; }
+#pfp-ship-supply-rack .supply-price { color:#e7c78e; }
+#pfp-ship-supply-rack .supply-owned { color:#b8d4ce; font-size:13px; }
+#pfp-ship-supply-rack .supply-controls { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:7px; }
+#pfp-ship-supply-rack .supply-stepper { min-width:0; display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:5px; }
+#pfp-ship-supply-rack button,#pfp-ship-supply-rack input { min-height:44px; min-width:0; box-sizing:border-box; border:1px solid #be9c65; border-radius:8px; background:#0e202b; color:#f5dfb4; font:700 15px/1.2 system-ui,sans-serif; padding:7px 10px; text-shadow:none; box-shadow:none; touch-action:manipulation; }
+#pfp-ship-supply-rack button { cursor:pointer; white-space:normal; overflow-wrap:anywhere; }
+#pfp-ship-supply-rack .supply-stepper button { padding:0; font-size:24px; }
+#pfp-ship-supply-rack input { width:100%; text-align:center; font-size:16px; appearance:textfield; color:#fff1d3; }
+#pfp-ship-supply-rack input::-webkit-inner-spin-button,#pfp-ship-supply-rack input::-webkit-outer-spin-button { appearance:none; margin:0; }
+#pfp-ship-supply-rack .supply-buy { background:linear-gradient(#f0d49c,#d6a957); border-color:#f6dda2; color:#15242b; font-weight:800; }
+#pfp-ship-supply-rack .supply-next { color:#ead0a1; background:#203b42; font-size:13px; }
+#pfp-ship-supply-rack .supply-close { flex:none; }
+#pfp-ship-supply-rack .supply-recovery { flex:none; color:#e4cb9a; font-size:13px; }
+#pfp-ship-supply-rack button:disabled,#pfp-ship-supply-rack input:disabled { background:#293942; color:#b7c2c3; border-color:#617079; cursor:default; opacity:.72; }
+#pfp-ship-supply-rack button:focus-visible,#pfp-ship-supply-rack input:focus-visible { outline:2px solid #f6d79c; outline-offset:1px; }
+@media (max-width:600px), (orientation:portrait) and (pointer:coarse) {
+  #pfp-ship-supply-rack .supply-panel { max-height:calc(100dvh - max(20px,env(safe-area-inset-top) + env(safe-area-inset-bottom))); padding:12px; gap:8px; }
+  #pfp-ship-supply-rack .supply-product { grid-template-columns:minmax(0,1fr); padding:10px; gap:8px; }
+  #pfp-ship-supply-rack .supply-info { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+  #pfp-ship-supply-rack .supply-info strong { grid-column:1/-1; }
+  #pfp-ship-supply-rack .supply-controls { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); }
+  #pfp-ship-supply-rack .supply-stepper { grid-template-columns:44px minmax(0,1fr) 44px; }
+  #pfp-ship-supply-rack .supply-next { grid-column:1/-1; }
+  #pfp-ship-supply-rack .supply-buy { font-size:14px; padding:6px; }
+}
+@media (max-width:375px) {
+  #pfp-ship-supply-rack .supply-controls { grid-template-columns:minmax(0,1fr); }
+}

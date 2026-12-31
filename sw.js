@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1436'; // compact High foundry lamp and torch LOD
+const VERSION = 'pfp-v1437'; // Verified mobile relaunch and quieter startup effects
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -844,17 +844,17 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1436",
+  "version": "v1437",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
     "./assets/ships/pvp/newShips/poseidon.js": "f6aa00a0d72a5ad6a8af99c7c1c6d40dab35d294fab9d827bb5f6572a0a12aad",
     "./assets/ships/pvp/flameFlow.js": "26f94f25e781d05deeccf496e1fdc0c754d5e9e227e8f453933926e4f31ef90d",
     "./assets/ships/pvp/flamingRedesign.js": "93d8274f9f3f5a32f58cfc5da61ed64a0860bae55962766e92bfbb73a83b3835",
-    "./css/islandShop.css": "0be8e7b1254251aaaf14c1f3d919e54f405f66eddab0f53a91c60b97f5ad1727",
+    "./css/islandShop.css": "8fdd6f9be929256b8ad1b8964118d1cefa546606a1e6bb2d60270e26eff770fe",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
-    "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "a5748be58e5bb2287d5dbb4b99865c90ce1ee4ddf3cc15cc3fe851b8f27891a3",
+    "./css/style.css": "e674c82ef532abf3d2044af665c46a5cc5595ec93a981c69a1d58cd3731b6f2f",
+    "./index.html": "0e264e14e9dabf398720114d7130f25860aae0f5bbbe844c4aba4f23411d3b40",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -863,11 +863,11 @@ const RELEASE_INTEGRITY = {
     "./js/adminSpawn.js": "100ae36df3f7fc281577eef7956c927016e0dfdb8c74649e92744be7d9acf649",
     "./js/adminState.js": "66c135f82d2edcbc0808643807571864bc4dff90cd37d46b488ec6c77664ba03",
     "./js/adminWorld.js": "e8ad8b3b7d13822e7ccebe7e0f2c3886780d00076ffc2df42c670064c2a03daf",
-    "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
+    "./js/audio.js": "a62b1f7ef89590ab0e8d68417d4579989140185ecc6fd031fc8b8dad3ae9efab",
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "a8b2f5e38b4a9865794af524bbf305c4bdaf5e07171e9c13849cac93f360918d",
+    "./js/buildVersion.js": "6e6658c08f8e58801d22063204023aca315f071c4e360b3fbaa2d686ad59669d",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1072,7 +1072,7 @@ const RELEASE_INTEGRITY = {
     "./js/islandShop.js": "338fcf1bf39cc38e4019d161a72c6930a285a69fb611726998efbe842c2feb57",
     "./js/joinQueue.js": "fd371afffb985e3c269588ae558a42814f96550b57e8895498a98ef0c8d65b96",
     "./js/leaderboard.js": "336915dab10079f4cc110732286393f4972eaca7c8cc2199057ef373ece18a97",
-    "./js/main.js": "87d36423b367ba871ec10b8f76c8bf960673208c1430e29533571203cf3587be",
+    "./js/main.js": "012799436f6bd6832a1bf4be5af5bc0a22b60f4a43421e07e7d4ff873057d6bd",
     "./js/mapAtlas.js": "93bbf109c9f2f7f87d0768355b713006d7c87253be6c8881addc040092a516c2",
     "./js/mapCartography.js": "d874d77836df560f6fa38922b7f633b360a032d6e772d80f85fb6b895375d458",
     "./js/mapBuildings.js": "9805eb88a0463b0ba511806f543928b1a04fbe22b5aca48df4d1810a9c8d4a46",
@@ -1177,7 +1177,7 @@ const RELEASE_INTEGRITY = {
     "./js/transport.js": "fe2ad261b809af6b94af625ed38b522b7ba3af7d7df77052c8e730597bc76735",
     "./js/trouserFit.js": "b005a084a1690cc57df16c6b1e50e575dad430a917e01eb0facd9c8354dac153",
     "./js/turtleForm.js": "15b73c486e7f3618625bc530f063ace2b711e42e3c14b045f535d01bd05e3978",
-    "./js/updateNotice.js": "2d18ec8e2a1adbe46314fc281d2e28f4d60e2d3c78e19b9d4439c1167c5e4153",
+    "./js/updateNotice.js": "f9cff6de0a4a3e8d9814d5dc0d29d263120cf4b1f37614896e1a8f33590286db",
     "./js/upgradeVisuals.js": "739e290662fe616bce195786b247852a6e67d005eeff20b89499d6efc1e49394",
     "./js/viewGripV9.js": "5e014bac3d65047784fa01b6601759be575de47e6d5a04db78470b051d96315b",
     "./js/viewHands.js": "6707fad11422d6f8a4e17cfa2b6092a08624acf7b0df9a408da4ba2576494ce3",
@@ -1675,7 +1675,7 @@ const RELEASE_INTEGRITY = {
     "./js/retailController.js": "0058975c558125ae81eb394d6c029f6a44795b50e2e5cdb400ca5a815aa52fbe",
     "./js/retailReceipt.js": "2397cc37c2302b5247ab8df8ec29491f57e784cb3b91534f8d0577ce893759f9",
     "./js/retailRegistry.js": "93c79b5b92f624d05519266636f64b503e38fe7ebadef7d70ae15efa9742118f",
-    "./js/shipRackDialog.js": "6daf237c07657788942d9703084da8cd50b181e75584feca68cd3962af94f1a1",
+    "./js/shipRackDialog.js": "b99c3689645d5567e670794213f45f5c010b45f952ddf14d6da0a7b06de4a42e",
     "./js/shipSupplyItems.js": "66c5dd289d92309e945aed135ece904c41a16c44ae0665dd62e8ef708f8d5fb6"
   }
 };
@@ -1799,6 +1799,16 @@ self.addEventListener('message',e=>{
   if(type==='PFP_RELEASE_STATUS'){
     e.ports[0].postMessage({type:'PFP_RELEASE_STATUS_RESULT',version:VERSION.slice(4)});return;
   }
+  if(type==='PFP_RELEASE_READY'&&new URL(src.url).pathname===scopePath+'update.html'){
+    e.waitUntil((async()=>{
+      const version=VERSION.slice(4);let ok=false;
+      try{
+        const c=await releaseCache(),[index,build]=await Promise.all(['./index.html','./js/buildVersion.js'].map(async p=>(await c.match(inScope(p)))?.text()));
+        ok=!!(index?.includes('<meta name="pfp-build" content="'+version+'">')&&build?.includes("export const BUILD_VERSION = '"+version+"';"));
+      }catch{}
+      try{e.ports[0].postMessage({type:'PFP_RELEASE_READY_RESULT',version,ok});}catch{}
+    })());return;
+  }
   const recovery=type==='PFP_RECOVERY_UPDATE'&&new URL(src.url).pathname===scopePath+'update.html';
   if(type!=='PFP_RELEASE_UPDATE'&&!recovery)return;
   const port=e.ports[0],reply=(ok,reason)=>{try{port.postMessage({type:'PFP_RELEASE_UPDATE_RESULT',ok,reason});}catch{}};
@@ -1894,22 +1904,35 @@ self.addEventListener('fetch', (e) => {
   if (/\/assets\/passage\/flyover-(?:hd|wide|portrait|lite)-v(?:1418|1424|1427)\.mp4$/.test(url.pathname)) return;
   if (/\/assets\/passage\/(?:sails|harbor|montage(?:-(?:sharp|hd))?)-(?:compact|wide|portrait)\.(?:mp4|webm)$/.test(url.pathname)) return;
   if (/\/assets\/first-voyage\/(?:borrowed-seal|bell-on-the-chart|two-knocks|empty-watch|seventh-bowl|reel-0[0-4]|fight-night\/(?:reel-0[0-4]|three-green-coats))\.mp4$/.test(url.pathname)) return; // Optional cinematic: browser owns range requests.
-  const gameNavigation = req.mode === 'navigate' &&
-    (url.pathname === scopePath || url.pathname === scopePath+'index.html');
+  const gameDocument = url.pathname === scopePath || url.pathname === scopePath+'index.html';
+  const gameNavigation = req.mode === 'navigate' && gameDocument;
   const dictionary = languageUrls.has(url.origin+url.pathname);
   const appCode = url.pathname.startsWith(scopePath+'js/') || url.pathname.startsWith(scopePath+'css/');
   const bypass = new URLSearchParams(url.search).get('nocache') === '1';
-  if (!bypass && (gameNavigation || (appCode && !dictionary && req.mode !== 'navigate' && !req.headers.has('range')))) {
+  if (!bypass && (gameDocument || (appCode && !dictionary && req.mode !== 'navigate' && !req.headers.has('range')))) {
     // Index and every first-party JS/CSS resource are installed as a unit.
     // Never poison the old release with a new HTML response or missing lazy
     // code; storage eviction fails closed rather than silently mixing builds.
-    e.respondWith(releaseCache().then(c=>gameNavigation ? c.match(inScope('./index.html')) :
-      c.match(req, { ignoreSearch:true })).then(hit=>hit||Response.error(),()=>Response.error()));
+    const target=url.searchParams.get('pfpRelease');
+    const launch=gameNavigation&&/^v\d+$/.test(target||'')&&url.searchParams.has('pfpLaunch');
+    if(launch&&releaseNumber('pfp-'+target)>releaseNumber(VERSION)){
+      e.respondWith(Response.redirect(inScope('./update.html?nocache=1'),302));return;
+    }
+    e.respondWith(releaseCache().then(c=>gameDocument ? c.match(inScope('./index.html')) :
+      c.match(req, { ignoreSearch:true })).then(hit=>{
+        if(!hit)return Response.error();
+        if(!launch)return hit;
+        // Prevent WebKit from storing the relaunch document as normal HTTP
+        // cache or reusing the old title at the unversioned root navigation.
+        const headers=new Headers(hit.headers);headers.set('Cache-Control','no-store');
+        for(const name of ['content-length','content-encoding','etag'])headers.delete(name);
+        return new Response(hit.body,{status:hit.status,headers});
+      },()=>Response.error()));
     return;
   }
   if (bypass) {
     // Diagnostic bypass is explicit and cannot write into a pinned app cache.
-    e.respondWith(fetch(req,{cache:'no-store'}).catch(()=>offlineResponse(req)));
+    e.respondWith(fetch(req,{cache:'no-store'}).catch(()=>url.pathname===scopePath+'sw.js'||url.pathname===scopePath+'update.html'?Response.error():offlineResponse(req)));
     return;
   }
   // [perf v461] pages, sw.js and Range (media) requests: network-first as before (fresh when online), cache fallback offline

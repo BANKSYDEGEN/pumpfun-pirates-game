@@ -20,7 +20,7 @@ export function watchReleaseUpdate(reg,{canUpdate=()=>false}={}){
     note=document.createElement('p');note.setAttribute('role','status');note.style.margin='4px 0';
     check=document.createElement('button');check.type='button';check.textContent='Check for game updates';
     Object.assign(check.style,{font:'600 12px/1.3 system-ui,sans-serif',minHeight:'44px',padding:'5px 12px',background:'transparent',color:'#f8d89c',border:'1px solid #806940',borderRadius:'8px',cursor:'pointer'});
-    check.addEventListener('click',()=>{if(!locked&&canUpdate())location.assign('./update.html?nocache=1');});
+    check.addEventListener('click',()=>{if(!locked&&canUpdate())location.assign('./update.html?nocache=1&pfpCheck='+Date.now().toString(36));});
     box.append(button,check,note);row.after(box);
     button.addEventListener('click',request);
   }
@@ -81,7 +81,11 @@ export function watchReleaseUpdate(reg,{canUpdate=()=>false}={}){
     // No automatic reload on first install, idle title, account form or live
     // gameplay. The only reload is the explicit locked fresh-title handoff.
     if(!locked)return;
-    clearTimeout(replyTimer);++requestId;coverText('New version active. Reloading…');location.reload();
+    clearTimeout(replyTimer);++requestId;coverText('New version active. Verifying…');
+    const recovery=new URL('update.html',location.href);
+    recovery.searchParams.set('nocache','1');recovery.searchParams.set('autocheck','1');
+    recovery.searchParams.set('pfpCheck',Date.now().toString(36));
+    location.replace(recovery.href);
   });
   const observe=worker=>worker?.addEventListener('statechange',refresh);
   reg.addEventListener('updatefound',()=>{observe(reg.installing);refresh();});
