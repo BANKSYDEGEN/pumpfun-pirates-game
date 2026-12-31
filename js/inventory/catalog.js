@@ -1,3 +1,4 @@
+import {SHIP_SUPPLY_ITEMS} from '../shipSupplyItems.js';
 // [inventory] THE ITEM CATALOG: one source for the client (grid icons / names), the Edge Function (supabase/functions/pvp/invCatalog.ts is
 // GENERATED from this file by tools/gen_inv_catalog.mjs) and the SQL price table (migration 036 seeds pvp_inv_prices; tests check it matches).
 // Item keys: fish:<id> · val:<id> (valuables + island finds) · wpn:<sword|musket>:<base>:<rarity>[:<musket level>] · dup:<slot>:<id> (a chest cosmetic you
@@ -134,6 +135,7 @@ const SWORD_NAMES = {rusty:'Emberwake', cutlass:'Tidebreaker', rapier:'Starfall'
 export function itemInfo(key) {
   const p = String(key).split(':');
   if (p[0] === 'fish' && FISH[p[1]]) return { kind: 'fish', ...FISH[p[1]], antiques: 0 };
+  if (p[0] === 'val' && SHIP_SUPPLY_ITEMS[key]) return {...SHIP_SUPPLY_ITEMS[key],kind:'part',rarity:'common',antiques:0,fish:0};
   if (p[0] === 'val' && GUN_ITEMS[p[1]]) return { ...GUN_ITEMS[p[1]], antiques: 0, fish: 0 }; // [Emerly musket-rank / gunacc] not sold to NPCs
   if (p[0] === 'val' && VALUABLES[p[1]]) return { kind: 'valuable', ...VALUABLES[p[1]], fish: 0 };
   if (p[0] === 'wpn' && p[1] === 'musket' && (WEAPON_BASES.musket.includes(p[2]) || isLegendaryMusketRelic(key))) { const lv=muskLevelOf(key);if(!lv)return null;

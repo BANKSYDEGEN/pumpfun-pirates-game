@@ -1,3 +1,4 @@
+import {retailCheckout} from './retailRegistry.js';
 import { npcLine, endNpcLine } from './npcSpeech.js';
 import { tr, onLanguageChange } from './i18n.js';
 import {collectionRows,collectionItem,collectionEligible,parseCollection,canShowPersonalAura,AURA_COLORS,auraPreference,auraProof,setAuraPreference} from './collectionAuthority.js';
@@ -32,7 +33,7 @@ function renderPetStore() {
   root.classList.add('pets'); root.classList.remove('wardrobe','crewshop');
   const it = GEAR_ITEMS.find(it => it.slot === 'parrot' && it.id === 'parrot_green');
   petCounter ||= createPetCounter(root, { close: closeShop, retry: loadPetBalance, purchase: async () => {
-    const visit=shopVisit, source=provider, r=await source.buy('gear',gearKey(it),{price:it.price});
+    const visit=shopVisit, source=provider, r=await retailCheckout({shop:'pets',id:'gear:'+gearKey(it),price:it.price,confirm:true},{gear:q=>source.buy('gear',q.item.key,{price:q.unitPrice})});
     if (open && visit===shopVisit && source===provider && view.vendor==='pets') { state=r?.state||state; if (r?.ok) keeperReceipt(visit,source,'pets'); }
     return r;
   }});
@@ -681,7 +682,7 @@ function confirmBuy(x, trigger) {
   $('[data-c="no"]', cb).onclick = () => hideConfirm();
   $('[data-c="yes"]', cb).onclick = async (e) => { if(!current()||!available()){hideConfirm(false);if(open)render();return;}e.target.disabled = true; e.target.textContent = '…';
     const visit=shopVisit, source=provider, vendor=view.vendor;
-    let r;try{r=await provider.buy(x.kind,x.key,{price:x.it.price});}catch(e){r={ok:false,error:e.message};}if(!current())return;state=r.state||state;
+    let r;try{const dynamicRow=itemsFor().find(y=>y.key===x.key&&y.kind===x.kind&&y.it.price===x.it.price);r=await retailCheckout({shop:vendor,id:x.kind+':'+x.key,qty:1,price:x.it.price,confirm:true,dynamicRow},{gear:q=>source.buy('gear',q.item.key,{price:q.unitPrice}),skin:q=>source.buy('skin',q.item.key,{price:q.unitPrice})});}catch(e){r={ok:false,error:e.message};}if(!current())return;state=r.state||state;
     if (!r.ok) { $('.ishop-err', cb).textContent = String(r.error || 'could not buy').toUpperCase(); e.target.disabled = false; e.target.textContent = 'CONFIRM'; return; }
     keeperReceipt(visit,source,vendor);
     hideConfirm(false); render(); toast(otto?`${x.name} added to your berth workshop`:x.it?.crew ? `Your crew can wear ${x.name} (CREW ROOM)` : `${x.name} is yours`); };

@@ -9,6 +9,7 @@ export function itemImg(key, info) {
   if (!info) return '';
   if (info.iconImage) return info.iconImage;
   const p = String(key).split(':');
+  if(key.startsWith('val:ship_'))return ''; // supply icon fallback; no missing texture fetch
   if (info.kind === 'fish') return `${IMG}fish_${p[1]}.webp`;
   if (info.kind === 'valuable' || info.kind === 'gunacc' || info.kind === 'part') return `${IMG}val_${p[1]}.webp`;
   if (info.kind === 'island') return `${IMG}isl_${p[1]}.webp`;

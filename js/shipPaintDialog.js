@@ -78,7 +78,7 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     <div class="paint-themes" aria-label="Starter designs">${Object.keys(PAINT_THEMES).map(s=>`<button type="button" data-theme="${s}">${s}</button>`).join('')}</div>
     ${keys.map(k=>`<fieldset><legend>${PAINT_LABELS[k]} <span data-label="${k}"></span></legend><div class="paint-colors">${PAINT[k].map(c=>`<button type="button" data-area="${k}" data-color="${c.id}" style="--paint-chip:${c.hex}" aria-label="${PAINT_LABELS[k]}: ${c.label}" title="${c.label}"></button>`).join('')}</div></fieldset>`).join('')}
     </section></div>${work?`<section id="berth-skin-panel" class="paint-work-panel" role="tabpanel" aria-labelledby="berth-tab-skin" hidden><h3>Ship skins</h3><p>Equip a ship skin you already own. Special skins keep their designed colors.</p><div class="work-skin-grid" aria-label="Owned ship skins"></div><p class="work-skin-status" role="status"></p></section>
-    <section id="berth-decor-panel" class="paint-work-panel" role="tabpanel" aria-labelledby="berth-tab-decor" hidden><h3>Captain’s quarters</h3><p>Your cabin automatically matches your equipped ship skin or paint. Rearrange the island chart, add or move the brass compass. Fixed furniture and access routes stay clear. Layout saves on this device for connected wallets; otherwise it lasts this session.</p><div class="paint-decor-choices">${CABIN_DECOR.map(x=>`<button type="button" data-decor="${x.id}" aria-pressed="false"><span class="paint-layout-sample" aria-hidden="true"><svg viewBox="0 0 120 64"><path d="M4 59V7H116V59H77V28H43V59Z" fill="#203743" stroke="#b89456" stroke-width="2"/><rect x="84" y="${x.chart?12:32}" width="22" height="17" rx="1" fill="#d6ba82" stroke="#745e35" stroke-width="2"/><path d="M87 ${x.chart?24:44}l6-6 4 3 6-4" fill="none" stroke="#725f40"/>${x.crest?`<circle cx="${x.crest<0?22:60}" cy="17" r="7" fill="#142934" stroke="#edc17a" stroke-width="2"/><path d="M${x.crest<0?22:60} 10v14m-7-7h14" stroke="#edc17a"/>`:''}</svg></span><strong>${x.label}</strong></button>`).join('')}</div><p class="paint-decor-status" role="status"></p></section>`:''}${berth?`<div id="berth-upgrades-panel" class="paint-upgrades" role="tabpanel" tabindex="0" aria-labelledby="berth-tab-upgrades" hidden><div class="work-upgrade-head"><h3>Ship supplies &amp; upgrades</h3><div class="work-upgrade-summary"></div></div><p class="paint-plan-note">Buy a supply bundle to install its ship upgrade immediately. This is the current direct Booty price, not the future stock recipe; bundles do not create loose inventory stock.</p><p class="work-upgrade-status" role="status"></p><div class="paint-tracks" aria-label="Ship upgrade tracks">Reading your ship’s upgrades…</div></div>`:''}<footer><div class="paint-commands"><button type="button" data-reset>Use original colors</button><button type="button" data-save>Save draft</button><button type="button" class="paint-save" data-apply>Apply paint</button></div><span class="paint-status" role="status"></span></footer>`;
+    <section id="berth-decor-panel" class="paint-work-panel" role="tabpanel" aria-labelledby="berth-tab-decor" hidden><h3>Captain’s quarters</h3><p>Your cabin automatically matches your equipped ship skin or paint. Rearrange the island chart, add or move the brass compass. Fixed furniture and access routes stay clear. Layout saves on this device for connected wallets; otherwise it lasts this session.</p><div class="paint-decor-choices">${CABIN_DECOR.map(x=>`<button type="button" data-decor="${x.id}" aria-pressed="false"><span class="paint-layout-sample" aria-hidden="true"><svg viewBox="0 0 120 64"><path d="M4 59V7H116V59H77V28H43V59Z" fill="#203743" stroke="#b89456" stroke-width="2"/><rect x="84" y="${x.chart?12:32}" width="22" height="17" rx="1" fill="#d6ba82" stroke="#745e35" stroke-width="2"/><path d="M87 ${x.chart?24:44}l6-6 4 3 6-4" fill="none" stroke="#725f40"/>${x.crest?`<circle cx="${x.crest<0?22:60}" cy="17" r="7" fill="#142934" stroke="#edc17a" stroke-width="2"/><path d="M${x.crest<0?22:60} 10v14m-7-7h14" stroke="#edc17a"/>`:''}</svg></span><strong>${x.label}</strong></button>`).join('')}</div><p class="paint-decor-status" role="status"></p></section>`:''}${berth?`<div id="berth-upgrades-panel" class="paint-upgrades" role="tabpanel" tabindex="0" aria-labelledby="berth-tab-upgrades" hidden><div class="work-upgrade-head"><h3>Ship supplies &amp; upgrades</h3><div class="work-upgrade-summary"></div></div><p class="paint-plan-note">Buy a supply bundle to install its ship upgrade immediately. This is the current direct Booty price, not the future stock recipe; bundles do not create loose inventory stock.</p><p class="work-upgrade-status" role="status"></p><button type="button" data-material-recover hidden>Recover pending supply receipt</button><div class="paint-tracks" aria-label="Ship upgrade tracks">Reading your ship’s upgrades…</div></div>`:''}<footer><div class="paint-commands"><button type="button" data-reset>Use original colors</button><button type="button" data-save>Save draft</button><button type="button" class="paint-save" data-apply>Apply paint</button></div><span class="paint-status" role="status"></span></footer>`;
   const canvas=el.querySelector('canvas'), g=canvas.getContext('2d'), loading=el.querySelector('.paint-loading');
   const query=(selector)=>el.querySelector(selector);
   const status=(s)=>{query('.paint-status').textContent=s;};
@@ -157,26 +157,27 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
       for(const b of el.querySelectorAll('[data-decor] strong'))b.textContent=tr(CABIN_DECOR.find(d=>d.id===b.parentElement.dataset.decor).label);
     }
     query('.paint-upgrades h3').textContent=tr('Ship supplies & upgrades');
-    query('.paint-plan-note').textContent=tr('Buy a supply bundle to install its ship upgrade immediately. This is the current direct Booty price, not the future stock recipe; bundles do not create loose inventory stock.');
-    renderWorkshopUpgrades(query('#berth-upgrades-panel'),plan,{busy,bundles:true});
+    query('.paint-plan-note').textContent=tr(work?.materialMode?'Install owned supplies here, or buy the current direct bundle while it remains available. Buy loose supplies from the four Ship Shop racks.':'Buy a supply bundle to install its ship upgrade immediately. This is the current direct Booty price, not the future stock recipe; bundles do not create loose inventory stock.');
+    query('[data-material-recover]').hidden=!work?.materialMode;
+    renderWorkshopUpgrades(query('#berth-upgrades-panel'),plan,{busy,bundles:true,materialMode:!!work?.materialMode,parts:work?.materialState?.()});
   }
   function refreshUpgradePlan(force=false){
     if(!upgradeShop||!alive||section!=='upgrades')return;
-    const stamp=upgradeShop.berthUpgradeStamp();
+    const stamp=upgradeShop.berthUpgradeStamp()+JSON.stringify(work?.materialState?.()||null);
     if(!force&&stamp===upgradeStamp)return;
     upgradeStamp=stamp;plan=upgradeShop.berthUpgradePreview();
-    renderWorkshopUpgrades(query('#berth-upgrades-panel'),plan,{busy,bundles:true});
+    renderWorkshopUpgrades(query('#berth-upgrades-panel'),plan,{busy,bundles:true,materialMode:!!work?.materialMode,parts:work?.materialState?.()});
   }
-  async function upgrade(id,expectedLevel){
+  async function upgrade(id,expectedLevel,direct=false){
     if(busy||!allowed()||section!=='upgrades'||!work.installUpgrade)return;
     const t=plan?.byId[id],note=query('.work-upgrade-status');
-    if(!t||t.level!==expectedLevel||!t.next||t.short!==0||t.blocked)return refreshUpgradePlan(true);
+    if(!t||t.level!==expectedLevel||!t.next||(!work.materialMode||direct)&&t.short!==0||t.blocked)return refreshUpgradePlan(true);
     // Disable only while a real install is in progress, then read the actual
     // run state again. A stale click cannot purchase a second tier.
     busy=true;note.textContent=tr('Installing upgrade…');
     const button=query('[data-install-upgrade="'+id+'"]');
     button?.setAttribute('aria-busy','true');
-    let ok=false;try{ok=await work.installUpgrade(id,expectedLevel);}catch{}
+    let ok=false;try{ok=await (work.materialMode&&!direct?work.installStock(id,expectedLevel):work.installUpgrade(id,expectedLevel));}catch{}
     busy=false;button?.removeAttribute('aria-busy');
     if(!allowed())return;
     refreshUpgradePlan(true);
@@ -273,6 +274,12 @@ export function openShipPaint(trigger,{berth=false,ship=null,work=null}={}) {
     if(walletSession()?.wallet!==wallet){close();return;}
     if(b.dataset.section)return setSection(b.dataset.section);
     if(work&&b.dataset.workSkin)return equipSkin(b.dataset.workSkin);
+    if(work&&b.dataset.directInstall)return upgrade(b.dataset.directInstall,Number(b.dataset.expectedLevel),true);
+    if(work&&b.hasAttribute('data-material-recover')){
+      if(busy||!allowed()||!work.materialMode)return;
+      busy=true;const note=query('.work-upgrade-status');note.textContent=tr('Checking original supply receipt…');
+      Promise.resolve(work.recoverMaterials()).then(ok=>{note.textContent=tr(ok?'Original receipt recovered.':'No install confirmed. Keep your saved progress.');}).finally(()=>{busy=false;refreshUpgradePlan(true);});return;
+    }
     if(work&&b.dataset.installUpgrade)return upgrade(b.dataset.installUpgrade,Number(b.dataset.expectedLevel));
     if(work&&b.dataset.decor){
       query('.paint-decor-status').textContent=work.setDecor(b.dataset.decor)?tr(work.decorSaved?.(b.dataset.decor)?'Cabin layout saved on this device.':'Cabin layout applied for this session.'):tr('Cabin layout unavailable.');

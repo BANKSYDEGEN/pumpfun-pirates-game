@@ -7,22 +7,8 @@ export const PART_STANDS=Object.freeze([
  {category:'fittings',label:'FITTINGS',x:-8.20,z:-1.06},
  {category:'yard',label:'YARD SUPPLIES',x:8.20,z:-1.06}
 ].map(Object.freeze));
-const pairs=Object.freeze({
- hull:['timber:oak','timber:pegs'],armor:['fittings:ironplate','fittings:rivets'],
- sails:['canvas:cloth','canvas:thread'],rudder:['timber:rudderstock','fittings:hingepin'],
- cannons:['fittings:cannonmount','fittings:mountpin'],reload:['yard:tackle','yard:cord'],
- range:['yard:glass','yard:brassring']
-});
-const names=Object.freeze({
- 'timber:oak':'Oak timber','timber:pegs':'Wooden pegs',
- 'fittings:ironplate':'Iron plates','fittings:rivets':'Rivets',
- 'canvas:cloth':'Sail canvas','canvas:thread':'Sail thread',
- 'timber:rudderstock':'Rudder stock','fittings:hingepin':'Hinge pins',
- 'fittings:cannonmount':'Cannon mounts','fittings:mountpin':'Mount pins',
- 'yard:tackle':'Training tackle','yard:cord':'Training cord','yard:glass':'Optical glass','yard:brassring':'Brass rings'
-});
-export const PARTS=Object.freeze(Object.entries(pairs).flatMap(([track,skus])=>
- skus.map((sku,i)=>Object.freeze({track,sku,label:names[sku],category:sku.split(':')[0],price:i===0?50:5}))));
+import {pairs,names,PARTS} from './shipSupplyItems.js';
+export {PARTS};
 const validTier=(track,tier)=>UPGRADES.some(u=>u.id===track&&Number.isInteger(tier)&&tier>=1&&tier<=u.tiers.length);
 function linesForCost(track,cost){
  return [{sku:pairs[track][0],qty:Math.floor(cost/50),price:50},{sku:pairs[track][1],qty:(cost%50)/5,price:5}].filter(r=>r.qty>0).map(r=>({...r,label:names[r.sku],category:r.sku.split(':')[0]}));

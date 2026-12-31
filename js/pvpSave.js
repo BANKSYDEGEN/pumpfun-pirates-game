@@ -1,3 +1,4 @@
+import {planRetailReceipt,sameRetailBaseline} from './retailReceipt.js';
 import {BUILD_VERSION} from './buildVersion.js';
 import { localProgressCopy, createAccountPageGuard, accountRecoveryCopy } from './localProgressExport.js';
 import {itemInfo as receiptItemInfo,KEY_RE as receiptKeyRe} from './inventory/catalog.js';
@@ -113,6 +114,7 @@ export const POLL_ACTIONS = new Set(['squad_invites', 'fr_list', 'admin_register
 // These successful replies can adopt the authenticated utility catalog.
 const COLLECTION_RECEIPTS=new Set(['dev_sync','acct_sync','shop_state','shop_equip','shop_buy','load','save']);
 async function api(action, body = {}, opts = {}) {
+  if(['dev_sync','save','group_sync','acct_sync'].includes(action)&&body?.profile&&retailPending())throw Object.assign(Error('Recover pending shop receipt first.'),{status:409});
   const collectionRequest=COLLECTION_RECEIPTS.has(action)?equipIdentity():null;
   const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action)&&!opts.skipPoll, () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, signal:opts.signal, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive, signal:opts.signal });
   let j = null; try { j = await r.json(); } catch {}
@@ -709,6 +711,7 @@ export const v6Legacy = (p) => v6Legacy0(p, isBlank(p), Object.fromEntries(Objec
 const entrySyncs = new WeakMap();
 export async function loadEntryProfile(ready) {
   await ownerReady;
+  if(retailPending())return null;
   if (!PVP_FN_URL || session() || acct() || ownerAll || group || devPending || acctFrozen || ls.get(ACCT_KEY) || !accountWriteGuard.samePage()) return null;
   const dk = deviceKey();
   if (ls.get(DK_KEY) !== dk) return null; // storage disabled
@@ -753,6 +756,7 @@ export async function loadProfile(ticket,entry) {
 async function loadProfile0(entry) {
   await ownerReady; requireEntryCurrent(entry);
   if(legacyLogoutPresent()){const r=await recoverLegacyLogout();if(r.ok||r.reload){location.reload();throw Error("Account state changed. Reloading.");}if(legacyLogoutPresent())throw Error("Logout not confirmed. Retry before entering Harbor; saved progress is preserved.");requireEntryCurrent(entry);}
+  if(retailPending()&&!await recoverRetailEntry())throw Error('Shop receipt pending. Progress is preserved; retry entering Harbor.');
   const dev = readDevice(), s = session(); group = null;
   if(!accountWriteGuard.samePage())throw Error('Account changed; reload after downloading your local copy.');if(!s&&ls.get(ACCT_KEY)&&!acct()){preserveAccountRecovery(dev);throw Error('Account session expired. Log in again; unsynced local copy kept.');}
   if (!s && ownerAll) { // [v92] owner-only shared save: first sync adds this device's gold once (max of each upgrade)
@@ -899,6 +903,7 @@ export function saveProfile(profile, { now = false, keepalive = false, backgroun
   if (legacyLogoutPresent()) return Promise.resolve({ok:false,error:"Logout pending; retry before playing."});
   if (acctFrozen) return Promise.resolve({ ok: true, frozen: true }); // [v106] this device just switched pirates: nothing more is saved until the reload
   const p = cleanProfile(profile);
+  if(retailPending()){preserveAccountRecovery(p);return Promise.resolve({ok:false,status:409,error:'Recover pending shop receipt first.'});}
   if (canSkipIdleSave(p,now,keepalive,background)) return Promise.resolve({ok:true,idle:true});
   // Any non-skipped write cancels old acknowledgement, even if same body.
   // Later confirmations must come from a new actual network request.
@@ -1472,6 +1477,87 @@ export async function gunsmithOrder(intent){
   return await gunsmithIntent({storage:localStorage,key,intent,current:same,send:b=>invApi('gunsmith_order_v2',b)});
  }catch{return {ok:false,error:'could not save order'};}
 }
+
+// Generic retail joins existing profile/full inventory. A pending receipt is
+// stored in the same local envelope as progress before issuing any debit.
+// While pending, ordinary outgoing saves cannot replay the pre-purchase gold.
+function retailEnvelope(){try{return JSON.parse(ls.get(DEVICE_KEY)||'{}');}catch{return null;}}
+function retailPending(){return retailEnvelope()?.retailPending||null;}
+async function retailScope(){
+ const same=captureInventoryOwner(),signed=session(),a=acct(),dk=ls.get(DK_KEY);
+ const seed=signed?.wallet?'wallet:'+signed.wallet:dk?'device:'+dk+'|'+String(a?.name||'').toLowerCase():null;
+ if(!seed||!same())return null;
+ const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pfp-retail-v1:'+seed)));
+ return same()?Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join(''):null;
+}
+async function retailApi(action,body={}){
+ const same=captureInventoryOwner();await ownerReady;if(!same()||!PVP_FN_URL)return null;
+ const signed=session(),a=acct(),url=PVP_FN_URL.replace(/\/pvp$/,'/retail');
+ if(url===PVP_FN_URL)return null;
+ try{
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),6500);let r;try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY},signal:ctrl.signal,body:JSON.stringify({action,...body,...(signed?{token:signed.token}:{dk:deviceKey(),...(a?{acct:a.token}:{})})})});}finally{clearTimeout(timer);}
+ const j=await r.json();return same()?j:null;
+ }catch{return null;}
+}
+export const retailState=()=>retailApi('state');
+function updateRetailEnvelope(guard,edit){
+ const raw=ls.get(DEVICE_KEY),all=retailEnvelope();if(!all||!guard()||ls.get(DEVICE_KEY)!==raw)return false;
+ if(!edit(all))return false;
+ const next=JSON.stringify(all);ls.set(DEVICE_KEY,next);return guard()&&ls.get(DEVICE_KEY)===next;
+}
+function finalizeRetailPending(pending,receipt,current){
+ const same=captureInventoryOwner(),next=planRetailReceipt(pending,receipt,current);
+ if(!next)return null;const guard=()=>same()&&accountWriteGuard.samePage();
+ const ok=updateRetailEnvelope(guard,all=>{
+  if(all.retailPending?.requestId!==pending.requestId||!sameRetailBaseline(cleanProfile(all.profiles?.device),current))return false;
+  all.profiles=all.profiles||{};all.profiles.device={...cleanProfile(next),updated:Date.now()};delete all.retailPending;return true;
+ });
+ if(!ok)return null;
+ // Already committed on the server. Rebase old save lanes without a second
+ // credit/debit; group and account profiles have their original balances.
+ if(group){gEpoch++;group.base=next.gold;if(gPending)gPending.gold=next.gold;}
+ if(!receipt.owner)shop.rev=next.rev;
+ shopGold=next.gold;lastAccountSave=JSON.parse(JSON.stringify({...next,updated:Date.now()}));
+ return next;
+}
+async function recoverRetailEntry(){
+ const pending=retailPending(),scope=await retailScope();if(!pending)return true;
+ if(!scope||scope!==pending.scope)return false;
+ let r=await retailApi('receipt',{requestId:pending.requestId});
+ if(r?.ok!==true&&r?.terminal===true&&r.why==='receipt_missing')
+   r=await retailApi('order',{requestId:pending.requestId,op:pending.op,gold:pending.before.gold,rev:pending.before.rev});
+ if(r?.ok===true)return !!finalizeRetailPending(pending,r,readDevice());
+ if(r?.terminal===true&&['stale_save','not_enough_gold','missing_supplies','stale_tier','not_for_sale','shop_closed','inventory_full','account_save_pending'].includes(r.why)){
+  const same=captureInventoryOwner();return updateRetailEnvelope(same,all=>{if(all.retailPending?.requestId!==pending.requestId)return false;delete all.retailPending;return true;});
+ }
+ return false;
+}
+let retailBusy=false;
+export async function retailOrder(op,current,flush){
+ if(retailBusy)return {ok:false,error:'busy'};
+ retailBusy=true;const same=captureInventoryOwner();try{
+  let pending=retailPending(),scope=await retailScope();if(!scope||!same())return {ok:false,error:'identity_changed'};
+  if(pending){
+   if(scope!==pending.scope||JSON.stringify(op)!==JSON.stringify(pending.op))return {ok:false,error:'recover original order first'};
+  }else{
+   const saved=await flush();if(!same()||saved?.ok!==true)return {ok:false,error:'save not confirmed'};
+   const base=current();const state=await retailState();
+   if(!same()||state?.enabled!==true||state.gold!==base.gold||(!state.owner&&state.rev!==base.rev)||!sameRetailBaseline(base,readDevice()))return {ok:false,error:'save not confirmed'};
+   // After the save drain, atomically retain the immutable operation and
+   // exact profile baseline. No network call on failed storage.
+   pending={scope,requestId:crypto.randomUUID(),op,before:{gold:base.gold,rev:base.rev,prestige:base.prestige,levels:base.levels}};
+   const stored=updateRetailEnvelope(same,all=>{if(all.retailPending||!sameRetailBaseline(cleanProfile(all.profiles?.device),base))return false;all.retailPending=pending;return true;});
+   if(!stored)return {ok:false,error:'could not preserve purchase request'};
+  }
+  const r=await retailApi('order',{requestId:pending.requestId,op:pending.op,gold:pending.before.gold,rev:pending.before.rev});
+  if(!same())return {ok:false,error:'identity_changed'};
+  if(r?.ok===true){const next=finalizeRetailPending(pending,r,current());return next?{...r,next}:{ok:false,error:'receipt pending recovery'};}
+  if(r?.terminal===true&&['stale_save','not_enough_gold','missing_supplies','stale_tier','not_for_sale','shop_closed','inventory_full','account_save_pending'].includes(r.why))updateRetailEnvelope(same,all=>{if(all.retailPending?.requestId!==pending.requestId)return false;delete all.retailPending;return true;});
+  return r||{ok:false,error:'receipt pending; recover original purchase'};
+ }finally{retailBusy=false;}
+}
+export function retailPendingOp(){return retailPending()?.op||null;}
+
 export async function invApi(action, body = {}) {
   if (!PVP_FN_URL) return { ok: false, error: 'offline' };
   const same=captureInventoryOwner(), stale={ok:false,error:'identity_changed'};

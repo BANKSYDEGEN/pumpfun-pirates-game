@@ -291,6 +291,18 @@ export function setRunLevels(lv = {}) {
   setLoadout(run.levels); if (ctx) { const p = ctx.getPlayer(); p.maxHp = 0; applyStats(p, shipStats(run)); p.hp = p.maxHp; ctx.rebuildShip?.(run.levels); if(ctx.game.state==='shop')render(); }
 }
 export const getRunLevels = () => ({ ...run.levels });
+export function applyRetailTierReceipt(levels){
+ if(!ctx||!PVP()||!levels)return false;
+ const next=Object.fromEntries(UPGRADES.map(u=>[u.id,levels[u.id]??0]));
+ if(UPGRADES.some(u=>!Number.isInteger(next[u.id])||next[u.id]<0||next[u.id]>u.tiers.length))return false;
+ const p=ctx.getPlayer();if(!p)return false;
+ const hp=p.hp,dead=p.alive===false||hp<=0;
+ for(const u of UPGRADES)run.levels[u.id]=next[u.id];
+ setLoadout(run.levels);applyStats(p,shipStats(run));ctx.rebuildShip?.(run.levels);
+ // Hull class increases max HP but this adapter cannot heal the player.
+ p.hp=dead?0:Math.min(hp,p.maxHp);ctx.updateHud();if(ctx.game.state==='shop')render();
+ return true;
+}
 // The same live planner and purchase path are used by the berth cards.
 export const berthUpgradeStamp=()=>ctx?JSON.stringify([ctx.game.gold,run.levels,activeBoosts(ctx.game.mode)]):'';
 export function installBerthUpgrade(id,expectedLevel,allowed){

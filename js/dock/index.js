@@ -1,3 +1,6 @@
+import {createRetailController} from '../retailController.js';
+import {createShipRackDialog} from '../shipRackDialog.js';
+import {SHIP_STORE} from '../island/shipStore.js';
 import {voyageRecoveryScope,captureVoyage as captureRecoveredObjectiveVoyage} from './voyageEvents.js';
 import {getRunLevels} from '../shop.js';
 import { gfxFlags } from '../phoneMode.js';
@@ -1966,6 +1969,24 @@ export async function createDock(ctx) {
   // ---------- state ----------
   let viewing = false; // [v105] harbor spectate view
   let on = false, onFoot = false, lastShot = 0, leftAt = -99, sprintHinted = false;
+  const retailPosition=()=>{
+    const W=walker.w;
+    if(!harborOn()||!onFoot||deckWalk||!W.active||W.air||W.body?.air||W.swim||W.body?.swim||W.down||battle.me.down||walker.freeSwim.active||!P()?.alive||ADM.noclip||ADM.frozen||world.roofWalkAt?.(W.x,W.z,W.y))return null;
+    if(nearbyPaintStand(docking.berth,W))return {onFoot:true,atOwnBerth:true};
+    const [lx,lz]=layout.CO.w2t(...layout.harborToFoot(W.x,W.z));
+    const x=lx-SHIP_STORE.lx,z=lz-SHIP_STORE.lz,floorY=layout.FM.PV.STREET_Y;
+    return {onFoot:true,inShipStore:Math.abs(x)<SHIP_STORE.w/2-.5&&Math.abs(z)<SHIP_STORE.d/2-.5,x,z,y:W.y,floorY};
+  };
+  const retailController=createRetailController({position:retailPosition,load:()=>ctx.pvp()?.retailState?.(),order:op=>ctx.pvp()?.retailOrder?.(op),pending:()=>ctx.pvp()?.retailPending?.()});
+  const retailDialog=createShipRackDialog({controller:retailController});
+  let retailOpening=false;
+  async function openRetailRack(q){
+    if(retailOpening||anyModalOpen())return;retailOpening=true;
+    const same=captureInventoryOwner(),category=q.shop?.replace(/^ship_parts_/,'');
+    try{await retailController.refresh();if(same()&&!anyModalOpen()&&!retailDialog.open(category))toast('SUPPLIES · SHOP UNAVAILABLE',2500);}
+    finally{retailOpening=false;}
+  }
+
   scene.userData.allowHarborArt=(root,key)=>(!on&&!viewing)||reveal.allow(root,key);
   // [v145] combat watch for the treasure-map reveal queue: a hit taken, a broadside fired or an AI ship close = fighting
   let combatT = -99, lastHitT = -99, lastHp = null, lastCd = 0, bossOn = false;
@@ -2364,7 +2385,13 @@ export async function createDock(ctx) {
     try {
       const {openShipPaint}=await import('../shipPaintDialog.js');
       const canWork=()=>currentOwner()&&game.state==='playing'&&docking.berth?.id===berthId&&workReach();
+      const retailActive=await retailController.refresh();
       if(canWork()&&!anyModalOpen())openShipPaint(trigger,{berth:true,ship:P()?.mesh,work:{
+        materialMode:retailActive,
+        materialState:()=>retailController.parts(),
+        installStock:(id,expectedLevel)=>canWork()?retailController.install(id,expectedLevel):false,
+        recoverMaterials:async()=>canWork()&&(await retailController.recover()).status==='finished',
+
         allowed:canWork,
         skins:skinList,
         equipped:()=>ctx.pvp()?.profile?.skins?.equipped||'classic',
@@ -2577,6 +2604,7 @@ export async function createDock(ctx) {
       case 'cannon': if (walker.w.carryK) toast('📦 YOUR HANDS ARE FULL',1100); else battery?.fire(q,walker.w); break; // [Timothy] headland gun; [v171] live: hits AI + pirate ships (pvp.batteryStep)
       case 'exchange': plaza.openToken('SUNK'); break;
       case 'squadhall': if (pv?.lob?.state === 'harbor' && pv.mode !== 'squads') pv.setMode?.('squads'); if (squadHall) squadHall.open(); else openBoard(); break; // [squad-hall]
+      case 'retail': void openRetailRack(q);break;
       case 'shop': if (q.open === 'upgrades') { toast('SHIP UPGRADES · Visit your own berth workshop.', 2400); break; } // [v146] the UPGRADE SHOP storefront: straight to the upgrades panel (its own shop: never the skins grid)
         Promise.resolve(window.openShop ? window.openShop({ vendor: q.vendor || 'shop', tab: q.tab || (q.vendor === 'clothes' ? 'gear' : 'skins'), slot: q.slot, title: q.title, from: 'island' }) : false) // [Emerly] q.tab / q.title: SWORD SHOP / MUSKET SHOP
         .then(ok => { if (!ok) toast('THE SHOP IS CLOSED RIGHT NOW<br><small>check your connection and try again</small>', 2400); }); break;

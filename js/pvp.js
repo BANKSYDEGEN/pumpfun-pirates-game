@@ -46,7 +46,7 @@ import { isBerthTransfer } from './dock/berthSync.js';
 import { SAIL_ALL, SAIL, clampSail, inSailSea, islandSpawnRing } from './dock/canoe.js'; // [Emerly sail-around]
 import { PVP_DEATH_BONUS, PVP_BR_DEATH_LOSS, PVP_AI_GOLD, PVP_PILE_LIFE, PVP_RESPAWN, PVP_PROTECT, PVP_AI_SHIPS, PVP_ARENA_R, PVP_MAX_CARRY, PVP_AFK, PVP_OFFER } from './config.js';
 import { paintCaptainLevelName } from './accountProgressHud.js';
-import { noteServerGold,directObjectiveEligible } from './pvpSave.js'; // [v342] casino: the server already moved the gold
+import { noteServerGold,directObjectiveEligible,retailState,retailOrder,retailPendingOp } from './pvpSave.js'; // [v342] casino: the server already moved the gold
 import { loadProfile, saveProfile, walletSignIn, linkWallet, walletSession, signOut, kd, cleanProfile, blankProfile, claimKill, holderStatus, holderClaim, saveAirdrop, confirmAirdrop, nameToast, pvpTicket, fleetQaApi, fetchMe, clearKillsTopCache, checkName, renameEverywhere, ownerAllSkins } from './pvpSave.js';
 import { setOwnedSkins } from './pvpSkins.js';
 import { BATTERY_GUNS, BATTERY_RANGE, shotRecent as batteryShotRecent } from './dock/battery.js'; // [v171] cliff guns: tagged hit validation
@@ -83,7 +83,7 @@ import { setCrewLoadout, crewGear, crewToWire, crewFromWire, crewNewTrimWire, cr
 import { skinSwatch, getSkin } from './skins.js';
 import { previewCards, renderPreview, releaseRenderer } from './skinPreview.js';
 import { makeChest } from './props.js';
-import { setRunLevels, getRunLevels, islandPointer } from './shop.js';
+import { setRunLevels, getRunLevels, islandPointer, applyRetailTierReceipt } from './shop.js';
 import { getSavedName, saveName, syncName, isValidSolanaAddress, getSavedWallet, saveWallet, shortWallet } from './wallet.js';
 import { ON_PORTAL } from './config.js';
 import { mountKillsBoard, renderKills, refreshKillsBoards } from './pvpBoard.js';
@@ -2975,6 +2975,16 @@ export function createPvp(K) {
   const api = { exitForModeration,prepareBerth,refreshArrivalBerth,consumeBerthPlan,cancelBerthPreparation,abortArrival,claimBerth,releaseBerth,get firstBerthSea(){return firstBerthSea;},markBerthChosen(){firstBerthSea=false;},get berthLeaseSupported(){return leaseV2&&!!hb.copy;}, starterShirt, adoptDirectObjective, gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, landLootPrompt, hud, skinObj,
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
+    retailState:()=>active&&where==='harbor'&&!spec.on?retailState():null,
+    retailPending:retailPendingOp,
+    retailOrder:async op=>{
+      if(!active||where!=='harbor'||spec.on||!profile)return {ok:false,error:'harbor required'};
+      const same=captureInventoryOwner(),r=await retailOrder(op,snapshot,flushNow);
+      if(!same()||!active||r?.ok!==true||!r.next)return r||{ok:false,error:'receipt unavailable'};
+      profile=r.next;game.gold=r.next.gold;
+      if(op.op==='install'&&!applyRetailTierReceipt(r.next.levels))return {ok:false,error:'reload to apply installed tier'};
+      K.updateHud();return r;
+    },
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,
     requestReturn, get returning() { return me.ret; }, hb, hunter, get harborInstance(){return where==='harbor'&&hbNet?.prefix?hbNet.prefix+(hb.copy>0?'-'+hb.copy:''):null;}, get ctfSeat(){return ctfScope()?.seat||null;}, get ctfScope(){return ctfScope();}, get hbShared() { return where === 'harbor' && !!room; }, HB_PREFIX,
     // [v339] harbor session auto-resume (js/main.js pfp_harbor_resume_v1): which server you were on, and put you back on it after a phone reload

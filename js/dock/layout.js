@@ -1,3 +1,4 @@
+import {physicalRetailCounters} from '../retailRegistry.js';
 import { TRADE_ROW_ON } from '../island/tradeConfig.js';
 import { SHIPWRIGHT_SERVICE } from '../island/shipwrightHall.js';
 import { SHIP_STORE } from '../island/shipStore.js';
@@ -141,5 +142,6 @@ async function buildLayout() {
     berths.push(...east.berths); decks.push(...east.decks); shipCircles.push(...east.circles);
   }
   const berthRescue = berthRecoveryLadders(PVH ? berths : berths.filter(b => b.remote));
+  if(PV2&&TRADE_ROW_ON)interact.push(...physicalRetailCounters({building:'ship_store',origin:{x:SHIP_STORE.lx,z:SHIP_STORE.lz},toHarbor:L,floorY:FM.PV.STREET_Y}));
   return { east, berthRescue, id: 'raul-coast-aa0fd43', shopInteract, berths, decks, safe, graceS: 4, interact, shipCircles, spawn, footToHarbor, harborToFoot, FM, CO, deckY: DECK_Y };
 }

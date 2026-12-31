@@ -3,7 +3,7 @@
 // can use the same cards without moving or duplicating gameplay transactions.
 import {formatGoldAmount} from './goldFormat.js';
 import {tr} from './i18n.js';
-import {recipe,partsOwned,supplyBundle} from './shipPartsCatalog.js';
+import {partsOwned,supplyBundle} from './shipPartsCatalog.js';
 
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
 const booty=n=>formatGoldAmount(n)+' '+tr('Booty');
@@ -17,7 +17,7 @@ export function upgradeAction(track,busy=false,bundle=false){
     label:complete?tr('Fully upgraded'):fmt(bundle?'Buy supplies & install · {cost}':'Upgrade with Booty · {cost}',{cost:booty(track.cost)})};
 }
 
-export function renderWorkshopUpgrades(root,plan,{busy=false,actionOf=upgradeAction,parts=null,bundles=false}={}){
+export function renderWorkshopUpgrades(root,plan,{busy=false,actionOf=upgradeAction,parts=null,bundles=false,materialMode=false}={}){
   const header=root.querySelector('.work-upgrade-summary'), grid=root.querySelector('.paint-tracks');
   if(!plan){header.textContent='';grid.textContent=plan===undefined?tr('Reading your ship’s upgrades…'):tr('Ship progress is not available here.');return;}
   header.replaceChildren(node('strong','work-upgrade-gold',booty(plan.gold)),
@@ -38,11 +38,15 @@ export function renderWorkshopUpgrades(root,plan,{busy=false,actionOf=upgradeAct
       const install=node('button','paint-save work-upgrade-install');install.type='button';install.dataset.installUpgrade=t.id;
       const details=node('details','work-upgrade-roadmap'),summary=node('summary',null,tr('Details & all tiers'));summary.tabIndex=0;
       details.append(summary,tip,node('dl','paint-track-stats work-upgrade-extra-stats'),node('div','work-upgrade-tier-rows'),node('p','work-upgrade-remaining'));
-      art.append(title,tier,pips,stats,supplies,install,details);grid.append(art);
+      const direct=node('button','ghost work-upgrade-direct');direct.type='button';direct.dataset.directInstall=t.id;direct.hidden=true;
+      art.append(title,tier,pips,stats,supplies,install,direct,details);grid.append(art);
     }
-    const materialsLive=parts?.enabled===true&&parts.enrolled===true;
-    const bundle=(!materialsLive&&bundles&&t.next)?supplyBundle(t.id,t.level+1,t.cost):null;
-    const action=actionOf(t,busy,!!bundle);
+    const materialsLive=parts?.enabled===true&&parts.retail===true;
+    const stockMode=materialMode||materialsLive;
+    const stockRows=stockMode&&t.next?supplyBundle(t.id,t.level+1,t.cost)||[]:[];
+    const stockReady=materialsLive&&parts.paidBerthEnabled===true&&stockRows.length>0&&stockRows.every(r=>(parts.stock?.[r.sku]??-1)>=r.qty);
+    const bundle=(!materialMode&&!materialsLive&&bundles&&t.next)?supplyBundle(t.id,t.level+1,t.cost):null;
+    const action=stockMode?{disabled:busy||!materialMode||!t.next||!!t.blocked||!stockReady,ready:!t.next?tr('Track complete'):!materialMode||!materialsLive?tr('Save receipt not confirmed'):stockReady?tr('Supplies ready'):tr('Missing supplies'),label:!t.next?tr('Fully upgraded'):tr('Install from inventory')} : actionOf(t,busy,!!bundle);
     art.classList.toggle('complete',!t.next);
     art.classList.toggle('ready',!!t.next&&!action.disabled);
     art.querySelector('h4').textContent=t.icon+' '+tr(t.name);
@@ -59,16 +63,16 @@ export function renderWorkshopUpgrades(root,plan,{busy=false,actionOf=upgradeAct
     art.querySelector('.paint-track-stats').replaceChildren(...t.base.filter(m=>primary.has(m.name)).map(metric));
     art.querySelector('.work-upgrade-extra-stats').replaceChildren(...t.base.filter(m=>!primary.has(m.name)).map(metric));
     const supplies=art.querySelector('.work-upgrade-supplies');
-    const show=materialsLive||!!bundle;
+    const show=materialMode||materialsLive||!!bundle;
     supplies.hidden=!show;supplies.style.display=show?'':'none';
-    const rows=materialsLive?recipe(t.id,t.level+1):bundle||[];
-    supplies.replaceChildren(node('b',null,tr(materialsLive?(t.next?'Next tier supplies':'Supplies'):'Current direct-install bundle')));
+    const rows=stockMode?stockRows:bundle||[];
+    supplies.replaceChildren(node('b',null,tr(materialMode||materialsLive?(t.next?'Next tier supplies':'Supplies'):'Current direct-install bundle')));
     if(rows.length){
       for(const r of rows){
-        const owned=partsOwned(parts,r.sku);
+        const owned=parts?.retail===true?(parts.stock?.[r.sku]??null):partsOwned(parts,r.sku);
         const row=node('div','work-upgrade-supply');
-        row.append(node('span',null,materialsLive?tr(r.label):r.qty+' × '+tr(r.label)),
-          node('strong',null,materialsLive?(owned==null?fmt('{needed} needed',{needed:r.qty}):fmt('{owned} / {needed}',{owned,needed:r.qty})):booty(r.qty*r.price)));
+        row.append(node('span',null,materialMode||materialsLive?tr(r.label):r.qty+' × '+tr(r.label)),
+          node('strong',null,materialMode||materialsLive?(owned==null?fmt('{needed} needed',{needed:r.qty}):fmt('{owned} / {needed}',{owned,needed:r.qty})):booty(r.qty*r.price)));
         supplies.append(row);
       }
       if(bundle){
@@ -82,10 +86,14 @@ export function renderWorkshopUpgrades(root,plan,{busy=false,actionOf=upgradeAct
     button.dataset.expectedLevel=String(t.level);
     button.textContent=action.label;button.disabled=action.disabled;button.hidden=!t.next;
     button.setAttribute('aria-label',tr(t.name)+' · '+action.label);
+    const direct=art.querySelector('[data-direct-install]');
+    direct.hidden=!(materialMode&&parts?.directBundleEnabled===true&&t.next);
+    direct.disabled=busy||!materialsLive||parts?.paidBerthEnabled!==true||!!t.blocked||t.short!==0;
+    direct.dataset.expectedLevel=String(t.level);direct.textContent=fmt('Buy supplies & install · {cost}',{cost:booty(t.cost)});
     art.querySelector('summary').textContent=tr('Details & all tiers');
     art.querySelector('.work-upgrade-tier-rows').replaceChildren(...t.steps.map(step=>{
       const r=node('div','work-upgrade-tier-row'+(step.level===t.level+1?' next':''));
-      const ingredients=(materialsLive?recipe(t.id,step.level):bundles?supplyBundle(t.id,step.level,step.cost)||[]:[]).map(part=>part.qty+' × '+tr(part.label)).join(' · ');
+      const ingredients=(stockMode||bundles?supplyBundle(t.id,step.level,step.cost)||[]:[]).map(part=>part.qty+' × '+tr(part.label)).join(' · ');
       r.append(node('b',null,step.label),node('span',null,step.value),node('span','work-upgrade-tier-price',booty(step.cost)),
         node('small',null,step.level<=t.level?tr('Installed'):step.requiresHull?fmt('Requires {hull}',{hull:step.requiresHull}):step.level===t.level+1?tr('Next'):tr('Previous tier required')),
         ...(ingredients?[node('small','work-upgrade-tier-supplies',ingredients)]:[]));
