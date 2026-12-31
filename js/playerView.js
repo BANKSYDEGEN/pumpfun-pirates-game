@@ -17,6 +17,19 @@ export function viewSettings(raw) {
   const num = (v,lo,hi,d) => Number.isFinite(v) ? limit(v,lo,hi) : d;
   return { first:raw?.first === true, fov:num(raw?.fov,60,100,78), sensitivity:num(raw?.sensitivity,.25,2.5,1) };
 }
+// A real immersive-vr capability is required before changing the game's
+// default view. Device markers narrow this convenience to headset browsers,
+// not ordinary desktops with a PC VR runtime, phones or Ray-Ban smart glasses.
+// Vision Pro Safari may use the same desktop UA as Mac Safari: its positive
+// immersive-vr capability, rather than a version number, is the discriminator.
+export function headsetBrowser(ua='',supported=false,touchPoints=0) {
+  if(supported!==true||typeof ua!=='string')return '';
+  if(/\bOculusBrowser\//i.test(ua)&&/\b(?:Quest(?:\s+(?:[23]S?|Pro))?|VR)\b/i.test(ua))return 'quest';
+  if(/\b(?:Apple Vision Pro|visionOS)\b/i.test(ua))return 'vision';
+  if(/\bMacintosh\b/i.test(ua)&&/\bAppleWebKit\//i.test(ua)&&/\bVersion\//i.test(ua)&&/\bSafari\//i.test(ua)&&
+    !/\b(?:iPhone|iPad|iPod|Mobile|Chrome|Chromium|CriOS|FxiOS|Edg|EdgiOS|Firefox|OPR)\b/i.test(ua)&&touchPoints===0)return 'vision';
+  return '';
+}
 export function viewMode(d) {
   if (d?.canoeing) return 'canoe';
   if (d?.deckWalking) return 'deck';
@@ -152,18 +165,22 @@ export function createPlayerView(ctx) {
   const pos=new THREE.Vector3(), ropeAim=new THREE.Vector3(), dir=new THREE.Vector3(), original=new THREE.Vector3(), rotation=new THREE.Quaternion();
   const eyeRay={ origin:[0,0,0], direction:[0,0,1] };
   const status=get('pv-status'), toggleBtn=get('pv-toggle'), enter=get('pv-vr'), reticle=get('pv-dot');
+  let detectedHeadset='',viewOverridden=false;
+  const autoFirst=()=>!!detectedHeadset&&!viewOverridden;
+  const preferredFirst=()=>opts.first||autoFirst();
   const xr=()=>!!vr?.active;
   const play=()=>game.state==='playing' && player()?.alive && !spectating() && !ctx.disabled();
   const canControl=()=>play()&&!blocked()&&!editable(document.activeElement);
   // World-eye casino/tavern tables may still render first person, but always need a free cursor.
-  const canMouseLook=()=>opts.first&&!xr()&&canControl()&&ctx.desktopMouse?.()!==false&&
+  const canMouseLook=()=>opts.first&&!detectedHeadset&&!xr()&&canControl()&&ctx.desktopMouse?.()!==false&&
     !ctx.cursorBlocked?.()&&!dock()?.viewSuspended&&!dock()?.posed&&!dock()?.walker?.w?.down;
   onLanguageChange(() => labels());
   function labels(){
-    const label=opts.first ? tr(first) : distance<0 ? tr(third) : tr(third)+' · '+tr(presets[distance]);
+    const isFirst=preferredFirst();
+    const label=isFirst ? tr(first) : distance<0 ? tr(third) : tr(third)+' · '+tr(presets[distance]);
     toggleBtn.textContent=label;
-    toggleBtn.setAttribute('aria-pressed',String(opts.first));
-    get('pv-options').hidden=!opts.first;
+    toggleBtn.setAttribute('aria-pressed',String(isFirst));
+    get('pv-options').hidden=!isFirst;
     const fovValue=opts.fov+'°', sensValue=Math.round(opts.sensitivity*100)+'%';
     get('pv-fov-value').textContent=fovValue;
     get('pv-sens-value').textContent=sensValue;
@@ -206,17 +223,20 @@ export function createPlayerView(ctx) {
   document.addEventListener('pointerlockerror',()=>{lookRequested=false;hover=null;});
   function toggle(capture=false){
     if(xr()||pending)return;
+    // Changing the view is always a manual choice for this voyage.
+    opts.first=preferredFirst();viewOverridden=true;
     opts.first=!opts.first;save();labels();
     if(!opts.first) { unlock();clearWalker(); }
     else {cursorFree=false;hover=null;if(capture)lock();}
     showPerspective();
   }
   function showPerspective(){
-    dock()?.toast?.(opts.first?(ctx.desktopMouse?.()?'FIRST PERSON · ALT TO FREE MOUSE':'FIRST PERSON'):distance<0?'THIRD PERSON':'THIRD PERSON · '+presets[distance].toUpperCase(),1100);
+    dock()?.toast?.(preferredFirst()?(!detectedHeadset&&ctx.desktopMouse?.()?'FIRST PERSON · ALT TO FREE MOUSE':'FIRST PERSON'):distance<0?'THIRD PERSON':'THIRD PERSON · '+presets[distance].toUpperCase(),1100);
   }
   function cycleView(capture=false,settings=false){
     if(xr()||pending||(!settings&&!canControl()))return;
-    if(opts.first){opts.first=false;distance=0;appliedDistance=-1;unlock();clearWalker();}
+    const wasFirst=preferredFirst();viewOverridden=true;
+    if(wasFirst){opts.first=false;distance=0;appliedDistance=-1;unlock();clearWalker();}
     else if(distance===2){opts.first=true;cursorFree=false;hover=null;if(capture)lock();}
     else distance++;
     save();labels();showPerspective();
@@ -250,13 +270,13 @@ export function createPlayerView(ctx) {
   canvas.addEventListener('pointerdown',()=>{ if(ownLock)drag=null; });
   // The selected view is per voyage. Do not discard FOV, sensitivity or chase distance.
   function startAtHelm(){
-    opts.first=false;caveAuto=false;caveSafe=0;unlock();cursorFree=false;clearWalker();appliedDistance=-1;
+    opts.first=false;viewOverridden=false;caveAuto=false;caveSafe=0;unlock();cursorFree=false;clearWalker();appliedDistance=-1;
     reset();labels();
   }
   function reset(){
     offset=0; elevation=.09;stations.select('');
     const d=dock(),w=d?.walker?.w;
-    if(w?.active && (opts.first||xr())){ w.camYaw=w.yaw; w.pitch=w.cabinRestPitch||0; }
+    if(w?.active && (preferredFirst()||xr())){ w.camYaw=w.yaw; w.pitch=w.cabinRestPitch||0; }
     if(d?.canoeing)d.canoe.camBehind();
     vr?.recenter();
   }
@@ -276,7 +296,7 @@ export function createPlayerView(ctx) {
     if(!active||xr()||e.target!==canvas||e.button!==0)return;
     // A closed inventory/chat search may still own text focus. Clicking the
     // game world explicitly returns input to play; never blur a live modal.
-    if(e.pointerType==='mouse'&&opts.first&&play()&&!blocked()&&!ctx.cursorBlocked?.()&&editable(document.activeElement))document.activeElement.blur?.();
+    if(e.pointerType==='mouse'&&preferredFirst()&&play()&&!blocked()&&!ctx.cursorBlocked?.()&&editable(document.activeElement))document.activeElement.blur?.();
     if(!canControl())return;
     if(e.pointerType==='mouse'&&canMouseLook()&&!ownLock){
       cursorFree=false;
@@ -331,12 +351,17 @@ export function createPlayerView(ctx) {
   function returnUi(flat=false) {
     if(!returnCard||!returnButton||!returnNote)return;
     if(game.state==='title'||game.state==='over'||!player()?.alive||spectating())returnArmed=false;
-    const eligible=returnArmed&&!xr()&&!pending&&vrState==='ready';
-    const note=eligible&&flat;
-    const ready=eligible&&!flat&&canControl()&&!dock()?.viewSuspended&&!dock()?.posed&&!dock()?.walker?.w?.down;
+    // The original return-from-menu action doubles as the headset-only
+    // Enter VR button when playing in detected flat first person. It still
+    // requires a real button click to make the immersive request.
+    const eligible=(returnArmed||autoFirst())&&!xr()&&!pending&&vrState==='ready';
+    const note=eligible&&flat&&returnArmed;
+    const ready=eligible&&!flat&&!flatMenu()&&canControl()&&!dock()?.viewSuspended&&!dock()?.posed&&!dock()?.walker?.w?.down;
     returnCard.hidden=!(note||ready);
     returnNote.hidden=!note;
     returnButton.hidden=!ready;
+    const caption=tr(returnArmed?'Return to VR':'Enter VR');
+    if(returnButton.textContent!==caption)returnButton.textContent=caption;
   }
   function showVr(state,message){
     vrState=state;
@@ -346,16 +371,25 @@ export function createPlayerView(ctx) {
     if(vrHelp)vrHelp.hidden=state!=='ready';
     returnUi(returnArmed&&flatMenu());
   }
+  function setDetectedHeadset(supported){
+    const next=headsetBrowser(navigator.userAgent||'',supported,navigator.maxTouchPoints||0);
+    if(next===detectedHeadset)return;
+    detectedHeadset=next;
+    labels();
+  }
   async function checkVr(){
     const check=++vrCheck;
     if(!globalThis.isSecureContext||!xrApi?.isSessionSupported){
-      showVr('unavailable',unavailable);
+      setDetectedHeadset(false);showVr('unavailable',unavailable);
       return;
     }
     showVr('checking','Checking headset support…');
+    let supportVerified=false;
     try {
       const supported=await xrApi.isSessionSupported('immersive-vr');
       if(check!==vrCheck)return;
+      supportVerified=supported===true;
+      setDetectedHeadset(supportVerified);
       if(!supported){showVr('unavailable',unavailable);return;}
       if(!vr){
         const {createHeadset}=await import('./headset.js');
@@ -364,7 +398,7 @@ export function createPlayerView(ctx) {
       }
       showVr('ready','Headset ready. Enter VR while playing (not while spectating).');
     }catch{
-      if(check===vrCheck)showVr('unavailable','Headset support could not be verified. Check browser permissions and reconnect your headset.');
+      if(check===vrCheck){if(!supportVerified)setDetectedHeadset(false);showVr('unavailable','Headset support could not be verified. Check browser permissions and reconnect your headset.');}
     }
   }
   xrApi?.addEventListener?.('devicechange',checkVr);
@@ -374,7 +408,7 @@ export function createPlayerView(ctx) {
     const message=fromMenuReturn?get('pv-return-status'):status;
     const d=dock();
     if(fromMenuReturn){
-      if(event?.isTrusted!==true||!returnArmed||flatMenu()||!canControl()||d?.viewSuspended||d?.posed||d?.walker?.w?.down)return;
+      if(event?.isTrusted!==true||!(returnArmed||autoFirst())||flatMenu()||!canControl()||d?.viewSuspended||d?.posed||d?.walker?.w?.down)return;
     }else if(spectating()||!player()?.alive||game.state!=='paused'){
       status.textContent='Join a game to enter VR.';return;
     }
@@ -399,7 +433,7 @@ export function createPlayerView(ctx) {
   // inside authored caves uses the actual eye/weapon path until clearance
   // remains stable; ordinary rooms, ship decks and manual FP stay unchanged.
   function caveEyeAllowed(d,w){
-    if(opts.first||xr()||!play()||blocked()||d?.viewSuspended||d?.posed||w?.down||
+    if(preferredFirst()||xr()||!play()||blocked()||d?.viewSuspended||d?.posed||w?.down||
        !w?.active||w.ride||w.body?.swim||d?.walker?.freeSwim?.active||viewMode(d)!=='foot'||d?.poolShotEye)return false;
     return d?.world?.isCaveView?.(w.x,w.y+(w.stairOffset||0)+1.5-(w.cameraDrop||0),w.z)===true;
   }
@@ -408,11 +442,11 @@ export function createPlayerView(ctx) {
     dtView=dt;
     const poolEye=d?.poolShotEye&&viewMode(d)==='foot';
     if(caveAuto&&!caveEyeAllowed(d,w)){caveAuto=false;caveSafe=0;}
-    const desired=opts.first||xr()||poolEye||caveAuto;
+    const desired=opts.first||xr()||poolEye||caveAuto||autoFirst();
     if(!desired&&d?.deckAtSea&&!d?.deckWake&&!d?.deckSeaManual)d.viewWalkDeck();
     if(!desired&&play()&&!d?.viewSuspended)useDistance(d,viewMode(d));
     // Only the captain's physical cabin supplies a fitted resting eye in flat-screen view.
-    const cabinEye=opts.first&&!xr()&&d?.ownCabinRestEye;
+    const cabinEye=preferredFirst()&&!xr()&&d?.ownCabinRestEye;
     const flat=(xr()||returnArmed)&&flatMenu();
     const next=desired&&play()&&!blocked()&&!(xr()&&flat)&&!d?.viewSuspended&&(!d?.posed||cabinEye)&&!w?.down;
     returnUi(flat);
@@ -594,6 +628,6 @@ export function createPlayerView(ctx) {
     get immersive(){return xr();},get xrCamera(){return vr?.camera;},
     get presenting(){return !!renderer.xr.isPresenting;},
     get steering(){return xr()?vr.steering:0;},
-    get firstPerson(){return active;},get caveFallback(){return caveAuto;},get requested(){return opts.first;}
+    get firstPerson(){return active;},get caveFallback(){return caveAuto;},get requested(){return preferredFirst();}
   };
 }

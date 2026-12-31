@@ -60,12 +60,13 @@ function launchPoint(S,side,rail,v,yaw){
 }
 // Exercise the actual input gate, including a press within the walker's
 // 85 ms ledge grace. A mock that always sets shoreJump misses the fault.
-const stop=source.indexOf('      if(moored?.bridge&&!walker.w.air&&!walker.w.jumpQ)');
+const stop=source.indexOf('      if((moored?.bridge||guestApproach?.bridge)&&!walker.w.air&&!walker.w.jumpQ)');
 const begin=source.lastIndexOf('      {\n        const W=walker.w',stop);
 assert.ok(begin>0&&stop>begin);
 const getTrack=new Function('boardReach','moveDir','shoreBoardReach','shoreBoardPose','planShoreJump','updateShoreJump',`
-  const houses=null, shipHull=null, anyModalOpen=()=>false;
+  const houses=null, shipHull=null, anyModalOpen=()=>false,guestApproach=null,maintainGuestApproach=()=>{};
   return function track(shoreJump,moored,walker,world,s,docking,dt){
+  const currentBoarding=D=>!!D&&D===moored;
   ${source.slice(begin,stop)}
   return shoreJump;
   };

@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {createPlayerView,eyeHeight,viewSettings,viewMode,placeEye} from '../js/playerView.js';
+import {createPlayerView,headsetBrowser,eyeHeight,viewSettings,viewMode,placeEye} from '../js/playerView.js';
 import {createHeadset,snapDirection,stick} from '../js/headset.js';
 import {fakeDom,El} from './helpers/fakeDom.mjs';
 import {createTps} from '../js/onfoot/tps.js';
@@ -662,4 +662,66 @@ test('a late browser capture after a menu opens is immediately released',()=>{
  blocked=true;view.begin(.016);
  doc.pointerLockElement=ctx.canvas;events.pointerlockchange();
  assert.equal(exits,1);assert.equal(doc.pointerLockElement,null);assert.equal(view.firstPerson,false);
+});
+
+test('automatic headset first person requires both the real XR capability and a supported browser family',()=>{
+  const cases=[
+    ['Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36 OculusBrowser/35.0.0.0 VR',true,0,'quest'],
+    ['Mozilla/5.0 (Linux; Android 12; Quest 2) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36 OculusBrowser/35.0.0.0',true,0,'quest'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',true,0,'vision'],
+    ['visionOS Safari/605.1.15',true,0,'vision'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',true,5,''],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',false,0,''],
+    ['Quest 3 OculusBrowser/35.0',false,0,''],
+    ['Ray-Ban Meta Display Browser',true,0,''],
+    ['Mozilla/5.0 (Windows NT 10.0) Chrome/130.0.0.0 Safari/537.36',true,0,''],
+    ['Mozilla/5.0 (Linux; Android 14; Pixel) Chrome/130.0.0.0 Mobile Safari/537.36',true,5,''],
+  ];
+  for(const [ua,supported,touch,expect] of cases)assert.equal(headsetBrowser(ua,supported,touch),expect,ua);
+});
+
+test('headset gets a flat eye and optional Enter VR button; only a trusted in-world click starts immersive VR',async()=>{
+  const {ctx,doc}=setup();
+  let starts=0,locks=0,saves=0,blocking=false,support=true,probe,session;
+  const ua=Object.getOwnPropertyDescriptor(navigator,'userAgent');
+  ctx.desktopMouse=()=>true;ctx.blocked=()=>blocking;ctx.resize=()=>{};
+  ctx.canvas.requestPointerLock=()=>locks++;
+  localStorage.setItem=()=>saves++;
+  ctx.renderer.xr={getReferenceSpace:()=>new EventTarget(),setReferenceSpaceType(){},setFramebufferScaleFactor(){},setFoveation(){},async setSession(){}};
+  Object.defineProperty(globalThis,'isSecureContext',{value:true,configurable:true});
+  Object.defineProperty(navigator,'userAgent',{value:'Quest 3 OculusBrowser/35.0 VR',configurable:true});
+  Object.defineProperty(navigator,'xr',{configurable:true,value:{
+    isSessionSupported:async mode=>{assert.equal(mode,'immersive-vr');return support;},
+    addEventListener:(event,fn)=>{if(event==='devicechange')probe=fn;},
+    requestSession:async()=>{
+      starts++;session=new EventTarget();session.end=async()=>session.dispatchEvent(new Event('end'));return session;
+    },
+  }});
+  try{
+    const vr=doc.getElementById('pv-vr'),button=doc.getElementById('pv-return-button');
+    const view=createPlayerView(ctx),flush=()=>new Promise(setImmediate);
+    for(let i=0;i<15&&vr.disabled;i++)await flush();
+    assert.equal(vr.disabled,false);
+    view.startAtHelm();view.begin(.016);
+    assert.equal(view.firstPerson,true);assert.equal(view.requested,true);
+    assert.equal(button.textContent,'Enter VR');assert.equal(button.hidden,false);
+    assert.deepEqual([starts,locks,saves],[0,0,0]);
+    view.toggle();view.begin(.016);
+    assert.equal(view.firstPerson,false);assert.equal(button.hidden,true);
+    view.startAtHelm();view.begin(.016);
+    assert.equal(view.firstPerson,true);
+    support=false;await probe();view.begin(.016);
+    assert.equal(view.firstPerson,false);assert.equal(button.hidden,true);
+    support=true;await probe();view.begin(.016);
+    assert.equal(view.firstPerson,true);assert.equal(button.hidden,false);
+    await button.onclick({isTrusted:false});
+    blocking=true;await button.onclick({isTrusted:true});blocking=false;
+    assert.deepEqual([starts,locks],[0,0]);
+    await button.onclick({isTrusted:true});view.begin(.016);
+    assert.equal(starts,1);assert.equal(view.immersive,true);assert.equal(button.hidden,true);
+    await session.end();
+  }finally{
+    delete navigator.xr;delete navigator.userAgent;delete globalThis.isSecureContext;
+    if(ua)Object.defineProperty(navigator,'userAgent',ua);
+  }
 });

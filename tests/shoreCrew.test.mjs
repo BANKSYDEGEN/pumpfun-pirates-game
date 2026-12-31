@@ -63,8 +63,8 @@ test('orders are real state: regroup stops attacks, attack resumes, protect limi
 test('crew mortality and commands do not route through reward or PvP wire; only own physical boarding hooks replenish',async()=>{
  const {readFileSync}=await import('node:fs');const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
  const dock=read('js/dock/index.js'),follower=read('js/onfoot/followers.js'),patrol=read('js/dock/pillyPatrol.js'),ui=read('js/emotes.js');
- A.match(dock,/ropeRoute\(D,ladder,landing\),-ladder.side\*Math.PI\/2,\(\)=>replenishOwnCrew\(D.mesh\)/);
- A.match(dock,/rebaseShoreContact\(D,W,hit,camera\);[\s\S]{0,180}replenishOwnCrew\(D.mesh\)/);
+ A.match(dock,/ropeRoute\(D,ladder,landing\),-ladder.side\*Math.PI\/2,\(\)=>\{if\(!D.physicalGuest\)replenishOwnCrew\(D.mesh\)/);
+ A.match(dock,/rebaseShoreContact\(D,W,hit,camera\);[\s\S]{0,250}if\(D.guestId\)attachPhysicalGuest\(D\);else replenishOwnCrew\(D.mesh\)/);
  A.match(dock,/own.mesh!==mesh\|\|deckWalk\?\.visit\)return false/);
  A.doesNotMatch(follower.slice(follower.indexOf('function enter('),follower.indexOf('function startFollower')),/recover/);
  A.match(patrol,/canStrike:!reward/);A.match(patrol,/if\(reward&&!e\.practice\)return false;/);

@@ -54,13 +54,14 @@ const buildWorld=new Function('world','walker','moored','access','createShipSwim
  const anyModalOpen=()=>false,coastContacts={blocked:()=>false},canoe=null,mm=null,petF=null,pillyF=null;
  const showFreeSwim=()=>{},replenishOwnCrew=()=>{},setActs=()=>{};
  let onFoot=true,deckWalk=null,shoreJump=null,viewBoard=null,deckReturn=false;
+ const currentBoarding=D=>!!D&&D===moored;
  `+slice('  let ropeSwimGuard=null;', '  let canDeepDive=')+`
  return {world:walkWorld,aboard:()=>deckWalk,update(){
    const W=walker.w;
    shoreJump=updateShoreJump(shoreJump,moored,W,world,W.jumpQ?moveDir(W):null);
    updateHullContact();
  },finish(){
- `+slice('      if(shoreJump){\n        const W=walker.w,D=shoreJump.D;', '      if(moored?.bridge&&!walker.w.air){stepOn')+`
+ `+slice('      if(shoreJump){\n        const W=walker.w,D=shoreJump.D;', '      if((moored?.bridge||guestApproach?.bridge)&&!walker.w.air){stepOn')+`
  }};
 `);
 function jump(A,v,{dt=1/60,sprint=false,back=.46,angle=0,stop=-Infinity,roll=0,stick=false,runUp=false}={}){

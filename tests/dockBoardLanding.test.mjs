@@ -33,12 +33,12 @@ test('dock prompts never offer teleport boarding; only dry authored dock jumps m
  const js=readFileSync(new URL('../js/dock/index.js',import.meta.url),'utf8');
  assert.doesNotMatch(js,/label:\s*'BOARD SHIP'/);
  assert.doesNotMatch(js,/function boardFromDock/);
- assert.match(js,/updateShoreJump\(shoreJump,moored,W,world/);
+ assert.match(js,/updateShoreJump\(shoreJump,target,W,world/);
  const access=readFileSync(new URL('../js/shipAccess.js',import.meta.url),'utf8');
  assert.match(access,/const dry=Number.isFinite\(world.deckAt\(W.x,W.z\)\)/);
  assert.match(access,/dry&&!b.air&&planShoreJump/);
  assert.match(js,/W.jumps>shoreJump.seq&&!W.body.air&&!W.swim/);
- assert.match(js,/Math.abs\(W.y-y\)<.08&&D===moored/);
+ assert.match(js,/Math.abs\(W.y-y\)<.08&&currentBoarding\(D\)/);
  assert.match(js,/goAboard: boardLocal/);
 });
 
