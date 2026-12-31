@@ -49,7 +49,7 @@ test('Edge requires deployment switch, authenticated seat, exact topic; only cor
 });
 test('friend presence keeps ordinary Harbor copy and private codes unchanged; test cohort is not a legacy join destination',()=>{
  const pv={active:true,where:'harbor',harborInfo:()=>({prefix:'pfp-harbor',copy:2,fleetCapable:true})},g={mode:'pvp',state:'playing'};
- assert.deepEqual(myAt(pv,g),{w:'harbor',prefix:'pfp-harbor',copy:2,fleetProtocol:1});pv.harborInfo=()=>({prefix:'pfp-harbor-friend',copy:3});assert.deepEqual(myAt(pv,g),{w:'harbor',prefix:'pfp-harbor-friend',copy:3});
+ assert.deepEqual(myAt(pv,g),{w:'harbor',prefix:'pfp-harbor',copy:2,fleetProtocol:1,protocol:1});pv.harborInfo=()=>({prefix:'pfp-harbor-friend',copy:3});assert.deepEqual(myAt(pv,g),{w:'harbor',prefix:'pfp-harbor-friend',copy:3});
 });
 
 test('modern friend destinations include exact copy/compatibility; old clients never receive joinable modern room',async()=>{

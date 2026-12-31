@@ -88,6 +88,7 @@ import { getSavedName, saveName, syncName, isValidSolanaAddress, getSavedWallet,
 import { ON_PORTAL } from './config.js';
 import { mountKillsBoard, renderKills, refreshKillsBoards } from './pvpBoard.js';
 import { touchesGold } from './hullReach.js'; // [big-hitbox]
+import { friendAutoJoinMode, initialFriendHarbor } from './friends.js';
 import { createServerPicker, SERVER_PICKER_ON, serverLabel, codeOfPrefix, ownPrefix, planSwitch } from './serverPicker.js'; // [backpack-pvp] t1694u CHOOSE SERVER
 import { createKdTally } from './kdCounter.js'; // [backpack-pvp] t1703u K/D = sunk ships + ground fights
 
@@ -814,10 +815,27 @@ export function createPvp(K) {
   }
   async function prepareBerth(resume=null){
     spawnBerthPlan=null;firstBerthSea=false;leaseWanted=null;leaseV2=false;confirmedBerth=null;preparedResume=resume;
-    const owner=captureInventoryOwner();
+    const owner=captureInventoryOwner(),entrySeat=hbSeatId,entryGen=hb.gen;
     if(fleetQa&&hbNet){
-      const status=await hbNet.status();
+      // Best-effort accepted-friend lookup before the first berth, parallel
+      // with the already-required status call. No presence write or name
+      // claim; no extra wait after the bounded startup budget.
+      const auto=friendAutoJoinMode(), pref=hbNet.prefix;
+      const canPrefer=!resume&&!hb.wantCopy&&pref==='pfp-harbor'&&auto!=='off'&&globalThis.navigator?.onLine!==false;
+      let timer;const bounded=work=>Promise.race([work.catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1000);})]).finally(()=>clearTimeout(timer));
+      const statusWork=hbNet.status();
+      const preferredWork=canPrefer?bounded((async()=>{
+        const f=await invApi('fr_list',{at:{fleetProtocol:1}});
+        if(!owner()||f?.ok!==true)return null;
+        return initialFriendHarbor({friends:f.friends,mode:auto,protocol:1,prefix:pref,lookup:(p,c)=>hbNet.lookup(p,c)});
+      })()):Promise.resolve(null);
+      const [status,preferred]=await Promise.all([statusWork,preferredWork]);
+      if(entrySeat!==hbSeatId||entryGen!==hb.gen||!owner())return;
       if(status?.ok===true&&status.enabled===false)hbNet.setProtocol(0); // deliberate server drain/off; never transport failure
+      if(preferred&&owner()&&hbNet.prefix===pref&&!hb.wantCopy&&
+         (status?.enabled!==false||preferred.protocol===0)){
+        hbNet.setPrefix(preferred.prefix);hbNet.setProtocol(preferred.protocol);hb.wantCopy=preferred.copy;
+      }
     }
     if(resume&&hbNet){if(resume.prefix)hbNet.setPrefix(resume.prefix);if((resume.copy|0)>0){
       hb.wantCopy=resume.copy|0;
@@ -931,7 +949,7 @@ export function createPvp(K) {
     hb.beatAt = now; hb.busy = true; const g = hb.gen,rev=leaseRevision,seat=hbSeatId,prefix=hbNet.prefix;
     const startup = hb.firstStartupBeat && globalThis.navigator?.onLine !== false;
     hb.firstStartupBeat = false;
-    hbNet.call('beat', { seat, name, cap: HB_CAP, wantCopy: hb.wantCopy || null, intent:'sync', berth:leaseWanted, revision:rev }).then(async (r) => {
+    return hbNet.call('beat', { seat, name, cap: HB_CAP, wantCopy: hb.wantCopy || null, intent:'sync', berth:leaseWanted, revision:rev }).then(async (r) => {
       try {
         if (!active || g !== hb.gen || where !== 'harbor' || spec.on) {if(seat!==hbSeatId&&r?.state==='play')hbNet.call('leave',{seat,prefix,keepalive:true});return;}
         // The lease is authoritative even before the optional shared socket
@@ -952,11 +970,12 @@ export function createPvp(K) {
         // remains private instead of moving either captain. Retry naturally.
         if(r.berth_v2===true&&rev===leaseRevision&&r.lease_ok===true&&leaseWanted&&r.berth===leaseWanted&&K.dock?.docking?.berth?.id===leaseWanted)K.dock.docking.st.leased=true;
         if(r.berth_v2===true&&rev===leaseRevision&&leaseWanted&&r.lease_ok===false){
-          if(room)hbDisconnect();netGate.fail('harbor',{quiet:true});return;
+          if(room)hbDisconnect();netGate.fail('harbor',{quiet:true});return {copy:hb.copy,prefix:hbNet.prefix,protocol:hbNet.protocol,leaseBlocked:true};
         }
         const want = hb.n + hb.s >= 2;
         if (room && (!want || room.hbCopy !== hb.copy || (hbNet?.protocol===1&&(!room.open||room.fleetEpoch!==hb.fleetAdmission?.epoch)))) hbDisconnect(); // alone again, or moved to another copy (budget)
         if (want && !room) await hbConnect(hb.copy, g);
+        return {copy:hb.copy,prefix:hbNet.prefix,protocol:hbNet.protocol,leaseBlocked:false};
       } finally { if(g===hb.gen)hb.busy=false; if (active && where === 'harbor') hud(); }
     });
   }
@@ -995,12 +1014,25 @@ export function createPvp(K) {
     try { if (K.dock?.houses?.inHouse) K.dock.houses.exitHouse(); } catch {}
     const leaving=hbLeave(true);
     if(fleetQa){await leaving;hbNet.setProtocol(selected);}
-    hbNet.setPrefix(plan.prefix); hb.wantCopy = plan.wantCopy || 0; hb.copies = []; hb.copy = 0; hb.beatAt = 0; netGate.ok('harbor'); // [cache-queue] a new server choice asks at once
+    hbNet.setPrefix(plan.prefix); hb.wantCopy = plan.wantCopy || 0; hb.copies = []; hb.copy = 0; hb.beatAt = -Infinity; netGate.ok('harbor'); // [cache-queue] a new server choice asks at once
     try { localStorage.setItem('pfp_hb_server', plan.code || ''); } catch {}
-    markInput(); hbTick(performance.now()); // reconnect now, not at the next heartbeat
+    markInput();
+    const generation=hb.gen, seat=hbSeatId;
+    const beat=hbTick(performance.now()); // reconnect now, not at the next heartbeat
     harborUi(); hud();
-    const msg = `⚓ Switched to ${plan.label}`; K.banner?.('⚓ SERVER', esc(msg).slice(0, 60));
-    return { ok: true, msg, prefix: hbNet.prefix, wantCopy: plan.wantCopy || 0, code: plan.code || '' };
+    // The allocator may fall back when an explicit copy is full or over
+    // budget. Never claim we joined a friend before a real seat response.
+    let timer;const joined=await Promise.race([Promise.resolve(beat),new Promise(r=>{timer=setTimeout(()=>r(null),5500);})]);clearTimeout(timer);
+    if(generation!==hb.gen||seat!==hbSeatId||hbNet.prefix!==plan.prefix)return {ok:false,why:'Server choice changed. Try again.'};
+    if(!hb.copy)return {ok:false,why:'Harbor connection pending. Check the server badge or try again.'};
+    const actual=serverLabel({prefix:hbNet.prefix,copy:hb.copy});
+    if(plan.wantCopy>0&&hb.copy!==plan.wantCopy){
+      const why=`Requested Harbor unavailable. Joined ${actual} instead.`;K.banner?.('⚓ SERVER',esc(why).slice(0,90));return {ok:false,why};
+    }
+    if(joined?.leaseBlocked){const why=`${actual}: your previous berth is occupied. Undock to connect.`;K.banner?.('⚓ SERVER',esc(why).slice(0,90));return {ok:false,why};}
+    if(hb.n+hb.s>=2&&!room?.open)return {ok:false,why:`${actual} assigned; multiplayer connection still pending.`};
+    const msg = `⚓ Joined ${actual}`; K.banner?.('⚓ SERVER', esc(msg).slice(0, 60));
+    return { ok: true, msg, prefix: hbNet.prefix, copy:hb.copy, wantCopy: plan.wantCopy || 0, code: plan.code || '' };
   }
   const serverPicker = hbNet && SERVER_PICKER_ON ? createServerPicker({
     info: () => ({ prefix: hbNet.prefix, copy: hb.copy | 0, copies: hb.copies, cap: hb.cap || HARBOR_NET.cap, wantCopy: hb.wantCopy | 0, n: hb.n | 0, pirates: hb.pirates | 0 }),

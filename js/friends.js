@@ -7,6 +7,31 @@ import { escHtml as esc } from './safe.js';
 import { getPulse } from './pulse.js'; // [scale-free] background fr_list rides the shared pulse
 
 export const FR_POLL_OPEN_MS = 8000, FR_POLL_BG_MS = 30000, FR_AUTO_KEY = 'pfp_fr_autojoin';
+// Existing explicit OFF stays off. With no saved choice, accepted public
+// friends on the current protocol are preferred; private/legacy choices
+// still require the existing explicit opt-in.
+export function friendAutoJoinMode(storage){
+ try{storage??=globalThis.localStorage;if(!storage)return 'off';const v=storage.getItem(FR_AUTO_KEY);return v==='0'?'off':v==='1'?'all':v==null?'public':'off';}catch{return 'off';}
+}
+export function eligibleAutoFriends(friends,mode='off',protocol=1){
+ if(mode==='off')return [];
+ return (Array.isArray(friends)?friends:[]).filter(f=>f&&f.on===true&&f.w==='harbor'&&
+   Number.isInteger(f.copy)&&f.copy>=1&&f.copy<=60&&
+   (mode==='all'||(!f.code&&f.protocol===protocol)));
+}
+// Only confirmed friend routing is ahead of the first berth allocation.
+// A missing lookup (including a timeout) never changes protocol.
+export async function initialFriendHarbor({friends,mode,protocol,lookup,prefix='pfp-harbor'}){
+ if(prefix!=='pfp-harbor')return null; // explicit private server/resume wins
+ const f=pickAutoJoin(eligibleAutoFriends(friends,mode,protocol));
+ if(!f)return null;
+ const p=joinPlan(f), target=p.server?.kind==='own'?'pfp-harbor-'+String(p.server.arg).toLowerCase():'pfp-harbor';
+ if(!/^pfp-harbor(-[a-z0-9]{2,12})?$/.test(target))return null;
+ let r;try{r=await lookup(target,p.server.copy);}catch{return null;}
+ if(r?.ok!==true||![0,1].includes(r.protocol)||
+    (f.protocol!=null&&r.protocol!==f.protocol)||(mode!=='all'&&r.protocol!==protocol))return null;
+ return {prefix:target,copy:p.server.copy,protocol:r.protocol};
+}
 export const cleanName = (n) => String(n ?? '').replace(/[<>&"'`\\\u0000-\u001f]/g, '').trim().slice(0, 20);
 
 /** Where I am, for my friends: { w: 'harbor', prefix, copy } | { w: 'arena'|'queue'|'spec', mode } | { w: 'solo' } */
@@ -19,7 +44,7 @@ export function myAt(pv, game) {
     if (pv.lob?.state && pv.lob.state !== 'harbor') return { w: 'queue', mode };
     const h = pv.harborInfo?.() || {};
     
-    return { w: 'harbor', prefix: h.prefix || 'pfp-harbor', copy: h.copy | 0,...(h.fleetCapable?{fleetProtocol:1}:{}) };
+    return { w: 'harbor', prefix: h.prefix || 'pfp-harbor', copy: h.copy | 0,...(h.fleetCapable?{fleetProtocol:1,protocol:h.protocol===0?0:1}:{}) };
   } catch { return { w: 'solo' }; }
 }
 
@@ -47,7 +72,7 @@ export function joinPlan(f, cur = null) {
   if (f.w === 'harbor') {
     if (!(f.copy > 0)) return { ok: false, why: 'their server is still loading · try again in a moment' };
     const prefix = f.code ? `pfp-harbor-${String(f.code).toLowerCase()}` : 'pfp-harbor';
-    if (cur && cur.w === 'harbor' && cur.prefix === prefix && (cur.copy | 0) === (f.copy | 0)) return { ok: false, why: 'you are already on their server', here: true };
+    if (cur && cur.w === 'harbor' && cur.prefix === prefix && (cur.copy | 0) === (f.copy | 0) && (cur.protocol==null||f.protocol==null||cur.protocol===f.protocol)) return { ok: false, why: 'you are already on their server', here: true };
     if (f.full) return { ok: false, why: `their server is full (${f.room_n | 0}/${f.cap || 8})`, full: true };
     return { ok: true, kind: 'harbor', label: f.code ? `OWN · ${f.code}` : `HARBOR #${f.copy | 0}`, server: f.code ? { kind: 'own', arg: f.code, copy: f.copy | 0,...(f.protocol!=null?{protocol:f.protocol}:{}) } : { kind: 'pick', arg: f.copy | 0, copy: f.copy | 0,...(f.protocol!=null?{protocol:f.protocol}:{}) } };
   }
@@ -58,9 +83,10 @@ export function joinPlan(f, cur = null) {
 
 /** AUTO-JOIN: the friend server to drop into (most pirates, not full, public or own), or null. */
 export function pickAutoJoin(friends = [], cur = null) {
-  const ok = (Array.isArray(friends) ? friends : []).filter((f) => f && f.on && f.w === 'harbor' && joinPlan(f, null).ok);
+  const online = (Array.isArray(friends) ? friends : []).filter((f) => f && f.on && f.w === 'harbor');
+  if (cur && online.some(f => joinPlan(f,cur).here)) return null; // stay with a friend even in a full room
+  const ok = online.filter(f=>joinPlan(f,null).ok);
   if (!ok.length) return null;
-  if (cur && ok.some((f) => !joinPlan(f, cur).ok && joinPlan(f, cur).here)) return null; // already with a friend
   ok.sort((a, b) => (b.room_n | 0) - (a.room_n | 0) || String(a.n).localeCompare(String(b.n)));
   return ok[0];
 }
@@ -118,7 +144,7 @@ export function createFriends(api) {
   let el = null, tab = 'friends', data = { me: '', friends: [], incoming: [], outgoing: [] }, loaded = false, busy = '', lastPoll = 0, polling = false;
   let search = { q: '', rows: null }, searchRevision = 0, online = null, sureRemove = '', autoDone = false, seenIncoming = new Set(), firstList = true, dot = null;
   let opener = null;
-  const auto = () => { try { return localStorage.getItem(FR_AUTO_KEY) === '1'; } catch { return false; } };
+  const auto = () => friendAutoJoinMode() !== 'off';
   const setAuto = (v) => { try { localStorage.setItem(FR_AUTO_KEY, v ? '1' : '0'); } catch {} };
   const toast = (m, ms = 2200) => { try { api.toast?.(m, ms); } catch {} };
   const isOpen = () => !!el && !el.hidden;
@@ -290,7 +316,7 @@ export function createFriends(api) {
     if (!p.ok) { if (!quiet) toast(esc(p.why), 2600); return p; }
     busy = n; if (isOpen()) draw();
     let r; try { r = await api.join(p, f); } catch (e) { r = { ok: false, why: e?.message || 'could not join' }; } finally { busy = ''; }
-    if (r?.ok) { close(); toast(`👥 ${quiet ? 'AUTO-JOIN · ' : ''}Joining <b>${esc(f.n)}</b> · ${esc(p.label)}`, 2600); }
+    if (r?.ok) { close(); toast(`👥 ${quiet ? 'AUTO-JOIN · ' : ''}${p.kind==='harbor'?'Joined':'Joining'} <b>${esc(f.n)}</b> · ${esc(p.label)}`, 2600); }
     else if (!quiet) toast(esc(r?.why || 'could not join'), 2600);
     if (isOpen()) draw();
     return r;
@@ -299,7 +325,9 @@ export function createFriends(api) {
   function maybeAutoJoin() {
     if (autoDone || !auto()) return; const cur = api.at?.(); if (!cur || cur.w !== 'harbor' || !(cur.copy > 0)) return;
     if (typeof window !== 'undefined' && window.__pfpResume) { autoDone = true; return; } // a phone-reload resume puts you back where you were: that wins
-    autoDone = true; const f = pickAutoJoin(data.friends, cur); if (f) joinFriend(f.n, true);
+    autoDone = true; const mode=friendAutoJoinMode();
+    if(mode==='public'&&cur.prefix!=='pfp-harbor')return;
+    const f = pickAutoJoin(eligibleAutoFriends(data.friends,mode,cur.protocol??cur.fleetProtocol??1), cur); if (f) joinFriend(f.n, true);
   }
   function tick(now = performanceNow()) {
     if (typeof document !== 'undefined' && document.hidden) return;
