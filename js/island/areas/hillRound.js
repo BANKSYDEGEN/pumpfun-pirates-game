@@ -867,8 +867,13 @@ export default {
         if (t.i%4===1) k.pn+=3;
         if (t.i%6===0) k.pn+=2;
       }
-      // tall pennants on the four fort towers + gatehouse: the silhouette reads from the street
-      for (const [x, z, c] of [[-421, -57, 0xd8322f], [-395, -57, 0x111111], [-421, -31, 0x111111], [-395, -31, 0xd8322f]]) { W(k, cyl(0.06, 0.07, 5, 5), 0x5e3b20, M(x, 49.5 + 2.5, z), false); { const fm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.7), pfpFlagMaterial()); fm.position.set(x, 53.1, z + 1.3); fm.rotation.y = Math.PI / 2; near.add(fm); } /* [hilltop] Pumpfun Pirates flags */ W(k, new THREE.SphereGeometry(0.18, 6, 4), C.GOLD, M(x, 54.6, z), false); }
+      // The fort owns its current wall-mounted colours and courtyard mast.
+      // This district used to add a second set of roof-height standards
+      // for the obsolete roofed towers: all four hang above the open fort.
+      // Preserve the two old Kit slots per corner and the four unnamed
+      // sibling slots (saved Build Mode paths include their sibling index).
+      k.pn+=8;
+      for(let i=0;i<4;i++)near.add(new THREE.Object3D());
       // the castle approach: hedge + flower borders down both sides of the fort stair (outside its parapets) and topiary at the foot
       for (let z = -70; z < -47; z += 2.2) for (const s of [-1, 1]) { const x = -434 + s * 3.4; if(clearCastleDressing(x,z)) continue; const g = H(x, z), r = 0.55 + hash(z, s) * 0.15;
         k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.15, z * s), 0x3f7d2c, { m: M(x, g + r * 0.7, z, 0, 0, 0, [1, 0.85, 1.5]), outline: false });

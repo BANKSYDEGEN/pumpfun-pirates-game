@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1420'; // Physical player ship boarding and New Year tower collision
+const VERSION = 'pfp-v1421'; // Remove obsolete floating Citadel district flags
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -839,7 +839,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1420",
+  "version": "v1421",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "0be8e7b1254251aaaf14c1f3d919e54f405f66eddab0f53a91c60b97f5ad1727",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "768c36b26e02412fc25892a9e6ed74d40203633faf0d572bdbddb6ffa19f739d",
+    "./index.html": "fc19d0171b00ef0bc850a14344fa4dda1526da679f480e3d489bcdb37410050d",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -862,7 +862,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "c0210e6bd640f340cb764bdf432504da60e11ba3ee0c266e3567e56937ba0922",
+    "./js/buildVersion.js": "b9c10c876a396ccd5079d68fd13cf8f078cf84997ff70124291eb1888c58a56d",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -963,7 +963,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/areas/cottages.js": "f9a6d173c0676fa35726995801f28b8c4a0062b7f1d25ca6c93c658379a5e5c5",
     "./js/island/areas/fort.js": "89b6e17f9a020daddaab5d477abb29a60cfb5ede43d1759f86e1e5446fc2fca3",
     "./js/island/areas/gillyLanding.js": "479e32bed24b4340a63c2859ff1066bc82c4dee8593920f4cd6d0b9465cf3e66",
-    "./js/island/areas/hillRound.js": "d0d1d8d66a461a611e96bd535a07f10c750546e5ae45ce08eec6536dc2e64071",
+    "./js/island/areas/hillRound.js": "c8a52319e7411382d4c67416eb926ca75a70c8668bd9ecfd251641bba8a7840a",
     "./js/island/areas/index.js": "d765745cab61c324258e8db2fee4b41cecc2cb87fd3aabfb468d1e605ec061db",
     "./js/island/areas/jungle.js": "32b739ae46d8f0f17f5a6edcff7f46ec4b1b70c7364141ff243b269074024308",
     "./js/island/areas/lagoon.js": "ca28e101db23d9fa320b5c129405463bf0a30f863e4788ce1c45aecd7508ad17",
