@@ -46,7 +46,7 @@ test('optional title media uses supported phone graphic preference in 360 combin
   const r=await run(d,q,saved);const capable=(d.mem>=8||d.titleProbe)&&d.cores>=6;const wantPoster=d.phone&&(!capable||pref==='low');
   assert.equal(r.posterOnly,wantPoster,d.name+' q='+q+' saved='+saved);
   assert.equal(r.requests.length,wantPoster?0:1,d.name+' actual passage src assignment');
-  if(!wantPoster)assert.equal(r.requests[0],'assets/passage/flyover-'+(d.portrait?'portrait':'wide')+'-v1424.mp4');
+  if(!wantPoster)assert.equal(r.requests[0],'assets/passage/flyover-'+(d.portrait?'portrait':'wide')+'-v1427.mp4');
   tested++;
  }
  assert.equal(tested,360);

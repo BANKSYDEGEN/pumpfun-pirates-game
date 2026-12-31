@@ -208,7 +208,7 @@
       } : null;
       priming=true;
       v.preload = isHD() ? 'auto' : 'metadata';
-      v.src = 'assets/passage/flyover-'+options[candidate]+'-v1424.mp4';
+      v.src = 'assets/passage/flyover-'+options[candidate]+'-v1427.mp4';
       if (!isHD() || !framed || !v.buffered) return begin();
       // Let a short runway build behind the poster. This timer controls only
       // the optional video, never the Enter button or the scene's readiness.
