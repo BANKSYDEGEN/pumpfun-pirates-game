@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1434'; // ship supply chest receipts
+const VERSION = 'pfp-v1435'; // coordinated ship weather-deck pigments
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -844,7 +844,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1434",
+  "version": "v1435",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -854,7 +854,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "0be8e7b1254251aaaf14c1f3d919e54f405f66eddab0f53a91c60b97f5ad1727",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "8ba417443bf7a09ff7acb4bdce81b1f409d916c3975d3e0b04080e98d7a734d6",
+    "./index.html": "bbff42fb7df225de4a7b90a8003a55b7ff4e04af0d79a19750ebe6167a88d05a",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -867,7 +867,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "dff2674bf1c26dc9a5450863ead558d8ff93168636e1c9063cdb5adde487c2f0",
+    "./js/buildVersion.js": "7f82aee1e9759db28d90990044174b6db9cf522f705b167a066425e0ef01da5d",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1155,7 +1155,7 @@ const RELEASE_INTEGRITY = {
     "./js/shipPartsCatalog.js": "35b370f5456ad93e4124e13d5e125b29ac3c8f9ea85f4abadd0a01cb0c228bdf",
     "./js/shipProgression.js": "02255e656055b147a70a1e79d59a2acaec70fe8bd09f9a19f3cac04b0081412f",
     "./js/shipWorkshopUpgrades.js": "95607ec02ecbde8d015a272916906cd4febf6bc03911108ce8e4dcacfd05c0b2",
-    "./js/ships.js": "e6d47b3b931ca5382b8ee11c66e7f3668319c29698dcf102dbdf076880d72ab6",
+    "./js/ships.js": "a81e7df6ec704fa2ea772ebf153ce915330fc79ffc6df14d263cecc6392618db",
     "./js/shop.js": "d6ee69a2f640ac895e29939220577c76e3905e0f5d52051e92e6c2ec63ed2681",
     "./js/shopCatalog.js": "3e122eeefc06ca001722b8e0a41852700e8bcd64c1bb42a11b95fe80b659a2a8",
     "./js/skins.js": "3d8849a3c52fdd11885ff7d00e2382c3336fedfcc2b67673c69355a8706d12e3",
@@ -1223,7 +1223,7 @@ const RELEASE_INTEGRITY = {
     "./js/island/thornTrail.js": "9e81463ae5451b1fc29089cc033b40874457fcc112561ff650d46c0c5481eb6c",
     "./js/island/gateJunction.js": "b76a4eeff020a198834cb6592d45bf58ec3e5b907abbd6e588473cd6effdd6dc",
     "./js/island/art.js": "15a4bf54491bdc124bfa8123a486cfb9ff483c52210aa577eaeb389e8420233f",
-    "./js/shipJoinery.js": "e011e931a80194716b7935ffc21d8ab174bd5ac130aead56f09f8148385b9375",
+    "./js/shipJoinery.js": "009f44724f7865489688137af9c123a4ffe622abb9ef38a21aa14afa56c3bfd0",
     "./js/island/casinoClub.js": "04a55e55a65ca964b190ea3385959d5d2c5c9cee3ef3f5c46f0e73de400f058b",
     "./js/island/kit.js": "1e884656bcde95a95873706df07b999a6fc015cfad380fe3b2ab12c4c2c4ca17",
     "./js/onfoot/coliseumSpectators.js": "9a37843a94dd9117eaf59d6b24ba88b596526a4e7d186107059719a313b52f36",

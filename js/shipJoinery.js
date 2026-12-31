@@ -1,5 +1,6 @@
 // Authored maker palette and enamel medallions. One small mip chain per
-// visible livery, shared across hull sizes and cabin previews. No weather-deck shader.
+// visible livery, shared across hull sizes and cabin previews. The weather deck
+// gets a coordinated material pigment without another shader or texture.
 import * as THREE from 'three';
 
 // laid deck, mahogany/painted panels, upholstery, bullion, silks, dark enamel
@@ -32,6 +33,26 @@ for(const [id,list] of Object.entries(stains)){
   swatches.set(id,{deck,wood,cloth,trim,accent,ink});
 }
 export const joinery = id => swatches.get(id);
+
+// Exterior stains over the shared weathered oak. The cabin palette supplies
+// the character of the stain, but exposed timber must still read as wood in
+// daylight and at dusk. Each color is a bounded sRGB multiplier; standard
+// hulls, enemies and custom paint retain their existing neutral deck.
+export const WEATHER_DECK_TINTS=Object.freeze({
+ classic:0xffffff, parchment:0xfff4dc, blood:0xdaa9a0, midnight:0xaaaab8,
+ navy:0xe2cbb9, degen:0xc6c9a4, seagreen:0xd5e6d4, coral:0xffdbca,
+ storm:0xc6d4e8, admiral:0xf5e4bd, kraken:0xc2afca, ghost:0xa2cbd1,
+ golden:0xffd18d, flaming:0xc59b88, diamond:0xd8e1fa, commodore:0xcec5aa,
+ opal:0xf0dbee, celestial:0xc3b5df, sunking:0xffbc86, leviathan:0xb1c4c7,
+ poseidon:0xc8daf0
+});
+export function weatherDeckTint(scheme){
+ if(scheme==='commodore')return WEATHER_DECK_TINTS.commodore;
+ if(typeof scheme!=='string'||!scheme.startsWith('skin_'))return WEATHER_DECK_TINTS.classic;
+ const id=scheme.slice(5).replace(/_moonlit$/,'');
+ return Object.hasOwn(WEATHER_DECK_TINTS,id)?WEATHER_DECK_TINTS[id]:WEATHER_DECK_TINTS.classic;
+}
+
 
 // Draw at design scale, with a neutral gutter for the coarsest mips.
 // No reliance on text, installed fonts, external images or SVG downloads.

@@ -23,6 +23,7 @@ import { toon, glowMat, outlineFor, deckPlankTexture, clothTexture } from './too
 import { shipWood as woodTexture, shipBrass as goldTexture, shipIron as metalTexture, flaxCanvas, saltDeck, proceduralDeckTexture } from './shipFinish.js';
 import { KIT, kitOn, geo as kitGeo, dressMaterial, dressWoodFinish, aoTwin } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
 import { gfxFlags } from './phoneMode.js';
+import {weatherDeckTint} from './shipJoinery.js';
 const MEAN_RGB = new WeakMap(); // [perf2] texture image -> its mean RGBA (flatten)
 
 // shared wind clock for the sail vertex ripple (main loop sets value)
@@ -117,7 +118,7 @@ function* kit(name, mainSailMap, art = false) {
     S,
     hull: toon(0xffffff, hullTex, { side: THREE.DoubleSide }),
     cabin: toon(0xffffff, cabinTex),
-    deck: toon(0xffffff, deckTex),
+    deck: toon(weatherDeckTint(name), deckTex), // shared grain and normals; per-livery pigment only
     mast: toon(0xffffff, mastTexture()),
     iron: Object.assign(toon(0xffffff, ironTex), { name: 'ship-iron' }), // [Raul] named: tools/ship_tests/crew_walk.py finds the guns by it
     gold: toon(0xffffff, goldTex),
