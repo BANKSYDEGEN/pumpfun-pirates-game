@@ -3,7 +3,7 @@ import { STREET_BOUNCE } from './courtFinish.js';
 import { aboveTop, topY, topIndex, roofBand, wharfCrates, leavingBox } from './climbTops.js';
 import { THORN_BRIDGE, thornTrail } from './thornTrail.js';
 import { buildThornBridge } from './thornBridge.js';
-import {walkField,plankPose,gradeWalks} from './walkField.js';
+import {walkField,plankPose,gradeWalks,trailSurvey} from './walkField.js';
 import { SOUTH_ON, COAST_LIGHTS, STATIONS, southLight, sandbarSpec, gradeSouth, clearSouth } from './areas/southSites.js';
 import { inStronghold, strongholdHit, strongholdCeiling, PILLY_BATTERY } from './areas/pillyStronghold.js';
 import { southHit } from './areas/southCoast.js';
@@ -563,7 +563,7 @@ const _roadMaskCache = {};
 export function roadMask(low) {
   const step = low ? 1.5 : 1;
   if (_roadMaskCache[step]) return _roadMaskCache[step];
-  const field=walkField({x0:X0,z0:Z0,nx:NX,nz:NZ,cell:G,step,paint:PAINTM,protectRoutes:true});
+  const field=walkField({x0:X0,z0:Z0,nx:NX,nz:NZ,cell:G,step,paint:visiblePaint,protectRoutes:true});
   const radius=TRAIL_WIDTH/2;
   const widthAt=(x,z,w)=>{
     // Taper into the existing parapets instead of painting over their sides.
@@ -1242,15 +1242,33 @@ export function pieceBlockers(box, off) { const hit = (x, z) => x >= box.min.x -
   for (const o of [...CIRC, ...BOXES]) if (!o.retiredCurb && !o.retiredSkullRear && !o.retiredRouteStair && !o.retiredRouteProp && hit(o.x, o.z)) { o.off = off; n++; } return n; }
 const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; if (old && old !== EMPTY_CHUNK_GEO) old.dispose(); } } }
+const trails=COASTM && RB_ON && RBB_ON
+  ? trailSurvey((x,z)=>IDX((x-X0)/G,(z-Z0)/G)) : null;
+const TRAIL_SHIFT=trails?.shift ?? new Map();
+if(trails)for(const [q,cm] of trails.shelf){
+  if(!WALK_ORIGINAL.has(q))WALK_ORIGINAL.set(q,Hg[q]);
+  Hg[q]=cm/100;
+}
+// Keep the original paint in the editor's undo and network snapshots.
+// Only the terrain, path mask, grass and minimap read the visible paint.
+const visiblePaint={
+  get size(){return PAINTM.size;},
+  keys:()=>PAINTM.keys(),
+  get(q){
+    const v=PAINTM.get(q);
+    if(v?.[0]===6 && trails?.oldStone.get(q)===Math.round(v[1]*100))return;
+    return v;
+  }
+};
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
   // A reset uses the new surface, even where the editor's saved zero
   // reference is offset. Preserve the old brush behaviour outside D3.
-  brushHeight(q) { return BATTERY_EDIT_BASE.has(q)||GORGE_BASE.has(q)||OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q)||NORTH_FOLD_BASE.has(q) ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
+  brushHeight(q) { return BATTERY_EDIT_BASE.has(q)||GORGE_BASE.has(q)||OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q)||NORTH_FOLD_BASE.has(q)||TRAIL_SHIFT.has(q)||trails?.shelf.has(q) ? Hg[q] : this.base(q)+(DELTA.get(q)||0); },
   brushDelta(q, y) {
-    const d=y-this.base(q);
+    const d=y-this.editBase(q);
     if((OFFSHORE_EDIT_BASE[q]||PEAK_EDIT_BASE.has(q)) && Math.abs(d)>30 && !DELTA.has(q)) return 0; // don't turn a deep, unedited floor into a shallow spike
-    if(!GORGE_BASE.has(q)&&!OFFSHORE_EDIT_BASE[q]&&!PEAK_EDIT_BASE.has(q)&&!NORTH_FOLD_BASE.has(q)) return d;
+    if(!GORGE_BASE.has(q)&&!OFFSHORE_EDIT_BASE[q]&&!PEAK_EDIT_BASE.has(q)&&!NORTH_FOLD_BASE.has(q)&&!TRAIL_SHIFT.has(q)&&!trails?.shelf.has(q)) return d;
     // terrain_put clips the serialized delta to ±30m. Use the same range
     // before local display and never let a non-reset stroke round to the
     // distinguished zero sentinel on a surveyed cell.
@@ -1259,11 +1277,13 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
       return (clamped || DELTA.get(q) || 1)<0 ? -.01 : .01;
     return clamped;
   },
+  // Keep base() as the pre-grade survey for terrain tools and route checks.
+  editBase(q) { return this.base(q)+(TRAIL_SHIFT.get(q)||0)/100; },
   base(q) { return NORTH_FOLD_BASE.get(q) ?? PEAK_EDIT_BASE.get(q) ?? GORGE_BASE.get(q) ?? skullRoof.get(q) ?? MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? BATTERY_EDIT_BASE.get(q) ?? (OFFSHORE_EDIT_BASE[q] || (Hb ? Hb[q] : Hg[q])); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
-    for (const [q, d] of entries) { const v = Math.abs(d) < 0.005 ? 0 : d; if (v) DELTA.set(q, v); else DELTA.delete(q); Hg[q] = fittedBatteryHeight(q,(v ? this.base(q) : Hb[q]) + v);
+    for (const [q, d] of entries) { const v = Math.abs(d) < 0.005 ? 0 : d; if (v) DELTA.set(q, v); else DELTA.delete(q); Hg[q] = fittedBatteryHeight(q,(v ? this.editBase(q) : Hb[q]) + v);
       const i = q % (NX + 1), j = (q - i) / (NX + 1), ci = Math.floor(i / CH), cj = Math.floor(j / CH);
       dirty.add(ci + ',' + cj); if (i % CH === 0 && ci > 0) dirty.add((ci - 1) + ',' + cj); if (j % CH === 0 && cj > 0) dirty.add(ci + ',' + (cj - 1)); if (i % CH === 0 && j % CH === 0 && ci > 0 && cj > 0) dirty.add((ci - 1) + ',' + (cj - 1)); }
     rebuild(dirty); return dirty.size; },
@@ -1412,7 +1432,7 @@ export function onWalkway(x, z, pad = 1.5) {
   if (gridAt(TRg, x, z) < 3.4 + pad || gridAt(STg, x, z) < STREET.half + 1.6 + pad) return true;
   try { if (COASTM && BA.onPath(...CO.w2t(x, z)) > 0.15) return true; } catch {}
   if (PAINTM.size) { const r = Math.ceil((1.5 + pad) / G), i0 = Math.round((x - X0) / G), j0 = Math.round((z - Z0) / G);
-    for (let j = j0 - r; j <= j0 + r; j++) for (let i = i0 - r; i <= i0 + r; i++) { if (i < 0 || j < 0 || i > NX || j > NZ) continue; const v = PAINTM.get(IDX(i, j)); if (v && v[0] === 6 && v[1] > 0.3) return true; } }
+    for (let j = j0 - r; j <= j0 + r; j++) for (let i = i0 - r; i <= i0 + r; i++) { if (i < 0 || j < 0 || i > NX || j > NZ) continue; const v = visiblePaint.get(IDX(i, j)); if (v && v[0] === 6 && v[1] > 0.3) return true; } }
   return false;
 }
 
@@ -1605,7 +1625,7 @@ function sampleTerrainPaint(ii,jj,x,z,y,weights,pigment,strata){
   if(strata)strata.get(ii,jj,weights);else splatAt(ii,jj,weights);
   const wetBank=inSummit(x,z) ? dressSummit(x,z,weights) : 0;
   if(x>=40&&x<=153&&z>=118&&z<=241)dressSkullTerrain(x,z,slopeAt(ii,jj),weights);
-  const pv = PAINTM.get(IDX(ii,jj));
+  const pv = visiblePaint.get(IDX(ii,jj));
   if(pv&&pv[0]!==6){const a=Math.min(1,pv[1]);for(let k=0;k<8;k++)weights[k]*=1-a;weights[pv[0]]+=a;}
   const mm = 0.9 + 0.2 * fbm(x * 0.017 + 3, z * 0.017, 3), gv = fbm(x * 0.03, z * 0.03 + 5, 2);
   const coast=COASTM&&HARBOR_SURFACE_ON?harborSurfaceBlend(x,z)*(1-(pv?.[1]||0)):0;
@@ -2412,7 +2432,7 @@ export function meadowGroundAllowed(x,z,weight=new Float32Array(8),probe={}){
     areaDeckAt(x,z)!==null||hitCollider(x,z,.45)||mainMoleDeckAt(x,z)!==null||
     coveDeckAt(x,z)!==null)return false;
   const i=Math.round((x-X0)/G),j=Math.round((z-Z0)/G),q=IDX(i,j);
-  const paint=PAINTM.get(q);
+  const paint=visiblePaint.get(q);
   if(paint&&paint[0]!==2&&paint[1]>.3)return false;
   splatAt(i,j,weight);
   if(inSummit(x,z))dressSummit(x,z,weight);
@@ -2433,7 +2453,7 @@ export function meadowOutdoorPathAnchor(x,z,y,probe={}){
     waterAt(x,z,probe)!==null||areaDeckAt(x,z)!==null||hitCollider(x,z,.45)||
     mainMoleDeckAt(x,z)!==null||coveDeckAt(x,z)!==null||inStronghold(x,z)||
     (COTTAGES_ON&&cottageClearAt(x,z))||skullTunnelGround(x,z,y)!==null)return false;
-  const i=Math.round((x-X0)/G),j=Math.round((z-Z0)/G),q=IDX(i,j),paint=PAINTM.get(q);
+  const i=Math.round((x-X0)/G),j=Math.round((z-Z0)/G),q=IDX(i,j),paint=visiblePaint.get(q);
   return !(paint&&paint[0]!==2&&paint[1]>.3);
 }
 
@@ -3727,7 +3747,7 @@ export function mapPixel(x, z, out) {
   if (h < 0.3) { out.set(0x3fc6c9).lerp(_mc.set(0x1f8fb0), sm(0.3, -4, h)); return 2; }
   const fresh=mapFreshWaterAt(x,z);
   if (fresh) { out.set(fresh===1?0x278eaa:0x48b5c2); return 2; }
-  colorAt(i, j, out); const pm = PAINTM.get(q); if (pm) out.lerp(SPLAT_C[pm[0]] || out, Math.min(1, pm[1])); // [minimap-themes] build-mode PAINT shows on the maps
+  colorAt(i, j, out); const pm = visiblePaint.get(q); if (pm) out.lerp(SPLAT_C[pm[0]] || out, Math.min(1, pm[1])); // [minimap-themes] build-mode PAINT shows on the maps
   return slopeAt(i, j) > WALK_RULES.slope ? 1 : 0;
 }
 export const MAP_PATHS = () => ({ A: CRIMSON_WALK, ASegments: RB_ON && RBB_ON ? (EAST_SPUR.length ? [CRIMSON_WALK,EAST_SPUR] : [CRIMSON_WALK]) : TRAIL_A_PAINT, B: TRAILS.B, roundabout: RB_ON, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
