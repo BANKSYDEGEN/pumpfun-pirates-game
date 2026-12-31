@@ -79,7 +79,7 @@ test('loading uses a poster on memory-sensitive devices and leaves regular playb
     ['iPhone OS 15_7',undefined,false,true],['iPhone OS 17_1',undefined,false,false],
     ['Android',4,false,true],['Android',8,false,false],['Win',4,false,false],['Win',16,true,true]
   ]) {
-    const ctx={navigator:{userAgent:ua,deviceMemory:ram},location:{search:''},URLSearchParams,
+    const ctx={navigator:{userAgent:ua,deviceMemory:ram,hardwareConcurrency:6},location:{search:''},URLSearchParams,
       document:{head:{appendChild(){}},createElement:()=>({})},matchMedia:()=>({matches:false}),
       sessionStorage:{getItem:()=>recovery?JSON.stringify({n:1,ts:Date.now()}):null}};
     vm.runInNewContext(code,ctx);

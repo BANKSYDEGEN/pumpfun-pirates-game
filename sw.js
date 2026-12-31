@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1424'; // Extended noclip skyline and corrected harbor flyover
+const VERSION = 'pfp-v1425'; // Hardware-checked title flyover on recent iPhones and iPads
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -839,7 +839,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1424",
+  "version": "v1425",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "0be8e7b1254251aaaf14c1f3d919e54f405f66eddab0f53a91c60b97f5ad1727",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "c24d67801a009a56220b1dfc7288641edf77f36c61777aca705b3a7080a7704a",
+    "./index.html": "ebcef1234d7c369a1221d636115b40ac94875b1e73768b6056e1153dd3151973",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -860,9 +860,9 @@ const RELEASE_INTEGRITY = {
     "./js/adminWorld.js": "e8ad8b3b7d13822e7ccebe7e0f2c3886780d00076ffc2df42c670064c2a03daf",
     "./js/audio.js": "c4a87f697924c3f8dc86e719a88fba0bb283730f01db95c9689ae95f14e5258a",
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
-    "./js/boot.js": "cc1b4469409bd97a26d51b0aacfcbec0856910151675462bacded973a15d8daf",
+    "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "c02b05efaa28fcb05b8871d123ed7548e20367c5f6fdeee717b4b84e2d27621a",
+    "./js/buildVersion.js": "cd0eeb4e02b31ceed7a9f9c0fccc63e7100abed60be747f4189e55805fb7f8cb",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1105,7 +1105,7 @@ const RELEASE_INTEGRITY = {
     "./js/onfoot/v8Motion.js": "9d81e622734e68987e92e36357fe4442529e754fba8ce223c2cc7f5623319929",
     "./js/onfoot/walker.js": "fbbffb39837ed28fbba1de8624bcd7fb9d0c6996de82e8df6d89abffc4ec6cd9",
     "./js/parrotFlight.js": "dbd3f04c2a911167b11705fb2ce491debaab88c5f8019fd5fc79ceac16943f57",
-    "./js/passage.js": "fe60aade9cf099542d4246dd5e767c7c963b6a5e97c982d3217db460d8455c97",
+    "./js/passage.js": "61af5d9cc3312845675a3ec3917667271fb0d05148dca6d2fc0ed9de828ec401",
     "./js/perfDiagnostic.js": "1da05c5f284fba4623619303a34467cb0116401def3d66d0b28b744c0957a5a7",
     "./js/phoneMode.js": "01f23563e3af52114b585a904b30638497efeb9adb96db6a3eb23986b6745353",
     "./js/pillyBroadside.js": "e88db2b15c584b234246396c31faaf04fde12ee0808f6107f3f39e92d7ab4cbe",

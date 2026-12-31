@@ -36,11 +36,16 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
   // older iOS, phones with limited memory and a graphics recovery boot.
   var os = /(?:iPhone|iPad|iPod).*?OS (\d+)[_.]/i.exec(ua);
   var memory = navigator.deviceMemory;
-  // Unknown-memory Safari must not opt into a decoder during startup.
-  // Only an explicitly capable phone may use the optional title movie.
-  var videoCapable = memory >= 8 && (navigator.hardwareConcurrency || 0) >= 6 &&
-    (!os || Number(os[1]) >= 17) && choice !== 'low';
-  globalThis.__pfpPosterOnly = !!(safe || (phone && !videoCapable));
+  // Safari omits deviceMemory. On recent iOS allow a title-only decode
+  // probe. passage.js must confirm efficient hardware playback before
+  // fetching anything and release it before the Harbor uploads start.
+  var ipad = /\bMacintosh\b/i.test(ua) && navigator.maxTouchPoints > 1;
+  var iosVersion = os || (ipad && /Version\/(\d+)\./i.exec(ua));
+  var eligible = !safe && choice !== 'low' && (navigator.hardwareConcurrency || 0) >= 6;
+  var videoCapable = eligible && memory >= 8 && (!os || Number(os[1]) >= 17);
+  var titleProbe = phone && eligible && memory == null && iosVersion && Number(iosVersion[1]) >= 17;
+  globalThis.__pfpTitleProbeOnly = !!titleProbe;
+  globalThis.__pfpPosterOnly = !!(safe || (phone && !videoCapable && !titleProbe));
   // The renderer rejects unavailable quality settings before considering the
   // saved preference (phoneMode.js + main.js). Do the same for these early
   // hints: downloading the other kit would compete with the real kit's files.

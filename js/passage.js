@@ -9,6 +9,7 @@
   const handheld = matchMedia('(pointer: coarse), (orientation: portrait)');
   const portrait = matchMedia('(orientation: portrait)');
   const connection = navigator.connection;
+  const titleProbeOnly = !!globalThis.__pfpTitleProbeOnly;
   let film = null, blocked = false, pending = 0, stage = '';
   let stallTimer = 0, waiting = false, priming = false;
   let primeTimer = 0, starveTimer = 0, still = null;
@@ -76,7 +77,7 @@
     const contentType = p => 'video/mp4; codecs="avc1.'+p.codec+'"';
     const supports = name => !!v.canPlayType(contentType(profiles[name]));
     const add = name => { if (supports(name) && !options.includes(name)) options.push(name); };
-    const mobile = handheld.matches;
+    const mobile = titleProbeOnly || handheld.matches;
     const framed = typeof v.requestVideoFrameCallback === 'function';
     const pixels = innerWidth * Math.min(devicePixelRatio || 1, 2.5);
     const cap = navigator.mediaCapabilities;
@@ -116,7 +117,10 @@
     if (slowLink() && connection?.downlink>0 && connection.downlink<1.5) {
       blocked=true; return stop();
     }
-    add('lite');
+    // On iOS with unknown memory, require an efficient decoder for Lite
+    // too. Probe only the profile here, never fetch a second movie up front.
+    if (!titleProbeOnly || (supports('lite') && await smooth('lite'))) add('lite');
+    if (cancelled()) { if(film===v)stop(); return; }
     let candidate = 0, loadSeq = 0;
     const active = () => film === v && playingStage();
     const isHD = () => options[candidate] === 'hd';
@@ -227,6 +231,7 @@
   }
   function sync() {
     stage = root.dataset.arrival || 'off';
+    if (titleProbeOnly && stage !== 'title') return stop();
     if (!allowed() || stage === 'off' || stage === 'boot' || stage === 'failed') return stop();
     // A single commercial continues from title through admission and Harbor
     // preparation. Never make the game wait for decoding or buffering.

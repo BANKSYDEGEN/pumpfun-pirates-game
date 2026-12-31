@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const src=readFileSync(new URL('../js/passage.js',import.meta.url),'utf8');
 
-function scene({modern=false,cores=8,memory=8,width=1545,dpr=1,phone=false,portrait=phone&&width<600,caps=null,net='4g',downlink,saveData=false,reduce=false,posterOnly=false,mp4=true,webm=true,denied=false}={}){
+function scene({titleProbeOnly=false,modern=false,cores=8,memory=8,width=1545,dpr=1,phone=false,portrait=phone&&width<600,caps=null,net='4g',downlink,saveData=false,reduce=false,posterOnly=false,mp4=true,webm=true,denied=false}={}){
  let film,observe, timers=new Map(), id=0, clock=0;const media=[], events={},connectionEvents={};
  const connection={effectiveType:net,downlink,saveData,addEventListener(type,fn){connectionEvents[type]=fn;}};
  const art={appendChild(v){film=v;v.isConnected=true;}}, shell={dataset:{},querySelector(){return art;}};
@@ -24,7 +24,7 @@ function scene({modern=false,cores=8,memory=8,width=1545,dpr=1,phone=false,portr
   play(){this.paused=false;media.push(this.src);return denied?Promise.reject(Object.assign(Error('not allowed'),{name:typeof denied==='string'?denied:'Error'})):Promise.resolve()},pause(){this.paused=true;this.onpause?.();}};},
  addEventListener(type,fn){events[type]=fn}};
  const ctx={document:doc,navigator:{connection,hardwareConcurrency:cores,deviceMemory:memory,mediaCapabilities:caps&&{decodingInfo:caps}},matchMedia,innerWidth:width,devicePixelRatio:dpr,
-  __pfpPosterOnly:posterOnly,setTimeout(fn,delay=0){timers.set(++id,{fn,at:clock+delay});return id;},clearTimeout:n=>timers.delete(n),
+  __pfpPosterOnly:posterOnly,__pfpTitleProbeOnly:titleProbeOnly,setTimeout(fn,delay=0){timers.set(++id,{fn,at:clock+delay});return id;},clearTimeout:n=>timers.delete(n),
   MutationObserver:class{constructor(fn){observe=fn}observe(){}},window:{matchMedia,MutationObserver:true,addEventListener(){}}};
  vm.runInNewContext(src,ctx);
  function advance(ms){const until=clock+ms;for(;;){const next=[...timers].filter(([,v])=>v.at<=until).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;timers.delete(next[0]);clock=next[1].at;next[1].fn();}clock=until;}
@@ -119,4 +119,23 @@ test('entry never switches sources, slow sustained wait yields poster',async()=>
  const t=await open(),v=present(t);t.stage('joining');t.network('3g',1.2);v.readyState=2;v.onwaiting();t.advance(1499);assert.equal(t.film(),v);
  t.advance(1);assert.equal(t.film(),null);assert.equal(t.media.length,1);
  const a=await open(),m=present(a);a.stage('joining');m.onerror();assert.equal(a.film(),null);assert.equal(a.media.length,1);
+});
+
+test('iOS title-only mode requires efficient decode even with a fine pointer, and releases on Enter',async()=>{
+ for(const phone of [true,false]){
+  const op={titleProbeOnly:true,phone,width:phone?390:1366};
+  for(const caps of [null,async()=>{throw Error('no probe')},async()=>({...await ok(),smooth:false}),
+    async()=>({...await ok(),supported:false}),async()=>({...await ok(),powerEfficient:false})]){
+   assert.deepEqual((await open({...op,caps})).media,[]);
+  }
+  const t=await open({...op,caps:ok});
+  assert.deepEqual(t.media,[url(phone?'portrait':'wide')]);
+  const v=present(t);t.stage('joining');t.stage('harbor');
+  assert.equal(t.film(),null);assert.equal(v.src,'');assert.ok(v.paused);
+  const fallback=await open({...op,caps:ok});fallback.film().onerror();
+  assert.deepEqual(fallback.media,[url(phone?'portrait':'wide'),url('lite')]);
+  const noLite=await open({...op,caps:async q=>({...await ok(),powerEfficient:q.video.width!==1024})});
+  noLite.film().onerror();
+  assert.equal(noLite.media.length,1);assert.equal(noLite.film(),null);
+ }
 });

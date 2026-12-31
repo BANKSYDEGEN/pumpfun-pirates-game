@@ -11,7 +11,7 @@ const devices=[
  {name:'android 4GB',ua:'Mozilla/5.0 (Linux; Android 12)',mobile:true,phone:true,mem:4,cores:8,portrait:true},
  {name:'android unknown memory',ua:'Mozilla/5.0 (Linux; Android 14)',mobile:true,phone:true,mem:undefined,cores:8,portrait:true},
  {name:'iPhone legacy',ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 15_7 like Mac OS X)',mobile:true,phone:true,mem:undefined,cores:4,portrait:true},
- {name:'iPhone recent unknown memory',ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X)',mobile:true,phone:true,mem:undefined,cores:8,portrait:true},
+ {name:'iPhone recent unknown memory',titleProbe:true,ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X)',mobile:true,phone:true,mem:undefined,cores:8,portrait:true},
  {name:'Mac touch iPad unknown memory',ua:'Mozilla/5.0 (Macintosh; Intel Mac OS X)',mobile:true,phone:true,mem:undefined,cores:8,portrait:false,touch:5},
  {name:'desktop ultra',ua:'Mozilla/5.0 Windows NT 10.0',mobile:false,phone:false,mem:8,cores:16,portrait:false},
  {name:'desktop low-memory',ua:'Mozilla/5.0 Windows NT 10.0',mobile:false,phone:false,mem:2,cores:4,portrait:false},
@@ -43,10 +43,10 @@ test('optional title media uses supported phone graphic preference in 360 combin
  for(const d of devices)for(const q of values)for(const saved of values){
   const caps={mobile:d.mobile,deviceMemory:d.mem,ua:d.ua,consoleKind:d.consoleKind??''};
   const pref=supportedGraphicsChoice(q,d.mobile,caps)??supportedGraphicsChoice(saved,d.mobile,caps);
-  const r=await run(d,q,saved);const capable=d.mem>=8&&d.cores>=6;const wantPoster=d.phone&&(!capable||pref==='low');
+  const r=await run(d,q,saved);const capable=(d.mem>=8||d.titleProbe)&&d.cores>=6;const wantPoster=d.phone&&(!capable||pref==='low');
   assert.equal(r.posterOnly,wantPoster,d.name+' q='+q+' saved='+saved);
   assert.equal(r.requests.length,wantPoster?0:1,d.name+' actual passage src assignment');
-  if(!wantPoster)assert.match(r.requests[0],/montage-sharp-(portrait|compact|wide)\.mp4$/);
+  if(!wantPoster)assert.equal(r.requests[0],'assets/passage/flyover-'+(d.portrait?'portrait':'wide')+'-v1424.mp4');
   tested++;
  }
  assert.equal(tested,360);
@@ -64,5 +64,20 @@ test('unsupported Ultra shared link respects saved phone Low and seven compact h
 test('recovery, reduced motion, SaveData and short Enter do not start title media',async()=>{
  for(const flags of [{safe:true},{saveData:true},{reduced:true},{fast:true}]){
   assert.equal((await run(devices[0],'auto','low',flags)).requests.length,0);
+ }
+});
+
+test('iOS title playback respects Low, limited hardware, recovery and fast entry',async()=>{
+ const phone=devices.find(d=>d.titleProbe);
+ const ipad={...devices.find(d=>d.touch),ua:'Mozilla/5.0 (Macintosh; Intel Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1'};
+ for(const d of [phone,ipad]){
+  assert.equal((await run(d,'auto',null)).requests.length,1);
+  assert.equal((await run(d,'ultra','low')).requests.length,0);
+  for(const flags of [{safe:true},{saveData:true},{reduced:true},{fast:true}]){
+   assert.equal((await run(d,'auto',null,flags)).requests.length,0);
+  }
+  for(const extra of [{cores:4},{cores:undefined},{mem:4},{ua:d.ua.replace('18','16')}]){
+   assert.equal((await run({...d,...extra},'auto',null)).requests.length,0);
+  }
  }
 });
