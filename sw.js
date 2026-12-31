@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1427'; // Lively City harbor and Hill Street flyover
+const VERSION = 'pfp-v1428'; // USA250 live price and chart fallback
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -839,7 +839,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1427",
+  "version": "v1428",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -849,7 +849,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "0be8e7b1254251aaaf14c1f3d919e54f405f66eddab0f53a91c60b97f5ad1727",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "6d416c4fda359f78789bc3c2419cf81b28843fb4e9e62da3eb7d11e9ba1a4d27",
-    "./index.html": "fbda0c458ba7f5d4812c46e80094f8c1235c1eae0a0c94a802f07e1705342837",
+    "./index.html": "0cb73506bb0333eb7ddd8ec0e2d162317e3fc095efc8f272c075c2dab180f2dd",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -862,7 +862,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "6494aaa26d21b69c03da05bf91170653045a2cbcecff1906a4da2cc9efc76a2c",
+    "./js/buildVersion.js": "3f750d6c7abf4921f17498a969805dedefb5ed726f55a80488c510979febe27b",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1132,7 +1132,7 @@ const RELEASE_INTEGRITY = {
     "./js/pumpfun/dexpanel.js": "7e5264e4a1bad6c7ef5e9aedd7f86b38c93715b2f3f8d2725da5d0ac4636e482",
     "./js/pumpfun/model.js": "5cf4e3e2037d0be5b703d52b0947f23ed22df5d675254a60e0bb6fe5ad81f5ed",
     "./js/pumpfun/render.js": "a5c1543ca0d9aa8dc7522c925796285559dfc9b5659e0e33590ecfadaa0f3a1c",
-    "./js/pumpfun/wallboards.js": "6586b7e3258b74e5a024f90b4b1743eac71b877f20c1bd8db54ff5b99e6d8d50",
+    "./js/pumpfun/wallboards.js": "16b2931b9ea7753e3ee777fa394118f7f62e9c3c3efaeb534a566414e97bd4b3",
     "./js/pvp.js": "7d32e2cb99b3862057ba75dde09264b3d15ed0b036d81d26c3b01143ba1cb968",
     "./js/pvpBoard.js": "4abe0f2cc779f4c2bb9b8d5d1f9964278010259cac2e04b88a425dd42b79305a",
     "./js/pvpSave.js": "533f86bb02097e68ad2d9bdf4a44720faec9341a7e37c81fc0340ea7b7525795",
@@ -1661,7 +1661,7 @@ const RELEASE_INTEGRITY = {
     "./js/shipCompile.js": "f10ecee118572ba436a390485965fb298b5a01b2ead02e2fb12908ef5d9b1f83",
     "./js/social.js": "ad7f2f17bed8f5c0cf7b78e45d61e087f4aaa00aa22ce9e15b3a86c69c809e9e",
     "./js/usa250/data.js": "9aefe09f621bc314248819dce83145a4ce8f13cc5404186e48a1c320042a4552",
-    "./js/usa250/feed.js": "89c96ad41647823197b213f4dc04a47ef03c09e67482f817577132bed0a2d387",
+    "./js/usa250/feed.js": "d56d7f4267772d3067682a4c09bb8900fd7ed731104054dc714eb106ecb002de",
     "./js/usa250/ui.js": "2d3555271521768e52b4b02507944b5a669598e0ec0c1418ef22f1c8d4de77af",
     "./js/v6Legacy.js": "8646dfc850b6e2c1117237a75759127bf84c4f5dcfb30e06dd8e83eb06b49435",
     "./js/v7fFitData.js": "f9a7496b27a1d22e2163b1797cabb078d4c8b0ebfea3c781ae25104f8c52276f",

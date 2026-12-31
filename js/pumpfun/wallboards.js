@@ -66,7 +66,7 @@ function drawOurs(g, board, state, now = Date.now()) { const W = 640;
   txt(g, '$' + sym, x0 + 66, y0 + 32, board.token ? 27 : 46, C.gold, 'left', 150, true);
   const pw = pill(g, p?.change ?? null, x1 - 12, y0 + 32, 26, p ? (p.change == null ? '24h —' : (p.change >= 0 ? '+' : '') + p.change.toFixed(1) + '% 24h') : '—');
   txt(g, p ? price(p.price) + (p.stale ? ' · old' : p.source === 'chain' ? ' · chain' : '') : state.status?.prices === 'Loading…' ? 'Loading…' : 'Feed offline', x1 - 12 - pw - 14, y0 + 33, 32, C.parch, 'right', 200);
-  const stats = [['MC', usd(p?.cap)], ['HOLDERS', d?.holders != null ? Number(d.holders).toLocaleString('en-US') : '—'], ['LIQ', usd(p?.liquidity)], ['VOL 24H', usd(p?.volume)]], cw = (x1 - x0 - 24) / 4;
+  const stats = [[board.token && p?.cap == null && p?.fdv != null ? 'FDV' : 'MC', usd(board.token && p?.cap == null ? p?.fdv : p?.cap)], ['HOLDERS', d?.holders != null ? Number(d.holders).toLocaleString('en-US') : '—'], ['LIQ', usd(p?.liquidity)], ['VOL 24H', usd(p?.volume)]], cw = (x1 - x0 - 24) / 4;
   stats.forEach(([k, v], j) => { const cx = x0 + 12 + cw * j + cw / 2; txt(g, k, cx, y0 + 68, 19, '#c9d4ea', 'center', cw - 8); txt(g, v, cx, y0 + 90, 31, '#ffffff', 'center', cw - 8); });
   if (sym === 'SUNK' && !d?.bonded) {
    const progress = d?.curveProgress;
@@ -76,7 +76,10 @@ function drawOurs(g, board, state, now = Date.now()) { const W = 640;
   }
   const c = (d?.chart || []).filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[1] > 0), cy0 = y0 + 132, cy1 = board.noTrades ? y0 + 372 : y0 + 252;   // [usa250] noTrades: no Helius trade stream, the chart takes the strip's room
   if (!board.noTrades) tradesStrip(g, state, sym, x0 + 12, cy1 + 6, x1 - 12, y0 + 380, now);
-  if (c.length >= 2) chart(g, c, x0 + 12, cy0, x1 - 12, cy1, false, board.noTrades);
+  if (c.length >= 2) {
+    chart(g, c, x0 + 12, cy0, x1 - 12, cy1, false, board.noTrades);
+    if (board.token && (d?.chartStale || d?.chartAt && now - d.chartAt > 600000)) txt(g, 'LAST GOOD CHART', x0 + 24, cy0 + 19, 17, C.gold);
+  }
   else { g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, x0 + 12, cy0, x1 - x0 - 24, cy1 - cy0, 8); g.fill(); txt(g, d ? 'Chart feed offline' : 'Chart loading…', W / 2, (cy0 + cy1) / 2, 26, C.muted, 'center'); } }); }
 export function wallRows(board, state, now = Date.now()) { return board.rows(state, now).slice(0, DEX_PANEL_ROWS); }
 export function drawWallPanel(cv, board, state, now = Date.now(), compact = false) { if (compact) return drawCompact(cv, board, state, now); clearDisplayedRows(cv);const g = cv.getContext('2d'), W = 640, H = 512; g.save(); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
@@ -104,12 +107,15 @@ function drawOursCompact(g, board, state, now = Date.now()) { const W = 640, sym
  logo(g, { mint: t.ca, symbol: sym, imageUrl: p?.imageUrl }, x0 + 30, 122, 26);
  btxt(g, p ? price(p.price) : state.status?.prices === 'Loading…' ? 'Loading…' : 'Feed offline', x0 + 66, 122, 40, '#fff8e6', 'left', 330);
  const ch = p?.change ?? null; btxt(g, ch == null ? '24h —' : pct(ch), x1 - 6, 122, 36, ch == null ? C.muted : ch < 0 ? C.down : C.up, 'right', 180);
- const stats = [['MC', usd(p?.cap)], ['HOLDERS', d?.holders != null ? Number(d.holders).toLocaleString('en-US') : '—'], ['LIQ', usd(p?.liquidity)], ['VOL 24H', usd(p?.volume)]], cw = (x1 - x0) / 2;
+ const stats = [[board.token && p?.cap == null && p?.fdv != null ? 'FDV' : 'MC', usd(board.token && p?.cap == null ? p?.fdv : p?.cap)], ['HOLDERS', d?.holders != null ? Number(d.holders).toLocaleString('en-US') : '—'], ['LIQ', usd(p?.liquidity)], ['VOL 24H', usd(p?.volume)]], cw = (x1 - x0) / 2;
  stats.forEach(([k, v], j) => { const cx = x0 + cw * (j % 2) + cw / 2, y = 170 + Math.floor(j / 2) * 70; g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, cx - cw / 2 + 4, y, cw - 8, 62, 10); g.fill();
   btxt(g, k, cx, y + 16, 22, C.muted, 'center', cw - 20, false); btxt(g, v, cx, y + 42, 32, '#ffe9b8', 'center', cw - 20); });
  let cy0 = 316;
  if (sym === 'SUNK' && !d?.bonded && d?.curveProgress != null) { btxt(g, 'BONDING ≈' + d.curveProgress.toFixed(1) + '%', x0 + 6, cy0 + 12, 22, C.gold, 'left', 260); bar(g, x0 + 270, cy0 + 6, x1 - x0 - 276, 12, d.curveProgress / 100); cy0 += 32; }
  const c = (d?.chart || []).filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[1] > 0), cy1 = board.noTrades ? 470 : cy0 + Math.max(50, 470 - cy0 - 104);
  if (!board.noTrades) tradesStrip(g, state, sym, x0, cy1 + 6, x1, 470, now, true);
- if (c.length >= 2) chart(g, c, x0, cy0, x1, cy1, true);
+ if (c.length >= 2) {
+  chart(g, c, x0, cy0, x1, cy1, true);
+  if (board.token && (d?.chartStale || d?.chartAt && now - d.chartAt > 600000)) btxt(g,'LAST GOOD CHART',x0+12,cy0+18,20,C.gold);
+ }
  else { g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, x0, cy0, x1 - x0, cy1 - cy0, 8); g.fill(); btxt(g, d ? 'Chart offline' : 'Chart loading…', W / 2, (cy0 + cy1) / 2, 28, C.muted, 'center'); } }
