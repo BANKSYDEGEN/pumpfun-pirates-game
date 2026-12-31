@@ -1168,11 +1168,17 @@ function acctFlush(keepalive = false) {
       const drift = (x.gold | 0) + (x.pend | 0) - body.gold, sd = {}; let sAny = false;
       for (const k of Object.keys(body.stats)) { sd[k] = (x.stats?.[k] | 0) - (body.stats[k] | 0); if (sd[k]) sAny = true; }
       const up = Object.keys(body.levels).some(k => (x.levels?.[k] | 0) > (body.levels[k] | 0));
-      if (acctPending) { acctPending.gold = Math.max(0, acctPending.gold + drift); for (const k of Object.keys(sd)) acctPending.stats[k] = Math.max(0, acctPending.stats[k] + sd[k]); }
-      if (drift || up || sAny) { const d = readDevice();
-        writeDevice(cleanProfile({ ...d, gold: Math.max(0, d.gold + drift), stats: Object.fromEntries(Object.keys(d.stats).map(k => [k, Math.max(0, (d.stats[k] | 0) + (sd[k] | 0))])),
-          levels: up ? Object.fromEntries(Object.keys(d.levels).map(k => [k, Math.max(d.levels[k] | 0, x.levels?.[k] | 0)])) : d.levels }));
-        try { dispatchEvent(new CustomEvent('pfp-group-sync', { detail: { drift, levels: up ? x.levels : null, stats: sAny ? sd : null } })); } catch {} }
+      // The authenticated account receipt carries the canonical shop
+      // revision even when there was no balance/stat drift. A fresh login
+      // otherwise remained at rev 0 forever after a previous purchase.
+      const d = readDevice(), rev = Number.isSafeInteger(j.rev) && j.rev >= 0 && j.rev <= 2147483647 ? j.rev : null;
+      const revMoved = rev !== null && rev > (d.rev | 0);
+      if (acctPending) { acctPending.gold = Math.max(0, acctPending.gold + drift); for (const k of Object.keys(sd)) acctPending.stats[k] = Math.max(0, acctPending.stats[k] + sd[k]); if (rev !== null) acctPending.rev = Math.max(acctPending.rev | 0, rev); }
+      if (drift || up || sAny || revMoved) {
+        if (!writeDevice(cleanProfile({ ...d, gold: Math.max(0, d.gold + drift), stats: Object.fromEntries(Object.keys(d.stats).map(k => [k, Math.max(0, (d.stats[k] | 0) + (sd[k] | 0))])),
+          levels: up ? Object.fromEntries(Object.keys(d.levels).map(k => [k, Math.max(d.levels[k] | 0, x.levels?.[k] | 0)])) : d.levels,
+          ...(revMoved ? {rev} : {}) }))) { acctFlightBody=null; return accountStale(preserveAccountRecovery(body)); }
+        try { dispatchEvent(new CustomEvent('pfp-group-sync', { detail: { drift, levels: up ? x.levels : null, stats: sAny ? sd : null, ...(revMoved ? {rev} : {}) } })); } catch {} }
       acctFlightBody=null; return { ok: true, account: true, shop: j };
     } catch (e) {
       if(!same())return accountStale(preserveAccountRecovery(body));

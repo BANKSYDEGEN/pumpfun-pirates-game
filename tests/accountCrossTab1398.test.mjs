@@ -3,7 +3,7 @@ import {createAccountPageGuard,accountRecoveryCopy} from '../js/localProgressExp
 const source=readFileSync(new URL('../js/pvpSave.js',import.meta.url),'utf8');
 const block='const accountWriteGuard=createAccountPageGuard(localStorage);'+source.split('const accountWriteGuard=createAccountPageGuard(localStorage);',2)[1].split('function acct()',2)[0];
 const flush='function acctFlush('+source.split('function acctFlush(',2)[1].split('async function acctSyncNow',2)[0];
-const SOURCE="\nconst {localStorage,sessionStorage,store,tab,replace,acctRaw,opts,calls,incShop,incWrite,fakeApi,getStats}=stubs;\nconst DEVICE_KEY='pfp_pvp_save_v1',ACCT_KEY='pfp_acct_v1',GUEST_KEY='pfp_acct_guest_v1',PVP_FN_URL='mock',BUILD_VERSION='v1397',UPGRADES=[{id:'hull'}],PVP_SKIN_TIERS=[],PVP_UNLOCK_SKINS=[],GEAR_SLOTS={};\nlet acctPending={...initial,levels:{...initial.levels},stats:{...initial.stats}},acctTimer=0,acctHeld=0,acctFrozen=false,legacyLogoutSyncing=false,devChain=opts.devWait??Promise.resolve();\nconst acct=()=>opts.expired?null:JSON.parse(localStorage.getItem(ACCT_KEY)||'null');\nconst ls={get:k=>localStorage.getItem(k),set:(k,v)=>store.set(k,v)};\nconst deviceKey=()=>localStorage.getItem('pfp_pvp_dk_v1');\nconst readDevice=()=>JSON.parse(store.get('profile'));\nconst writeDevice=p=>{incWrite();store.set('profile',JSON.stringify(p));};\nlet req=0;const reqId=()=>String(++req).padStart(24,'a');\nconst api=(a,b,o)=>fakeApi(b,o),takeShop=incShop,legacyLogoutPresent=()=>false,cleanProfile=x=>x,dispatchEvent=()=>{},CustomEvent=class{},Event=class{},setTimeout=()=>1,clearTimeout=()=>{};\n"+block+flush+"\nconst acctDrop=()=>preserveAccountRecovery(lastAccountSave||readDevice());\nreturn {flush:acctFlush,pending:()=>acctPending,flight:()=>acctFlightBody,recovery:recoveryReference,replace,acctRaw,store,calls,getStats,queue:p=>{acctPending=p}};\n";
+const SOURCE="\nconst {localStorage,sessionStorage,store,tab,replace,acctRaw,opts,calls,incShop,incWrite,fakeApi,getStats}=stubs;\nconst DEVICE_KEY='pfp_pvp_save_v1',ACCT_KEY='pfp_acct_v1',GUEST_KEY='pfp_acct_guest_v1',PVP_FN_URL='mock',BUILD_VERSION='v1397',UPGRADES=[{id:'hull'}],PVP_SKIN_TIERS=[],PVP_UNLOCK_SKINS=[],GEAR_SLOTS={};\nlet acctPending={...initial,levels:{...initial.levels},stats:{...initial.stats}},acctTimer=0,acctHeld=0,acctFrozen=false,legacyLogoutSyncing=false,devChain=opts.devWait??Promise.resolve();\nconst acct=()=>opts.expired?null:JSON.parse(localStorage.getItem(ACCT_KEY)||'null');\nconst ls={get:k=>localStorage.getItem(k),set:(k,v)=>store.set(k,v)};\nconst deviceKey=()=>localStorage.getItem('pfp_pvp_dk_v1');\nconst readDevice=()=>JSON.parse(store.get('profile'));\nconst writeDevice=p=>{incWrite();store.set('profile',JSON.stringify(p));return true;};\nlet req=0;const reqId=()=>String(++req).padStart(24,'a');\nconst api=(a,b,o)=>fakeApi(b,o),takeShop=incShop,legacyLogoutPresent=()=>false,cleanProfile=x=>x,dispatchEvent=()=>{},CustomEvent=class{},Event=class{},setTimeout=()=>1,clearTimeout=()=>{};\n"+block+flush+"\nconst acctDrop=()=>preserveAccountRecovery(lastAccountSave||readDevice());\nreturn {flush:acctFlush,pending:()=>acctPending,flight:()=>acctFlightBody,recovery:recoveryReference,replace,acctRaw,store,calls,getStats,queue:p=>{acctPending=p}};\n";
 
 import assert from 'node:assert/strict';
 const initial={gold:1234,levels:{hull:1},stats:{kills:2},v:1};
@@ -14,7 +14,7 @@ function fixture(opts={}){
  replace('old-token','old-device',initial);
  let calls=[],shops=0,writes=0,tries=0;const stubs={localStorage,sessionStorage,store,tab,replace,acctRaw,opts,calls,
   incShop:()=>shops++,incWrite:()=>writes++,getStats:()=>({shops,writes}),
-  fakeApi:async(b,o)=>{calls.push(JSON.parse(JSON.stringify(b)));tries++;if(opts.waitResponse)await opts.waitResponse;if(opts.loseFirst&&tries===1)throw Error('lost response');if(opts.denied){let e=Error('unauthorized');e.status=401;throw e;}return {acct:{gold:b.profile.gold+10,pend:0,levels:{hull:2},stats:{kills:b.profile.stats.kills+1}}};}};
+  fakeApi:async(b,o)=>{calls.push(JSON.parse(JSON.stringify(b)));tries++;if(opts.waitResponse)await opts.waitResponse;if(opts.loseFirst&&tries===1)throw Error('lost response');if(opts.denied){let e=Error('unauthorized');e.status=401;throw e;}if(opts.reply)return opts.reply(b);return {acct:{gold:b.profile.gold+10,pend:0,levels:{hull:2},stats:{kills:b.profile.stats.kills+1}}};}};
  const code=new Function('stubs','initial','createAccountPageGuard','accountRecoveryCopy', SOURCE);
  return code(stubs,initial,createAccountPageGuard,accountRecoveryCopy);
 }
@@ -32,3 +32,13 @@ a=fixture({denied:true,full:true});r=await a.flush();assert.equal(r.status,401);
 
 a=fixture();a.queue(null);a.replace('new-token','new-device',{...initial,gold:777});r=await a.flush();assert.equal(r.status,409);assert.equal(a.calls.length,0);assert.equal(a.recovery().snapshots[0].profile.gold,1234);console.log('stale page before first save: original loaded profile captured, no replacement snapshot');
 
+
+a=fixture({reply:b=>({rev:8,acct:{gold:b.profile.gold,pend:0,levels:b.profile.levels,stats:b.profile.stats}})});
+r=await a.flush();assert.equal(r.ok,true);assert.equal(JSON.parse(a.store.get('profile')).rev,8);assert.equal(JSON.parse(a.store.get('profile')).gold,1234);
+console.log('canonical revision only: fresh account device persists actual rev rather than staying zero');
+let releaseRevision;wait=new Promise(resolve=>releaseRevision=resolve);
+a=fixture({waitResponse:wait,reply:b=>({rev:8,acct:{gold:b.profile.gold,pend:0,levels:b.profile.levels,stats:b.profile.stats}})});
+f=a.flush();await Promise.resolve();await Promise.resolve();a.queue({...initial,gold:1240,rev:9});
+a.store.set('profile',JSON.stringify({...initial,gold:1240,rev:9}));releaseRevision();r=await f;
+assert.equal(r.ok,true);assert.equal(a.pending().rev,9);assert.equal(a.pending().gold,1240);assert.equal(JSON.parse(a.store.get('profile')).rev,9);
+console.log('delayed receipt cannot lower revision or overwrite later earnings');
