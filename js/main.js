@@ -201,7 +201,8 @@ const PR_WANTED = compact ? phonePixelCap(DPR, 1.25)
       : Math.min(DPR, 2));
 // Bound framebuffer memory before the island's first shader/geometry upload, not 12 seconds later.
 const screenCap = (w, h) => renderPixelRatio(w, h, PR_WANTED, ULTRA, phoneBudget);
-const PR0 = screenCap(innerWidth, innerHeight);
+const [viewW0,viewH0]=viewSize();
+const PR0 = screenCap(viewW0, viewH0);
 const HI_DPR = PR0 >= 1.5; // [sharp] at high-DPI, drop MSAA (FXAA optional via ?fxaa=1; default is none, which stays sharper)
 // HIGH renders into its own multisampled scene target: a second MSAA canvas is unused.
 const renderer = new THREE.WebGLRenderer({ canvas, stencil: true, antialias: !phoneBudget && !HIGH && !LOW_PICK && !HI_DPR, powerPreference: 'high-performance' });
@@ -213,7 +214,7 @@ function resizeSurface(w, h, ratio) {
   canvas.style.width = w + 'px';
   canvas.style.height = h + 'px';
 }
-resizeSurface(innerWidth, innerHeight, PR0);
+resizeSurface(viewW0, viewH0, PR0);
 // [perf2] three.js reads every shader's info log after compiling (forces a synchronous wait per program: ~4.8 s of a 15 s desktop
 // harbor entry). Off in production; ?shaderdebug=1 turns the checks back on.
 renderer.debug.checkShaderErrors = /[?&]shaderdebug=1/.test(location.search);
@@ -1387,6 +1388,16 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; held.left = held.right = false; });
 
+// Safari can still invoke native double-tap zoom after a prevented pointerdown.
+// Cancel only native gesture defaults on these pointerdown-driven gameplay
+// controls: never consume the actual pointerdown (every Jump tap still reaches
+// walker.jump), never intercept modal/menu clicks or normal page magnification.
+const gameTapTargets='#dk-jump,#dk-joy,#dk-crouch,#dk-acts button,#bt-atk,#tps-ads,#tps-sw,#steer-left,#steer-right,#sail-up,#sail-down,#anchor,#fire-port,#fire-star';
+function cancelNativeGameTap(e){
+  if(e.cancelable&&e.target?.closest?.(gameTapTargets))e.preventDefault();
+}
+if(isMobile)for(const type of ['touchend','gesturestart','gesturechange','dblclick'])
+  document.addEventListener(type,cancelNativeGameTap,{capture:true,passive:false});
 function holdButton(el, onDown, onUp) {
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture?.(e.pointerId); } catch { /* pointer already gone (iOS can cancel it mid-tap): still register the press */ } el.classList.add('helm-pressed'); onDown(); });
   const up = (e) => { el.classList.remove('helm-pressed'); onUp && onUp(); };
@@ -2616,7 +2627,9 @@ function recordDockArrival() {
 function viewSize() {
   const edit=document.activeElement;
   const keyboard=!!edit?.matches?.('textarea,[contenteditable]:not([contenteditable="false"]),input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=submit]):not([type=reset]):not([type=file]):not([type=color]):not([type=image]):not([type=hidden])');
-  return gameViewportSize(innerWidth, innerHeight, window.visualViewport, isMobile, keyboard);
+  const root=document.documentElement;
+  const layout=isMobile?{width:root.clientWidth,height:root.clientHeight}:null;
+  return gameViewportSize(innerWidth, innerHeight, window.visualViewport, isMobile, keyboard, layout);
 }
 function fitCamera(w, h) {
   const aspect = w / h;

@@ -23,8 +23,15 @@ export function renderPixelRatio(width, height, wanted = 1, ultra = false, budge
 // stale post-zoom report), however, its width can be a fraction of the
 // layout viewport. Resizing the game to that fraction leaves a postage-
 // stamp canvas beneath controls still positioned in layout coordinates.
-export function gameViewportSize(width,height,visual,mobile=false,keyboard=false) {
-  const w=Math.max(1,Math.round(width)||1),h=Math.max(1,Math.round(height)||1);
+export function gameViewportSize(width,height,visual,mobile=false,keyboard=false,layout=null) {
+  const iw=Math.max(1,Math.round(width)||1),ih=Math.max(1,Math.round(height)||1);
+  const lw=Math.round(layout?.width),lh=Math.round(layout?.height);
+  // WebKit can report the same magnified viewport through BOTH innerWidth
+  // and VisualViewport during a double tap. The root's client dimensions
+  // still describe the CSS layout that fixed thumb controls occupy.
+  // Pick the complete layout pair, not mixed dimensions during a rotation.
+  const useLayout=mobile&&Number.isFinite(lw)&&lw>0&&Number.isFinite(lh)&&lh>0;
+  const w=useLayout?lw:iw,h=useLayout?lh:ih;
   const vw=Math.round(visual?.width)||w,vh=Math.round(visual?.height)||h;
   if(mobile) {
     const scale=Number(visual?.scale);
@@ -39,7 +46,7 @@ export function gameViewportSize(width,height,visual,mobile=false,keyboard=false
     // legitimately expose only a small keyboard-obscured viewport.
     if(!keyboard && vh<h*.65 && h-vh>120)return [w,h];
   }
-  return [Math.max(1,vw),Math.max(1,vh)];
+  return [mobile?w:Math.max(1,vw),Math.max(1,vh)];
 }
 
 // On 4K High the starting ratio is already 2/3, below the old fixed 0.75

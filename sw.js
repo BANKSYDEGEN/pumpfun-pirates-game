@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1438'; // Harbor workshop relocation and raised context actions
+const VERSION = 'pfp-v1439'; // Mobile rapid-tap renderer viewport protection
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -844,7 +844,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1438",
+  "version": "v1439",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -854,7 +854,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "8fdd6f9be929256b8ad1b8964118d1cefa546606a1e6bb2d60270e26eff770fe",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "e674c82ef532abf3d2044af665c46a5cc5595ec93a981c69a1d58cd3731b6f2f",
-    "./index.html": "ae162b47c94c103d135889b2adae8dc2a4fafb26cad5e9e96d967aa5050c8055",
+    "./index.html": "4931d12a2afde943bd17da9644abd1d267ef64dd67a252738e9e623e383c36f5",
     "./js/accountProgressHud.js": "168d294afabc1ff6feb31e50556d89ea442cad3c6fcefdf61e2c9970d59fd09f",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -867,7 +867,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "b2d7e4b3a598c0e2d0de8cb5fe8803b788c5711e72f23a378583b39905582194",
+    "./js/buildVersion.js": "f2b4bd1d71d0fd3550363af3f1284ff436622ed2eea5a877076ba27630535903",
     "./js/captainBoard.js": "2179f98a920d7c7c33ec80a134440dda7500d300eafa0a2daadde62bd5bfe5a7",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -949,7 +949,7 @@ const RELEASE_INTEGRITY = {
     "./js/fx.js": "4c9f6539dfa5b7237ca26892605f96a46238a9ba012be2e57f3c6f90dcd57005",
     "./js/gamepad.js": "c54758ed7747b9e46a1ce4496ddc3afb2e9c584b4b9ba513e98e9d7cf7053cb1",
     "./js/gearThumbs.js": "8343d117adc64a95050c17fc37a47b9521bd00d7e95383c4896cd04305aefb1d",
-    "./js/graphicsBudget.js": "5d17a1278b63f0244bdfd4857ac66cce8d4fb04f8bcb43015283e749a1fd22de",
+    "./js/graphicsBudget.js": "1323147aa002c063d1a51f0298438cea01bac385dad8b78576e598ad297c9605",
     "./js/gunDeck.js": "c21f6bef5baca953d92f1e05efe76c6fd4ae5f32974e05c9f9d77f43a7932204",
     "./js/gunsmithContract.js": "31ad8bbf3c6b633c56d2179923cd62f2941555689f8e150b41407b79642d4875",
     "./js/harborDirectory.js": "ea5048027c5d6064ea871eb4210f5ef01e4feb14312a8537cdd32b2b213e657f",
@@ -1072,7 +1072,7 @@ const RELEASE_INTEGRITY = {
     "./js/islandShop.js": "338fcf1bf39cc38e4019d161a72c6930a285a69fb611726998efbe842c2feb57",
     "./js/joinQueue.js": "fd371afffb985e3c269588ae558a42814f96550b57e8895498a98ef0c8d65b96",
     "./js/leaderboard.js": "336915dab10079f4cc110732286393f4972eaca7c8cc2199057ef373ece18a97",
-    "./js/main.js": "012799436f6bd6832a1bf4be5af5bc0a22b60f4a43421e07e7d4ff873057d6bd",
+    "./js/main.js": "dd1345caea778a7990fcc7cfef43c6b6c21e32f985fbdc8c7294a217aaca8fa9",
     "./js/mapAtlas.js": "93bbf109c9f2f7f87d0768355b713006d7c87253be6c8881addc040092a516c2",
     "./js/mapCartography.js": "d874d77836df560f6fa38922b7f633b360a032d6e772d80f85fb6b895375d458",
     "./js/mapBuildings.js": "9805eb88a0463b0ba511806f543928b1a04fbe22b5aca48df4d1810a9c8d4a46",

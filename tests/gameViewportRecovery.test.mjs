@@ -63,3 +63,40 @@ test('height-only stale rotation or zoom report cannot crop an unfocused phone, 
  assert.deepEqual(gameViewportSize(844,390,{width:844,height:280,scale:1},true),[844,280]);
  assert.deepEqual(gameViewportSize(390,844,{width:390,height:338,scale:2.4},true,true),[390,844]);
 });
+
+test('Safari double tap cannot shrink both reported viewport dimensions away from the actual CSS layout',()=>{
+ for(const [width,height] of [[390,844],[844,390],[320,568],[414,896]]){
+  const layout={width,height},small={width:Math.round(width*.4),height:Math.round(height*.4)};
+  for(const scale of [2.5,1,undefined]){
+   assert.deepEqual(gameViewportSize(small.width,small.height,{...small,scale},true,false,layout),[width,height]);
+  }
+  assert.deepEqual(gameViewportSize(width,height,{width,height:height-65,scale:1},true,false,layout),[width,height-65]);
+  assert.deepEqual(gameViewportSize(width,height,{width,height:Math.round(height*.4),scale:1},true,true,layout),[width,Math.round(height*.4)]);
+  assert.deepEqual(gameViewportSize(width,height,{width,height,scale:1},true,false,{width:0,height:0}),[width,height]);
+ }
+ const source=main.slice(main.indexOf('function viewSize()'),main.indexOf('function fitCamera('));
+ const size=vm.runInNewContext(source+'\nviewSize',{document:{activeElement:null,documentElement:{clientWidth:390,clientHeight:844}},innerWidth:156,innerHeight:338,window:{visualViewport:{width:156,height:338,scale:2.5}},isMobile:true,gameViewportSize});
+ assert.deepEqual(size(),[390,844]);
+ assert.match(main,/const \[viewW0,viewH0\]=viewSize\(\)/,'initial renderer allocation also takes the real layout');
+});
+test('rapid touch releases cancel only native zoom on pointer-driven controls, not actual jump presses or modal clicks',()=>{
+ const snippet=main.slice(main.indexOf('const gameTapTargets='),main.indexOf('function holdButton('));
+ const registered=new Map(),doc={addEventListener(t,f,o){registered.set(t,{f,o});}};
+ vm.runInNewContext(snippet,{document:doc,isMobile:true});
+ assert.deepEqual([...registered.keys()],['touchend','gesturestart','gesturechange','dblclick']);
+ assert.ok([...registered.values()].every(x=>x.o.capture===true&&x.o.passive===false));
+ let canceled=0;
+ const press=(target,kind='touchend',cancelable=true)=>{
+  const record=registered.get(kind);record?.f({target:{closest:selector=>selector.split(',').includes(target)?{}:null},cancelable,preventDefault(){canceled++;}});
+ };
+ // No pointerdown listener is added, so legitimate repeated pointer presses
+ // remain exactly the existing in-game jump edge triggers.
+ press('#dk-jump','pointerdown');press('#dk-jump');press('#dk-jump','pointerdown');press('#dk-jump');
+ assert.equal(canceled,2);
+ press('#dk-jump','gesturestart');press('#dk-jump','dblclick');
+ press('#dk-jump','touchend',false);
+ for(const target of ['#bt-stance','#inventory','#pfp-ship-supply-rack button','#casino-ui button','#game','body','#menu-input'])press(target);
+ assert.equal(canceled,4);
+ const desktop=new Map();vm.runInNewContext(snippet,{document:{addEventListener(t){desktop.set(t,true);}},isMobile:false});
+ assert.equal(desktop.size,0);
+});
