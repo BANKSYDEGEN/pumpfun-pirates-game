@@ -1,6 +1,5 @@
 // [backpack-pvp] BANKSY t1694u "Also give ability to choose own / new server": the Harbor SERVER SELECTOR.
-//   public Harbor copies (pfp-harbor-1..60, migration 021/041/044 pvp_harbor 'copies'), + NEW PUBLIC SERVER (p_want_copy -1 = lowest
-//   empty copy), PICK a copy (p_want_copy 1..60: joins when it has room and the Realtime budget allows), OWN / PRIVATE server codes
+//   public Harbor copies (pfp-harbor-1..60), automatically populated first. Explicit PICK (existing copy), OWN / PRIVATE server codes
 //   ([A-Za-z0-9]{2,12} -> prefix 'pfp-harbor-<code lower>': an isolated copy set your friends join with the same code), AUTO PUBLIC.
 // Pure helpers on top (unit-tested); the modal is built lazily (no DOM at import). Every code / peer string goes through js/safe.js.
 import { escHtml } from './safe.js';
@@ -44,7 +43,7 @@ export function publicRows(copies = [], { cap = 8, cur = 0 } = {}) {
  */
 export function planSwitch(kind, arg, rand = Math.random) {
   if (kind === 'pick') { const c = cleanCopy(arg); return c ? { ok: true, prefix: PUBLIC_PREFIX, wantCopy: c, code: '', label: `HARBOR #${c}` } : { ok: false, why: 'pick a harbor 1-60' }; }
-  if (kind === 'new') return { ok: true, prefix: PUBLIC_PREFIX, wantCopy: -1, code: '', label: 'NEW PUBLIC SERVER' };
+  if (kind === 'new') return planSwitch('create',undefined,rand); // empty servers are explicit private codes
   if (kind === 'auto') return { ok: true, prefix: PUBLIC_PREFIX, wantCopy: 0, code: '', label: 'AUTO PUBLIC' };
   if (kind === 'create' || kind === 'own') {
     const code = kind === 'create' ? newServerCode(rand) : cleanServerCode(arg);
@@ -180,7 +179,7 @@ export function createServerPicker(api) {
     ensure(); if (!el) return;
     const visible = el.classList.contains('on'), oldBox = visible ? el.querySelector('.sv-box') : null;
     const active = oldBox?.contains(document.activeElement) ? document.activeElement : null;
-    const focusKey = ['data-x','data-fjoin','data-fopen','data-pick','data-new','data-create','data-code','data-join','data-copy','data-copy-value','data-auto']
+    const focusKey = ['data-x','data-fjoin','data-fopen','data-pick','data-create','data-code','data-join','data-copy','data-copy-value','data-auto']
       .find(key => active?.hasAttribute(key));
     const focusValue = focusKey ? active.getAttribute(focusKey) : null;
     const draft = oldBox?.querySelector('[data-code]'), oldManual = oldBox?.querySelector('[data-copy-value]');
@@ -195,21 +194,19 @@ export function createServerPicker(api) {
       ${friendsHtml()}
       <h3>ACTIVE PUBLIC SERVERS</h3>
       <div data-list>${publicList(i)}</div>
-      <button type="button" class="sv big" data-new>+ NEW PUBLIC SERVER</button>
       <h3>OWN / PRIVATE SERVER</h3>
       <div class="sv-own"><button type="button" class="sv" data-create>CREATE OWN SERVER</button>
         <input data-code maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Server code" value="${escHtml(code)}">
         <button type="button" class="sv" data-join>JOIN CODE</button><button type="button" class="sv" data-copy ${code ? '' : 'disabled'}>COPY CODE</button>
         <button type="button" class="sv" data-auto>AUTO PUBLIC</button></div>
       <div data-copy-fallback ${manualCopyCode ? '' : 'hidden'}><label><span data-copy-label>Current private server code</span> <input data-copy-value readonly data-pad-kb="0" value="${escHtml(code)}"></label></div>
-      <p class="sv-note">Own servers are private harbors: share the code and your crew lands in the same copy (up to 8 pirates). Open-water ship PvP is on outside Safe Harbor.</p></div>`;
+      <p class="sv-note">Public play fills populated harbors first, up to 8 pirates. Own servers are private harbors: share the code and your crew lands in the same copy (up to 8 pirates). Open-water ship PvP is on outside Safe Harbor.</p></div>`;
     lastRefusal = manualCopyCode ? COPY_FALLBACK : '';
     localizePrivateJoin();
     el.querySelector('[data-x]').onclick = close;
     el.querySelectorAll('[data-fjoin]').forEach((b) => { b.onclick = async () => { if (!fr) return; const r = await fr.join(b.dataset.fjoin); if (r?.ok) close(); else render(); }; });
     el.querySelector('[data-fopen]')?.addEventListener('click', () => fr?.open?.(() => el.classList.contains('on') ? el.querySelector('[data-fopen]') : null));
     wirePublicList(el.querySelector('[data-list]'));
-    el.querySelector('[data-new]').onclick = () => go(planSwitch('new'));
     el.querySelector('[data-create]').onclick = () => go(planSwitch('create'));
     el.querySelector('[data-join]').onclick = (e) => {
       const input = el.querySelector('[data-code]');

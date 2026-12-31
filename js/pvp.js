@@ -88,8 +88,8 @@ import { getSavedName, saveName, syncName, isValidSolanaAddress, getSavedWallet,
 import { ON_PORTAL } from './config.js';
 import { mountKillsBoard, renderKills, refreshKillsBoards } from './pvpBoard.js';
 import { touchesGold } from './hullReach.js'; // [big-hitbox]
-import { friendAutoJoinMode, initialFriendHarbor } from './friends.js';
-import { createServerPicker, SERVER_PICKER_ON, serverLabel, codeOfPrefix, ownPrefix, planSwitch } from './serverPicker.js'; // [backpack-pvp] t1694u CHOOSE SERVER
+import { friendAutoJoinMode, populatedPublicHarbor } from './friends.js';
+import { createServerPicker, SERVER_PICKER_ON, serverLabel, codeOfPrefix, planSwitch } from './serverPicker.js'; // [backpack-pvp] t1694u CHOOSE SERVER
 import { createKdTally } from './kdCounter.js'; // [backpack-pvp] t1703u K/D = sunk ships + ground fights
 
 const $ = (id) => document.getElementById(id);
@@ -816,28 +816,32 @@ export function createPvp(K) {
   async function prepareBerth(resume=null){
     spawnBerthPlan=null;firstBerthSea=false;leaseWanted=null;leaseV2=false;confirmedBerth=null;preparedResume=resume;
     const owner=captureInventoryOwner(),entrySeat=hbSeatId,entryGen=hb.gen;
+    // Re-entering from the main menu reuses this controller. Reset any
+    // previous explicit copy/prefix, not just the first page load.
+    if(hbNet?.base==='pfp-harbor'){hbNet.setPrefix('pfp-harbor');hb.wantCopy=0;if(fleetQa)hbNet.setProtocol(1);}
+    // A fresh public arrival (including an ordinary public reload) never
+    // reserves an empty remembered copy. A same-tab private resume, however,
+    // was an explicit choice and keeps its own code.
+    const privateResume=resume&&/^pfp-harbor-[a-z0-9]{2,12}$/.test(resume.prefix||'');
     if(fleetQa&&hbNet){
-      // Best-effort accepted-friend lookup before the first berth, parallel
-      // with the already-required status call. No presence write or name
-      // claim; no extra wait after the bounded startup budget.
       const auto=friendAutoJoinMode(), pref=hbNet.prefix;
-      const canPrefer=!resume&&!hb.wantCopy&&pref==='pfp-harbor'&&auto!=='off'&&globalThis.navigator?.onLine!==false;
+      const canPrefer=!privateResume&&!hb.wantCopy&&pref==='pfp-harbor'&&globalThis.navigator?.onLine!==false;
       let timer;const bounded=work=>Promise.race([work.catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1000);})]).finally(()=>clearTimeout(timer));
-      const statusWork=hbNet.status();
+      const statusWork=hbNet.status().catch(()=>null);
       const preferredWork=canPrefer?bounded((async()=>{
-        const f=await invApi('fr_list',{at:{fleetProtocol:1}});
-        if(!owner()||f?.ok!==true)return null;
-        return initialFriendHarbor({friends:f.friends,mode:auto,protocol:1,prefix:pref,lookup:(p,c)=>hbNet.lookup(p,c)});
+        const [status,directory,f]=await Promise.all([statusWork,readPublicHarborDirectory().catch(()=>null),
+          auto==='off'?null:invApi('fr_list',{at:{fleetProtocol:1}}).catch(()=>null)]);
+        if(!owner())return null;
+        const protocol=status?.ok===true&&status.enabled===false?0:1;
+        return populatedPublicHarbor({directory,friends:f?.ok===true?f.friends:[],mode:auto,protocol,lookup:(p,c)=>hbNet.lookup(p,c)});
       })()):Promise.resolve(null);
       const [status,preferred]=await Promise.all([statusWork,preferredWork]);
       if(entrySeat!==hbSeatId||entryGen!==hb.gen||!owner())return;
-      if(status?.ok===true&&status.enabled===false)hbNet.setProtocol(0); // deliberate server drain/off; never transport failure
+      if(status?.ok===true&&status.enabled===false)hbNet.setProtocol(0);
       if(preferred&&owner()&&hbNet.prefix===pref&&!hb.wantCopy&&
-         (status?.enabled!==false||preferred.protocol===0)){
-        hbNet.setPrefix(preferred.prefix);hbNet.setProtocol(preferred.protocol);hb.wantCopy=preferred.copy;
-      }
+         preferred.protocol===hbNet.protocol)hb.wantCopy=preferred.copy;
     }
-    if(resume&&hbNet){if(resume.prefix)hbNet.setPrefix(resume.prefix);if((resume.copy|0)>0){
+    if(privateResume&&hbNet){hbNet.setPrefix(resume.prefix);if((resume.copy|0)>0){
       hb.wantCopy=resume.copy|0;
       if(fleetQa){const choice=await hbNet.lookup(hbNet.prefix,hb.wantCopy);if(choice?.protocol===0)hbNet.setProtocol(0);}
     }}
@@ -857,6 +861,7 @@ export function createPvp(K) {
         prefix:hbNet.prefix,protocol:hbNet.protocol===1?1:0,epoch:hb.fleetAdmission?.epoch??null,revision};firstBerthSea=!id;
       if(!id)leaseRevision++; // clear a late or unconsumed reservation on the next sync
     }else{
+      if(!privateResume&&hbNet.prefix==='pfp-harbor')hb.wantCopy=0; // retry normal compatible public allocation, never stale target
       spawnBerthPlan={id:null,server:false};firstBerthSea=true;++leaseRevision;
     }
   }
@@ -1003,7 +1008,7 @@ export function createPvp(K) {
     if (!plan?.ok) return { ok: false, why: plan?.why || 'bad server' };
     if (!active || where !== 'harbor' || spec.on) return { ok: false, why: 'leave the arena / spectate first' };
     if (lob.state !== 'harbor') return { ok: false, why: 'leave the queue first' };
-    let selected=1;
+    let selected=1,autoCopy=0;
     if(fleetQa){const status=await hbNet.status();if(status?.ok===true&&status.enabled===false)selected=0;}
     if(fleetQa&&plan.wantCopy>0){
       const r=await hbNet.lookup(plan.prefix,plan.wantCopy);
@@ -1011,10 +1016,19 @@ export function createPvp(K) {
       selected=r.protocol===0?0:1;
       if(plan.protocol!=null&&r.protocol!=null&&plan.protocol!==r.protocol)return {ok:false,why:'That Harbor changed. Try joining again.'};
     }
+    if(fleetQa&&plan.prefix==='pfp-harbor'&&!plan.wantCopy){
+      let timer;try{
+        const pick=readPublicHarborDirectory().then(directory=>populatedPublicHarbor({directory,protocol:selected,lookup:(p,c)=>hbNet.lookup(p,c)})).catch(()=>null);
+        const preferred=await Promise.race([pick,new Promise(r=>{timer=setTimeout(()=>r(null),1000);})]);
+        if(preferred)autoCopy=preferred.copy;
+      }finally{clearTimeout(timer);}
+      // If already in the best public copy, no unnecessary departure.
+      if(hbNet.prefix==='pfp-harbor'&&hbNet.protocol===selected&&autoCopy===hb.copy&&hb.copy>0)return {ok:true,msg:'Already in '+serverLabel({prefix:hbNet.prefix,copy:hb.copy}),prefix:hbNet.prefix,copy:hb.copy};
+    }
     try { if (K.dock?.houses?.inHouse) K.dock.houses.exitHouse(); } catch {}
     const leaving=hbLeave(true);
     if(fleetQa){await leaving;hbNet.setProtocol(selected);}
-    hbNet.setPrefix(plan.prefix); hb.wantCopy = plan.wantCopy || 0; hb.copies = []; hb.copy = 0; hb.beatAt = -Infinity; netGate.ok('harbor'); // [cache-queue] a new server choice asks at once
+    hbNet.setPrefix(plan.prefix); hb.wantCopy = plan.wantCopy || autoCopy || 0; hb.copies = []; hb.copy = 0; hb.beatAt = -Infinity; netGate.ok('harbor'); // [cache-queue] a new server choice asks at once
     try { localStorage.setItem('pfp_hb_server', plan.code || ''); } catch {}
     markInput();
     const generation=hb.gen, seat=hbSeatId;
@@ -1024,7 +1038,7 @@ export function createPvp(K) {
     // budget. Never claim we joined a friend before a real seat response.
     let timer;const joined=await Promise.race([Promise.resolve(beat),new Promise(r=>{timer=setTimeout(()=>r(null),5500);})]);clearTimeout(timer);
     if(generation!==hb.gen||seat!==hbSeatId||hbNet.prefix!==plan.prefix)return {ok:false,why:'Server choice changed. Try again.'};
-    if(!hb.copy)return {ok:false,why:'Harbor connection pending. Check the server badge or try again.'};
+    if(!hb.copy){if(autoCopy)hb.wantCopy=0;return {ok:false,why:'Harbor connection pending. Check the server badge or try again.'};}
     const actual=serverLabel({prefix:hbNet.prefix,copy:hb.copy});
     if(plan.wantCopy>0&&hb.copy!==plan.wantCopy){
       const why=`Requested Harbor unavailable. Joined ${actual} instead.`;K.banner?.('⚓ SERVER',esc(why).slice(0,90));return {ok:false,why};
@@ -1038,7 +1052,7 @@ export function createPvp(K) {
     info: () => ({ prefix: hbNet.prefix, copy: hb.copy | 0, copies: hb.copies, cap: hb.cap || HARBOR_NET.cap, wantCopy: hb.wantCopy | 0, n: hb.n | 0, pirates: hb.pirates | 0 }),
     readDirectory: readPublicHarborDirectory, switchTo: switchServer, toast: (m) => K.banner?.('⚓ SERVER', String(m).slice(0, 60)),
   }) : null;
-  try { const op = ownPrefix(localStorage.getItem('pfp_hb_server') || ''); if (hbNet && op && !QS.get('pvproom')) hbNet.setPrefix(op); } catch {} // your OWN server sticks until AUTO PUBLIC
+  // Fresh sessions start PUBLIC. The deliberate private code is restored only by a same-tab resume, not old localStorage.
   function hbLeave(keepalive=false) {if(hbNet?.protocol===1){clearLocalAi(true);lastFleetEpoch=null;}hb.fleetAdmission=null;try{globalThis.PFP_VOICE?.resetMic?.();}catch{}hb.grace=false;hb.firstStartupBeat=false;hb.gen++;if(where!=='spec')hbDisconnect();const seat=hbSeatId;hbSeatId=newHarborSeat();const leaving=hbNet&&(hb.copy||hb.busy||keepalive)?hbNet.call('leave',{seat,keepalive}):null;hb.copy=hb.n=hb.beatAt=0;hb.busy=false;return leaving;}
   // host order in a copy: who joined it first (hj, their own clock: everyone compares the same numbers), then the lowest id
   function electHarborHost() {
@@ -2965,7 +2979,7 @@ export function createPvp(K) {
     requestReturn, get returning() { return me.ret; }, hb, hunter, get harborInstance(){return where==='harbor'&&hbNet?.prefix?hbNet.prefix+(hb.copy>0?'-'+hb.copy:''):null;}, get ctfSeat(){return ctfScope()?.seat||null;}, get ctfScope(){return ctfScope();}, get hbShared() { return where === 'harbor' && !!room; }, HB_PREFIX,
     // [v339] harbor session auto-resume (js/main.js pfp_harbor_resume_v1): which server you were on, and put you back on it after a phone reload
     raidAdmission: () => { const scope=ctfScope(); return scope&&scope.prefix==='pfp-harbor'&&!hb.grace&&scope.copy>=1&&scope.copy<=60?{room:scope.prefix+'-'+scope.copy,seat:scope.seat,net:myId}:null; },
-    harborInfo: () => ({ protocol:hbNet?.protocol||0, fleetCapable:fleetQa, prefix: hbNet?.prefix || '', copy: hb.copy | 0, code: codeOfPrefix(hbNet?.prefix) || '', label: hbNet ? serverLabel({ prefix: hbNet.prefix, copy: hb.copy }) : 'HARBOR' }),
+    harborInfo: () => ({ protocol:hbNet?.protocol||0, n:hb.n|0, fleetCapable:fleetQa, prefix: hbNet?.prefix || '', copy: hb.copy | 0, code: codeOfPrefix(hbNet?.prefix) || '', label: hbNet ? serverLabel({ prefix: hbNet.prefix, copy: hb.copy }) : 'HARBOR' }),
     resumeServer: (r) => { if (!hbNet || !r) return null;if(preparedResume&&preparedResume.prefix===r.prefix&&preparedResume.copy===r.copy){preparedResume=null;return null;} const curCode = codeOfPrefix(hbNet.prefix) || '';
       if (r.code && r.code !== curCode) return switchServer(planSwitch('own', r.code));
       if (!r.code && (r.copy | 0) > 0 && (r.copy | 0) !== (hb.copy | 0)) return switchServer(planSwitch('pick', r.copy | 0));

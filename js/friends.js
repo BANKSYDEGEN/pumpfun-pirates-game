@@ -32,6 +32,25 @@ export async function initialFriendHarbor({friends,mode,protocol,lookup,prefix='
     (f.protocol!=null&&r.protocol!==f.protocol)||(mode!=='all'&&r.protocol!==protocol))return null;
  return {prefix:target,copy:p.server.copy,protocol:r.protocol};
 }
+// Public matchmaking packs available seats into the busiest compatible
+// harbor. Friends break ties; a friend code never opts a pirate into a
+// private harbor automatically. A failed directory/lookup leaves allocation
+// to the server, not a speculative new copy or a protocol downgrade.
+export async function populatedPublicHarbor({directory,friends,mode='off',protocol=1,lookup}){
+ const mates=eligibleAutoFriends(friends,mode==='off'?'off':'public',protocol);
+ const friendCopies=new Set(mates.filter(f=>!f.full&&f.room_n<8).map(f=>f.copy));
+ if(directory?.ok!==true||directory.cap!==8||!Array.isArray(directory.copies)){
+  return initialFriendHarbor({friends:mates,mode:mode==='off'?'off':'public',protocol,lookup});
+ }
+ const rows=directory.copies.filter(r=>Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>=1&&r[0]<=60&&Number.isInteger(r[1])&&r[1]>=1&&r[1]<8)
+  .sort((a,b)=>b[1]-a[1]||Number(friendCopies.has(b[0]))-Number(friendCopies.has(a[0]))||a[0]-b[0]).slice(0,4);
+ // A small bounded fan-out, not one read per public copy. All are reads;
+ // the single admission still owns the cap, room epoch and global budget.
+ const confirmed=await Promise.all(rows.map(async ([copy])=>{
+  try{const x=await lookup('pfp-harbor',copy);return x?.ok===true&&x.protocol===protocol?{prefix:'pfp-harbor',copy,protocol}:null;}catch{return null;}
+ }));
+ return confirmed.find(Boolean)||null;
+}
 export const cleanName = (n) => String(n ?? '').replace(/[<>&"'`\\\u0000-\u001f]/g, '').trim().slice(0, 20);
 
 /** Where I am, for my friends: { w: 'harbor', prefix, copy } | { w: 'arena'|'queue'|'spec', mode } | { w: 'solo' } */
@@ -44,7 +63,7 @@ export function myAt(pv, game) {
     if (pv.lob?.state && pv.lob.state !== 'harbor') return { w: 'queue', mode };
     const h = pv.harborInfo?.() || {};
     
-    return { w: 'harbor', prefix: h.prefix || 'pfp-harbor', copy: h.copy | 0,...(h.fleetCapable?{fleetProtocol:1,protocol:h.protocol===0?0:1}:{}) };
+    return { w: 'harbor', prefix: h.prefix || 'pfp-harbor', copy: h.copy | 0, ...(Number.isInteger(h.n)?{room_n:h.n}:{}),...(h.fleetCapable?{fleetProtocol:1,protocol:h.protocol===0?0:1}:{}) };
   } catch { return { w: 'solo' }; }
 }
 
@@ -212,7 +231,7 @@ export function createFriends(api) {
   function drawFoot() {
     const f = el.querySelector('.fr-foot');
     f.innerHTML = `<button type="button" class="fr-b ${auto() ? 'go' : 'no'} fr-auto" data-a="auto" data-n="" aria-pressed="${auto()}">AUTO-JOIN FRIENDS: ${auto() ? 'ON' : 'OFF'}</button><span class="fr-gly">${document.documentElement.classList.contains('pfp-pad-ps') ? '✕ select · ○ back · L1/R1 tabs' : 'A select · B back · LB/RB tabs'}</span>`;
-    f.querySelector('[data-a="auto"]').onclick = () => { setAuto(!auto()); drawFoot(); toast(auto() ? '👥 AUTO-JOIN ON<br><small>you will land on an online friend\'s server when you set sail</small>' : '👥 AUTO-JOIN OFF', 2400); };
+    f.querySelector('[data-a="auto"]').onclick = () => { setAuto(!auto()); drawFoot(); toast(auto() ? '👥 AUTO-JOIN ON<br><small>friends are preferred among equally populated public harbors</small>' : '👥 AUTO-JOIN OFF', 2400); };
   }
   function draw() {
     ensure(); if (!el) return;
@@ -326,8 +345,8 @@ export function createFriends(api) {
     if (autoDone || !auto()) return; const cur = api.at?.(); if (!cur || cur.w !== 'harbor' || !(cur.copy > 0)) return;
     if (typeof window !== 'undefined' && window.__pfpResume) { autoDone = true; return; } // a phone-reload resume puts you back where you were: that wins
     autoDone = true; const mode=friendAutoJoinMode();
-    if(mode==='public'&&cur.prefix!=='pfp-harbor')return;
-    const f = pickAutoJoin(eligibleAutoFriends(data.friends,mode,cur.protocol??cur.fleetProtocol??1), cur); if (f) joinFriend(f.n, true);
+    if(cur.prefix!=='pfp-harbor'||cur.room_n>1)return; // never abandon a populated or deliberately private server
+    const f = pickAutoJoin(eligibleAutoFriends(data.friends,mode==='off'?'off':'public',cur.protocol??cur.fleetProtocol??1), cur); if (f) joinFriend(f.n, true);
   }
   function tick(now = performanceNow()) {
     if (typeof document !== 'undefined' && document.hidden) return;

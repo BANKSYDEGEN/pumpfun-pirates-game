@@ -302,7 +302,7 @@ test('t1694u server picker: codes, prefixes, plans, labels', () => {
   assert.equal(codeOfPrefix('pfp-harbor'), '');
   const c = newServerCode(); assert.match(c, /^[A-HJ-NP-Z2-9]{5}$/);
   assert.equal(cleanCopy(61), 0); assert.equal(cleanCopy(7), 7); assert.equal(cleanCopy(-1), 0);
-  assert.deepEqual([planSwitch('new').wantCopy, planSwitch('auto').wantCopy, planSwitch('pick', 3).wantCopy], [-1, 0, 3]);
+  assert.deepEqual([planSwitch('new').wantCopy, planSwitch('auto').wantCopy, planSwitch('pick', 3).wantCopy], [1, 0, 3]);
   assert.equal(planSwitch('pick', 3).prefix, 'pfp-harbor');
   const own = planSwitch('own', 'zz9q'); assert.equal(own.prefix, 'pfp-harbor-zz9q');
   const cr = planSwitch('create', null, () => 0.5); assert.match(cr.code, /^[A-Z2-9]{5}$/); assert.equal(cr.prefix, ownPrefix(cr.code));
@@ -314,12 +314,12 @@ test('t1694u server picker: codes, prefixes, plans, labels', () => {
 
 test('t1694u server picker wiring: button, modal, switch, migration want semantics, sw.js shell', () => {
   const sp = read('js/serverPicker.js');
-  for (const s of ['⚓ SWITCH / PRIVATE SERVER', 'CHOOSE SERVER', 'ACTIVE PUBLIC SERVERS', '+ NEW PUBLIC SERVER', 'CREATE OWN SERVER', 'JOIN CODE', 'COPY CODE', 'AUTO PUBLIC']) assert.ok(sp.includes(s), s);
+  for (const s of ['⚓ SWITCH / PRIVATE SERVER', 'CHOOSE SERVER', 'ACTIVE PUBLIC SERVERS', 'CREATE OWN SERVER', 'JOIN CODE', 'COPY CODE', 'AUTO PUBLIC']) assert.ok(sp.includes(s), s);
   assert.match(sp, /escHtml/);
   const pvp = read('js/pvp.js');
   assert.match(pvp, /function switchServer/);
   assert.match(pvp, /hbLeave\(true\)/);
-  assert.match(pvp, /⚓ Switched to/);
+  assert.match(pvp, /⚓ Joined/);
   assert.match(pvp, /serverPicker/);
   assert.match(pvp, /houses\?\.exit|exitHouse|inHouse/);
   const sql = read('supabase/migrations/044_pvp_loot_bags.sql');

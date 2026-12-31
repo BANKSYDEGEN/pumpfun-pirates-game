@@ -27,7 +27,7 @@ const buildFor=(lease,spawn)=>new Function('h','readFleetAdmission','createDocki
  const spec={on:false},hb={copy:0,n:0,s:0,pirates:0,cap:8,gen:0,busy:false};
  let spawnBerthPlan=null,firstBerthSea=false,leaseWanted=null,leaseV2=false,confirmedBerth=null,preparedResume=null,leaseRevision=0,leaseClaimPending=false,lastFleetEpoch=null,arrivalBerthRefresh=null;
  const captureInventoryOwner=()=>{const id=h.owner;return ()=>id===h.owner;};
- const friendAutoJoinMode=()=>'off';
+ const friendAutoJoinMode=()=>'off';const readPublicHarborDirectory=async()=>null,populatedPublicHarbor=async()=>null;
  const clearLocalAi=()=>{},markInput=()=>{},netGate={ok(){}};
  ${lease}
  const docking=createDocking({berths:layout.berths,myId}),ctx={pvp:()=>({consumeBerthPlan,get firstBerthSea(){return firstBerthSea;}}),camReset:()=>{}};

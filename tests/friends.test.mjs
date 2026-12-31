@@ -118,12 +118,12 @@ test('createFriends (no DOM): heartbeat sends where I am; AUTO-JOIN joins the bu
   const store = { pfp_fr_autojoin: '1' }; globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
   const { createFriends } = await import('../js/friends.js');
   const calls = [], joins = [], toasts = [];
-  const list = { ok: true, me: 'Me', friends: [F({ n: 'A', copy: 3, room_n: 2 }), F({ n: 'B', copy: 5, room_n: 6 })], incoming: ['Zed'], outgoing: [] };
+  const list = { ok: true, me: 'Me', friends: [F({ n: 'A', copy: 3, room_n: 2, protocol:1 }), F({ n: 'B', copy: 5, room_n: 6, protocol:1 })], incoming: ['Zed'], outgoing: [] };
   const fr = createFriends({ call: async (a, b) => { calls.push([a, b]); return a === 'fr_list' ? list : { ok: true, state: a === 'fr_request' ? 'sent' : 'none', name: b.name }; },
     at: () => ({ w: 'harbor', prefix: 'pfp-harbor', copy: 1 }), join: async (p) => { joins.push(p); return { ok: true }; }, toast: (m) => toasts.push(m) });
   fr.tick(1e6); await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(calls[0], ['fr_list', { at: { w: 'harbor', prefix: 'pfp-harbor', copy: 1 }, name: '' }]);
-  assert.equal(joins.length, 1); assert.deepEqual(joins[0].server, { kind: 'pick', arg: 5, copy: 5 }); // B: busier, not full
+  assert.equal(joins.length, 1); assert.deepEqual(joins[0].server, { kind: 'pick', arg: 5, copy: 5, protocol:1 }); // B: busier, not full
   fr.tick(1e6 + 5000); await new Promise((r) => setTimeout(r, 20)); assert.equal(joins.length, 1); // once per session
   assert.equal(fr.relationOf('a'), 'friend'); assert.equal(fr.relationOf('zed'), 'incoming'); assert.equal(fr.relationOf('nobody'), '');
   await fr.request('<b>Cal</b>'); assert.deepEqual(calls.find((c) => c[0] === 'fr_request'), ['fr_request', { name: 'bCal/b' }]);
