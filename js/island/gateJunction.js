@@ -6,12 +6,10 @@
 //   - a flagstone junction pad (running-bond flags, conforming to the ground) from the gate arch to the fort stair foot and the steps' head
 //   - dressed steps: a worn sandstone cap on every tread + a coping on both cheek walls (the first 45 m of the climb), lamps on the head copings
 //   - a carved signpost over Post's (thicker post, stone collar, finial, pointed arms with a carved border) - same spot, same collider
-//   - stone planters at the fort stair foot (loose cargo retired)
 //   Materials = the shared library (libTex.js), picked per piece. &gatejx=0 = off.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, M, box, cyl, hash, jitter, C } from './areas/common.js';
-import { planterSprig } from './areas/common.js';
 import { _route as RT } from './areas/route.js';
 import { RB_ON } from './areas/index.js'; import { RB2 } from './areas/hillRound.js';   // [roundabout-bridge] no flags under the fountain plaza deck
 import { Htri } from './foot.js';   // the junction paving follows the drawn terrain triangles
@@ -60,12 +58,8 @@ export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
       k.at(M(s.x, y, s.z, yw), () => { add(box(1.72, 0.42, 0.12), cw, M(0, 0, 0), 'timber', true); add(prism([[0, 0.21], [0.3, 0], [0, -0.21]], 0.12), cw, M(0.86, 0, 0), 'timber', true);
         for (const f of [-1, 1]) { const zz = f * 0.066; add(box(1.56, 0.035, 0.012), 0x3b2414, M(0, 0.15, zz), 'timber'); add(box(1.56, 0.035, 0.012), 0x3b2414, M(0, -0.15, zz), 'timber');   // carved border
           add(box(0.035, 0.3, 0.012), 0x3b2414, M(-0.78, 0, zz), 'timber'); add(box(1.3, 0.2, 0.008), tint(cw, 0.1, i + 4) & 0xdddddd, M(0.02, 0, zz), 'timber'); } }); }); } }   // + a sunk name panel
-  // Retire the three loose barrels and crate on the Hill Street gate approach.
-  // They were visual only. Reserve their twelve numbered Kit slots to keep
-  // the stone planters and later saved selections stable.
-  { k.pn += 12;
-    for (const x of [-437.1, -430.9]) { const z = -73.4, y = H(x, z); add(box(1.1, 0.6, 1.1), 0xa9a294, M(x, y + 0.3, z), 'stone_ashlar', true); add(box(1.24, 0.1, 1.24), 0xcfc8bb, M(x, y + 0.64, z), 'stone_trim');
-      add(box(0.9, 0.1, 0.9), 0x5a3a22, M(x, y + 0.66, z), 'timber'); for (let i = 0; i < 5; i++) { const a = i * 1.26; planterSprig(k, x + Math.cos(a) * 0.23, y + 0.71, z + Math.sin(a) * 0.23, i + Math.floor(-x)); } } }
+  // Retired loose cargo and both planter boxes. The latter poked through
+  // the paving at the brazier bases. No numbered pieces follow them.
   // The actual knoll is already drawn by foot.js. A second stone-ashlar
   // sheet crosses its rendered triangles and can hover beside the fort stairs.
   // Leave the original slope visible and keep every paved/structural piece.

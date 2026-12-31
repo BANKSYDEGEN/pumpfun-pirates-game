@@ -1,16 +1,16 @@
 // [island-rework] THE PIRATES' CLIMB (BANKSY 2:46 PM "the path on, redesign it all make it better"). Plan: docs/island_rework/PLAN.md §1b
 // One designed route: plaza gap -> Main Street (R1) -> the town gate -> trail A -> the locked jungle trailhead (566 m along trail A).
-//   R0 join (v150 Blender plaza is live; Timothy's connector main_street lx 6, lz -56, y 2.6, 14 m wide lx -1..13): a 14 m threshold band +
+//   R0 join (v150 Blender plaza is live; Timothy's connector main_street lx 6, lz -56, y 2.6, 14 m wide lx -1..13): a continuous threshold band +
 //      kerb starts at lz -58, 2 m inland of the plaza edge. Only the walkway, kerbs + lamps are touched: the Main Street buildings / lots
 //      (Timothy's weapon-shop GLBs go in them) are never restyled.
-//   R1 Main Street: kerbs, landing bands every 12 m, benches, a notice board, planters at the gate (walk = the terrain, unchanged)
+//   R1 Main Street: Hill Street lamps and optional notice board (walk = the terrain, unchanged)
 //   Crimson Trail: continuous terrain-paved walk; former repetitive stair runs and their cheek walls retired.
 //            retired Lamplighter posts; normal trail torches remain,
 //            landmarks: gate signpost, L1 log footbridge at the stream ford, L3 Lagoon Overlook deck, L4 Ridge View scenic stop,
 //            L5 Ruin Steps (pillars + fallen arch) before the trailhead
 // Three modules (street / low / high) so each part is built + culled on its own. Nothing pays gold (flags.js).
 import * as THREE from 'three';
-import { Kit, M, box, cyl, hash, W, C, planterSprig } from './common.js';
+import { Kit, M, box, cyl, hash, W, C } from './common.js';
 import { JUNGLE_TRAILHEAD as TH } from '../digSpots.js';
 import { COAST_ON, SHOW_NOTICE_BOARD } from '../coast.js'; // [hide-notice] &noticeboard=1 restores the Main Street NOTICE BOARD
 // [plaza-bake] the L1 log footbridge at the dry ford below the Pirates' Climb: removed (BANKSY 10:31 PM); &fordbridge=1 = back
@@ -156,8 +156,14 @@ function buildStreet({ MATS, OUT, H }) {
     if (klx < 6 && klz < -108 && klz > -123) continue;
     k.pn++;
   }
-  { const x = s.x0 + s.ux * 0.8, z = s.z0 + s.uz * 0.8, g = (gy(x + s.ux, z + s.uz) - gy(x - s.ux, z - s.uz)) / 2; // R0 threshold: a darker dressed-stone band where the plaza hands over
-    W(k, box(s.half * 2, 0.1, 1.4), 0x8a837a, M(x, gy(x, z) + 0.035, z, s.yaw, -Math.atan(g), 0), false);
+  { const x = s.x0 + s.ux * 0.8, z = s.z0 + s.uz * 0.8;
+    // The gravel bed owns the whole transition. The old sloped threshold
+    // pierced it even at normal walking distance.
+    if(COAST_ON)k.pn++;
+    else {
+      const g=(gy(x+s.ux,z+s.uz)-gy(x-s.ux,z-s.uz))/2;
+      W(k,box(s.half*2,.1,1.4),0x8a837a,M(x,gy(x,z)+.035,z,s.yaw,-Math.atan(g),0),false);
+    }
     for (const sd of [-1, 1]) { const px = x + s.uz * (s.half + 0.5) * sd, pz = z - s.ux * (s.half + 0.5) * sd, py = gy(px, pz); W(k, box(0.7, 1.1, 0.7), C.STONE, M(px, py + 0.55, pz, s.yaw)); W(k, box(0.85, 0.2, 0.85), C.STONE_D, M(px, py + 1.2, pz, s.yaw), false); } }
   for (let f = 12; f < s.L - 4; f += 12) { const x = s.x0 + s.ux * f, z = s.z0 + s.uz * f, g = (gy(x + s.ux, z + s.uz) - gy(x - s.ux, z - s.uz)) / 2; // landing bands (flush, tilted to the street)
     // The second cross-course (town lz -82, beside the Doubloon/Musket
@@ -175,8 +181,7 @@ function buildStreet({ MATS, OUT, H }) {
   k.pn += 3 * s.benches.length;
   if (s.board) { const b = s.board, y = gy(b.x, b.z); for (const e of [-0.9, 0.9]) W(k, box(0.14, 2.2, 0.14), C.WOOD_D, M(b.x + s.ux * e, y + 1.1, b.z + s.uz * e, s.yaw)); W(k, box(0.12, 1.1, 2.1), C.WOOD, M(b.x, y + 1.6, b.z, s.yaw)); // [hide-notice]
     for (let i = 0; i < 4; i++) W(k, box(0.03, 0.4, 0.34), [0xf4e9c8, C.WHITE, 0xf4e9c8, C.RED][i], M(b.x - s.uz * 0.07 * ((b.s || 1) > 0 ? 1 : -1), y + 1.4 + (i % 2) * 0.45, b.z + s.ux * 0.07 + (i - 1.5) * 0.45, s.yaw), false); }
-  for (const sd of [-1, 1]) { const f = s.L - 3, x = s.x0 + s.ux * f + s.uz * (s.half - 0.9) * sd, z = s.z0 + s.uz * f - s.ux * (s.half - 0.9) * sd, y = gy(x, z); // planters at the gate
-    W(k, box(1.2, 0.6, 1.2), C.STONE_D, M(x, y + 0.3, z, s.yaw)); for (let i = 0; i < 3; i++) planterSprig(k, x + (i - 1) * 0.26, y + 0.6, z + (i === 1 ? 0.13 : -0.1), i + sd * 7, 1.15); }
+  // The paired gate boxes and sprigs were the final pieces, on the new landing.
   near.add(k.build(MATS, OUT)); return { near, far: null };
 }
 

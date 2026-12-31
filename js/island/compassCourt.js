@@ -35,6 +35,38 @@ function runner(art,x,z,u,v,h){
     stripe(.76,.806,bright);stripe(.806,.909,navy);stripe(.909,.965,gilt);
   }
 }
+// Split the inlay out of each tread and riser. Half a tread at either
+// end keeps every contact point within half a rise of the walking ramp.
+export function buildCourtEntry(k,{x,y,steps,rise,run},z,hw,low){
+  const art=masonry(k,new T.Matrix4().makeTranslation(x,y,z),low);
+  const pitch=run/steps,lift=rise/steps;
+  function course(l,r,color,mat){
+    for(let i=0;i<=steps;i++){
+      const a=Math.max(0,(i-.5)*pitch),b=Math.min(run,(i+.5)*pitch),h=i*lift;
+      if(i===steps && mat===0){
+        // Meet the 15 mm inset runner at the upper lip.
+        art.quad([a,h,l],[a,h,r],[b,h+.015,r],[b,h+.015,l],color);
+      }else if(mat===11 && !low){
+        art.top(a,a+.052,l,r,h,0xe7dbc3,mat);
+        art.top(a+.052,b,l,r,h,color,mat);
+      }else art.top(a,b,l,r,h,color,mat);
+      if(i<steps)art.quad([b,h,l],[b,h,r],[b,h+lift,r],[b,h+lift,l],mat===11?0xb4a58e:color,mat);
+    }
+  }
+  course(-.76,.76,teal,0);
+  for(const side of [-1,1]){
+    const band=(a,b,c,m=0)=>side>0?course(a,b,c,m):course(-b,-a,c,m);
+    band(.76,.806,bright);band(.806,.909,navy);band(.909,.965,gilt);
+    const n=low?3:6;
+    for(let j=0;j<n;j++)band(.965+j*(hw-.965)/n,.965+(j+1)*(hw-.965)/n,faces[j],11);
+    for(let i=0;i<=steps;i++){
+      const a=Math.max(0,(i-.5)*pitch),b=Math.min(run,(i+.5)*pitch),h=i*lift;
+      const [l,r]=side>0?[a,b]:[b,a],o=side*hw;
+      art.quad([l,-.42,o],[r,-.42,o],[r,h,o],[l,h,o],0xa99983,11);
+    }
+  }
+  art.flush();
+}
 function junction(art,x,z,h,r,low){
   const n=low?16:32;
   const p=i=>[x+r*Math.cos(i*pi*2/n),h,z+r*Math.sin(i*pi*2/n)];
@@ -62,10 +94,11 @@ function furniture(art,cx,cz,low){
   }
 }
 
-export function buildCourtDetails(k,low,{c:[cx,cz],plaza:[x0,x1,z0,z1],y},C,scale,piers){
+export function buildCourtDetails(k,low,{c:[cx,cz],plaza:[x0,x1,z0,z1],y},C,scale,piers,castleReturn){
   const art=masonry(k,new T.Matrix4().makeTranslation(0,y,0),low);
   pavers(art,x0,x1,z0,z1,low?12:19,low?3.5:2.5,.007,
     (a,b,c,d)=>Math.hypot(Math.max(cx-a,b-cx),Math.max(cz-c,d-cz))<5.3);
+  if(castleReturn)pavers(art,...castleReturn,low?3:4,low?2.4:1.6,.007);
   // A double brass line turns beneath the four openings. The inlaid
   // runners sit just above it and meet the annulus beneath its outer band.
   for(const d of [-1,1]){
@@ -79,7 +112,12 @@ export function buildCourtDetails(k,low,{c:[cx,cz],plaza:[x0,x1,z0,z1],y},C,scal
   runner(art,x0,cz,cx-8.93,cz,.015);
   runner(art,cx+8.93,cz,x1,cz,.015);
   runner(art,wx,z0,wx,cz,.019);
-  runner(art,tx,cz,tx,z1,.019);
+  if(castleReturn){
+    // Match the width, enamel and gold keyline at the castle apron.
+    for(const [l,r,col] of [[-.905,-.865,0x183c48],[-.865,-.815,0xd4a355],
+      [-.815,.815,0x154851],[.815,.865,0xd4a355],[.865,.905,0x183c48]])
+      art.quad([tx+l,.021,cz],[tx+l,.016,z1],[tx+r,.016,z1],[tx+r,.021,cz],col);
+  }else runner(art,tx,cz,tx,z1,.019);
   for(const x of [wx,tx,cx+12.7])junction(art,x,cz,.024,1.395,low);
   furniture(art,cx,cz,low);
   // Stone braziers framing the castle approach, facing into the plaza.

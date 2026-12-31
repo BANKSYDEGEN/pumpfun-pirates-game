@@ -15,7 +15,7 @@ import { hillGardens, treeBases } from '../courtGarden.js';
 //     width), even grade, stone tower heads at both ends. Walkable ONLY for whoever is up at deck height (foot.js HIGH_BRIDGES + setLayer): the
 //     valley trail below keeps 12+ m of headroom and still runs to the beach. D3's gorge bridge is untouched.
 // &roundabout=0 (areas/index.js) = none of this: the old gate, steps and dip path exactly.
-import { buildCourtDetails, buildClimbInlay, courtSeats, yardFlag } from '../compassCourt.js';
+import { buildCourtDetails, buildCourtEntry, buildClimbInlay, courtSeats, yardFlag } from '../compassCourt.js';
 import { CLIMB_BEZIER } from '../crimsonRoute.js';
 import { buildCottageClimb, cottageTreadSampler } from '../cottageClimb.js';
 import { buildCastleApron } from '../castleAscent.js';
@@ -169,7 +169,9 @@ const Y = 20.1;   // >= the natural ground anywhere under the plaza (max 20.05):
 // kit stone for this preview (&rbplazaglb=1 = try the old bake anyway; the layout guard then keeps the kit). Re-bake after BANKSY OKs the layout.
 // [plaza-bake] BANKSY OK'd the layout (10:29 PM): rb_plaza(_low).glb re-baked for the 35 x 24 m plaza -> the Blender stone is back; &rbplazaglb=0 = the kit stone
 export const HILLTOP_KIT = RBB_ON && typeof location !== 'undefined' && /[?&]rbplazaglb=0(&|$)/.test(location.search);
-export const RB2 = RBB_ON ? { c: [-420.5, AXZ], y: Y, plaza: [-438, -403, AXZ - 12, AXZ + 12], r: 11.5, half: 2.3, sag: 0.5, piers: [1 / 3, 2 / 3], end: [-282, -72], az: AXZ }
+// The last pair of Hill Street houses end at town lz -199.25.
+const westEdge=COURT_ON?-440.75:-438;
+export const RB2 = RBB_ON ? { c: [-420.5, AXZ], y: Y, plaza: [westEdge, -403, AXZ - 12, AXZ + 12], r: 11.5, half: 2.3, sag: 0.5, piers: [1 / 3, 2 / 3], end: [-282, -72], az: AXZ }
   : { c: [-425.5, -88], y: Y, plaza: [-438, -413, -100, -76], r: 9.5, half: 2.3, sag: 0.5, piers: [1 / 3, 2 / 3], end: [-282, -72], az: -88 };
 const [CX, CZ] = RB2.c, [PX0, PX1, PZ0, PZ1] = RB2.plaza;
 // Decorative roundabout inlays must stay ON their rectangular supporting terrace.
@@ -256,6 +258,9 @@ function climbLandingSlabs() {
     { x: (x0 + x1 - .3) / 2, z: (z0 + z1) / 2, hw: (x1 - x0 + .3) / 2, hl: (z1 - z0) / 2, yaw: 0 }];
 }
 const WEST_HW = 7.9;
+// Keep the last road vertex, walk ramp and tread noses on one survey.
+const entryRise=COURT_ON ? .72 : .36;
+export const COURT_ENTRY={x:PX0-1.5,run:1.5,y:Y-entryRise,rise:entryRise,steps:COURT_ON?4:2};
 // Protect the exposed rim south of the Hill Street ramp. The wall ends
 // short of the legal street mouth; only the existing terrace edge is guarded.
 const WEST_RETURN={x:PX0-.25,z0:PZ0-.25,z1:CZ-WEST_HW-.48};
@@ -284,7 +289,7 @@ const WALLS = RBB_ON ? [
   // town-side ramp's foot along the rim and joins the cheek wall (no gap): the only way down is the stairs.
   [[PX0 - 1.6, PZ0 - 0.25], [cheek(1, uEdge(1))[0], PZ0 - 0.25]],
 ];
-const LAMPS = RBB_ON ? [[PX1 - 1.3, PZ1 - 1.3], [PX1 - 1.3, PZ0 + 1.3], [PX0 + 0.6, CZ - 7.6], [PX0 + 0.6, CZ + 7.6]]   // mirrored about the street axis (the W pair flank the street mouth where the arch was)
+const LAMPS = RBB_ON ? [[PX1 - 1.3, PZ1 - 1.3], [PX1 - 1.3, PZ0 + 1.3], COURT_ON ? [PX0+1.42,CZ-10.55] : [PX0+.6,CZ-7.6], [PX0+.6,CZ+7.6]]
   : [[PX1 - 1.3, PZ1 - 1.3], [PX1 - 1.3, PZ0 + 1.3], [-429.2, PZ1 - 1.2], [PX0 + 1.5, PZ0 + 1.4]];   // never in an exit (the hill street enters at z -91..-77)
 const BENCHES = (CLEAN ? [] : RBB_ON ? [0.62, -0.62 + Math.PI, Math.PI + 0.62, -0.62] : [0.45, 2.3, -2.2]).map(a => ({ x: CX + Math.sin(a) * 7.4, z: CZ + Math.cos(a) * 7.4, yaw: a }));
 const PLANTERS = CLEAN ? [] : RBB_ON ? [[PX1 - 1.8, CZ - 5.6], [PX1 - 1.8, CZ + 5.6]] : [[PX0 + 1.8, -96.6], [-419.5, PZ1 - 1.6], [PX1 - 1.8, -96.4]];
@@ -292,6 +297,13 @@ const SIGNS = CLEAN ? [] : RBB_ON ? [[PX1 - 1.4, RB2.az + 3.6], [-429.6, PZ1 - 1
 // the fort stair foot (fort.js LEG1 x -434, z -72 .. -46.5, hw 2, parapets at hw + 0.3, 1.0 m over the tread): gate piers with braziers
 // flanking the foot, planters either side of the apron; lanterns + red banners on Post's parapets are visual only (no collider changes there)
 const FORT_FOOT = { x: -434, z0: -72, z1: -46.5, y0: 20.2, y1: 31, hw: 2 }, GPIERS = [[-437.0, -72.7], [-431.0, -72.7]], CPLANT = [[-438.1, -73.6], [-429.4, -73.4]];
+// Fill the return to the crown stair's south cut (town lx 23.2).
+const castleReturn=COURT_ON && COLISEUM_ON ? [PX0,-436,PZ1,23.2-90] : null;
+const westStaff=[-437.4,-69.8];
+function returnBase(k){
+  const [a,b,c,d]=castleReturn;
+  W(k,box(b-a,1.55,d-c),0x9f9585,M((a+b)/2,Y-.775,(c+d)/2),false);
+}
 const CASTLE = { x0: -436, x1: -431, z0: PZ1 - 0.1, z1: COLISEUM_ON ? -63.6 : Math.max(-71.6, PZ1 + 0.4) };   // the approach to the fort stair (fort.js fort_stair_1 starts at z -72)
 const HB = { ax: PX1 - 0.3, az: RB2.az, bx: 0, bz: 0, L: 0, yaw: 0, ya: Y, yb: Y, half: RB2.half, sag: RB2.sag, piers: RB2.piers, yAt: null,
   // Match plank()'s shared near walkway width and slab thickness.
@@ -442,7 +454,7 @@ function eastRamp(H) {
 }
 
 export default {
-  id: 'hill_round', name: 'Fountain plaza + Pirates\' Climb stairs + high rope bridge', rect: [-440, -278, -128, -60],
+  id: 'hill_round', name: 'Fountain plaza + Pirates\' Climb stairs + high rope bridge', rect: [-443, -278, -128, -60],
   // [v220] BANKSY 3:57 PM "fix the trail on that end of rope bridge to the next rope bridge": the plateau landing -> trail A is a real paved trail
   // (the loop's cobble splat + kerb stones, 4.6 m: paint only, no height change) instead of loose flags thinning out + rocks; it meets trail A
   // east of the old cliff drop (foot.js A_DEAD now leaves that unpainted), and trail A runs on along the cutting floor to D3's rope bridge
@@ -524,7 +536,12 @@ export default {
     // the plaza + the stairs (walk decks)
     h.addDeck({ id: 'rb_plaza', x: (PX0 + PX1) / 2, z: (PZ0 + PZ1) / 2, hw: (PX1 - PX0) / 2, hl: (PZ1 - PZ0) / 2, yaw: 0, y: Y });
     h.addDeck({ id: 'rb_castle', x: (CASTLE.x0 + CASTLE.x1) / 2, z: (CASTLE.z0 + CASTLE.z1) / 2, hw: (CASTLE.x1 - CASTLE.x0) / 2, hl: (CASTLE.z1 - CASTLE.z0) / 2, yaw: 0, y: Y, y1: COLISEUM_ON ? Y : Math.max(H(-434, CASTLE.z1), 20.2) });
-    h.addDeck({ id: 'rb_west', x: PX0 - 0.75, z: RBB_ON ? CZ : (PZ0 + PZ1) / 2, hw: RBB_ON ? WEST_HW : (PZ1 - PZ0) / 2, hl: 0.75, yaw: Math.PI / 2, y: Y - .36, y1: Y });   // the town side: a 1.5 m ramp onto the plaza, not a 0.4 m lip
+    const entry=COURT_ENTRY;
+    h.addDeck({ id: 'rb_west', x: entry.x+entry.run/2, z: CZ, hw: RBB_ON ? WEST_HW : (PZ1-PZ0)/2, hl: entry.run/2, yaw: Math.PI/2, y: entry.y, y1: Y });
+    if(castleReturn){
+      const [a,b,c,d]=castleReturn;
+      h.addDeck({id:'rb_castle_return',x:(a+b)/2,z:(c+d)/2,hw:(b-a)/2,hl:(d-c)/2,yaw:0,y:Y});
+    }
     if (RBB_ON) { const C = CLIMB, [ex, ez] = C.at(C.L);   // [stairs2] the curved Climb: n even risers from the plaza (Y) to the trail surface at its foot
       C.yE = H(ex, ez) + 0.03; { const [ox, oz] = C.side(C.L, C.hw - 0.1), [ix, iz] = C.side(C.L, -C.hw + 0.1); C.rE = (H(ox, oz) - H(ix, iz)) / (2 * C.hw - 0.2); } C.n = Math.round((C.y0 - C.yE) / 0.155); C.rise = (C.y0 - C.yE) / C.n; C.d = C.L / C.n;
       const path = [], ps = []; for (let s = -C.d / 2; s < C.L + 0.1; s += 0.25) { const q = Math.min(s, C.L); path.push(C.at(q)); ps.push(q); if (q === C.L) break; }
@@ -584,8 +601,12 @@ export default {
       h.addBox((ax+bx)/2,(az+bz)/2,.5,L+.5,Math.atan2(bx-ax,bz-az),cap);
     }
     if (RBB_ON) {
+      // The house wall now closes the old exposed edge.
       const w=WEST_RETURN;
-      h.addBox(w.x,(w.z0+w.z1)*.5,.5,w.z1-w.z0+.07,0,{y0:westReturnBase(H),y1:Y+.95,walkTop:true});
+      // Reuse that collider slot for the exposed flag base in the return.
+      if(castleReturn)h.addBox(...westStaff,.6,.6,0,{y0:Y,y1:Y+6.4});
+      else h.addBox(w.x,(w.z0+w.z1)*.5,.5,w.z1-w.z0+.07,0,COURT_ON
+        ? {retiredRouteProp:true,off:true} : {y0:westReturnBase(H),y1:Y+.95,walkTop:true});
       // The masonry newels project past the slope-side parapets. Use the
       // real body width and yaw, not a catch-all blocker in the landing.
       for (const side of [-1,1]) {
@@ -628,10 +649,19 @@ export default {
         SB('retain', box(0.8, hh, L / n + 0.03), i % 2 ? 0xb9b2a6 : 0xb0a99c, M(x + nx * 0.4, g + hh / 2, z + nz * 0.4, yaw), true);
         for (let r = 1.6; r < hh - 0.5; r += 1.6) SB('retain_band', box(0.86, 0.12, L / n + 0.05), 0x8a837a, M(x + nx * 0.42, top - r, z + nz * 0.42, yaw), false); } };
     yield;
-    retain(PX0, PZ1, -430, PZ1, 0, 1, Y); retain(PX1, RB2.az + 2.9, PX1, RB2.az - 2.9, 1, 0, Y); if (!RBB_ON) retain(PX0, PZ0, cheek(1, uEdge(1))[0], PZ0, 0, -1, Y);   // ([stairs2] the S rim: parapets all along + the Climb's landing)   // the openings (the parapet walls below are the rest)
-    for (const [dx, dy] of [[-1.1, 0.36], [-0.35, 0.18]]) SB('step', box(0.8, 0.5, RBB_ON ? WEST_HW * 2 : PZ1 - PZ0), 0xd2c9b6, M(PX0 + dx, Y - dy - 0.25, RBB_ON ? CZ : (PZ0 + PZ1) / 2), false);   // the two broad steps on the town side (walk = the ramp)
+    // The apron has its own side face. An outlined retaining course
+    // under the crossing left a dark stripe through the runner.
+    if(castleReturn){
+      retain(CASTLE.x1,PZ1,-430,PZ1,0,1,Y);
+      ks.pn+=3; // old eight metre run had four courses
+    }else retain(PX0,PZ1,-430,PZ1,0,1,Y);
+    retain(PX1, RB2.az + 2.9, PX1, RB2.az - 2.9, 1, 0, Y); if (!RBB_ON) retain(PX0, PZ0, cheek(1, uEdge(1))[0], PZ0, 0, -1, Y);   // ([stairs2] the S rim: parapets all along + the Climb's landing)   // the openings (the parapet walls below are the rest)
+    if(COURT_ON){
+      ks.pn+=2;
+      k.detail('court_steps',()=>buildCourtEntry(k,COURT_ENTRY,CZ,WEST_HW,low));
+    }else for (const [dx, dy] of [[-1.1, 0.36], [-0.35, 0.18]]) SB('step', box(0.8, 0.5, RBB_ON ? WEST_HW * 2 : PZ1 - PZ0), 0xd2c9b6, M(PX0 + dx, Y - dy - 0.25, RBB_ON ? CZ : (PZ0 + PZ1) / 2), false);   // the two broad steps on the town side (walk = the ramp)
     // deck: a slab whose top is the walk height; cobble field (the library's cobble layer), dressed-stone border band, a paved ring round the fountain
-    SB('deck', box(PX1 - PX0, 0.5, PZ1 - PZ0), 0x9f9585, M(CX, Y - 0.25, (PZ0 + PZ1) / 2), false);
+    SB('deck', box(PX1 - PX0, 0.5, PZ1 - PZ0), 0x9f9585, M((PX0+PX1)/2, Y - 0.25, (PZ0 + PZ1) / 2), false);
     // Keep editor identities stable while retiring the old cross-lapped
     // frame and hidden ring. The new compass is a single surface.
     if(COURT_ON)ks.pn+=4+1+32+48;
@@ -661,7 +691,7 @@ export default {
       if(clearCastleDressing(x,z))return;
       const m=M(x,y+3.95,z),light=COURT_ON?courtPalette.light:0xffd27a;
       // Preserve footing, shaft, cage, each pane and bonnet edit slots.
-      W(k,box(.55,.45,.55),0xb0a99c,M(x,y+.22,z));
+      W(k,box(.55,.45,.55),0xb0a99c,M(x,y+.22,z),!COURT_ON);
       k.fixture('shaft',cyl(.08,.11,3.4,6),C.IRON,{m:M(x,y+2.1,z)},low);
       k.fixture('cage',box(.5,.6,.5),0x2b2f36,{m},low);
       k.fixture('glassX',box(.38,.46,.52),light,{m,outline:false},low);
@@ -774,7 +804,7 @@ export default {
         for (let i = 0, n = 6; i < n; i++) SB('apron', box(x1 - x0 - 0.2, 0.06, (z1 - z0) / n - 0.06), i % 2 ? 0xc8bda7 : 0xb3a993, M(cx, Y + 0.03 + 0.1 * (i + 0.5) / n, z0 + (z1 - z0) * (i + 0.5) / n), false);
       }
       lamp(x1 + 0.6, H(x1 + 0.6, z0 + 0.8), z0 + 0.8);
-      for (const bx of [-437.4, -430.6]) { const bz = -69.8, g = H(bx, bz); W(k, box(0.6, 0.4, 0.6), 0xb0a99c, M(bx, g + 0.2, bz)); W(k, cyl(0.07, 0.09, 6.2, 6), C.IRON, M(bx, g + 3.3, bz));
+      for (const [bx,bz] of [westStaff,[-430.6,-69.8]]) { const g = castleReturn && bx<CASTLE.x0 ? Y : H(bx, bz); W(k, box(0.6, 0.4, 0.6), 0xb0a99c, M(bx, g + 0.2, bz), !COURT_ON); W(k, cyl(0.07, 0.09, 6.2, 6), C.IRON, M(bx, g + 3.3, bz));
         W(k, box(0.06, 0.06, 1.3), C.IRON, M(bx, g + 6.2, bz - 0.65), false);
         if(COURT_ON){
           k.detail('court_flag_'+bx,()=>yardFlag(k,bx,bz,g,low));
@@ -789,7 +819,7 @@ export default {
     // castle stair foot: two gate piers with iron braziers, planters, and up the stair a lantern + a red banner on each parapet every 6 m
     const fireSpots = [];
     for (const [x, z] of GPIERS) { const g = gmin(x, z, 0.5) - 0.2, top = Y + 2.6;
-      SB('gpier', box(0.9, top - g, 0.9), 0xb9b2a6, M(x, (top + g) / 2, z)); SB('gpier', box(1.1, 0.16, 1.1), 0xd2c9b6, M(x, top + 0.08, z), false);
+      SB('gpier', box(0.9, top - g, 0.9), 0xb9b2a6, M(x, (top + g) / 2, z), !COURT_ON); SB('gpier', box(1.1, 0.16, 1.1), 0xd2c9b6, M(x, top + 0.08, z), false);
       W(k, cyl(0.42, 0.22, 0.4, 8), C.IRON, M(x, top + 0.36, z), false);
       W(k, cyl(0.31, 0.29, 0.011, 8), 0x68381e, M(x, top + 0.568, z), false);
       k.pn++; // Reserve the retired inner flame piece ID.
@@ -994,7 +1024,7 @@ export default {
     RB_LAYOUT.push(...LAY); const sk = ks.build(MATS, OUT); sk.name = 'rb_struct_kit'; near.add(sk);
     rbPlazaGLB(low, LAY).then(g => { if (!g || !sk.parent) return; near.remove(sk); near.add(g); RB_STATS.plazaGLB = true; });
     yield;
-    if (RBB_ON) k.detail('plaza_west_return',()=>{
+    if (RBB_ON && !COURT_ON) k.detail('plaza_west_return',()=>{
       // This guard is runtime kit art whether the plaza's structural kit
       // or a matching Blender bake is active; no double-drawn wall.
       const w=WEST_RETURN, z=(w.z0+w.z1)*.5, run=w.z1-w.z0;
@@ -1005,7 +1035,8 @@ export default {
       W(k,box(.5,top-base,run+.03),COURT_ON?courtPalette.ashlar:0xb9b2a6,m,false);
       W(k,box(.66,.18,run+.07),COURT_ON?courtPalette.coping:0xd2c9b6,M(w.x,top-.04,z),false);
     });
-    if(COURT_ON)k.detail('compass_court',()=>buildCourtDetails(k,low,RB2,CLIMB,FS,GPIERS));
+    if(COURT_ON)k.detail('compass_court',()=>buildCourtDetails(k,low,RB2,CLIMB,FS,GPIERS,castleReturn));
+    if(castleReturn)k.detail('court_return',()=>returnBase(k));
     near.add(k.build(MATS, OUT));
     if(COURT_ON){
       const stepInk=new Kit();
@@ -1039,6 +1070,8 @@ export default {
     yield;
     // far: the plaza slab, the fountain block, the bridge as one deck strip + piers
     const kf = new Kit(); W(kf, box(PX1 - PX0, 0.6, PZ1 - PZ0), 0xc8bda7, M((PX0+PX1)/2, Y - 0.3, (PZ0 + PZ1) / 2), false); if(!COURT_ON)W(kf, cyl(FOUNTAIN.basinR, FOUNTAIN.basinR, 1, 8), 0xb9b2a6, M(CX, Y + 0.5, CZ), false);
+    if(COURT_ON)buildCourtEntry(kf,COURT_ENTRY,CZ,WEST_HW,true);
+    if(castleReturn)returnBase(kf);
     for(let i=0;i<12;i++)plank(kf,i,12,true,true);
     if(RBB_ON)kf.detail('hb_east_far',()=>{
       const L=EAST_LANDING, ramp=eastRamp(H);

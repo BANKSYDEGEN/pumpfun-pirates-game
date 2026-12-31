@@ -65,7 +65,8 @@ export function mountGuildFigures(parent,s,low=false,preview=false){
   import('../pirates.js').then(async ({pirateFigure})=>{
     if(gone)return;
     for(const {role,at,cloth,gear} of roster[s.id]){
-      const [x,step,z=-s.d/2+1.30]=at;
+      const [offset,step,z=-s.d/2+1.30]=at;
+      const x=offset+(s.id==='musket_shop'?s.dx:0);
       const figure=pirateFigure({
         worldLitWardrobe:true,low:true,v8Display:!low,height:1.78,female:gear.body===1,clip:'idle',
         gear:{pants:'classic_pants',boots:'boots_classic',...gear},

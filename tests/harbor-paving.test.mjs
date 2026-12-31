@@ -39,6 +39,7 @@ function faces(g,fn) {
 const PV={STREET_Y:Y,VILLAGE_ON:true,SLAB:{lx1:99},BOARDWALK:{lxS:-55},
   bwY:x=>2.75+Math.max(0,-55-x)*.2/121,
   JETTIES:[-150,-98,-46,6,58].map(lx=>({lx,y:2.75})),JETTY:{lz1:59}};
+const {COURT_ENTRY, RB2}=await import('../js/island/areas/hillRound.js');
 const STREET={x:6,z0:-58,z1:-205,half:7};
 const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
 const gate={lx:14,lz:-114.761,w:9.624};
@@ -47,7 +48,7 @@ function street(on) {
   const COLI={COLISEUM_ON:on,MAIN_GATE:gate,mainY:(x,z)=>3+(-z-50)*.11};
   let mesh,deck;
   const build=section('foot','const STREET_GRAVEL =','export function buildStreet(',{
-    THREE,PV,STREET,sm,COLI,RB_ON:on,townToWorld:T,G:4,X0:-940,Z0:-820,H,Htri:(x,z)=>L(x,z)[1]>=-54-1e-6?Y-.03:H(x,z)+.01,
+    THREE,PV,STREET,sm,COLI,COURT_ENTRY,RB_ON:on,RBB_ON:true,worldToTown:L,townToWorld:T,G:4,X0:-940,Z0:-820,H,Htri:(x,z)=>L(x,z)[1]>=-54-1e-6?Y-.03:H(x,z)+.01,
     W:(_,g)=>mesh=g,addDeck:d=>deck=d
   },'buildStreetGravel');
   const stats=build({});
@@ -64,11 +65,11 @@ test('Hill Street covers both endpoints and every triangle across its width',()=
       close(y(x,z),h);
       area+=((b[1]-a[1])*(c[0]-a[0])-(b[0]-a[0])*(c[1]-a[1]))*.5;
     });
-    const end=on?-200.5:-203.5;
+    const end=on?-197.75:-203.5;
     close(area,(-54-end)*15.8+(on?.1*gate.w:0),.003);
     for(const x of [-1.9,0,6,8,13.9]) {
       close(y(x,-54),Y);
-      close(y(x,end),on?19.74:20.1);
+      close(y(x,end),on?19.38:20.1);
       assert.equal(y(x,end-.01),null);
       assert.equal(y(x,-53.99),null);
     }
@@ -146,11 +147,11 @@ test('The first fountain step and west ramp pick up the last Hill Street station
   assert.ok(line);
   const code=line.slice(line.indexOf('h.addDeck('),line.indexOf(');')+2);
   let deck;
-  Function('h','PX0','CZ','WEST_HW','RBB_ON','Y',code)({addDeck:d=>deck=d},-438,-84,7.9,true,20.1);
-  close(deck.x-deck.hl,-439.5);
-  close(deck.x+deck.hl,-438);
+  Function('h','entry','CZ','WEST_HW','RBB_ON','Y',code)({addDeck:d=>deck=d},COURT_ENTRY,-84,7.9,true,20.1);
+  close(deck.x-deck.hl,-442.25);
+  close(deck.x+deck.hl,RB2.plaza[0]);
   const {y}=street(true);
-  for(const offset of [-deck.hw,0,deck.hw]) close(deck.y,y(STREET.x+offset,-200.5));
+  for(const offset of [-deck.hw,0,deck.hw]) close(deck.y,y(STREET.x+offset,-197.75));
   close(deck.y1,20.1);
 });
 test('Battery trim stays above the paving, with no overlap at the signal ring or lighthouse fork',()=>{

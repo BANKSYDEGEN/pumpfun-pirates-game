@@ -1,6 +1,8 @@
 // Local +Z points out through the shop door. Center each room on the actual
 // inside walls: the merged armory and the two end units have offset origins.
 import { MAIN_ST_SHOPS, RENTABLE_SHOPS } from './hillShops.js';
+import { CLUB_ON } from './casinoData.js';
+import { CLUB_ROOMS } from './casinoClub.js';
 import { PET_STORE, PET_PROPS, PET_WALLS } from '../pumpfun/site.js';
 import { VILLAGE_ON } from './village.js';
 import { t2w,t2wYaw } from './coast.js';
@@ -25,11 +27,15 @@ const styles={
 };
 function hill(id){
  const S=MAIN_ST_SHOPS.find(q=>q.id===id)||RENTABLE_SHOPS.find(q=>q.id===id);
- const I=S.interior,f=Math.sign(S.facing), lx=(I.lx0+I.lx1)/2,lz=(I.lz0+I.lz1)/2;
- const w=S.w,d=S.d,dx=(lz-S.door.lz)*f,door=S.doorW;
+ const I=S.interior,f=Math.sign(S.facing), lx=(I.lx0+I.lx1)/2,center=(I.lz0+I.lz1)/2;
+ // The downhill wall meets the casino. Allow for the 18 mm shell inset.
+ // Keep the uphill end, door axis and floor grade on their survey marks.
+ const extension=id==='musket_shop' && CLUB_ON
+   ? Math.max(0,CLUB_ROOMS.find(r=>r.id==='casino_club').rect.lz0+.025-(center+S.w/2)) : 0;
+ const lz=center+extension/2,w=S.w+extension,d=S.d,dx=(lz-S.door.lz)*f,door=S.doorW;
  const [label,subtitle,base,lime,roof,style]=styles[id];
  const site={id,label,subtitle,base,lime,roof,style,lot:S.lot,lx,lz,w,d,dx,door,yaw:f*HALF,
-    y:(I.floorY.atLz0+I.floorY.atLz1)/2,grade:f*I.slope,storeys:S.storeys,empty:S.empty,
+    y:(I.floorY.atLz0+I.floorY.atLz1)/2-I.slope*extension/2,grade:f*I.slope,storeys:S.storeys,empty:S.empty,
     dress:style<2?armsGallery:style>4?prizeRooms:guildRooms};
  // Extend the solid Sword Shop party wall to the south face of the gate.
  // Keep the surveyed interior center, width, doorway and counter untouched.

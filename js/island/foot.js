@@ -54,7 +54,7 @@ import { createTradeRow } from './tradeRow.js';
 import { fishMarketStreamEnabled, createFishMarketStream, DOCKS_KIT, BATTERY_KIT } from './plazaShops.js';
 import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut terrain under every street / floor so LOW 8 m LOD cannot poke through
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
-import { guildFloors,clearGuildDoor } from './guildSites.js';
+import { guildFloors,clearGuildDoor, GUILD_SITES, activeGuild } from './guildSites.js';
 import { createGuildRow } from './guildRow.js';
 import * as BA from './battleAreas.js'; // [Timothy] battle areas: MUSKET RANGE + SWORD PIT (pads, paths, art)
 import * as COLI from './coliseum.js'; // [Emerly] intact colosseum (&coliseum=0 = off)
@@ -71,7 +71,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { TREE_STYLE, trunkSize, trunkOverlaps, firstTrunkHit, removeTreesIn } from './treeCollision.js';
 import { buildLighthouse, tickLighthouse } from '../lighthouseKit.js';
-import { RBB_ON, fitBridgeLanding } from './areas/hillRound.js';
+import { RBB_ON, COURT_ENTRY, fitBridgeLanding } from './areas/hillRound.js';
 import { inPlateauHub, retirePlateauTrace } from './plateauHub.js';
 import { crimsonSurvey, crimsonWalk } from './crimsonRoute.js';
 import { gallowsGrade, gallowsSurface } from './gallowsLookout.js';
@@ -680,6 +680,9 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     if (PV.casinoGround) h = PV.casinoGround(lx, lz, h); // [Timothy] THE GOLDEN DOUBLOON CASINO: the hall's ground = the street level (js/island/casinoData.js)
     h = paveCover(lx, lz, h); // [ground-lowres] lower any leftover hillside under streets, plazas and building floors
     if (PV2) h = CO.moleShore(lx, lz, h);
+    // Keep both grid rows straddling the quay seam under its flat edge.
+    // The old terrain crest split the shadow along the first cobble course.
+    if (PV2 && sx<=11 && lz>=-56 && lz<=-52) h=Math.min(h,PV.STREET_Y-.04);
   }
   const sk = Math.hypot(x - SKULL.x, z - (SKULL.z + 8)); if (sk < 32) h = h + (SKULL.y - h) * (1 - sm(19, 32, sk));
   if(SKULL_TUNNELS&&Math.abs(x-SKULL.x)<23&&z>SKULL.z-2.25&&z<SKULL.z+35){
@@ -2795,12 +2798,16 @@ export const INTERACT = []; // { id, x, z, r, label }
 // [v337] BANKSY t1790u: the SAME dock-plaza gravel (color 0xc9bfae, aMat 10 -> look.js libTri(4)) runs continuously up Main Street
 // from the Dock Plaza seam (lz = SLAB.lz0 = -54, y = STREET_Y = 2.73) to the Fountain plaza mouth (STREET.z1 / GATE, y ≈ 20.1).
 // Terrain-conforming strip (Htri crest-safe, ~4 cm proud of the 4 m facets) + a path deck so feet stand ON the gravel, never into shop interiors.
-// HillRound's west return begins 1.5 m before the terrace at world x=-438.
-// Stop at the first tread instead of continuing under both treads and the plaza.
+// Meet the first tread exactly, including in the legacy plaza layouts.
 const STREET_GRAVEL = { col: 0xc9bfae, mat: 10, lift: 0.04, step: 1.25, half: STREET.half + 0.9,
-  end: STREET.z1 + (RB_ON ? 4.5 : 1.5), fountainY: 20.1 - (RB_ON ? .36 : 0) };
+  end: RB_ON ? worldToTown(COURT_ENTRY.x,-84)[1] : STREET.z1+1.5, fountainY: RB_ON ? COURT_ENTRY.y : 20.1 };
 export function streetGravelY(lx, lz) {
   const [x, z] = townToWorld(lx, lz), Gv = STREET_GRAVEL;
+  // Fixtures just uphill of the final street vertex sit on the treads.
+  if (RB_ON && lz<Gv.end && RBB_ON) {
+    const {run,steps,rise,y}=COURT_ENTRY;
+    return y+rise*Math.min(steps,Math.round((Gv.end-lz)*steps/run))/steps;
+  }
   let y = Math.max(H(x, z), Htri(x, z)) + Gv.lift;
   if (lz > -58) {
     y = Math.max(Htri(x,z)+.012, y + ((PV.STREET_Y || 2.73) - y) * sm(-58, -54, lz));
@@ -2916,7 +2923,13 @@ export function buildStreet(A, low, F) {
     addBox(x, wz, w + 0.6, d + 0.6, yaw);
   }
   if (!(COASTM && PV.clubPlaced?.())) { // SQUAD HALL: [Timothy v312] the Blender guildhall (js/island/hillStreet.js bigShop: 24 x 14.5 m, walk-in war room, own colliders), else the old town-kit hall
-    const [z] = lots[0], SQH = PV.squadHall ? PV.squadHall() : null, lx = SQH ? SQH.lx : S.x + S.half + 1 + 7, zc = SQH ? SQH.lz : z - 3, [x, wz] = tw(lx, zc), yaw = twy(-Math.PI / 2), y = H(x, wz);
+    // With the casino asset unavailable the colonial fallback is 16 m
+    // across, with 30 cm of collision padding. Keep it out of the shop.
+    const [z]=lots[0], SQH=PV.squadHall?.();
+    const shop=GUILD_SITES.find(q=>q.id==='musket_shop' && activeGuild(q));
+    const fallbackZ=shop && PV.CLUB_ON ? Math.max(z-3,shop.lz+shop.w/2+8.3) : z-3;
+    const lx=SQH ? SQH.lx : S.x+S.half+8, zc=SQH ? SQH.lz : fallbackZ;
+    const [x,wz]=tw(lx,zc), yaw=twy(-Math.PI/2), y=H(x,wz);
     const BS = PV.bigShop && PV.bigShop({ x, y, wz, yaw, lx, z: zc, addBox, addCirc });
     if (!BS) colonial(k, F, x, y, wz, yaw, 16, 14, 3, 3, low, 'squad', A), addBox(x, wz, 16.6, 14.6, yaw);
     if (!BS) k.at(M(x, y, wz, yaw), () => { for (const sx of [-5.5, 5.5]) { if (!KP) W(k, box(1.8, 0.12, 4.6), RED, 12, M(sx, 7.5, 7.4, 0, Math.PI / 2), false); if (A.ppflag) atlasQuad(k, 1.7, 1.2, A.ppflag, M(sx, 7.9, KP ? 8.18 : 7.48)); }
@@ -2968,7 +2981,8 @@ export function buildStreet(A, low, F) {
     }
     if (i % 3 === 0) barrel(k, M(x, y, wz, ry)); else if (i % 3 === 1) crate(k, M(x, y, wz, ry), 1.1); else sacks(k, M(x, y, wz, ry)); addCirc(x, wz, 0.8); }
   { const z = S.z1 + 4, y = H(...tw(S.x, z)); // town gate
-    for (const s of [-1, 1]) { const [x, wz] = tw(S.x + s * (S.half + 1.6), z); if (!GATE_ARCH_OFF) { W(k, box(3.2, 10, 3.2), STONE, 11, M(x, y + 5, wz, twy(0))); for (let c = 0; c < 4; c++) W(k, box(0.8, 0.9, 0.8), STONE, 11, M(x + (c % 2 - 0.5) * 2, y + 10.4, wz + (c > 1 ? 1 : -1) * 1.0, twy(0)), false); addBox(x, wz, 3.4, 3.4, twy(0)); } torchPost(k, F, ...tw(S.x + s * (S.half - 0.4), z + 2.5).flatMap((v, i) => i ? [lampBase(S.x + s * (S.half - 0.4), z + 2.5), v] : [v])); }
+    const torchZ=finishedStreet && RB_ON && RBB_ON ? STREET_GRAVEL.end-.75*COURT_ENTRY.run : z+2.5;
+    for (const s of [-1, 1]) { const [x, wz] = tw(S.x + s * (S.half + 1.6), z); if (!GATE_ARCH_OFF) { W(k, box(3.2, 10, 3.2), STONE, 11, M(x, y + 5, wz, twy(0))); for (let c = 0; c < 4; c++) W(k, box(0.8, 0.9, 0.8), STONE, 11, M(x + (c % 2 - 0.5) * 2, y + 10.4, wz + (c > 1 ? 1 : -1) * 1.0, twy(0)), false); addBox(x, wz, 3.4, 3.4, twy(0)); } torchPost(k, F, ...tw(S.x + s * (S.half - 0.4), torchZ).flatMap((v, i) => i ? [lampBase(S.x + s * (S.half - 0.4), torchZ), v] : [v])); }
     const [gx, gz] = tw(S.x, z); if (!GATE_ARCH_OFF) W(k, box(S.half * 2 + 6, 2.2, 3.0), STONE_D, 11, M(gx, y + 9.0, gz, twy(0)));   // [rb-blender] no lintel: the street opens onto the fountain plaza
     if (!GATE_ARCH_OFF) k.at(M(gx, y + 9.8, gz, twy(0)), () => { if (A.ppflag) { W(k, cyl(0.08, 0.08, 4, 5), WOOD_D, 2, M(0, 2, 0), false); atlasQuad(k, 3.0, 2.0, A.ppflag, M(1.55, 3.0, 0.03)); atlasQuad(k, 3.0, 2.0, A.ppflag, M(1.55, 3.0, -0.03, Math.PI)); } }); }
   // fort battery (cannons round the keep) + crates on the land bridge shoulders
@@ -4742,8 +4756,16 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const guildRow = COASTM && PV2 ? createGuildRow(root,low) : null;
   const street = buildStreet(atlas.R, low, F).build(MATS, OUT); street.name = 'foot_street'; root.add(street);
   let streetGravel = null; if (COASTM) { // [v337] BANKSY t1790u: dock-plaza gravel up Hill Street to Fountain (own group, aMat 10)
-    const gk = new Kit(); gk.ao = (x, y, z) => 0.7 + 0.3 * sm(0, 2.6, y - H(x, z));
-    const gInfo = buildStreetGravel(gk); streetGravel = gk.build(MATS, OUT); streetGravel.name = 'foot_street_gravel'; root.add(streetGravel);
+    const gk = new Kit();
+    gk.ao = (x,y,z) => {
+      const shade=sm(0,2.6,y-H(x,z));
+      // Same ambient occlusion at the common edge as the town kit.
+      return 1-(.3+.1*sm(-58,-54,worldToTown(x,z)[1]))*(1-shade);
+    };
+    const gInfo = buildStreetGravel(gk); streetGravel = gk.build(MATS, OUT); streetGravel.name = 'foot_street_gravel';
+    // Match the adjoining quay receiver. The grade doesn't need to cast.
+    streetGravel.traverse(o=>{if(o.isMesh && !o.userData.outline)o.receiveShadow=!low;});
+    root.add(streetGravel);
     if (typeof console !== 'undefined') console.info('[v337] street gravel', gInfo); }
   const terrainTorches=[];
   const skullRock = CAVE_ART.makeSkullRockIndex?.();

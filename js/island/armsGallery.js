@@ -1,15 +1,21 @@
 // The two Hill Street workshops use the centers of their walkable rooms.
 // All distances are in metres. The street is in the positive z direction.
 const both=[-1,1];
-const desks=s=>s.id==='musket_shop'?[[-2.6,-2.583,3.7],[2.6,-2.583,3.7]]:[[0,-2.423,4.5]];
+// The counter bank stays on the doorway axis. Only the downhill rack
+// gains bays when the shop extends to the casino.
+const rearRack=(s,i)=>{
+  const extra=i>0?-2*s.dx:0;
+  return {x:s.dx+i*5.94+extra*.5,w:2.44+extra};
+};
+const desks=s=>s.id==='musket_shop'?both.map(i=>[s.dx+i*2.6,-2.583,3.7]):[[0,-2.423,4.5]];
 export function armsProps(s){
   const gun=s.id==='musket_shop';
   return [
     ...desks(s).flatMap(([x,z,w])=>[[x,z,w,1.2],[x,z-.972,1.48,.74]]),
     ...(gun?[
-      ...both.map(i=>[i*5.96,-3.495,2.44,.97]),
-      ...both.map(i=>[i*6.92,.17,.84,5.55]),
-      ...both.map(i=>[i*5.93,2.22,1.22,1.22]),
+      ...both.map(i=>{const {x,w}=rearRack(s,i);return [x,-3.495,w,.97];}),
+      ...both.map(i=>[i*(s.w*.5-.93),.17,.84,5.55]),
+      ...both.map(i=>[i*(s.w*.5-1.868),2.231,1.22,1.22]),
     ]:[
       [-3.145,-.07,1.53,2.55],[-3.46,2.37,.9,1.69],
       [3.49,0,.84,6.75],[2.63,1.21,.81,1.60]
@@ -145,7 +151,7 @@ export function armsGallery(P,s,{low=false,far=false}={}){
     for(const [x,z,w] of desks(s))B('wood',walnut,x,.51,z,w,1.02,1.2);
     return;
   }
-  for(const i of both)plaque(i*(s.w+s.door)/4,Z+.575);
+  for(const i of both)plaque((gun?s.dx/2:0)+i*(s.w+s.door)/4,Z+.575);
 
   // The counters use the original footprints. Raised oak boards behind
   // them put the shopkeepers at a comfortable working height.
@@ -239,14 +245,14 @@ export function armsGallery(P,s,{low=false,far=false}={}){
     lamp(x,3.282,2.28);
   }
   B('wood',walnut,0,4.629,0,.184,.132,2*Z);
-  const rug=gun?3.225:2.626;
-  mat('velvet',dark,0,.055,1.14,rug,4.68);
-  mat('velvet',cloth,0,.058,1.14,rug-.169,4.507);
+  const aisle=gun?s.dx:0,rug=gun?3.225:2.626;
+  mat('velvet',dark,aisle,.055,1.14,rug,4.68);
+  mat('velvet',cloth,aisle,.058,1.14,rug-.169,4.507);
   for(const i of both){
-    mat('cloth',brass,i*(rug*.5-.161),.061,1.14,.032,4.451);
-    mat('cloth',brass,0,.061,1.14+i*2.207,rug-.36,.025);
+    mat('cloth',brass,aisle+i*(rug*.5-.161),.061,1.14,.032,4.451);
+    mat('cloth',brass,aisle,.061,1.14+i*2.207,rug-.36,.025);
     if(fine)for(let j=-7;j<=7;j++){
-      const u=i*(rug*.5-.273),v=1.14+j*.267;
+      const u=aisle+i*(rug*.5-.273),v=1.14+j*.267;
       Q('cloth',gilt,[u-.044,.062,v],[u,.062,v+.081],[u+.044,.062,v],[u,.062,v-.081]);
     }
   }
@@ -283,38 +289,41 @@ export function armsGallery(P,s,{low=false,far=false}={}){
     // crossed flintlocks on a linen-backed roundel with a gilt skull boss.
     const z=-Z+.10;
     for(const i of both){
-      B('wood',walnut,i*4.436,2.171,z,.228,4.32,.189);
-      B('wood',oak,i*.903,2.171,z,.205,4.32,.189);
-      B('wood',oak,i*2.61,4.097,z,3.301,.277,.235);
-      B('wood',teak,i*2.61,3.918,z+.035,3.411,.115,.267);
-      B('wood',walnut,i*2.61,1.32,z-.054,3.316,2.568,.094);
-      front('paint',navy,i*2.61,1.74,z+.005,3.031,1.47);
+      B('wood',walnut,s.dx+i*4.436,2.171,z,.228,4.32,.189);
+      B('wood',oak,s.dx+i*.903,2.171,z,.205,4.32,.189);
+      B('wood',oak,s.dx+i*2.61,4.097,z,3.301,.277,.235);
+      B('wood',teak,s.dx+i*2.61,3.918,z+.035,3.411,.115,.267);
+      B('wood',walnut,s.dx+i*2.61,1.32,z-.054,3.316,2.568,.094);
+      front('paint',navy,s.dx+i*2.61,1.74,z+.005,3.031,1.47);
       if(fine)for(let j=-5;j<=5;j++){
-        const u=i*2.61+.26*j;
+        const u=s.dx+i*2.61+.26*j;
         B('wood',teak,u,.49,z+.066,.239,.845,.044);
         B('brass',brass,u,3.672,z+.02,.087,.28,.053,0,0,PI*.19);
       }
     }
-    weaponCase(0,2.31,z,1.725,3.75);
-    for(const i of both)longarm(0,2.399,z+.212+i*.059,1.398,i*.479,fine);
-    R('brass',brass,[0,2.31,z+.268],[0,2.31,z+.382],.444,fine?32:12);
-    P.crest(0,2.31,z+.394,.798,gilt,navy);
+    weaponCase(s.dx,2.31,z,1.725,3.75);
+    for(const i of both)longarm(s.dx,2.399,z+.212+i*.059,1.398,i*.479,fine);
+    R('brass',brass,[s.dx,2.31,z+.268],[s.dx,2.31,z+.382],.444,fine?32:12);
+    P.crest(s.dx,2.31,z+.394,.798,gilt,navy);
     for(const i of both){
-      const x=5.94*i;
-      weaponCase(x,2.733,z,2.489,2.72);
-      B('wood',walnut,x,.643,-3.488,2.365,1.241,.941);
-      B('wood',teak,x,1.222,-3.476,2.44,.126,.965);
-      for(const j of [-1,1]){
-        B('wood',oak,x+j*.558,.653,-3.004,1.061,.92,.041);
-        rim(x+j*.558,.653,-2.975,1.00,.848,.017,brass);
-        R('brass',brass,[x+j*.197,.746,-2.998],[x+j*.197,.746,-2.923],.045,6);
+      const {x,w}=rearRack(s,i),leaves=Math.round(w/1.12),pitch=(w-.208)/leaves;
+      weaponCase(x,2.733,z,w+.049,2.72);
+      B('wood',walnut,x,.643,-3.488,w-.075,1.241,.941);
+      B('wood',teak,x,1.222,-3.476,w,.126,.965);
+      for(let j=0;j<leaves;j++){
+        const center=x+(j-(leaves-1)*.5)*pitch;
+        const handle=center+(j%2?-1:1)*(pitch*.5-.197);
+        B('wood',oak,center,.653,-3.004,pitch-.055,.92,.041);
+        rim(center,.653,-2.975,pitch-.116,.848,.017,brass);
+        R('brass',brass,[handle,.746,-2.998],[handle,.746,-2.923],.045,6);
       }
       for(const y of [1.881,3.213]){
-        B('wood',oak,x,y,z+.198,2.365,.125,.205);
-        B('brass',brass,x,y+.045,z+.29,2.373,.038,.084);
+        B('wood',oak,x,y,z+.198,w-.075,.125,.205);
+        B('brass',brass,x,y+.045,z+.29,w-.067,.038,.084);
       }
-      for(let j=-2;j<=2;j++){
-        const u=x+j*.426;
+      const count=Math.round((w-.736)/.426)+1;
+      for(let j=0;j<count;j++){
+        const u=x+(j/(count-1)-.5)*(w-.736);
         longarm(u,2.621,z+.315,1.044,-i*.079,fine&&j%2===0);
         if(fine)for(const y of [1.844,3.19])B('brass',brass,u+.112,y,z+.318,.032,.119,.163);
       }
@@ -348,7 +357,7 @@ export function armsGallery(P,s,{low=false,far=false}={}){
           if(fine)for(const k of both)B('brass',brass,(X-.275)*i,y-.062,z+k*.538,.17,.068,.067);
         }
       }
-      keg(i*5.966,2.231,.965,.424);
+      keg(i*(X-1.368),2.231,.965,.424);
       if(fine){
         // Ledger, trays, flasks and mixed metal fittings on both benches.
         for(let j=0;j<3;j++){
