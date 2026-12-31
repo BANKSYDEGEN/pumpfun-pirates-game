@@ -452,8 +452,10 @@ export function makeBoarding(D,berth,world){
   const {surface:S,frame:F,deckFrame:root,mesh}=D;
   const {deck,local}=S, bay=mesh.userData.walkInfo?.boardingBay;
   if(!bay)return null;
-  const {x,z}=berth.ashore,[ax,az]=local(x,z);
-  if(!Number.isFinite(world.ground(x,z))||Math.abs(ax)>38||Math.abs(az)>42)return null;
+  if(berth){
+    const {x,z}=berth.ashore,[ax,az]=local(x,z);
+    if(!Number.isFinite(world.ground(x,z))||Math.abs(ax)>38||Math.abs(az)>42)return null;
+  }
   const info=mesh.userData.walkInfo,ropeZ=bay.ropeZ??bay.z,ropeRim=bay.ropeRim??bay.rim, deckY=info.deckY(ropeZ);
   const at=(u,v,w)=>new T.Vector3(u,v,w);
   const ladders=[-1,1].map(side=>{
@@ -1329,7 +1331,7 @@ function boardingExit(D,W,world,x,z,deck,du,dv,aimX,aimZ,preview,outsideClear){
 // the existing collision rules. This is a fall, not a synthetic jump.
 export function plankWalkOff(D,W,x,z,px,pz,clear){
   const S=D?.surface,F=D?.frame,p=D?.mesh?.userData?.walkInfo?.boardingBay?.plank;
-  if(!p||D.visit||D.scope||W.ride||W.rest||W.air||W.body?.air||W.swim||W.body?.swim||W.down||
+  if(!p||D.visit&&!D.physicalGuest||D.scope||W.ride||W.rest||W.air||W.body?.air||W.swim||W.body?.swim||W.down||
      ![x,z,px,pz].every(Number.isFinite))return null;
   const [u,v]=S.local(x,z),[a,b]=S.local(px,pz),side=Math.sign(a),sy=F.scaleY??F.scale;
   const feet=W.body?.y??W.y,base=(feet-F.y)/sy;
@@ -1345,7 +1347,7 @@ export function plankWalkOff(D,W,x,z,px,pz,clear){
 
 export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
   const S=D?.surface,F=D?.frame,U=D?.mesh?.userData,P=U?.walkInfo?.overboard;
-  if(!P||D.visit||!W||W.air||W.body?.air||W.swim||W.body?.swim||W.ride||W.rest||W.crouch||W.slide||W.down)return null;
+  if(!P||D.visit&&!D.physicalGuest||!W||W.air||W.body?.air||W.swim||W.body?.swim||W.ride||W.rest||W.crouch||W.slide||W.down)return null;
   const [x,z]=S.local(W.x,W.z), sy=F.scaleY??F.scale, sz=F.scaleZ??F.scale, base=(W.y-F.y)/sy;
   const deck=S.deck.at(x,z,base);
   if(!deck||!['deck','quarter','helm','forecastle','plank'].includes(deck.stage)||Math.abs(deck.y-base)*sy>.26)return null;

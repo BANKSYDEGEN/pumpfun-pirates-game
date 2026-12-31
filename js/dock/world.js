@@ -646,6 +646,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const dockStepBlocked = createDockStepCheck({activeDeck, stacks, lighthouse, stand});
   function blocked(x, z, px, pz) {
     if (FM.ADMIN_COL?.nocs.length && FM.nocAt(...toF(x, z))) return false; // [v346] owner PASS ZONE: the harbor decks' step rule too
+    // Temporary holiday obstruction in the same foot frame as its visible
+    // plaza art. Do not register it with the saved/editor obstacle registry.
+    if(activeHoliday==='newyear'&&holiday?.()==='newyear'&&display){
+      const [fx,fz]=toF(x,z);
+      if(display.blocked(fx,fz,lhLayer,...(px===undefined?[]:toF(px,pz))))return true;
+    }
     const trade=tradeRoof.block(x,z,lhLayer,px,pz);
     if(trade!==null){
       const [fx,fz]=toF(x,z);

@@ -34,10 +34,10 @@ export function createShipSwimHull(){
     c.inv.copy(c.frame.matrixWorld).invert();
     near.push(c);
   }
-  function prepare(own,peers,x,z,bots){
+  function prepare(own,peers,x,z,bots,exclude=null){
     near.length=cameraHulls.length=0;
-    capture(own,x,z);
-    if(peers?.values)for(const peer of peers.values())capture(peer.ship,x,z);
+    if(own?.mesh!==exclude)capture(own,x,z);
+    if(peers?.values)for(const peer of peers.values())if(peer.ship?.mesh!==exclude)capture(peer.ship,x,z);
     // Host-local and replicated Harbor AI both use actual ship meshes.
     // Skip missing/hidden/sinking models, just like peer player ships.
     if(bots?.values)for(const bot of bots.values())capture(bot,x,z);

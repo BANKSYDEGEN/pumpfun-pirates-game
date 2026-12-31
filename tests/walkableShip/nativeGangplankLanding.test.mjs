@@ -30,6 +30,7 @@ const mount=new Function('deckCrewContacts','THREE','mountDeckSurface','walker',
   dock.slice(dock.indexOf('  function accessFrame('),dock.indexOf('  function maintainPlank('))+';return accessFrame;').bind(null,deckCrewContacts);
 const hooks=new Function('plankWalkOff','THREE','world','get','P','moored','shoreJumpContact','shoreHullSweep','shoreAirDeflection','shoreSweptLanding','createShipSwimHull',`let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
 const walker={get w(){return get().w;},snapCam(){get().snapCam()}};
+const currentBoarding=D=>!!D&&D===moored;
 const liveShipPoint=(D,x,y,z)=>{const [a,b]=D.surface.local(x,z);return D.deckFrame.localToWorld(new THREE.Vector3(a,(y-D.frame.y)/(D.frame.scaleY??D.frame.scale),b));};
 const game={t:0},lastHitT=-Infinity,HULL_COMBAT_LOCK_S=10,coastContacts={blocked:()=>false};
 const ctx={pvp:()=>null},ADM={},houses=null,shipHull=null,zip=null,ladders=null,crewF=null;
