@@ -225,12 +225,19 @@ export async function acctAction(ctx: Ctx, action: string, b: Record<string, unk
         next.gold = Math.max(0, Math.min(10_000_000, cur.gold + dGold - pend));
         next.skins.equipped = R.skins.equipped; (next as any).gear = R.gear;
         fitEquipped(next, await ctx.ownedSet(d.main), false);
-        const { data: upd, error } = await ctx.db.from("pvp_dev_profiles").update({ ...ctx.devCols(next), updated_at: new Date().toISOString() })
-          .eq("id", d.main).eq("gold", row.gold).eq("shop_rev", row.shop_rev).eq("updated_at", row.updated_at).select("id");
-        if (error) throw error;
-        if (!upd || !upd.length) continue; // another device / a purchase / a payout landed meanwhile: read again
-        const { error: le } = await ctx.db.from("pvp_acct_devices").update({ last: snap(next), last_at: new Date().toISOString(), expires_at: exp }).eq("dev", d.dev).eq("token_hash", d.token_hash);
-        if (le) throw le;
+        // Single database transaction for profile + account mirror.
+        // Never rebase an ambiguous request when this device's mirror changed.
+        const {data: committed,error} = await ctx.db.rpc("pfp_acct_sync_commit_v1", {
+          p_dev:d.dev,p_main:d.main,p_token_hash:d.token_hash,
+          p_expected_gold:row.gold,p_expected_rev:row.shop_rev,p_expected_updated_at:row.updated_at,
+          p_expected_last:d.last,p_expected_last_at:d.last_at,p_next:ctx.devCols(next),
+          p_next_last:snap(next),p_exp:exp
+        });
+        if(error) throw error;
+        if(committed==="profile_changed") continue;
+        if(committed==="identity_changed") return out(401,{error:"Logged out. Log in again."});
+        if(committed==="mirror_changed") return out(409,{error:"Account changed during save. Keep this tab open and recover your save."});
+        if(committed!=="committed") return out(409,{error:"Save not committed"});
         return out(200, await ctx.shopView(who, next.gold, next.stats, row.shop_rev, { name: a?.name, expires_at: exp,
           acct: { gold: next.gold, pend, levels: next.levels, stats: next.stats, equipped: { skin: next.skins.equipped, gear: (next as any).gear } } }));
       }
@@ -239,3 +246,4 @@ export async function acctAction(ctx: Ctx, action: string, b: Record<string, unk
   }
   return null;
 }
+
