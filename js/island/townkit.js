@@ -87,8 +87,8 @@ export function installTownTrimShader(mat,low) {
 // Ralph Tavern-and-Lights foundry silhouettes, fitted to the existing packed
 // High templates rather than adding another batch or altering placement IDs.
 // The shared town trim sheet still supplies metal, timber, rope and glow;
-// LOD1 and Low continue to use the original GLB without any changes.
-function finishFoundryFixture(src,kind){
+// High LOD1 uses a compact matching silhouette, Low keeps its original GLB.
+export function finishFoundryFixture(src,kind,compact=false){
   const positions=[],uvs=[],paint=[],indices=[];
   // trim_regions from tools/island/trimsheet.py, in glTF's V-down coordinates.
   const metal=[.643,.930],bronze=[.780,.930],rope=[.718,.930],
@@ -121,7 +121,26 @@ function finishFoundryFixture(src,kind){
     const hi=[point(-w,R+d,H),point(w,R+d,H),point(w,R-d,H),point(-w,R-d,H)];
     for(let i=0;i<4;i++){const j=(i+1)%4;quad(lo[i],lo[j],hi[j],hi[i],uv);}
   }
-  if(kind==='torch'){
+  if(compact&&kind==='torch'){
+    // 160 vertices / 80 triangles: same silhouette as the near foundry
+    // piece, with solid cup, metal sleeve and four legible cage rails.
+    cast([[.134,-.04],[.116,.24,metal],[.092,2.23,wood],[.134,2.30,bronze,.53],
+      [.156,2.43,metal],[.245,2.60,metal],[.25,2.65,bronze,.55],[.205,2.65,coal]],4);
+    cast([[.262,2.86],[.275,2.93,metal],[.247,2.95,bronze,.52]],4);
+    // Only front-facing strip panels; no expensive tubular cage at distance.
+    for(let j=0;j<4;j++){
+      const a=(j+.5)*Math.PI/2,d=.065;
+      quad(pt(.196,2.52,a-d),pt(.196,2.52,a+d),pt(.267,2.95,a+d),pt(.267,2.95,a-d),metal);
+    }
+  }else if(compact){
+    // 256 vertices / 128 triangles: recognizable four-sided cap and the
+    // warm amber pane at the same height as the detailed near lamp.
+    cast([[.28,0],[.28,.12,metal],[.155,.31,bronze,.56],[.096,.74,metal],
+      [.074,3.12,metal],[.108,3.18,bronze,.53],[.075,3.29,metal],
+      [.245,3.54,metal],[.234,3.56,bronze,.64],[.266,4.025,glass,1],
+      [.315,4.125,metal],[.074,4.29,bronze,.58],[.002,4.33,metal]],4);
+    for(let j=0;j<4;j++)bar((j+.5)*Math.PI/2,.242,3.55,.281,4.055,.021,.018,metal);
+  }else if(kind==='torch'){
     // An iron shoe, rope-gripped timber, flaring brazier and open cage.
     // Keep the fire centre at 2.75m and the existing terrain-seated footprint.
     cast([[.134,-.04],[.134,.19,metal],[.102,.25,bronze,.53],[.092,2.23,wood],
@@ -164,7 +183,7 @@ async function loadTownKit0(low, renderer = null) {
   gl.scene.traverse(o => { if (!o.isMesh) return; const nm = o.name.replace(/_LOD[01]$/, ''), lod = /_LOD1$/.test(o.name) ? 1 : 0;
     const decode=()=>{
       const g=decodeGeometry(o.geometry,o.matrixWorld,true);
-      if(!low&&lod===0&&(nm==='torch'||nm==='lamp'))return finishFoundryFixture(g,nm);
+      if(!low&&(nm==='torch'||nm==='lamp'))return finishFoundryFixture(g,nm,lod===1);
       return nm==='bridgePlank' ? seatBridgeTies(g) : g;
     };
     const primary = lod === (low ? 1 : 0) ? decode() : null;
