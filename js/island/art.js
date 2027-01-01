@@ -310,9 +310,8 @@ function tPier(kit, A, th, k, low, kp = null) { // kp: Blender town-kit placemen
     for (let i = 0; i < m; i++) kit.add(new THREE.BoxGeometry(2.0, 0.32, h1 - h0), i % 3 ? WOOD_L : 0xc98a4c, { m: M(-H + (i + 0.5) * 2 * H / m, Y, hz), outline: false });
     if (!kp) kit.add(RB(2 * H + 0.6, 0.45, h1 - h0 + 0.6, 0.12), WOOD_D, { m: M(0, Y - 0.38, hz), outline: 1 });
     if (!kp) for (let x = -H + 1; x <= H; x += STEP) for (const z of [h0 + 0.2, h1 - 0.2]) kit.add(cyl(0.42, 0.46, 11, low ? 6 : 8), WOOD, { m: M(x, Y - 5, z), outline: false });
-    // per berth: two bollards, fenders on the face, a little numbered post
+    // Fenders stay on the seaward face, below the walking surface.
     for (const t of PIER.lat) {
-      if (kp) for (const e of [-8.5, 8.5]) P_('bollard', M(t + e, Y + 0.16, h1 - 0.7)); else for (const e of [-8.5, 8.5]) { kit.add(cyl(0.34, 0.42, 0.85, 7), IRON, { m: M(t + e, Y + 0.6, h1 - 0.7), outline: e < 0 ? 1 : false }); kit.add(cyl(0.48, 0.48, 0.18, 7), IRON, { m: M(t + e, Y + 1.05, h1 - 0.7), outline: false }); }
       if (!low && !kp) for (const e of [-6, 0, 6]) kit.add(new THREE.TorusGeometry(0.42, 0.2, 5, 8), 0x26282c, { m: M(t + e, Y - 1.0, h1 + 0.35), outline: false });
     }
     // head-end lanterns (knee-to-head high only) + a few crates / barrels; a buoy pair marks the approach

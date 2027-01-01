@@ -43,12 +43,10 @@ export function boardwalkLadderX(PV) {
   const out = []; for (const [a, b] of pieces) for (let x = a + 13; x < b - 2; x += 40) if (!inRoot(x, 3)) out.push(+x.toFixed(3));
   return out;
 }
-// the boardwalk props a landing must clear (docks_blender.py BOLL bollards + rope coils, mooring posts at the roots, plazaTown torch posts)
+// Avoid the timber rail ends and the paired torches flanking each jetty.
 export function boardwalkProps(PV) {
-  const B = PV.BOARDWALK, roots = PV.JETTIES.map(j => [j.lx - PV.JETTY.w / 2, j.lx + PV.JETTY.w / 2]).sort((p, q) => p[0] - q[0]), spans = []; let x0 = B.lx0;
-  for (const [a, b] of roots) { spans.push([x0, a]); x0 = b; } spans.push([x0, B.lx1]);
+  const B = PV.BOARDWALK, roots = PV.JETTIES.map(j => [j.lx - PV.JETTY.w / 2, j.lx + PV.JETTY.w / 2]);
   const props = [];
-  for (const [a, b] of spans) { if (b - a < 1) continue; for (let x = a + 6; x < b - 3; x += 12) { props.push({ lx: x, lz: B.lz1 - 0.9, r: 0.4 }); const ix = Math.trunc(x); if (((ix % 24) + 24) % 24 < 12) props.push({ lx: x - 0.9, lz: B.lz1 - 0.7, r: 0.42 }); } }
   for (const [a, b] of roots) for (const x of [a - 0.35, b + 0.35]) props.push({ lx: x, lz: B.lz1 - 0.2, r: 0.3 });
   for (const j of PV.JETTIES) for (const sx of [-1, 1]) props.push({ lx: j.lx + sx * (PV.JETTY.w / 2 + 0.6), lz: B.lz1 - 0.6, r: 0.3 });
   return props;
@@ -71,7 +69,7 @@ export function ladderCatalog({ PV = null, CO = null, lagoon = null, plazaV2 = t
         add({ id: `${j.id}_end_${sx < 0 ? 'w' : 'e'}`, kind: 'jetty_end', jetty: j.id, frame: 'town', rung: [j.lx + sx * 2.5, lz1 + 0.2], out: [0, 1], land: [j.lx + sx * 2.5, PV.JETTY.lz1 - 1.15], yTop: j.y });
         add({ id: `${j.id}_side_${sx < 0 ? 'w' : 'e'}`, kind: 'jetty_side', jetty: j.id, frame: 'town', rung: [j.lx + sx * (JW / 2 + 0.2), lz0 + 8], out: [sx, 0], land: [j.lx + sx * 4.5, 14.8], yTop: j.y });
       } }
-    const props = boardwalkProps(PV), lzL = PV.BOARDWALK.lz1 - 1.5;   // lz 6.5: inside the sea rail (lz 7.7..7.9) and the bollard row (7.1)
+    const props = boardwalkProps(PV), lzL = PV.BOARDWALK.lz1 - 1.5;   // lz 6.5: inside the sea rail (lz 7.7..7.9)
     for (const x of boardwalkLadderX(PV)) add({ id: `bw_${Math.round(x)}`, kind: 'boardwalk', frame: 'town', rung: [x, PV.BOARDWALK.lz1 + 0.2], out: [0, 1], land: [nudgeClear(x, lzL, props), lzL], yTop: +PV.bwY(x).toFixed(3) });
   }
   if (plazaV2) for (const L of CO?.MOLE_LADDERS || []) add(L);

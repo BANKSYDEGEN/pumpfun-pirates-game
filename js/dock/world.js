@@ -425,16 +425,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   for(const p of layout.east?.piles||[]) foot.addDockPile(p.x,p.z,p.r,p.y0,p.y1);
   if(layout.east)foot.addWharfCrates();
   const eastUpdate = layout.east && createEastLanding(footGroup, FM.H, layout.east.ladders, LOW);
-  // ---- berth hardware: recovery ladders + fixed iron bollards ----
+  // ---- berth hardware: recovery ladders and boarding plates ----
   const k = new Kit();
   const recoveryByBerth = new Map((layout.berthRescue||[]).map(L => [L.berth,L]));
   for (const b of layout.berths) {
     const recovery = recoveryByBerth.get(b.id);
     if (recovery) addBerthRecoveryArt(k,recovery,FM.FOOT_SWIM.seaY);
     else k.add(new THREE.BoxGeometry(1.0, 0.05, 1.0), GOLD, { m: M(b.ashore.x, (b.ashore.y ?? layout.deckY) + 0.03, b.ashore.z, b.yaw), mat: 0, outline: false });
-    for (const [bx, bz] of b.bollards || []) { const y = b.ashore.y ?? layout.deckY; // [v117] iron mooring bollards (bow + stern line)
-      k.add(new THREE.CylinderGeometry(0.26, 0.32, 0.62, 8), 0x2b2b30, { m: M(bx, y + 0.31, bz, 0), mat: 0 });
-      k.add(new THREE.CylinderGeometry(0.4, 0.4, 0.12, 8), 0x3a3a40, { m: M(bx, y + 0.66, bz, 0), mat: 0 }); }
   }
   const paintStands=addPaintStands({root,kit:k,berths:layout.berths});
   const quay = k.build(MATS, OUT); quay.name = 'onfoot_berths'; root.add(quay);
@@ -682,7 +679,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     }
     if (d !== null && DECK_COLL && deckAt.railHit(x,z))return true;
     if (d !== null && DECK_COLL) for(const p of paintStands.values())if(paintStandBlocked(p,x,z,lhLayer))return true;
-    if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z),.45,...(px===undefined?[]:toF(px,pz)))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
+    if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z),.45,...(px===undefined?[]:toF(px,pz)))) return true; // [Timothy collisions] props ON a deck block too (posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
     if (d !== null) return dockStepBlocked(d, px, pz, lhLayer);
     const [fx, fz] = toF(x, z);
     if(openSeaOutsideTerrain(FM,x,z,fx,fz))return false;

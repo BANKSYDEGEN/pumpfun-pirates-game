@@ -2992,7 +2992,7 @@ export function buildStreet(A, low, F) {
 }
 
 // ---------- [coast] the harbor town built into the west coast (?coast=1, BLOCKOUT) ----------
-// Reuses the Blender town kit (pier stem / T-head modules, crates, barrels, lamps, torches, bollards) + the street builders;
+// Reuses the Blender town kit (pier stem / T-head modules, crates, barrels, lamps, torches) + the street builders;
 // the round Dock Town island (art.js buildIsland) is not built at all in this mode.
 export const SHOP_SPOTS = {};                                     // Timothy's interact spots, world coords (filled by buildStreet)
 export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = false, terrainTorches = null) { // [Emerly] decorHulls = false: the game's live berths stay empty for docking
@@ -3223,13 +3223,12 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     W(k, box(w + 1.6, 0.25, d + 1.6), WOOD_L, 2, M(0, b, 0)); W(k, box(w, 3.0, d), c, 2, M(0, b + 1.6, 0));
     W(k, box(1.0, 1.9, 0.1), WOOD_D, 2, M(0, b + 1.05, d / 2 + 0.05), false);
     for (const s of [-1, 1]) W(k, box(w + 1.2, 0.2, d / 2 / Math.cos(0.55) + 0.6), ROOFS[(lx | 0) & 3] === undefined ? WOOD : 0x8a6a45, 4, M(0, b + 3.1 + Math.tan(0.55) * d / 4, s * d / 4, 0, s * 0.55)); }, 0);
-  // stone quay: seawall face + coping + a cobbled plaza slab, bollards along the edge
+  // stone quay: seawall face + coping + a cobbled plaza slab
   { const L = CO.QUAY.lx1 - CO.QUAY.lx0, cx = (CO.QUAY.lx0 + CO.QUAY.lx1) / 2;
     if (PV2) at(cx, -0.2, 0, () => { W(k, box(L, 7.6, 0.4), STONE_D, 11, M(0, Y0 - 3.7, 0)); W(k, box(L + 0.4, 0.3, 0.4), STONE, 11, M(0, PV.STREET_Y - 0.18, 0), false); }, 0); // v2: recessed under the last cobble course.
     else at(cx, 0.6, 0, () => { W(k, box(L, 7.6, 1.6), STONE_D, 11, M(0, Y0 - 3.7, 0)); W(k, box(L + 0.4, 0.4, 2.0), STONE, 11, M(0, Y0 + 0.1, 0), false); }, 0);
     at(cx, -27, 0, () => W(k, box(L - 2, 0.3, 54), 0xc9bfae, 10, M(0, Y0 - 0.02, 0), false), 0);
-    for (let lx = CO.QUAY.lx0 + 6; lx < CO.QUAY.lx1 - 4; lx += 12) { if (PV2) continue; // [Timothy] v2: the quay edge is the boardwalk (bollards on its sea rail)
-      const [x, z] = T(lx, -0.6); if (KP) kp(k, 'bollard', M(x, Y0 + 0.2, z)); } }
+  }
   // stone mole out to the lighthouse (the lighthouse itself = the inland lighthouse POI, moved onto the mole tip)
   { const m = CO.MOLE;
     if (PV2) {
@@ -3304,7 +3303,6 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   // boardwalk on stilts along the beach + the four T-head piers (8 berths)
   { const B = CO.BOARDWALK, lx1 = PV2 ? PV.DOCK.deckEnd : B.lx1; deck((B.lx0 + lx1) / 2, (B.lz0 + B.lz1) / 2, lx1 - B.lx0, B.lz1 - B.lz0); } // [Timothy] v2: the last 9 m are the dock ramp
   for (const p of CO.PIERS) { if (PV2 && !PV.keepOldPier(p.lx)) continue; stem(p.lx, p.lz0, p.head0); deck(p.lx, (p.head0 + p.head1) / 2, p.half * 2, p.head1 - p.head0);
-    for (const t of [-12, 12]) for (const e of [-8.5, 8.5]) { const [x, z] = T(p.lx + t + e, p.head1 - 0.7); if (KP) kp(k, 'bollard', M(x, PY + 0.16, z)); }
     for (const sx of [-1, 1]) torchPost(k, F, ...(([x, z]) => [x, PY + 0.15, z])(T(p.lx + sx * (p.half - 1), (p.head0 + p.head1) / 2)));
     { const [x, z] = T(p.lx - 2.2, p.head0 + 1.6); crate(k, M(x, PY + 0.16, z, 0.3 + p.k));
       addBox(x,z,1.3,1.3,.3+p.k,{walkTop:true,y0:PY+.16,y1:PY+1.46}); } { const [x, z] = T(p.lx + 2.4, p.head0 + 1.5); barrel(k, M(x, PY + 0.16, z)); }

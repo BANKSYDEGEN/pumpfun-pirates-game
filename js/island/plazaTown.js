@@ -833,10 +833,8 @@ export function buildPlazaV2(h) {
     stoneHouse(hs.lx, hs.w, hs.fl, hs.v); if (hs.tavern) hanging('tavern', hs.lx, hs.w); }
   if (!TRADE_ROW_ON) fishHall();   // [v247] the walk-in FISH MARKET on the shop row (#10 + #11)
   buildPlazaDressing(h);
-  // ---- the waterfront boardwalk: flat east part at street level, gently sloped west part; stilts, a low sea rail between the jetty
-  // roots (open at every jetty), bollards on the edge; the 5 jetties root into its outer edge at the same height ----
-  // [Timothy] Blender docks (plazaShops.js DOCKS_KIT): boardwalk, jetty decks, pilings, bollards, mooring posts, rope, ladders and the
-  // B1-B10 plaques come from assets/island/docks*.glb (same decks / heights / bollard spots, colliders from the GLB); the torch posts stay
+  // Boardwalk and five jetties. The model loader supplies rail collisions.
+  // Both paths keep the ladder approaches and the full walking surface clear.
   DOCK_PLACES.length = 0;
   const topProp=(y)=>({y0:y-.05,y1:y+2.5});
   const piling=(lx,lz,r,y0,y1)=>addCirc(...T(lx,lz),r,0,{y0,y1,dockPile:true});
@@ -883,7 +881,8 @@ export function buildPlazaV2(h) {
     for (const [a, b] of spans) { if (b - a < 1) continue; const L = b - a, ya = bwY(a), yb = bwY(b), ang = Math.atan2(ya - yb, L);
       at((a + b) / 2, B.lz1 - 0.2, 0, () => { W(k, box(Math.hypot(L, ya - yb), 0.14, 0.14), C.WOOD_D, 2, M(0, 0.95, 0, 0, 0, -ang), false);
         for (let x = -L / 2 + 0.3; x <= L / 2; x += 2.5) W(k, cyl(0.07, 0.08, 1.0, 5), C.WOOD_D, 2, M(x, 0.45 + x * Math.tan(-ang), 0), false); }, (ya + yb) / 2);
-      for (let x = a + 6; x < b - 3; x += 12) { const [bx, bz] = T(x, B.lz1 - 0.9); W(k, cyl(0.28, 0.34, 0.8, 8), C.IRON, 0, M(bx, bwY(x) + 0.4, bz), false); addCirc(bx, bz, 0.4,0,topProp(bwY(x))); } } }
+    }
+  }
   // Full-detail baked docks already contain their own ladders; neither the
   // mobile replacement nor the no-GLB fallback adds colliders or new prompts.
   buildDockRescueLadders({k,W,box,M,at,low,hasDockKit:!!DOCKS_KIT});
@@ -920,9 +919,7 @@ export function buildPlazaV2(h) {
   for (const j of JETTIES) { const L = JETTY.lz1 - j.lz0;
     if (!DOCKS_KIT) at(j.lx, (j.lz0 + JETTY.lz1) / 2, 0, () => {
       { const n = Math.ceil(L / 6), st = L / n; for (let i = 0; i < n; i++) for (const sx of [-1, 1]) W(k, box(JETTY.w / 2, 0.3, st), 0x927558, 27, M(sx * JETTY.w / 4, j.y - 0.15, -L / 2 + (i + 0.5) * st)); } // 6 x 6 m bays (grain at pier scale) for (let zz = -L / 2 + 2; zz < L / 2; zz += 6) for (const sx of [-JETTY.w / 2 + 0.4, 0, JETTY.w / 2 - 0.4]) W(k, cyl(0.28, 0.32, 8, 6), C.WOOD_D, 2, M(sx, j.y - 4.3, zz), false);
-      for (const sx of [-1, 1]) for (const zz of [-16, 0, 16]) W(k, cyl(0.28, 0.34, 0.8, 8), C.IRON, 0, M(sx * (JETTY.w / 2 - 0.5), j.y + 0.4, JETTY.shipLz - (j.lz0 + JETTY.lz1) / 2 + zz), false); // bollards
     }, 0);
-    if (!DOCKS_KIT) for (const sx of [-1, 1]) for (const zz of [-16, 0, 16]) addCirc(...T(j.lx + sx * (JETTY.w / 2 - 0.5), JETTY.shipLz + zz), 0.4,0,topProp(j.y));
     for (const sx of [-1, 1]) { const [x, z] = T(j.lx + sx * (JETTY.w / 2 - 0.6), JETTY.lz1 - 1); torchPost(k, F, x, j.y, z); addCirc(x, z, 0.3,0,topProp(j.y)); const [x0, z0] = T(j.lx + sx * (JETTY.w / 2 + 0.6), BOARDWALK.lz1 - 0.6); torchPost(k, F, x0, bwY(j.lx), z0); addCirc(x0, z0, 0.3,0,topProp(bwY(j.lx))); } }
   return signs;
 }

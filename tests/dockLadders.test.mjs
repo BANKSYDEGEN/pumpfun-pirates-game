@@ -61,17 +61,19 @@ function deckAt(x,z){
   const [u,v]=CO.w2t(...CO.fromHarbor(x,z));
   return timber(x,z) ?? CO.moleWalkY(u,v,PV.bwY(CO.MOLE_JOIN.lx0));
 }
-const COLS = []; for (const n of glbJson('docks.glb').nodes) { const c = n.extras?.colliders; if (!c) continue; for (const q of JSON.parse(c)) COLS.push(q); }
+const {dockFixtures} = await import('../js/island/plazaShops.js');
+const COLS = glbJson('docks.glb').nodes.flatMap(n => dockFixtures(n.name, JSON.parse(n.extras?.colliders || '[]')).colliders);
 for (const j of PV.JETTIES) for (const sx of [-1, 1]) { COLS.push(['c', j.lx + sx * (PV.JETTY.w / 2 - 0.6), PV.JETTY.lz1 - 1, 0.3]); COLS.push(['c', j.lx + sx * (PV.JETTY.w / 2 + 0.6), PV.BOARDWALK.lz1 - 0.6, 0.3]); }
 const hitTown = (lx, lz, rad = 0.45) => COLS.some(q => q[0] === 'b' ? Math.abs(lx - q[1]) < q[3] / 2 + rad && Math.abs(lz - q[2]) < q[4] / 2 + rad : Math.hypot(lx - q[1], lz - q[2]) < q[3] + rad);
 
-test('every plaza ladder lands on a walkable deck at its top (0.15 m) with zero collision (rails, bollards, coils, torches, plaques)', () => {
-  assert.ok(COLS.length > 80, 'docks GLB colliders read');
+test('every plaza ladder lands on a walkable deck at its top (0.15 m) with zero collision (rails, timber ends and torches)', () => {
+  assert.equal(COLS.filter(c=>c[0]==='b').length,15,'rail sections');
+  assert.equal(COLS.filter(c=>c[0]==='c').length,30,'ten rail ends and twenty torches');
   const M = new Map(MAP.map(L => [L.id, L]));
   for (const L of CAT.filter(q => q.frame === 'town' && q.kind !== 'cove')) { const H = M.get(L.id), y = deckAt(H.landX, H.landZ);
     assert.notEqual(y, null, L.id + ' on a deck'); assert.ok(Math.abs(y - L.yTop) < 0.15, `${L.id} deck ${y} vs top ${L.yTop}`);
     assert.ok(!hitTown(...L.land), L.id + ' landing clear of props'); assert.equal(deckAt(H.grabX, H.grabZ), null, L.id + ' grab point over the water'); }
-  const bw62 = CAT.find(L => L.id === 'bw_-62'); assert.notEqual(bw62.land[0], bw62.rung[0], 'nudged off the BOLL bollard at lx -62 + its coil');
+  const bw62 = CAT.find(L => L.id === 'bw_-62'); assert.ok(Math.abs(bw62.land[0] - bw62.rung[0]) < .001, 'the ladder at -62 lands straight ahead');
   // the cove: foot.js coveDeckAt is the walkway at J.y; the lagoon: Grandpa Gill's deck rect (x +- hw, z0 .. z1) clear of Gill + his barrels
   const C = by('cove')[0], J = CO.SWIM_COVE.jetty; assert.ok(J.lx0 - C.land[0] < J.lx0 - J.lx1 && Math.abs(C.land[1] - J.lz) <= J.hw);
   const G = by('lagoon')[0], D = LG.LAGOON_DOCK;

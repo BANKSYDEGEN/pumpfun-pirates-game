@@ -400,8 +400,50 @@ export function dockWoodMaterial(low, near = false, ultra = gfxFlags.ultra) {
   return m;
 }
 
-// Old authored B1-B10 name plaques are embedded in the jetty meshes. Strip only
-// their tiny volume above deck, leaving the timber deck, bollards and ladders intact.
+// The cached dock packs have iron and rope in the same draw as ladder handles
+// and rail caps. Use the circles embedded in the same pack to locate them.
+// Updated exports omit these circles and skip the mesh pass entirely.
+export function dockFixtures(name, cols) {
+  const jetty = /^dock_J[1-5]$/.test(name), walk = /^dock_bw\d+$/.test(name);
+  const clear = [], colliders = [];
+  for (const c of cols) {
+    const [kind,x,z,r] = c;
+    if (jetty && kind==='b' && z===17 && r===1.55 && c[4]===1.95) continue; // old berth plaque
+    const post = jetty && r===.4 && (z===19 || z===35 || z===51);
+    const coil = jetty && r===.4 && z===27;
+    const railSide = walk && ((r===.4 && z===7.1) || (r===.42 && z===7.3));
+    if (kind==='c' && (post || coil || railSide)) {
+      // The outer lines run 1.6 m over the dock edge and down to the water.
+      clear.push({x,z,dx:post && z!==35 ? 1.66 : r+.01, dz:r+.01});
+    } else colliders.push(c);
+  }
+  return {clear,colliders};
+}
+
+function clearMoorings(geometry, toTown, clear) {
+  const pos=geometry.getAttribute('position'), ix=geometry.index;
+  if (!clear.length || !pos || !ix) return geometry;
+  const p=new THREE.Vector3(), remove=new Uint8Array(pos.count);
+  for (let i=0;i<pos.count;i++) {
+    p.fromBufferAttribute(pos,i).applyMatrix4(toTown);
+    for (const q of clear) {
+      if (Math.abs(p.z-q.z)<q.dz && Math.abs(p.x-q.x)<q.dx) { remove[i]=1; break; }
+    }
+  }
+  const keep=[];
+  for (let i=0;i<ix.count;i+=3) {
+    const a=ix.getX(i), b=ix.getX(i+1), c=ix.getX(i+2);
+    if (!(remove[a] && remove[b] && remove[c])) keep.push(a,b,c);
+  }
+  if (!keep.length) return null;
+  if (keep.length===ix.count) return geometry;
+  const g=new THREE.BufferGeometry();
+  for (const key of Object.keys(geometry.attributes)) g.setAttribute(key,geometry.attributes[key]);
+  g.setIndex(keep);
+  return g;
+}
+
+// Old authored B1-B10 name plaques are embedded in the jetty meshes.
 // Identity is constrained to the five known jetty chunks and original plaque station.
 export function withoutLegacyBerthPlaques(geometry, local, deckY, plaqueZ) {
   const pos=geometry.getAttribute('position'),index=geometry.index;
@@ -421,7 +463,7 @@ export function withoutLegacyBerthPlaques(geometry, local, deckY, plaqueZ) {
   if(kept.length===index.count)return geometry;
   const g=geometry.clone();g.setIndex(kept);return g;
 }
-function loadDocks(low) {
+export function loadDocks(low) {
   if (!DOCKS_GLB_ON) return Promise.resolve(null);
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/docks${low ? '_low' : ''}.glb`).then(gl => {
     const wood = dockWoodMaterial(low); wood.name = 'dock_wood';
@@ -431,13 +473,21 @@ function loadDocks(low) {
     const pick = (m, lv) => /wood/.test(m.name) ? (lv === 0 ? nearWood : wood) : /glow/.test(m.name) ? glow : solid;
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), chunks = [];
     gl.scene.traverse(o => { if (!/^dock_[a-zA-Z0-9]+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const lods = []; const jetty=/^dock_J([1-5])$/.exec(o.name), deckY=jetty?[2.907,2.821,2.75,2.75,2.75][+jetty[1]-1]:0;
+      let cols = [], lxlz = [0, 0]; try { cols = JSON.parse(o.userData.colliders || '[]'); lxlz = JSON.parse(o.userData.lxlz); } catch (e) { /* none */ }
+      const {clear,colliders}=dockFixtures(o.name,cols);
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1]; if (isNaN(lv)) continue; const g = new THREE.Group(); g.name = c.name;
-        c.traverse(mm => { if (!mm.isMesh) return; rel.multiplyMatrices(inv, mm.matrixWorld); const geom=jetty?withoutLegacyBerthPlaques(mm.geometry,rel,deckY,17-o.position.z):mm.geometry; const mesh = new THREE.Mesh(geom, pick(mm.material, lv)); rel.decompose(mesh.position, mesh.quaternion, mesh.scale);
+        c.traverse(mm => {
+          if (!mm.isMesh) return;
+          rel.multiplyMatrices(inv, mm.matrixWorld);
+          const mat=pick(mm.material,lv);
+          let geom=jetty?withoutLegacyBerthPlaques(mm.geometry,rel,deckY,17-o.position.z):mm.geometry;
+          if (mm.material.name==='dock_solid') geom=clearMoorings(geom,mm.matrixWorld,clear);
+          if (!geom) return;
+          const mesh=new THREE.Mesh(geom,mat);
+          rel.decompose(mesh.position, mesh.quaternion, mesh.scale);
           mesh.name = c.name + '_' + mesh.material.name.replace('dock_', ''); mesh.castShadow = !low && mesh.material !== glow; mesh.receiveShadow = !low; g.add(mesh); });
         lods[low ? lv - 1 : lv] = g; }
-      let cols = [], lxlz = [0, 0]; try { cols = JSON.parse(o.userData.colliders || '[]'); lxlz = JSON.parse(o.userData.lxlz); } catch (e) { /* none */ }
-      if(jetty)cols=cols.filter(c=>!(c[0]==='b' && c[2]===17 && c[3]===1.55 && c[4]===1.95));
-      chunks.push({ name: o.name, lx: lxlz[0], lz: lxlz[1], lods: lods.filter(Boolean), colliders: cols }); });
+      chunks.push({ name: o.name, lx: lxlz[0], lz: lxlz[1], lods: lods.filter(Boolean), colliders }); });
     DOCKS_KIT = { low, chunks, mats: { wood, solid, glow } }; return DOCKS_KIT;
   }).catch(e => { console.warn('[docks] Blender models failed, procedural docks instead', e); return null; });
 }
