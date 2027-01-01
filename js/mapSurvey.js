@@ -80,7 +80,7 @@ export function atlasPlan(FM,layout,spots,world={},buildings=mapBuildings(FM,FM.
   add('cottage_green','houses','Cottage Village',point('cottage_green'),2);
   for(const [id,name] of [['high_bridge','High Bridge'],['hill_round','Fountain Plaza'],['summit_lake','Summit Lake'],['bridge','Hangman’s Bridge'],['cove','Smugglers’ Cove']])
     add(id,'',name,point(id),2);
-  add('casino','houses','Golden Doubloon',buildingsAt('casino'),2);
+  add('gallery','houses','The Captains’ Gallery',buildingsAt('gallery'),2);
   const fall=point('falls'),falls=fall&&point('summit_lake')?{...SUMMIT,x:fall.x,z:fall.z}:null;
   const publicMap=makePublicCartography(FM,world,layout.harborToFoot,paths),flow=riverFlowMarks(FM,paths);
   return {places,roads,trees,peaks,stones,squares,decks,falls,harborLights,publicMap,flow};

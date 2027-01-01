@@ -46,7 +46,7 @@ const LIST = () => [
   ['ruin_steps', 'ruins', 'SUNKEN RUINS', 'foot', 45, -454, true],
   ['jungle_idols', 'idol', 'IDOL GROVE', 'foot', 69, -357, true],
   ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x + 2.5, TH.z + 5.5, true],
-  ...(CASINO_ON ? [['casino', 'casino', 'CASINO', 'town', CASINO_HALL.lx, CASINO_HALL.lz]] : []),   // one icon (its four tables register none)
+  ...(CASINO_ON ? [['gallery', 'gallery', 'THE CAPTAINS’ GALLERY', 'town', CASINO_HALL.arch.lx, CASINO_HALL.lz]] : []),
 ].filter(r => Number.isFinite(r[4]) && Number.isFinite(r[5]));
 export function mapLandmarks(FM) {
   const GEO_IDS = new Set(['castle','battery','sword_pit','ruin_steps','jungle_idols','mossbeard','coliseum']);

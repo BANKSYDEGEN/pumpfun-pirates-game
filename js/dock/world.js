@@ -1,3 +1,4 @@
+import {attachGallery} from '../gallery/lot.js';
 import {SUMMIT,summitOutletCurrent,landingHeight} from '../island/summit.js';
 import { setWalkFrame } from '../island/libTex.js';
 import { lagoonTreasureAt } from './deepTreasure.js';
@@ -499,7 +500,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   let beaconFloor=null, beaconX, beaconZ, beaconLayer;
   const rookFloor={y:null};let rookX,rookZ,rookLayer;
   function ground(x, z) {
-    const trade=tradeRoof.floor(x,z,lhLayer);if(trade!==null)return trade;
+    const trade=tradeRoof.floor(x,z,lhLayer);
+    if(trade!==null){
+      // The gallery terrace extends over the eaves of the shops below it.
+      const gallery=foot.galleryFloor?.(...toF(x,z));
+      return gallery==null?trade:Math.max(trade,gallery);
+    }
     if(tavernRoot){const roof=tavernRoofFloor(x,z,lhLayer);if(roof!==null)return roof;}
     if(beaconFloor)beaconFloor=null;
     if(rookFloor.y!==null)rookFloor.y=null;
@@ -631,6 +637,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if(activeHoliday==='newyear'&&holiday?.()==='newyear'&&display){
       const [fx,fz]=toF(x,z);
       if(display.blocked(fx,fz,lhLayer,...(px===undefined?[]:toF(px,pz))))return true;
+    }
+    // The plaza deck at 2.73 runs below several gallery levels. Check the
+    // occupied level before accepting a step on the street beneath it.
+    if (foot.galleryBlocked) {
+      const [a,b]=toF(x,z);
+      const hit=px===undefined ? foot.galleryBlocked(a,b) : foot.galleryBlocked(a,b,...toF(px,pz));
+      if(hit!==null)return hit;
     }
     const trade=tradeRoof.block(x,z,lhLayer,px,pz);
     if(trade!==null){
@@ -950,7 +963,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     return !!o?.roofWalk&&Math.abs(y-FM.topY(o,fx,fz))<=.28;
   }
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor, pierViews, batteryBridgeHit,batteryGround,
+  return attachGallery({ root, foot, footGroup, atlas, tavernRoot, underwaterFloor, pierViews, batteryBridgeHit,batteryGround,
     get harborLife(){return harborLife;},
     waterAtHeight(x,z,y){return heightProbe(this,'water',x,z,y);},
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},
@@ -978,7 +991,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
     get holidayHaze(){return !!display?.haze;},
     hideHolidayMist(v){display?.setBlocked?.(v);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, mantleBuffer:.34, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, indoorCameraNear(camera){const near=indoorWalls.near(camera);return tavernRoot?Math.min(near,tavernCameraNear(camera,tavernRoot.children.some(o=>o.name==='The Gilded Kraken'&&o.visible))):near;}, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, peerFallsFloor, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, mantleBuffer:.34, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerZipLanding, camClamp, indoorCameraNear(camera){const near=indoorWalls.near(camera);return tavernRoot?Math.min(near,tavernCameraNear(camera,tavernRoot.children.some(o=>o.name==='The Gilded Kraken'&&o.visible))):near;}, isCaveView, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands },layout);
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

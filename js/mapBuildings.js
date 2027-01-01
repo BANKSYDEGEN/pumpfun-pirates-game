@@ -45,6 +45,11 @@ export function mapBuildings(FM, interactions = []) {
   const known = [...RENTABLE_SHOPS,...MAIN_ST_SHOPS,SQUAD_HALL];
   const seen = new Set();
   for (const lot of FM.LOTS_MAP || []) {
+    if (lot.id==='gallery') {
+      const outline=[[-31.78,8.986],[-31.78,-15.816],[-21.446,-26.157],[-18.04,-33.36],[-17.987,-50.998],[7.94,-68.239],[7.94,-7.235],[8.32,-7.235],[8.32,8.986]];
+      add('gallery',lot.label,'gallery',[outline.map(([x,z])=>town([lot.lx-z,lot.z+x]))],town([lot.lx-6.8,lot.z]));
+      continue;
+    }
     if (/CASINO|HIGH SEAS|SQUARE|POKER & BAR|LANTERN GALLERY/i.test(lot.label || '')) continue;
     const src = known.reduce((a,b) => Math.hypot(b.lx-lot.lx,b.lz-lot.z)<Math.hypot(a.lx-lot.lx,a.lz-lot.z)?b:a,known[0]);
     const matched = Math.hypot(src.lx-lot.lx,src.lz-lot.z)<4;

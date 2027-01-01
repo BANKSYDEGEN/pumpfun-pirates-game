@@ -82,6 +82,8 @@ export const HARBOR_MODULES = [
   "js/dock/zipline.js",
   "js/domConfirm.js",
   "js/friends.js",
+  "js/gallery/lot.js",
+  "js/gallery/rooms.js",
   "js/gearColorPicker.js",
   "js/gearThumbs.js",
   "js/harborTutorial.js",
