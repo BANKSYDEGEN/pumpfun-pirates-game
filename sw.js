@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1454'; // Golden Doubloon Casino on Rum Row
+const VERSION = 'pfp-v1455'; // Contextual captain and hull HUD with separate treasure bearing
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -847,7 +847,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1454",
+  "version": "v1455",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -856,8 +856,8 @@ const RELEASE_INTEGRITY = {
     "./assets/ships/pvp/flamingRedesign.js": "93d8274f9f3f5a32f58cfc5da61ed64a0860bae55962766e92bfbb73a83b3835",
     "./css/islandShop.css": "f06c4054f22461207f74df383855e02dcce00b0e950c7a1fd217b075fbde54c7",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
-    "./css/style.css": "54706e78e4c746eabc691554c30d2a4f15e7b7f92a6f44ddfce9f96bbd510b7c",
-    "./index.html": "f20f83eb11cd530488a8aebee9ee516c756cf7aa6355e190af8d2453b74cb0a5",
+    "./css/style.css": "1ff0930e2b2558b4ce7e1ba492db283519e67873dc3bbd0c5bfc41e78b1ced25",
+    "./index.html": "87ad50cb70694e5459b85c8e84c59fc362fcad8a558f49ddb78e4e26cdc3f902",
     "./js/accountProgressHud.js": "ae2ddd7f8c25f1d30163f0937223c9f4cb8f99df38148f4f757c090fcf14e008",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -870,7 +870,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "811f0e8192b93dbcccc2c3f47803af9de02898a7b2f7380d4144a8db6fd195ba",
+    "./js/buildVersion.js": "7723ade0a2ec43c05151bab29407bcdedde1e0f05a9e9a33ba8451430c88e709",
     "./js/captainBoard.js": "e423fde05dc9a46ee4dace358edb5d2dec4ac475cabea727e5b583c324db6ed1",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -900,7 +900,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/digVisual.js": "5da2d45987fdb4d690bb99601c0c8ba30cfccd27f63314b23ba68eb75cb9d5db",
     "./js/dock/drownedBellPlayable.js": "49516ec614870386af9a9652d9ba1da6e7c40dbc72c60190425c239fd7a1ce5e",
     "./js/dock/drownedBellScenes.js": "6aea91423ec97f74db27883d15d283a273dbebd4832f94080ada6519ee2eb1df",
-    "./js/dock/fifthLight.js": "a1c83da1a4d98b8431cc1db03ca3582218fd90fa70e65a9612a42b0258b591d5",
+    "./js/dock/fifthLight.js": "cb469c6feedc2012bc795257d07d3449453ef36d494a8672e864d3c52fa81ab7",
     "./js/dock/fifthLightCampaign.js": "d1539b2fd4c1d54844e6a27ba057e5765d65958b115999c3ce6e4cfd745bf874",
     "./js/dock/fifthLightCast.js": "093d4423a2fffbd04a084cc81e8ca24304e2b2f426696e458b4a0636b0c2bd08",
     "./js/dock/fifthLightLocal.js": "68b1ce6c33e04b670f646c827de1f0b38927387350b567b45f1d479c271bac55",
@@ -939,7 +939,7 @@ const RELEASE_INTEGRITY = {
     "./js/dock/shipSwimHull.js": "bc0a7d3ac023ce4fd5d1d2c76101d20a7b2799d265fa6b8451faddc5a911e09b",
     "./js/dock/shorePad.js": "f7e136d57ebf6b2b26cd313b3fa7ed13fc4e524296c302fd9908e805d910fac3",
     "./js/dock/storyCourse.js": "38dbed201fbbe5c224eba750af70a52d88c6e6cc86cea8e2adaf22b26ba25ad3",
-    "./js/dock/storyMissions.js": "500a77665a60a619bc0fc2157ce37259ac2618ac91d638bb3c844367a1000958",
+    "./js/dock/storyMissions.js": "0503c1fca3dc06c73759131f20074ef74a76d5c7c458e8a8273842e5cc38fe3e",
     "./js/dock/thornPractice.js": "8261dc8fa9e8e34929a3007eb31ee0aca9f0473c5bc1edff0c5d5ad6e2c0b39b",
     "./js/dock/treasure.js": "64dbd8010f2be1c49d8557f55dae258877e054cdbe0a6ab1d8a9fc1a678c50c1",
     "./js/dock/underwaterLook.js": "93d93ad597689513f3fab6e5e80ffa3dbd9d2965cbd1835d38f2cd2d1c6bc6c3",
@@ -1075,7 +1075,7 @@ const RELEASE_INTEGRITY = {
     "./js/islandShop.js": "1d8ad09ce815c02f52b670d0dd805537cb2a3a25c9cfc951336ee113fb874bbd",
     "./js/joinQueue.js": "fd371afffb985e3c269588ae558a42814f96550b57e8895498a98ef0c8d65b96",
     "./js/leaderboard.js": "336915dab10079f4cc110732286393f4972eaca7c8cc2199057ef373ece18a97",
-    "./js/main.js": "cda6c48dfd2765381523e779ee528069c645657f0354baeaaf6e7b389437effa",
+    "./js/main.js": "b72efdca9c96b50ea70164beb07433a776bbab169aa9b4556fac900416ef2cbc",
     "./js/mapAtlas.js": "93bbf109c9f2f7f87d0768355b713006d7c87253be6c8881addc040092a516c2",
     "./js/mapCartography.js": "d874d77836df560f6fa38922b7f633b360a032d6e772d80f85fb6b895375d458",
     "./js/mapBuildings.js": "d90c4ae2d98b36bb425e06a66d13b8365cc6751fc9d2874cc61ff38894e1656f",
@@ -1351,7 +1351,7 @@ const RELEASE_INTEGRITY = {
     "./js/npc/encounter.js": "f14e245ffa670570f4f0b3b56fd5aa15df1a80c990b469106d0b609708a73473",
     "./js/npc/people.js": "7a65b989d21abd171bf3c96b7983b4cd1e193b12300b6648df62d3a9d7f0a31a",
     "./js/plazaBoardArt.js": "7115467d8d77dfb8c12304d9eb8fdfba0f11d3d3148a4cd0f6af9eba3c387cce",
-    "./js/dock/firstVoyage.js": "bb08a1ee2c66209f4d0625ea13a9d5e8327a743176565104603ed5e037c990f7",
+    "./js/dock/firstVoyage.js": "4e4a5e529c86361aab648b071ef56b935fa8e9a6e7c17fd864eac6b2329059d7",
     "./js/dock/voyageRules.js": "b5e150b9ba1ca218cd9ab7a533030111cd58601ed2803acdff24b2446e6ebd01",
     "./js/dock/voyageCinema.js": "e35eb70652451fc4764c50c7f620c0aa6d7f81aa68982d3745d28fb676f51d4e",
     "./js/dock/voyageCuts.js": "caa90af7438bbe5cb5e602865cc85b6731cb1878ad422d289b24f8b942511032",
@@ -1535,7 +1535,7 @@ const RELEASE_INTEGRITY = {
     "./js/keybinds.js": "74e27a3eb86664e86cd86cb66edb914b69343667cf4adac2b6590ad0817d6eb9",
     "./js/avatar.js": "c586ca4d192c38a6ba6b47ee3b61dd64ae29a8fa23e7748a575ea58fc6ddeb66",
     "./js/controlsUi.js": "24cab32dcdaaaab9b7aaf0a8109271c7fcfe0900268f194a9cb61bf333a31e0d",
-    "./js/hudDeclutter.js": "7d3ca515db203b14eca9c11ddbb66bf1f6ad69d4de92efaab2b777a327ad4536",
+    "./js/hudDeclutter.js": "202d023b58e209f346e4d4a4321e8fa09629abb423ff8736d1402c007232b9d3",
     "./js/ui/padKeyboard.js": "543da2b7989856a48ec20f1a0942879aee96570cbd4e9da61138367a22dcb420",
     "./js/domConfirm.js": "35dfa99182fe7f0f55eb5588d6bca5839a90a49e6f1b6e1ce12af052e6121249",
     "./js/skinLooks.js": "666ca7f3d73a4f7c79f77bfce5594f27aaa994e568f371c80009da77a6518c91",

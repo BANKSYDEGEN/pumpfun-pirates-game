@@ -1,3 +1,4 @@
+import { voyageRailBottom } from '../hudDeclutter.js';
 import { npcLine, endNpcLine } from '../npcSpeech.js';
 import * as THREE from 'three'
 import {watchPlate} from './voyageMedia.js'
@@ -741,9 +742,8 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  const loc=locate(),{goal,near,i,options,actor,shift,guide}=loc,[id,title]=route[state.at]
  // Use the same anchor for placement and the scrollable height. If the
  // expanded tracker leaves no usable strip, use the journal's default top.
- const stack=document.querySelector('#story-obj.on')||document.getElementById('hud-inv-row')||document.getElementById('hud-tl')
- const bottom=stack?.getBoundingClientRect().bottom
- const top=bottom&&innerHeight-bottom>=104?Math.round(bottom+8)+'px':''
+ const bottom=voyageRailBottom(document,true)
+ const top=bottom?Math.round(bottom+8)+'px':''
  if(panel.style.getPropertyValue('--voyage-top')!==top){
   if(top)panel.style.setProperty('--voyage-top',top)
   else panel.style.removeProperty('--voyage-top')

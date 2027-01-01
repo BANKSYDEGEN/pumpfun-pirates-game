@@ -20,40 +20,42 @@ export function createGameplayHint(root, now = () => performance.now()) {
 // changes, including while the game is paused or a ship is being repaired.
 export function createVoyageHud(byId) {
   const anchor = byId('anchor'), speed = byId('knots'), sail = byId('sail-level');
-  const vital = byId('vital'), meter = byId('player-hp').parentElement;
+  const vital = byId('vital-health'), fill = byId('player-hp'), meter = fill.parentElement;
   const name = byId('captain');
-  const captainVitalsEl=byId('captain-vitals'), captainHp=byId('captain-hp'), armor=byId('captain-armor');
-  const captainHpLabel=byId('captain-hp-text'),armorLabel=byId('captain-armor-text');
-  let lastVital = '', lastCaptain='', hullAria='', captainAria='', lastSpeed, lastSail, dropped;
-  const nameAria=()=>name.setAttribute('aria-label','Open captain profile. '+hullAria+captainAria);
-  function health(hp, maxHp, onFoot, repairing) {
+  const armorTrack = byId('captain-armor-track'), armor = byId('captain-armor'), armorLabel = byId('captain-armor-text');
+  let lastVital = '', lastSpeed, lastSail, dropped;
+  function health(hp, maxHp, onFoot, repairing, captain = null) {
     const max = Math.max(1, Math.ceil(maxHp));
     const now = Math.max(0, Math.min(max, Math.ceil(hp)));
+    const armorMax = captain ? Math.max(1, Math.ceil(captain.maxArmor || 50)) : 0;
+    const shield = captain ? Math.max(0, Math.min(armorMax, Math.ceil(captain.armor || 0))) : 0;
+    const paused = captain?.armorActive === false;
     const text = (onFoot ? 'HP ' : 'Hull ') + now + '/' + max;
     const state = repairing ? 'repair' : hp <= maxHp * .25 ? 'low' : 'ok';
-    if (lastVital === text + state) return;
-    lastVital = text + state;
+    const key = [text, state, armorMax, shield, paused].join(':');
+    if (lastVital === key) return;
+    lastVital = key;
     vital.textContent = text;
     meter.dataset.state = state;
+    meter.dataset.vitalMode = onFoot ? 'captain' : 'hull';
+    meter.classList.toggle('repairing', !!repairing);
+    // Reserve armor's proportional capacity after HP, not on top of it.
+    // That way armor cannot be mistaken for additional captain HP.
+    const healthShare = max / (max + armorMax);
+    fill.style.width = (+((100 * healthShare * Math.max(0, Math.min(1, hp / maxHp))).toFixed(4))) + '%';
+    armorTrack.hidden = !captain;
+    armorLabel.hidden = !captain;
+    if (captain) {
+      armorTrack.style.width = (+((100 * (1 - healthShare)).toFixed(4))) + '%';
+      armor.style.width = (100 * shield / armorMax) + '%';
+      armorTrack.dataset.paused = String(paused);
+      armorLabel.textContent = '+' + shield;
+      armorLabel.title = 'Armor ' + shield + '/' + armorMax + (paused ? ' (inactive here)' : '');
+      armorLabel.dataset.paused = String(paused);
+    }
     const condition = state === 'low' ? ', critical' : repairing ? (onFoot ? ', healing' : ', repairing') : '';
-    hullAria=text+condition;nameAria();
-  }
-  function captainVitals(f) {
-    if(!captainVitalsEl||!captainHp||!armor||!captainHpLabel||!armorLabel)return;
-    if(captainVitalsEl.hidden!==!f)captainVitalsEl.hidden=!f;
-    if(!f){if(lastCaptain){lastCaptain='';captainAria='';nameAria();}return;}
-    const hpMax=Math.max(1,Math.ceil(f.maxHp)),hp=Math.max(0,Math.min(hpMax,Math.ceil(f.hp)));
-    const armorMax=Math.max(1,Math.ceil(f.maxArmor||50)),shield=Math.max(0,Math.min(armorMax,Math.ceil(f.armor||0)));
-    const paused=f.armorActive===false, key=[hp,hpMax,shield,armorMax,paused].join(':');
-    if(lastCaptain===key)return;
-    lastCaptain=key;
-    captainHp.style.width=`${100*hp/hpMax}%`;armor.style.width=`${100*shield/armorMax}%`;
-    captainHpLabel.textContent=`HP ${hp}/${hpMax}`;
-    armorLabel.textContent=`Armor ${shield}/${armorMax}${paused?' · off':''}`;
-    captainVitalsEl.dataset.armorPaused=String(paused);
-    captainVitalsEl.dataset.hpLow=String(hp<=hpMax*.25);
-    captainAria=`; Captain HP ${hp}/${hpMax}; Armor ${shield}/${armorMax}${paused?', inactive here':''}`;
-    nameAria();
+    name.setAttribute('aria-label', 'Open captain profile. ' + text + condition +
+      (captain ? '; Armor ' + shield + '/' + armorMax + (paused ? ', inactive here' : '') : ''));
   }
   function cannon(side) {
     const button = byId('fire-' + side);
@@ -96,5 +98,15 @@ export function createVoyageHud(byId) {
     port(ship.cd.port, ship.reload, locked);
     star(ship.cd.star, ship.reload, locked);
   }
-  return { health, helm, captainVitals };
+  return { health, helm };
+}
+
+
+// The treasure bearing and any extra HUD rows are children of the top-left
+// rail. Use its actual occupied bottom, not the inventory row's bottom.
+export function voyageRailBottom(doc, includeStory = false) {
+  const rects = ['#hud-tl', ...(includeStory ? ['#story-obj.on'] : [])]
+    .map(sel => doc.querySelector(sel)?.getBoundingClientRect())
+    .filter(r => r && r.width > 0 && r.height > 0 && r.bottom > 0);
+  return rects.length ? Math.max(...rects.map(r => r.bottom)) : 0;
 }

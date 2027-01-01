@@ -1,3 +1,4 @@
+import { voyageRailBottom } from '../hudDeclutter.js';
 import {mountGameNotice} from '../actionNotices.js';
 import { npcLine, endNpcLine } from '../npcSpeech.js';
 import {gfxFlags} from '../phoneMode.js';
@@ -893,8 +894,9 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       tracker.draw({name,stage,html,hintLabel,logLabel,note:[tr(travel),message].filter(Boolean).join(' · ')});
     }
     // sit right under the top-left HUD stack (captain card + INVENTORY / ⚙ row), whatever its height on this screen
-    const tl = document.getElementById('hud-inv-row') || document.getElementById('hud-tl'); const r = tl?.getBoundingClientRect?.();
-    const top = r && r.bottom > 0 ? Math.round(r.bottom + 8) : 100, left = r && r.width ? Math.round(r.left) : 8;
+    const tl = document.getElementById('hud-tl'); const r = tl?.getBoundingClientRect?.();
+    const bottom = voyageRailBottom(document);
+    const top = bottom ? Math.round(bottom + 8) : 100, left = r && r.width ? Math.round(r.left) : 8;
     if (obj._t !== top || obj._l !== left) { obj._t = top; obj._l = left; obj.style.top = top + 'px'; obj.style.left = left + 'px'; }
     obj.classList.add('on');
   }

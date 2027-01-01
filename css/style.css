@@ -3510,20 +3510,16 @@ html.supply-rack-open,html.supply-rack-open body { touch-action:auto; }
 }
 
 
-/* Independent captain HP and rum armor; the primary green bar is still
-   the ship's hull. Full-width rows stay legible in the compact touch HUD. */
-#hud #captain-vitals { grid-column:1/-1; grid-row:4; min-width:0; display:grid; gap:3px; padding:3px 0 0; }
-#hud #captain-vitals[hidden] { display:none; }
-#hud #captain-vitals:not([hidden])~#captain-xp { grid-row:5; }
-#hud .captain-vital-row { display:grid; grid-template-columns:max-content minmax(24px,1fr); gap:6px; align-items:center; font:700 11px/1.1 var(--vh-type); white-space:nowrap; color:#d9e9eb; }
-#hud .captain-vital-track { display:block; height:6px; min-width:0; overflow:hidden; background:#020d17; border-radius:3px; box-shadow:0 1px #c3f9ff32; }
-#hud .captain-vital-track>span { display:block; height:100%; width:0; border-radius:2px; }
-#hud #captain-hp { background:linear-gradient(#ffb6a0,#e65448); }
-#hud #captain-armor { background:linear-gradient(#a1dcff,#4298e1); }
-#hud #captain-vitals[data-hp-low="true"] #captain-hp-text { color:#ff9e89; }
-#hud #captain-vitals[data-armor-paused="true"] #captain-armor { background:#667d89; }
-#hud #captain-vitals[data-armor-paused="true"] #captain-armor-text { color:#acb8be; }
-@media (max-width:700px),(pointer:coarse) {
-  #hud .captain-vital-row { font-size:10px; gap:4px; }
-  #hud .captain-vital-track { height:5px; }
-}
+/* One contextual HP bar: captain HP and separate blue armor segment,
+   or the full-width hull bar when at the wheel. */
+#hud #captain .bar { overflow:hidden; }
+#hud #captain .bar[data-vital-mode="captain"] #player-hp { background:linear-gradient(#ffb6a0,#e65448); }
+#hud #captain .bar[data-vital-mode="captain"][data-state="low"] #player-hp { background:linear-gradient(#ff9275,#f34e44); }
+#hud #captain-armor-track { position:absolute; inset:0 0 0 auto; border-left:2px solid #122837; box-sizing:border-box; background:#071c30; overflow:hidden; }
+#hud #captain-armor-track[hidden], #hud #captain-armor-text[hidden] { display:none!important; }
+#hud #captain-armor { display:block; height:100%; width:0; background:linear-gradient(#a1dcff,#4298e1); border-radius:2px; }
+#hud #captain-armor-track[data-paused="true"] #captain-armor { background:#667d89; }
+#hud #vital { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 4px; min-width:0; }
+#hud #captain-armor-text { color:#a1dcff; white-space:nowrap; }
+#hud #captain-armor-text[data-paused="true"] { color:#acb8be; }
+

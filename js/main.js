@@ -1521,22 +1521,18 @@ function updatePlayerRepair(dt) {
   player.repT -= PLAYER_REPAIR.every;
   player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * (player.regenPct ?? PLAYER_REPAIR.pct))); updateHud();
 }
-// Hull health remains its own meter. The captain's health and rum armor
-// stay visible independently throughout Harbor, even while aboard.
+// Presentation only: use the established local helm-attachment predicate.
 function footHp() { const d = dock; if (!d?.on) return null; const f = d.battle?.hpState?.(); return f && f.maxHp > 0 ? f : null; }
 function syncHpBar() {
-  const bar = $('player-hp'); if (!bar) return; const f = footHp();
-  const pct = player.hp / Math.max(1, player.maxHp), w = `${Math.max(0, Math.min(100, pct * 100))}%`;
-  if (bar.style.width !== w) bar.style.width = w;
-  const repairing = !!player._repOn;
-  bar.parentElement.classList.toggle('repairing', repairing);
-  voyageHud.health(player.hp, player.maxHp, false, repairing);
-  voyageHud.captainVitals?.(f);
-  document.documentElement.classList.toggle('pfp-foothp', !!f&&!!dock.onFoot);
+  const f = footHp();
+  const captain = f && !dock.ownerAtHelm?.() ? f : null;
+  if (captain) voyageHud.health(captain.hp, captain.maxHp, true, !!captain.repairing, captain);
+  else voyageHud.health(player.hp, player.maxHp, false, !!player._repOn);
+  document.documentElement.classList.toggle('pfp-foothp', !!captain);
 }
 function updateHud() {
   $('score').textContent = game.score; $('wave').textContent = game.wave; setGoldText($('gold'), heldGold(game.gold)); $('sunk').textContent = game.sunk;
-  syncHpBar(); // render independent hull and captain meters
+  syncHpBar(); // render the contextual hull or captain meter
   updateFireButtons();
   const alive = enemies.filter(e => e.alive).length;
   $('enemies-left').textContent = alive ? (language() === 'en' ? `${alive} rug ship${alive > 1 ? 's' : ''} left` : `${tr('Enemies left')} · ${alive}`) : '';
@@ -2278,7 +2274,7 @@ function frame() {
   const targetStorm = isStormForced() ?? (game.state !== 'title' && game.mode !== 'pvp' ? 1 : 0);
   stepSeaWeather(running ? dt : 0, game.mode === 'pvp' || game.mode === 'daily' ? null : game.stormOverride ?? targetStorm);
 
-  if (dock?.on || document.documentElement.classList.contains('pfp-foothp')) syncHpBar(); // Captain + hull meters, including aboard
+  if (dock?.on || document.documentElement.classList.contains('pfp-foothp')) syncHpBar(); // Contextual hull or captain meter, including aboard
   if (running) {
     // player
     if (game.state === 'playing' && player.alive) {

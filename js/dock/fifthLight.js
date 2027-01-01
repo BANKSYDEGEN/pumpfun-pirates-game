@@ -1,3 +1,4 @@
+import { voyageRailBottom } from '../hudDeclutter.js';
 import * as THREE from 'three';
 import {campaignTr as ct, language, onLanguageChange} from '../i18n.js';
 import {onPadMode,restorePadFocus,padActive} from '../gamepad.js';
@@ -213,8 +214,7 @@ export function installVoyage(ctx){
   const evidence=loc.cache&&!hidden&&foot()&&loc.goal&&near(walker.w,loc.goal)<34&&Math.abs(walker.w.y-(loc.goal.y??world.ground(loc.goal.x,loc.goal.z)))<12;
   if(evidence&&ctx.anchors?.scene&&!cache)cache=evidenceCache(ctx.anchors.scene);cache?.move(evidence?loc.goal:null,(x,z)=>world.ground(x,z));
   if(hidden){leavePadFocus();open=false;panel.dataset.offerOpen='0';playing?.();last='';return;}
-  const stack=document.querySelector('#story-obj.on')||document.getElementById('hud-inv-row')||document.getElementById('hud-tl');
-  const y=Math.round(Math.min((stack?.getBoundingClientRect().bottom||115)+7,Math.max(9,innerHeight-230)));
+  const y=Math.round((voyageRailBottom(document,true)||115)+7);
   host.style.top=y+'px';fitPanel(y);
   if(scenePending&&!playing&&!open&&watchReady())show(scenePending);
   if(!playing)render();

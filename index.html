@@ -2,7 +2,7 @@
 <html lang="en" data-arrival="boot">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v1454">
+<meta name="pfp-build" content="v1455">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -339,12 +339,8 @@
         <img id="captain-img" src="" alt="captain">
         <div class="cap-info">
           <div id="captain-name">CAPT. #000</div>
-          <div class="bar"><div id="player-hp" class="fill red"></div></div>
-          <span id="vital"></span>
-          <div id="captain-vitals" hidden>
-            <div class="captain-vital-row"><span id="captain-hp-text">HP 100/100</span><span class="captain-vital-track"><span id="captain-hp"></span></span></div>
-            <div class="captain-vital-row"><span id="captain-armor-text">Armor 0/50</span><span class="captain-vital-track"><span id="captain-armor"></span></span></div>
-          </div>
+          <div class="bar"><div id="player-hp" class="fill red"></div><span id="captain-armor-track" hidden><span id="captain-armor"></span></span></div>
+          <span id="vital"><span id="vital-health"></span><span id="captain-armor-text" hidden></span></span>
           <progress id="captain-xp" hidden aria-label="Level progress"></progress>
           <div id="hud-gold"><span class="label">BOOTY</span> <span id="gold" class="gold">0</span></div>
           <div id="wallet-short" class="muted"></div>
