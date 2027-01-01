@@ -574,6 +574,8 @@ export default [
   ["the commodore’s chart", "A carta do comodoro"],
   ["nell’s canoe · casting head", "Canoa de Nell · Ponta de pesca"],
   ["silas wick · cape ember", "Silas Wick · Cabo Brasa"],
+  ["silas wick · blacksmith", "Silas Wick · Ferraria"],
+  ["blacksmith · signal station", "Ferraria · Posto de sinalização"],
   ["four lights", "Quatro luzes"],
   ["boone · crimson wharf", "Boone · Cais Carmesim"],
   ["tallow · inside skull cave", "Tallow · Interior da Caverna da Caveira"],

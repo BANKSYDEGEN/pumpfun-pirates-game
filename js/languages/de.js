@@ -574,6 +574,8 @@ export default [
   ["the commodore’s chart", "Die Seekarte des Kommodores"],
   ["nell’s canoe · casting head", "Nells Kanu · Angelspitze"],
   ["silas wick · cape ember", "Silas Wick · Kap Glut"],
+  ["silas wick · blacksmith", "Silas Wick · Schmiede"],
+  ["blacksmith · signal station", "Schmiede · Signalstation"],
   ["four lights", "Vier Lichter"],
   ["boone · crimson wharf", "Boone · Purpurkai"],
   ["tallow · inside skull cave", "Tallow · In der Schädelhöhle"],

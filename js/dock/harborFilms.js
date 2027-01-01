@@ -20,7 +20,7 @@ export const filmText=Object.freeze({
  bossB:['The flagship’s brass case','Recover the locked case at your berth. Goldie’s log is the key.'],
  caseB:['Chart from the brass case','The Commodore’s chart marks Gilly’s outer piling with a bell.'],
  gillA:['Gill and the towline','Gill remembers two knocks at the fishing pier.'],
- gillB:['Nell’s bell','The chip identifies the bell. Take its call to Cape Ember.'],
+ gillB:['Nell’s bell','The chip identifies the bell. Take its call to Silas at the Blacksmith’s outdoor signal station, off Doubloon Trail.'],
  wickB:['Four lights to answer','Silas gives you the bearings and the spare bulbs.'],
  causewayB:['Causeway signal clear','The lamp answers from Causeway.'],
  sandbarB:['Sandbar signal clear','The lamp answers from Sandbar.'],

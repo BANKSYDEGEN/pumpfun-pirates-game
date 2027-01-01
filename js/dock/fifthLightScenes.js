@@ -8,7 +8,7 @@ export const scenes=[
   lines:['There. A ship you’d know in a hundred sails.','See that warm window by the quay? The survivors are at the Gilded Kraken. Ask the bartender for work.']},
  {id:'rum',stage:5,title:'The captain’s account',speaker:'Mail boat captain',
   lines:['I called for a signal. Only one lamp answered, low over the rocks. By then my keel was gone.',
-         'Silas Wick keeps the signal book at Cape Ember. Ask him why the other towers stayed quiet.']},
+         'Find Silas Wick at the signal station outside the east side of the Blacksmith, off Doubloon Trail. Ask him why the other towers stayed quiet.']},
  {id:'four',stage:6,title:'One too many',speaker:'Silas Wick',
   lines:['Causeway. Sandbar. Crimson. Southstar. Four keepers reporting, all accounted for.',
          'Wait. That’s a fifth flash, beyond the reef. We’ve no tower out there. Tell Otto to ready your ship.']},

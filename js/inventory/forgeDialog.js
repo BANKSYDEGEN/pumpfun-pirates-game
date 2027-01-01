@@ -7,7 +7,7 @@ export function createForgeDialog({controller,document=globalThis.document}){
  function ensure(){
   if(root)return;
   root=el('section',null,{position:'fixed',inset:'0',padding:'max(6px,env(safe-area-inset-top)) 8px max(6px,env(safe-area-inset-bottom))',zIndex:'211',display:'none',placeItems:'center',boxSizing:'border-box',background:'#071521bb',font:'500 15px/1.35 system-ui,sans-serif',color:'#f3e4cb'});
-  root.id='pfp-blacksmith';root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Cape Ember Blacksmith');
+  root.id='pfp-blacksmith';root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Blacksmith');
   document.body.append(root);
   for(const ev of ['pointerdown','mousedown','touchstart','wheel'])root.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
   root.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();if(!busy)close();}});
@@ -26,7 +26,7 @@ export function createForgeDialog({controller,document=globalThis.document}){
   const prev=root.querySelector('[data-forge-list]')?.scrollTop||0;
   const panel=el('div',null,{width:'min(600px,100%)',maxHeight:'min(90dvh,750px)',display:'flex',flexDirection:'column',gap:'10px',boxSizing:'border-box',padding:'14px',background:'linear-gradient(145deg,#203540,#10232d)',border:'2px solid #cba568',borderRadius:'14px',overflow:'hidden'});
   const head=el('header',null,{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'10px'});
-  head.append(el('h2','CAPE EMBER BLACKSMITH',{fontSize:'18px',margin:'0',lineHeight:'1.2'}));const x=button('Close',()=>close(),busy);x.dataset.close='';head.append(x);panel.append(head);
+  head.append(el('h2','BLACKSMITH',{fontSize:'18px',margin:'0',lineHeight:'1.2'}));const x=button('Close',()=>close(),busy);x.dataset.close='';head.append(x);panel.append(head);
   const status=el('p',message||(pending?'Recover the original job.':s?'Craft with mined and salvaged goods. No Booty required.':'Inventory unavailable. Retry at the forge.'),{margin:'0',color:'#d9e4eb'});status.setAttribute('role','status');status.setAttribute('aria-live','polite');panel.append(status);
   const inputs=Object.keys(FORGE_INPUTS);
   if(!activeInput||!inputs.includes(activeInput))activeInput=inputs[0];

@@ -574,6 +574,8 @@ export default [
   ["the commodore’s chart","Komodorun haritası"],
   ["nell’s canoe · casting head","Nell’in kanosu · Olta Burnu"],
   ["silas wick · cape ember","Silas Wick · Köz Burnu"],
+  ["silas wick · blacksmith", "Silas Wick · Demirci"],
+  ["blacksmith · signal station", "Demirci · Sinyal istasyonu"],
   ["four lights","Dört ışık"],
   ["boone · crimson wharf","Boone · Kızıl Rıhtım"],
   ["tallow · inside skull cave","Tallow · Kafatası Mağarası’nın içi"],

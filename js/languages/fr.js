@@ -574,6 +574,8 @@ export default [
   ["the commodore’s chart", "La carte du commodore"],
   ["nell’s canoe · casting head", "Canot de Nell · Pointe de pêche"],
   ["silas wick · cape ember", "Silas Wick · Cap Braise"],
+  ["silas wick · blacksmith", "Silas Wick · Forge"],
+  ["blacksmith · signal station", "Forge · Poste de signalisation"],
   ["four lights", "Quatre feux"],
   ["boone · crimson wharf", "Boone · Quai Écarlate"],
   ["tallow · inside skull cave", "Tallow · Dans la grotte du Crâne"],

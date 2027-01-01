@@ -19,9 +19,9 @@ export const route=[
  ['boss','Outer channel','Take the helm. Sink a Commodore in the harbor world. Ordinary ships do not count.',null],
  ['map','The Commodore’s chart','The chart shows a bell scratched beside a pier. Find Grandpa Gill at the fishing dock.','lagoon_gill'],
  ['bell','Nell’s canoe · Casting head','Two knocks, no ring. Work the towline from the far end of Gilly’s fishing pier.','lagoon_fish'],
- ['signal','Silas Wick · Cape Ember','Gill recognizes the chipped bell. Complete Silas Wick’s signal drill to identify its call.','cape_ember'],
+ ['signal','Silas Wick · Blacksmith','Gill recognizes the chipped bell. Find Silas at the outdoor signal station on the east side of the Blacksmith, off Doubloon Trail, and complete his signal drill.','cape_ember'],
  ['lights','Four Lights','Restore the four reply signals without shutting down the navigation lamps. Reach the upper galleries and test each mirror.',null],
- ['report','Silas Wick · Cape Ember','All four lights answer. Return to Silas with the burnt bulbs.','cape_ember'],
+ ['report','Silas Wick · Blacksmith','All four lights answer. Return to Silas outside the east side of the Blacksmith with the burnt bulbs.','cape_ember'],
  ...watchRoute
 ]
 
@@ -43,8 +43,8 @@ export const missionGivers={
  boss:["Goldie","story_goldie","Take your ship into the outer channel and defeat the Commodore."],
  map:["Grandpa Gill",null,"Let me see the chart you recovered. There is something familiar about that bell."],
  bell:["Grandpa Gill","lagoon_gill","Two knocks, no ring. Cast past the fourth stake. Nell bound one seat in blue, just like Bea’s shirts."],
- signal:["Silas Wick",null,"Bring that bell's call to my signal station. We'll identify the pattern."],
- lights:["Silas Wick","cape_ember","The navigation lamps still guide ships, but the four reply signals have gone quiet. Fit these spares in the test sockets and call Cape Ember."],
+ signal:["Silas Wick",null,"Bring that bell's call to my signal station beside the Blacksmith. We'll identify the pattern."],
+ lights:["Silas Wick","cape_ember","The navigation lamps still guide ships, but the four reply signals have gone quiet. Fit these spares in the test sockets and call my signal station."],
  report:["Silas Wick",null,"Bring back the old test bulbs. Something is plugging those sockets; let’s compare the marks."],
  seal:["Boone",null,"I stamped one crate. Silas found four matching plugs. Compare my presses and check who signed the manifest."],
  echo:["Tallow","cave","I signed for a crate of clean bulbs. Then Nell’s bell sounded through solid rock. Read the returns in the two alcoves."],

@@ -1,6 +1,7 @@
 import {beacons} from './lights.js'
 import {lighthouseGallery} from './lighthouseClimb.js'
 import {STRONGHOLD_SITES} from './pillySites.js'
+import {EMBER,WATCH} from '../island/areas/southSites.js'
 
 export const shirts=Object.freeze({'gear:outfit:tank':'Tank top','gear:outfit:tshirt':'T-shirt','gear:outfit:shirt':'Pirate shirt'})
 export const jobs=[
@@ -19,7 +20,7 @@ export const jobs=[
  {id:'rum',xp:1400,booty:75,title:'A round for the survivors',name:'Kraken bartender',place:'Gilded Kraken · rear bar',at:'bar',
   line:'The mail crew’s here, soaked through. Gallows has a cask set aside for them. Bring it to this bar and I’ll get the captain to tell you his story.',
   task:'Collect the tavern’s sealed rum cask at Gallows Rum Works. No cottage or purchase needed.'},
- {id:'lights',xp:3450,booty:160,title:'Four replies',name:'Silas Wick',place:'Cape Ember · signal station',at:'cape_ember',
+ {id:'lights',xp:3450,booty:160,title:'Four replies',name:'Silas Wick',place:'Blacksmith · signal station',at:'cape_ember',
   line:'The main lamps still burn. Someone cut the signal wires and smashed the bulbs. I’ve spliced the wires. These spares will let the keepers answer me. Take one to each upper gallery, in any order.',
   task:'Climb each lighthouse and fit one signal bulb at the upper gallery.'},
  {id:'refit',xp:1700,booty:100,title:'Beyond the reef',name:'Otto',place:'Ship Store · Harbor Plaza',at:'shop_upgrades',
@@ -59,7 +60,7 @@ export function galleries(layout,done,w,person){
 // Interactions stay at the customer's side. Put the glow on the actual speaker.
 const actors={story_redcoat:[270.5,66.5],story_ned:[317.5,61.6],story_goldie:[219.5,212],
  sword_shop:[355.031,81.718],musket_shop:[346.497,82.038],shop_upgrades:[290.6,86],
- cape_ember:[1022,666],bar:[274.5,189.65],shop_clothes:[296.15,11]}
+ bar:[274.5,189.65],shop_clothes:[296.15,11]}
 export function locate(ctx,s,selected){
  const {world,walker,layout,hero,foot,battle,mooredBerth,crate,activity}=ctx
  const w=walker.w,job=jobs[s.stage]
@@ -113,6 +114,6 @@ export function locate(ctx,s,selected){
  const close=!!(goal&&grounded&&near(w,goal)<radius&&
    (gallery?gallery.reached:key==='workshop'?ctx.atStand():Math.abs(w.y-(goal.y??world.ground(goal.x,goal.z)))<1.75)&&
    (key!=='bar'||(w.x>=268.7&&w.x<=280.3&&w.z>=186&&w.z<=189.3)))
- const actor=actors[key], glow=actor?{x:actor[0],z:actor[1]}:goal
+ const actor=key===EMBER.id&&goal?layout.footToHarbor(EMBER.x+WATCH.x,EMBER.z+WATCH.z):actors[key], glow=actor?{x:actor[0],z:actor[1]}:goal
  return {job,key,goal,glow,label,task,close,op,value,action,choices,radius}
 }

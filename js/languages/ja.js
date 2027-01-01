@@ -574,6 +574,8 @@ export default [
   ["the commodore’s chart","准将の海図"],
   ["nell’s canoe · casting head","ネルのカヌー · 釣り岬"],
   ["silas wick · cape ember","サイラス・ウィック · 残り火岬"],
+  ["silas wick · blacksmith", "サイラス・ウィック · 鍛冶屋"],
+  ["blacksmith · signal station", "鍛冶屋 · 信号所"],
   ["four lights","四つの灯り"],
   ["boone · crimson wharf","ブーン · 深紅の埠頭"],
   ["tallow · inside skull cave","タロウ · ドクロの洞窟内"],

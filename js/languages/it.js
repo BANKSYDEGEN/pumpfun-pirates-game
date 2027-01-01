@@ -574,6 +574,8 @@ export default [
   ["the commodore’s chart","La carta del commodoro"],
   ["nell’s canoe · casting head","Canoa di Nell · Punta della Pesca"],
   ["silas wick · cape ember","Silas Wick · Capo Brace"],
+  ["silas wick · blacksmith", "Silas Wick · Fucina"],
+  ["blacksmith · signal station", "Fucina · Stazione di segnalazione"],
   ["four lights","Quattro luci"],
   ["boone · crimson wharf","Boone · Molo Cremisi"],
   ["tallow · inside skull cave","Tallow · Nella Grotta del Teschio"],

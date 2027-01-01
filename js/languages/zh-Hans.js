@@ -574,6 +574,8 @@ export default [
   ["the commodore’s chart", "准将的海图"],
   ["nell’s canoe · casting head", "内尔的独木舟 · 抛竿处"],
   ["silas wick · cape ember", "塞拉斯·威克 · 余烬角"],
+  ["silas wick · blacksmith", "塞拉斯·威克 · 铁匠铺"],
+  ["blacksmith · signal station", "铁匠铺 · 信号站"],
   ["four lights", "四处灯火"],
   ["boone · crimson wharf", "布恩 · 绯红码头"],
   ["tallow · inside skull cave", "塔洛 · 骷髅洞穴内"],

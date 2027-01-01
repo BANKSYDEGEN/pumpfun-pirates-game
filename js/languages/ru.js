@@ -574,6 +574,8 @@ export default [
   ["the commodore’s chart", "Карта коммодора"],
   ["nell’s canoe · casting head", "Каноэ Нелл · Рыбацкий мыс"],
   ["silas wick · cape ember", "Сайлас Уик · Мыс Угольков"],
+  ["silas wick · blacksmith", "Сайлас Уик · Кузница"],
+  ["blacksmith · signal station", "Кузница · Сигнальная станция"],
   ["four lights", "Четыре огня"],
   ["boone · crimson wharf", "Бун · Багровый причал"],
   ["tallow · inside skull cave", "Тэллоу · В пещере Черепа"],
