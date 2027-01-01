@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { FISH, FISH_CM, IDOL_SHARDS, GUN_ITEMS, itemInfo, priceRows, musketLevelPriceRows } from '../js/inventory/catalog.js';
 import { islPriceRows } from '../js/inventory/islandGoods.js';
 import { itemGuide } from '../js/inventory/itemGuide.js';
+import {SHIP_SUPPLY_ITEMS,pairs,names} from '../js/shipSupplyItems.js';
+import {UPGRADES} from '../js/upgrades.js';
+import {FORGE_RECIPES,FORGE_INPUTS} from '../js/inventory/forgeRecipes.js';
+import {FOOD_HP,RUM_ARMOR,ARMOR_MAX} from '../js/inventory/foodUse.js';
 
 const slot = (key, qty = 1) => ({ key, qty, info: itemInfo(key) });
 
@@ -55,4 +59,41 @@ test('Musket Parts guide includes all active award categories without changing t
   assert.equal(effect, 'Spend parts to raise a musket to a new rarity.');
   for (const source of ['Pilly patrols','naval sinks','Horde','Storm Hunt','deep wrecks','story missions','daily contracts','fishing','buried treasure','salvaging spare muskets']) assert.ok(tip.includes(source),source);
   for(const tag of ['pilly','ship','wreck','mission','fishing','contract','horde','storm hunt','treasure','salvage']) assert.ok(tags.includes(tag),tag);
+});
+
+test('every ship supply identifies its actual upgrade, paired part and berth instead of Musket Parts',()=>{
+  for(const [key,item] of Object.entries(SHIP_SUPPLY_ITEMS)){
+    const {effect,tip,tags}=itemGuide(slot(key)),track=UPGRADES.find(x=>x.id===item.track);
+    assert.match(effect,/Ship upgrade supply/);
+    assert.ok(effect.includes(track.name),key);
+    assert.ok(effect.includes('Work on Ship → Supplies'),key);
+    assert.ok(tip.includes(names[pairs[item.track].find(k=>k!==item.sku)]),key);
+    assert.ok(tags.includes('Ship Shop'));
+    assert.doesNotMatch(effect,/musket/i);
+    assert.deepEqual(itemGuide(slot(key)),itemGuide(slot(key).info));
+  }
+});
+test('every current forge input advertises exact fixed costs and output quantities from recipes',()=>{
+  for(const key of Object.keys(FORGE_INPUTS)){
+    const row=slot(key),g=itemGuide(row);
+    assert.ok(g.tip.includes('At the Blacksmith:'),key);
+    assert.ok(g.tags.includes('forge'),key);
+    for(const r of FORGE_RECIPES.filter(r=>r.input===key)){
+      assert.ok(g.tip.includes(r.cost+' for '+(r.kind==='stock'&&r.qty>1?r.qty+' × ':'')+r.label),r.id);
+    }
+    assert.deepEqual(g,itemGuide(row.info),key);
+  }
+});
+test('all consumables advertise exact current health and armor effects',()=>{
+  for(const [key,hp] of Object.entries(FOOD_HP)){const g=itemGuide(slot(key));assert.ok((g.effect+' '+g.tip).includes(hp+' HP'),key);}
+  for(const [key,n] of Object.entries(RUM_ARMOR)){const g=itemGuide(slot(key));assert.ok(g.tip.includes(n+' captain armor'),key);assert.ok(g.tip.includes('cap '+ARMOR_MAX),key);}
+});
+test('actual backpack card exposes the correct ship purpose and tavern vendor',async()=>{
+  const {itemCard}=await import('../js/inventory/packPanel.js');
+  const {shownSlots}=await import('../js/inventory/pack.js');
+  const make=key=>({s:{...slot(key),tradeable:1},n:1,pinned:false,locked:false,eq:false,art:'',flags:{},all:[]});
+  assert.match(itemCard(make('val:ship_ironplate')),/IRON PLATING/);
+  const rum=itemCard(make('isl:reserve_spiced_rum'));
+  assert.match(rum,/Gilded Kraken/);assert.doesNotMatch(rum,/undefined/);
+  assert.deepEqual(shownSlots([make('val:ruby'),make('val:ship_ironplate')],{query:'forge',guide:itemGuide}).map(x=>x.i),[0,1]);
 });

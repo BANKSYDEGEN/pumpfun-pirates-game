@@ -74,7 +74,7 @@ export function itemCard({s,n,pinned,locked,eq,art,flags,acc,primary,worn,all}) 
   const note=piece?piece.tale:s.chart?`${s.chart.code} · ${s.chart.clue}`:g.effect;
   const prices=i.sell||{fish:i.fish,antiques:i.antiques};
   const best=Object.entries(prices).filter(([,p])=>p>0).sort((a,b)=>b[1]-a[1]);
-  const vendors={fish:'Fish Market',antiques:'Treasure Trader',rum:'Harbor Rum Imports'};
+  const vendors={fish:'Fish Market',antiques:'Treasure Trader',rum:'Harbor Rum Imports',tavern:'Gilded Kraken'};
   const trading=s.tradeable===true?s.qty:Math.max(0,Math.min(s.qty,Number(s.tradeable)||0));
   let extra='';
   if(arm){

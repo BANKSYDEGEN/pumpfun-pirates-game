@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1446'; // Retired prestige voyage and cottage guard
+const VERSION = 'pfp-v1447'; // Accurate inventory material and food guidance
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -844,7 +844,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1446",
+  "version": "v1447",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -854,7 +854,7 @@ const RELEASE_INTEGRITY = {
     "./css/islandShop.css": "8fdd6f9be929256b8ad1b8964118d1cefa546606a1e6bb2d60270e26eff770fe",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "54706e78e4c746eabc691554c30d2a4f15e7b7f92a6f44ddfce9f96bbd510b7c",
-    "./index.html": "a0cab30307921daa6aeaa1802b6622abfe894f45714b2602fc05ac2279dabc27",
+    "./index.html": "661e341f576e14871df493512adc249626373aa29ed0f312074bfb5988818cbf",
     "./js/accountProgressHud.js": "ae2ddd7f8c25f1d30163f0937223c9f4cb8f99df38148f4f757c090fcf14e008",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -867,7 +867,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "e5b90135c8dd08517f46960098361c93f16a2a35c5c41b24506c4e3abd399e37",
+    "./js/buildVersion.js": "d64103b0709ed29fb399a812882c8c81e67027c597d152f8575ef7b9eb615f98",
     "./js/captainBoard.js": "e423fde05dc9a46ee4dace358edb5d2dec4ac475cabea727e5b583c324db6ed1",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -958,7 +958,7 @@ const RELEASE_INTEGRITY = {
     "./js/holidayCalendar.js": "f3400b978b3545e1a5d83efaf5ac937a88f610b255c6374a92cc8e1d7de75bb7",
     "./js/i18n.js": "eb3f1e4c1f023f76fc24bab24dafa51766148d2cf4fb11de0053e969fa306c12",
     "./js/inventory/fittingPanel.js": "2a2873e73f7db3cf24e464dd7c205b18760b308cc1ed61965373d8f532db5078",
-    "./js/inventory/itemGuide.js": "ba41898de904855017d5e6374834fa7e979fd660f587d3410b62791217b4eed1",
+    "./js/inventory/itemGuide.js": "6b36e2639d031ec1bed9877ff316aff24ca165c8f07b78b17a450f5ac34f8c32",
     "./js/inventory/packStyle.js": "dc9160b347b66249498748af444b93252d4e9c1a2659c8b5fca72443558ee64e",
     "./js/inventory/ui.js": "70024d839b677d874c094f0812043269bb241649b77e6b8a3eadf28d59cfd0a7",
     "./js/island/areas/capeEmber.js": "fa8d4a19f055ef72170cde7d6490d234589e367e4f0e403b5f02d9efc45e706a",
@@ -1367,7 +1367,7 @@ const RELEASE_INTEGRITY = {
     "./js/inventory/tradePanel.js": "f07cb2872ce32ecace22af95d1af4bbe7f7af10ad1a72a20e2c2f0b2ebb759c6",
     "./js/inventory/tradeStyle.js": "e842b29b261e538e7bfa73ffacf2752a6edbb0fcf69e9f67857d27e73aad5dbb",
     "./js/inventory/pack.js": "b027b372134336744446ef71e418ddd1ac6b7f8e9e4ef8977714ae91a9b7ec8a",
-    "./js/inventory/packPanel.js": "a64b28d52866447a04249c5c18fd59cc847c70ad9c2b1c608a23b0f8fa1743de",
+    "./js/inventory/packPanel.js": "c30baf7b415b7081c2bb8369d0a6417ff24c6e87baadbad475ed318662522c52",
     "./js/inventory/catalog.js": "4a6da3ca144b8b74a215a5e124e89b106c84838a785fa1632965194ea08e7754",
     "./js/inventory/shopSpots.js": "633a5410beebb44bf53f4afcede1a73bce41c911ef0fd55950eb3eb3308ca26b",
     "./js/island/areas/invShops.js": "2264db438f04da814a91a0e962241f48b57e35ab22601dd45d712b540ef3d1dc",

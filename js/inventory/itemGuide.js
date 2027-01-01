@@ -4,6 +4,10 @@ import { FISH, FISH_CM, IDOL_SHARDS, VALUABLES, MUSKET_FIND_MODELS, MUSKET_SHOP_
 import { relicForKey } from '../legendary/collection.js';
 import { musketForKey } from '../legendary/firearms.js';
 import { PARROT_UNLOCKS } from './parrotUpgrade.js';
+import { FORGE_RECIPES } from './forgeRecipes.js';
+import { foodHp, rumArmor, ARMOR_MAX } from './foodUse.js';
+import { SHIP_SUPPLY_ITEMS, pairs, names } from '../shipSupplyItems.js';
+import { UPGRADES } from '../upgrades.js';
 
 const guide = (effect, tip, ...tags) => ({ effect, tip, tags });
 function catalogId(table, item, info) {
@@ -13,6 +17,25 @@ function catalogId(table, item, info) {
 const trader = 'Treasure Trader';
 const market = 'Fish Market';
 const works = 'Gallows Rum Works';
+const smithy = 'Blacksmith';
+const forgeRows = key => FORGE_RECIPES.filter(r => r.input === key);
+function forgeHint(key) {
+  const rows=forgeRows(key);
+  if(!rows.length)return '';
+  // One description from the same immutable recipe catalog the forge uses.
+  // A quantity is a cost per recipe, not a promise of ownership or a grant.
+  return 'At the Blacksmith: '+rows.map(r=>r.cost+' for '+(r.kind==='stock'&&r.qty>1?r.qty+' × ':'')+r.label).join('; ')+'.';
+}
+function supplyGuide(item,info){
+  const key=typeof item?.key==='string'&&Object.hasOwn(SHIP_SUPPLY_ITEMS,item.key)?item.key:Object.keys(SHIP_SUPPLY_ITEMS).find(k=>SHIP_SUPPLY_ITEMS[k].sku===info.sku);
+  const row=SHIP_SUPPLY_ITEMS[key];if(!row)return null;
+  const track=UPGRADES.find(x=>x.id===row.track);
+  const other=pairs[row.track]?.find(sku=>sku!==row.sku);
+  const crafted=FORGE_RECIPES.some(r=>r.kind==='stock'&&r.output===key);
+  return guide('Ship upgrade supply: '+(track?.name||row.track)+'. Install at your own berth in Work on Ship → Supplies.',
+    'Pair with '+names[other]+'. Buy at the Ship Shop rack or find in treasure chests'+(crafted?'; this material can also be crafted at the Blacksmith.':'.'),
+    'Ship Shop','berth','supplies','upgrade',row.track,...(crafted?[smithy,'forge']:[]));
+}
 
 const fishTips = {
   minnow: 'Wait for the float to dip at Grandpa Gill’s dock before you hook it.',
@@ -54,23 +77,23 @@ function islandGuide(info) {
         works, 'garden', 'ingredient', 'cottage', 'brew', trader);
     case 'still':
       return guide(info.id === 'reserve_spiced_rum' ? 'Brewed from homegrown cane and spices at Gallows Rum Works.' : 'Brewed from ready-made mash at Gallows Rum Works.',
-        'Drink one on land for captain armor (up to 50), or sell at Harbor Rum Imports.',
+        'Drink one on land for '+rumArmor('isl:'+info.id)+' captain armor (cap '+ARMOR_MAX+'), or sell at Harbor Rum Imports or Gilded Kraken.',
         works, 'bottle', 'Harbor Rum Imports', 'Hill Street', trader);
     case 'crab':
       return guide('A catch from the pots south of Cannon Headland.',
-        'Eat from your backpack to restore health, or sell at the Fish Market. Set up to three pots at once.',
+        'Eat from your backpack to restore up to '+foodHp('isl:'+info.id)+' HP, or sell at the Fish Market. Set up to three pots at once.',
         market, 'crab pot', 'shore', 'shellfish');
     case 'mine':
       return guide(info.id === 'refined_saltpeter' ? 'Look for pale saltpeter veins in Dead Man’s Cave.' :
         info.id === 'iron_ore' ? 'Look for rust-colored iron veins in Dead Man’s Cave.' : 'Look for golden veins in Dead Man’s Cave.',
-        'Take ore to Cape Ember Blacksmith to craft supplies, Musket Parts or gold accessories. Empty veins replenish over time.',
-        trader, 'mining', 'ore', 'cave');
+        forgeHint('isl:'+info.id)+' Empty veins replenish over time.',
+        trader, smithy, 'forge', 'mining', 'ore', 'cave');
     case 'dive':
       return info.id === 'barnacled_doubloons'
-        ? guide('Salvaged coins from submerged chests.', 'Trade them for Booty, or craft a golden flag at Cape Ember Blacksmith.', trader, 'diving', 'shipwreck', 'salvage')
-        : guide('A diving find from a clam bed or sunken chest.',
-          info.id === 'black_pearl' ? 'Craft a pearl chain or figurehead at Cape Ember Blacksmith.' : 'Craft a pearl chain or figurehead at Cape Ember Blacksmith.',
-          trader, 'diving', 'clam', 'shipwreck', 'salvage');
+        ? guide('Salvaged coins from submerged chests. Sell or use as forge material.', forgeHint('isl:'+info.id), trader, smithy, 'forge', 'diving', 'shipwreck', 'salvage')
+        : guide('A diving find from a clam bed or sunken chest. Sell or use as forge material.',
+          forgeHint('isl:'+info.id),
+          trader, smithy, 'forge', 'diving', 'clam', 'shipwreck', 'salvage');
     default: return guide('', '');
   }
 }
@@ -98,7 +121,7 @@ export function itemGuide(item) {
   switch (info?.kind) {
     case 'fish': {
       const id = catalogId(FISH, item, info), range = FISH_CM[id];
-      return guide(range ? `Species length ranges from ${range[0]} to ${range[1]} cm. Eat to heal or sell at the Fish Market.` : 'Eat to heal or sell at the Fish Market.',
+      return guide(range ? `Species length ranges from ${range[0]} to ${range[1]} cm. Eat to restore up to ${foodHp('fish:'+id)} HP or sell at the Fish Market.` : 'Eat to heal or sell at the Fish Market.',
         fishTips[id] || 'Cast from Grandpa Gill’s dock.', market, 'fishing', 'lagoon', 'journal');
     }
     case 'valuable': {
@@ -110,7 +133,9 @@ export function itemGuide(item) {
           ? `Collect ${left} more. Five shards appear in new spots daily.` : 'Find five around the island each day or earn them on quests.';
         return guide(`Bring ${IDOL_SHARDS} shards to the Skull Cave altar to forge a Golden Idol.`, tip, trader, 'quest', 'forge', 'altar');
       }
-      return guide(...(finds[id] || ['A valuable for the Treasure Trader.', '']), trader, 'treasure');
+      const known=finds[id], key='val:'+id, recipes=forgeHint(key);
+      if(known&&recipes)return guide(known[0]+' Sell or use as forge material.',recipes,...known.slice(2),trader,smithy,'forge','treasure');
+      return guide(...(known || ['A valuable for the Treasure Trader.', '']), trader, 'treasure');
     }
     case 'island': return islandGuide(info);
     case 'weapon': {
@@ -119,7 +144,7 @@ export function itemGuide(item) {
         'relic',info.slot==='musket'?'legendary musket':'legendary sword','map',info.slot==='musket'?'gun':'blade',piece.type,piece.metal,piece.gem,info.base):weaponGuide(info);
     }
     case 'part':
-      return guide('Spend parts to raise a musket to a new rarity.',
+      return supplyGuide(item,info)||guide('Spend parts to raise a musket to a new rarity.',
         'Earn parts from eligible Pilly patrols, naval sinks, Horde and Storm Hunt runs, deep wrecks, story missions, daily contracts, fishing, buried treasure and salvaging spare muskets.',
         'musket', 'upgrade', 'salvage', 'pilly', 'ship', 'wreck', 'mission', 'fishing', 'contract', 'horde', 'storm hunt', 'treasure');
     case 'gunacc':
