@@ -1,4 +1,4 @@
-import {galleryPlan} from './rooms.js';
+import {galleryPlan,flagship,armillaryBase} from './rooms.js';
 // The Captains' Gallery • lot-local metres. +Z looks out to Hill Street.
 export const rooms=[
  {name:"Grand Gallery",x:0,z:0,w:15.8,d:13.6,y:0,h:8.38,base:'#125755',silk:'#26726a'},
@@ -7,9 +7,18 @@ export const rooms=[
  {name:"High Seas Hall",x:0,z:-20.075,w:14.9,d:25.65,y:0,h:8.38,base:'#293950',silk:'#344d68'},
  {name:"Main Street",y:-.03}
 ];
+// The register belongs to the collection, independent of repeat hangings
+// in the side bays. Keep one physical reference per release number.
+export function portraitRegister(ids,art){
+ return ids.map(id=>{
+  const entry=art.find(item=>item.id===id);
+  if(!entry)throw new Error('Missing gallery portrait '+id);
+  return entry
+ })
+}
 export function buildGallery(T,{images,skull,low=false,site}){
  const root=new T.Group(),pi=Math.PI,tau=pi*2,V=(...a)=>new T.Vector3(...a);
- const art=[],barriers=[],lights=[],glows=[];
+ const art=[],barriers=[],lights=[],glows=[],pools=[],occluders=[];
  let g=root,seed=661;
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
  function within(x,y,z,angle,fn){let prev=g;g=new T.Group();prev.add(g);g.position.set(x,y,z);g.rotation.y=angle;fn(g);g=prev}
@@ -30,6 +39,19 @@ export function buildGallery(T,{images,skull,low=false,site}){
  'void main(){if(P.y<clipY) discard;vec4 pic=texture2D(tex,v);if(pic.a<.35)discard;',
  'vec3 n=normalize(N);vec3 eye=normalize(camLocal-P);vec3 R=reflect(-eye,n);float facing=min(1.,abs(dot(n,eye)));',
  'vec3 c=shade*pic.rgb;',
+ '#ifdef VELVET',
+ 'float nap=.82+.18*max(0.,n.y);',
+ 'float light=.905+.064*cos(P.y*1.13);',
+ 'c*=vec3(1.07,1.,.97)*nap*light;c+=vec3(.056,.021,.013)*pow(1.-facing,2.);',
+ '#endif',
+ '#ifdef PORTRAIT',
+ 'vec2 st=(fract(v*vec2(5.,4.))*224.-16.)/192.;',
+ 'vec2 edge=min(st,1.-st);float inset=smoothstep(0.,.064,min(edge.x,edge.y));',
+ 'float lamp=exp(-4.*dot(st-vec2(.5,.98),st-vec2(.5,.98)));',
+ 'c*= (.83+.17*inset)*(.88+.10*st.y)+vec3(.12,.086,.048)*lamp;',
+ 'float shine=1.-smoothstep(0.,.25,abs(R.y+.22*R.x-.27));',
+ 'c+=vec3(.78,.9,1.)*(.026+.057*shine)*pow(1.-facing,1.5);',
+ '#endif',
  '#ifdef METAL',
  'float a=R.x*.34+R.z*.26+R.y*.8;float spec=pow(abs(sin(4.1*a+.55)),6.);float rim=pow(1.-facing,3.);',
  'c*=vec3(1.04,.97,.84)*(.39+.21*(n.y+1.)+.13*sin(a*14.)+.20*spec+.24*rim);c+=vec3(1,.84,.48)*(.15*spec+.079*rim);',
@@ -84,16 +106,44 @@ export function buildGallery(T,{images,skull,low=false,site}){
  function put(shape,s,x,y,z){let o=new T.Mesh(shape,s.m);o.position.set(x,y,z);o.userData.tint=s.color;g.add(o);return o}
  function box(x,y,z,w,h,d,s){let o=put(geo('b',()=>new T.BoxGeometry()),s,x,y,z);o.scale.set(w,h,d);return o}
  function plane(x,y,z,w,h,s){let o=put(geo('p',()=>new T.PlaneGeometry()),s,x,y,z);o.scale.set(w,h,1);return o}
- function cyl(x,y,z,r,h,s,k=24,ratio=1){let o=put(geo('c'+k+'/'+ratio,()=>new T.CylinderGeometry(ratio,1,1,k)),s,x,y,z);o.scale.set(r,h,r);return o}
- function ball(x,y,z,r,s,height=r,depth=r,k=10){let o=put(geo('s'+k,()=>new T.SphereGeometry(1,k,Math.max(5,k/2))),s,x,y,z);o.scale.set(r,height,depth);return o}
- function ring(x,y,z,r,t,s,arc=tau,k=48){return put(geo([r,t,arc,k].join(),()=>new T.TorusGeometry(r,t,8,k,arc)),s,x,y,z)}
+ function cyl(x,y,z,r,h,s,k=24,ratio=1){if(low&&k>8&&r<.4)k=Math.max(8,Math.ceil(k*.65));let o=put(geo('c'+k+'/'+ratio,()=>new T.CylinderGeometry(ratio,1,1,k)),s,x,y,z);o.scale.set(r,h,r);return o}
+ function ball(x,y,z,r,s,height=r,depth=r,k=10){if(low)k=Math.max(5,Math.floor(k*.68));else if(r<.093)k=Math.min(k,7);let o=put(geo('s'+k,()=>new T.SphereGeometry(1,k,Math.max(5,k/2))),s,x,y,z);o.scale.set(r,height,depth);return o}
+ function ring(x,y,z,r,t,s,arc=tau,k=48){if(low)k=Math.max(9,Math.ceil(k*.65));return put(geo([r,t,arc,k].join(),()=>new T.TorusGeometry(r,t,low?4:t<.05?5:8,k,arc)),s,x,y,z)}
  function hoop(x,y,z,r,t,s){let o=ring(x,y,z,r,t,s);o.rotation.x=-pi/2;return o}
  function rod(a,b,t,s,k=8){let u=V(...a),v=V(...b),mid=u.clone().lerp(v,.5),o=cyl(mid.x,mid.y,mid.z,t,u.distanceTo(v),s,k);o.quaternion.setFromUnitVectors(V(0,1,0),v.sub(u).normalize());return o}
- function curve(a,r,s,k=22){return put(new T.TubeGeometry(new T.CatmullRomCurve3(a.map(v=>V(...v))),k,r,6,false),s,0,0,0)}
+ function curve(a,r,s,k=22){return put(new T.TubeGeometry(new T.CatmullRomCurve3(a.map(v=>V(...v))),low?Math.max(5,Math.floor(k*.55)):k,r,low?4:6,false),s,0,0,0)}
  const imageMat=tex=>surface(0xffffff,material('LIT',tex));
  const glowMap=paint(128,128,b=>{let a=b.createRadialGradient(64,64,0,64,64,64);for(let [p,v] of [[0,1],[.08,.66],[.19,.31],[.45,.10],[1,0]])a.addColorStop(p,'rgba(255,255,255,'+v+')');b.fillStyle=a;b.fillRect(0,0,128,128)});
- const glowMat=new T.SpriteMaterial({map:glowMap,color:0xffb24b,blending:T.AdditiveBlending,depthWrite:false,opacity:.32});
- function glow(x,y,z,r){let o=new T.Sprite(glowMat);o.position.set(x,y,z);o.scale.setScalar(r);g.add(o);glows.push(o)}
+ // Record light positions during the bake. One camera-facing instance per
+ // candle avoids a transparent draw and scene node for each glass drop.
+ function glow(x,y,z,r){
+  const point=V(x,y,z);
+  g.updateWorldMatrix(true,false);
+  glows.push({point:point.applyMatrix4(g.matrixWorld),r})
+ }
+ function haloBatch(){
+  const mat=new T.ShaderMaterial({
+   uniforms:{mist:{value:glowMap}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+   vertexShader:`varying vec2 v;
+    void main(){
+     v=uv;
+     vec4 p=modelViewMatrix*instanceMatrix[3];
+     p.xy+=position.xy*instanceMatrix[0].x;
+     gl_Position=projectionMatrix*p;
+    }`,
+   fragmentShader:`uniform sampler2D mist;
+    varying vec2 v;
+    void main(){
+     gl_FragColor=vec4(1.,.61,.21,texture2D(mist,v).a*.39);
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+    }`
+  });
+  const halo=new T.InstancedMesh(new T.PlaneGeometry(),mat,glows.length);
+  const matrix=new T.Matrix4();
+  glows.forEach(({point,r},i)=>halo.setMatrixAt(i,matrix.makeScale(r,r,r).setPosition(point)));
+  halo.name='Gallery candlelight';root.add(halo)
+ }
  function sign(str,w,h,size=66,color='#f8d796',bg='',icon=false){return imageMat(paint(w,h,(b,w,h)=>{if(bg){b.fillStyle=bg;b.fillRect(0,0,w,h)}b.fillStyle=color;b.textAlign='center';b.textBaseline='middle';b.font='bold '+size+'px Georgia,serif';if(icon){b.drawImage(skull,0,0,h,h);b.globalCompositeOperation='source-in';b.fillRect(0,0,w,h)}else b.fillText(str,w*.5,h*.53,w*.96)}))}
  const crest=sign('',256,256,60,'#ffda8e','',true);
  const wood=surface(0xffffff,material('MATTE',paint(256,256,(b,w,h)=>{b.fillStyle='#552a22';b.fillRect(0,0,w,h);for(let i=0;i<850;i++){b.fillStyle=rand()>.55?'#ef93500d':'#15050218';b.fillRect(0,rand()*h,w,.3+rand()*2)}grain(b,w,h,10)})));
@@ -119,16 +169,17 @@ export function buildGallery(T,{images,skull,low=false,site}){
  const silks=rooms.slice(0,4).map(damask);
  function wallpaper(i,w,h,works){
   let W=Math.round(w*94),H=Math.round(h*94);
-  return imageMat(paint(W,H,(b)=>{
+  const scale=low?.625:1;
+  return imageMat(paint(Math.ceil(W*scale),Math.ceil(H*scale),b=>{
+   b.scale(scale,scale);
+   if(low)b.imageSmoothingQuality='high';
    b.fillStyle=b.createPattern(silks[i],'repeat');b.fillRect(0,0,W,H);
    let grad=b.createLinearGradient(0,0,0,H);for(let [p,c] of [[0,.95],[.16,.53],[.33,.24],[.78,.41],[1,.93]])grad.addColorStop(p,'rgba(7,6,10,'+c+')');b.fillStyle=grad;b.fillRect(0,0,W,H);
    for(let flip of [0,1]){let x=W*flip,gr=b.createLinearGradient(x,0,x+(flip?-85:85),0);gr.addColorStop(0,'#080409cf');gr.addColorStop(1,'#08040800');b.fillStyle=gr;b.fillRect(flip?W-85:0,0,85,H)}
    for(let [pos,id,s=2,y=2.86] of works){
     let x=W/2+pos*94,top=H-(y+s*.5+.38)*94;
     vignette(b,x,top+45,s*95,s*102,'#ffbf5f5e');vignette(b,x,top,s*62,62,'#ffda7dbe');
-    let beam=b.createLinearGradient(0,top-9,0,top+295);beam.addColorStop(0,'#ffe99694');beam.addColorStop(1,'#ffe69a00');
-    b.fillStyle=beam;b.beginPath();b.moveTo(x-29*s,top-9);b.lineTo(x+29*s,top-9);b.lineTo(x+71*s,top+295);b.lineTo(x-71*s,top+295);b.fill();
-    b.shadowColor='#190c09';
+    vignette(b,x,top+100,s*81,183,'#ffdc8c38');
     b.shadowColor='#060207';b.shadowBlur=29;b.shadowOffsetY=20;b.fillStyle='#180e0e';b.fillRect(x-(s+.35)*47,H-(y+(s+.35)/2)*94,(s+.35)*94,(s+.35)*94);b.shadowBlur=b.shadowOffsetY=0;
    }
   }))
@@ -138,7 +189,52 @@ export function buildGallery(T,{images,skull,low=false,site}){
    box(x,y+d*(h-b)/2,z,w,b,t,s);box(x+d*(w-b)/2,y,z,b,h-b*2,t,s)
   }
  }
+ // One padded sheet for the entire release set, shared by all three floors.
+ // Keep the original 192px scans intact. World-space highlights live on
+ // the glass, never on the source images or on the lettering underneath.
+ const ids=Object.keys(images).map(Number).sort((a,b)=>a-b);
  const portraits=new Map();
+ const scans=paint(1120,896,b=>{
+  for(const [i,id] of ids.entries()){
+   const x=i%5*224+16,y=Math.floor(i/5)*224+16,img=images[id];
+   b.drawImage(img,x,y,192,192);
+   // Extrude edge pixels into the gutter so mip levels stay independent.
+   for(let side of [0,1]){
+    const d=side?192:-16;
+    b.drawImage(img,side*(img.width-1),0,1,img.height,x+d,y,16,192);
+    b.drawImage(b.canvas,x-16,y+side*191,224,1,x-16,y+d,224,16)
+   }
+  }
+ });
+ const labels=paint(1600,384,b=>{
+  b.fillStyle='#976133';b.fillRect(0,0,1600,384);
+  for(const [i,id] of ids.entries()){
+   b.save();b.translate(i%5*320+8,Math.floor(i/5)*96+16);
+   let gild=b.createLinearGradient(0,0,304,40);
+   for(const [t,c] of [[0,'#b47a34'],[.25,'#ffe4a1'],[.63,'#d9a957'],[1,'#f8cf80']])gild.addColorStop(t,c);
+   b.fillStyle=gild;b.fillRect(0,0,304,64);
+   b.strokeStyle='#785329';b.lineWidth=2;b.strokeRect(4,4,296,56);
+   b.fillStyle='#241711';b.font='bold 32px Georgia,serif';b.textAlign='center';b.textBaseline='middle';
+   b.fillText('CAPTAIN  № '+String(id).padStart(3,'0'),152,34,252);
+   for(let x of [15,289]){b.beginPath();b.arc(x,32,3.8,0,tau);b.fill()}
+   b.restore()
+  }
+ });
+ function windowUV(tex,x,y,w,h){
+  const plane=new T.PlaneGeometry(),uv=plane.attributes.uv;
+  for(let j=0;j<4;j++)uv.setXY(j,(x+.5+uv.getX(j)*(w-1))/tex.image.width,1-(y+.5+(1-uv.getY(j))*(h-1))/tex.image.height);
+  return plane
+ }
+ const varnish=surface(0xffffff,material('PORTRAIT',scans)),engraved=imageMat(labels);
+ for(const [i,id] of ids.entries()){
+  const x=i%5,y=Math.floor(i/5);
+  portraits.set(id,{work:windowUV(scans,x*224+16,y*224+16,192,192),tag:windowUV(labels,x*320+8,y*96+16,304,64)})
+ }
+ function portrait(id,x,y,z,w,tag=false){
+  const {work,tag:badge}=portraits.get(id);
+  const p=put(tag?badge:work,tag?engraved:varnish,x,y,z);
+  p.scale.set(w,tag?w*.21:w,1);return p
+ }
  function frame(i,x,id,s=2,y=2.86){
   within(x,y,.07,0,group=>{
    const a=s+.58,b=s+.52;
@@ -146,23 +242,21 @@ export function buildGallery(T,{images,skull,low=false,site}){
    for(let [off,t,d,q] of [[.58,.043,.165,antique],[.51,.044,.206,pale],[.43,.097,.166,gold],[.32,.05,.201,antique],[.25,.039,.216,pale],[.18,.089,.141,obs],[.08,.034,.159,gold]]){
     rect(s+off,s+off,d,t,.072,q)
    }
-   let n=Math.round(b/.143);
+   let n=Math.round(b/(low?.26:.143));
    for(let j=1;j<n;j++)for(let p of [-1,1]){
     let u=(j/n-.5)*(s+.348);let v=p*(s+.348)/2;
-    ball(u,v,.22,.022,pale,.022,.022,6);ball(v,u,.22,.022,pale,.022,.022,6)
+    const stud=geo('stud',()=>new T.OctahedronGeometry(.024));
+    put(stud,pale,u,v,.22);put(stud,pale,v,u,.22)
    }
    for(let j of [-1,1])for(let k of [-1,1]){
     let X=j*(s+.38)*.5,Y=k*(s+.38)*.5;
     box(X,Y,.25,.169,.169,.037,antique).rotation.z=pi/4;
     ring(X,Y,.276,.068,.013,pale,tau,16);ball(X,Y,.28,.047,gold)
    }
-   if(!portraits.has(id)){
-    const tex=new T.Texture(images[id]);tex.needsUpdate=true;tex.anisotropy=low?2:8;
-    portraits.set(id,{artMat:imageMat(tex),plaque:sign('CAPTAIN   №  '+String(id).padStart(3,'0'),640,114,57,'#23170d','#e5bd71')});
-   }
-   const {artMat,plaque}=portraits.get(id),pic=plane(0,0,.138,s+.019,s+.019,artMat);
-   box(0,-a/2-.194,.057,1.11,.25,.115,oak);box(0,-a/2-.191,.124,1.065,.203,.046,gold);
-   plane(0,-a/2-.191,.149,1.02,.174,plaque);
+   const pic=portrait(id,0,0,.138,s+.019);
+   box(0,-a/2-.196,.057,1.42,.36,.115,oak);
+   box(0,-a/2-.193,.124,1.366,.312,.046,antique);
+   portrait(id,0,-a/2-.193,.149,1.32,true);
    for(let q of [-1,1])rod([q*s*.23,a/2-.044,.06],[q*s*.23,a/2+.18,.48],.021,antique);
    let l=s*.8;
    rod([-l*.5,a/2+.16,.49],[l*.5,a/2+.16,.49],.069,gold,16);
@@ -187,8 +281,12 @@ export function buildGallery(T,{images,skull,low=false,site}){
  function shell(i,x,z,angle,w,works=[],div=[],style=0){
   let R=rooms[i],h=R.h;
   within(x,R.y,z,angle,()=>{
+   for(const a of works)a[3]=Math.max(a[3],a[2]*.5+1.986);
    box(0,h/2,-.19,w,h,.36,oak);
    plane(0,h/2,0,w,h,wallpaper(i,w,h,works));
+   g.updateWorldMatrix(true,false);
+   const center=g.getWorldPosition(V()),axis=V(1,0,0).transformDirection(g.matrixWorld);
+   occluders.push({x:center.x,z:center.z,y:0,w:w*1.51,d:3.46,angle:Math.atan2(-axis.z,axis.x)});
    box(0,.57,.034,w,1.14,.083,wood);
    let n=Math.max(1,Math.round(w/1.38)),l=w/n;
    for(let j=0;j<n;j++){
@@ -237,6 +335,7 @@ export function buildGallery(T,{images,skull,low=false,site}){
  });
  const contactMat=surface(0xffffff,new T.MeshBasicMaterial({map:shadowMap,color:0x211416,transparent:true,opacity:.79,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}));
  function contact(x,y,z,w,d,angle=0){
+  occluders.push({x,z,y,w,d,angle});
   within(x,y+.018,z,angle,()=>{plane(0,0,0,w,d,contactMat).rotation.x=-pi/2});
  }
  function bench(x,y,z,angle){
@@ -263,8 +362,10 @@ export function buildGallery(T,{images,skull,low=false,site}){
    let tmp=surface(0x164044);
    box(0,.08,0,.832,.16,.832,onyx);
    for(let [p,r,h,q,m] of [[.19,.35,.07,.8,gold],[.29,.23,.21,.64,antique],[.61,.16,.5,2.82,tmp],[.88,.462,.082,.93,gold],[.966,.405,.113,1.12,tmp],[1.032,.48,.069,1,pale]])cyl(0,p,0,r,h,m,24,q);
+   const compact=z<7&&y<21;
    for(let j=0;j<27;j++){
     let t=j*2.4,L=.385+rand()*.57,H=2.35+rand()*1.34-L*.91;
+    if(compact){L*=.76;H=.95+(H-.95)*.563}
     within(0,0,0,t,()=>{
      curve([[0,.91,0],[.123,H*.76,0],[L*.66,H,0],[L,H-.16,0]],.014,surface(0x83913a),10);
      let leaf=surface([0x438342,0x287049,0x538337,0x175538][j%4]);
@@ -280,28 +381,34 @@ export function buildGallery(T,{images,skull,low=false,site}){
   });barriers.push([x-.48,x+.48,z-.48,z+.48])
  }
  function chandelier(x,y,z,r,drop){
+  pools.push({x,z,y,r});
   within(x,y,z,0,()=>{
    let cut=surface(0xffecc0,metal);
    cyl(0,drop/2,0,.029,drop,antique,10);cyl(0,drop-.09,0,.31,.137,gold,24,.71);
    for(let [h,w] of [[1.18,.26],[.83,.17],[.48,.32],[.12,.38],[-.06,.27],[-.28,.19]]){cyl(0,h,0,w*r,.124,gold,24,.7);ball(0,h-.095,0,w*r*.7,cut,w*.76,w*r*.7)}
    for(let [h,w,t,s] of [[0,1,.055,antique],[.066,1,.016,pale],[-.061,1,.017,pale],[.77,.64,.043,gold],[1.43,.258,.042,pale],[-.47,.57,.027,gold]])hoop(0,h,0,r*w,t,s);
-   for(let i=0;i<16;i++)within(0,0,0,i*tau/16,()=>{
+   const facets=low?8:16;
+   const droplet=geo('crystal',()=>new T.OctahedronGeometry(1));
+   for(let i=0;i<facets;i++)within(0,0,0,i*tau/facets,()=>{
     let p=i%2===0;
     if(p)curve([[0,.1,0],[.49*r,.18,0],[.86*r,-.01,0],[r,.022,0]],.035,gold);
     for(let k=0;k<=12;k++){
      let u=k/12,d=r*(.24+.76*u*u),h=1.46-u*1.42;
-     ball(d,h,0,.034,k%3?cut:white,.061,.034,6)
+     put(droplet,k%3?cut:white,d,h,0).scale.set(.041,.07,.041)
     }
     curve([[r,0,0],[.86*r,-.26,0],[.56*r,-.48,0],[.13*r,-.65,0]],.011,gold,10);
-    for(let j=1;j<=7;j++)ball(r*(1-j*.102),-.646*Math.sqrt(j/8),0,.04,j%3?cut:white,.077,.04,6);
+    for(let j=1;j<=7;j++)put(droplet,j%3?cut:white,r*(1-j*.102),-.646*Math.sqrt(j/8),0).scale.set(.047,.089,.047);
     for(let [q,h] of (p?[[1,0],[.64,.77]]:[[1,0]])){
      cyl(q*r,h+.091,0,.048,.12,gold,10,2.12);cyl(q*r,h+.263,0,.04,.24,ivory,10);
-     ball(q*r,h+.436,0,.059,white,.116,.059,8);glow(q*r,h+.44,0,.865);
+     ball(q*r,h+.436,0,.059,white,.116,.059,8);
+     // Low uses one soft halo per fixture. Overlapping half-pixel halos
+     // can round differently in the blended buffer on successive frames.
+     if(!low)glow(q*r,h+.44,0,.865);
      cyl(q*r,h-.119,0,.009,.21,gold,6);
      put(geo('cut',()=>new T.OctahedronGeometry(.081)),cut,q*r,h-.262,0).scale.y=2
     }
    });
-   ball(0,-.66,0,.152,white,.214,.152);glow(0,.31,0,r*3.1)
+   ball(0,-.66,0,.152,white,.214,.152);glow(0,.31,0,r*(low?3.88:3.1))
   })
  }
  function skylight(i,x,z,r){
@@ -322,7 +429,7 @@ export function buildGallery(T,{images,skull,low=false,site}){
  }
 
  function brig(){
-  const x=-23.25,y=.058,z=-.44;
+  const [x,z]=flagship,y=.058;
   within(x,y,z,0,()=>{
    for(let [v,h,w,l,s] of [[.126,.24,5.76,2.31,obs],[.251,.072,5.64,2.21,antique],[.641,.73,5.44,2,wood],[1,.072,5.63,2.09,gold],[1.1,.143,5.85,2.32,onyx],[1.173,.034,5.87,2.35,onyx]])box(0,v,0,w,h,l,s);
    for(let q of [0,pi])within(0,0,0,q,()=>{rect(5.18,.536,1.017,.022,.033,antique,0,.638);plane(0,.641,1.039,3.4,.308,sign('T H E   F L A G S H I P',920,96,68))});
@@ -505,13 +612,14 @@ export function buildGallery(T,{images,skull,low=false,site}){
   })
  }
  function armillary(){
-  within(-17.883,.058,-18.045,0,()=>{
+  const [x,z]=armillaryBase;
+  within(x,.058,z,0,()=>{
    for(let [h,r,t,m,f] of [[.078,1.3,.156,onyx,1],[.202,1.23,.09,gold,.82],[.309,.806,.128,marbleMat,.84],[.657,.68,.58,marbleMat,.91],[.994,.73,.15,antique,1.27],[1.142,.97,.147,onyx,1],[1.29,.311,.28,gold,.56]])cyl(0,h,0,r,t,m,40,f);
    let h=2.67;ball(0,h,0,.438,gold,.438,.438,32);hoop(0,h,0,1.34,.062,gold);
    for(let j=0;j<5;j++)ring(0,h,0,1.33-j*.104,j===1?.061:.033,j%2?pale:antique,tau,80).rotation.set(.25*j,.77*j,j*.42);
    for(let j=0;j<72;j++)within(0,h,0,tau*j/72,()=>{box(1.342,.066,0,j%6?.079:.191,.026,.023,pale);if(j%6===0)ball(1.34,.105,0,.05,white)});
    rod([-.53,1.22,0],[.53,4.12,0],.029,gold);ball(.53,4.12,0,.096,pale);
-  });barriers.push([-19.233,-16.533,-19.425,-16.67])
+  });barriers.push([x-1.35,x+1.35,z-1.38,z+1.38])
  }
  function sconces(x,y,z,angle=0){
   within(x,y,z,angle,()=>{
@@ -536,25 +644,41 @@ export function buildGallery(T,{images,skull,low=false,site}){
   // The five gilded portrait runs follow the actual western and rear returns.
   function hang(i,a,b,ids){
    const [x,z]=a,[u,v]=b,w=Math.hypot(u-x,v-z),s=w/ids.length;
-   const works=ids.map((id,j)=>[(j+.5)*s-w*.5,id,Math.min(2.89,s-1.53),3.23]);
+   const works=ids.map((id,j)=>[(j+.5)*s-w*.5,id,Math.min(2.89,s-1.53),3.23]).filter(work=>work[1]);
    shell(i,(x+u)/2,(z+v)/2,Math.atan2(z-v,u-x),w,works,ids.map((_,j)=>s*j-w/2+.12),1);
   }
   hang(1,[-7.86,6.8],[-31.34,6.8],[310,307,100,250]);
-  hang(1,[-31.34,6.8],[-31.34,-15.59],[106,333,33,172]);
+  // The last bay faces the return stair. Keep its handrail and landing
+  // clear and move No. 172 to the full-height bay opposite the stair.
+  hang(1,[-31.34,6.8],[-31.34,-15.59],[106,333,33,null]);
+  within(-31.336,0,-12.26,pi/2,()=>{
+   relief(0,2.36,.036,4.37,1.89);
+   plaque(0,6.753,.104,0,'F L E E T   S A L O N',3.82);
+   for(let q of [-1,1])sconces(q*1.78,5.785,.215)
+  });
   hang(2,[-31.34,-15.59],[-21.04,-25.93],[12,253,1]);
   hang(2,[-21.04,-25.93],[-17.26,-33.31],[325,11]);
   hang(0,[-17.26,-33.31],[-17.14,-50.55],[13,15,16]);
   shell(3,7.47,-10.33,-pi/2,6.72,[[.025,10,3.19,3.49]],[-2.76,2.76],1);
+  for(let j=0;j<8;j++){
+   const z=-16.997-j*6.63;
+   shell(3,j<3?7.47:7.11,z,-pi/2,6.63,[[0,[172,325,224,74,250,1,333,15][j],3.27,3.51]],[-2.91,2.91],1);
+  }
+  // Close the wall returns where the street survey steps in. They extend
+  // behind the cornice without pushing the visible pilasters sideways.
+  for(const [x,z] of [[7.7,-7],[7.31,-33.56],[7.29,-66.72],[-17.39,-50.61],[-31.49,-15.64]]){
+   box(x,4.19,z,.56,8.38,.556,wood)
+  }
   brig();armillary();
-  contact(-23.25,y,-.44,8.322,4.311);
-  contact(-17.883,y,-18.045,4.28,4.28);
+  contact(flagship[0],y,flagship[1],8.322,4.311);
+  contact(armillaryBase[0],y,armillaryBase[1],4.28,4.28);
   contact(0,y,-13.41,6.36,9.35);
   contact(0,y,-19.35,5.92,11.74);
   contact(-25.67,y,-10.95,9.86,4.43);
   bench(5.86,y,1,pi/2);
   bench(-15.17,y,4.66,0);
   for(let q of [-1,1]){
-   if(q>0)palm(6.22,y,-6.91);
+   if(q>0)palm(6.53,y,-7.089);
    bench(4.32*q,y,-21.72,pi/2);
    bench(4.32*q,y,-26.79,pi/2);
   }
@@ -565,28 +689,44 @@ export function buildGallery(T,{images,skull,low=false,site}){
   const yaw=Math.atan2(rearA[1]-rearB[1],rearB[0]-rearA[0]);
   within(-5.015,0,-58.635,yaw,()=>{
    shell(2,0,0,0,14.45,[],[-6.78,6.78],1);
-   plaque(0,6.984,.22,0,'T H E   T W E N T Y   C A P T A I N S',7.94);
+   plaque(0,7.141,.793,0,'T H E   T W E N T Y   C A P T A I N S',7.94);
    for(let q of [-1,1]){
     shell(2,10.94*q,0,0,7.43,[[0,q<0?307:106,3.1,3.48]],[-3.25,3.25],1);
     sconces(6.79*q,3.48,.39)
    }
    within(0,0,.12,0,()=>{
-   box(0,3.924,0,10.69,5.26,.14,onyx);rect(10.73,5.31,.09,.064,.065,gold,0,3.924);
-   for(let j=0;j<20;j++){
-    let X=(j%5-2)*2.068,Y=5.779-Math.floor(j/5)*1.242,a=art[j];
-    rect(1.21,1.21,.142,.082,.091,antique,X,Y);rect(1.105,1.105,.198,.03,.052,pale,X,Y);
-    plane(X,Y,.142,1.071,1.071,surface(0xffffff,a.pic.material));
-    a.groupPoint=V(X,Y,.142).applyMatrix4(g.matrixWorld)
+   box(0,7.141,.342,7.85,.48,.572,oak);
+   const w=12.22,h=5.33;
+   box(0,3.924,0,w,h,.14,oak);
+   box(0,3.924,.09,w-.22,h-.2,.079,ink);
+   rect(w,h,.119,.071,.102,gold,0,3.924);
+   rect(w-.187,h-.171,.133,.031,.052,pale,0,3.924);
+   const register=portraitRegister(ids,art);
+   for(let col=-2;col<=2;col++){
+    const x=col*2.36;
+    box(x,3.924,.147,2.29,4.96,.036,onyx);
+    if(col<2)box(x+1.18,3.924,.163,.023,4.96,.042,antique);
+    for(let j=0;j<4;j++){
+     const a=register[j*5+col+2],X=x-.521,Y=3.924+(1.5-j)*1.23;
+     rect(1.12,1.12,.199,.055,.062,antique,X,Y);
+     rect(1.026,1.026,.241,.024,.028,pale,X,Y);
+     portrait(a.id,X,Y,.226,1.006);
+     portrait(a.id,x+.583,Y-.044,.202,1.018,true);
+     for(let q of [-1,1])box(x+.583,Y+q*.24,.199,.816,.017,.028,antique);
+     box(x+.583,Y+.241,.223,.09,.09,.026,pale).rotation.z=pi/4;
+     g.updateWorldMatrix(true,false);
+     a.groupPoint=V(X,Y,.226).applyMatrix4(g.matrixWorld)
+    }
+    for(let q of [-1,1])rod([x+q*.568,6.61,.05],[x+q*.568,6.789,.52],.021,antique);
+    box(x,6.798,.518,1.91,.102,.166,antique);
+    box(x,6.734,.522,1.84,.034,.138,white);
+    glow(x,6.706,.54,1.35)
    }
   });
   });
-  for(let j=0;j<8;j++){
-   const z=-16.997-j*6.63;
-   shell(3,j<3?7.47:7.11,z,-pi/2,6.63,[[0,[100,325,224,74,250,1,333,15][j],3.27,3.51]],[-2.91,2.91],1);
-  }
-  for(const [x,z,r] of [[0,0,4.18],[-23.25,-.44,3.53],[-14,-15.19,3.34],[-5.064,-41.72,4.16]])skylight(0,x,z,r);
-  for(const [x,z,r] of [[0,0,1.36],[-23.25,-.44,1.11],[-12,-.5,1],[-14,-15.19,1.06],[-12,-27,1],[-5.064,-41.72,1.41],[-10,-50.76,.94],[1.4,-53.4,1.04],[1,-34.56,.92]]){
-   chandelier(x,5.94,z,r,2.87);
+  for(const [x,z,r] of [[0,0,4.18],[...flagship,3.53],[...armillaryBase,3.34],[-5.064,-41.72,4.16]])skylight(0,x,z,r);
+  for(const [x,z,r] of [[0,0,1.36],[...flagship,1.11],[-12,-.5,1],[...armillaryBase,1.06],[-12,-27,1],[-5.064,-41.72,1.41],[-10,-50.76,.94],[1.4,-53.4,1.04],[1,-34.56,.92]]){
+   chandelier(x,x===flagship[0]?6.446:5.94,z,r,2.41);
   }
   for(const x of [-4.83,4.83])for(const z of [-16.52,-25.62])chandelier(x,5.94,z,.895,2.87);
  }
@@ -668,65 +808,93 @@ export function buildGallery(T,{images,skull,low=false,site}){
  }
  // Exterior for the full island camera. Roofs and plinths follow the four existing lots.
  function finishLot(){
+  // Static lighting atlas. Each storey gets a separate quadrant so an
+  // upstairs chandelier never lights the room below it. R is diffuse light,
+  // G is contact occlusion and B is the soft image of the chandelier.
+  const roomLight={value:null};
+  function bakeLight(){
+   const k=low?5:10;
+   roomLight.value=paint(96*k,160*k,b=>{
+    b.scale(k,k);
+    for(let i=0;i<4;i++){
+     b.save();b.translate(35+48*(i%2),70+80*Math.floor(i/2));
+     b.beginPath();b.rect(-35,-70,48,80);b.clip();b.fillStyle='#00ff00';b.fill();
+     b.globalCompositeOperation='lighter';
+     const level=y=>y<9?0:y<15.44?1:y<21.46?2:3;
+     for(const {x,y,z,r} of pools)if(level(y)===i){
+      const spread=(i?6.9:9.05)*(.78+.26*r);
+      vignette(b,x,z,spread,spread,'#ed0000');
+      vignette(b,x,z,2.28*r,2.28*r,'#0000e0');
+      vignette(b,x,z,1.19*r,1.19*r,'#0000ce')
+     }
+     if(i===0){
+      vignette(b,0,-10.3,4.31,6.74,'#c00000');
+      vignette(b,-29.4,-12.2,6.92,5.48,'#c00000');
+      vignette(b,0,5.5,4.9,5.15,'#a90000')
+     }
+     if(i===1)vignette(b,-23.86,-21.13,8.89,7.12,'#ed0000');
+     b.globalCompositeOperation='source-over';
+     for(const {x,y,z,w,d,angle} of occluders)if(level(y)===i){
+      b.save();b.translate(x,z);b.rotate(-angle);
+      vignette(b,0,0,w*.76,d*.76,'#0000007a');
+      vignette(b,0,0,w*.49,d*.49,'#00000060');
+      b.restore()
+     }
+     b.restore()
+    }
+   });
+   roomLight.value.wrapS=roomLight.value.wrapT=T.ClampToEdgeWrapping;
+   roomLight.value.anisotropy=1
+  }
   // Lamp pools in building metres. Keep the exterior under the game's sky
   // light, and shade sheltered stone using the nearest chandelier instead.
   function galleryFinish(m,floor=false){
    m.onBeforeRender=skyLight;
    m.onBeforeCompile=shader=>{
     shader.uniforms.daylight=daylight;
-    shader.vertexShader='varying vec3 galleryP,galleryN;\n'+shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
+    shader.uniforms.roomLight=roomLight;
+    shader.vertexShader='varying vec3 galleryP,galleryN,galleryEye;\n'+shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
       galleryP=position; galleryN=normal;
+      galleryEye=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix)-position;
       vColor.rgb=pow(vColor.rgb,vec3(2.2));`);
-    shader.fragmentShader='uniform float daylight; varying vec3 galleryP,galleryN;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='uniform float daylight; uniform sampler2D roomLight; varying vec3 galleryP,galleryN,galleryEye;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 P=galleryP;
       bool rear=P.z< -20.42;
       float base=P.y<9.35 ? 0. : (rear && P.y>=15.43?15.64:9.54);
       bool indoors=P.z<(base<1.?7.1:4.59) && P.x<7.77 && P.x> -31.57 && P.y<(rear?21.61:14.99);
       if(indoors){
        vec3 N=normalize(galleryN);
-       vec2 lamp;
-       if(base<1.) {
-        if(P.z< -48.)lamp=vec2(P.x< -4.?-10.:1.4,-52.);
-        else if(P.z< -31.)lamp=vec2(-5.064,-41.72);
-        else if(P.z> -8.)lamp=vec2(P.x< -18.?-23.25:P.x< -6.?-12.:0.,0.);
-        else lamp=vec2(P.x< -10.?-14.:sign(P.x)*4.83,P.z< -21.?-25.62:-16.52);
-       }
-       else if(P.z< -48.7) lamp=vec2(-3.177,-53.865);
-       else if(P.z< -33.) lamp=vec2(P.x< -5.?-10.67:.604,-40.818);
-       else if(rear) lamp=vec2(P.x< -5.?-11.487:1.497,-29.84);
-       else lamp=vec2(P.x< -19.?-25.:P.x< -7.?-14.:0.,P.z< -7.5?-13.5:-.5);
-       vec2 dv=lamp-P.xz;
-       float d=dot(dv,dv),h=P.y-base;
-       float drop=base<1.?5.94:rear?3.76:3.1;
-       vec3 L=normalize(vec3(dv.x,drop-h,dv.y));
-       float side=.5+.5*dot(N,vec3(.48,.72,.47));
-       float indirect=.221+.135*side;
-       float pool=exp(-.047*d);
-       if(rear && base>1.){
-         // Blend the light pools themselves so the arches never cut a
-         // straight lighting boundary across the marble.
-         vec2 a=vec2(P.x< -5.?-11.487:1.497,-29.84)-P.xz;
-         vec2 b=vec2(P.x< -5.?-10.67:.604,-40.818)-P.xz;
-         vec2 e=vec2(-3.177,-53.865)-P.xz;
-         float pa=exp(-.047*dot(a,a)),pb=exp(-.047*dot(b,b)),pe=exp(-.047*dot(e,e));
-         pool=min(1.,pa+pb+pe);
-         L=normalize(vec3(a.x*pa+b.x*pb+e.x*pe,(drop-h)*max(.015,pool),a.y*pa+b.y*pb+e.y*pe));
-       }
-       float bounce=.13*max(0.,-N.y);
-       float fill=indirect+bounce+(.12+.39*max(0.,dot(N,L)))*pool;
-       vec3 warm=vec3(1.12,1.,.83),cool=vec3(.89,.96,1.1);
-       vec3 tint=mix(cool,warm,.36+.61*pool);
-       vec3 localLight=diffuseColor.rgb*(fill*tint)+vec3(.011,.007,.003)*(.4+pool);
-       if(h<1.3 && N.y<.65 && base>1.)localLight*=.62+.38*smoothstep(.0,1.3,h);
-       ${floor?`float rim=rear && base>1.?min(7.54-P.x,P.x+17.59):min(7.82-P.x,P.x+31.46);
-       localLight*=.55+.45*smoothstep(0.,1.48,rim);
-       if(rear && base>1. && P.y<20.){
-        vec2 baseDelta=vec2(mod(P.x+17.594+2.5136,5.0272)-2.5136,P.z+32.956);
-        if(base>15.)localLight*=1.-.55*exp(-2.65*dot(baseDelta,baseDelta));
-        localLight*=.74+.26*smoothstep(0.,1.62,abs(length(P.xz-vec2(-5.072,-40.865))-3.93));
-       }
-       localLight+=vec3(.105,.074,.033)*exp(-.27*d);`:`localLight+=vec3(.024,.014,.006)*pool*max(0.,-N.y);`}
-       outgoingLight=localLight+min(outgoingLight,vec3(.8))*.045;
+       vec2 offset=base<1.?vec2(0.):base<15.?vec2(48.,0.):vec2(0.,80.);
+       vec2 uv=(P.xz+vec2(35.,70.)+offset)/vec2(96.,160.);
+       vec3 light=texture2D(roomLight,vec2(uv.x,1.-uv.y)).rgb;
+       float pool=light.r*light.r;
+       float h=P.y-base;
+       float wash=.33+.67*smoothstep(.0,.9,h);
+       float shade=light.g;
+       vec3 V=normalize(galleryEye);
+       vec3 warm=vec3(1.17,.94,.69),cool=vec3(.63,.81,1.13);
+       float facing=max(0.,dot(N,normalize(vec3(-.38,.83,.36))));
+       float bounce=.228+.061*N.y+.117*facing;
+       vec3 ambient=mix(cool,warm,.32+.5*light.r);
+       vec3 localLight=diffuseColor.rgb*(bounce*ambient+warm*pool*(.41+.39*facing));
+       ${floor?`
+       vec2 ray=P.xz-V.xz*((base<1.?5.75:3.61)/max(.07,V.y));
+       vec2 st=(clamp(ray,vec2(-34.,-69.),vec2(12.,9.))+vec2(35.,70.)+offset)/vec2(96.,160.);
+       float image=texture2D(roomLight,vec2(st.x,1.-st.y),.94).b;
+       float gloss=.015+.16*pow(1.-clamp(V.y,0.,1.),2.);
+       float reflection=image*gloss*(1.-smoothstep(18.,40.,length(ray-P.xz)));
+       localLight+=warm*(.028*light.b+reflection);
+       localLight*=mix(.17,.86,shade);
+       `:`
+       float cut=.5+.5*dot(N,normalize(vec3(.44,.68,.61)));
+       float cove=pow(max(0.,-N.y),2.);
+       localLight*=.79+.56*cut;
+       localLight+=vec3(.012,.007,.004)*(.46+light.r)+warm*cove*(.026*light.r+.128*light.b);
+       localLight+=cove*diffuseColor.rgb*vec3(.29,.45,.49);
+       localLight+=.046*vec3(1.,.72,.38)*pow(1.-abs(dot(N,V)),4.);
+       localLight*=mix(.54,1.,shade)*(.76+.24*wash);
+       `}
+       outgoingLight=localLight+min(outgoingLight,vec3(.8))*.032;
       }else{
        float dx=mod(P.x+31.35+3.3,6.6)-3.3;
        vec3 delta=vec3(dx,P.y-11.78,P.z-8.21);
@@ -895,7 +1063,12 @@ export function buildGallery(T,{images,skull,low=false,site}){
    for(let i=0;i<7;i++)for(let j=0;j<7;j++){
     b.save();b.translate(i*w/6,j*h/6);b.rotate(pi/4);b.fillStyle='#313937';b.fillRect(-7,-7,14,14);b.restore()
    }
-   grain(b,w,h,21);
+   // Fine calcite veining over the large stone cuts. Use the periodic
+   // marble sampler so there is no hard edge where the pattern repeats.
+   b.globalAlpha=.37;b.globalCompositeOperation='multiply';
+   b.drawImage(stoneTile.image,0,0,w,h);
+   b.globalAlpha=1;b.globalCompositeOperation='source-over';
+   grain(b,w,h,13);
   });deckTexture.colorSpace=T.SRGBColorSpace;
   const tile=surface(0xffffff,galleryFinish(new T.MeshStandardMaterial({map:deckTexture,side:T.DoubleSide,vertexColors:true,roughness:.72}),true));
   const boxLoop=(l,r,b,f)=>[[l,b],[r,b],[r,f],[l,f]];
@@ -958,7 +1131,28 @@ export function buildGallery(T,{images,skull,low=false,site}){
     }
    })
   }
-  const riser=surface(0x781a31),runner=surface(0xb22646);
+  // A single woven pattern carries over the treads and returns. Generate
+  // the pattern once, with scale set in metres instead of per tread.
+  const clothPile=surface(0xffffff,material('VELVET',paint(512,512,(b,w,h)=>{
+   b.fillStyle='#861d38';b.fillRect(0,0,w,h);
+   for(let i=0;i<=4;i++)for(let j=0;j<=4;j++){
+    const x=128*i,y=128*j;
+    b.save();b.translate(x,y);b.rotate(pi/4);
+    b.strokeStyle='#bb4654';b.lineWidth=3;b.strokeRect(-43,-43,86,86);
+    b.fillStyle='#e8b470';b.fillRect(-4,-4,8,8);
+    b.fillStyle='#a03245';for(let a=0;a<4;a++){
+     b.rotate(pi/2);b.beginPath();b.ellipse(0,19,5,10,0,0,tau);b.fill()
+    }
+    b.restore()
+   }
+   grain(b,w,h,23)
+  })));
+  function carpet(x,h,z,w,t,d,grade=0,turn=false){
+   // Unwrap over the actual folded length (run plus rise), including
+   // the vertical faces. Use the same coordinates on both landings.
+   const o=box(x,h,z,w,t,d,clothPile);
+   o.userData.weave={grade,turn}
+  }
   function flight(a,b,z,y,end,d,n,alongZ=false){
    if(alongZ)site.flight(a,b,-z,y,end,d,n,true);
    else site.flight(a,b,z,y,end,d,n);
@@ -968,8 +1162,8 @@ export function buildGallery(T,{images,skull,low=false,site}){
     box(x,h-.167,z,Math.abs(dx)+.008,.334,d,stone);
     box(x,h-.028,z,Math.abs(dx)+.024,.056,d+.042,trim);
     if(y<9){
-     box(x,h-.016,z,Math.abs(dx)+.015,.056,d*.614,runner);
-     box(x-dx*.5,h-dy/2,z,.041,dy+.004,d*.614,riser);
+     carpet(x,h-.016,z,Math.abs(dx)+.015,.056,d*.614,Math.sign(dx));
+     carpet(x-dx*.5,h-dy/2,z,.041,dy+.004,d*.614,Math.sign(dx));
       for(const s of [-1,1]){
        box(x-dx*.5,h-dy/2,z+s*d*.276,.045,dy,.035,gold);
        box(x,h+.013,z+s*d*.294,Math.abs(dx),.004,.018,pale)
@@ -980,7 +1174,11 @@ export function buildGallery(T,{images,skull,low=false,site}){
      if(y<9&&i%3===0)rod([x-dx*.5,h-.129,z-d*.314],[x-dx*.5,h-.129,z+d*.314],.015,gold);
     for(let s of [-1,1]){
      let Z=z+s*(d/2-.068);
-     if(i%2===0)cyl(x,h+.459,Z,.027,.939,wrought,6);
+     if(i%2===0){
+      cyl(x,h+.459,Z,.032,.939,wrought,8);
+      cyl(x,h+.424,Z,.061,.229,brass,6,.55);
+      for(let y of [.259,.64])cyl(x,h+y,Z,.053,.064,gold,8)
+     }
     }
    }
    const run=Math.hypot(end-y,b-a);
@@ -998,11 +1196,29 @@ export function buildGallery(T,{images,skull,low=false,site}){
     const Z=z+s*(d/2-.068);
     for(let [x,h] of [[a,y],[b,end]]){
      box(x,h+.514,Z,.136,1.084,.136,green);
-     ball(x,h+1.088,Z,.115,brass,.139)
+     ball(x,h+1.088,Z,.115,gold,.139)
     }
-    for(let [r,h,m] of [[.129,-.116,oakbeam],[.063,.982,oakbeam],[.033,1.046,brass]])rod([a,y+h,Z],[b,end+h,Z],r,m)
+    for(let [r,h,m] of [[.129,-.116,oakbeam],[.073,.982,oakbeam],[.043,1.049,gold]])rod([a,y+h,Z],[b,end+h,Z],r,m)
    }
   }
+  // Pier pairs take the weight of the landings, leaving the centre and
+  // the route beneath the stair open. Vertical solids use site.structure.
+  function pier(x,z,h){
+   contact(x,.058,z,1.822,1.822);
+   within(x,.058,z,0,()=>{
+    box(0,h/2,0,.417,h,.417,marbleMat);
+    for(const [H,d,t,m] of [[.124,.716,.248,oakbeam],[.281,.652,.066,gold],[.393,.576,.165,marbleMat],[.514,.597,.075,antique],[h-.373,.546,.104,antique],[h-.258,.633,.148,trim],[h-.094,.771,.183,oakbeam]])box(0,H,0,d,t,d,m);
+    for(let q of [-1,1])for(let v of [-1,1])box(q*.191,h*.5,v*.191,.055,h-.841,.055,brass)
+   })
+  }
+  for(let s of [-1,1]){
+   pier(s*1.909,-19.335,4.352);
+   pier(-29.536,-12.259+s*2.22,4.382)
+  }
+  box(0,4.236,-19.341,4.488,.272,.572,oakbeam);
+  box(0,4.153,-19.341,4.506,.042,.584,brass);
+  box(-29.536,4.235,-12.259,.53,.295,5.19,oakbeam);
+  box(-29.536,4.153,-12.259,.551,.041,5.196,brass);
   // Two straight runs on the entrance axis. The landing and the cutout
   // on the next floor use the same edges as the walk surfaces.
   within(0,0,0,-pi/2,()=>{
@@ -1013,21 +1229,29 @@ export function buildGallery(T,{images,skull,low=false,site}){
   box(0,4.438,-19.35,4.378,.041,1.716,green);
   for(let k of [-1,1])box(k*2.032,4.411,-19.35,.043,.015,1.716,brass);
   for(let z of [-20.19,-19.35,-18.51])box(0,4.392,z,4.39,.041,.058,edge);
-  box(0,4.813,-19.35,2.753,.017,1.71,wine);
+  carpet(0,4.813,-19.35,2.753,.017,1.71,-1,true);
   for(const q of [-1,1]){
    rail(q*2.174,-20.2,q*2.174,-18.5,4.8,1);
-   rail(q*2.302,-28.13,q*2.302,-16.77,Y,1);
+   // Both gilded diamond faces look in toward the well.
+   rail(q*2.302,q>0?-28.13:-16.77,q*2.302,q>0?-16.77:-28.13,Y,1);
    box(q*2.31,8.812,-22.45,.15,.864,11.31,green);
    box(q*2.31,8.567,-22.45,.178,.064,11.31,brass);
-   box(q*1.236,4.827,-19.35,.032,.014,1.714,gold)
+   box(q*1.236,4.827,-19.35,.032,.014,1.714,gold);
+   for(const z of [-10.6,-18.5,-28.1]){
+    const h=z===-10.6?.058:z===-18.5?4.8:Y;
+    const x=q*2.172;
+    for(const [v,r,t,m] of [[.125,.17,.25,marbleMat],[.287,.142,.083,gold],[.879,.133,.073,antique],[.974,.151,.105,gold]])cyl(x,h+v,z,r,t,m,8);
+    if(z!==-18.5){lamp(x,h+1.083,z);glow(x,h+1.51,z,2.27)}
+   }
   }
   rail(-2.302,-16.77,2.302,-16.77,Y,1);
   box(0,8.861,-16.736,4.633,.963,.16,green);
+  plaque(0,8.854,-16.946,pi,'H I L L   S T R E E T',3.504);
   plaque(0,8.873,-16.609,0,'T H E   S A L O N',3.204);
   flight(-22.17,-29.12,-10.949,.058,4.8,2.62,27);
   deck(boxLoop(-31.402,-29.118,-14.89,-9.635),4.8);
   flight(-29.12,-22.17,-13.572,4.8,Y,2.622,27);
-  box(-30.253,4.823,-12.25,2.267,.032,4.237,wine);
+  carpet(-30.253,4.823,-12.25,2.267,.032,4.237);
   for(let s of [-1,1])box(-30.25,4.845,-12.25+s*2.028,2.255,.018,.033,gold);
   rail(-31.39,-9.6,-22.14,-9.6,Y,1);rail(-31.39,-14.926,-22.14,-14.926,Y,1);
   rail(-22.14,-9.6,-22.14,-12.22,Y,1);
@@ -1045,11 +1269,15 @@ export function buildGallery(T,{images,skull,low=false,site}){
   const panelsBySize=new Map();
   function salonPanel(width,h,i){
    const size=Math.min(2.42,width-.89,h-1.36),mid=.5*h+.079,id=catalogue[cursor++%catalogue.length];
+   if(size<1.09){
+    // A compass fills the short arches without a false frame shadow.
+    relief(0,h*.5,.027,width-.106,h-.174);
+    return
+   }
    const key=[width,h,i].join('/');
    if(!panelsBySize.has(key))panelsBySize.set(key,wallpaper(i,width,h,[[0,id,size,mid]]));
    plane(0,h*.5,.01,width,h,panelsBySize.get(key));
    rect(width-.089,h-.13,.024,.036,.025,antique,0,h/2);
-   if(size<1.09)return;
    within(0,mid,.025,0,()=>{
     const a=size+.388;
     box(0,0,.035,a,a,.083,oak);
@@ -1057,10 +1285,9 @@ export function buildGallery(T,{images,skull,low=false,site}){
     rect(a-.095,a-.095,.121,.067,.083,gold);
     rect(size+.046,size+.046,.133,.043,.048,pale);
     for(let u of [-1,1])for(let v of [-1,1])box(u*(a-.1)*.5,v*(a-.1)*.5,.165,.116,.116,.042,pale).rotation.z=pi/4;
-    const {artMat,plaque}=portraits.get(id);
-    plane(0,0,.111,size+.006,size+.006,artMat);
-    box(0,-a/2-.18,.056,1.081,.225,.096,walnut);
-    plane(0,-a/2-.18,.113,1.01,.177,plaque);
+    portrait(id,0,0,.111,size+.006);
+    box(0,-a/2-.174,.056,1.19,.281,.096,walnut);
+    portrait(id,0,-a/2-.174,.113,1.134,true);
     for(let q of [-1,1])rod([q*.36,a/2,.052],[q*.36,a/2+.16,.372],.026,antique);
     box(0,a/2+.16,.372,1.27,.089,.132,gold);
     box(0,a/2+.119,.375,1.203,.028,.117,white);
@@ -1073,6 +1300,7 @@ export function buildGallery(T,{images,skull,low=false,site}){
     for(let j=0;j<=n;j++){
      let u=-w/2+j*span;
      box(u,spring*.5,0,.445,spring,.48,stone);
+     occluders.push({x:x+Math.cos(angle)*u,z:z-Math.sin(angle)*u,y,w:2.95,d:2.95,angle});
      for(let [h,d,c,m] of [[.188,.677,.38,trim],[.417,.559,.091,brass],[spring-.357,.494,.068,brass],[spring-.235,.566,.132,trim],[spring-.116,.59,.083,green],[spring-.024,.711,.126,trim]])box(u,h,0,d,c,d,m);
      for(let dir of [-1,1])for(let k of [-1,0,1])box(u+.116*k,spring/2+.052,dir*.242,.035,spring-.978,.052,trim);
      if(j===n)continue;
@@ -1144,6 +1372,11 @@ export function buildGallery(T,{images,skull,low=false,site}){
   sash(-31.528,-11.755,-pi/2,7.553,2,Y,14.049,true);
   sash(8.109,-1.253,pi/2,11.94,3,Y,15.348,true);
   sash(7.721,-13.783,pi/2,13.01,3,Y,14.401,true);
+  // The salon sash ends at -20.288 and the arcade starts at -20.486.
+  // Carry a solid return through the full joint to close oblique views.
+  box(7.575,12.295,-20.371,.461,5.51,.395,stone);
+  box(7.328,11.962,-20.371,.047,4.844,.213,oakbeam);
+  for(const s of [-1,1])box(7.299,11.962,-20.371+s*.081,.026,4.844,.028,brass);
   const streetTop=15.348;
   // One continuous, twelve-arch street balcony below a unified copper roof.
   loggia(-11.55,7.702,0,39.6,12,Y,streetTop-Y,true);
@@ -1189,19 +1422,53 @@ export function buildGallery(T,{images,skull,low=false,site}){
   loggia(-8.099,-1.348,-pi/2,11.581,3,Y,4.667);
   loggia(0,-7.233,pi,15.564,4,Y,4.864);box(0,14.73,-7.393,16.23,1.223,.31,green);
   // Floor trim and a brass compass mosaic on the open belvedere.
+  // Flush stone and brass marquetry. Bake the engraving, tick marks and
+  // shaded leaves into one face to avoid stacked, near-coplanar discs.
+  const roseSize=low?512:1024;
+  const rose=paint(roseSize,roseSize,(b,w,h)=>{
+   b.save();b.translate(w/2,h/2);b.scale(w/1024,h/1024);
+   b.fillStyle='#191e1c';b.fillRect(-512,-512,1024,1024);
+   const disk=(r,fill)=>{b.fillStyle=fill;b.beginPath();b.arc(0,0,r,0,tau);b.fill()};
+   const brass=b.createLinearGradient(-438,-320,330,450);
+   for(const [t,c] of [[0,'#8e5b2b'],[.26,'#ffdfa0'],[.56,'#bc8439'],[.82,'#ffe69d'],[1,'#9f6521']])brass.addColorStop(t,c);
+   for(let [r,color] of [[508,'#1a201f'],[500,brass],[489,'#143336'],[477,brass],[472,'#111e27'],[435,brass],[427,'#134042'],[375,brass],[370,'#0f222b'],[302,brass],[296,'#155255'],[253,brass],[247,'#0b2b33']])disk(r,color);
+   for(let i=0;i<96;i++){
+    b.rotate(tau/96);b.fillStyle=brass;
+    const l=i%4===3?30:i%2===1?20:10;
+    b.fillRect(-2,-470,4,l);
+    if(i%3===2){
+     b.beginPath();b.moveTo(0,-423);b.lineTo(11,-401);b.lineTo(0,-379);b.lineTo(-11,-401);b.closePath();b.fill()
+    }
+   }
+   for(let i=0;i<32;i++){
+    b.rotate(tau/32);const r=i%2===0?199:i%4===1?272:i%8===3?335:419;
+    const span=i%2===0?19:i%4===1?28:49;
+    for(let q of [-1,1]){
+     b.fillStyle=q<0?'#bb8238':'#ffe4a6';
+     b.strokeStyle='#62401d';b.lineWidth=2;
+     b.beginPath();b.moveTo(0,-r);b.lineTo(span*q,-81);b.lineTo(0,-36);b.closePath();b.fill();b.stroke()
+    }
+   }
+   disk(88,brass);disk(74,'#112e35');disk(61,brass);disk(53,'#1d2931');
+   b.drawImage(skull,-39,-39,78,78);
+   b.restore();
+   b.globalCompositeOperation='multiply';b.globalAlpha=.6;
+   b.drawImage(stoneTile.image,0,0,w,h);b.globalCompositeOperation='source-over';b.globalAlpha=1;
+   grain(b,w,h,18)
+  });
+  rose.wrapS=rose.wrapT=T.ClampToEdgeWrapping;
+  const inlay=imageMat(rose);
   function compass(x,y,z,r){
-   within(x,y,z,0,()=>{
-    for(let [a,m,h] of [[1,green,.017],[.974,brass,.021],[.945,black,.025],[.86,brass,.029],[.852,green,.033],[.63,brass,.036],[.621,black,.038]])cyl(0,h,0,r*a,.009,m,72);
-    for(let j=0;j<64;j++)within(0,.049,0,j*pi/32,()=>box(0,0,r*.904,.028,.012,r*(j%4===0?.073:.032),trim));
-    for(let j=0;j<16;j++)within(0,.053,0,j*pi/8,()=>{
-     const R=r*(j%2?.476:j%4?.652:.833);
-     for(let s of [-1,1]){
-      let a=new T.BufferGeometry();a.setAttribute('position',new T.Float32BufferAttribute([0,0,-R,0,0,0,r*.124*s,0,-r*.172],3));a.setAttribute('uv',new T.BufferAttribute(new Float32Array(6),2));a.computeVertexNormals();
-      put(a,s<0?trim:brass,0,j%2?0:.007,0)
-     }
-    });
-    cyl(0,.075,0,r*.094,.044,brass)
-   })
+   const mesh=put(geo('rose',()=>new T.CircleGeometry(1,96)),inlay,x,y+.023,z);
+   mesh.rotation.x=-pi/2;mesh.scale.set(r,r,1)
+  }
+  // Lead from the entrance medallion to the stair in the same wool
+  // and bound brass braid as the main flight.
+  carpet(0,.076,-6.85,2.751,.014,7.51,-1,true);
+  for(const q of [-1,1]){
+   for(const [x,w,m] of [[1.332,.025,pale],[1.236,.048,gold],[1.179,.014,antique]])box(x*q,.086,-6.85,w,.005,7.51,m);
+   for(let i=0;i<12;i++)box(1.286*q,.089,-3.376-i*.633,.053,.006,.053,gold).rotation.y=pi/4;
+   box(0,.086,-3.168+q*.036,2.68,.005,.024,gold)
   }
   compass(0,.066,0,2.94);compass(-5.064,.066,-41.72,4.16);
   compass(-19.221,Y,-.044,3.723);compass(-5.32,H,-29.723,2.606);
@@ -1250,6 +1517,12 @@ export function buildGallery(T,{images,skull,low=false,site}){
   panelCeiling(-14.12,-13.87,11.99,11.644,4,4,14.143);
   panelCeiling(.07,-13.899,15.037,12.73,5,4,13.756);
   panelCeiling(-26.101,-11.713,10.691,7.325,4,3,13.52);
+  // Carry the coffer field right to the stair opening and finish the
+  // exposed return without bridging the cut-out.
+  for(const [x,w] of [[-14.978,5.361],[4.967,5.063]]){
+   box(x,14.953,-24.113,w,.108,.355,oakbeam);
+   box(x,14.898,-24.113,w,.035,.052,gilt)
+  }
   for(let [x,z,w,d,n,k,y] of [[-5.03,-28.583,24.947,8.54,8,3,15.018],[-5.03,-30.015,24.947,5.713,8,2,21.168],[4.967,-22.359,5.063,3.093,2,1,15.019],[-14.978,-22.383,5.361,3.105,2,1,15.019],[-5.04,-22.434,24.81,3.087,8,1,21.172]])panelCeiling(x,z,w,d,n,k,y);
   // Box lanterns set into the piers frame the coliseum view.
   function lamp(x,y,z){
@@ -1323,6 +1596,17 @@ export function buildGallery(T,{images,skull,low=false,site}){
   // Carry the copper eave out to the full lower wall at the arena bend.
   const wedge=[[-31.96,-15.746],[-21.566,-26.255],[-18.033,-33.736],[-17.524,-33.736],[-17.524,-20.149],[-20.20,-20.149],[-20.20,-15.686]];
   site.slab(wedge,14.073,[],.443);
+  // Solid timber cornice over the stepped junction to the corner room.
+  for(const [x,z,u,v] of [[-31.59,-15.75,-21.35,-26.066],[-21.35,-26.066,-17.66,-33.34]]){
+   within((x+u)/2,13.62,(z+v)/2,Math.atan2(z-v,u-x),()=>{
+    const len=Math.hypot(u-x,v-z);
+    box(0,-.08,0,len,.203,.609,oakbeam);
+    box(0,-.175,0,len,.047,.674,brass)
+   })
+  }
+  // Keep transverse trim behind the openings of the west arches.
+  box(-17.928,14.29,-26.7,.55,1.309,12.83,green);
+  box(-17.935,14.855,-26.7,.58,.085,12.83,brass);
   slab(wedge,14.035,.405,green);slab(wedge,14.073,.068,copper);
   for(let i=0;i<2;i++){let [x,z]=wedge[i],[u,v]=wedge[i+1];rod([x,14.104,z],[u,14.104,v],.084,brass)}
   function cornerRoom(x,z,u,v,n){
@@ -1349,11 +1633,19 @@ export function buildGallery(T,{images,skull,low=false,site}){
    for(let [x,z,ang] of [[-15.607,-37.6,pi/2],[-15.607,-45.817,pi/2],[5.642,-42.132,pi/2],[5.642,-53.213,pi/2],[-2.67,-52.843,0]]){
     let n=barriers.length;bench(x,y,z,ang);barriers.length=n
    }
-   for(let [x,z] of [[-16.48,-31.96],[6.52,-32.37],[-16.28,-50.13],[6.21,-64.83]])planter(x,y,z);
+   for(let [x,z] of [[-16.34,y===M?-32.46:-31.37],[6.36,-32.46],[-16.28,-50.13],[6.21,-64.83]])planter(x,y,z);
    for(let X of [-10.67,.604])chandelier(X,y+3.985,y===M?(X<0?-45.2:-37.62):-40.818,.848,1.554);
-   chandelier(-3.177,y+3.811,-53.865,.943,1.751);
+   chandelier(y===Y?-11.863:-3.177,y+3.811,y===Y?-50.621:-53.865,.943,1.751);
    panelCeiling(-5.024,-40.896,24.89,15.485,8,5,y+5.43);
    panelCeiling(-2.98,-52.059,20.313,5.457,7,2,y+5.43);
+   // Finish the triangular end of the coffer field right to the canted wall.
+   slab([[A,L],[B,R],[B,-48.56],[A,-48.56]],y+5.527,.039,green);
+   within((A+B)/2,y+5.335,(L+R)/2,slant,()=>{
+    for(const inset of [-.74,-1.036]){
+     box(0,.047,inset,along-1.13,.129,.158,oakbeam);
+     box(0,-.031,inset,along-1.13,.042,.09,brass)
+    }
+   });
    compass(-5.072,y,-40.865,3.988);
    for(let i=1;i<7;i++){
     let k=i/7;
@@ -1446,6 +1738,7 @@ export function buildGallery(T,{images,skull,low=false,site}){
   for(let i=0;i<4;i++){
    let k=(i+.5)/4;planterBox(A+(B-A)*k+1.023,H,L+(R-L)*k+1.597,slant,4.82)
   }
+  bakeLight();
   // Main rotunda, copper ribs and gilded navigation finial
   site.platform(0,0,0,9.39,9.39,17.14,21.19,(x,z)=>{
    const radius=Math.hypot(x,z);
@@ -1478,7 +1771,6 @@ export function buildGallery(T,{images,skull,low=false,site}){
   within(0,0,0,0,group=>{
    build();group.updateMatrixWorld(true);let sets=new Map();
    group.traverse(o=>{if(o.isMesh){site.structure(o);if(!sets.has(o.material))sets.set(o.material,[]);sets.get(o.material).push(o)}});
-   for(let o of glows)if(o.parent!==root)root.attach(o);
    root.remove(group);
    for(let [m,items] of sets){
     let n=0,f=0;for(let {geometry:a} of items){n+=a.attributes.position.count;f+=a.index?.count||a.attributes.position.count}
@@ -1489,6 +1781,15 @@ export function buildGallery(T,{images,skull,low=false,site}){
      normalMat.getNormalMatrix(o.matrixWorld);
      if(a.index)for(let x of a.index.array)idx[j++]=i+x;else for(let x=0;x<p.count;x++)idx[j++]=i+x;
      uv.set(t.array,2*i);
+     if(o.userData.weave){
+      const {grade,turn}=o.userData.weave;
+      const m=o.matrix;
+      for(let k=0;k<p.count;k++){
+       u.fromBufferAttribute(p,k).applyMatrix4(m);
+       uv[2*(i+k)]=((turn?u.z:u.x)+grade*u.y)/2.24;
+       uv[2*(i+k)+1]=(turn?-u.x:u.z)/2.24
+      }
+     }
      for(let k=0;k<p.count;k++,i++){
       u.fromBufferAttribute(p,k).applyMatrix4(o.matrixWorld).toArray(pos,3*i);
       u.fromBufferAttribute(q,k).applyMatrix3(normalMat).normalize().toArray(norm,3*i);
@@ -1503,6 +1804,6 @@ export function buildGallery(T,{images,skull,low=false,site}){
    }
   });chunks.push(root.children.slice(first))
  }
- batch(greatHall);batch(facade);batch(finishLot);
+ batch(greatHall);batch(facade);batch(finishLot);haloBatch();
  return {root,art,barriers};
 }

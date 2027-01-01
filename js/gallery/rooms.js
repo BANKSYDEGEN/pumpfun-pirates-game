@@ -14,6 +14,8 @@ function inside(x,z,p){
  return hit
 }
 const inLot=(x,z)=>x>=-33&&x<=9.4&&z>=-70&&z<=10;
+// Shared anchors for the two large freestanding exhibits and their plinths.
+export const flagship=[-23.25,-2.08],armillaryBase=[-15.50,-17.30];
 export function makeSite(){
  const decks=[],steps=[],cells=new Map(),tops=new Map();
  const slab=(outline,y,holes=[],depth=.35)=>decks.push({outline,y,holes,depth});
@@ -87,8 +89,8 @@ export function makeSite(){
    return [-5.072+c*x+s*z,-40.865-s*x+c*z]
   }
   for(const i of [1,2,3,7,8,9])guard(...post(i),...post(i+1),15.64,.09,.9);
-  solid(-23.25,-.44,0,5.94,2.29,.058,3.74);
-  solid(-17.88,-18.04,0,2.64,2.61,.058,4.14);
+  solid(...flagship,0,5.94,2.29,.058,3.74);
+  solid(...armillaryBase,0,2.64,2.61,.058,4.14);
   decks.sort((a,b)=>b.y-a.y);
  }
  function floor(x,z,h,probe=false){

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeSite } from '../js/gallery/rooms.js';
+import { makeSite, flagship, armillaryBase } from '../js/gallery/rooms.js';
+import { portraitRegister } from '../js/gallery/exhibit.js';
 
 test('the grand stair works both ways without closing the passage underneath',()=>{
  const s=makeSite();
@@ -80,4 +81,26 @@ test('bench, rotated planter, guard and roof surfaces support feet only above th
  }
  assert.equal(s.floor(3,-26,roof+.61),roof);
  assert.equal(s.floor(6,-42,roof+.797),roof);
+});
+
+test('twenty original labels in release order, even when bays repeat',()=>{
+ const ids=[1,10,11,12,13,15,16,33,74,100,106,172,224,250,253,307,310,321,325,333];
+ const art=[106,307,...ids.slice().reverse()].map(id=>({id}));
+ const register=portraitRegister(ids,art);
+ assert.deepEqual(register.map(a=>a.id),ids);
+ assert.equal(new Set(register).size,20);
+ assert.throws(()=>portraitRegister(ids,art.filter(a=>a.id!==172)),/172/);
+});
+
+test('both ground displays keep collision on their plinths and the viewing aisle clear',()=>{
+ const s=makeSite();s.finish();
+ for(const [x,z] of [flagship,armillaryBase]){
+  assert.equal(s.wall(x,z,.058),true);
+  for(const offset of [-2,2]){
+   assert.equal(s.floor(x,z+offset,.058),.058);
+   assert.equal(s.wall(x,z+offset,.058),false);
+  }
+ }
+ assert.equal(s.wall(-23.25,-.44,.058),false);
+ assert.equal(s.wall(-17.883,-18.045,.058),false);
 });
