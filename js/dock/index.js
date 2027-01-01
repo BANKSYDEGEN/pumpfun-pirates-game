@@ -1,4 +1,9 @@
-import {createFoodUse,healFood} from '../inventory/foodUse.js';
+import {confirmedDoubloonCount,DOUBLOON_KEY} from './cabinTreasure.js';
+import {forgePrompt,atForge} from '../inventory/forgePosition.js';
+import {EMBER,SOUTH_ON} from '../island/areas/southSites.js';
+import {createForgeController} from '../inventory/forgeController.js';
+import {createForgeDialog} from '../inventory/forgeDialog.js';
+import {createFoodUse,healFood,rumArmor,drinkRum,armorOf,ARMOR_MAX} from '../inventory/foodUse.js';
 import {createRetailController} from '../retailController.js';
 import {createShipRackDialog} from '../shipRackDialog.js';
 import {SHIP_STORE} from '../island/shipStore.js';
@@ -1266,10 +1271,10 @@ export async function createDock(ctx) {
       const sameLife=()=>sameOwner()&&ctx.pvp()===pv&&pv?.harborInstance===room&&on&&inHarbor()&&game.state==='playing'&&
         battle.me.life===life&&battle.foodEpoch===epoch&&battle.me.hp>0&&!battle.me.down;
       const ordinary=()=>sameLife()&&!sharedRaid?.active&&!practiceRaid.active&&!ctf?.mine?.()&&!battle.me.arena&&!mm?.prizeFightActive?.()&&!ADM.god&&!ADM.frozen&&!ADM.noclip;
-      const canEat=()=>ordinary()&&onFoot&&walker.w.active&&!deckWalk&&!shipHull?.inHull&&canoe?.mode!=='canoe'&&!walker.w.air&&!walker.w.body?.air&&!walker.w.swim&&!walker.w.body?.swim&&!walker.freeSwim.active&&!walker.w.ride&&battle.me.hp<battle.hpState().maxHp;
-      return {same:sameLife,canEat,apply:amount=>{
-        if(!ordinary())return 0;
-        const gained=healFood(battle.me,battle.hpState().maxHp,amount);
+      const canEat=key=>ordinary()&&onFoot&&walker.w.active&&!deckWalk&&!shipHull?.inHull&&canoe?.mode!=='canoe'&&!walker.w.air&&!walker.w.body?.air&&!walker.w.swim&&!walker.w.body?.swim&&!walker.freeSwim.active&&!walker.w.ride&&(rumArmor(key)?battle.rumAllowed()&&armorOf(battle.me)<ARMOR_MAX:battle.me.hp<battle.hpState().maxHp);
+      return {same:sameLife,canEat,apply:(amount,key)=>{
+        if(!ordinary()||(rumArmor(key)&&!battle.rumAllowed()))return 0;
+        const gained=rumArmor(key)?drinkRum(battle.me,amount):healFood(battle.me,battle.hpState().maxHp,amount);
         if(gained){ctx.sfx?.heal?.();ctx.updateHud?.();}
         return gained;
       }};
@@ -1794,7 +1799,7 @@ export async function createDock(ctx) {
     shipHull = createShipHull({
       scene, world, walker, pirate, crewF, petF, fnet, camera, renderer, game,
       toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, fadeTo: (fn) => fadeTo(fn),
-      houses, low: LOW, ocean, islands, openWardrobe: (from) => openWardrobe(from), // [t408u]
+      houses,loadDoubloons:async()=>{const same=captureInventoryOwner();const r=await ctx.pvp()?.forgeState?.();const count=confirmedDoubloonCount(r);return same()&&count!==null?{count,same}:null;}, low: LOW, ocean, islands, openWardrobe: (from) => openWardrobe(from), // [t408u]
       openParrotCage: () => { for (const code of ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','Space']) walker.onKey({ code, preventDefault() {}, stopPropagation() {} }, false); window.PFP_PETS?.open(); },
       closeParrotCage: () => window.PFP_PETS?.close(),
       loadParrots: () => ctx.pvp?.()?.inv?.call?.('parrot_list'),
@@ -1802,6 +1807,12 @@ export async function createDock(ctx) {
       closeCrewRoom: () => { import('../islandShop.js').then(m => m.closeHullCrewRoom()); },
     });
   } catch (e) { console.warn('[ship-hull]', e); }
+  inventory?.onSlotsChange?.(()=>{
+    if(!shipHull?.inHull||inventory.bagState!=='ready')return;
+    const count=inventory.slots().find(x=>x.key===DOUBLOON_KEY)?.qty??0;
+    shipHull.updateTreasureDisplay(count,captureInventoryOwner());
+  });
+
   document.addEventListener('cq-leave-request', () => { try { leaveHull(); } catch {} });
   // [bed-desk] t405u / t406u: LIE IN BED / SIT AT DESK in the hull + cottage cabins (js/dock/bedDesk.js)
   // [t408u] BANKSY "Also make it so they can change clothes in hull and cabin": the existing island shop's CHANGING ROOM (owned clothes, free)
@@ -2022,6 +2033,22 @@ export async function createDock(ctx) {
     finally{retailOpening=false;}
   }
 
+  const blacksmithPrompt=forgePrompt({site:EMBER,active:SOUTH_ON,toHarbor:layout.footToHarbor});
+  if(blacksmithPrompt)layout.interact.push(blacksmithPrompt);
+  const forgeReach=()=>{
+    const W=walker.w;
+    return harborOn()&&onFoot&&!deckWalk&&W.active&&!W.air&&!W.body?.air&&!W.swim&&!W.body?.swim&&!W.down&&!battle.me.down&&!walker.freeSwim.active&&!!P()?.alive&&!ADM.noclip&&!ADM.frozen&&!W.ride&&!world.roofWalkAt?.(W.x,W.z,W.y)&&atForge(W,blacksmithPrompt);
+  };
+  const forgeController=createForgeController({scope:()=>ctx.pvp()?.forgeScope?.(),reach:forgeReach,load:()=>ctx.pvp()?.forgeState?.(),order:body=>ctx.pvp()?.forgeCraft?.(body),update:()=>inventory?.refresh?.()});
+  const forgeDialog=createForgeDialog({controller:forgeController});
+  let forgeOpening=false;
+  async function openBlacksmith(){
+    if(forgeOpening||anyModalOpen()||!forgeReach())return;
+    forgeOpening=true;const same=captureInventoryOwner();
+    try{await forgeController.refresh();if(same()&&!anyModalOpen()&&forgeReach())forgeDialog.open();}
+    finally{forgeOpening=false;}
+  }
+
   scene.userData.allowHarborArt=(root,key)=>(!on&&!viewing)||reveal.allow(root,key);
   // [v145] combat watch for the treasure-map reveal queue: a hit taken, a broadside fired or an AI ship close = fighting
   let combatT = -99, lastHitT = -99, lastHp = null, lastCd = 0, bossOn = false;
@@ -2046,6 +2073,7 @@ export async function createDock(ctx) {
     document.documentElement.classList.toggle('dk-moored', !!(on && docking.mode === 'docked' && !onFoot && !shipHull?.inHull));
   }
   function setOn(v) {
+    if(!v){forgeDialog.close(true);forgeController.invalidate();}
     if(!v)story?.suspend();
     if (v === on) return; on = v; world.root.visible = v;
     setZone(v || viewing);
@@ -2287,7 +2315,7 @@ export async function createDock(ctx) {
     const W=walker.w,dy=q.scopeFloor??W.y;
     if(!Number.isFinite(q.x+q.z+dy+W.y)||Math.hypot(W.x-q.x,W.z-q.z)>(q.r||2.6)||Math.abs(W.y-dy)>(q.yReach??1.05))return false;
     const pos=camera.position.clone(),quat=camera.quaternion.clone();
-    landScope={...focusLookoutSpyglass(camera,1),x:q.x+(q.scopeX??0),y:dy+(q.scopeEye??1.43),z:q.z+(q.scopeZ??0),pos,quat,hp:battle.me.hp,
+    landScope={...focusLookoutSpyglass(camera,1),x:q.x+(q.scopeX??0),y:dy+(q.scopeEye??1.43),z:q.z+(q.scopeZ??0),pos,quat,hp:battle.me.hp,armor:armorOf(battle.me),
       sx:W.x,sy:W.y,sz:W.z,yaw:q.scopeYaw??W.camYaw,pitch:q.scopePitch??0,drag:null};
     const target=TOWERS.find(t=>t.id===q.scopeTarget);
     if(target){const [x,z]=layout.footToHarbor(target.x,target.z);landScope.peerTarget={x,z};}
@@ -2640,6 +2668,7 @@ export async function createDock(ctx) {
       case 'exchange': plaza.openToken('SUNK'); break;
       case 'squadhall': if (pv?.lob?.state === 'harbor' && pv.mode !== 'squads') pv.setMode?.('squads'); if (squadHall) squadHall.open(); else openBoard(); break; // [squad-hall]
       case 'retail': void openRetailRack(q);break;
+      case 'forge': void openBlacksmith();break;
       case 'shop': if (q.open === 'upgrades') { toast('SHIP UPGRADES · Visit your own berth workshop.', 2400); break; } // [v146] the UPGRADE SHOP storefront: straight to the upgrades panel (its own shop: never the skins grid)
         Promise.resolve(window.openShop ? window.openShop({ vendor: q.vendor || 'shop', tab: q.tab || (q.vendor === 'clothes' ? 'gear' : 'skins'), slot: q.slot, title: q.title, from: 'island' }) : false) // [Emerly] q.tab / q.title: SWORD SHOP / MUSKET SHOP
         .then(ok => { if (!ok) toast('THE SHOP IS CLOSED RIGHT NOW<br><small>check your connection and try again</small>', 2400); }); break;
@@ -2828,8 +2857,8 @@ export async function createDock(ctx) {
 
     if(landScope){
       const q=landScope,W=walker.w;
-      if(!shoreScopeAvailable()||deckScopeXR()||battle.me.hp<q.hp||Math.hypot(W.x-q.sx,W.y-q.sy,W.z-q.sz)>.25)leaveLandScope(false);
-      else q.hp=battle.me.hp;
+      if(!shoreScopeAvailable()||deckScopeXR()||battle.me.hp<q.hp||armorOf(battle.me)<q.armor||Math.hypot(W.x-q.sx,W.y-q.sy,W.z-q.sz)>.25)leaveLandScope(false);
+      else {q.hp=battle.me.hp;q.armor=armorOf(battle.me);}
     }
     // [v105] HARBOR SPECTATE: show + stream the whole coast island (terrain chunks / LOD follow the spectate camera); no docking or walking
     const view = !on && game.mode === 'pvp' && !!ctx.pvp()?.specHarbor && game.state !== 'title'; if (view !== viewing) { if(!view)fnet.clearSpectator();viewing = view; world.root.visible = view || on; setZone(view || on); harborExtras(view || on); }
@@ -3187,6 +3216,7 @@ export async function createDock(ctx) {
       } else setActs(null, null);
     } else setActs(null, null);
     if (!onFoot) stands.update(myId(), null);
+    forgeDialog.closeIfAway();
     battle?.tick(dt, onFoot, pirate); // [Timothy] battle areas: weapons, swings / shots, KOs, HUD
     digVisual.tick(game.t, walker.w, onFoot && game.state === 'playing' && !!s?.alive && !shipHull?.inHull &&
       !houses?.inHouse && !zip?.riding && !ladders?.climbing && !walker.freeSwim.active &&

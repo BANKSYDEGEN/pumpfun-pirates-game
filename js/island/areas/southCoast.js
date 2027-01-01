@@ -47,7 +47,7 @@ export function lamps(parent){
 function position(g,s){g.position.set(s.x,s.y,s.z);return g;}
 function register(s,h){
  if(s.light)return; // The actual lighthouse is registered with its siblings.
- h.poi(s.id,s.name,s.x,s.z,{clear:s.clear,coast:true});
+ h.poi(s.id,s===EMBER?'Cape Ember Blacksmith':s.name,s.x,s.z,{clear:s.clear,coast:true});
  for(const [x,z,w,d,r,lo,hi,walkTop] of kit[s.id][1])h.addBox(s.x+x,s.z+z,w,d,r,{y0:s.y+lo,y1:s.y+hi,walkTop});
  if(s===THORN){
   thornDecks.forEach((d,i)=>h.addDeck({...d,x:d.x+s.x,z:d.z+s.z,id:s.id+'_'+i,y:d.y+s.y,

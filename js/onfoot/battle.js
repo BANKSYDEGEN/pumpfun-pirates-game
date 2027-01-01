@@ -1,3 +1,4 @@
+import {ARMOR_MAX,armorOf,damageCaptain} from '../inventory/foodUse.js';
 import {routineActionNotice,mountGameNotice} from '../actionNotices.js';
 import {reportVoyage} from '../dock/voyageEvents.js';
 import { GUILD_ON, GUILD_RANGE } from '../island/guildSwitch.js';
@@ -584,7 +585,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   }
 
   // ---------- your state ----------
-  const me = { stance: 0, drawn: 1, arena: 0, onFoot: false, downArena: 0, lastHitT: -99, repT: 0, repairing: false, pvpOk: true, zone: 0, hp: ARENA.hp, life: (Date.now() / 1000 | 0) % 50000, seq: 0, kind: 0, down: 0, guard: 0, cool: 0, kos: 0, downs: 0, lastBy: '', fireAt: -1, aim: 0, team: 0, score: [0, 0, 0] }; // [Emerly] team 0 FFA | 1 RED | 2 BLUE; score[team] = KOs that team scored (this device)
+  const me = { stance: 0, drawn: 1, arena: 0, onFoot: false, downArena: 0, lastHitT: -99, repT: 0, repairing: false, pvpOk: true, zone: 0, hp: ARENA.hp, armor: 0, life: (Date.now() / 1000 | 0) % 50000, seq: 0, kind: 0, down: 0, guard: 0, cool: 0, kos: 0, downs: 0, lastBy: '', fireAt: -1, aim: 0, team: 0, score: [0, 0, 0] }; // [Emerly] team 0 FFA | 1 RED | 2 BLUE; score[team] = KOs that team scored (this device)
   const isleSafe = { _isleSafe: false, _isleSafeOut: 0, _isleSafeZone: null }; // [backpack-pvp]
   let mineR = null;
   const swordBuffer = createSwordBuffer();
@@ -848,7 +849,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       if (d > S.reach + 0.45 || d < 0.01) continue; const ang = Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dz * f.z) / d))); if (ang > S.arc) continue;
       const py = p.cn?.[0] ?? peerFeetY(p);
       if (!S.clearPath(p.x, p.z, py)) continue;
-      addDmg(id, r.ba[2], S.dmg); r.hpShown = Math.max(0, (r.hpShown ?? r.ba[1]) - S.dmg); peerContact = true; spark(p.x, py + 1.1, p.z); try { crewFight?.engage('me', 'sword', id); } catch {} } // [backpack-pvp] your blade on a pirate: your crew rush THEIR crew
+      addDmg(id, r.ba[2], S.dmg); peerContact = true; spark(p.x, py + 1.1, p.z); try { crewFight?.engage('me', 'sword', id); } catch {} } // [backpack-pvp] your blade on a pirate: your crew rush THEIR crew
     for (const d of dummies) { const dx = d.x - W.x, dz = d.z - W.z, dd = Math.hypot(dx, dz); if (dd > S.reach + 0.6) continue; const ang = Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dz * f.z) / Math.max(0.01, dd)))); if (ang > S.arc) continue;
       d.wv += 6 * (((dx * f.z - dz * f.x) > 0) ? 1 : -1); localHit = true; spark(d.x, BA.PIT.y + 1.6, d.z); }
     try { if (globalThis.PFP_PVE?.sword?.(W, f, S)) localHit = true; } catch {} // [v349 money-makers] skeletons / stalkers
@@ -954,7 +955,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     R.st.reloadLength = R.st.reloadTime = Math.max(.2,S.reload - ARENA.musket.delay); // [gunacc] stock = less kick
     let shipDamage = 0;
     if (hit?.kind === 'target') { if (mine) { reportVoyage('target'); } hit.t.flip = 1.4; hit.t.t = 2.2; spark(end.x, end.y, end.z); }
-    else if (hit?.kind === 'pirate') { const dm = S.dmg + (S.bayonet && best <= S.bayonet.reach ? S.bayonet.dmg : 0); /* [gunacc] bayonet point-blank */ addDmg(hit.id, hit.r.ba[2], dm, shotBearing(-f.x, -f.z)); hit.r.hpShown = Math.max(0, (hit.r.hpShown ?? hit.r.ba[1]) - dm); spark(end.x, end.y, end.z); sfx?.hit?.(0.6); try { crewFight?.engage('me', 'gun', hit.id); } catch {} } // [backpack-pvp] you shot a pirate: your crew volley THEIR crew
+    else if (hit?.kind === 'pirate') { const dm = S.dmg + (S.bayonet && best <= S.bayonet.reach ? S.bayonet.dmg : 0); /* [gunacc] bayonet point-blank */ addDmg(hit.id, hit.r.ba[2], dm, shotBearing(-f.x, -f.z)); /* HP display follows the target’s next report: shield may absorb this hit. */ spark(end.x, end.y, end.z); sfx?.hit?.(0.6); try { crewFight?.engage('me', 'gun', hit.id); } catch {} } // [backpack-pvp] you shot a pirate: your crew volley THEIR crew
     else if (hit?.ship) { shipDamage = me.pvpOk === false ? 0 : ships.hit(hit.ship, end, S.dmg); spark(end.x, end.y, end.z); // [v347] practice shots out of a Safe Zone: 0 damage
       if (hit.kind === 'captain') { for (let i = 0; i < 5; i++) puff(end, 0xb3121a, 0.3, 0.35, new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3)); sfx?.hit?.(0.6); }
       else puff(end, 0x8a6a44, 0.6, 0.5, new THREE.Vector3(0, 0.6, 0)); }
@@ -983,8 +984,15 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (zone === Z_PIT) { const a = BA.PIT.gateA + (tm ? (tm === 1 ? 1 : -1) * Math.PI / 2 : 0) + (Math.random() - 0.5) * 0.6, [lx, lz] = BA.pitAt(a, BA.PIT.r - 2.2); return [...H(lx, lz), a + Math.PI]; }
     const R = BA.RANGE; if (tm === 2) return [...H(...BA.rangeTown(R.lx1 - 5 + (Math.random() - 0.5) * 3, R.lz0 + 5)), BA.RANGE_YAW];
     return [...H(...BA.rangeTown((tm === 1 ? R.divider + 4 : R.gate[0]) + (Math.random() - 0.5) * 4, R.lz1 - 2.5)), BA.RANGE_YAW + Math.PI]; }
-  function applyFootDamage(n) {
-    me.hp = Math.max(0,me.hp-n); me.lastHitT = t; me.repT = 0; me.repairing = false;
+  // Existing competitive/shared modes keep their own damage rules. A pirate
+  // cannot bring a pre-drunk rum advantage into a duel or timed/prize event.
+  function rumAllowed(){
+    const W=walker.w;
+    return !raidVisual&&!captureFlag?.()?.mine?.()&&!practiceRaid?.()?.active&&!prizeFightActive?.()&&
+      !me.arena&&(!me.onFoot||(!zoneAt(W.x,W.z)&&!isInsideColiseumH(W.x,W.z)));
+  }
+  function applyFootDamage(n,shield=true) {
+    damageCaptain(me,n,{shield:shield&&rumAllowed()}); me.lastHitT = t; me.repT = 0; me.repairing = false;
     sfx?.playerHit?.(.7); if(PILLY_ENABLED)try{dispatchEvent(new Event('pfp-foot-hit'));}catch{}
     flash.style.opacity=1;setTimeout(()=>{flash.style.opacity=0;},160);
   }
@@ -992,13 +1000,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // is environmental: safe zones/guard and previous PvP killer do not apply.
   function takeDrowningHit(n) { if(raidVisual)return;
     if(!Number.isFinite(n)||n<=0||me.down>0)return false;
-    applyFootDamage(n);
+    applyFootDamage(n,false); // drowning bypasses rum armor
     if(me.hp>0)return false;
     cancelAttack();walker.cancelCrouch?.();
     const ctf=captureFlag?.();if(ctf?.mine())ctf.ko();
     if(!ctf?.respawn()&&!respawnOnShip?.())return false;
     incoming.clear();
-    me.hp=ARENA.hp;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
+    me.hp=ARENA.hp;me.armor=0;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
     say(ctf?.mine()?'OUT OF AIR<small>Back at your Rook</small>':'OUT OF AIR<small>Respawned aboard your ship</small>',2400);
     return true;
   }
@@ -1013,7 +1021,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       const ctf=captureFlag?.();if(ctf?.mine())ctf.ko();
       if(ctf?.respawn()||respawnOnShip?.()){
         incoming.clear();
-        me.hp=ARENA.hp;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
+        me.hp=ARENA.hp;me.armor=0;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
         say(ctf?.mine()?'SHARK ATTACK<small>Back at your Rook · no loot lost</small>':'SHARK ATTACK<small>Back aboard your ship · no loot lost</small>',2400);
       }
     }
@@ -1063,14 +1071,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function takePatrolHit(n, attacker='PILLY PATROL', muzzle=null) { if(raidVisual)return;
     const W=walker.w;
     if (ADM.god || !me.onFoot || me.down || me.guard>0 || inHouse?.() || !victimOpen(W)) return;
-    const hpBefore=me.hp;
-    me.hp=Math.max(0,me.hp-n); me.lastHitT=t; me.repT=0; me.repairing=false;
-    if (muzzle && me.hp < hpBefore) incoming.hit(shotBearing(muzzle.x - W.x, muzzle.z - W.z));
+    const hpBefore=me.hp,armorBefore=armorOf(me);
+    damageCaptain(me,n,{shield:rumAllowed()}); me.lastHitT=t; me.repT=0; me.repairing=false;
+    if (muzzle && (me.hp < hpBefore||armorOf(me)<armorBefore)) incoming.hit(shotBearing(muzzle.x - W.x, muzzle.z - W.z));
     sfx?.playerHit?.(.55);
     if (me.hp>0) return;
     cancelAttack(); walker.cancelCrouch?.();
     incoming.clear();
-    me.hp=ARENA.hp; me.guard=3;
+    me.hp=ARENA.hp; me.armor=0; foodEpoch++; me.guard=3;
     const ctf=captureFlag?.();if(ctf?.mine()){ctf.ko();if(ctf.respawn()){say(attacker+' · BACK AT YOUR ROOK',2200);return;}}
     if(respawnOnShip?.()){
       say(attacker+' DROVE YOU BACK<small>No items or Booty lost</small>',2200);return;
@@ -1088,7 +1096,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   }
   function footRegen(dt) { footRegenStep(me, dt, t, ARENA.hp); } // [t1724u]
   function respawn() { incoming.clear(); cancelAttack(); const W = walker.w, open = STANCES_ON && !me.downArena;
-    me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; walker.w.down = false; me.guard = ARENA.guardS * (open ? 2 : 1); me.life = (me.life + 1) % 50000; me.downArena = 0;
+    me.hp = ARENA.hp; me.armor=0; me.repT = 0; me.repairing = false; me.down = 0; walker.w.down = false; me.guard = ARENA.guardS * (open ? 2 : 1); me.life = (me.life + 1) % 50000; me.downArena = 0;
     if(captureFlag?.()?.respawn()){setStance(0,true);say('CTF · BACK AT YOUR ROOK',1800);return;}
     if (open) {
       setStance(0, true);
@@ -1107,7 +1115,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     let r = peerR.get(m.i);
     if (!ba || !p) { if (r) { r.ba = [0, 100, 0, 0, 0, 0, 0]; r.st.zone = 0; r.team = 0; } return; }
     if (!r || r.obj !== p.pirate.object) { const o = r; r = { ...rig(p.pirate.object), obj: p.pirate.object, ba: o ? o.ba : ba, guard: 0, lastSeq: o ? o.lastSeq : ba[3], lastDown: o ? o.lastDown : ba[6], hpShown: ba[1], name: '' }; peerR.set(m.i, r); } // [Emerly] their model swapped (v5 load): keep the seq / down edges
-    const prevLife = r.ba[2], prevHp = r.ba[1]; r.name = String(m.n ?? '').replace(/[<>&"'`\\]/g, '').slice(0, 20) || 'PIRATE';
+    r.name = String(m.n ?? '').replace(/[<>&"'`\\]/g, '').slice(0, 20) || 'PIRATE';
     if (ba[3] !== r.lastSeq) { r.lastSeq = ba[3]; if (ba[4] === 1 && ba[0] === Z_PIT) r.st.act = { kind: 1, t: 0, seq: ba[3] }; else if (ba[4] === 2 && ba[0] === Z_RANGE) r.fireAt = ARENA.musket.delay; }
     r.team = ba[8] === 1 || ba[8] === 2 ? ba[8] : 0;
     if (ba[6] && !r.lastDown) { if (r.team && ba[0] === me.zone) me.score[3 - r.team]++; const d = dealt.get(m.i); if (d && d.life === ba[2] && d.n > 0) {
@@ -1120,7 +1128,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       if(!matchKO)try { kd?.('k', `${m.i}:${ba[2]}`, board ? { board: true, k: mid, v: m.i, life: ba[2] } : undefined); } catch {}
       say(`KO! <small>${esc(r.name)} is down${board ? '' : ' · just for fun'}</small>`, 1600); } }
     if (!ba[6] && r.lastDown) r.guard = ARENA.guardS;
-    r.lastDown = ba[6]; if (ba[2] !== prevLife || ba[1] > prevHp) r.hpShown = ba[1]; else r.hpShown = Math.min(r.hpShown ?? ba[1], ba[1]);
+    r.lastDown = ba[6]; r.hpShown = ba[1]; // HP report is separate from any ablative rum armor
     r.ba = ba; r.st.zone = ba[0]; r.requestedSword = SWORD_IDS[ba[5]] || SWORD_DEFAULT; r.requestedMusket = MUSKET_IDS[ba[7] | 0] || MUSKET_DEFAULT;
     r.look = WSYNC_ON ? decodeWeaponLook(m.wl) : COMMON_LOOK; // [weapon-sync] their rarity + fitted attachments (missing = common)
     // their hits on YOU: bh[myId] = [your life, total they dealt you that life]; applied once, only from a pirate in your area + in reach
@@ -1130,9 +1138,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
         const d = Math.hypot(p.x - walker.w.x, p.z - walker.w.z);
         const ok = STANCES_ON ? me.onFoot && d <= peerReach(ba[0]) && victimOpen(p) // [backpack-pvp] any stance of mine, their weapon's reach, never from inside a Safe Zone
           : me.zone && ba[0] === me.zone && d <= (me.zone === Z_PIT ? 5.5 : 70);
-        const hpBefore = me.hp;
+        const hpBefore = me.hp, armorBefore=armorOf(me);
         if (delta > 0 && ok && !isMate(m.i, r) && fallsLayerAllowsHit(world,walker.w,p)) takeHit(delta, r.name, m.i);
-        if (me.hp < hpBefore) {
+        if (me.hp < hpBefore||armorOf(me)<armorBefore) {
           incoming.hit(receivedBearing(m.bdir?.[myId()], ba[4] === Z_RANGE, p, walker.w));
         }
       }
@@ -1186,7 +1194,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     // all network/PvP action fields remain unarmed throughout the swim.
     const swimId=swimBlade(), localZone=swimId?Z_PIT:me.zone;
     const st = mineR.st; st.swimBlade=!!swimId; st.reloadTime = Math.max(0,(st.reloadTime || 0)-dt); st.zone = localZone; st.w += ((localZone ? 1 : 0) - st.w) * Math.min(1, dt * 8); st.recoil = Math.max(0, st.recoil - dt * 5);
-    if (me.hp < (st.hp0 ?? me.hp)) st.flinch = 1; st.hp0 = me.hp; st.flinch = Math.max(0, (st.flinch || 0) - dt * 4);   // [v7 sword fight] hit taken: a short lean back (pose only)
+    if (me.hp < (st.hp0 ?? me.hp)||armorOf(me)<(st.armor0??armorOf(me))) st.flinch = 1; st.hp0 = me.hp;st.armor0=armorOf(me); st.flinch = Math.max(0, (st.flinch || 0) - dt * 4);   // [v7 sword fight] hit taken: a short lean back (pose only)
     if ((st.act || me.fireAt >= 0 || swordBuffer.pending) &&
         (ADM.frozen || W.carryK || me.down > 0 || !walker.active || (st.act?.swimId ? st.act.swimId!==swimId||anyModalOpen?.() : inWater()) || climbingRide(W) || posed?.() || inHouse?.())) cancelAttack();
     if (st.act) {
@@ -1229,7 +1237,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     glimmers.finish();
     drawHud();
   }
-  function leave(resetHp=false) { if(resetHp)foodEpoch++;raidVisual=null; incoming.clear(); glimmers.clear(); if (walker?.w) walker.w.down = false; cancelAttack(); pillyHits.reset(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; if(resetHp||me.hp<=0)me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
+  function leave(resetHp=false) { if(resetHp)foodEpoch++;raidVisual=null; incoming.clear(); glimmers.clear(); if (walker?.w) walker.w.down = false; cancelAttack(); pillyHits.reset(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; if(resetHp||me.hp<=0){me.hp = ARENA.hp;me.armor=0;} me.armor=0; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
   function netState() {
     if(raidVisual)return {ba:0,bh:null,cm:0,ct:'',bdir:null};    const cw = crewFight?.wire?.('me') || { cm: 0, ct: '' }; // [backpack-pvp] cm 1 gun | 2 sword, ct = the pirate whose crew yours fights
     if (STANCES_ON ? !me.onFoot : !me.zone) return { ba: 0, cm: cw.cm, ct: cw.ct, bdir: null }; // [backpack-pvp] stances: ba rides whenever you are on foot (ba[0] = held: 0 unarmed)
@@ -1296,7 +1304,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     dress(mineR,zone,SWORD_DEFAULT,MUSKET_DEFAULT,0);knock(mineR,frame.hp<=0?1:0);
     if(mineR.fig)mineR.fig.visible=true;
   }
-  return { incoming,raidStart,raidEnd,raidPresent,get foodEpoch(){return foodEpoch;}, hpState: () => raidVisual?({hp:raidVisual.hp,maxHp:raidVisual.maxHp,repairing:false,onFoot:true,down:raidVisual.hp<=0}):({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
+  return { incoming,raidStart,raidEnd,raidPresent,rumAllowed,get foodEpoch(){return foodEpoch;}, hpState: () => raidVisual?({hp:raidVisual.hp,maxHp:raidVisual.maxHp,armor:0,maxArmor:ARMOR_MAX,armorActive:false,repairing:false,onFoot:true,down:raidVisual.hp<=0}):({ hp: me.hp, maxHp: ARENA.hp, armor:armorOf(me),maxArmor:ARMOR_MAX,armorActive:rumAllowed(),repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
     swordTiming: ARENA.sword,
     voyageLine:()=>{const {lanes,line,y}=BA.RANGE;const [x,z]=H(...BA.rangeTown(lanes[Math.floor(lanes.length/2)],line+.65));return {x,z,y};},
     voyageLoadout:slot=>slot==='blade'?SWORD_IDS.includes(swordId):slot==='gun'&&MUSKET_IDS.includes(musketId),

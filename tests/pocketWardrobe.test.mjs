@@ -18,8 +18,8 @@ const st={source:'live',owned:{gear:owned},collection:collectionFromCatalog(cata
 for(const [vendor,slot] of [['wardrobe','trim'],['crew','crewtrim']]){
   test(vendor+' keeps physical outfits in the familiar group order with trim nested',()=>{
     const groups=dressChipsFor([...VENDORS[vendor].slots,slot]);
-    assert.deepEqual(groups.map(x=>x.key),['hat','shirt','pants','shoes','accessories']);
-    const sub=accessorySubchipsFor(groups.at(-1).slots);
+    assert.deepEqual(groups.map(x=>x.key),['hat','shirt','pants','shoes','accessories',...(vendor==='wardrobe'?['flag','figure']:[])]);
+    const sub=accessorySubchipsFor(groups.find(g=>g.key==='accessories').slots);
     assert.deepEqual(sub.slice(-2),[{key:'belts',label:'Belts',slot},{key:'necklaces',label:'Necklaces',slot}]);
     const rows=collectionRows(st,vendor==='crew').filter(x=>x.slot===slot);
     assert.deepEqual(rows.filter(x=>kitMatchesTrim(x,'belts')).map(x=>x.id),['none','privateer_belt','privateer_sash']);

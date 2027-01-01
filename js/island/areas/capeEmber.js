@@ -1,11 +1,12 @@
-// Cape Ember optical telegraph. +Z faces the keeper and the open apron.
+// Cape Ember blacksmith and optical telegraph. +Z faces the open apron.
+import {EMBER_FORGE} from '../../inventory/forgePosition.js';
 // Flash centers sit just forward of the curved glass in the same order as
 // the numbered brass plates, independent of the signal game's timing.
 const lanterns=[0xf63524,0xffac17,0x08caa7,0x2277fe];
 export const capeLamps=lanterns.map((color,i)=>[(2*i-3)*.94,3.18,-1.82,color]);
 export const capeBoxes=[
   [0,-2.95,8.62,1.97,0,-.6,5.51], [0,-4.32,1.1,.92,0,-.7,14.28],
-  [-4.27,1.02,2.33,1.29,0,-.3,1.48], [4.29,1.06,1.51,1.55,0,-.3,2.01],
+  [EMBER_FORGE.benchX,EMBER_FORGE.benchZ,EMBER_FORGE.w,EMBER_FORGE.d,0,-.3,2.77], [4.29,1.06,1.51,1.55,0,-.3,2.01],
   ...[-1,1].flatMap(s=>[[6.14*s,-4.04,.65,.65,0,-.45,1.35],
     [6.14*s,-.37,.31,7.15,0,-.2,.88],[6.14*s,3.22,.48,.48,0,-.4,1.32]])
 ];
@@ -285,38 +286,50 @@ export function capeEmber(P,{low=false,far=false}={}){
     R('brass',old,[x-.275,1.55,z+.171],[x+.275,1.55,z-.171],.061,9);
   }
 
-  // The hand winch stores halyards on the port side. Foreground cleats
-  // and the side guard ropes deliberately stay outside the keeper's path.
-  const wx=-4.27,wz=1.02;
-  B('wood',dark,wx,.14,wz,2.274,.354,1.185);
-  const spool=(a,b,r,k,c)=>R(k,c,[wx+a,.873,wz],[wx+b,.873,wz],r,n);
-  spool(-1.129,1.129,.112,'iron',iron);
-  spool(-.61,.61,.317,'rope',rope);
-  for(const s of S){
-    B('wood',honey,wx+s*.838,.645,wz,.203,.855,.478);
-    spool(s*.565,s*.675,.464,'wood',oak);
-    if(far)continue;
-    spool(s*.679,s*.721,.4,'brass',brass);
-    spool(s*.896,s*1.023,.174,'brass',old);
-    B('iron',iron,wx+s*.839,.459,wz,.221,.176,.501);
-    B('iron',iron,wx+s*.839,.97,wz,.224,.139,.506);
-    for(const j of S)R('wood',wood,[wx+s*.839,.318,wz+j*.481],[wx+s*.839,.85,wz],.058,5);
+  // The old port-side winch station is now the working blacksmith. This
+  // compact hearth and anvil fit its pre-existing footprint, leaving the
+  // central signal drill, keeper, telescope and approaches unobstructed.
+  const wx=EMBER_FORGE.benchX,wz=EMBER_FORGE.benchZ,fx=wx-.53,ax=wx+.55;
+  const stone=0x665a4e,brick=0x673a2d,steel=0xaeb9b6,hot=0xffa73a,coal=0x292829;
+  B('stone',stone,wx,.123,wz,2.286,.268,1.245);
+  B('brick',brick,fx,.49,wz,1.15,.71,1.21);
+  B('stone',stone,fx,.865,wz,1.15,.13,1.21);
+  B('iron',iron,fx,.96,wz,.99,.084,1.08);
+  B('light',0xe06514,fx,1.008,wz,.74,.026,.79);
+  B('brick',brick,fx,1.36,wz-.535,1.16,.83,.19);
+  for(const sign of S)B('brick',brick,fx+sign*.49,1.36,wz,.19,.83,1.1);
+  B('iron',iron,fx,1.79,wz,1.14,.10,1.16);
+  const bottom=[[-.57,-.58],[.57,-.58],[.57,.58],[-.57,.58]],top=[[-.21,-.38],[.21,-.38],[.21,.09],[-.21,.09]];
+  const point=(a,y,i)=>[fx+a[i%4][0],y,wz+a[i%4][1]];
+  for(let i=0;i<4;i++)Q('iron',i===2?0x45515b:iron,point(bottom,1.84,i),point(top,2.38,i),point(top,2.38,i+1),point(bottom,1.84,i+1));
+  B('iron',iron,fx,2.545,wz-.15,.42,.37,.47);
+  B('brass',copper,fx,2.725,wz-.15,.49,.074,.52);
+  // Anvil stump, cast steel foot/body, projecting horn and square face.
+  rise('wood',oak,ax,wz,.246,.58,.415,far?6:n,.38);
+  rise('iron',iron,ax,wz,.27,.086,.417,n);
+  rise('iron',iron,ax,wz,.75,.067,.412,n);
+  B('iron',iron,ax,.879,wz,.67,.158,.47);
+  B('iron',iron,ax,1.075,wz,.48,.29,.34);
+  B('iron',steel,ax,1.257,wz,.72,.115,.38);
+  T('iron',steel,[ax-.33,1.20,wz-.19],[ax-.33,1.31,wz-.19],[ax-.61,1.26,wz]);
+  T('iron',steel,[ax-.33,1.31,wz+.19],[ax-.33,1.20,wz+.19],[ax-.61,1.26,wz]);
+  T('iron',steel,[ax-.33,1.31,wz-.19],[ax-.33,1.31,wz+.19],[ax-.61,1.26,wz]);
+  // Sign and glowing coals remain legible at both near and far tiers.
+  B('wood',dark,wx,2.22,wz+.584,2.22,.46,.08);
+  P.sign('BLACKSMITH',wx,2.22,wz+.631,2.19,.43,cream,wine);
+  for(let i=0;i<(fine?17:6);i++){
+    const a=i*2.39,d=Math.sqrt((i+.5)/(fine?17:6))*.36;
+    B(i%3?'iron':'light',i%3?coal:hot,fx+cos(a)*d,1.053+sin(i*2)*.035,wz+sin(a)*d,.124,.11,.133,a);
   }
-  if(far)return;
-  B('iron',iron,wx+1.111,1.086,wz,.092,.47,.089);
-  R('brass',brass,[wx+1.051,1.291,wz],[wx+1.275,1.291,wz],.061,7);
-  if(fine){
-    const m=14;
-    for(let k=0;k<m;k++){
-      const a=-.537+1.07*(k+.5)/m;
-      spool(a-.036,a+.036,k%2?.334:.328,'rope',k%2?flax:rope);
+  if(!far){
+    P.lamp(fx,1.28,wz+.32,1.18);
+    for(let i=0;i<(fine?7:3);i++){
+      const x=fx+(i%3-1)*.17,z=wz+(i-3)*.108,h=.14+.19*Math.abs(sin(i*3.1));
+      T('light',hot,[x-.07,1.066,z],[x+.07,1.066,z],[x,1.07+h,z+.02]);
     }
-    for(const s of S){
-      const x=s*3.41;
-      B('wood',wood,x,.11,-1.967,.747,.24,.455);
-      B('brass',old,x,.258,-1.949,.445,.081,.177);
-      for(const j of S)R('brass',brass,[x,.286,-1.949],[x+.332*j,.481,-1.949],.061,7,.039);
-      for(let i=0;i<5;i++)rise('rope',i%2?rope:flax,x,-1.949,.3+i*.026,.022,.155+i*.01,10);
-    }
+    // Decorative tool silhouettes only; no real-world crafting instructions.
+    R('wood',honey,[ax+.16,1.32,wz-.1],[ax+.39,1.32,wz-.1],.034,5);
+    B('iron',iron,ax+.18,1.36,wz-.1,.11,.13,.20);
+    for(const q of [-1,1])B('brass',brass,ax+q*.16,.86,wz+.30,.19,.08,.14);
   }
 }

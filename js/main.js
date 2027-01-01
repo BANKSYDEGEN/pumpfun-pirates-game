@@ -1514,28 +1514,29 @@ function updatePlayerRepair(dt) {
   player.calm = (player.calm || 0) + dt;
   const on = player.calm >= (player.regenWait ?? PLAYER_REPAIR.wait) && // [Raul] upgrade buffs: HULL PLANKS shorten the wait
     player.hp < player.maxHp;
-  player._repOn = on; syncHpBar(); // [t1724u] on foot the bar shows your pirate, never this ship tick
+  player._repOn = on; syncHpBar(); // Hull repair never changes captain HP or armor
   if (!on) { player.repT = 0; return; }
   player.repT = (player.repT || 0) + dt;
   if (player.repT < PLAYER_REPAIR.every) return;
   player.repT -= PLAYER_REPAIR.every;
   player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * (player.regenPct ?? PLAYER_REPAIR.pct))); updateHud();
 }
-// [t1724u] BANKSY "For PvP use same health bar": ONE HP bar (the captain card #player-hp). On foot (ashore / in a cottage) it shows
-// your pirate's on-foot PvP HP + the green .repairing pulse from js/onfoot/battle.js; the moment you board it is your ship again.
-function footHp() { const d = dock; if (!d?.on || !d.onFoot) return null; const f = d.battle?.hpState?.(); return f && f.maxHp > 0 ? f : null; }
+// Hull health remains its own meter. The captain's health and rum armor
+// stay visible independently throughout Harbor, even while aboard.
+function footHp() { const d = dock; if (!d?.on) return null; const f = d.battle?.hpState?.(); return f && f.maxHp > 0 ? f : null; }
 function syncHpBar() {
   const bar = $('player-hp'); if (!bar) return; const f = footHp();
-  const pct = f ? f.hp / f.maxHp : player.hp / Math.max(1, player.maxHp), w = `${Math.max(0, Math.min(100, pct * 100))}%`;
+  const pct = player.hp / Math.max(1, player.maxHp), w = `${Math.max(0, Math.min(100, pct * 100))}%`;
   if (bar.style.width !== w) bar.style.width = w;
-  const repairing = f ? !!f.repairing : !!player._repOn;
+  const repairing = !!player._repOn;
   bar.parentElement.classList.toggle('repairing', repairing);
-  voyageHud.health(f ? f.hp : player.hp, f ? f.maxHp : player.maxHp, !!f, repairing);
-  document.documentElement.classList.toggle('pfp-foothp', !!f);
+  voyageHud.health(player.hp, player.maxHp, false, repairing);
+  voyageHud.captainVitals?.(f);
+  document.documentElement.classList.toggle('pfp-foothp', !!f&&!!dock.onFoot);
 }
 function updateHud() {
   $('score').textContent = game.score; $('wave').textContent = game.wave; setGoldText($('gold'), heldGold(game.gold)); $('sunk').textContent = game.sunk;
-  syncHpBar(); // [t1724u] ship HP at sea, your pirate's HP on foot
+  syncHpBar(); // render independent hull and captain meters
   updateFireButtons();
   const alive = enemies.filter(e => e.alive).length;
   $('enemies-left').textContent = alive ? (language() === 'en' ? `${alive} rug ship${alive > 1 ? 's' : ''} left` : `${tr('Enemies left')} · ${alive}`) : '';
@@ -2277,7 +2278,7 @@ function frame() {
   const targetStorm = isStormForced() ?? (game.state !== 'title' && game.mode !== 'pvp' ? 1 : 0);
   stepSeaWeather(running ? dt : 0, game.mode === 'pvp' || game.mode === 'daily' ? null : game.stormOverride ?? targetStorm);
 
-  if (dock?.on && (dock.onFoot || document.documentElement.classList.contains('pfp-foothp'))) syncHpBar(); // [t1724u] on-foot HP every frame + snap back to the ship on boarding
+  if (dock?.on || document.documentElement.classList.contains('pfp-foothp')) syncHpBar(); // Captain + hull meters, including aboard
   if (running) {
     // player
     if (game.state === 'playing' && player.alive) {

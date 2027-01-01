@@ -1,4 +1,4 @@
-import {foodHp} from './foodUse.js';
+import {foodHp,rumArmor,ARMOR_MAX} from './foodUse.js';
 import { restorePadFocus } from '../gamepad.js';
 import { confirmedRod, confirmedRodOwned, confirmedScuba, confirmedScubaOwned, confirmedCollection } from '../collectionAuthority.js';
 import { chooseFittingArt, confirmFittingArt } from '../musketFittingArt.js';
@@ -482,7 +482,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     note.hidden=!failed&&!loading&&!busy&&!pendingFood;
     note.innerHTML=failed?'Inventory unavailable. <button type="button">Retry</button>':busy?'Saving changes…':loading?'Checking your haul…':'';
     if(failed)note.querySelector('button').onclick=e=>refresh(e.currentTarget===document.activeElement);
-    else if(pendingFood&&!busy&&!loading){note.innerHTML='Meal awaiting confirmation. <button type="button">Retry meal</button>';note.querySelector('button').onclick=()=>eatFood();}
+    else if(pendingFood&&!busy&&!loading){note.innerHTML='Consumable awaiting confirmation. <button type="button">Retry same item</button>';note.querySelector('button').onclick=()=>eatFood();}
 
     el.setAttribute('aria-busy',String(loading||busy));
   }
@@ -787,13 +787,13 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if (isIsl(s) && (s.info.src === 'plot' || s.info.src === 'still')) {
         const use = s.info.src === 'plot'
           ? 'Bring 2 Island Cane and 1 Island Spices to Gallows Rum Works, or sell extras at the Treasure Trader.'
-          : 'Sell at the Harbor Rum Imports or the Treasure Trader.';
+          : 'Drink for captain armor, or sell at the Harbor Rum Imports or the Treasure Trader.';
         note += `<small class="iv-note">Keep this in your backpack for now. Cottage and ship chests don’t accept it. ${use}</small>`;
       }
-      if(foodHp(s.key)){
-        const pending=food()?.pending(),ready=!!food()?.canEat()&&s.tradeable>0&&!pending;
-        h+=`<button data-a="eat"${ready?'':' disabled'}>EAT · +${foodHp(s.key)} HP</button>`;
-        note+='<small class="iv-note">Eat one to restore health, up to 100 HP. Available when injured on land outside competitive events.</small>';
+      if(foodHp(s.key)||rumArmor(s.key)){
+        const pending=food()?.pending(),ready=!!food()?.canEat(s.key)&&s.tradeable>0&&!pending;
+        h+=`<button data-a="eat"${ready?'':' disabled'}>${rumArmor(s.key)?'DRINK · +'+rumArmor(s.key)+' ARMOR':'EAT · +'+foodHp(s.key)+' HP'}</button>`;
+        note+=rumArmor(s.key)?`<small class="iv-note">Drink one for captain armor, capped at ${ARMOR_MAX}. Absorbs ordinary damage, not drowning or competitive hits. Drink on land outside events.</small>`:'<small class="iv-note">Eat one to restore health, up to 100 HP. Available when injured on land outside competitive events.</small>';
       }
       h += `<button data-a="move">MOVE ⇄</button>${slotN > 1 && !single(s.key) ? '<button data-a="split">SPLIT</button>' : ''}`;
       if (ACC_ON && s.info.kind === 'gunacc') { h += `<button data-a="fit"${!eqKey('musket')||gunAcc()[s.info.acc]?' disabled':''}>FIT ${GUN_ACC.find(x => x.slot === s.info.acc)?.label || ''} ON MUSKET</button>`; if(!eqKey('musket')||gunAcc()[s.info.acc])note+='<small class="iv-note">'+(!eqKey('musket')?'Equip a musket to fit this.':'A fitting is already in this slot.')+'</small>';note += `<small class="iv-note">${GUN_ACC.find(x => x.slot === s.info.acc)?.fx || ''}</small>`; }
@@ -939,8 +939,8 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     try{
       const r=await food().use(key);
       if(!same())return;
-      if(r?.ok){toast(r.healed>0?`ATE FOOD · +${r.healed} HP`:'MEAL CONFIRMED',2000);resetAction();await refresh();}
-      else {const out=r?.error||r?.why;toast(out==='not enough'?'NO FOOD LEFT':out==='return to land to recover meal'?'RETURN TO LAND TO RECOVER MEAL':food()?.pending()?'MEAL UNCONFIRMED · RETRY SAME MEAL':'EAT WHEN INJURED ON LAND',2200);if(out==='not enough')await refresh();}
+      if(r?.ok){toast(r.armored>0?`DRANK RUM · +${r.armored} ARMOR`:r.healed>0?`ATE FOOD · +${r.healed} HP`:'CONSUMABLE CONFIRMED',2000);resetAction();await refresh();}
+      else {const out=r?.error||r?.why;toast(out==='not enough'?'NO ITEM LEFT':out==='return to land to recover meal'?'RETURN TO LAND TO RECOVER ITEM':food()?.pending()?'CONSUMABLE UNCONFIRMED · RETRY SAME ITEM':'USE ON LAND WHEN HP OR ARMOR IS BELOW MAX',2200);if(out==='not enough')await refresh();}
     }finally{busy=false;showStatus();if(same()&&el.classList.contains('on'))render();}
   }
   async function run(action,body,okMsg){

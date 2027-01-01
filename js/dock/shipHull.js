@@ -1,3 +1,4 @@
+import {createCabinTreasure} from './cabinTreasure.js';
 import {ladderGrab,ladderAxis,ladderDrive} from '../ladderMotion.js';
 import { addParrotCage, CAGE_SPOT } from './parrotCage.js';
 // [v333+] Walk-in Ship Captain's Quarters (ship_quarters): sculpted 14-kit naval cabin + storage + dock/sea return.
@@ -1134,7 +1135,7 @@ function disposeInterior(room) {
 export function createShipHull({
   scene, world, walker, pirate, crewF, petF, fnet, camera = null, renderer = null, game = null,
   toast = () => {}, sfx = null, fadeTo = (fn) => fn(),
-  houses = null, low = false, ocean = null, islands = null, openWardrobe = null, openCrewRoom = null, closeCrewRoom = null, openParrotCage = null, closeParrotCage = null,
+  houses = null, loadDoubloons=()=>null, low = false, ocean = null, islands = null, openWardrobe = null, openCrewRoom = null, closeCrewRoom = null, openParrotCage = null, closeParrotCage = null,
 }) {
   // [v339] desktop warms the quarters at Harbor boot; phones / low-memory devices load them lazily on ENTER HULL (buildCaptainsQuartersRoom)
   if (!QUARTERS_LOW_MEM) preloadQuartersGlb();
@@ -1146,6 +1147,8 @@ export function createShipHull({
   document.body.appendChild(leaveBtn);
 
   let inHull = false, interior = null, roomOrigin = null, returnCtx = null, busy = false, camHold = false;
+  const cabinTreasure=createCabinTreasure({room:()=>interior,active:()=>inHull,load:loadDoubloons,low});
+  addEventListener('pfp-xp-identity',cabinTreasure.clear);
   let lower = false, hatchRide = null, hatchInShaft = false, hatchCooldown = 0, hatchWait = false, hatchKBefore, hatchKLast;
   const floorLocal = () => lower ? HOLD_FLOOR : QFLOOR;
   const stopHatchRide = () => {
@@ -1321,6 +1324,7 @@ export function createShipHull({
       try {
         const { ox, oy, oz } = placeRoom();
         inHull = true;
+        void cabinTreasure.refresh();
         document.documentElement.classList.add('pfp-inhull', 'pfp-onfoot', 'pfp-inhouse');
         leaveBtn.style.display = 'none'; // [v350 t1838u] door prompt via #dk-acts only — never the always-on #cq-leave
         try { houses?.ensureShipQuarters?.(); } catch {}
@@ -1379,6 +1383,7 @@ export function createShipHull({
 
   function leave(onBack = null, opts = {}) {
     if (!inHull || busy) return false;
+    cabinTreasure.clear();
     closeCrewRoom?.(); closeParrotCage?.();
     rest.end('leave'); // [bed-desk] stand up before the room goes away
     busy = true;
@@ -1610,6 +1615,7 @@ export function createShipHull({
 
   function tick() {
     if (!inHull || !interior || !walker?.w || !roomOrigin) return;
+    cabinTreasure.tick();
     const w = walker.w;
     if (hatchRide) {
       interior.userData.hold.visible=true; // the native walker owns position and animation for the whole climb
@@ -1643,6 +1649,7 @@ export function createShipHull({
   }
 
   function clear() {
+    cabinTreasure.clear();
     closeCrewRoom?.(); closeParrotCage?.();
     if (inHull) {
       rest.end('leave'); // [bed-desk]
@@ -1671,5 +1678,6 @@ export function createShipHull({
     SHIP_QUARTERS_ID, SHIP_QUARTERS_SLOTS, HULL_COMBAT_LOCK_S,
     enter, leave, prompts, act, tick, clear, leaveBtn,
     buildCaptainsQuartersRoom,
+    updateTreasureDisplay:cabinTreasure.fromInventory,
   };
 }

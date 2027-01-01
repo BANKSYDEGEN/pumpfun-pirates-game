@@ -34,8 +34,11 @@ test('Clothes Shop chips are Shirt, Pants, Shoes in that order', () => {
   assert.deepEqual(labels(VENDORS.clothes.slots), ['Shirt', 'Pants', 'Shoes']);
 });
 
-test('Wardrobe / changing room uses the same five chips and keeps the extras grouped', () => {
-  assert.deepEqual(labels(VENDORS.wardrobe.slots), ['Hat', 'Shirt', 'Pants', 'Shoes', 'Accessories']);
+test('Wardrobe keeps its five personal chips plus the two owned-only ship decoration categories', () => {
+  assert.deepEqual(labels(VENDORS.wardrobe.slots), ['Hat', 'Shirt', 'Pants', 'Shoes', 'Accessories','SHIP FLAGS','FIGUREHEADS']);
+  assert.deepEqual(VENDORS.wardrobe.tabs,['wardrobe']);
+  assert.deepEqual(VENDORS.ships.tabs,['skins']);
+  assert.match(read('js/islandShop.js'), /view.tab === 'wardrobe' \? itemsFor\(\).filter\(x => statusOf\(x\).owned\)/);
   const acc = dressChipsFor(VENDORS.wardrobe.slots).find((c) => c.key === 'accessories');
   assert.deepEqual(acc.slots, ['eyes', 'beard', 'face', 'cape', 'ears', 'teeth', 'hook', 'leg']);
 });

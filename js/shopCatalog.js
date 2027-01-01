@@ -261,7 +261,7 @@ export const VENDORS = {
   weapons:    { name: 'WEAPON STORE', sub: 'Swords for the SWORD PIT · muskets for the MUSKET RANGE · cosmetic only', tabs: ['swords', 'muskets'], slots: ['sword', 'musket'], awning: '#8a5a2b', weapons: true },   // legacy combined (openWeaponStore without a dedicated counter)
   // [bed-desk] BANKSY t408u "Also make it so they can change clothes in hull and cabin": the ship hull sea chest + the cabin wardrobe open
   // the same CHANGING ROOM (owned clothes only, free, nothing to buy)
-  wardrobe:   { name: 'WARDROBE', sub: 'Sea chest / wardrobe · change into clothes you own (free)', tabs: ['wardrobe'], slots: ['hat', 'outfit', 'eyes', 'hook', 'leg', 'face', 'beard', 'ears', 'teeth', 'cape', 'boots', 'pants'], awning: '#8a5a2b' },
+  wardrobe:   { name: 'WARDROBE', sub: 'Sea chest / wardrobe · equip owned clothes and ship decorations (free)', tabs: ['wardrobe'], slots: ['hat', 'outfit', 'eyes', 'hook', 'leg', 'face', 'beard', 'ears', 'teeth', 'cape', 'boots', 'pants', 'flag', 'figure'], awning: '#8a5a2b' },
   shipwright: { name: 'OTTO · SHIPWRIGHT', sub: 'Ship skins for sale · ship supply bundles and upgrades at your berth workshop.', tabs: ['skins'], slots: [], awning: '#1b5a50' },
   ships:      { name: 'SHIP SKINS', sub: 'Harbor plaza · skins for Booty', tabs: ['skins'], slots: [], awning: '#2a6df4', upgrades: false }, // [Timothy] BANKSY: skins and upgrades are separate shops (upgrades = the UPGRADE SHOP storefront, open: 'upgrades')
 };

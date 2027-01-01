@@ -110,6 +110,7 @@ export function anyModalOpen({ allowTableView = false } = {}) {
     if (document.documentElement.dataset?.krakenGame === 'open' && !(allowTableView && document.documentElement.dataset.krakenWorldView === '1')) return true;
     const $ = (id) => document.getElementById(id);
     if ($('pfp-ship-supply-rack')&&!$('pfp-ship-supply-rack').hidden) return true;
+    if ($('pfp-blacksmith')&&!$('pfp-blacksmith').hidden) return true;
     if (document.querySelector('.ship-paint[open]')) return true;
     if ($('npc-talk')) return true;
     if ($('harbor-tut')?.classList.contains('on')) return true;
@@ -140,6 +141,7 @@ export function anyModalOpen({ allowTableView = false } = {}) {
 export function closeTopModal() {
   try {
     const $ = (id) => document.getElementById(id);
+    const forge=$('pfp-blacksmith');if(forge&&!forge.hidden){forge.querySelector('[data-close]')?.click();return true;}
     const rack=$('pfp-ship-supply-rack');if(rack&&!rack.hidden){rack.querySelector('[data-close]')?.click();return true;}
     const paint=document.querySelector('.ship-paint[open] .paint-close'); if(paint){paint.click();return true;}
     if ($('npc-talk')) { $('npc-talk').querySelector('[data-close]')?.click(); return true; }

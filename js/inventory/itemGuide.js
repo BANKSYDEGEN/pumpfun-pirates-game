@@ -54,7 +54,7 @@ function islandGuide(info) {
         works, 'garden', 'ingredient', 'cottage', 'brew', trader);
     case 'still':
       return guide(info.id === 'reserve_spiced_rum' ? 'Brewed from homegrown cane and spices at Gallows Rum Works.' : 'Brewed from ready-made mash at Gallows Rum Works.',
-        'Harbor Rum Imports on Hill Street pays more than the Treasure Trader.',
+        'Drink one on land for captain armor (up to 50), or sell at Harbor Rum Imports.',
         works, 'bottle', 'Harbor Rum Imports', 'Hill Street', trader);
     case 'crab':
       return guide('A catch from the pots south of Cannon Headland.',
@@ -63,13 +63,13 @@ function islandGuide(info) {
     case 'mine':
       return guide(info.id === 'refined_saltpeter' ? 'Look for pale saltpeter veins in Dead Man’s Cave.' :
         info.id === 'iron_ore' ? 'Look for rust-colored iron veins in Dead Man’s Cave.' : 'Look for golden veins in Dead Man’s Cave.',
-        'Swing again while the vein still has ore. Empty veins replenish over time.',
+        'Take ore to Cape Ember Blacksmith to craft supplies, Musket Parts or gold accessories. Empty veins replenish over time.',
         trader, 'mining', 'ore', 'cave');
     case 'dive':
       return info.id === 'barnacled_doubloons'
-        ? guide('Salvaged coins from submerged chests.', 'Trade them for Booty at the Treasure Trader.', trader, 'diving', 'shipwreck', 'salvage')
+        ? guide('Salvaged coins from submerged chests.', 'Trade them for Booty, or craft a golden flag at Cape Ember Blacksmith.', trader, 'diving', 'shipwreck', 'salvage')
         : guide('A diving find from a clam bed or sunken chest.',
-          info.id === 'black_pearl' ? 'Search clam beds for a better chance at a black pearl.' : 'Look for the buoys above underwater salvage sites.',
+          info.id === 'black_pearl' ? 'Craft a pearl chain or figurehead at Cape Ember Blacksmith.' : 'Craft a pearl chain or figurehead at Cape Ember Blacksmith.',
           trader, 'diving', 'clam', 'shipwreck', 'salvage');
     default: return guide('', '');
   }

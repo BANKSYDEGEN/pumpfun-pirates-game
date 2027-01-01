@@ -28,8 +28,13 @@ export async function retailAction({db,sha256,json},body){
   if(!(kind==='map'&&uuid(ref)||kind==='wreck'&&typeof ref==='string'&&/^dt_[0-9a-f]{32}$/.test(ref)||kind==='ruin'&&['jungle_ruin_chest','j_moss','j_idol','j_ledge'].includes(ref)))return json(400,{ok:false,error:'request'});
   name='pfp_retail_chest_receipt_v1';args={p_raw:raw,p_pid:pid,p_proof:proof,p_kind:kind,p_ref:ref};
  }else if(body.action==='eat'){
-  if(!uuid(body.requestId)||typeof body.item!=='string'||!(/^(fish:(minnow|perch|snapper|eel|pike|carp|koi|leviathan)|isl:(shore_crab|blue_claw_crab|spiny_king_crab|golden_emperor_crab))$/).test(body.item))return json(400,{ok:false,error:'not food'});
+  if(!uuid(body.requestId)||typeof body.item!=='string'||!(/^(fish:(minnow|perch|snapper|eel|pike|carp|koi|leviathan)|isl:(shore_crab|blue_claw_crab|spiny_king_crab|golden_emperor_crab|cottage_spiced_rum|reserve_spiced_rum))$/).test(body.item))return json(400,{ok:false,error:'not food'});
   name='pfp_food_eat_v1';args={p_raw:raw,p_pid:pid,p_proof:proof,p_req:body.requestId,p_item:body.item};
+ }else if(body.action==='forge_state'){
+  name='pfp_forge_state_v1';args={p_raw:raw,p_pid:pid,p_proof:proof};
+ }else if(body.action==='forge_craft'){
+  if(!uuid(body.requestId)||typeof body.recipe!=='string'||!/^[a-z_]{3,32}$/.test(body.recipe)||!int(body.batches,1,99))return json(400,{ok:false,error:'request'});
+  name='pfp_forge_craft_v1';args={p_raw:raw,p_pid:pid,p_proof:proof,p_req:body.requestId,p_recipe:body.recipe,p_batches:body.batches};
  }else if(body.action==='order'){
   if(!uuid(body.requestId)||!int(body.gold,0,10000000)||!int(body.rev,0,2147483647))return json(400,{ok:false,error:'request'});
   const o=body.op;let op;
