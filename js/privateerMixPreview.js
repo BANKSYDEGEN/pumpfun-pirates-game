@@ -26,7 +26,7 @@ const dyes = { [COAT]: 'coat', [TRIM]: 'accent', [SHIRT]: 'shirt' };
 // One continuous panel between each pair of rows. Shared rings keep the
 // seams closed as the skeleton bends. Duplicate a ring only for a sharp
 // change in colour, such as a stripe or the folded edge of a cuff.
-function pattern(female, names, id, low, style, withHat, piece = null, choice = 0, detail=false, v9=false) {
+function pattern(female, names, id, low, style, withHat, piece = null, choice = 0, detail=false, v9=false, hand="R") {
   const admiral = style?.cut === 0, jade = style?.cut === 1;
   const raider = style?.cut === 2, pearl = style?.cut === 3;
   const metal = style?.braid || brass, silk = style?.piping || thread;
@@ -433,7 +433,7 @@ function pattern(female, names, id, low, style, withHat, piece = null, choice = 
   }
   if (piece === 'trim' || piece === 'hat') {
     for (const a of [pos,col,joints,weights,tint,hem,faces]) a.length=0;
-    if (piece === 'trim' && choice) privateerTrim({addon:choice,cut:style.cut,female,low,detail,waist,neck,chest,torsoSkin,panel,cord,stud,bones});
+    if (piece === 'trim' && choice) privateerTrim({addon:choice,cut:style.cut,female,low,detail,waist,neck,chest,torsoSkin,panel,cord,stud,bones,hand});
     if (piece === 'hat' && choice>=0) privateerHat({cut:choice,female,low,detail,bones,panel,cord,stud});
   } else if (style) {
     const cut = style.cut, addon = style.addon === 4 ? style.featured : style.addon;
@@ -493,18 +493,18 @@ export function tailoredTop(female,names,id,low,palette={}) {
 }
 
 // QA-only independently bound mesh for a selected accessory; no account or wire state.
-export function previewPiece(female,names,id,low,cut,piece,choice,detail=false) {
+export function previewPiece(female,names,id,low,cut,piece,choice,detail=false,hand='R') {
   if (!['trim','hat'].includes(piece)) return null;
   if (piece==='hat' && (choice<0 || choice>3)) return null;
-  if (piece==='trim' && (choice<1 || choice>3)) return null;
-  return pattern(female,names,id,low,privateerStyle(13+5*cut),false,piece,choice,detail&&!low);
+  if (piece==='trim' && (choice<1 || choice>7)) return null;
+  return pattern(female,names,id,low,privateerStyle(13+5*cut),false,piece,choice,detail&&!low,false,hand);
 }
 
 // Cached independent visual patterns (never combine hats/addons into the coat).
 const splitCache=new Map();
-export function collectionPiece(female,names,id,low,cut,piece,choice,detail=false){
- const key=[female,low,detail,cut,piece,choice,...names].join('/');
- let src=splitCache.get(key);if(!src){src=previewPiece(female,names,id,low,cut,piece,choice,detail);if(!src)return null;
+export function collectionPiece(female,names,id,low,cut,piece,choice,detail=false,hand='R'){
+ const key=[female,low,detail,cut,piece,choice,hand,...names].join('/');
+ let src=splitCache.get(key);if(!src){src=previewPiece(female,names,id,low,cut,piece,choice,detail,hand);if(!src)return null;
   if(splitCache.size>=32)splitCache.delete(splitCache.keys().next().value);splitCache.set(key,src);
  }
  const geo=new THREE.BufferGeometry();for(const [n,a] of Object.entries(src.attributes))geo.setAttribute(n,a);geo.setIndex(src.index);geo.userData.sharedTop=true;geo.computeBoundingSphere();return geo;

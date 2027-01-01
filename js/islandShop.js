@@ -1,3 +1,5 @@
+import {currentTreasureAccessories,readTreasureAccessories} from './treasureAccessories.js';
+import {openTreasureAccessoryDialog,closeTreasureAccessoryDialog} from './treasureAccessoryDialog.js';
 import {retailCheckout} from './retailRegistry.js';
 import { npcLine, endNpcLine } from './npcSpeech.js';
 import { tr, onLanguageChange } from './i18n.js';
@@ -188,7 +190,8 @@ addEventListener('pfp-wardrobe-livery',()=>{if(open&&!wardrobeToneClose)render()
 // Never leave a crew palette or an in-flight wardrobe open under another
 // captain's cached gear after a wallet/device/password identity switch.
 addEventListener('pfp-xp-identity',()=>{
-  if(view.vendor!=='crew'&&view.vendor!=='shipwright')return;
+  closeTreasureAccessoryDialog();
+  if(!['crew','shipwright','accessories','wardrobe'].includes(view.vendor))return;
   if(open)closeShop();else shopVisit++;
 });
 addEventListener('pfp-gear-local', () => { if (open && (view?.tab === 'gear' || view?.tab === 'shoes') && !document.querySelector('.pfp-hatcolor')) render(); }); // a new hat colour / side / skin / hair: redraw the cards (cached)
@@ -302,7 +305,7 @@ function build() {
       await mod.openNewWardrobePreview({parent:root, context: ['wardrobe','crew'].includes(view.vendor) ? view.vendor : view.tab === 'wardrobe' ? 'wardrobe' : view.vendor});
     } catch { if (open && visit === shopVisit) toast('Collection previews are not ready yet'); }
   };
-  addEventListener('keydown', (e) => { if (open && e.key === 'Escape' && !document.querySelector('.pfp-hatcolor, #new-wardrobe-preview, .ship-paint[open]')) { // [Timothy] a colour picker on top closes itself first
+  addEventListener('keydown', (e) => { if (open && e.key === 'Escape' && !document.querySelector('.pfp-hatcolor, #new-wardrobe-preview, .ship-paint[open], #pfp-treasure-jewelry')) { // [Timothy] a colour picker on top closes itself first
     e.stopPropagation();
     if (view.vendor==='pets' && petCounter?.cancelReview()){ e.preventDefault(); return; }
     if (!$('.ishop-confirm', root).classList.contains('hidden')) hideConfirm(); else closeShop(); } }, true);
@@ -341,13 +344,19 @@ function renderCategory(row, field, key) {
   render();
   [...row.querySelectorAll('button')].find(b=>b.dataset[field]===key)?.focus({preventScroll:true});
 }
+function renderTreasureButton(){
+  const title=$('.ishop-title',root);
+  let b=title?.querySelector('[data-treasure-jewelry]');
+  if(!b&&title){b=document.createElement('button');b.type='button';b.dataset.treasureJewelry='';b.textContent='TREASURE JEWELRY';b.className='ishop-act ghost';b.style.minHeight='44px';b.onclick=()=>openTreasureAccessoryDialog(root);title.append(b);}
+  if(b)b.hidden=!['accessories','wardrobe'].includes(view.vendor)||!currentTreasureAccessories()?.enabled;
+}
 function render() {
   shopResults = null;
   const V = VENDORS[view.vendor] || VENDORS.shop;
   root.dataset.vendor = view.vendor; root.dataset.tab = view.tab; root.classList.remove('otto-empty');
   if (view.vendor === 'shipwright') root.setAttribute('aria-describedby','ishop-counter-info');
   else root.removeAttribute('aria-describedby');
-  renderPersonalAura();
+  renderPersonalAura();renderTreasureButton();
   root.style.setProperty('--ishop-awning', V.awning || 'transparent'); root.classList.toggle('stall', !!V.awning);
   $('.ishop-title b', root).textContent = view.title || V.name; $('.ishop-title small', root).textContent = V.pets ? 'Parrot companions · manage your birds in the ship hull' : V.sub;
   const closet = view.tab === 'wardrobe';
@@ -749,12 +758,13 @@ export async function openShop(opts = {}) {
   state = loaded;
   if (!open) shopReturnFocus = trigger;
   open = true; root.classList.remove('hidden'); document.documentElement.classList.add('shop-open'); render();
+  if(['accessories','wardrobe'].includes(v))readTreasureAccessories().then(()=>{if(open&&visit===shopVisit)renderTreasureButton();});
   $(view.tab === 'wardrobe' && $('.ishop-look',root) ? '.ishop-look' : '.ishop-x', root)?.focus({preventScroll:true});
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: true, vendor: v } })); } catch {}
   return true;
 }
 export function closeShop() {
-  if (!open) return; endNpcLine('keeper'); physicalCounter=false;shopVisit++;
+  if (!open) return; closeTreasureAccessoryDialog(); endNpcLine('keeper'); physicalCounter=false;shopVisit++;
   // Revoke the preview jobs synchronously before releasing the game input
   // lock. Deferred GPU disposal must not block the close click itself.
   releaseGearPreviews();

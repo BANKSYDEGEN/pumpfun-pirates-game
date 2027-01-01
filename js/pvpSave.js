@@ -1502,7 +1502,8 @@ async function retailApi(action,body={},timeout=6500){
 export const retailState=()=>retailApi('state');
 export const foodEat=body=>retailApi('eat',body);
 export const forgeScope=()=>retailScope();
-export const forgeState=()=>retailApi('forge_state');
+export const forgeState=async()=>{const r=await retailApi('forge_state_v2');return r?.ok===true?r:retailApi('forge_state');};
+export const treasureAccessoryPreference=body=>retailApi('treasure_accessory',body);
 export const forgeCraft=body=>retailApi('forge_craft',body);
 async function retailChestReceipt(kind,ref){
  if(!validChestRef(kind,ref))return [];

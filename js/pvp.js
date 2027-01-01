@@ -1,3 +1,6 @@
+import { setupTreasureAccessories,accessoryWire,accessoriesFromWire,clearTreasureAccessories,readTreasureAccessories } from './treasureAccessories.js';
+import { refreshTreasureLook } from './pirateGear.js';
+import { treasureAccessoryPreference } from './pvpSave.js';
 import {PILLY_FLEET_PROTOCOL,readFleetAdmission,canSpawnFleet,canReadFleetTag} from './pillyFleetGate.js';
 import {PILLY_FLEET,fleetBotId,fleetBotClass,fleetSpec,nextFleetPatrol} from './pillyFleet.js';
 import { populationEnabled } from './worldPopulation.js';
@@ -268,6 +271,7 @@ export function createPvp(K) {
     // Group-owner startup has no shop catalog in its legacy shared-save
     // reply. Restore the separate cosmetic without blocking Harbor entry.
     if(r.source==='group'||shopCache().crewOutfitTone)crewTone.read();
+    readTreasureAccessories();
     refreshHolder();
     return profile;
   }
@@ -339,6 +343,8 @@ export function createPvp(K) {
   const crewShopGear=()=>({...profile.gear,crewoutfitColor:hasCrewTone()?crewTone.current().index:0});
   const applyCrewUniform=()=>setCrewLoadout(crewShopGear());
   addEventListener('pfp-xp-identity',crewTone.clear);
+  setupTreasureAccessories({request:treasureAccessoryPreference,capture:captureInventoryOwner,onChange:refreshTreasureLook});
+  addEventListener('pfp-xp-identity',clearTreasureAccessories);
   function gearChanged() { try { setLocalGear({ ...profile.gear }); } catch (e) { console.warn('[gear]', e); } applyCrewUniform(); boostSrc(); } // [v105] Timothy's js/pirateGear.js: saves + re-dresses your on-foot pirate + your captain (fires 'pfp-gear')
   // [Emerly] ITEM SKILL BOOSTS: what you wear ∩ what the server says you own (owner = everything, still capped)
   function boostSrc() { try { setBoostSource({ gear: { ...(profile.gear || {}) }, owned: profile.gearOwned || [], owner: !!ownerAllSkins() }); } catch (e) { console.warn('[boosts]', e); } }
@@ -1350,12 +1356,12 @@ export function createPvp(K) {
     // [Timothy] their shop gear ('gr', static field: sent on join / change + the transport's 3 s static refresh). Validated against
     // GEAR_RENDERS; even default gear gets the owner's actual V7 captain at the wheel.
     // Their clothes take the colours of the ship skin they already send ('sk', validated above): no extra field.
-    const gw = cleanWire(m.gr), ec = eyeOf(m.ec), nt=collectionTrimFromWire(m.nc),gk = gw + '|' + sk + '|' + ec+'|'+nt;
+    const gw = cleanWire(m.gr), ec = eyeOf(m.ec), nt=collectionTrimFromWire(m.nc),tj=accessoriesFromWire(m.tj),gk = gw + '|' + sk + '|' + ec+'|'+nt+'|'+accessoryWire(tj);
     const changed = p.gk !== gk;
     if (changed) { p.gk = gk;
       // their chosen skin + hair colour ride in the wire (gear.skinColor / hairColor, validated) and applyGear paints them (setBodyLook);
       // DEFAULT colours stay the canonical owner defaults, never an id-hashed crew look.
-      const gg = { ...gearFromWire(gw), eyeColor: ec,trim:nt };
+      const gg = { ...gearFromWire(gw), eyeColor: ec,trim:nt,treasureRing:tj.ring,treasureNecklace:tj.necklace };
       // Empty gr is the owner's DEFAULT character, not a random crew captain.
       p.captain = { v: 1, remote: true, voiceId: m.i, gear: gg, skin: sk, look: {} };
       if (p.ship?.mesh && p.key === key) {
@@ -2354,7 +2360,7 @@ export function createPvp(K) {
     const pl = P(), lv = getRunLevels();
     const m = { i: myId, l: me.life, x: r1(pl.x), z: r1(pl.z), y: r2(pl.yaw), v: r1(pl.speed), t: r2(pl.turn || 0), h: Math.round(pl.hp), m: pl.maxHp, a: me.dead || !pl.alive ? 0 : 1, p: me.protect > 0 ? 1 : 0,
       bt: me.bounty, n: name, lv: UPGRADES.map(u => lv[u.id] || 0), sk: skinId(), pc: myPc(), k: me.kills, d: me.deaths, g: me.gold, K: lifeK(), D: lifeD(), bK: boardK(), bD: boardD() };
-    const lg = getLocalGear(), gw = gearToWire(lg); m.gr = gw;m.nc=collectionTrimWire(lg.trim);m.ncc=crewNewTrimWire();{const co=crewOutfitToneToWire();if(co!=='0'||sentCO){m.co=co;sentCO=true;}}m.ec = lg.eyeColor | 0; sentGear = true; { const cw = crewToWire(); if (cw || sentCrew) { m.cr = cw; sentCrew = true; } } { const cc = crewColorToWire(); if (cc || sentCC) { m.cc = cc; sentCC = true; } } // [Timothy] cr = your crew's loadout (js/crewLoadout.js) // [v115] ec = eye colour (own static field: 'gr' unchanged for old builds) // Always include owner defaults, so taking items off also reaches everyone.
+    const lg = getLocalGear(), gw = gearToWire(lg); m.gr = gw;m.nc=collectionTrimWire(lg.trim);m.tj=accessoryWire({ring:lg.treasureRing,necklace:lg.treasureNecklace});m.ncc=crewNewTrimWire();{const co=crewOutfitToneToWire();if(co!=='0'||sentCO){m.co=co;sentCO=true;}}m.ec = lg.eyeColor | 0; sentGear = true; { const cw = crewToWire(); if (cw || sentCrew) { m.cr = cw; sentCrew = true; } } { const cc = crewColorToWire(); if (cc || sentCC) { m.cc = cc; sentCC = true; } } // [Timothy] cr = your crew's loadout (js/crewLoadout.js) // [v115] ec = eye colour (own static field: 'gr' unchanged for old builds) // Always include owner defaults, so taking items off also reaches everyone.
     const dk = window.PFP?.dock; if (dk?.on) Object.assign(m, dk.netState()); // [Emerly] harbor room: dk = moored berth, ft = on-foot pose (nothing outside the harbor)
     if (ADM.frozen) m.fz = 1; // [admin-menu] everyone tints you icy (cosmetic; the freeze itself is server-side)
     if (shared) { if(hb.fleetAdmission||sentFleetAdmission){m.pfv=hb.fleetAdmission?PILLY_FLEET_PROTOCOL:0;m.pfe=hb.fleetAdmission?.epoch||null;sentFleetAdmission=true;} m.hj = hb.hj; m.ai = isHost && performance.now() >= hb.listenUntil ? aiRows() : 0; m.um = unmannedLocal() ? 1 : 0; } // [backpack-pvp] um: my ship is parked / unmanned (shielded) // [v99] host order + the host's AI ships (0 = none: overwrites a stale list)

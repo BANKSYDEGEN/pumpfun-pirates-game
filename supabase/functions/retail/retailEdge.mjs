@@ -30,8 +30,13 @@ export async function retailAction({db,sha256,json},body){
  }else if(body.action==='eat'){
   if(!uuid(body.requestId)||typeof body.item!=='string'||!(/^(fish:(minnow|perch|snapper|eel|pike|carp|koi|leviathan)|isl:(shore_crab|blue_claw_crab|spiny_king_crab|golden_emperor_crab|cottage_spiced_rum|reserve_spiced_rum))$/).test(body.item))return json(400,{ok:false,error:'not food'});
   name='pfp_food_eat_v1';args={p_raw:raw,p_pid:pid,p_proof:proof,p_req:body.requestId,p_item:body.item};
- }else if(body.action==='forge_state'){
-  name='pfp_forge_state_v1';args={p_raw:raw,p_pid:pid,p_proof:proof};
+ }else if(body.action==='treasure_accessory'){
+  const slot=body.slot,item=body.item;
+  const write=slot!==undefined||item!==undefined||body.scope!==undefined;
+  if(write&&(!(slot==='ring'&&['none','treasure_silver_ring','treasure_gem_ring'].includes(item)||slot==='necklace'&&['none','treasure_jewel_chain','treasure_idol_pendant'].includes(item))||body.scope!==pid))return json(409,{ok:false,error:'invalid or changed pirate'});
+  name='pvp_treasure_accessory';args={p_raw:raw,p_expected:pid,p_slot:write?slot:null,p_item:write?item:null,p_login_hash:proof};
+ }else if(body.action==='forge_state'||body.action==='forge_state_v2'){
+  name=body.action==='forge_state_v2'?'pfp_forge_state_v2':'pfp_forge_state_v1';args={p_raw:raw,p_pid:pid,p_proof:proof};
  }else if(body.action==='forge_craft'){
   if(!uuid(body.requestId)||typeof body.recipe!=='string'||!/^[a-z_]{3,32}$/.test(body.recipe)||!int(body.batches,1,99))return json(400,{ok:false,error:'request'});
   name='pfp_forge_craft_v1';args={p_raw:raw,p_pid:pid,p_proof:proof,p_req:body.requestId,p_recipe:body.recipe,p_batches:body.batches};

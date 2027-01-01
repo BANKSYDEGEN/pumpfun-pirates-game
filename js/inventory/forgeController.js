@@ -17,7 +17,7 @@ export function createForgeController({scope,reach,load,order,update=()=>{},stor
   }return best;}catch{return null;}
  }
  function view(){const pending=readPending(ownerScope);
-  return {state,recipes:FORGE_RECIPES,pending,busy,reach:reach()===true};
+  return {state,recipes:state?FORGE_RECIPES.filter(r=>state.recipeIds.includes(r.id)):[],pending,busy,reach:reach()===true};
  }
  async function refresh(){
   const s=await current();if(!s){ownerScope=null;state=null;return false;}
@@ -48,7 +48,7 @@ export function createForgeController({scope,reach,load,order,update=()=>{},stor
   busy=true;try{
    const s=await current();if(!s||s!==ownerScope||!state)return {status:'identity_changed'};
    if(readPending(s))return {status:'recover_pending'};
-   const c=forgeRecipe(id);if(!forgeBatch(c,batches))return {status:'bad_recipe'};
+   const c=forgeRecipe(id);if(!forgeBatch(c,batches)||!state.recipeIds.includes(id))return {status:'bad_recipe'};
    if(c.kind==='gear'&&(state.owner||state.gear[c.output]))return {status:'already_owned'};
    if(state.stock[c.input]<batches*c.cost)return {status:'not_enough_material'};
    const p={requestId:uuid(),recipe:id,batches,t:Date.now()};if(!UUID.test(p.requestId))return {status:'storage_unavailable'};

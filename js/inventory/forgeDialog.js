@@ -16,7 +16,7 @@ export function createForgeDialog({controller,document=globalThis.document}){
  async function run(job){
   if(busy)return;
   busy=true;message='Waiting for the blacksmith’s receipt…';redraw();
-  try{const r=await job();message=messages[r?.status]||'Crafting unavailable.';if(r?.status==='finished'&&r.receipt.kind==='gear')message=r.receipt.output.startsWith('gear:flag:')||r.receipt.output.startsWith('gear:figure:')?'Unlocked! Equip the decoration at your ship wardrobe.':'Unlocked! Equip your reward at Accessories or your wardrobe.';}
+  try{const r=await job();message=messages[r?.status]||'Crafting unavailable.';if(r?.status==='finished'&&r.receipt.kind==='gear')message=r.receipt.output.startsWith('gear:flag:')||r.receipt.output.startsWith('gear:figure:')?'Unlocked! Equip the decoration at your ship wardrobe.':r.receipt.output.startsWith('gear:trim:treasure_')?'Unlocked! Open Treasure Jewelry at Accessories or your wardrobe.':'Unlocked! Equip your reward at Accessories or your wardrobe.';}
   catch{message=messages.receipt_unknown;}
   finally{busy=false;if(open)redraw();}
  }

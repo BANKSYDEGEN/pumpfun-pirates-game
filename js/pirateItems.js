@@ -1,3 +1,4 @@
+import {ACCESSORY_ROWS} from './treasureAccessories.js';
 import {ultraOutfitter, finishUltraWardrobe,v9BadgeSurface} from './wardrobeUltra.js';
 import {COLLECTION_ROWS,collectionItem} from './collectionAuthority.js';
 import { finishCape } from './capeEmbroidery.js';
@@ -34,7 +35,7 @@ import { gfxFlags } from './phoneMode.js';
 import { BOOT_CUT, BOOT5, bootKeep, bootHides, fitV7MaleSole, fitCavalierBootBinding } from './bootPeg.js';   // [Raul items redo] boots x peg legs   // [Raul gear colours] helmet + mask hat colours
 
 const DIR = 'assets/pirates/items/', HY = 1.12;
-export const ITEM_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'shoulder', 'eyes', 'face', 'base', 'beard', 'ears', 'teeth', 'boots', 'cape','trim'];   // [Raul shop items 2] + beard / ears / teeth / boots / cape
+export const ITEM_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'shoulder', 'eyes', 'face', 'base', 'beard', 'ears', 'teeth', 'boots', 'cape','trim','treasureRing','treasureNecklace'];   // [Raul shop items 2] + beard / ears / teeth / boots / cape
 // [v123] Raul's per-body v5 fits (raul_polish): assets/pirates/items/v5/<id>_<male|female>_<hi|lo>.glb, pre-fitted in the v5 bind space
 // (no v5Fwd / v5Hat), skinned or rigid on bone 'head'; v5hide = his hide rules (v4 space, evaluated through v5Inv like the rest)
 const V5DIR = DIR + 'v5/', v5files = (id) => Object.fromEntries(['male', 'female'].map((b) => [b, { hi: `${V5DIR}${id}_${b}_hi.glb`, lo: `${V5DIR}${id}_${b}_lo.glb` }]));
@@ -137,6 +138,7 @@ export const ITEMS = [
 ];
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((d) => [d.id, d]));
 for(const r of COLLECTION_ROWS)if(r.slot!=='scuba')ITEM_BY_ID[r.id]={id:r.id,name:r.label,slot:r.slot==='hat'?'head':r.slot,hide:[],v5:true,v5hide:[],longCoat:r.slot==='outfit',privateer:r,v5cloth:r.slot==='outfit'};
+for(const a of ACCESSORY_ROWS)ITEM_BY_ID[a.id]={id:a.id,name:a.label,slot:a.slot==='ring'?'treasureRing':'treasureNecklace',hide:[],v5:true,v5hide:[],privateer:{id:a.id,label:a.label,slot:'trim',trim:a.piece}};
 export const itemsForSlot = (slot) => ITEMS.filter((d) => d.slot === slot && !d.v5only);
 
 // [Raul clothes v5] cover mask: body (or base-outfit) verts lying just behind a worn v5 garment, at least CLOTH.in from its hems (_HEM).
@@ -1038,7 +1040,7 @@ async function build(p, def, opts) {
     if(!p.v7)throw Error('Privateers require native rig');
     const art=await import('./privateerMixPreview.js');
     const geo=r.slot==='outfit'?art.tailoredTop(p.female,names,'suit',low,{style:13+r.cut*5,hideHat:true,atelier:ultraOutfitter(p),v9:!!p.v9})
-      :art.collectionPiece(p.female,names,'suit',low,opts.colors?.cut||0,r.slot==='hat'?'hat':'trim',r.hat??r.trim,ultraOutfitter(p)||v9BadgeSurface(p,def.id));
+      :art.collectionPiece(p.female,names,'suit',low,opts.colors?.cut||0,r.slot==='hat'?'hat':'trim',r.hat??r.trim,ultraOutfitter(p)||v9BadgeSurface(p,def.id),opts.colors?.hand||'R');
     if(!geo)throw Error('Privateer item fit unavailable');
     const mat=wardrobeMaterial({},low,true); if(!low)finishGear(mat,r.slot+' '+r.id);
     const m=new THREE.SkinnedMesh(geo,mat);m.name='item_'+r.id;m.frustumCulled=false;m.castShadow=!low&&body.castShadow;m.receiveShadow=!low&&body.receiveShadow;m.userData.ownGeo=true;
@@ -2897,7 +2899,7 @@ export async function fitCrewTemplate(p, dress) {
 // These head-bound pieces have no clothing masks or hair displacement.
 // Changing them must not rebuild the body, braid, pants and boot indices.
 function updateCoverage(p, slot) {
-  if (p.v7 && ['eyes','ears','teeth','beard'].includes(slot)) return;
+  if (p.v7 && ['eyes','ears','teeth','beard','treasureRing','treasureNecklace'].includes(slot)) return;
   const fit = crewFits.get(p);
   if (fit) fit.dirty = true;
   else applyHide(p);

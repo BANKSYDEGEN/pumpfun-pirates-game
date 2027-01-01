@@ -1,3 +1,4 @@
+import {treasureRing,treasureNecklace} from './treasureJewelryArt.js';
 // Dress pieces share the coat's skeleton, draw call and two levels of detail.
 // Zero hem distance keeps small fittings out of the body occlusion mask.
 const { sin, cos, PI, abs, max } = Math;
@@ -5,7 +6,9 @@ const turn = 2*PI;
 const gold = '#f6bc50', gilt = '#ffe697', bronze = '#a0571e';
 const ink = '#141626', pearl = '#fff6df';
 
-export function privateerTrim({addon,cut,female,low,detail=false,waist,neck,chest,torsoSkin,panel,cord,stud,bones}) {
+export function privateerTrim({addon,cut,female,low,detail=false,waist,neck,chest,torsoSkin,panel,cord,stud,bones,hand="R"}) {
+  if(addon===4||addon===5)return treasureRing({addon,female,low,hand,bones,panel});
+  if(addon===6||addon===7)return treasureNecklace({addon,female,low,chest,waist,torsoSkin,panel,cord,stud});
   const count = low ? 12 : 24;
   const scale = female ? .93 : 1;
   const red = cut === 2 ? '#cd2136' : '#bb1632';

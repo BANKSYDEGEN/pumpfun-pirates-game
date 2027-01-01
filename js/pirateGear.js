@@ -1,3 +1,4 @@
+import {ACCESSORY_ROWS,accessoryChoice,currentTreasureAccessories} from './treasureAccessories.js';
 import {COLLECTION_ROWS,collectionItem,sanitizeCollectionGear} from './collectionAuthority.js';
 import { eyeGeometry } from './eyewearFit.js';
 import { fitHeadwear } from './headwearFit.js';
@@ -201,7 +202,7 @@ const raulOf = (p, key) => {
   }
   return RAUL[key] || (p?.v5 ? RAUL5[key] : null);
 };
-const RAUL_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'eyes', 'face', 'beard', 'ears', 'teeth', 'boots', 'cape', 'shoulder', 'base', 'trim'];   // [V6 store] + 'base' = the pants (V6 bodies only; v5 keeps its auto base outfit)   // [Raul shop items 2] + his new slots
+const RAUL_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'eyes', 'face', 'beard', 'ears', 'teeth', 'boots', 'cape', 'shoulder', 'base', 'trim', 'treasureRing','treasureNecklace'];   // [V6 store] + 'base' = the pants (V6 bodies only; v5 keeps its auto base outfit)   // [Raul shop items 2] + his new slots
 const _bc = new THREE.Color();
 // [Raul items redo] BANKSY (3:14 PM 2026-11-04): every beard colour MATCHES the pirate's hair colour options. The keyed beards take the exact
 // HAIR + BEARD swatch the player picked (DEFAULT = the pirate's own baked hair colour, as the hair shows it; no honey default, no lift) and
@@ -239,9 +240,11 @@ export function normalizeGear(g) {
   o.body = s.body === 1 || s.body === '1' || s.body === 'f' || s.body === true ? 1 : 0;
   o.carrySword = carryPick(s.carrySword, SWORD_IDS); o.carryMusket = carryPick(s.carryMusket, MUSKET_IDS);   // [Raul carry] what you carry on foot
   if (s.carryCrew === 1) { o.carryCrew = 1; if (s.carryHand === 'L' || s.carryHand === 'R') o.carryHand = s.carryHand; }   // [crew-weapons-swap] crew: hand from captain's hook; sword IN that hand, musket on back
+  o.treasureRing=accessoryChoice('ring',s.treasureRing)?s.treasureRing:'none';
+  o.treasureNecklace=accessoryChoice('necklace',s.treasureNecklace)?s.treasureNecklace:'none';
   return o;
 }
-const gearKey = (g) => Object.keys(GEAR_DEFAULTS).map((k) => g[k]).join('|') + '|' + LOOK_KEYS.map((k) => g[k] ?? '').join('|');
+const gearKey = (g) => Object.keys(GEAR_DEFAULTS).map((k) => g[k]).join('|') + '|' + LOOK_KEYS.map((k) => g[k] ?? '').join('|')+'|'+g.treasureRing+'|'+g.treasureNecklace;
 export const isDefaultGear = (g) => Object.keys(GEAR_DEFAULTS).every((k) => !gearRenders(k, g?.[k])) && !(g?.skinColor > 0) && !(g?.hairColor > 0) && !(g?.body > 0) && !(g?.eyeColor > 0);
 
 // ---------- network: the equipped gear as ONE short string ('gr' in the PvP / harbor state, js/transport.js STATIC) ----------
@@ -320,7 +323,7 @@ const holiday = id => id === 'santa_hat' || id === 'elf_hat';
 export function chooseHat(id) {
   setLocalGear({ hat: id, holidayChoice: true });
 }
-export function getLocalGear() { const g = sanitizeCollectionGear(localGear0(),['hat','outfit','trim','scuba']); g.carrySword = _carry.sword; g.carryMusket = _carry.musket; return g; }
+export function getLocalGear() { const g = sanitizeCollectionGear(localGear0(),['hat','outfit','trim','scuba']); g.carrySword = _carry.sword; g.carryMusket = _carry.musket; const eq=currentTreasureAccessories()?.equipped;g.treasureRing=eq?.ring||'none';g.treasureNecklace=eq?.necklace||'none';return g; }
 function localGear0() {
   const c = _mem || (_mem = readSave());
   if (!c || !c.gearV) return normalizeGear(c ? pickLook(c) : null);   // the look (skin / hair / sides) is kept even before any gear
@@ -339,6 +342,7 @@ function redressLocal() {
   for (const r of LOCAL) { let o = r; while (o.parent) o = o.parent; if (!o.isScene) { LOCAL.delete(r); continue; } applyGear(r, g, c); }   // gone = dropped
   return g;
 }
+export function refreshTreasureLook(){const g=redressLocal();try{window.dispatchEvent(new CustomEvent('pfp-gear-local',{detail:g}));}catch{}return g;}
 // after shop_equip / a hat colour pick: { hat, outfit, eyes, parrot, hook, hatColor } (missing keys keep what you wear)
 export function setLocalGear(gear) {
   if (gear && ('sword' in gear || 'musket' in gear)) setCarriedWeapons({ sword: gear.sword, musket: gear.musket }, 'profile');   // [Raul carry] js/pvp.js gearChanged passes the whole profile gear
@@ -355,7 +359,7 @@ export function setLocalGear(gear) {
 function fromProfile(gear) {
   if (!gear || typeof gear !== 'object') return;
   setCarriedWeapons({ sword: gear.sword, musket: gear.musket }, 'profile');   // [Raul carry] your WEAPON STORE pick
-  const cur = getLocalGear(), g = normalizeGear({ ...gear, ...pickLook(cur) });   // the free look stays on this device
+  const cur = getLocalGear(), g = normalizeGear({ ...gear, ...pickLook(cur),treasureRing:cur.treasureRing,treasureNecklace:cur.treasureNecklace });   // the free look stays on this device
   if (g.hat === 'none' && holiday(cur.hat)) g.hat = cur.hat;
   if (gearKey(g) === gearKey(cur) && (_mem?.gearV)) return;
   setLocalGear(g);
@@ -363,7 +367,7 @@ function fromProfile(gear) {
 if (typeof window !== 'undefined') {
   addEventListener('pfp-gear', (e) => { try { fromProfile(e.detail?.gear); } catch (err) { console.warn('[gear]', err); } });
   // the v102 hook (js/pirates.js / js/dock/index.js call it for YOUR pirates): your gear + hat colour + ship skin colours
-  window.applyPirateGear = (obj, gear) => { applyGear(obj, { ...normalizeGear(gear), ...pickLook(getLocalGear()) }, getLocalColors()); markLocal(obj); return true; };
+  window.applyPirateGear = (obj, gear) => { const current=getLocalGear();applyGear(obj, { ...normalizeGear(gear), ...pickLook(current),treasureRing:current.treasureRing,treasureNecklace:current.treasureNecklace }, getLocalColors()); markLocal(obj); return true; };
 }
 // your ship skin changed (main.js calls this; cheap no-op when unchanged): your clothes take its colours at once
 let lastPalette=null;
@@ -708,7 +712,12 @@ function syncRaul(p, gear, colors, ticket) {
   // [Raul clothes v5] every dressed v5 pirate wears his base outfit mesh (pants, belt, sash, boots, her wrap top); crews keep the baked body
   if (p.v5 && !p.v6 && !p.forCrew && !p.raulKeys.base && RAUL_ITEMS.cloth_base)   // [V6 store] V6: barefoot in the white underwear unless you wear shop pants / shoes
     { p.raulKeys.base = 'cloth_base'; jobs.push(raulEquip(p, 'cloth_base').catch((e) => { console.warn('[gear] base outfit', e); p.raulKeys.base = ''; })); }
-  for (const slot of Object.keys(GEAR_DEFAULTS)) { if (slot === 'beard' && p.female && !BEARD_ON_FEMALE) continue; if (slot === 'ears' && gear.hat === 'mask_luchador') continue; const r = raulOf(p, `${slot}:${gear[slot]}`); if (r) want[rv(r[0], gear)] = r; }   // [Raul shop2 fixes] no beard on a female body; [Raul teeth/ears redo] the hood covers the ears, so no earrings under the luchador mask
+  for (const slot of Object.keys(GEAR_DEFAULTS)) { if (slot === 'beard' && p.female && !BEARD_ON_FEMALE) continue; if (slot === 'ears' && gear.hat === 'mask_luchador') continue; if(slot==='trim'&&gear.trim==='privateer_chain'&&gear.treasureNecklace!=='none'&&!p.forCrew)continue; const r = raulOf(p, `${slot}:${gear[slot]}`); if (r) want[rv(r[0], gear)] = r; }   // [Raul shop2 fixes] no beard on a female body; [Raul teeth/ears redo] the hood covers the ears, so no earrings under the luchador mask
+  if(p.v7&&!p.forCrew){
+    for(const [slot,key] of [['ring','treasureRing'],['necklace','treasureNecklace']]){
+      const a=ACCESSORY_ROWS.find(r=>r.slot===slot&&r.id===gear[key]);if(a)want[key]=[key,a.id,g=>({cut:collectionItem(g.outfit)?.cut||0,hand:g.hook!=='none'&&g.hookSide==='R'?'L':'R'})];
+    }
+  }
   for (const rs of RAUL_SLOTS) { if (rs === 'base' && !p.v6) continue;   // [V6 store] (v5: the auto base outfit owns that slot)
     const r = want[rs], id = r && rv(r[1], gear), cols = r && r[2] ? r[2](gear, colors, p) : null, k = r ? id + JSON.stringify(cols) + (r[3]?.gold ? 'g' : '') : '';
     if ((p.raulKeys[rs] || '') === k) continue; p.raulKeys[rs] = k;

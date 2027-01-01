@@ -1,3 +1,4 @@
+import {TREASURE_EXACT_RECIPES} from './treasureExactRecipes.js';
 import {TREASURE_FORGE_RECIPES,TREASURE_FORGE_INPUTS} from './treasureForgeRecipes.js';
 // Completely in-game material exchange. No currency, wallet or ammunition
 // meters. All actual recipes are revalidated against the server's fixed list.
@@ -15,7 +16,7 @@ export const FORGE_RECIPES=Object.freeze([
  recipe('gold_double','isl:cave_gold_nugget',2,'gear:ears:earring_double',1,'Double gold earrings','Unlock · equip at Accessories Store','gear'),
  recipe('gold_hook','isl:cave_gold_nugget',9,'gear:hook:hook_gold',1,'Gold hook','Unlock · equip at Accessories Store','gear'),
  recipe('gold_flag','isl:cave_gold_nugget',25,'gear:flag:flag_gold',1,'Golden skull flag','Unlock · equip at your ship wardrobe','gear'),
- ...TREASURE_FORGE_RECIPES
+ ...TREASURE_FORGE_RECIPES, ...TREASURE_EXACT_RECIPES
 ]);
 export const FORGE_INPUTS=Object.freeze({
  'isl:iron_ore':'Iron Ore','isl:refined_saltpeter':'Refined Saltpeter','isl:cave_gold_nugget':'Cave Gold Nugget',...TREASURE_FORGE_INPUTS
@@ -24,14 +25,16 @@ export const FORGE_IDS=Object.freeze(FORGE_RECIPES.map(r=>r.id));
 export function forgeRecipe(id){return FORGE_RECIPES.find(r=>r.id===id)||null;}
 export function forgeBatch(r,n){return !!r&&Number.isInteger(n)&&n>=1&&n<=(r.kind==='gear'?1:99);}
 export function readForgeState(s){
- if(s?.ok!==true||!Array.isArray(s.recipes)||s.recipes.length!==FORGE_RECIPES.length||!s.stock||!s.held||!s.gear||typeof s.owner!=='boolean')return null;
- for(const r of FORGE_RECIPES){const v=s.recipes.find(x=>x.id===r.id);
+ const base=FORGE_RECIPES.length-TREASURE_EXACT_RECIPES.length;
+ const advertised=s?.recipes?.length===base?FORGE_RECIPES.slice(0,base):FORGE_RECIPES;
+ if(s?.ok!==true||!Array.isArray(s.recipes)||s.recipes.length!==advertised.length||!s.stock||!s.held||!s.gear||typeof s.owner!=='boolean')return null;
+ for(const r of advertised){const v=s.recipes.find(x=>x.id===r.id);
   if(!v||v.input!==r.input||v.cost!==r.cost||v.output!==r.output||v.qty!==r.qty||v.kind!==r.kind)return null;
   if(r.kind==='gear'&&typeof s.gear[r.output]!=='boolean')return null;
  }
  for(const k of Object.keys(FORGE_INPUTS))if(!Number.isSafeInteger(s.stock[k])||s.stock[k]<0)return null;
- for(const r of FORGE_RECIPES)if(r.kind==='stock'&&(!Number.isSafeInteger(s.held[r.output])||s.held[r.output]<0))return null;
- return {stock:{...s.stock},held:{...s.held},gear:{...s.gear},owner:s.owner};
+ for(const r of advertised)if(r.kind==='stock'&&(!Number.isSafeInteger(s.held[r.output])||s.held[r.output]<0))return null;
+ return {recipeIds:advertised.map(r=>r.id),stock:{...s.stock},held:{...s.held},gear:{...s.gear},owner:s.owner};
 }
 export function validForgeReceipt(r,p){
  const c=forgeRecipe(p?.recipe);

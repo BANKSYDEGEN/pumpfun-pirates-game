@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {TREASURE_EXACT_RECIPES} from '../js/inventory/treasureExactRecipes.js';
 import {FORGE_RECIPES,FORGE_INPUTS,readForgeState,forgeRecipe,validForgeReceipt} from '../js/inventory/forgeRecipes.js';
 import {createForgeController} from '../js/inventory/forgeController.js';
 import {forgePrompt,EMBER_FORGE,atForge} from '../js/inventory/forgePosition.js';
@@ -13,8 +14,10 @@ const receipt=p=>{const r=forgeRecipe(p.recipe);return {ok:true,...p,input:r.inp
 test('exact server recipe contract including treasure and real bag/gear keys',()=>{
  const sql=readFileSync(new URL('../supabase/migrations/20270101034426_cape_ember_forge_v1441_receipts.sql',import.meta.url),'utf8');
  const rows=[...sql.matchAll(/\('([a-z_]+)','((?:isl|val):[a-z_]+)',(\d+),'((?:gear|val):[a-z_:0-9]+)',(\d+),'(stock|gear)'\)/g)].map(x=>({id:x[1],input:x[2],cost:+x[3],output:x[4],qty:+x[5],kind:x[6]}));
- assert.equal(rows.length,FORGE_RECIPES.length);assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
- assert.deepEqual(rows,FORGE_RECIPES.map(({id,input,cost,output,qty,kind})=>({id,input,cost,output,qty,kind})));
+ const legacy=FORGE_RECIPES.slice(0,-TREASURE_EXACT_RECIPES.length);
+ assert.equal(rows.length,legacy.length);assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
+ assert.deepEqual(rows,legacy.map(({id,input,cost,output,qty,kind})=>({id,input,cost,output,qty,kind})));
+ const old=state();old.recipes=legacy;assert.equal(readForgeState(old).recipeIds.length,legacy.length);
  assert.ok(readForgeState(state()));const bad=state();bad.recipes=bad.recipes.slice(1);assert.equal(readForgeState(bad),null);
  assert.equal(validForgeReceipt({...receipt({recipe:'iron_parts',batches:1,requestId:req}),qty:50},{recipe:'iron_parts',batches:1,requestId:req}),false);
 });
