@@ -18,7 +18,7 @@ export async function openTreasureAccessoryDialog(parent){
  function redraw(message=''){
   if(own!==epoch||modal!==root)return;
   const s=currentTreasureAccessories();panel.replaceChildren(el('h2','TREASURE JEWELRY'),el('p','Wear one ring and one crafted necklace. A crafted necklace hides your existing pearl chain without changing its saved selection.'),button('Close',closeTreasureAccessoryDialog));
-  const status=el('p',message||(!s?.enabled?'Jewelry unavailable.':'Craft treasure at Camp Ember to unlock more jewelry.'));status.setAttribute('role','status');panel.append(status);
+  const status=el('p',message||(!s?.enabled?'Jewelry unavailable.':'Take treasure to the Blacksmith to craft more jewelry.'));status.setAttribute('role','status');panel.append(status);
   if(!s?.enabled)return;
   for(const slot of ['ring','necklace']){
    panel.append(el('h3',slot==='ring'?'Ring':'Necklace'));

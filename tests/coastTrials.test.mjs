@@ -277,10 +277,10 @@ test('Silas is a named, animated keeper who faces the visitor and hails once per
     const pos=[EMBER.x+x,EMBER.z+z];
     a.onPlayer(pos,t,api,model);model.tick(t,{x:pos[0],z:pos[1]});
   };
-  visit(5,0,0);me.grounded=false;visit(10,0,1);assert.equal(calls,0);
-  me.grounded=true;visit(10,0,2);visit(10,0,3);
+  visit(5,0,0);me.grounded=false;visit(WATCH.x+1.8,0,1);assert.equal(calls,0);
+  me.grounded=true;visit(WATCH.x+1.8,0,2);visit(WATCH.x+1.8,0,3);
   assert.ok(k.near.rotation.y<Math.PI/2);assert.equal(calls,1);
-  visit(0,0,4);visit(10,-4,5);visit(10,-4,6);
+  visit(0,0,4);visit(WATCH.x+1.8,-4,5);visit(WATCH.x+1.8,-4,6);
   assert.ok(k.near.rotation.y>Math.PI/2);assert.equal(calls,2);
   model.onDispose();assert.equal(k.near.parent,null);
 });

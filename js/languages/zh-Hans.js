@@ -575,6 +575,7 @@ export default [
   ["nell’s canoe · casting head", "内尔的独木舟 · 抛竿处"],
   ["silas wick · cape ember", "塞拉斯·威克 · 余烬角"],
   ["silas wick · blacksmith", "塞拉斯·威克 · 铁匠铺"],
+  ["blacksmith", "铁匠铺"],
   ["blacksmith · signal station", "铁匠铺 · 信号站"],
   ["four lights", "四处灯火"],
   ["boone · crimson wharf", "布恩 · 绯红码头"],

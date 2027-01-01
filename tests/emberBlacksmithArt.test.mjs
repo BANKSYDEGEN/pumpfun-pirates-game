@@ -37,6 +37,7 @@ test('registers original Cape Ember signal ID and coordinates independently of f
  assert.ok(decks.every(d=>d.y>=EMBER.y));
  const q=h.INTERACT[0];assert.equal(q.id,'cape_ember');assert.equal(q.area,'cape_ember');assert.equal(q.z,EMBER.z+WATCH.z);assert.equal(q.x,EMBER.x+WATCH.x+1.85);assert.match(q.label,/SILAS WICK.*SIGNAL DRILL/);
  assert.equal(keeperStyle.id,'silas_wick');
+ assert.ok(decks[0].x-decks[0].hw-(decks[1].x+decks[1].hw)>1.75);
  const forge=forgePrompt({site:EMBER,active:true,toHarbor:(x,z)=>[x,z]});
  assert.ok(Math.hypot(q.x-forge.x,q.z-forge.z)>q.r+forge.r);
  // Existing story route uses the exact signal and report-back interaction ID.
@@ -47,4 +48,10 @@ test('registers original Cape Ember signal ID and coordinates independently of f
  const old=readFileSync(new URL('../js/island/areas/capeEmber.js',import.meta.url),'utf8');
  assert.ok(!old.includes('CAPE EMBER'));assert.ok(old.includes("P.sign('BLACKSMITH'"));
  const bench=capeBoxes.find(b=>b[0]===EMBER_FORGE.benchX);assert.deepEqual(bench.slice(0,4),[EMBER_FORGE.benchX,EMBER_FORGE.benchZ,EMBER_FORGE.w,EMBER_FORGE.d]);
+});
+
+test('no former camp labels in jewelry, map clues or the mission choice',()=>{
+ for(const file of ['treasureAccessoryDialog','island/digSpots','island/shardSpawns','dock/powderTrailPlayable']){
+  assert.doesNotMatch(readFileSync(new URL('../js/'+file+'.js',import.meta.url),'utf8'),/(camp|cape) ember/i);
+ }
 });

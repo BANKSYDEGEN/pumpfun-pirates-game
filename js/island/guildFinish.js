@@ -82,23 +82,66 @@ const smithyLight=`
     float pulse=1.-smoothstep(.0,.11,abs(mod(shopTime,1.4)-1.115));
     float arch=length(vec2(hearthPos.x,(hearthPos.y-2.06)*1.34));
     float soot=(1.-smoothstep(.99,1.64,arch+.026*sin(hearthPos.x*25.)))*smoothstep(1.38,2.31,hearthPos.y);
-    ash+=1.03*soot*(1.-smoothstep(-2.16,-2.,hearthPos.z));
-    float shade=clamp(1.-ash,.12,1.);
+    ash+=.81*soot*(1.-smoothstep(-2.16,-2.,hearthPos.z));
+    // Dark, irregular scale stains around the working areas. Use local
+    // space so the marks stay locked to the floor when the camera moves.
+    vec2 grain=groundPt*vec2(4.11,5.72);
+    float wear=.55+.21*sin(grain.x+sin(grain.y*1.76))+.2*sin(grain.y+sin(grain.x*3.1));
+    if(hearthPos.y<.081){
+      ash+=wear*(.21*lightPool+.24*work+.089);
+      ash+=.44*(1.-smoothstep(.19,.88,length((groundPt-vec2(-3.21,-2.45))*vec2(.62,1.))));
+    }
+    float shade=clamp(1.-ash,.087,1.);
+    if(sku==11. && abs(strike.x)<.395 && abs(strike.y)<.086 && abs(strike.z)<.12){
+      // Continuous heat gradient from the working face back toward the jaws.
+      float heat=1.-smoothstep(.025,.27,abs(strike.x+.049));
+      outgoingLight=mix(vec3(.71,.035,.003),vec3(2.81,.939,.081),heat)
+        +vec3(.73,.58,.19)*(pulse+.28)*heat;
+    }
     if(sku!=11.){
-      outgoingLight*=shade*vec3(.884,.813,.792);
+      outgoingLight*=shade*vec3(.747,.736,.734);
       if(sku==8.){
         float pane=smoothstep(1.12,3.81,hearthPos.y);
         float grime=.94+.043*sin(23.*hearthPos.z+3.4*hearthPos.y)+.016*sin(72.*hearthPos.z);
         outgoingLight*=mix(vec3(.54,.36,.28),vec3(1.83,1.92,2.23),pane)*grime;
       }
       outgoingLight+=shade*flare*diffuseColor.rgb*vec3(1.0,.39,.078)*
-        (lightPool*(hearthPos.y<.09?4.3:1.26)+work*.93);
-      if(castMetal)outgoingLight+=vec3(.074,.023,.006)*flare*(work*(.72+pulse)+lightPool*.34)*shade;
+        (lightPool*(hearthPos.y<.09?3.74:1.16)+work*.75);
+      if(castMetal){
+        vec3 radiance=vec3(.083,.026,.004)*flare*(work*(.62+pulse)+lightPool*.37)*shade;
+        outgoingLight=outgoingLight*vec3(.71,.85,.99)+radiance;
+        if(hearthPos.y>2.68 && hearthPos.z< -1.56 && abs(hearthPos.x)<1.83)
+          outgoingLight+=vec3(.162,.042,.009)*flare*(1.-smoothstep(2.68,3.33,hearthPos.y));
+      }
+      // Char and reflected firelight on the recessed firebrick.
+      if(hearthPos.z< -2.38 && abs(hearthPos.x)<1.072 && hearthPos.y>1.06 && hearthPos.y<2.86){
+        float glow=1.-smoothstep(1.19,2.94,hearthPos.y);
+        outgoingLight=diffuseColor.rgb*vec3(.48,.31,.21)*(.47+glow)+
+          vec3(.219,.036,.006)*glow*glow*flare;
+      }
+      vec3 tool=hearthPos-vec3(-2.67,1.02,1.02);
+      if(castMetal&&abs(tool.x)<.754&&abs(tool.z)<.278&&tool.y>-.367&&tool.y<.045){
+        float polished=smoothstep(-.016,.04,tool.y);
+        float glint=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+        float patina=sin(39.*tool.x+3.62*sin(tool.y*29.))*cos(73.*tool.y+26.*tool.z);
+        float surface=.75+.23*patina+.12*sin(218.*tool.z+354.*tool.y+21.*tool.x)*sin(127.*tool.x);
+        vec3 metal=mix(vec3(.021,.039,.061),vec3(.195,.227,.255),polished);
+        outgoingLight=(.56+.44*abs(normal.y))*metal*surface+outgoingLight*.12
+          +glint*.079+vec3(.16,.052,.006)*(.29+pulse)*work*exp(-13.*abs(tool.y));
+      }
+      // A single block of sandstone. Keep the wall mortar off the grinding wheel.
+      vec3 wheelPos=hearthPos-vec3(4.67,1.07,.02);
+      float radius=length(wheelPos.yz);
+      if(abs(wheelPos.x)<.201&&radius<.55&&radius>.191){
+        float grit=sin(117.*wheelPos.y+13.*sin(wheelPos.z*23.))*sin(138.*wheelPos.z+6.*wheelPos.y);
+        float score=.025*sin(radius*193.)+.013*cos(radius*83.);
+        outgoingLight=vec3(.27,.229,.177)*(.74+.17*normal.y+grit*.108+score+.17*smoothstep(.5,.55,radius));
+      }
       vec2 water=groundPt-vec2(-4.13,.13);
       if(abs(hearthPos.y-.812)<.001 && dot(water,water)<.264){
         float ripple=sin(water.y*46.+shopTime*1.73+sin(9.*water.x));
         float reflection=1.-smoothstep(.0,.22,abs(water.x*.86+water.y*.53-.16+.04*ripple));
-        outgoingLight=vec3(.012,.039,.04)+vec3(.45,.135,.038)*reflection*(.7+.28*ripple)*flare;
+        outgoingLight=vec3(.009,.029,.032)*(1.+.153*ripple)+vec3(.46,.153,.044)*reflection*(.7+.28*ripple)*flare;
       }
     }
   }

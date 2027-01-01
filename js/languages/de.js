@@ -575,6 +575,7 @@ export default [
   ["nell’s canoe · casting head", "Nells Kanu · Angelspitze"],
   ["silas wick · cape ember", "Silas Wick · Kap Glut"],
   ["silas wick · blacksmith", "Silas Wick · Schmiede"],
+  ["blacksmith", "Schmiede"],
   ["blacksmith · signal station", "Schmiede · Signalstation"],
   ["four lights", "Vier Lichter"],
   ["boone · crimson wharf", "Boone · Purpurkai"],

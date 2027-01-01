@@ -575,6 +575,7 @@ export default [
   ["nell’s canoe · casting head","Nell’in kanosu · Olta Burnu"],
   ["silas wick · cape ember","Silas Wick · Köz Burnu"],
   ["silas wick · blacksmith", "Silas Wick · Demirci"],
+  ["blacksmith", "Demirci"],
   ["blacksmith · signal station", "Demirci · Sinyal istasyonu"],
   ["four lights","Dört ışık"],
   ["boone · crimson wharf","Boone · Kızıl Rıhtım"],

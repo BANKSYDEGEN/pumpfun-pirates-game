@@ -93,8 +93,9 @@ test('dry foundation, solid walls and clear approaches to Silas and the anvil',(
     assert.ok(F.hitCollider(x,z,.45),'missing wall '+[x,z]);
   const signal=F.INTERACT.find(p=>p.id===s.id);
   const q=forgePrompt({site:s,active:true,toHarbor:identity});
-  assert.ok(signal.x-signal.r>s.x+6.55);
-  const talk=walk([[132,524],[141.93,524],[signal.x,signal.z]]);
+  assert.ok(signal.x-signal.r>s.x+8);
+  walk([[s.x+7.6,524],[s.x+7.6,511]]);
+  const talk=walk([[132,524],[signal.x,524],[signal.x,signal.z]]);
   const craft=walk([path.at(-1),[130,q.z],[q.x,q.z]]);
   walk([[132,520],[132,515],[135,515]]);
   assert.ok(F.hitCollider(132,513,.45));

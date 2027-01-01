@@ -2437,7 +2437,7 @@ export function makeFoliageIndex() {
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z, pathAnchor=false) => {
-  if(SOUTH_ON && Math.abs(z-EMBER.z)<6.5 && x>EMBER.x-7 && x<EMBER.x+10.8)return 0;
+  if(SOUTH_ON && Math.abs(z-EMBER.z)<6.5 && x>EMBER.x-7 && x<EMBER.x+12.8)return 0;
   if(coveVerge(x,z))return 0;
   if(inStronghold(x,z))return 0;
   const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];

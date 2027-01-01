@@ -45,7 +45,7 @@ const trail=[
   line:'Three powder wagons, signed out to Cannon Hill. The driver left a Coliseum ticket in my book. The Fight Master saw him hide the delivery stub under the sand. Get me the destination.',
   steps:[
    ['master','Question the Fight Master','Ask about the driver’s ticket at the Fight Master’s counter on Hill Street.','ticket'],
-   ['ring','Search the center mark','His ticket bears crossed oars. Clear one paid Pilly Horde wave through the Fight Master, or search the center of the Coliseum on foot for the matching stub. The search needs no wave or payment.','oars',[['crown','Crown · Ship Store'],['star','Star · Cape Ember'],['oars','Crossed oars · Cannon Hill']]]
+   ['ring','Search the center mark','His ticket bears crossed oars. Clear one paid Pilly Horde wave through the Fight Master, or search the center of the Coliseum on foot for the matching stub. The search needs no wave or payment.','oars',[['crown','Crown · Ship Store'],['star','Star · Blacksmith'],['oars','Crossed oars · Cannon Hill']]]
   ]},
  {id:'battery',title:'Three wagons short',name:'Goldie',at:'hill',xp:1400,booty:90,
   line:'That order says I signed for three wagons. My gunners say none came up the hill. Read the tallies at both ends of the battery. If the powder’s missing, run the black pennant up the mast.',

@@ -575,6 +575,7 @@ export default [
   ["nell’s canoe · casting head", "Canoa de Nell · Ponta de pesca"],
   ["silas wick · cape ember", "Silas Wick · Cabo Brasa"],
   ["silas wick · blacksmith", "Silas Wick · Ferraria"],
+  ["blacksmith", "Ferraria"],
   ["blacksmith · signal station", "Ferraria · Posto de sinalização"],
   ["four lights", "Quatro luzes"],
   ["boone · crimson wharf", "Boone · Cais Carmesim"],

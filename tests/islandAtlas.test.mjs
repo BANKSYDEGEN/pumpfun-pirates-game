@@ -141,7 +141,7 @@ test('Production ship, rotating local radar, M, private pins and reward parchmen
   assert.equal(radar.pin.id,'cape_ember');assert.notEqual(sheet(true),old);
   texts.length=0;sheet(false);
   assert.ok(texts.includes('PUMPFUN PIRATES'));
-  for(const name of ['PILLY ISLAND','CAPE EMBER','THORNWATCH','CRIMSON WHARF','SOUTHSTAR LIGHT','CRIMSON LIGHT'])assert.ok(texts.includes(name),name);
+  for(const name of ['PILLY ISLAND','BLACKSMITH','THORNWATCH','CRIMSON WHARF','SOUTHSTAR LIGHT','CRIMSON LIGHT'])assert.ok(texts.includes(name),name);
 });
 
 test('Fractional screen positions never collide with the landmark’s own box',()=>{

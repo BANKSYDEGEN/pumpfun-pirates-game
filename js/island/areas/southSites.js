@@ -1,7 +1,7 @@
 // Foot-space centres surveyed from the chart. East is +x and south is +z.
 export const SOUTH_ON=typeof location==='undefined'||!/[?&]southCoast=0(?:&|$)/.test(location.search);
 export const THORN={id:'thornwatch',name:'Thornwatch',x:304,z:68,y:16.25,pad:16,fade:31,clear:18,icon:'thornwatch',w:17.2,d:20,entry:[5.4,11]};
-export const WATCH={x:8.078,z:-1.55};
+export const WATCH={x:10.1,z:-1.55};
 export const EMBER={id:'cape_ember',name:'Blacksmith',x:132,z:516,y:6.94,pad:11,fade:25,clear:14,icon:'cape_ember',w:13,d:11,entry:[WATCH.x+1.85,WATCH.z]};
 export const BELL={id:'bell_bone',name:'Pilly Island',x:-330,z:560,y:6.12267828,pad:11,fade:15,clear:12,icon:'bell_bone',w:13,d:11,entry:[0,3]};
 function islandLight(id,name,x,z,yaw){
@@ -14,7 +14,9 @@ export const COAST_LIGHTS=SOUTH_ON?[STAR,CRIMSON]:[];
 export const STATIONS=SOUTH_ON?[THORN,EMBER,BELL]:[];
 export const SOUTH_LIST=SOUTH_ON?[...STATIONS,...COAST_LIGHTS]:[];
 export function gradeSouth(s,x,z,h){
- const d=Math.hypot(x-s.x,z-s.z);
+ // Keep the separate landing level without changing the trail or the hillside.
+ const dx=x-s.x,dz=z-s.z;
+ const d=s===EMBER?Math.hypot(dx-Math.max(0,Math.min(dx,3.6)),dz):Math.hypot(dx,dz);
  if(d>=s.fade)return h;
  if(d<=s.pad)return s.y;
  const u=(d-s.pad)/(s.fade-s.pad);

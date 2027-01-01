@@ -575,6 +575,7 @@ export default [
   ["nell’s canoe · casting head", "Каноэ Нелл · Рыбацкий мыс"],
   ["silas wick · cape ember", "Сайлас Уик · Мыс Угольков"],
   ["silas wick · blacksmith", "Сайлас Уик · Кузница"],
+  ["blacksmith", "Кузница"],
   ["blacksmith · signal station", "Кузница · Сигнальная станция"],
   ["four lights", "Четыре огня"],
   ["boone · crimson wharf", "Бун · Багровый причал"],

@@ -93,7 +93,7 @@ function instantiated(s,ctx,near,far){
   player(p,t,api){
    if(keeper){
     // Neither turn towards nor hail somebody behind the shop wall.
-    const hidden=p[0]<s.x+6.58;
+    const hidden=p[0]<s.x+WATCH.x-.47;
     if(hidden)keeper.face(s.x+WATCH.x,s.z+WATCH.z);
     else keeper.face(...p);
     const dist=hidden?Infinity:Math.hypot(p[0]-s.x-WATCH.x,p[1]-s.z-WATCH.z);
@@ -139,7 +139,7 @@ export const coastAreas=SOUTH_LIST.map(s=>{
   terrain:s===EMBER?{paths:[{id:'ember_smithy',pave:true,hw:4.4,
     pts:[[43.89,537.37],[56,547],[73,554],[91,556],[107,549],[119,537],
       [122,531],[126,528],[130.4,526.7],[132,524.7],[132,522],[132,519]]}]}:undefined,
-  id:s.id,rect:[s.x-10,s.x+10,s.z-10,s.z+10],nearRadius:[63,108],loadRadius:[100,156],
+  id:s.id,rect:[s.x-10,s.x+(s===EMBER?WATCH.x+2.3:10),s.z-10,s.z+10],nearRadius:[63,108],loadRadius:[100,156],
   register:h=>register(s,h),
   buildFar(){return make(true,true);},
   build(ctx){return instantiated(s,ctx,make(ctx.low,false),ctx.farPreview||make(true,true));},

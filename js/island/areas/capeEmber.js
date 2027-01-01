@@ -13,6 +13,7 @@ export const smithAt=[ax+.23,az-.728];
 export const capeLamps=[0xf63524,0xffac17,0x08caa7,0x2277fe].map((c,i)=>[WATCH.x-.81,2.04,WATCH.z-(i-1.5)*.74,c]);
 export const capeBoxes=[
   [ax,az,EMBER_FORGE.w,EMBER_FORGE.d,0,-.3,1.11],
+  [-3.207,-2.443,1.874,1.073,0,-.25,.81],
   [0,-3.19,3.88,2.55,0,-.3,5.96],[-3.23,-3.71,2.44,1.39,0,-.3,2.35],
   [4.42,-3.65,3.35,1.43,0,-.2,1.48],[4.67,.02,1.23,1.6,0,-.25,1.64],
   [0,-4.62,12.96,.33,0,-.3,5.05],
@@ -168,11 +169,11 @@ function firebox(P,low,far){
   const mouth=-2.32, fine=!low&&!far;
   B('brick',burnt,0,.445,-3.19,3.79,.94,2.52);
   B('stone',stone,0,.937,-3.166,3.89,.158,2.56);
-  B('brick',0x291f19,0,2.07,-4.178,3.5,2.18,.469);
+  B('brick',0x78432c,0,2.07,-4.273,3.5,2.18,.312);
   for(const s of S){
     B('brick',brick,s*1.416,1.967,-3.413,.732,2.108,2.069);
     B('brick',burnt,s*1.126,1.976,-3.367,.177,1.942,1.96);
-    B('stone',stone,s*1.45,2.014,-3.305,.827,.166,2.109);
+    B('stone',stone,s*1.489,2.014,-2.533,.746,.166,.547);
     B('brick',brick,s*1.564,1.52,mouth-.041,.484,1.036,.217);
     B('iron',iron,s*1.688,1.638,mouth+.096,.072,1.321,.071);
     for(const y of [1.217,1.85,2.208])
@@ -208,6 +209,35 @@ function firebox(P,low,far){
   for(const y of [5.045,8.435,9.35,9.646])B('brick',burnt,0,y,-3.493,1.598,.164,1.361);
   B('stone',stone,0,9.888,-3.493,1.733,.215,1.502);
   B('iron',oil,0,10.006,-3.493,1.231,.043,.949);
+  // Riveted smoke hood. The throat returns through the face of the stack.
+  const hood=0x33383a;
+  Q('iron',hood,[-1.672,2.779,-1.667],[1.672,2.779,-1.667],[.89,3.758,-2.69],[-.89,3.758,-2.69]);
+  for(const s of S){
+    Q('iron',0x282b2c,[1.672*s,2.779,-1.667],[1.672*s,2.779,-2.441],[.89*s,3.758,-2.892],[.89*s,3.758,-2.69]);
+    R('iron',steel,[s*1.672,2.779,-1.667],[s*1.239,3.319,-2.231],.046,6);
+    B('iron',iron,s*1.642,2.76,-2.081,.117,.125,.855);
+  }
+  B('iron',iron,0,2.756,-1.672,3.482,.156,.125);
+  B('iron',steel,0,2.693,-1.663,3.538,.034,.152);
+  if(!far){
+    for(let i=-6;i<=6;i++){
+      const x=i*.261;
+      R('iron',i%3?steel:old,[x,2.759,-1.622],[x,2.759,-1.583],.034,7,.026);
+    }
+    for(const s of S){
+      R('iron',0x505459,[s*.917,2.778,-1.643],[s*.681,3.319,-2.203],.03,6);
+      // Rake, poker, and short shovel on cheek pins clear of the coals.
+      for(let i=0;i<2;i++){
+        const x=s*(1.169+.245*i),y=2.281-.151*i,z=-2.077;
+        R('iron',iron,[x,y,-2.33],[x,y,z+.074],.031,6);
+        R('wood',dark,[x,y+.06,z],[x,y-.271,z],.051,7,.037);
+        R('iron',steel,[x,y-.24,z],[x,y-.884,z+.028],.021,5);
+        R('brass',old,[x,y-.241,z],[x,y-.292,z],.043,7);
+        if(i===0)B('iron',iron,x,y-.953,z+.034,.152,.214,.039,0,.22);
+        else R('iron',iron,[x,y-.879,z+.026],[x+s*.093,y-.793,z+.091],.023,5);
+      }
+    }
+  }
   // Fire bed and ash cleanout.
   B('iron',oil,0,.488,-1.907,1.412,.623,.066);
   B('iron',iron,0,.49,-1.865,1.256,.523,.054);
@@ -235,6 +265,19 @@ function workFloor(P,low,far){
   const B=P.box,R=P.rod,Q=P.quad;
   const fine=!low&&!far;
   const up=(k,c,x,y,z,r,h,m=10,r2=r)=>R(k,c,[x,y,z],[x,y+h,z],r,m,r2);
+  // Charcoal bunker under the bellows, hooped and open at the top.
+  const binX=-3.207,binZ=-2.443;
+  B('wood',dark,binX,.306,binZ,1.8,.492,.974);
+  for(const s of S){
+    B('wood',wood,binX+s*.887,.434,binZ,.089,.734,1.06);
+    for(let j=0;j<3;j++)B('wood',weave[j],binX,.167+.199*j,binZ+s*.483,1.731,.19,.074);
+    for(const x of [-.775,.775])B('iron',iron,binX+x,.356,binZ+s*.537,.099,.603,.047);
+  }
+  B('iron',coal,binX,.572,binZ,1.69,.097,.904);
+  for(let i=0;i<(fine?55:17);i++){
+    const t=i*2.399,r=Math.sqrt(i/(fine?55:17));
+    B('iron',i%3?0x1d1e20:0x313132,binX+.751*cos(t)*r,.621+.181*(1-r),binZ+.364*sin(t)*r,.229,.156,.248,t,.428,t*.84);
+  }
   // Anvil. Flared foot, narrow waist, steel table, projecting round horn.
   up('wood',0x724429,ax,.061,az,.441,.602,12,.378);
   for(const [h,r] of [[.14,.45],[.545,.415]])up('iron',iron,ax,h,az,r,.082,12);
@@ -243,8 +286,15 @@ function workFloor(P,low,far){
   up('iron',iron,ax,.839,az,.152,.127,8,.281);
   B('iron',0x354147,ax-.046,.963,az,.781,.139,.369);
   B('iron',steel,ax-.046,1.044,az,.791,.037,.37);
-  R('iron',steel,[ax+.329,.931,az],[ax+.73,1.014,az],.132,10,.009);
-  B('iron',iron,ax-.312,1.071,az,.075,.016,.071);
+  R('iron',steel,[ax+.319,.964,az],[ax+.476,.988,az],.106,12,.079);
+  R('iron',steel,[ax+.473,.987,az],[ax+.733,1.044,az],.079,12,.008);
+  B('shadow',oil,ax-.334,1.064,az+.114,.073,.004,.07);
+  if(!far)for(const s of S){
+    // Dog irons keep the foot seated on its block.
+    B('iron',iron,ax+s*.269,.711,az+.226,.076,.116,.089);
+    R('iron',edge,[ax+s*.269,.751,az+.226],[ax+s*.269,.782,az+.226],.049,6);
+    R('iron',iron,[ax+s*.269,.668,az+.238],[ax+s*.269,.52,az+.301],.028,6);
+  }
   // A drawn point. The oxidised tang stays cool in the smith's jaws.
   R('light',0xff8c21,[ax-.378,1.083,az],[ax-.094,1.089,az],.01,6,.054);
   B('light',0xffc150,ax-.011,1.091,az,.175,.056,.102);
@@ -316,9 +366,28 @@ function workFloor(P,low,far){
     const j=i%6,k=Math.floor(i/6);
     R('wood',weave[(j+k)%6],[5.179,.234+k*.241,2.241+j*.357],[6.047,.224+k*.241,2.238+j*.357],.151,7,.142);
   }
+  // Shipwright's samples on the window bench. Two lapped plates, studs,
+  // a drilled strap and a shallow tray of the rivets sold at the anvil.
+  B('iron',0x444d50,-5.711,1.133,3.411,.656,.072,.661,.012);
+  B('iron',0x596369,-5.72,1.209,3.552,.613,.079,.346,-.032);
+  for(let i=0;i<4;i++){
+    const px=-5.944+.151*i;
+    up('iron',0x242a2e,px,1.246,3.433,.039,.02,7,.025);
+    up('iron',steel,px,1.173,3.18,.044,.123,7,.029);
+  }
+  // Battered iron tongs hang from the near shelf edge.
+  for(let i=0;i<3;i++){
+    const z=2.16+i*.308,y=1.134;
+    R('iron',steel,[-5.414,1.022,z],[-5.146,1.022,z],.026,6);
+    for(const s of S){
+      R('iron',iron,[-5.221,y,z+s*.087],[-5.203,.883,z],.023,5);
+      R('iron',steel,[-5.203,.883,z],[-5.172,.286+.072*i,z-s*.089],.019,5);
+    }
+    R('iron',old,[-5.244,.883,z],[-5.165,.883,z],.042,6);
+  }
   // Forged bar stock, with offset courses and a raised bench vise.
-  for(let i=0;i<(fine?8:5);i++){
-    B('iron',i%3===1?steel:iron,-5.714,1.157+.12*Math.floor(i/4),2.265+i%4*.257,.551,.119,.209,.036*sin(i));
+  for(let i=0;i<(fine?6:4);i++){
+    B('iron',i%3===1?steel:iron,-5.714,1.157+.12*Math.floor(i/3),2.265+i%3*.257,.551,.119,.209,.036*sin(i));
   }
   for(let i=0;i<5;i++){
     B('iron',i%2?iron:steel,-5.967+.117*i,.39,2.91,.099,.094,1.591+.142*sin(i));
@@ -348,10 +417,10 @@ function toolRoom(P,low){
   for(const x of [-4.23,-2.365])for(const z of [-4.12,-3.117])
     B('wood',dark,x,.626,z,.141,1.168,.141);
   B('wood',wood,-3.288,1.172,-3.63,2.346,.155,1.298);
-  R('iron',iron,[-1.683,1.594,-3.459],[-2.517,1.594,-3.459],.099,9,.204);
+  R('iron',iron,[-1.683,1.269,-3.459],[-2.517,1.509,-3.459],.091,9,.16);
   const lip=(i,t)=>{
     const u=cos(t),s=sin(t),v=(i%2?.91:1);
-    return [-3.423+1.087*u*v,1.582+(i-4)*.104*(.95-.38*u),-3.51+.614*s*(1-.275*u)*v];
+    return [-3.423+1.087*u*v,1.582-.079*u+(i-4)*.104*(.95-.38*u),-3.51+.614*s*(1-.275*u)*v];
   };
   for(let i=0;i<8;i++){
     const rim=i===0||i===7||i===4;
@@ -362,7 +431,7 @@ function toolRoom(P,low){
     }
   }
   R('wood',oak,[-4.815,2.964,-3.532],[-2.521,2.252,-3.53],.053,7,.091);
-  R('rope',0xb78959,[-4.233,2.776,-3.52],[-4.232,2.066,-3.516],.036,5);
+  R('rope',0xb78959,[-4.233,2.776,-3.52],[-4.232,2.029,-3.516],.036,5);
   B('wood',dark,-2.52,2.373,-3.935,.148,1.365,.152);
   for(const s of S){
     const x=3.852*s;
@@ -419,6 +488,29 @@ function toolRoom(P,low){
     B('wood',honey,x,2.365-len*.5,z,.089,len,.077,0,0,-.085);
     B('iron',iron,x,2.361,z,.413,.156,.164);
     B('iron',steel,x+.188,2.361,z,.055,.163,.17);
+  }
+  // Finished cutlasses. Each broadside curves away from its brass knuckle
+  // bow. They rest across a pair of pins over the right-hand workbench.
+  for(const z of [-3.818,-2.812]){
+    B('wood',dark,5.977,2.261,z,.158,1.761,.122);
+    for(let j=0;j<2;j++){
+      const y=1.801+j*.652+(z>-3?.115:0);
+      R('iron',steel,[6.017,y,z],[5.721,y,z],.027,6);
+      R('iron',old,[5.732,y,z],[5.732,y+.096,z],.029,6);
+    }
+  }
+  for(let j=0;j<2;j++){
+    const y=1.903+.652*j,x=5.806;
+    const blade=(u,w)=>[x,y+.27*u*u*u+w*(1-.92*Math.pow(u,7)),-3.943+1.51*u];
+    for(let i=0;i<10;i++){
+      const t=i/10,u=(i+1)/10;
+      for(const s of S)Q('iron',s<0?edge:steel,blade(t,0),blade(u,0),blade(u,s*.081),blade(t,s*.081));
+    }
+    R('brass',brass,[x,y-.181,-3.969],[x,y+.155,-3.969],.035,7);
+    R('wood',dark,[x,y,-4.359],[x,y,-3.969],.054,8);
+    R('brass',brass,[x,y,-4.401],[x,y,-4.308],.069,8);
+    R('brass',brass,[x,y-.172,-3.969],[x,y-.161,-4.24],.022,6);
+    R('brass',brass,[x,y-.161,-4.24],[x,y,-4.366],.022,6);
   }
   // The stock of the finished anchor rests on two iron crooks.
   B('wood',dark,6.096,2.372,2.754,.235,.21,1.47);

@@ -575,6 +575,7 @@ export default [
   ["nell’s canoe · casting head","Kano Nell · Tanjung Pancing"],
   ["silas wick · cape ember","Silas Wick · Tanjung Bara"],
   ["silas wick · blacksmith", "Silas Wick · Pandai besi"],
+  ["blacksmith", "Pandai besi"],
   ["blacksmith · signal station", "Pandai besi · Pos sinyal"],
   ["four lights","Empat cahaya"],
   ["boone · crimson wharf","Boone · Dermaga Merah Tua"],

@@ -575,6 +575,7 @@ export default [
   ["nell’s canoe · casting head","넬의 카누 · 낚시 곶"],
   ["silas wick · cape ember","사일러스 윅 · 잿불 곶"],
   ["silas wick · blacksmith", "사일러스 윅 · 대장간"],
+  ["blacksmith", "대장간"],
   ["blacksmith · signal station", "대장간 · 신호소"],
   ["four lights","네 개의 불빛"],
   ["boone · crimson wharf","분 · 진홍 부두"],

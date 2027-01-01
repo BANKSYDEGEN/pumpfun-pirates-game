@@ -136,22 +136,26 @@ export function smithPose(p,pose,state){
     pose.eul(S,R,'head',.24-.036*lift,-.165,0);
     for(const k in S)B[k].quaternion.copy(S[k]);
     reachTo('L',1,.306,1.066,.319);
-    reachTo('R',-1,-.23-.084*lift,1.176+.225*lift,.349-.102*lift);
+    reachTo('R',-1,-.23-.16*lift,1.176+.225*lift,.349-.102*lift);
     hammer.position.copy(grip);
     const target=Math.asin(THREE.MathUtils.clamp((grip.y-1.175)/.379,-.72,.72));
-    hammer.rotation.set(target*(1-lift)-.915*lift,0,.037*lift);
+    hammer.rotation.set(target*(1-lift)-.915*lift,-.137*lift,.037*lift);
     const age=beat-1.115;
-    scale.visible=age>=0 && age<.238;
+    // Share a short reflected pulse with the apron and hammer cheeks.
+    const flash=1-smooth(Math.abs(age),0,.102);
+    apron.material.emissive.setRGB(.039+flash*.071,.012+flash*.019,.004);
+    face.material.emissiveIntensity=.24+.49*flash;
+    scale.visible=age>=-.00001 && age<.218;
     face.material.emissive.setRGB(.09,.045,.012)
       .multiplyScalar(1+23*(1-smooth(Math.abs(age),0,.093)));
     if(scale.visible){
       scale.material.opacity=1-smooth(age,.064,.238);
       for(let i=0;i<9;i++){
-        const a=i*2.399+(phase>1.4?.739:0),speed=.92+.993*Math.abs(Math.sin(a*3.7));
+        const a=i*2.399+(phase>1.4?.739:0),speed=1.26+1.24*Math.abs(Math.sin(a*3.7));
         for(let j=0;j<2;j++){
-          const t=Math.max(.001,age-.024*j);
+          const t=Math.max(.001,age+.023-.032*j);
           lines.setXYZ(2*i+j,-.23+Math.cos(a)*speed*t,
-            1.063+t*(1.06+1.48*Math.abs(Math.cos(a*1.6))-5.7*t),.728+Math.sin(a)*speed*t);
+            1.061+t*(.89+1.06*Math.abs(Math.cos(a*1.6))-4.74*t),.728+Math.sin(a)*speed*t);
         }
       }
       lines.needsUpdate=true;
