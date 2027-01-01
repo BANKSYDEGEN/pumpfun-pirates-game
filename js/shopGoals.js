@@ -15,6 +15,7 @@ import { devHook } from './env.js'; // [security L] console/test hook: local dev
 import { SKIN_ITEMS, GEAR_ITEMS, liveGoal, goalProgress, fmtGoalRow, fmtGold, gearKey } from './shopCatalog.js';
 import { readModeKills } from './modeKills.js';
 import { ON_PORTAL } from './config.js';
+import { milestoneSkinView, milestoneProduct } from './milestoneSkins.js';
 
 const KEYS = ['kills', 'deaths', 'botKills', 'harborKills', 'bossKills', 'prestige']; // [prestige] GOLDEN (1) / DIAMOND (2) goals; the server's stats carry it
 const src = { server: null, board: null, boardAt: 0 };
@@ -87,11 +88,72 @@ export function profileGoalsHtml({ owned = null } = {}) {
   return `<div class="pfp-goals" data-src="${gs.src}"><div class="pg-title">SHOP GOALS <small>${gs.src === 'server' ? 'as the server counts them' : gs.src === 'device' ? 'from this device · syncs when online' : ''}</small></div>${rows}</div>`;
 }
 // mount into any element (e.g. the PROFILE panel); keeps itself fresh. Returns an unmount function.
+// Use exactly the same server projection and fixed-price registry as Otto.
+// Never infer a level lock or ownership from local practice XP/old prestige.
+export function milestoneProfileHtml(reply) {
+  const view = reply?.ok === true && reply?.enabled === true ? milestoneSkinView(reply.milestoneSkins) : null;
+  if (!view) return '<div class="ishop-gl ishop-none" role="status">Level skin progress unavailable. Check Otto’s Ship Shop when online.</div>';
+  return view.rows.map(row => {
+    const g = goalProgress(milestoneProduct(row).goal, { accountXp: view.xp });
+    const tail = row.owned ? '<b class="pg-own">OWNED</b>' :
+      row.eligible ? '<b class="pg-buy">Unlocked · '+esc(fmtGold(row.price))+'</b>' :
+      '<span class="pg-lock">'+esc(fmtGold(row.price))+'</span>';
+    return '<div class="pg-item'+((row.owned||row.eligible)?' met':'')+'"><div class="pg-head"><span class="pg-name">'+esc(row.name)+'</span>'+tail+'</div>'+(row.owned?'<div class="ishop-gl">Equip at your berth</div>':goalRowsHtml(g,null))+'</div>';
+  }).join('');
+}
+// A disclosure avoids adding seven long rows to the mobile Profile by default.
+// Read only when opened, invalidate on account changes, and ignore late replies
+// from a closed/reopened disclosure or a previous identity.
+export function mountMilestoneGoals(details, body, {load, capture}) {
+  let generation = 0, disposed = false, loaded = false;
+  async function refresh() {
+    if (disposed || !details.open || loaded) return;
+    loaded = true;
+    const ticket = ++generation;
+    body.textContent = 'Checking level skin progress…';
+    let reply = null, same = null;
+    try { same = capture(); reply = await load(); } catch {}
+    if (!disposed && details.open && ticket === generation) {
+      body.innerHTML = milestoneProfileHtml(same?.() ? reply : null);
+    }
+  }
+  const reset = () => {
+    generation++;
+    loaded = false;
+    body.textContent = '';
+    if (details.open) void refresh();
+  };
+  const toggle = () => { if (details.open) void refresh(); else reset(); };
+  details.addEventListener('toggle',toggle);
+  addEventListener('pfp-xp-identity',reset);
+  addEventListener('pfp-xp-refresh',reset);
+  if (details.open) void refresh();
+  return () => {
+    disposed = true; generation++;
+    details.removeEventListener('toggle',toggle);
+    removeEventListener('pfp-xp-identity',reset);
+    removeEventListener('pfp-xp-refresh',reset);
+    body.textContent = '';
+  };
+}
 export function mountProfileGoals(el, opts = {}) {
   if (!el || ON_PORTAL) return () => {}; // no shop (and no shop goals) on the crypto-free portal builds
   ensureCss();
-  const draw = () => { el.innerHTML = profileGoalsHtml(opts); };
-  draw(); const off = onGoalStats(draw); refreshGoalStats().catch(() => {}); return off;
+  const combat = document.createElement('div');
+  const details = document.createElement('details');
+  details.className = 'pfp-goals pg-milestones';
+  const header = document.createElement('summary'); header.textContent='LEVEL-LOCKED SHIP SKINS · OTTO';
+  const body = document.createElement('div'); body.className='pg-milestone-rows';
+  details.append(header,body); el.replaceChildren(combat,details);
+  const draw = () => { combat.innerHTML = profileGoalsHtml(opts); };
+  draw(); const off = onGoalStats(draw); refreshGoalStats().catch(() => {});
+  let closed=false, offMilestone=null;
+  // pvpSave is already loaded by the game; defer module reference for a
+  // Profile-only read and never call an order/recovery method here.
+  import('./pvpSave.js').then(api => {
+    if(!closed) offMilestone = mountMilestoneGoals(details,body,{load:api.retailState,capture:api.captureInventoryOwner});
+  }).catch(()=>{ if(!closed) body.textContent='Level skin progress unavailable.'; });
+  return () => { closed=true; off(); offMilestone?.(); };
 }
 function ensureCss() { if (!document.querySelector('link[href$="islandShop.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../css/islandShop.css', import.meta.url).href; document.head.appendChild(l); } }
 // PROFILE hook: main v102 has no profile page yet. When one lands (timothy/ui-overhaul js/uiProfile.js: #profile .pf-card + the

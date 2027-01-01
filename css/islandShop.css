@@ -489,3 +489,6 @@
   #island-shop .ishop-tabs button,#island-shop .ishop-chips button,#island-shop .ishop-subchips button { min-height:44px; }
   #island-shop .ishop-actbar .ishop-act,#island-shop .ishop-cbtns button { min-height:48px; font-size:14px; }
 }
+
+/* Profile milestone progress: existing read-only shop palette, phone-safe wrapping. */
+.pfp-goals.pg-milestones{margin-top:12px}.pg-milestones summary{cursor:pointer;min-height:44px;display:block;padding:8px 4px;font:700 14px/1.45 system-ui,sans-serif;color:var(--ui-gold,#ffcd77)}.pg-milestones summary::before{content:"▸ ";}.pg-milestones[open] summary::before{content:"▾ ";}.pg-milestone-rows{display:flex;flex-direction:column;gap:6px}.pg-milestones .pg-head{flex-wrap:wrap;overflow-wrap:anywhere}.pg-milestones .pg-name{font:700 14px/1.4 system-ui,sans-serif}.pg-milestones .pg-buy,.pg-milestones .pg-lock,.pg-milestones .pg-own{font:600 12px/1.45 system-ui,sans-serif;white-space:normal}.pg-milestones .ishop-goal{font:500 12px/1.4 system-ui,sans-serif}

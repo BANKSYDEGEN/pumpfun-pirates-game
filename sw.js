@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1447'; // Accurate inventory material and food guidance
+const VERSION = 'pfp-v1448'; // Profile level skin progression
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -844,17 +844,17 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1447",
+  "version": "v1448",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
     "./assets/ships/pvp/newShips/poseidon.js": "f6aa00a0d72a5ad6a8af99c7c1c6d40dab35d294fab9d827bb5f6572a0a12aad",
     "./assets/ships/pvp/flameFlow.js": "26f94f25e781d05deeccf496e1fdc0c754d5e9e227e8f453933926e4f31ef90d",
     "./assets/ships/pvp/flamingRedesign.js": "93d8274f9f3f5a32f58cfc5da61ed64a0860bae55962766e92bfbb73a83b3835",
-    "./css/islandShop.css": "8fdd6f9be929256b8ad1b8964118d1cefa546606a1e6bb2d60270e26eff770fe",
+    "./css/islandShop.css": "f06c4054f22461207f74df383855e02dcce00b0e950c7a1fd217b075fbde54c7",
     "./css/shipPaint.css": "0e95942ec513ce70b281b87b69c0cf119cf3e3ef926184f268d3628a37438aa0",
     "./css/style.css": "54706e78e4c746eabc691554c30d2a4f15e7b7f92a6f44ddfce9f96bbd510b7c",
-    "./index.html": "661e341f576e14871df493512adc249626373aa29ed0f312074bfb5988818cbf",
+    "./index.html": "2cc24b82af3f0881479c2769fa37759c59a755e8938af85d568409a92e304123",
     "./js/accountProgressHud.js": "ae2ddd7f8c25f1d30163f0937223c9f4cb8f99df38148f4f757c090fcf14e008",
     "./js/accountUi.js": "31353fe2f581bd4c2023728a0b02d68e7810087168b273a30764839e1d0b1a28",
     "./js/actionNotices.js": "70e1e142e1105fc3e988112263395118d4abee3c49d0d364f71f872caaea70ce",
@@ -867,7 +867,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "d64103b0709ed29fb399a812882c8c81e67027c597d152f8575ef7b9eb615f98",
+    "./js/buildVersion.js": "feaf91ecd1c149b851afb04be1215ddab7ca36d554ca60daba79e2bfc0887c4f",
     "./js/captainBoard.js": "e423fde05dc9a46ee4dace358edb5d2dec4ac475cabea727e5b583c324db6ed1",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1541,7 +1541,7 @@ const RELEASE_INTEGRITY = {
     "./js/pillyShopCard.js": "cc17e8da1e85584bf7e5f02e5c5c885238ac1509c9277abdbbebd58a20fcc284",
     "./js/pillyEntries.js": "0d90db4f6a65b8c34ec9d68e6b295c2fc54fd58b95032a55756f73d3c7ebee6f",
     "./js/boosts.js": "602ffdbbc870dd2d7b36442942383aa32d03ca939c68e4c7d5e6484cc6b6a30a",
-    "./js/shopGoals.js": "348943f32986fae9e85fe4c258918323565e6dc36d8116cc51cf13e96d9e7341",
+    "./js/shopGoals.js": "f554aec9d03833c734691b0b30315211ae4cf1f1a5aa99762b92929e372a7e94",
     "./js/prestige.js": "745b50ff396e333e23bfe8df5fc3f7f54849c5a9043341ddf735374744318ec3",
     "./js/modeKills.js": "728a00a3dac673147b92a435009b5bc0e4e6daa2ba0c122096289deea6ca9f8a",
     "./js/islandGeography.js": "d353fd5896f891505d9768e627d37009a8c4143fc7753dfed0b9c8a1fb711030",
