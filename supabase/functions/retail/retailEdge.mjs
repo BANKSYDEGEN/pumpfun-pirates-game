@@ -27,6 +27,9 @@ export async function retailAction({db,sha256,json},body){
   const {kind,ref}=body;
   if(!(kind==='map'&&uuid(ref)||kind==='wreck'&&typeof ref==='string'&&/^dt_[0-9a-f]{32}$/.test(ref)||kind==='ruin'&&['jungle_ruin_chest','j_moss','j_idol','j_ledge'].includes(ref)))return json(400,{ok:false,error:'request'});
   name='pfp_retail_chest_receipt_v1';args={p_raw:raw,p_pid:pid,p_proof:proof,p_kind:kind,p_ref:ref};
+ }else if(body.action==='eat'){
+  if(!uuid(body.requestId)||typeof body.item!=='string'||!(/^(fish:(minnow|perch|snapper|eel|pike|carp|koi|leviathan)|isl:(shore_crab|blue_claw_crab|spiny_king_crab|golden_emperor_crab))$/).test(body.item))return json(400,{ok:false,error:'not food'});
+  name='pfp_food_eat_v1';args={p_raw:raw,p_pid:pid,p_proof:proof,p_req:body.requestId,p_item:body.item};
  }else if(body.action==='order'){
   if(!uuid(body.requestId)||!int(body.gold,0,10000000)||!int(body.rev,0,2147483647))return json(400,{ok:false,error:'request'});
   const o=body.op;let op;

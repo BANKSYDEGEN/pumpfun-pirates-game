@@ -58,7 +58,7 @@ function islandGuide(info) {
         works, 'bottle', 'Harbor Rum Imports', 'Hill Street', trader);
     case 'crab':
       return guide('A catch from the pots south of Cannon Headland.',
-        'Set up to three pots at once. Haul each pot when it reads full.',
+        'Eat from your backpack to restore health, or sell at the Fish Market. Set up to three pots at once.',
         market, 'crab pot', 'shore', 'shellfish');
     case 'mine':
       return guide(info.id === 'refined_saltpeter' ? 'Look for pale saltpeter veins in Dead Man’s Cave.' :
@@ -98,7 +98,7 @@ export function itemGuide(item) {
   switch (info?.kind) {
     case 'fish': {
       const id = catalogId(FISH, item, info), range = FISH_CM[id];
-      return guide(range ? `Species length ranges from ${range[0]} to ${range[1]} cm.` : 'A catch for the Fish Market.',
+      return guide(range ? `Species length ranges from ${range[0]} to ${range[1]} cm. Eat to heal or sell at the Fish Market.` : 'Eat to heal or sell at the Fish Market.',
         fishTips[id] || 'Cast from Grandpa Gill’s dock.', market, 'fishing', 'lagoon', 'journal');
     }
     case 'valuable': {

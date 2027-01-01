@@ -1,3 +1,4 @@
+import {createFoodUse,healFood} from '../inventory/foodUse.js';
 import {createRetailController} from '../retailController.js';
 import {createShipRackDialog} from '../shipRackDialog.js';
 import {SHIP_STORE} from '../island/shipStore.js';
@@ -1047,12 +1048,12 @@ export async function createDock(ctx) {
     if (s2 && s2.textContent !== (loc.street || '')) s2.textContent = loc.street || '';
   }
   // [v145] calm() = the treasure-map reveal may play now (never mid-fight); getPos() = you on foot, else your ship (harbor coords)
-  let inventory = null; // [inventory] (made right after the treasure maps: it opens them)
+  let inventory = null,foodUse=null; // [inventory] (made right after the treasure maps: it opens them)
   const digVisual = createDigVisual({ parent: world.root, pirate, ground: world.ground, low: LOW || touch,
     toolHand: () => carryHand(getLocalGear()) });
   const treasure = createTreasure({ onDigVisual: digVisual.start, inventory: () => inventory, world, layout, toast: (...a) => toast(...a), pvp: () => ctx.pvp(), isOn: () => on && inHarbor(), calm: () => calm(), sfx: ctx.sfx, low: LOW || touch,
     getPos: () => { if (onFoot) { const W = walker.w; return { x: W.x, z: W.z, yaw: W.yaw, foot: true }; } const s = P(); return s ? { x: s.x, z: s.z, yaw: s.yaw, foot: false } : null; } });
-  try { inventory = createInventory({ captureOwner:captureInventoryOwner, manualDrop: () => lootBags, pvp: () => ctx.pvp(), toast: (...a) => toast(...a), treasure, nearbyPlayers: () => (on ? [...fnet.peers.values()].map(p => p.name).filter(Boolean) : []) }); /* [give-dropdown] your harbor copy's pirates first in the GIVE picker */ } catch (e) { console.warn('[inventory]', e); } // [inventory]
+  try { inventory = createInventory({ food:()=>foodUse, captureOwner:captureInventoryOwner, manualDrop: () => lootBags, pvp: () => ctx.pvp(), toast: (...a) => toast(...a), treasure, nearbyPlayers: () => (on ? [...fnet.peers.values()].map(p => p.name).filter(Boolean) : []) }); /* [give-dropdown] your harbor copy's pirates first in the GIVE picker */ } catch (e) { console.warn('[inventory]', e); } // [inventory]
   let casinoUi = null; // [Timothy] THE GOLDEN DOUBLOON CASINO table UI (created on the first E at a table, openCasino below)
   let squadHall = null; try { squadHall = createSquadHall({ pvp: () => ctx.pvp(), toast: (...a) => toast(...a), nearby: () => (on ? [...fnet.peers.values()].map(p => p.name).filter(Boolean) : []) }); } catch (e) { console.warn('[squad-hall]', e); }
   // [v356 friends] BANKSY t1851u: ⚙ SETTINGS → 👥 FRIENDS (+ the ⚓ server picker's FRIENDS ONLINE, Squad Hall / King of the Hill "+ FRIEND")
@@ -1258,6 +1259,22 @@ export async function createDock(ctx) {
   }); // [Timothy] + [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   // All equipment/air decisions come from pvp/scuba_state and scuba_tick.
   // Only the server-confirmed owner branch sends the equipped piece profile.
+  // Eating is an ordinary backpack action, not a currency or reward grant.
+  foodUse=createFoodUse({
+    capture:()=>{
+      const sameOwner=captureInventoryOwner(),pv=ctx.pvp(),life=battle.me.life,epoch=battle.foodEpoch,room=pv?.harborInstance;
+      const sameLife=()=>sameOwner()&&ctx.pvp()===pv&&pv?.harborInstance===room&&on&&inHarbor()&&game.state==='playing'&&
+        battle.me.life===life&&battle.foodEpoch===epoch&&battle.me.hp>0&&!battle.me.down;
+      const ordinary=()=>sameLife()&&!sharedRaid?.active&&!practiceRaid.active&&!ctf?.mine?.()&&!battle.me.arena&&!mm?.prizeFightActive?.()&&!ADM.god&&!ADM.frozen&&!ADM.noclip;
+      const canEat=()=>ordinary()&&onFoot&&walker.w.active&&!deckWalk&&!shipHull?.inHull&&canoe?.mode!=='canoe'&&!walker.w.air&&!walker.w.body?.air&&!walker.w.swim&&!walker.w.body?.swim&&!walker.freeSwim.active&&!walker.w.ride&&battle.me.hp<battle.hpState().maxHp;
+      return {same:sameLife,canEat,apply:amount=>{
+        if(!ordinary())return 0;
+        const gained=healFood(battle.me,battle.hpState().maxHp,amount);
+        if(gained){ctx.sfx?.heal?.();ctx.updateHud?.();}
+        return gained;
+      }};
+    },call:body=>ctx.pvp()?.foodEat?.(body)
+  });
   const scuba=createScubaOxygen({
     call:(action,body)=>invApi(action,{...body,...(confirmedCollectionOwner()?{profile:{gear:{scuba:confirmedScuba()?'scuba_kit':'none'}}}:{})}),
     applyDamage:(n)=>battle.takeDrowningHit(n),

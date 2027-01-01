@@ -128,7 +128,7 @@ const lerpDir = (a, b, t, out) => out.copy(a).lerp(b, t).normalize();
 const ease = (t) => t * t * (3 - 2 * t);
 
 export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, captureFlag = null, ships = null, patrol = null, practiceRaid = null, sharedRaidAction = null, sharedRaidWeapon = null, residents = null, prizeFightActive = () => false, swimSwordAllowed = () => false, sharkInReach = () => false, slashShark = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
-  let raidVisual=null;
+  let raidVisual=null,foodEpoch=0;
   const H = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz));            // town-local -> harbor (scene) x, z
   const toTown = (x, z) => CO.w2t(...layout.harborToFoot(x, z));
   const yawW = (ly) => CO.t2wYaw(ly);
@@ -1176,7 +1176,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       if (isleSafe._isleSafe && !me.arena && me.stance !== 0) setStance(0, true);
       const held = W.carryK||inWater() ? 0 : me.down > 0 ? me.zone : me.stance;
       if (held !== me.zone) { cancelAttack(); me.zone = held; me.cool = 0; if (held !== Z_RANGE) tps?.off(); }
-      footRegen(dt); // [t1724u] the ship rule: 20 s without a hit -> +5% every 4 s
+      footRegen(dt); // no passive captain repair
       drawStance(walker.active && !inHouse?.());
     } else {
     const z = W.carryK||inWater() ? 0 : me.down > 0 ? me.zone : zoneAt(W.x, W.z);
@@ -1229,7 +1229,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     glimmers.finish();
     drawHud();
   }
-  function leave() { raidVisual=null; incoming.clear(); glimmers.clear(); if (walker?.w) walker.w.down = false; cancelAttack(); pillyHits.reset(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
+  function leave(resetHp=false) { if(resetHp)foodEpoch++;raidVisual=null; incoming.clear(); glimmers.clear(); if (walker?.w) walker.w.down = false; cancelAttack(); pillyHits.reset(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; if(resetHp||me.hp<=0)me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
   function netState() {
     if(raidVisual)return {ba:0,bh:null,cm:0,ct:'',bdir:null};    const cw = crewFight?.wire?.('me') || { cm: 0, ct: '' }; // [backpack-pvp] cm 1 gun | 2 sword, ct = the pirate whose crew yours fights
     if (STANCES_ON ? !me.onFoot : !me.zone) return { ba: 0, cm: cw.cm, ct: cw.ct, bdir: null }; // [backpack-pvp] stances: ba rides whenever you are on foot (ba[0] = held: 0 unarmed)
@@ -1261,13 +1261,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (BA.inPit(lx, lz, -1.6)) { const [a, b] = BA.pitAt(BA.PIT.gateA + (i - 1) * 0.17, BA.PIT.r + 3.4); return H(a, b); }
     if (BA.inRange(lx, lz, -1.6)) { const R = BA.RANGE; return H(...BA.rangeTown(R.gate[0] + (i - 1) * 1.8, R.lz1 + 3.4)); }
     return null; }
-  function clear() { leave(); for (const r of peerR.values()) { r.bar?.removeFromParent(); r.ring?.removeFromParent(); } peerR.clear(); dealt.clear(); seenHit.clear(); for (const f of fxs) f.m.removeFromParent(); fxs.length = 0; document.documentElement.classList.remove('bt-on'); }
+  function clear() { leave(true); for (const r of peerR.values()) { r.bar?.removeFromParent(); r.ring?.removeFromParent(); } peerR.clear(); dealt.clear(); seenHit.clear(); for (const f of fxs) f.m.removeFromParent(); fxs.length = 0; document.documentElement.classList.remove('bt-on'); }
   // shop card renders (tools/battle/weapon_thumbs.html): pose any loaded v5 pirate with a weapon, outside the game loop
   function preview(obj, zone, id, act = null) { const R = { ...rig(obj), obj }; if (!hookBody(R)) return null; R.st.zone = zone; R.st.w = 1; R.st.act = act;
     dress(R, zone, zone === Z_PIT ? id : SWORD_DEFAULT, zone === Z_RANGE ? id : MUSKET_DEFAULT); return R; }
   // The presenter only dresses the existing native character from confirmed
   // raid actions. It never calls swordHit/shoot/damage/kill or normal regen.
   function raidStart(){
+    foodEpoch++;
     cancelAttack();dealt.clear();seenHit.clear();incoming.clear();pillyHits.reset();tps?.off();
     me.zone=0;me.stance=0;me.arena=0;me.pvpOk=false;raidVisual={hp:100,maxHp:100,lastActTick:0};
     drawHud();drawStance(false);
@@ -1295,7 +1296,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     dress(mineR,zone,SWORD_DEFAULT,MUSKET_DEFAULT,0);knock(mineR,frame.hp<=0?1:0);
     if(mineR.fig)mineR.fig.visible=true;
   }
-  return { incoming,raidStart,raidEnd,raidPresent, hpState: () => raidVisual?({hp:raidVisual.hp,maxHp:raidVisual.maxHp,repairing:false,onFoot:true,down:raidVisual.hp<=0}):({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
+  return { incoming,raidStart,raidEnd,raidPresent,get foodEpoch(){return foodEpoch;}, hpState: () => raidVisual?({hp:raidVisual.hp,maxHp:raidVisual.maxHp,repairing:false,onFoot:true,down:raidVisual.hp<=0}):({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
     swordTiming: ARENA.sword,
     voyageLine:()=>{const {lanes,line,y}=BA.RANGE;const [x,z]=H(...BA.rangeTown(lanes[Math.floor(lanes.length/2)],line+.65));return {x,z,y};},
     voyageLoadout:slot=>slot==='blade'?SWORD_IDS.includes(swordId):slot==='gun'&&MUSKET_IDS.includes(musketId),

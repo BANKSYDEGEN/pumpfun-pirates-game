@@ -1500,6 +1500,7 @@ async function retailApi(action,body={},timeout=6500){
  }catch{return null;}
 }
 export const retailState=()=>retailApi('state');
+export const foodEat=body=>retailApi('eat',body);
 async function retailChestReceipt(kind,ref){
  if(!validChestRef(kind,ref))return [];
  return chestSupplement(kind,ref,await retailApi('chest',{kind,ref},1800));

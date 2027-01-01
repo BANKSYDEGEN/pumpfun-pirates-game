@@ -1,3 +1,4 @@
+import {foodHp} from './foodUse.js';
 import { restorePadFocus } from '../gamepad.js';
 import { confirmedRod, confirmedRodOwned, confirmedScuba, confirmedScubaOwned, confirmedCollection } from '../collectionAuthority.js';
 import { chooseFittingArt, confirmFittingArt } from '../musketFittingArt.js';
@@ -200,7 +201,7 @@ async function uncarry(slot, eq) { // [rare-equip] back to your WEAPON STORE pic
   try { const G = await import('../pirateGear.js'); if (typeof G.setCarriedWeapons !== 'function') return; const cur = G.carriedWeapons?.() || {}, st = G.storeWeapons?.() || {}, other = slot === 'sword' ? 'musket' : 'sword';
     if (!eq[other] && G.restoreStoreWeapons) G.restoreStoreWeapons();
     else G.setCarriedWeapons({ ...cur, [slot]: st[slot] ?? null }, eq[other] ? 'inventory' : 'profile'); } catch {} }
-export function createInventory({ pvp, toast, manualDrop = () => null, treasure = null, nearbyPlayers = () => [], captureOwner = null }) {
+export function createInventory({ pvp, toast, manualDrop = () => null, treasure = null, nearbyPlayers = () => [], captureOwner = null, food = () => null }) {
   const st = document.createElement('style'); st.textContent = CSS + packStyle + tradeStyle + `
 #inv-panel .iv-gear-nav{display:contents}
 #inv-panel.iv-has-equipment-result .iv-gear-nav{display:flex;flex-direction:column;grid-area:3/1/4/2;min-width:0}
@@ -477,9 +478,12 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   }
   function showStatus(){
     const note=$('.ip-notice');
-    note.hidden=!failed&&!loading&&!busy;
+    const pendingFood=food()?.pending();
+    note.hidden=!failed&&!loading&&!busy&&!pendingFood;
     note.innerHTML=failed?'Inventory unavailable. <button type="button">Retry</button>':busy?'Saving changes…':loading?'Checking your haul…':'';
     if(failed)note.querySelector('button').onclick=e=>refresh(e.currentTarget===document.activeElement);
+    else if(pendingFood&&!busy&&!loading){note.innerHTML='Meal awaiting confirmation. <button type="button">Retry meal</button>';note.querySelector('button').onclick=()=>eatFood();}
+
     el.setAttribute('aria-busy',String(loading||busy));
   }
   async function refresh(restoreRetryFocus=false){
@@ -740,7 +744,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       };
       for(const extra of buttons.querySelectorAll('details'))a.appendChild(extra);
       if(s.info.kind==='weapon'&&buttons.querySelector('[data-a="drop"]'))buttons.classList.add('ip-weapon');
-      const main=buttons.querySelector('[data-a="equip"],[data-a="open"],[data-a="fit"],[data-a="equnq"],[data-a="parrotequip"]');
+      const main=buttons.querySelector('[data-a="eat"],[data-a="equip"],[data-a="open"],[data-a="fit"],[data-a="equnq"],[data-a="parrotequip"]');
       if(main){main.classList.add('ip-primary');buttons.prepend(main);}
       const labels={move:'Move',split:'Split',give:'Give',drop:'Drop…',salvage:'Salvage',eqout:'Move to slot',equnq:s.info.kind==='gunacc'?'Detach':'Unequip',equip:'Equip '+s.info.slot,open:'Open chart'};
       for(const b of buttons.querySelectorAll('[data-a]')){
@@ -786,6 +790,11 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
           : 'Sell at the Harbor Rum Imports or the Treasure Trader.';
         note += `<small class="iv-note">Keep this in your backpack for now. Cottage and ship chests don’t accept it. ${use}</small>`;
       }
+      if(foodHp(s.key)){
+        const pending=food()?.pending(),ready=!!food()?.canEat()&&s.tradeable>0&&!pending;
+        h+=`<button data-a="eat"${ready?'':' disabled'}>EAT · +${foodHp(s.key)} HP</button>`;
+        note+='<small class="iv-note">Eat one to restore health, up to 100 HP. Available when injured on land outside competitive events.</small>';
+      }
       h += `<button data-a="move">MOVE ⇄</button>${slotN > 1 && !single(s.key) ? '<button data-a="split">SPLIT</button>' : ''}`;
       if (ACC_ON && s.info.kind === 'gunacc') { h += `<button data-a="fit"${!eqKey('musket')||gunAcc()[s.info.acc]?' disabled':''}>FIT ${GUN_ACC.find(x => x.slot === s.info.acc)?.label || ''} ON MUSKET</button>`; if(!eqKey('musket')||gunAcc()[s.info.acc])note+='<small class="iv-note">'+(!eqKey('musket')?'Equip a musket to fit this.':'A fitting is already in this slot.')+'</small>';note += `<small class="iv-note">${GUN_ACC.find(x => x.slot === s.info.acc)?.fx || ''}</small>`; }
       if (LV_ON() && s.info.kind === 'weapon' && s.info.slot === 'musket' && s.info.level) { const L = lvUi(s.info); h += L.btn; // [musket-levels]
@@ -802,6 +811,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       h += `${single(s.key) || s.info.kind === 'weapon' ? '' : n}<button data-a="give"${!data.flags.gift ? ' disabled' : ''}>GIVE TO A PIRATE ▾</button>${manualDrop()?.canDrop?.() && !s.map && s.info.kind !== 'parrot' && s.tradeable && !Object.values(data.equipped || {}).includes(s.key) ? '<button data-a="drop">DROP…</button><small class="iv-note">Anyone can pick it up · gone forever after 5 minutes</small>' : ''}${note}`; } // [v335] t1783u + [v350 t1839u] notes after GIVE so buttons share one row
     a.innerHTML = h; const q = () => intInRange(a.querySelector('.n')?.value??1,1,limit);
     bind(a, { move: () => { moveFrom = selI >= 0 && order?.[selI]?.k === s.key ? selI : (order || []).findIndex(e => e?.k === s.key); moveAmt = 0; render(); }, // [inv-arrange] tap-then-tap (phones, controller A)
+      eat:()=>eatFood(s.key),
       split: () => { splitAsk = true; splitTo = -1; render(); },
       fit: () => dropOn({ i: selI }, { e: 'acc:' + s.info.acc }), // [gunacc] tap-to-equip (phone / pad)
       rank: () => data.gunsmith?.mode==='off'&&run('inv_musk_rank', { item: s.key }, (r) => `RANKED UP · ${String(r.item || '').split(':')[3]?.toUpperCase() || ''} MUSKET`), // [musket-rank] server: gold + parts -> the next rarity (this one copy)
@@ -923,6 +933,16 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const bind = (a, fns) => a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {if(b.isConnected!==false&&!b.disabled&&(canAct()||b.dataset.a==='cancelmove'))return fns[b.dataset.a]?.();});
   const WHY = { 'balance cap': 'BOOTY LIMIT · ITEM KEPT', 'save unavailable': 'SAVE UNAVAILABLE · ITEM KEPT', 'one weapon at a time': 'GIVE ONE WEAPON AT A TIME', 'shop closed': 'THE SHOP ISN\'T BUYING YET', 'not enough': 'YOU DON\'T HAVE THAT MANY', 'slow down': 'SLOW DOWN A MOMENT', 'not to yourself': 'YOU CAN\'T GIVE YOURSELF THINGS', 'no such pirate': 'NO PIRATE BY THAT NAME',
     'name not unique': 'SEVERAL PIRATES HAVE THAT NAME', 'not enough parts': 'NOT ENOUGH MUSKET PARTS<br><small>chests, fishing + salvage drop them</small>', 'max level': 'ALREADY MAX LEVEL', 'use level up': 'USE LEVEL UP', 'levels closed': 'MUSKET LEVELS OPEN SOON', 'not enough gold': 'NOT ENOUGH BOOTY', 'not enough Booty': 'NOT ENOUGH BOOTY', 'gone': 'ALREADY SOLD', 'your own listing': 'THAT\'S YOUR OWN LISTING', 'bad price': `PRICE ${MARKET.minPrice}-${formatGoldAmount(MARKET.maxPrice)} Booty`, 'too many listings': `MAX ${MARKET.maxActive} LISTINGS`, 'market closed': 'THE MARKETPLACE OPENS SOON', 'gifts closed': 'GIFTS ARE OFF' };
+  async function eatFood(key){
+    if(!canAct()||!food())return;
+    const same=receiptIsCurrent();busy=true;showStatus();
+    try{
+      const r=await food().use(key);
+      if(!same())return;
+      if(r?.ok){toast(r.healed>0?`ATE FOOD · +${r.healed} HP`:'MEAL CONFIRMED',2000);resetAction();await refresh();}
+      else {const out=r?.error||r?.why;toast(out==='not enough'?'NO FOOD LEFT':out==='return to land to recover meal'?'RETURN TO LAND TO RECOVER MEAL':food()?.pending()?'MEAL UNCONFIRMED · RETRY SAME MEAL':'EAT WHEN INJURED ON LAND',2200);if(out==='not enough')await refresh();}
+    }finally{busy=false;showStatus();if(same()&&el.classList.contains('on'))render();}
+  }
   async function run(action,body,okMsg){
     if(!canAct())return false;
     const same=receiptIsCurrent();
