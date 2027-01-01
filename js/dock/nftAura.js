@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { AURA_COLORS } from '../collectionAuthority.js';
 import { PRESTIGE_SILVER } from './prestigeAura.js';
+import {milestoneStyle,decodePeerMilestone} from './levelAura.js';
 const MAX_TTL=180000, NET=/^[a-z0-9]{6,20}$/, CHEST=1.14;
 const ttl=n=>Math.max(0,Math.min(MAX_TTL,Number.isFinite(n)?n:0));
 
@@ -72,7 +73,7 @@ function makeGlow(){
  return new THREE.ShaderMaterial({
   uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{
    uBack:{value:0},uSource:{value:SOURCES.map(()=>new THREE.Vector4())},
-   uTint:{value:new THREE.Color()},uTime:{value:0},uSilver:{value:0}
+   uTint:{value:new THREE.Color()},uTime:{value:0},uSilver:{value:0},uLevelStyle:{value:0}
   }]),fog:true,
   transparent:true,depthWrite:false,depthTest:true,side:THREE.DoubleSide,
   forceSinglePass:true,blending:THREE.AdditiveBlending,toneMapped:false,
@@ -81,7 +82,7 @@ function makeGlow(){
    #include <logdepthbuf_pars_vertex>
    #include <fog_pars_vertex>
    uniform vec4 uSource[${SOURCES.length}];
-   uniform float uTime,uBack;
+   uniform float uTime,uBack,uLevelStyle;
    attribute vec4 strand;
    varying vec2 vUv;
    varying vec3 vGlow;
@@ -106,9 +107,9 @@ function makeGlow(){
      float q=position.y;
      vec2 axis=strand.xy;
      vec2 perp=vec2(-axis.y,axis.x);
-     float wave=uTime*(1.65+.23*sin(phase))+phase;
-     float reach=strand.z*(.88+.12*sin(wave));
-     float sweep=.125*sin(5.*q-wave)+.057*sin(12.*q-1.55*wave+phase)+.023*sin(q*23.+phase);
+     float wave=uTime*(1.65+.23*sin(phase)+.18*uLevelStyle)+phase;
+     float reach=strand.z*(.88+.12*sin(wave))*(1.+.026*uLevelStyle);
+     float sweep=(.125+.009*uLevelStyle)*sin(5.*q-wave)+.057*sin(12.*q-1.55*wave+phase)+.023*sin(q*23.+phase);
      float width=(.008+.002*cos(phase))*(1.-.64*q)+min(.013,z*.00145);
      float outward=.26+.74*smoothstep(-.72,.11,dot(axis,flow));
      delta=axis*(r*.47+q*(reach+.53*r))+perp*(position.x*width+reach*q*sweep);
@@ -198,12 +199,12 @@ function newGlow(geometry,material){
  return mesh;
 }
 function hasRig(child){return !!child.userData.v4;}
-function fitGlow(mesh,actor,t,color,silver){
+function fitGlow(mesh,actor,t,color,silver,style=0){
  mesh.actor=actor;
  const u=mesh.material.uniforms;
  u.uTime.value=t*.001+(actor.id%7);
  u.uTint.value.setHex(color);
- u.uSilver.value=silver?1:0;
+ u.uSilver.value=silver?1:0;if(u.uLevelStyle)u.uLevelStyle.value=style;
  mesh.visible=true;
 }
 // A peripheral first-person glimmer, not an on-screen icon or a gold wash
@@ -227,8 +228,8 @@ function viewGlow(scene){
  m.frustumCulled=false;m.visible=false;scene.add(m);return m;
 }
 export function createNftAura({low=false,local,peers,net,wallet,room,enabled,showSelf=()=>true,selfColor=()=> 'gold',
- signedProof=()=> 'checking',ownerPreview=()=>false,ownerPreviewColor=()=> 'gold',linkedOwnerPreview=()=>false,prestigeSelf=()=>false,acceptProof=null,verifySelf=null,scene=null,call,now=()=>performance.now(),makeMaterial=makeGlow}){
- let key='', selfOn=true, ownUntil=0, remote=new Map(),remotePrestige=new Map(), pending=false,next=-Infinity,asked=[],epoch=0,geometry,haloGeometry,ornaments=new Map();
+ signedProof=()=> 'checking',ownerPreview=()=>false,ownerPreviewColor=()=> 'gold',linkedOwnerPreview=()=>false,prestigeSelf=()=>false,levelSelf=()=>null,acceptProof=null,verifySelf=null,scene=null,call,now=()=>performance.now(),makeMaterial=makeGlow}){
+ let key='', selfOn=true, ownUntil=0, remote=new Map(),remotePrestige=new Map(),remoteLevel=new Map(), pending=false,next=-Infinity,asked=[],epoch=0,geometry,haloGeometry,ornaments=new Map();
  let localGlow=null,screen=null,active=false,proofWallet='',proofNext=0,proofPending=false;
  const origin=new THREE.Vector3(),far2=(low?24:42)**2;
  const eye=new THREE.Vector3(),chest=new THREE.Vector3(),actorOrigin=new THREE.Vector3();
@@ -258,17 +259,17 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   return !!obj?.visible&&!!camera&&camera.getWorldPosition(eye).distanceToSquared(obj.getWorldPosition(origin))<=far2;
  }
  function removeGlow(s){s.removeFromParent();s.actor=null;s.material.dispose();}
- function paint(obj,allowed,camera,t,silver=false){
+ function paint(obj,allowed,camera,t,silver=false,level=null){
   let s=ornaments.get(obj);
   if(!allowed||!closeTo(obj,camera)){if(s)s.visible=false;return;}
   if(!s){
    s=createGlow();if(!s)return;s.position.y=CHEST;
    obj.add(s);ornaments.set(obj,s);
   }
-  s.name=silver?'verified-prestige-silver-aura':'verified-pirate-nft-aura';
-  chooseGeometry(s,obj,camera);fitGlow(s,obj,t,silver?PRESTIGE_SILVER:AURA_COLORS.gold.rgb,silver);
+  s.name=level?'verified-level-aura':silver?'verified-prestige-silver-aura':'verified-pirate-nft-aura';
+  chooseGeometry(s,obj,camera);fitGlow(s,obj,t,level?level.rgb:silver?PRESTIGE_SILVER:AURA_COLORS.gold.rgb,silver,level?.style||0);
  }
- function reset(k){key=k;ownUntil=0;remote.clear();remotePrestige.clear();asked=[];next=-Infinity;epoch++;hide();}
+ function reset(k){key=k;ownUntil=0;remote.clear();remotePrestige.clear();remoteLevel.clear();asked=[];next=-Infinity;epoch++;hide();}
  function verified(w,t){const p=signedProof(w,t);return !!w&&(p==='held'||p!=='none'&&ownUntil>t);}
  function presentSelf(camera,first=false,t=now(),suppress=false){
   hideSelf();
@@ -277,12 +278,16 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   const preview=ownerPreview()===true&&(!w||linkedOwnerPreview()===true&&!walletVerified);
   // An already selected NFT aura wins if both rewards are present. Otherwise
   // Prestige 1+ gains distinct, account-proven cool silver, with no perk changes.
-  const nft=preview||(showSelf()&&walletVerified),silver=!nft&&showSelf()&&prestigeSelf()===true;
-  if(!nft&&!silver)return;
+  const selected=showSelf()?levelSelf():null,earned=milestoneStyle(selected?.milestone);
+  // Explicit milestone selection overrides the ordinary NFT/legacy default;
+  // an unsaved private owner preview is still private and takes precedence.
+  const level=earned&&!preview&&(selected.explicit||!walletVerified&&prestigeSelf()!==true)?earned:null;
+  const nft=!level&&(preview||(showSelf()&&walletVerified)),silver=!level&&!nft&&showSelf()&&prestigeSelf()===true;
+  if(!nft&&!silver&&!level)return;
   const o=local();
   if(!o?.visible||!camera)return;
   const colorKey=preview?ownerPreviewColor():selfColor();
-  const color=silver?PRESTIGE_SILVER:(Object.prototype.hasOwnProperty.call(AURA_COLORS,colorKey)?AURA_COLORS[colorKey]:AURA_COLORS.gold).rgb;
+  const color=level?level.rgb:silver?PRESTIGE_SILVER:(Object.prototype.hasOwnProperty.call(AURA_COLORS,colorKey)?AURA_COLORS[colorKey]:AURA_COLORS.gold).rgb;
   if(first){
    screen??=viewGlow(scene);
    screen.material.uniforms.uTint.value.setHex(color);screen.material.uniforms.uPhase.value=t*.003;screen.material.uniforms.uStrength.value=preview?.5:1;
@@ -295,9 +300,9 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   else o.localToWorld(chest.set(0,CHEST,0));
   if(camera.getWorldPosition(eye).distanceToSquared(chest)<1.25**2)return;
   if(!localGlow){localGlow=createGlow();if(!localGlow)return;scene.add(localGlow);}
-  localGlow.name=silver?'local-verified-prestige-silver-aura':preview?'local-owner-aura-preview':'local-verified-pirate-aura';
+  localGlow.name=level?'local-verified-level-aura':silver?'local-verified-prestige-silver-aura':preview?'local-owner-aura-preview':'local-verified-pirate-aura';
   localGlow.position.copy(chest);
-  chooseGeometry(localGlow,o,camera);fitGlow(localGlow,o,t,color,silver);
+  chooseGeometry(localGlow,o,camera);fitGlow(localGlow,o,t,color,silver,level?.style||0);
  }
  function tick(on,camera,t=now()){
   const id=net(),w=wallet(),region=room();
@@ -318,9 +323,15 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   const live=peers(),localObj=local(),current=new Set(!scene&&localObj?[localObj]:[]);
   for(const [pid,p] of live){
    const obj=p?.pirate?.object;if(!obj||obj===localObj)continue;current.add(obj);
-   const nft=(remote.get(pid)||0)>t,silver=!nft&&(remotePrestige.get(pid)||0)>t;paint(obj,nft||silver,camera,t,silver);
+   const nft=(remote.get(pid)||0)>t,silver=!nft&&(remotePrestige.get(pid)||0)>t;
+   const seen=remoteLevel.get(pid),level=seen?.until>t&&(seen.explicit||!nft&&!silver)?milestoneStyle(seen.milestone):null;
+   paint(obj,!!level||nft||silver,camera,t,!level&&silver,level);
   }
-  if(!scene&&localObj){const nft=selfVisible&&verified(w,t),silver=!nft&&selfVisible&&prestigeSelf()===true;paint(localObj,nft||silver,camera,t,silver);}
+  if(!scene&&localObj){
+   const nft=selfVisible&&verified(w,t),silver=!nft&&selfVisible&&prestigeSelf()===true,selected=selfVisible?levelSelf():null;
+   const level=selected&&(selected.explicit||!nft&&!silver)?milestoneStyle(selected.milestone):null;
+   paint(localObj,!!level||nft||silver,camera,t,!level&&silver,level);
+  }
   for(const [obj,s] of ornaments)if(!current.has(obj)){removeGlow(s);ornaments.delete(obj);}
   if(!canPoll||pending||next>t)return;
   const list=[];
@@ -341,6 +352,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
    }
    remote=new Map(list.map(pid=>[pid,when+ttl(r.peers?.[pid])]));
    remotePrestige=new Map(list.map(pid=>[pid,when+ttl(r.prestigePeers?.[pid])]));
+   remoteLevel=new Map();for(const pid of list){const v=decodePeerMilestone(r.levelAuraPeers?.[pid]);if(v)remoteLevel.set(pid,{...v,until:when+v.ttl});}
   },()=>{}).finally(()=>{pending=false;});
  }
  function clear(){
@@ -350,6 +362,6 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   screen?.removeFromParent();screen?.geometry.dispose();screen?.material.dispose();screen=null;
   geometry?.dispose();geometry=null;haloGeometry?.dispose();haloGeometry=null;
  }
- function recheck(){ownUntil=0;remotePrestige.clear();next=-Infinity;proofNext=0;epoch++;hideSelf();}
+ function recheck(){ownUntil=0;remotePrestige.clear();remoteLevel.clear();next=-Infinity;proofNext=0;epoch++;hideSelf();}
  return {tick,presentSelf,clear,recheck};
 }

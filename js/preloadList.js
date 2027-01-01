@@ -39,7 +39,7 @@ export const HARBOR_MODULES = [
   "js/dock/ledgeMantle.js",
   "js/dock/lootBags.js",
   "js/dock/missionTracker.js",
-  "js/dock/nftAura.js",
+  "js/dock/nftAura.js", "js/dock/levelAura.js",
   "js/dock/paintStand.js",
   "js/dock/parkPose.js",
   "js/dock/parrotCage.js",

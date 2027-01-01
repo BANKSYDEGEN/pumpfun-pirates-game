@@ -157,7 +157,7 @@ export function sanitizeDirectoryRow(r: any, xpEnabled: boolean) {
   const accountProgress = xpEnabled && rawLifetimeXp != null && Number.isFinite(Number(rawLifetimeXp))
     ? {
         lifetimeXp: Math.max(0, Math.floor(Number(rawLifetimeXp))),
-        level: levelProgressFromCycleXp(Number(rawCycleXp ?? 0)).level,
+        level: levelProgressFromCycleXp(Math.max(Number(rawLifetimeXp ?? 0), Number(rawCycleXp ?? 0))).level,
       }
     : null;
   const rawBooty = r?.savedBooty ?? r?.saved_booty;

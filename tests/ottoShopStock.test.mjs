@@ -10,7 +10,7 @@ test('new captain sees seven paid unowned skins, even when currently short of Bo
 test('earned prestige skins never appear for sale and already-owned skins vanish',()=>{
  const s={...base,stats:{kills:200,bossKills:100,prestige:7},owned:{skins:['classic','blood','golden','diamond','ghost']},equipped:{skin:'seagreen'}};
  assert.deepEqual(stock(s),['midnight','admiral','coral','storm','kraken','commodore','flaming']);
- assert.equal(SKIN_ITEMS.filter(i=>i.grant==='prestige').length,7);
+ assert.equal(SKIN_ITEMS.filter(i=>i.milestone===true).length,7);
 });
 test('kill-gated paid skins appear only once qualified; owner inventory is all accessible in workshop not Otto',()=>{
  assert.deepEqual(stock({...base,stats:{kills:99,bossKills:99}}),stock(base));

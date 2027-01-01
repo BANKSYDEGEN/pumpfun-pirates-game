@@ -29,7 +29,7 @@ import { lootAction, LOOT_ACTIONS } from "./loot.ts"; // [backpack-pvp] migratio
 import { islandAction, ISLAND_ACTIONS } from "./island.ts"; // [v349 money-makers] migration 053: bounties, coliseum, crates, gathering, cottage rum
 import { friendAction, FRIEND_ACTIONS } from "./friends.ts";
 import { petAction, PET_ACTIONS, petLevel, PET_SELL_PER_LV } from "./pets.ts"; // [pets R1] migration 058 // [v356 friends] migration 054: friend requests, list + presence, join
-import { nftAuraAction, walletHolderAction } from "./nftAura.ts";
+import { nftAuraAction, walletHolderAction, levelAuraAction } from "./nftAura.ts";
 import { pulseAction } from "./pulse.ts"; // [scale-free] batched fr_list + squad_invites + admin beat + walks
 import { joinGateAction } from "./joinGate.ts"; // [join-queue] title-screen world cap
 import { xpAction, XP_ACTIONS, awardPvpKillXp, awardTreasureMapXp } from "./xp.ts"; // [xp-prestige] account XP + player Prestige (flag-gated)
@@ -420,7 +420,8 @@ Deno.serve(async (req) => {
         const r = Array.isArray(data) ? data[0] : data;
         return json(200, { rank: r?.rank == null ? null : Number(r.rank), kills: Number(r?.kills ?? 0), deaths: Number(r?.deaths ?? 0) });
       }
-      case "nft_aura": return await nftAuraAction({ db, whoAmI, json }, b);
+      case "nft_aura": return await nftAuraAction({ db, whoAmI, json, sha256 }, b);
+      case "level_aura_preference_v1": return await levelAuraAction({db,whoAmI,json,sha256},b);
       case "holder": return await walletHolderAction({ db, sessionWallet, holderStatus, indyDay, json, daily: HOLDER_DAILY_GOLD }, b);
       case "holder_claim": {
         const wallet = await sessionWallet(b.token); if (!wallet) return json(401, { error: "signed out" });
@@ -685,29 +686,10 @@ Deno.serve(async (req) => {
         terrainMemo.drop(); // [cache-queue] this isolate serves the new island at once
         return json(200, { ok: true, rev, n, np });
       }
+      // Retired. Database guard also denies old deployed Edge isolates.
       case "prestige":
-        return json(409, { error: "refresh_for_campaign_prestige" });
-      case "campaign_prestige": {
-        const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
-        if (!isXpEnabled()) return json(409, { error: "xp_disabled" });
-        if (b.confirm !== true || typeof b.expectedRevision !== "number" || !Number.isSafeInteger(b.expectedRevision) || b.expectedRevision < 0) {
-          return json(400, { error: "confirm_current_level" });
-        }
-        // Wallets unified into an account use that account's device save; only a
-        // stand-alone wallet uses pvp_profiles. Signed-out owner aliases use the group pot.
-        const store = who.pid.startsWith("wallet:") ? "wallet" : !who.wallet && who.owner ? "group" : "dev";
-        const { data, error } = await db.rpc("pvp_campaign_prestige", {
-          p_player: who.pid, p_store: store, p_expected_revision: b.expectedRevision,
-        });
-        if (error) { if (error.code === "PGRST202" || error.code === "42883") return json(503, { error: "prestige_not_ready" }); throw error; }
-        if (!data?.ok) return json(data?.why === "not_max_level" ? 403 : 409, { error: data?.why ?? "prestige_not_ready" });
-        dropXpBoardMemo();
-        // Ship skin grants are additive. The regular shop also derives them from the committed ship Prestige.
-        if (!who.owner) { try { await grantPrestigeSkins(who.pid, data.ship_prestige | 0); } catch (e) { console.error("prestige skin grant", e); } }
-        return json(200, { ok: true, level: 1, prestige: data.prestige, cycleXp: data.cycle_xp, lifetimeXp: data.lifetime_xp,
-          revision: data.revision, shipPrestige: data.ship_prestige, levels: data.levels, owner: who.owner,
-          granted: prestigeSkins(data.ship_prestige | 0).map(i => i.slice(5)), skeletonUnlocked: true, rev: data.rev ?? null });
-      }
+      case "campaign_prestige":
+        return json(409,{ok:false,error:"prestige_retired"});
       // [v103] WAVES PAYS GOLD FROM SCORE. waves_start: the server notes the run + its start time (one run at a time, max 1 / 10 s).
       // waves_claim: one payout per run id, the score checked against the server-measured run length, per-run + daily caps.
       case "waves_start": {

@@ -1,3 +1,4 @@
+import {milestoneSkin,milestoneSkinView,milestoneEligible} from './milestoneSkins.js';
 import { setupTreasureAccessories,accessoryWire,accessoriesFromWire,clearTreasureAccessories,readTreasureAccessories } from './treasureAccessories.js';
 import { refreshTreasureLook } from './pirateGear.js';
 import { treasureAccessoryPreference } from './pvpSave.js';
@@ -55,7 +56,6 @@ import { setOwnedSkins } from './pvpSkins.js';
 import { BATTERY_GUNS, BATTERY_RANGE, shotRecent as batteryShotRecent } from './dock/battery.js'; // [v171] cliff guns: tagged hit validation
 import { shopState, shopBuy, voyageStarterShirt, crewUniformTone, collectionEquip, gunsmithState, gunsmithOrder, shopCache, refreshCollectionState, cleanGear, mapsState, mapDig, prestigeNow, invApi, captureInventoryOwner, wishToss } from './pvpSave.js'; // [inventory] + invApi
 import { ensurePulse } from './pulse.js'; // [scale-free] batch background pvp polls
-import { emblemSvg, emblemLabel, rewardFor } from './prestige.js'; // [prestige]
 import { muskLevels, setMuskLevels } from './musketUpgrades.js'; // [Emerly musket-upgrades]
 import { setShopProvider, openShop, refreshShop } from './islandShop.js'; // [v102] THE ISLAND SHOP (real provider below)
 import { SKIN_ITEMS, goalProgress } from './shopCatalog.js';
@@ -370,11 +370,20 @@ export function createPvp(K) {
   let shopBehind = 0;
   const crewAwareShopView = st => ({ source: 'live', owner: !!st.owner, gold: st.owner ? (game.gold | 0) : (st.gold ?? 0) | 0, behind: Math.max(0, (game.gold | 0) - ((st.gold ?? 0) | 0)) > 0 && !st.owner,
     stats: { ...profile.stats, prestige: profile.prestige | 0, ...(st.stats || {}) }, owned: st.owned, collection:st.collection,collectionOwner:st.collectionOwner,crewOutfitTone:st.crewOutfitTone===true&&hasCrewTone(),equipped: { skin: skinId(), gear: crewShopGear() } });
-  const shopStateNow = async () => {
+  const shopStateNow = async (opts={}) => {
+    if(opts.recover===true&&opts.vendor==='shipwright'&&active&&where==='harbor'&&!spec.on){
+      const pending=retailPendingOp();if(pending?.op==='skin'){
+        const same=captureInventoryOwner(), r=await retailOrder(pending,snapshot,flushNow);
+        if(!same()||!active)return null;
+        if(r?.ok===true&&r.next){profile=r.next;game.gold=r.next.gold;setOwnedSkins(profile.skins.owned);K.updateHud();}
+      }
+    }
     const st = await shopState(snapshot()); if (!st) return null; adoptCollectionEquipped(st);
     if(st.crewOutfitTone)await crewTone.read();else if(crewTone.current()||crewTone.hasPending())crewTone.clear();
     try { setMuskLevels(muskLevels(st.owned?.gear || [], !!st.owner)); } catch {}
-    return crewAwareShopView(st);
+    const view=crewAwareShopView(st);
+    if(['shipwright','ships'].includes(opts.vendor)){const same=captureInventoryOwner(), rs=await retailState();if(!same())return null;const ms=milestoneSkinView(rs?.milestoneSkins);if(ms&&rs?.enabled===true){view.milestoneSkins=ms;view.stats={...view.stats,accountXp:ms.xp};}}
+    return view;
   };
   setShopProvider({
     load: shopStateNow,
@@ -384,6 +393,18 @@ export function createPvp(K) {
       const st=await shopStateNow();if(!same())return {ok:false,error:'identity_changed'};
       return {ok:r?.ok===true,error:r?.ok?null:r?.error,state:st};},
     async buy(kind, key, quote={}) {
+      if(kind==='skin'&&milestoneSkin(key)){
+        const same=captureInventoryOwner(), before=await shopStateNow({vendor:'shipwright'});
+        if(!same()||!active||where!=='harbor'||spec.on||!milestoneEligible(before,key,quote.price))return {ok:false,error:'Reach the level or refresh the price',state:before};
+        const r=await retailOrder({op:'skin',skin:key,price:quote.price},snapshot,flushNow);
+        if(!same()||!active)return {ok:false,error:'identity_changed'};
+        if(r?.ok===true&&r.next){
+          profile=r.next;game.gold=r.next.gold;setOwnedSkins(profile.skins.owned);K.updateHud();sfx.coin?.();
+        }
+        const fresh=await shopStateNow({vendor:'shipwright'});
+        const owned=fresh?.owned?.skins?.includes(key)===true;
+        return {ok:r?.ok===true&&owned,error:r?.ok===true?(owned?null:'Receipt confirmed; reopen Otto to refresh ownership'):r?.error||r?.why||'Purchase not confirmed',state:fresh||before};
+      }
       if(kind==='gear'&&collectionItem(key.split(':')[1])){
         const now=await shopStateNow();if(!collectionEligible(now,...key.split(':'),{buy:true}))return {ok:false,error:'Collection item unavailable',state:now};if(now.collection.items.find(x=>x.key==='gear:'+key)?.price!==quote.price)return {ok:false,error:'Price changed; review it and retry',state:now};
       }
@@ -391,7 +412,7 @@ export function createPvp(K) {
       if (r.ok) { if (!r.owner) { game.gold = Math.max(0, (game.gold | 0) - (r.price | 0)); profile.rev = r.rev | 0; } // SAME tick as the rev bump
         if (kind === 'skin') profile.skins.owned = [...new Set([...profile.skins.owned, key])]; else if(!collectionItem(key.split(':')[1])) { profile.gearOwned = [...new Set([...(profile.gearOwned || []), key])]; boostSrc(); }
         setOwnedSkins(profile.skins.owned); save({ now: true, force: true }); K.updateHud(); sfx.coin?.(); }
-      const st = (await shopStateNow()) || { source: 'live', owner: false, gold: 0, stats: profile.stats, owned: { skins: ['classic', ...profile.skins.owned], gear: profile.gearOwned || [] }, crewOutfitTone:hasCrewTone(),equipped: { skin: skinId(), gear: crewShopGear() } };
+      const st = (await shopStateNow({vendor:quote.vendor})) || { source: 'live', owner: false, gold: 0, stats: profile.stats, owned: { skins: ['classic', ...profile.skins.owned], gear: profile.gearOwned || [] }, crewOutfitTone:hasCrewTone(),equipped: { skin: skinId(), gear: crewShopGear() } };
       const confirmed=!!r.ok&&(!collectionItem(key.split(':')[1])||collectionEligible(st,...key.split(':')));return { ok: confirmed, error: r.ok ? (confirmed?null:'Purchase receipt not yet verified; reopen shop to refresh') : ({ 'goal not reached': 'reach the goal first', 'not enough gold': 'not enough Booty', 'not enough Booty': 'not enough Booty', 'already owned': 'already yours' }[r.error] || r.error || 'shop offline'), state: st };
     },
     async buyAcc(key) { // [Emerly gunacc] a GUN ACCESSORY: the server takes the gold + puts it in the inventory (inventory.ts inv_buy_acc)
@@ -470,28 +491,11 @@ export function createPvp(K) {
     showRank(); K.updateHud(); if (!$('pvp-menu')?.classList.contains('hidden')) renderMenu(); }
   addEventListener('pfp-prestige', (e) => { const { level, reset } = e.detail || {}; if (!profile || !(level > (profile.prestige | 0))) return;
     if (reset) prestigeApplied(level); else { profile.prestige = level; showRank(); } });
-  let prestBusy = false;
-  window.PFP_PRESTIGE = Object.freeze({
-    level: () => profile?.prestige | 0,
-    canPrestige: () => active && where === 'harbor' && !!profile && !spec.on,
-    async run(expectedRevision) {
-      if (!active || where !== 'harbor' || !profile || spec.on) return { ok: false, error: 'harbor_required' };
-      if (prestBusy) return { ok: false, error: 'busy' };
-      prestBusy = true;
-      try {
-        const r = await prestigeNow(snapshot(), expectedRevision);
-        if (!r.ok) return r;
-        prestigeApplied(r.shipPrestige);
-        if (r.rev != null) profile.rev = Math.max(profile.rev | 0, r.rev | 0);
-        if (Array.isArray(r.granted)) {
-          profile.skins.owned = [...new Set([...profile.skins.owned, ...r.granted])];
-          setOwnedSkins(profile.skins.owned);
-        }
-        sfx.equip?.();
-        K.banner(`PRESTIGE ${r.prestige}`, 'Level 1 · a fresh campaign and ship · your Booty and items are safe');
-        return r;
-      } finally { prestBusy = false; }
-    },
+  // Read-only legacy entitlement epoch is still used by awarded skins.
+  window.PFP_PRESTIGE=Object.freeze({
+    level:()=>profile?.prestige|0,
+    canPrestige:()=>false,
+    run:async()=>({ok:false,error:'prestige_retired'}),
   });
   addEventListener('pfp-save-now', () => { if (active) save({ now: true, force: true }); }); // [v106] right before LOG OUT: the latest gold lands on the account
   function save(opts = {}) { if (arrivalAborted||(!active && !opts.force)) return; profile = snapshot(); saveProfile(profile, opts).then(r => { if (r && r.ok === false && r.status === 401) { wallet = ''; renderMenu(); } }); }
@@ -2383,20 +2387,8 @@ export function createPvp(K) {
     const hn = $('captain-name'); if (!hn || spec.on) return;
     setAvatar($('captain-img'), nftSrc(rk.rank));
     paintCaptainLevelName(hn, name);
-    prestigeEmblem();
+    $('cap-prest')?.remove(); // legacy prestige emblem is no longer a level system
   }
-  // [prestige] BANKSY: "Add prestige emblem to player top left section": a small emblem on the corner of your avatar (no extra width on
-  // phones). P1 gold shield, P2 diamond, P3+ diamond with a gold rim; the number on it. Nothing at prestige 0 (and outside Battle Royale).
-  function prestigeEmblem() {
-    const cap = $('captain'), img = $('captain-img'); if (!cap || !img) return;
-    let e = $('cap-prest'); const lv = active && profile ? profile.prestige | 0 : 0;
-    if (!lv) { if (e) e.remove(); return; }
-    if (!e) { e = document.createElement('span'); e.id = 'cap-prest'; cap.appendChild(e); }
-    if (e.dataset.lv !== String(lv)) { e.dataset.lv = String(lv); e.className = `p${Math.min(3, lv)}`; e.innerHTML = emblemSvg(lv, 24); e.title = emblemLabel(lv); }
-    const s = Math.round(Math.max(18, Math.min(26, img.offsetWidth * 0.46))); e.style.width = e.style.height = `${s}px`; // follows the avatar size (58 / 42 / 38 px)
-    e.style.left = `${img.offsetLeft + img.offsetWidth - s * 0.72}px`; e.style.top = `${img.offsetTop + img.offsetHeight - s * 0.78}px`;
-  }
-  addEventListener('resize', () => { if ($('cap-prest')) requestAnimationFrame(prestigeEmblem); });
   function refreshRank(force = false) {
     if (rk.busy || (!force && performance.now() - rk.at < 30000)) return; rk.busy = true; rk.at = performance.now(); const t0 = rk.at;
     fetchMe().then(r => { if (r) { rk.rank = r.rank; rk.kills = r.kills | 0; rk.deaths = r.deaths | 0; rk.got = true;
@@ -2453,14 +2445,14 @@ export function createPvp(K) {
     const m = $('pvp-menu'); if (!m) return;
     $('pvp-name').value = name;
     const st = profile.stats; // [v102] skins are bought with gold at the island shop (or from here: tap a locked skin)
-    $('pvp-kd').innerHTML = `Lifetime K/D <b>${kd(lifeK(), lifeD())}</b> · ${lifeK()} player kills · ${lifeD()} deaths · ${st.botKills} AI sunk · ${st.bossKills | 0} Commodores sunk${profile.prestige ? ` · <b class="pvp-prest">${emblemSvg(profile.prestige, 16)} PRESTIGE ${profile.prestige}</b>` : ''}<br><span class="muted pvp-isle-ptr">⛵ Skins at the SHIP SKINS shop, upgrades at your own berth workshop</span>`;
+    $('pvp-kd').innerHTML = `Lifetime K/D <b>${kd(lifeK(), lifeD())}</b> · ${lifeK()} player kills · ${lifeD()} deaths · ${st.botKills} AI sunk · ${st.bossKills | 0} Commodores sunk<br><span class="muted pvp-isle-ptr">⛵ Skins at the SHIP SKINS shop, upgrades at your own berth workshop</span>`;
     const grid = $('pvp-skins'); grid.innerHTML = '';
     for (const t of [...TIERS, ...UNLOCKS]) {
       const ok = canUse(t.id), it = SKIN_ITEMS.find(i => i.id === t.id), g = it?.goal ? goalProgress(it.goal, { ...st, kills: lifeK(), deaths: lifeD(), prestige: profile.prestige | 0 }) : null;
       const c = document.createElement('div'); c.className = `pvp-skin view-only${ok ? '' : ' locked'}${t.id === skinId() ? ' on' : ''}`; c.dataset.skin = t.id; // [Timothy] display only: buy / equip at the island ship shop
       c.appendChild(skinSwatch(pvpSkin(t.id), 96, 48));
       const lab = document.createElement('span');
-      lab.innerHTML = `<b>${t.name}</b>${ok ? (t.id === skinId() ? 'EQUIPPED' : 'OWNED') : g && !g.done ? `🔒 ${g.rows.filter(x => !x.done).map(x => x.fmt === 'prestige' ? `PRESTIGE ${x.need}` : x.fmt === 'kd' ? `K/D ${x.need}` : `${x.need.toLocaleString('en-US')} kills`).join(' + ')}` : `${formatGoldAmount((it?.price || 0))} Booty`}`; c.appendChild(lab);
+      lab.innerHTML = `<b>${t.name}</b>${ok ? (t.id === skinId() ? 'EQUIPPED' : 'OWNED') : g && !g.done ? `🔒 ${g.rows.filter(x => !x.done).map(x => x.fmt === 'milestone' ? `LEVEL ${x.level}` : x.fmt === 'prestige' ? `PRESTIGE ${x.need}` : x.fmt === 'kd' ? `K/D ${x.need}` : `${x.need.toLocaleString('en-US')} kills`).join(' + ')}` : `${formatGoldAmount((it?.price || 0))} Booty`}`; c.appendChild(lab);
       grid.appendChild(c);
     }
     previewCards(grid, [...TIERS, ...UNLOCKS].map(t => ({ id: t.id, skin: pvpSkin(t.id) })), getRunLevels(), { pvp: true }); // [v75] real renders, like the shop

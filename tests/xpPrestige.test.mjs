@@ -249,7 +249,7 @@ test("1. Exact XP curve thresholds match spec and pushed client js/deviceXp.js 1
   assert.equal(XP_LEVEL_THRESHOLDS[48], 127000); // Level 49
   assert.equal(XP_LEVEL_THRESHOLDS[49], 133875); // Level 50
   assert.equal(XP_MAX_CYCLE, 133875);
-  assert.equal(CLIENT_MAX_XP, XP_MAX_CYCLE);
+  assert.equal(CLIENT_MAX_XP, Number.MAX_SAFE_INTEGER);
 
   // Verify every single threshold matches client deviceLevel()
   for (let i = 0; i < XP_LEVEL_THRESHOLDS.length; i++) {
@@ -260,11 +260,11 @@ test("1. Exact XP curve thresholds match spec and pushed client js/deviceXp.js 1
     assert.equal(cli.level, srv.level, "client vs server mismatch at XP " + xp);
   }
 
-  // Excess XP above Level 50 stays bounded at Level 50 with nextLevelXp = null
+  // Excess XP continues along the same curve, above the old threshold
   const over = levelProgressFromCycleXp(200000);
-  assert.equal(over.level, 50);
-  assert.equal(over.isMaxLevel, true);
-  assert.equal(over.nextLevelXp, null);
+  assert.equal(over.level, 58);
+  assert.equal(over.isMaxLevel, false);
+  assert.equal(over.nextLevelXp, 206925);
 });
 
 test("2. Rollout flag defaults OFF and safely gates reads, writes, and Prestige", async () => {
@@ -289,7 +289,7 @@ test("2. Rollout flag defaults OFF and safely gates reads, writes, and Prestige"
   // Prestige blocked when disabled
   const rPrest = await xpAction({ db: mock.db, whoAmI, json: jsonRes, xpEnabled: false }, "player_prestige", { expectedRevision: 0 });
   assert.equal(rPrest.status, 409);
-  assert.equal((await rPrest.json()).error, "xp_disabled");
+  assert.equal((await rPrest.json()).error, "prestige_retired");
 
   // Trusted XP writer is a no-op when disabled
   const aw = await awardTrustedXp({ db: mock.db, xpEnabled: false }, {
@@ -381,61 +381,19 @@ test("4. Forged client XP/event rejection, unfinished waves, ordinary loss, and 
   assert.equal(mock.progress.has(pid), false);
 });
 
-test("5. Atomic Prestige: requires Level 50 + matching revision, rejects double submit, keeps lifetime XP, grants skeleton once", async () => {
+test("5. Retired Prestige rejects early, forged, duplicate, and old cached requests without modifying XP", async () => {
   dropXpBoardMemo();
-  const mock = createMockDb();
-  const pid = "dev:eeeeeeeeeeeeeeeeeeeeeeee";
-  const whoAmI = async () => ({ raw: pid, pid, wallet: null, owner: false });
-
-  // Below Level 50 (even if client forges level: 50 and xp: 999999 in request body) -> rejected
-  await awardTrustedXp({ db: mock.db, xpEnabled: true }, {
-    playerId: pid, source: "treasure_map", eventId: "m-below", amount: 400,
-  });
-  const early = await xpAction(
-    { db: mock.db, whoAmI, json: jsonRes, xpEnabled: true },
-    "player_prestige",
-    { expectedRevision: 0, level: 50, cycleXp: 999999 },
-  );
-  assert.equal(early.status, 400);
-  assert.equal((await early.json()).error, "not_max_level");
-
-  // Push past Level 50 with excess XP (133,875 + 500 excess = 134,375)
-  mock.progress.get(pid).cycle_xp = 134375;
-  mock.progress.get(pid).lifetime_xp = 134375;
-
-  // Concurrent double submit with expectedRevision = 0 -> exactly ONE succeeds, ONE fails with 409 stale_revision
-  const [p1a, p1b] = await Promise.all([
-    xpAction({ db: mock.db, whoAmI, json: jsonRes, xpEnabled: true }, "player_prestige", { expectedRevision: 0 }),
-    xpAction({ db: mock.db, whoAmI, json: jsonRes, xpEnabled: true }, "player_prestige", { expectedRevision: 0 }),
-  ]);
-  const statuses = [p1a.status, p1b.status].sort((a, b) => a - b);
-  assert.deepEqual(statuses, [200, 409]);
-
-  const okRes = p1a.status === 200 ? await p1a.json() : await p1b.json();
-  const staleRes = p1a.status === 409 ? await p1a.json() : await p1b.json();
-  assert.equal(staleRes.error, "stale_revision");
-  assert.equal(okRes.level, 1);
-  assert.equal(okRes.cycleXp, 0);          // excess XP does NOT carry into next cycle
-  assert.equal(okRes.lifetimeXp, 134375);  // lifetime XP preserved untouched
-  assert.equal(okRes.prestige, 1);
-  assert.equal(okRes.revision, 1);
-  assert.equal(okRes.skeletonUnlocked, true);
-  assert.equal(okRes.skeletonNewlyGranted, true);
-
-  // Reach Level 50 again and Prestige a second time -> skeleton NOT granted twice
-  mock.progress.get(pid).cycle_xp = 133875;
-  mock.progress.get(pid).lifetime_xp = 134375 + 133875;
-  const p2 = await xpAction({ db: mock.db, whoAmI, json: jsonRes, xpEnabled: true }, "player_prestige", { expectedRevision: 1 });
-  assert.equal(p2.status, 200);
-  const p2Body = await p2.json();
-  assert.equal(p2Body.prestige, 2);
-  assert.equal(p2Body.revision, 2);
-  assert.equal(p2Body.cycleXp, 0);
-  assert.equal(p2Body.lifetimeXp, 134375 + 133875);
-  assert.equal(p2Body.skeletonUnlocked, true);
-  assert.equal(p2Body.skeletonNewlyGranted, false);
+  const mock=createMockDb(),pid="dev:eeeeeeeeeeeeeeeeeeeeeeee";
+  const whoAmI=async()=>({raw:pid,pid,wallet:null,owner:false});
+  await awardTrustedXp({db:mock.db,xpEnabled:true},{playerId:pid,source:"treasure_map",eventId:"m",amount:400});
+  for(const total of [400,134375,200000]){
+    const row=mock.progress.get(pid);row.cycle_xp=total;row.lifetime_xp=total;
+    const before=structuredClone(row);
+    const responses=await Promise.all([xpAction({db:mock.db,whoAmI,json:jsonRes,xpEnabled:true},"player_prestige",{expectedRevision:0,level:50,cycleXp:999999}),xpAction({db:mock.db,whoAmI,json:jsonRes,xpEnabled:true},"player_prestige",{expectedRevision:0})]);
+    for(const r of responses){assert.equal(r.status,409);assert.equal((await r.json()).error,"prestige_retired");}
+    assert.deepEqual(mock.progress.get(pid),before);
+  }
 });
-
 test("6. Identity isolation, second-device sign-in, mobile-without-wallet, and public board privacy + ordering", async () => {
   dropXpBoardMemo();
   const mock = createMockDb();

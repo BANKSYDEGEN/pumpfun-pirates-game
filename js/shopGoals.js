@@ -73,7 +73,7 @@ export function goalRowsHtml(g, modes) {
 // every live goal item (skins first, then gear) with this pirate's progress
 export function goalItems(stats = goalStats().stats) {
   const out = [];
-  for (const it of SKIN_ITEMS) { const goal = liveGoal(it); if (goal) out.push({ kind: 'skin', key: it.id, name: it.name, price: it.price, goal, g: goalProgress(goal, stats) }); }
+  for (const it of SKIN_ITEMS) { if(it.milestone&&!Number.isSafeInteger(stats?.accountXp))continue;const goal = liveGoal(it); if (goal) out.push({ kind: 'skin', key: it.id, name: it.name, price: it.price, goal, g: goalProgress(goal, stats) }); }
   for (const it of GEAR_ITEMS) { const goal = liveGoal(it); if (goal) out.push({ kind: 'gear', key: gearKey(it), name: it.label, price: it.price, goal, g: goalProgress(goal, stats) }); }
   return out;
 }

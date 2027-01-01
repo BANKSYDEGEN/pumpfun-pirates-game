@@ -165,34 +165,11 @@ function notePrestige(level) { const lv = Math.max(0, Math.min(100, level | 0));
   try { dispatchEvent(new CustomEvent('pfp-prestige', { detail: { level: lv, reset } })); } catch {} }
 // Only the new Level 50 action can reset a ship. An old tab's destructive
 // route is closed, and no local balance is set from a reset response.
-export async function prestigeNow(profile, expectedRevision) {
-  if (!PVP_FN_URL) return { ok: false, error: 'offline' };
-  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) return { ok: false, error: 'stale_revision' };
-  await ownerReady;
-  const id = progressIdentity(), p = cleanProfile(profile), accountToken = acct()?.token;
-  const same = () => {
-    const current = progressIdentity();
-    return !acctFrozen && !!id && current?.token === id.token && current?.dk === id.dk && acct()?.token === accountToken;
-  };
-  if (!same()) return { ok: false, error: 'no identity' };
-  try {
-    const flushed = await saveProfile(p, { now: true });
-    if (flushed?.ok === false || flushed?.frozen || flushed?.held || !same()) return { ok: false, error: 'save_not_ready' };
-    const j = await api('campaign_prestige', { ...id, confirm: true, expectedRevision });
-    if (!same()) return { ok: false, error: 'identity_changed' };
-    if (j?.ok !== true || !Number.isSafeInteger(j.shipPrestige) || !Number.isSafeInteger(j.prestige)) return { ok: false, error: 'prestige_not_ready' };
-    const lv = j.shipPrestige;
-    seenPrestige = Math.max(seenPrestige, lv);
-    writeDevice(cleanProfile({ ...readDevice(), prestige: lv, levels: Object.fromEntries(UPGRADES.map(u => [u.id, 0])) }));
-    resetVoyageForPrestige(lv, { accepted: true });
-    try { dispatchEvent(new CustomEvent('pfp-prestige-accepted', { detail: { level: lv } })); } catch {}
-    signalProgressRefresh();
-    return j;
-  } catch (e) {
-    if (e.message === 'stale_revision' || e.message === 'not_max_level') signalProgressRefresh();
-    return { ok: false, status: e.status, error: e.message || 'offline' };
-  }
+export async function prestigeNow() {
+  // Never flush a snapshot or request a reset from any new client.
+  return {ok:false,error:'prestige_retired'};
 }
+
 const b64 = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s); };
 
 // Connect + sign the plain-text message the server issued. Returns { wallet, profile }.
@@ -1519,13 +1496,14 @@ function finalizeRetailPending(pending,receipt,current){
  if(!next)return null;const guard=()=>same()&&accountWriteGuard.samePage();
  const ok=updateRetailEnvelope(guard,all=>{
   if(all.retailPending?.requestId!==pending.requestId||!sameRetailBaseline(cleanProfile(all.profiles?.device),current))return false;
-  all.profiles=all.profiles||{};all.profiles.device={...cleanProfile(next),updated:Date.now()};delete all.retailPending;return true;
+  all.profiles=all.profiles||{};const saved=cleanProfile(next);if(pending.op.op==='skin')saved.skins.owned=[...new Set([...saved.skins.owned,pending.op.skin])];all.profiles.device={...saved,updated:Date.now()};delete all.retailPending;return true;
  });
  if(!ok)return null;
  // Already committed on the server. Rebase old save lanes without a second
  // credit/debit; group and account profiles have their original balances.
  if(group){gEpoch++;group.base=next.gold;if(gPending)gPending.gold=next.gold;}
  if(!receipt.owner)shop.rev=next.rev;
+ if(pending.op.op==='skin')shop.skins=[...new Set([...(shop.skins||[]),pending.op.skin])];
  shopGold=next.gold;lastAccountSave=JSON.parse(JSON.stringify({...next,updated:Date.now()}));
  return next;
 }
@@ -1536,7 +1514,7 @@ async function recoverRetailEntry(){
  if(r?.ok!==true&&r?.terminal===true&&r.why==='receipt_missing')
    r=await retailApi('order',{requestId:pending.requestId,op:pending.op,gold:pending.before.gold,rev:pending.before.rev});
  if(r?.ok===true)return !!finalizeRetailPending(pending,r,readDevice());
- if(r?.terminal===true&&['stale_save','not_enough_gold','missing_supplies','stale_tier','not_for_sale','shop_closed','inventory_full','account_save_pending'].includes(r.why)){
+ if(r?.terminal===true&&['stale_save','not_enough_gold','missing_supplies','stale_tier','not_for_sale','shop_closed','inventory_full','account_save_pending','level_required','already_owned','identity_busy'].includes(r.why)){
   const same=captureInventoryOwner();return updateRetailEnvelope(same,all=>{if(all.retailPending?.requestId!==pending.requestId)return false;delete all.retailPending;return true;});
  }
  return false;
@@ -1561,7 +1539,7 @@ export async function retailOrder(op,current,flush){
   const r=await retailApi('order',{requestId:pending.requestId,op:pending.op,gold:pending.before.gold,rev:pending.before.rev});
   if(!same())return {ok:false,error:'identity_changed'};
   if(r?.ok===true){const next=finalizeRetailPending(pending,r,current());return next?{...r,next}:{ok:false,error:'receipt pending recovery'};}
-  if(r?.terminal===true&&['stale_save','not_enough_gold','missing_supplies','stale_tier','not_for_sale','shop_closed','inventory_full','account_save_pending'].includes(r.why))updateRetailEnvelope(same,all=>{if(all.retailPending?.requestId!==pending.requestId)return false;delete all.retailPending;return true;});
+  if(r?.terminal===true&&['stale_save','not_enough_gold','missing_supplies','stale_tier','not_for_sale','shop_closed','inventory_full','account_save_pending','level_required','already_owned','identity_busy'].includes(r.why))updateRetailEnvelope(same,all=>{if(all.retailPending?.requestId!==pending.requestId)return false;delete all.retailPending;return true;});
   return r||{ok:false,error:'receipt pending; recover original purchase'};
  }finally{retailBusy=false;}
 }
@@ -1573,7 +1551,7 @@ export async function invApi(action, body = {}) {
   await ownerReady;
   if(!same())return stale;
   const s = session(), { action: subAct, ...rest } = body || {};
-  const needsAdminAccount = ['raid_join_v1','raid_leave_v1','admin_raid_start_v1','admin_raid_stop_v1','raid_reward_v1','raid_reward_inbox_v1','raid_result_v1','admin_raid_role_probe_v1'].includes(action)||action==='admin_account_online_moderation_v1'||action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_pocket_take'&&typeof rest.item==='string'&&rest.item.startsWith('wpn:musket:'))||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>['!pop_density_land','!pop_density_residents','!pop_density_marine','!hud_minimap','!crew_ashore'].includes(k)));
+  const needsAdminAccount = ['level_aura_preference_v1','nft_aura','raid_join_v1','raid_leave_v1','admin_raid_start_v1','admin_raid_stop_v1','raid_reward_v1','raid_reward_inbox_v1','raid_result_v1','admin_raid_role_probe_v1'].includes(action)||action==='admin_account_online_moderation_v1'||action==='gunsmith_order_v2'||action==='gunsmith_state_v2'||action==='gunsmith_receipt_v2'||action==='admin_weapon_upgrade'||action==='admin_parrot_upgrade'||(action==='admin_pocket_take'&&typeof rest.item==='string'&&rest.item.startsWith('wpn:musket:'))||(action==='admin_world_put'&&Object.keys(rest.set||{}).some(k=>['!pop_density_land','!pop_density_residents','!pop_density_marine','!hud_minimap','!crew_ashore'].includes(k)));
   const directObjective=(action==='isl_crate'||action==='isl_horde')&&rest.paymentVersion==='direct-v1';
   if(directObjective&&directObjectiveEligible()!==true)return {ok:false,status:409,error:'direct objective unavailable'};
   const adminAccount = (needsAdminAccount||directObjective&&acct()?.owner)&&!s ? acct()?.token : null;

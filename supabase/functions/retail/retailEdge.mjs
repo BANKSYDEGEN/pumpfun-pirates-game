@@ -45,6 +45,7 @@ export async function retailAction({db,sha256,json},body){
   const o=body.op;let op;
   if(o?.op==='buy'&&typeof o.shop==='string'&&/^[a-z_]{2,48}$/.test(o.shop)&&typeof o.item==='string'&&/^val:ship_[a-z_]{2,15}$/.test(o.item)&&int(o.qty,1,9999)&&int(o.unitPrice,1,100000))
    op={op:'buy',shop:o.shop,item:o.item,qty:o.qty,unitPrice:o.unitPrice};
+  else if(o?.op==='skin'&&['golden','diamond','opal','leviathan','celestial','sunking','poseidon'].includes(o.skin)&&int(o.price,1,1000000))op={op:'skin',skin:o.skin,price:o.price};
   else if(o?.op==='install'&&typeof o.track==='string'&&/^[a-z]{2,16}$/.test(o.track)&&int(o.level,0,7))
    op={op:'install',track:o.track,level:o.level};
   else return json(400,{ok:false,error:'operation'});

@@ -1,3 +1,4 @@
+import {isXpEnabled,levelProgressFromCycleXp} from "./xp.ts";
 // NFT-only cosmetic, not the $AHOY/$SUNK reward or a player-owned inventory item.
 // Collection mint verified on Solana across listed Magic Eden mints #68, #134 and #135.
 export const PIRATE_NFT_COLLECTION="8k6YzoW4FzMDXqKKBsF52fLvKa95c3U8YnchaZXEewoE";
@@ -47,7 +48,49 @@ export const nftHolderStatus=makeNFTStatus(wallet=>chainAura(wallet,fetch,Deno.e
 const fields="net_id,pid,room,updated_at,nft_aura_wallet,nft_aura_holder,nft_aura_until";
 const remaining=(x:any,t:number)=>Math.max(0,Math.min(HOLD_MS,(Date.parse(x?.nft_aura_until)||0)-t));
 const fresh=(x:any,t:number)=>Date.parse(x?.updated_at)>t-PRESENCE_MS;
-export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=>Promise<{pid:string;wallet?:string|null;owner?:boolean}|null>;json:(s:number,o:unknown)=>Response},b:Record<string,unknown>,lookup=nftHolderStatus){
+// The continuous curve must be live too. Old deployments never infer a level
+// aura from the capped XP projection, legacy prestige, or a caller-declared tier.
+const levelAuraEnabled=()=>isXpEnabled()&&levelProgressFromCycleXp(865300).level===100;
+type AuraWho={raw?:string;pid:string;wallet?:string|null;owner?:boolean};
+type AuraCtx={db:any;whoAmI:(b:Record<string,unknown>)=>Promise<AuraWho|null>;json:(s:number,o:unknown)=>Response;sha256?:(s:string)=>Promise<string>};
+const PROOF=/^[A-Za-z0-9_-]{24,128}$/;
+async function strictAuraArgs(c:AuraCtx,b:Record<string,unknown>,who:AuraWho){
+ if(!c.sha256||!who.raw||!who.pid)return null;
+ let proof:string|null=null;
+ if(b.token!==undefined){
+  if(typeof b.token!=='string'||!PROOF.test(b.token)||b.dk!==undefined||b.acct!==undefined||!who.wallet||who.raw!=='wallet:'+who.wallet)return null;
+  proof=await c.sha256(b.token);
+ }else{
+  if(typeof b.dk!=='string'||!(/^[A-Za-z0-9_-]{24,64}$/).test(b.dk)||!who.raw.startsWith('dev:'))return null;
+  if(b.acct!==undefined){if(typeof b.acct!=='string'||!PROOF.test(b.acct))return null;proof=await c.sha256(b.acct);}
+ }
+ // The RPC verifies the live canonical mapping and session/account proof.
+ return {p_raw:who.raw,p_pid:who.pid,p_proof:proof};
+}
+const validMilestone=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=50&&v<=238150&&v%50===0;
+export async function levelAuraAction(c:AuraCtx,b:Record<string,unknown>,on=levelAuraEnabled()){
+ if(!on)return c.json(503,{ok:false,error:'continuous progression unavailable'});
+ const who=await c.whoAmI(b),args=who&&await strictAuraArgs(c,b,who);
+ if(!args)return c.json(401,{ok:false,error:'identity'});
+ const choice=b.selection;
+ if(choice!==undefined&&choice!==0&&!validMilestone(choice))return c.json(400,{ok:false,error:'invalid selection'});
+ const rate=await c.db.rpc('pvp_rl_hit',{p_key:'level-aura:'+who!.pid,p_window_s:60,p_max:12});
+ if(rate.error||rate.data!==true)return c.json(rate.data===false?429:503,{ok:false,error:'aura unavailable'});
+ const {data,error}=await c.db.rpc('pvp_level_aura_pref_v1',{...args,p_set:choice??null});
+ return error?c.json(503,{ok:false,error:'aura unavailable'}):data?.ok===true?c.json(200,data):c.json(409,{ok:false,error:data?.why||'refused'});
+}
+export async function levelAuraPeerProjection(c:AuraCtx,b:Record<string,unknown>,who:AuraWho,net:string,ids:string[],on=levelAuraEnabled()){
+ if(!on||(!ids.length&&who.owner!==true))return undefined;
+ const result:Record<string,{milestone:number;explicit:boolean;ttl:number}>={};
+ try{
+  const args=await strictAuraArgs(c,b,who);if(!args)return result;
+  const {data,error}=await c.db.rpc('pvp_level_aura_peers_v1',{...args,p_net:net,p_peers:ids,p_show:b.showSelf!==false});
+  if(!error&&data&&typeof data==='object'&&!Array.isArray(data))
+   for(const id of ids){const r=data[id];if(validMilestone(r?.milestone)&&typeof r.explicit==='boolean'&&r.ttl===45000)result[id]={milestone:r.milestone,explicit:r.explicit,ttl:45000};}
+ }catch{/* fail closed, preserve existing NFT and legacy aura path */}
+ return result;
+}
+export async function nftAuraAction(c:AuraCtx,b:Record<string,unknown>,lookup=nftHolderStatus){
  const {db,json}=c,who=await c.whoAmI(b);
  if(!who)return json(401,{error:"no identity"});
  const net=typeof b.net_id==="string"&&NET.test(b.net_id)?b.net_id:"";
@@ -58,8 +101,9 @@ export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=
  // Optional peer prestige sharing: current admitted seat is independently
  // checked by the service-only RPC; never trust declared IDs/levels or leak
  // canonical player IDs. The private database control is default-off. Explicitly disabled or missing RPC cannot grant peer glow.
+ const levelAuraPeers=await levelAuraPeerProjection(c,b,who,net,ids);
  let prestigePeers:Record<string,number>|undefined;
- if(Deno.env.get("PFP_XP_ENABLED")==="true"&&(ids.length>0||who.owner===true)){
+ if(isXpEnabled()&&(ids.length>0||who.owner===true)){
   prestigePeers={};
   try{
    const {data:seen,error:seenError}=await db.rpc("pvp_prestige_aura_peers_v1",{p_pid:who.pid,p_net:net,p_peers:ids,p_show:!(who.owner===true&&b.showSelf===false)});
@@ -68,7 +112,7 @@ export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=
   }catch{/* missing migration / transient errors never grant peer glow */}
  }
  const {data:own,error}=await db.from("pvp_admin_presence").select(fields).eq("net_id",net).eq("pid",who.pid).maybeSingle();
- if(error||!own||!fresh(own,t)||!HARBOR.test(own.room||""))return json(200,{ok:true,holder:false,selfTtl:0,peers:{},...(prestigePeers?{prestigePeers}:{})});
+ if(error||!own||!fresh(own,t)||!HARBOR.test(own.room||""))return json(200,{ok:true,holder:false,selfTtl:0,peers:{},...(prestigePeers?{prestigePeers}:{}),...(levelAuraPeers?{levelAuraPeers}:{})});
  // Presence room names omit private Harbor prefixes. Check the admitted seat
  // for both sides so a private copy's aura roster never crosses rooms.
  const seenCut=new Date(t-20000).toISOString();
@@ -82,7 +126,7 @@ export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=
    s.copy===copy&&typeof s.prefix==="string"&&/^pfp-harbor(-[a-z0-9]{2,12})?$/.test(s.prefix));
  };
  const ownSeat=seatFor(net,own.room);
- if(!ownSeat)return json(200,{ok:true,holder:false,selfTtl:0,peers:{},...(prestigePeers?{prestigePeers}:{})});
+ if(!ownSeat)return json(200,{ok:true,holder:false,selfTtl:0,peers:{},...(prestigePeers?{prestigePeers}:{}),...(levelAuraPeers?{levelAuraPeers}:{})});
  const wallet=typeof who.wallet==="string"&&WALLET.test(who.wallet)?who.wallet:null;
  let holder=false,selfTtl=0;
  const hidden=who.owner===true&&b.showSelf===false;
@@ -107,7 +151,7 @@ export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=
     peers[row.net_id]=ttl;
   }
  }
- return json(200,{ok:true,holder,selfTtl,peers,...(prestigePeers?{prestigePeers}:{})});
+ return json(200,{ok:true,holder,selfTtl,peers,...(prestigePeers?{prestigePeers}:{}),...(levelAuraPeers?{levelAuraPeers}:{})});
 }
 
 // Reuses the signed read-only wallet session; no new proof, signing or transaction.

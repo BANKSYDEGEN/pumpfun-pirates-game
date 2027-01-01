@@ -1,9 +1,11 @@
-// PUMPFUN PIRATES · account XP (Level 1-50, 133,875 XP) and player Prestige (migration 20261219235500_player_xp_prestige.sql).
+// PUMPFUN PIRATES · continuous account XP. Historical prestige metadata remains for earned cosmetics, never for a reset.
 // Rollout flag: PFP_XP_ENABLED === "true" (default OFF).
 // Device-only XP (js/deviceXp.js) is NEVER accepted, merged, or imported here.
 // Ship Prestige (pvp_prestige / pvp_owned) is untouched and never repurposed.
 import { ttlMemo, BOARD_TTL_MS } from "./memo.ts";
+import { continuousLevel, safeXp } from "./xpCurve.mjs";
 
+// Compatibility exports for historical migration diagnostics only (not a cap).
 export const XP_MAX_LEVEL = 50;
 export const SKELETON_ENTITLEMENT = "cosmetic:skeleton";
 
@@ -63,15 +65,8 @@ export function isXpEnabled(override?: boolean): boolean {
 }
 
 export function levelProgressFromCycleXp(rawCycleXp: number) {
-  const cycleXp = Number.isFinite(rawCycleXp) && rawCycleXp > 0 ? Math.floor(rawCycleXp) : 0;
-  let level = 1;
-  while (level < XP_MAX_LEVEL && XP_LEVEL_THRESHOLDS[level] <= cycleXp) level++;
-  const floor = XP_LEVEL_THRESHOLDS[level - 1];
-  const isMaxLevel = level >= XP_MAX_LEVEL;
-  const nextLevelXp = isMaxLevel ? null : XP_LEVEL_THRESHOLDS[level];
-  const inLevelXp = isMaxLevel ? 0 : cycleXp - floor;
-  const toNextLevelXp = isMaxLevel ? 0 : (nextLevelXp as number) - cycleXp;
-  return { level, cycleXp, nextLevelXp, inLevelXp, toNextLevelXp, isMaxLevel };
+  const p=continuousLevel(rawCycleXp);
+  return { level:p.level,cycleXp:p.xp,nextLevelXp:p.nextLevelXp,inLevelXp:p.inLevelXp,toNextLevelXp:p.toNextLevelXp,isMaxLevel:false };
 }
 
 export function formatKd(kills: number, deaths: number): number {
@@ -100,8 +95,8 @@ export function sanitizeBoardRows(rows: unknown): XpBoardRow[] {
     if (!r || typeof r !== "object") continue;
     const kills = Math.max(0, Math.floor(Number(r.kills) || 0));
     const deaths = Math.max(0, Math.floor(Number(r.deaths) || 0));
-    const cycleXp = Math.max(0, Math.floor(Number(r.cycle_xp) || 0));
-    const lifetimeXp = Math.max(0, Math.floor(Number(r.lifetime_xp) || 0));
+    const cycleXp = safeXp(Number(r.cycle_xp));
+    const lifetimeXp = safeXp(Number(r.lifetime_xp));
     const prestige = Math.max(0, Math.floor(Number(r.prestige) || 0));
     const rank = Math.max(1, Math.floor(Number(r.rank) || i + 1));
     const name = typeof r.name === "string" && r.name.trim() ? r.name.trim().slice(0, 20) : "PIRATE";
@@ -109,7 +104,7 @@ export function sanitizeBoardRows(rows: unknown): XpBoardRow[] {
       rank,
       name,
       lifetimeXp,
-      level: levelProgressFromCycleXp(cycleXp).level,
+      level: levelProgressFromCycleXp(Math.max(lifetimeXp,cycleXp)).level,
       prestige,
       kills,
       deaths,
@@ -246,6 +241,7 @@ export async function xpAction(ctx: XpCtx, action: XpAction, b: Record<string, u
         ok: true,
         enabled: false,
         level: 1,
+        progressionMode: "continuous", progressionXp: 0,
         cycleXp: 0,
         lifetimeXp: 0,
         nextLevelXp: XP_LEVEL_THRESHOLDS[1],
@@ -265,13 +261,14 @@ export async function xpAction(ctx: XpCtx, action: XpAction, b: Record<string, u
       if (error) throw error;
       if (!prog?.ok) return ctx.json(400, { error: String(prog?.why || "bad_player") });
 
-      const cycleXp = Math.max(0, Math.floor(Number(prog.cycle_xp) || 0));
-      const lifetimeXp = Math.max(0, Math.floor(Number(prog.lifetime_xp) || 0));
+      const cycleXp = safeXp(Number(prog.cycle_xp));
+      const lifetimeXp = safeXp(Number(prog.lifetime_xp));
       const prestige = Math.max(0, Math.floor(Number(prog.prestige) || 0));
       const revision = Math.max(0, Math.floor(Number(prog.revision) || 0));
       const kills = Math.max(0, Math.floor(Number(prog.kills) || 0));
       const deaths = Math.max(0, Math.floor(Number(prog.deaths) || 0));
-      const lv = levelProgressFromCycleXp(cycleXp);
+      const progressionXp=Math.max(lifetimeXp,cycleXp);
+      const lv = levelProgressFromCycleXp(progressionXp);
 
       let board: XpBoardRow[] = [];
       if (b.board !== false) {
@@ -287,6 +284,7 @@ export async function xpAction(ctx: XpCtx, action: XpAction, b: Record<string, u
         ok: true,
         enabled: true,
         level: lv.level,
+        progressionMode:"continuous", progressionXp,
         cycleXp,
         lifetimeXp,
         nextLevelXp: lv.nextLevelXp,
@@ -311,54 +309,11 @@ export async function xpAction(ctx: XpCtx, action: XpAction, b: Record<string, u
     }
   }
 
+  // Keep the old action recognized (cached clients receive a refusal, not
+  // a successful reset). The SQL RPC independently denies all old Edge versions.
   if (action === "player_prestige") {
-    if (!enabled) return ctx.json(409, { error: "xp_disabled" });
-    const who = await ctx.whoAmI(b);
-    if (!who) return ctx.json(401, { error: "no identity" });
-
-    // Require explicit expectedRevision (or revision) integer; never trust client level or XP
-    const rawRev = b.expectedRevision !== undefined ? b.expectedRevision : b.revision;
-    if (typeof rawRev !== "number" || !Number.isSafeInteger(rawRev) || rawRev < 0) {
-      return ctx.json(400, { error: "bad_revision" });
-    }
-
-    try {
-      const { data, error } = await ctx.db.rpc("pvp_player_prestige", {
-        p_player: who.pid,
-        p_expected_revision: rawRev,
-      });
-      if (error) throw error;
-      if (!data?.ok) {
-        const why = String(data?.why || "prestige_refused");
-        const status = why === "stale_revision" ? 409 : 400;
-        return ctx.json(status, {
-          ok: false,
-          error: why,
-          revision: data?.revision == null ? undefined : Number(data.revision),
-          needXp: data?.need_xp == null ? undefined : Number(data.need_xp),
-          cycleXp: data?.cycle_xp == null ? undefined : Number(data.cycle_xp),
-        });
-      }
-
-      dropXpBoardMemo();
-      const lifetimeXp = Math.max(0, Math.floor(Number(data.lifetime_xp) || 0));
-      const cycleXp = Math.max(0, Math.floor(Number(data.cycle_xp) || 0));
-      const lv = levelProgressFromCycleXp(cycleXp);
-      return ctx.json(200, {
-        ok: true,
-        level: lv.level,
-        cycleXp,
-        lifetimeXp,
-        nextLevelXp: lv.nextLevelXp,
-        prestige: Math.max(0, Math.floor(Number(data.prestige) || 0)),
-        revision: Math.max(0, Math.floor(Number(data.revision) || 0)),
-        skeletonUnlocked: !!data.skeleton_unlocked,
-        skeletonNewlyGranted: !!data.skeleton_newly_granted,
-      });
-    } catch (e) {
-      if (missingMigration(e)) return ctx.json(503, { error: "xp_not_ready" });
-      throw e;
-    }
+    if(!await ctx.whoAmI(b))return ctx.json(401,{error:"no identity"});
+    return ctx.json(409,{ok:false,error:"prestige_retired"});
   }
 
   return ctx.json(400, { error: "unknown action" });

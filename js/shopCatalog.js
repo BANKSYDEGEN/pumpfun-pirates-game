@@ -1,6 +1,7 @@
+import {MILESTONE_SKINS,milestoneProduct} from './milestoneSkins.js';
 import { formatGoldAmount } from './goldFormat.js';
 // [Timothy] PUMPFUN PIRATES · ISLAND SHOP catalog. Data only. [v102 live] Timothy's proposed prices as-is (BANKSY tunes later);
-// goals = BANKSY's: COMMODORE 100 boss kills, GHOST 100 kills, FIRE 200 kills, GOLDEN = PRESTIGE 1 (free), DIAMOND = PRESTIGE 2 (free) ([prestige]). Item ids are STABLE.
+// Stable ship IDs. Existing kill-gated skins are unchanged; former prestige skins are staged for confirmed continuous-level checkout.
 // soon: true = no model on the v4 pirate yet: shown as COMING SOON, never sold (the server catalog doesn't list it either).
 // Battle Royale only: Waves is separate and unchanged (its skins still unlock every 5 waves, its shop stays upgrades-only).
 // The server copy (supabase/functions/pvp/lib.ts SHOP_*) must mirror every price / goal here; the server's copy is the one
@@ -9,7 +10,6 @@ import { formatGoldAmount } from './goldFormat.js';
 // Goals make an item PURCHASABLE, never free. goal = { all: [ { stat, need, label, fmt? } ] }, stat names = profile.stats
 // keys, plus 'kd' (kills / max(1, deaths)). proposed: true = a goal Timothy proposes; BANKSY has not picked it yet.
 
-import { NEW_SHIP_TABLE } from './newShipsTable.js'; // [Emerly] the five new hulls (P3..P7)
 import { MUSKET_SHOP_MODELS, MUSKET_FIND_MODELS } from './inventory/catalog.js'; // [musket-levels] which muskets the MUSKET SHOP sells (LV 1) / chests drop
 export const SHOP_VERSION = 4; // [v105] gear on sale, parrot ladder // [v103] BANKSY: skin prices raised ("they will have to work for them")
 
@@ -24,15 +24,12 @@ export const SKIN_ITEMS = [
   { id: 'storm',     name: 'STORM RIDER',     price: 5000 },
   { id: 'kraken',    name: 'KRAKEN INK',      price: 8000 },
   { id: 'commodore', name: 'COMMODORE',       price: 50000, goal: { all: [{ stat: 'bossKills', need: 100, label: 'Harbor boss sinks' }] } },
-  // [prestige] BANKSY: GOLDEN GALLEON = PRESTIGE 1, DIAMOND = PRESTIGE 2 (were the 1,000 / 5,000 kill tiers), GIVEN FREE on reaching
-  // that prestige (grant: 'prestige', price 0; the server adds them to pvp_owned). GHOST SHIP 100 kills, FIRE 200 kills (no K/D).
-  // Mirror: supabase/functions/pvp/lib.ts SHOP_ITEMS.
-  { id: 'golden',    name: 'GOLDEN GALLEON',  price: 0, grant: 'prestige', goal: { tag: 'PRESTIGE 1', all: [{ stat: 'prestige', need: 1, label: 'Prestige', fmt: 'prestige' }] } },
+  // Existing GHOST SHIP 100 kills and FIRE 200 kills (no K/D) unchanged.
   { id: 'ghost',     name: 'GHOST SHIP',      price: 100000, goal: { all: [{ stat: 'kills', need: 100, label: 'BR kills' }] } },
   { id: 'flaming',   name: 'FLAMING SHIP',    price: 150000, goal: { tag: 'FIRE', all: [{ stat: 'kills', need: 200, label: 'BR kills' }] } }, // [prestige] BANKSY: 200 PvP kills only (no K/D)
-  { id: 'diamond',   name: 'DIAMOND SHIP',    price: 0, grant: 'prestige', goal: { tag: 'PRESTIGE 2', all: [{ stat: 'prestige', need: 2, label: 'Prestige', fmt: 'prestige' }] } },
-  // [Emerly] BANKSY 8:37 PM "Just make them prestige 3 on": the five new hulls, GIVEN FREE at their prestige (one table: js/newShipsTable.js)
-  ...NEW_SHIP_TABLE.map(({ id, name, prestige }) => ({ id, name, price: 0, grant: 'prestige', goal: { tag: `PRESTIGE ${prestige}`, all: [{ stat: 'prestige', need: prestige, label: 'Prestige', fmt: 'prestige' }] } })),
+
+  // Former prestige entitlement IDs preserved; posted price+level from fixed milestone table.
+  ...MILESTONE_SKINS.map(milestoneProduct),
 ];
 
 // ---------- pirate gear (pfp_captain_v1 parts: { id, label, glb, tint }). PROVISIONAL ids: Raul's GLBs wait on BANKSY approving
@@ -283,7 +280,7 @@ export function goalProgress(goal, stats) {
 const fmtN = (n) => Math.floor(n).toLocaleString('en-US');
 const kd1 = (x) => (Math.floor(x * 10) / 10).toFixed(1); // floor: 9.96 shows 9.9, never a "10.0" that isn't met yet
 // 'Harbor boss kills 37/100' · 'K/D 6.2 / 10' · 'kills 41/50' · 'BR kills 1,234/5,000'
-export const fmtGoalRow = (r) => r.fmt === 'prestige' ? `PRESTIGE ${fmtN(Math.min(r.have, r.need))}/${fmtN(r.need)}` : r.fmt === 'kd' ? `K/D ${kd1(r.have)} / ${r.need}` : `${r.label} ${fmtN(Math.min(r.have, r.need))}/${fmtN(r.need)}`;
+export const fmtGoalRow = (r) => r.fmt==='milestone'?('LEVEL '+r.level+' · '+fmtN(Math.min(r.have,r.need))+'/'+fmtN(r.need)+' XP') : r.fmt === 'prestige' ? `PRESTIGE ${fmtN(Math.min(r.have, r.need))}/${fmtN(r.need)}` : r.fmt === 'kd' ? `K/D ${kd1(r.have)} / ${r.need}` : `${r.label} ${fmtN(Math.min(r.have, r.need))}/${fmtN(r.need)}`;
 export const fmtGoal = (g) => g.rows.map(fmtGoalRow).join(' · ');
 export const fmtGold = (n) => `${formatGoldAmount(n)} Booty`;
 // [v157] BANKSY: "keep shops sorted by price". Every shop list goes through this: free/default first, then gold price
@@ -310,15 +307,15 @@ export function sortShipSkins(list) {
   return [...items.filter(isDefault), ...paid, ...pres];
 }
 
-// Otto sells only currently offered paid skins. Affordability is rendered
-// separately so players can still compare prices; earned/free and owned skins
-// belong in the berth wardrobe, never a second purchase or equip action.
+// Otto shows existing qualified paid skins and the exact new level-milestone
+// stock, including locked previews, only after the live capability confirms it.
+// Owned/earned skins belong in the berth wardrobe, never a second charge.
 export function ottoSkinStock(state) {
   if (!state || state.owner || !Array.isArray(state.owned?.skins)) return [];
   const held=new Set(state.owned.skins);
   if (state.equipped?.skin) held.add(state.equipped.skin);
   return sortShipSkins(SKIN_ITEMS).filter(it => it.id!=='classic'&&it.price>0&&
     !it.grant&&!it.soon&&!it.findOnly&&!held.has(it.id)&&
-    (!liveGoal(it)||goalProgress(liveGoal(it),state.stats)?.done===true));
+    (it.milestone?state.milestoneSkins?.rows?.some(r=>r.id===it.id&&r.owned===false&&r.price===it.price):(!liveGoal(it)||goalProgress(liveGoal(it),state.stats)?.done===true)));
 }
 

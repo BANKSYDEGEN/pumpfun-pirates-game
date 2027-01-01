@@ -79,6 +79,7 @@ import { TOWERS } from '../island/areas/roostSite.js';
 import { createNftAura } from './nftAura.js';
 import { localOwnerAura,readPlayerProgress } from '../pvpSave.js';
 import { createPrestigeAuraProof } from './prestigeAura.js';
+import { sharedLevelAura } from './levelAura.js';
 import { createBerthSigns, berthOccupantRawName } from './berthSigns.js'; // [berth-signs] captain name over each occupied berth
 import { locatePoint } from '../islandGeography.js'; // [map-streets] HUD callout
 import { showEmote } from '../emotes.js'; // [Raul emotes] the 2-tab test channel's bubbles
@@ -978,10 +979,11 @@ export async function createDock(ctx) {
     return onFoot||deckWalk||canoe?.mode==='canoe'||shipHull?.inHull?pirate.object:s.mesh?.userData.captainMesh;
   }
   const prestigeAura=createPrestigeAuraProof({read:readPlayerProgress,capture:captureInventoryOwner});
+  const levelAura=sharedLevelAura({read:readPlayerProgress,capture:captureInventoryOwner,call:b=>invApi('level_aura_preference_v1',b)});
   const nftAura=createNftAura({low:LOW,scene,local:auraActor,peers:()=>fnet.peers,net:myId,
     wallet:()=>{if(performance.now()-auraWalletRead>=3000)auraWalletWritten();return auraWallet;},
     room:()=>ctx.pvp()?.harborInstance||'',enabled:()=>!ON_PORTAL,showSelf:()=>auraOptions().on,
-    selfColor:()=>auraOptions().color,ownerPreview:localOwnerAura.visible,ownerPreviewColor:localOwnerAura.color,linkedOwnerPreview:localOwnerAura.available,prestigeSelf:prestigeAura.visible,signedProof:auraProof,acceptProof:rememberSignedAura,verifySelf:()=>holderStatus(),call:invApi});
+    selfColor:()=>auraOptions().color,ownerPreview:localOwnerAura.visible,ownerPreviewColor:localOwnerAura.color,linkedOwnerPreview:localOwnerAura.available,prestigeSelf:prestigeAura.visible,levelSelf:levelAura.current,signedProof:auraProof,acceptProof:rememberSignedAura,verifySelf:()=>holderStatus(),call:invApi});
   addEventListener('pfp-xp-identity',()=>{auraWalletWritten();prestigeAura.invalidate();nftAura.recheck();});
   addEventListener('pfp-prestige-accepted',()=>prestigeAura.invalidate());
 
@@ -3226,7 +3228,7 @@ export async function createDock(ctx) {
     if (onFoot) lootBags?.tick?.(dt, { walker: walker.w }); // [backpack-pvp]
     fnet.tick(dt);
     if(on&&inHarbor()&&!document.hidden) localOwnerAura.tick();
-    prestigeAura.tick(on&&inHarbor()&&!document.hidden);nftAura.tick(on&&inHarbor(),camera);
+    prestigeAura.tick(on&&inHarbor()&&!document.hidden);levelAura.tick(on&&inHarbor()&&!document.hidden);nftAura.tick(on&&inHarbor(),camera);
     ctf?.tick(on&&inHarbor());
     tavern?.after(dt);
     stands.drawOverflow(scene, camera, myId(), fnet.peers, game.worldCrewAshore!==false);

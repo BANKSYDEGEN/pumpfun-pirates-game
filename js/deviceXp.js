@@ -1,15 +1,12 @@
 // Browser-only XP. Receipts are never synced, imported into account XP or used to award anything.
 import { ON_PORTAL } from './config.js';
+import {continuousLevel,XP_TRANSPORT_MAX} from './xpCurve.js';
 
 export const DEVICE_XP_ENABLED = !ON_PORTAL && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('deviceXp') === '0');
 export const DEVICE_XP_PREFIX = 'pfp_device_xp_v1:';
-export const MAX_LEVEL = 50;
-const THRESHOLDS = [0]; // index 0 = Level 1, index 49 = Level 50
-for (let next = 2; next <= MAX_LEVEL; next++) {
-  const i = next - 2;
-  THRESHOLDS.push(THRESHOLDS[THRESHOLDS.length - 1] + 25 * Math.round((100 + 45*i + 2*i*i)/25));
-}
-export const MAX_XP = THRESHOLDS[THRESHOLDS.length - 1];
+// Numeric storage boundary only, no designed level ceiling.
+export const MAX_XP=XP_TRANSPORT_MAX;
+export const MAX_LEVEL=continuousLevel(MAX_XP).level;
 const NUMBER = x => Number.isSafeInteger(x) && x > 0;
 export const stormWaveXp = w => NUMBER(w) ? Math.min(95, 15 + 10*w) : 0;
 const waveSum = w => { const n = Math.min(8,w); return 15*n + 5*n*(n+1) + Math.max(0,w-8)*95; };
@@ -21,10 +18,8 @@ const hordeSum = bits => HORDE_XP.reduce((sum, xp, i) => sum + (bits & (1 << i) 
 const VALID_WAVE = v => NUMBER(v) && v <= Math.ceil(MAX_XP / 95) + 8;
 
 export function deviceLevel(total = 0) {
-  const xp = NUMBER(total) ? Math.min(total, MAX_XP) : 0;
-  let level = 1; while (level < MAX_LEVEL && THRESHOLDS[level] <= xp) level++;
-  const floor = THRESHOLDS[level - 1], ceiling = THRESHOLDS[level] ?? floor;
-  return { xp, level, inLevel: xp - floor, nextCost: ceiling - floor, remaining: ceiling - xp };
+  const q=continuousLevel(total);
+  return {xp:q.xp,level:q.level,inLevel:q.inLevelXp,nextCost:q.nextCost,remaining:q.toNextLevelXp};
 }
 
 export function createDeviceXp({ storage = () => globalThis.localStorage, enabled = DEVICE_XP_ENABLED } = {}) {
@@ -36,11 +31,11 @@ export function createDeviceXp({ storage = () => globalThis.localStorage, enable
     for (let i = 0, n = s.length; i < n; i++) {
       const key = s.key(i);
       if (key?.startsWith(WAVE_KEY) && RUN_ID.test(key.slice(WAVE_KEY.length))) {
-        const v = Number(s.getItem(key)); if (VALID_WAVE(v)) sum += waveSum(v);
+        const v = Number(s.getItem(key)); if (VALID_WAVE(v)) sum = Math.min(MAX_XP,sum+Math.min(MAX_XP,waveSum(v)));
       } else if (key?.startsWith(STORY_KEY) && MISSION_ID.test(key.slice(STORY_KEY.length))) {
-        const v = Number(s.getItem(key)); if (v === 250 || v === 400) sum += v;
+        const v = Number(s.getItem(key)); if (v === 250 || v === 400) sum = Math.min(MAX_XP,sum+v);
       } else if (key?.startsWith(HORDE_KEY) && HORDE_RUN.test(key.slice(HORDE_KEY.length))) {
-        const bits = Number(s.getItem(key)); if (validHorde(bits)) sum += hordeSum(bits);
+        const bits = Number(s.getItem(key)); if (validHorde(bits)) sum = Math.min(MAX_XP,sum+hordeSum(bits));
       }
       if (sum >= MAX_XP) return MAX_XP;
     }

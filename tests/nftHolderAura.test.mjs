@@ -130,5 +130,5 @@ test('Harbor updates actual pirate roots and warm payloads exactly once',()=>{
  assert.match(src('js/pvpSave.js'),/api\('holder', \{ token: s.token, \.\.\.\(rescan/);
  assert.match(src('index.html'),/id="pvp-wallet-rescan"[^>]*hidden/);
  assert.match(src('js/pvp.js'),/addEventListener\('click',rescanWallet\)/);
- assert.match(src('supabase/functions/pvp/index.ts'),/case "nft_aura": return await nftAuraAction\(\{ db, whoAmI, json \}, b\)/);
+ assert.match(src('supabase/functions/pvp/index.ts'),/case "nft_aura": return await nftAuraAction\(\{ db, whoAmI, json, sha256 \}, b\)/);
 });

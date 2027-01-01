@@ -1,3 +1,4 @@
+import {milestoneSkin} from './milestoneSkins.js';
 import {SHIP_SUPPLY_ITEMS} from './shipSupplyItems.js';
 // One durable, exact receipt per local profile. No account migration.
 // Pure validation before local adoption; never apply a delta on retry.
@@ -11,6 +12,10 @@ export function planRetailReceipt(pending,result,current){
  if(!result.owner&&result.rev!==b.rev+1)return null;
  if(o.op==='buy'){
   if(result.item!==o.item||result.qty!==o.qty||result.price!==o.qty*o.unitPrice||result.gold!==b.gold-result.price||!eqLevels(result.levels,b.levels))return null;
+ }else if(o.op==='skin'){
+  const m=milestoneSkin(o.skin);
+  if(!m||o.price!==m.price||result.skin!==o.skin||result.owner||result.price!==m.price||result.gold!==b.gold-m.price||!eqLevels(result.levels,b.levels)||result.currentGold!==result.gold||result.currentRev!==result.rev||!eqLevels(result.currentLevels,result.levels))return null;
+  return {...current,gold:result.gold,rev:result.rev,levels:{...current.levels},skins:{...current.skins,owned:[...new Set([...(current.skins?.owned||[]),o.skin])]}};
  }else if(o.op==='install'){
   if(result.track!==o.track||result.level!==o.level+1||result.price!==0||result.gold!==b.gold||
      !eqLevels(result.levels,{...b.levels,[o.track]:o.level+1}))return null;

@@ -218,7 +218,7 @@ const WINTER_HATS = [
   { slot: 'hat', id: 'elf_hat', label: 'ELF HAT', price: 0, winter: true }
 ];
 const ottoSkins = () => view.vendor==='shipwright' && view.tab==='skins';
-const itemsFor = () => view.tab === 'skins' ? (ottoSkins()?ottoSkinStock(state):sortShipSkins(SKIN_ITEMS)).map(it => ({ kind: 'skin', key: it.id, it, name: it.name }))
+const itemsFor = () => view.tab === 'skins' ? (ottoSkins()?ottoSkinStock(state):sortShipSkins(SKIN_ITEMS.filter(it=>!it.milestone||state?.milestoneSkins?.rows?.some(r=>r.id===it.id)))).map(it => ({ kind: 'skin', key: it.id, it, name: it.name }))
   : sortByPrice(TAB_SLOT[view.tab] ? WEAPON_ITEMS.filter(it => it.slot === TAB_SLOT[view.tab]).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label }))
   : [...GEAR_ITEMS, ...CREW_ITEMS, ...WINTER_HATS,...collectionRows(state,view.vendor==='crew')].filter(it => it.slot === view.slot && kitMatchesTrim(it, view.trimCategory) && !(['scuba','rod'].includes(it.slot)&&it.id==='none') && (it.slot !== 'parrot' || (view.tab === 'wardrobe' ? true : it.id === 'parrot_green')) && !(view.vendor === 'clothes' && STORE_HIDDEN.has(gearKey(it)))   /* [V6 store] clothes BOOTS tab = the V6 shoes only */).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label })), x => x.it.price); // [v157] cheapest first; [hide-shoes] Clothes Store hides boots · skins: sortShipSkins (prestige at the bottom)
 const eqGear = (slot) => slot === 'hat' && WINTER_HATS.some(it => it.id === getLocalGear().hat) ? getLocalGear().hat : state.equipped.gear?.[slot] ?? (slot === 'sword' ? SWORD_FREE : slot === 'musket' ? MUSKET_FREE : CREW_DEFAULT[slot]); // [Timothy] a state without the crew slots (older server) = the crew uniform
@@ -431,7 +431,7 @@ function render() {
     if (met) c.classList.add('goal-met'); if (s.k === 'locked') c.classList.add('has-goal');
     if (V.pets && PET_RARITY[x.it.id]) c.insertAdjacentHTML('beforeend', `<i class="ishop-rar r-${PET_RARITY[x.it.id].toLowerCase()}">${PET_RARITY[x.it.id]}</i>`);
     if (x.it.levels) c.insertAdjacentHTML('beforeend', '<i class="ishop-rar r-common" title="Base model · rarity rises every 5 levels">LV 1 · COMMON</i>'); // [musket-levels]
-    c.insertAdjacentHTML('beforeend', `<b class="ishop-name">${esc(displayName(x.name))}</b>${s.k === 'locked' ? goalCardHtml(s.g, modesNow()) : `<span class="ishop-badge">${x.it.price === 0 && s.k === 'owned' ? (x.it.grant === 'prestige' ? 'UNLOCKED · FREE' : 'FREE') : badge}</span>`}${s.k === 'locked' && x.kind === 'skin' && x.key === 'commodore' ? `<span class="ishop-badge">THEN ${fmtGold(x.it.price)}</span>` : ''}${met ? `<span class="ishop-metl">✓ GOAL MET${s.k === 'poor' ? ` · need ${fmtGold(x.it.price - state.gold)}` : ''}</span>` : ''}`);
+    c.insertAdjacentHTML('beforeend', `<b class="ishop-name">${esc(displayName(x.name))}</b>${s.k === 'locked' ? goalCardHtml(s.g, modesNow()) : `<span class="ishop-badge">${x.it.price === 0 && s.k === 'owned' ? (x.it.grant === 'prestige' ? 'UNLOCKED · FREE' : 'FREE') : badge}</span>`}${s.k === 'locked' && x.kind === 'skin' && (x.key === 'commodore'||x.it.milestone) ? `<span class="ishop-badge">THEN ${fmtGold(x.it.price)}</span>` : ''}${met ? `<span class="ishop-metl">✓ GOAL MET${s.k === 'poor' ? ` · need ${fmtGold(x.it.price - state.gold)}` : ''}</span>` : ''}`);
     c.onclick = () => { selectCard(x); }; // [skin-swap-perf] selected = built + compiled before EQUIP
     grid.appendChild(c);
   }
@@ -679,7 +679,7 @@ const eqState = () => { const g = { ...(state?.equipped?.gear || {}) }; for (con
 function confirmBuy(x, trigger) {
   const otto=ottoSkins(), ticket=shopVisit, source0=provider;
   const current=()=>open&&ticket===shopVisit&&source0===provider&&(!otto||ottoSkins());
-  const available=()=>!otto||ottoSkinStock(state).some(it=>it.id===x.key&&state.gold>=it.price);
+  const available=()=>!otto||ottoSkinStock(state).some(it=>it.id===x.key&&state.gold>=it.price&&(!it.milestone||goalProgress(liveGoal(it),state.stats)?.done===true));
   if(!current()||!available())return;
   confirmReturnFocus = trigger;
   const box = $('.ishop-confirm', root), cb = $('.ishop-cbox', box);
@@ -691,7 +691,7 @@ function confirmBuy(x, trigger) {
   $('[data-c="no"]', cb).onclick = () => hideConfirm();
   $('[data-c="yes"]', cb).onclick = async (e) => { if(!current()||!available()){hideConfirm(false);if(open)render();return;}e.target.disabled = true; e.target.textContent = '…';
     const visit=shopVisit, source=provider, vendor=view.vendor;
-    let r;try{const dynamicRow=itemsFor().find(y=>y.key===x.key&&y.kind===x.kind&&y.it.price===x.it.price);r=await retailCheckout({shop:vendor,id:x.kind+':'+x.key,qty:1,price:x.it.price,confirm:true,dynamicRow},{gear:q=>source.buy('gear',q.item.key,{price:q.unitPrice}),skin:q=>source.buy('skin',q.item.key,{price:q.unitPrice})});}catch(e){r={ok:false,error:e.message};}if(!current())return;state=r.state||state;
+    let r;try{const dynamicRow=itemsFor().find(y=>y.key===x.key&&y.kind===x.kind&&y.it.price===x.it.price);r=await retailCheckout({shop:vendor,id:x.kind+':'+x.key,qty:1,price:x.it.price,confirm:true,dynamicRow},{gear:q=>source.buy('gear',q.item.key,{price:q.unitPrice}),skin:q=>source.buy('skin',q.item.key,{price:q.unitPrice,vendor})});}catch(e){r={ok:false,error:e.message};}if(!current())return;state=r.state||state;
     if (!r.ok) { $('.ishop-err', cb).textContent = String(r.error || 'could not buy').toUpperCase(); e.target.disabled = false; e.target.textContent = 'CONFIRM'; return; }
     keeperReceipt(visit,source,vendor);
     hideConfirm(false); render(); toast(otto?`${x.name} added to your berth workshop`:x.it?.crew ? `Your crew can wear ${x.name} (CREW ROOM)` : `${x.name} is yours`); };
@@ -754,7 +754,7 @@ export async function openShop(opts = {}) {
   }
   if (!skinMod) try { const [a, b, c] = await Promise.all([import('./skins.js'), import('./pvpSkins.js'), import('./skinPreview.js')]); skinMod = { skinSwatch: a.skinSwatch, pvpSkin: b.pvpSkin, previewCards: c.previewCards }; } catch { skinMod = null; }
   if (visit !== shopVisit) return false;
-  const loaded = await provider.load(); if (visit !== shopVisit || !loaded) return false; // offline: the caller shows a toast
+  const loaded = await provider.load({vendor:v,recover:true}); if (visit !== shopVisit || !loaded) return false; // offline: the caller shows a toast
   state = loaded;
   if (!open) shopReturnFocus = trigger;
   open = true; root.classList.remove('hidden'); document.documentElement.classList.add('shop-open'); render();

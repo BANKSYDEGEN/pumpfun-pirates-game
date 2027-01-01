@@ -17,13 +17,13 @@ test('the server mirror (lib.ts NEW_SHIP_PRESTIGE) matches the client table', ()
   const srv = Function(`return (${m[1]})`)();
   assert.deepEqual(srv, Object.fromEntries(NEW_SHIP_TABLE.map(r => [r.id, r.prestige])));
 });
-test('each new ship is a free prestige GRANT everywhere (never sold for gold, never in chests or the legacy kill seed)', () => {
+test('historical prestige entitlement retained; new Otto milestones never in chests or legacy kill seed', () => {
   const lib = src('supabase/functions/pvp/lib.ts'), chest = src('supabase/functions/pvp/chest.ts');
   assert.match(lib, /PRESTIGE_SKINS[^\n]*NEW_SHIP_PRESTIGE/);
   assert.match(lib, /`skin:\$\{id\}`, \{ price: 0, goal: \[\{ stat: "prestige", need: lv \}\] \}/);
   const kills = lib.match(/export const SKIN_KILLS[^\n]*/)[0];
   for (const id of IDS) { assert.ok(!kills.includes(id + ':'), id + ' not in SKIN_KILLS'); assert.ok(!chest.includes(`'${id}'`) && !chest.includes(`"${id}"`), id + ' not in chests'); }
-  assert.match(src('js/shopCatalog.js'), /NEW_SHIP_TABLE\.map\([^\n]*price: 0, grant: 'prestige'/);
+  assert.match(src('js/shopCatalog.js'), /MILESTONE_SKINS\.map\(milestoneProduct\)/);
   assert.match(src('js/prestige.js'), /NEW_SHIP_TABLE\.map\(r => \[r\.prestige, \{ skin: r\.id, name: r\.name \}\]\)/);
   assert.match(src('js/config.js'), /\.\.\.NEW_SHIP_TABLE\.map/);
 });

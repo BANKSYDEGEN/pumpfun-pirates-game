@@ -7,7 +7,7 @@ test('lifetime XP ranks preserve server order while level and combat remain sepa
     {rank:1,name:'Reef',level:21,prestige:1,lifetimeXp:140000,kills:12,deaths:5,kd:2.4},
     {rank:2,name:'Morrow',level:44,lifetimeXp:80000,kills:400,deaths:80,kd:5},
   )), [
-    {rank:1,name:'Reef',level:'Lvl 21 · P1',xp:'140,000 XP',kills:'12 kills',kd:'K/D 2.40',deaths:'5'},
+    {rank:1,name:'Reef',level:'Lvl 21',xp:'140,000 XP',kills:'12 kills',kd:'K/D 2.40',deaths:'5'},
     {rank:2,name:'Morrow',level:'Lvl 44',xp:'80,000 XP',kills:'400 kills',kd:'K/D 5.00',deaths:'80'},
   ]);
 });

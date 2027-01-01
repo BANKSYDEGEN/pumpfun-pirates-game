@@ -12,14 +12,15 @@
 import { devHook } from './env.js'; // [security L] console/test hook: local dev servers only
 import { ON_PORTAL } from './config.js';
 import { bindProgressBoard, refreshProfileProgress } from './accountProgressHud.js';
-import { readPlayerProgress } from './pvpSave.js';
+import {deviceXp} from './deviceXp.js';
+import { readPlayerProgress,invApi,captureInventoryOwner } from './pvpSave.js';
+import {sharedLevelAura,bindLevelAuraProfile} from './dock/levelAura.js';
 import { bindSkinChoice } from './onfoot/skinChoice.js';
 import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet } from './wallet.js';
-import { badgeHtml } from './prestige.js'; // [prestige] the PRESTIGE badge next to your name
 
 const $ = (id) => document.getElementById(id), html = document.documentElement;
 let root = null, pausedByUs = false, returnFocus = null;
-let refreshSkins;
+let refreshSkins,refreshAuras;
 const focusable = (el) => [...el.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]')]
   .filter(n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
 function trapTab(e, el) {
@@ -42,22 +43,23 @@ function build() {
     </header>
     <dl id="pf-stats" aria-label="Captain stats"></dl>
     ${!ON_PORTAL ? `<section class="pf-xp" id="pf-account-xp" aria-labelledby="pf-account-xp-title">
-      <div class="pf-xp-head"><h3 id="pf-account-xp-title" tabindex="-1">Account progression</h3><span data-prestige hidden></span></div>
+      <div class="pf-xp-head"><h3 id="pf-account-xp-title" tabindex="-1">Account progression</h3></div>
       <div class="pf-xp-score"><strong data-level>Level —</strong><small data-total></small></div>
       <progress class="pf-progress" aria-label="Account XP toward next level" max="100" value="0" hidden></progress>
       <div class="pf-xp-detail" data-account-stats hidden></div>
       <div class="pf-xp-detail" data-prestige-bonus hidden>Silver aura unlocked</div>
       <div class="pf-xp-detail" data-detail role="status">Checking account XP…</div>
-      <div data-prestige-offer hidden>
-        <button type="button" class="pvp-btn" data-prestige-open>Prestige</button>
-        <div data-prestige-confirm hidden>
-          <p>Start at Level 1 and replay the missions with base ship upgrades. Keep your lifetime XP, Booty, clothes, items, ships and property. Prestige 1 unlocks a silver aura.</p>
-          <button type="button" class="pvp-btn" data-prestige-cancel>Cancel</button>
-          <button type="button" class="pvp-btn" data-prestige-apply>Confirm Prestige</button>
-        </div>
-      </div>
-      <div data-prestige-result class="pf-xp-detail" role="status" hidden></div>
+      <div class="pf-xp-detail" data-practice-xp hidden></div>
       <details data-xp-board hidden><summary>Lifetime XP leaderboard</summary><p data-board-status role="status"></p><ol data-board-list></ol></details>
+    </section>
+    <section class="pf-xp" id="pf-level-auras" aria-labelledby="pf-level-aura-title">
+      <div class="pf-xp-head"><h3 id="pf-level-aura-title">Level auras · every 50 levels</h3><small>Cosmetic</small></div>
+      <p class="pf-xp-detail" data-level-aura-note role="status">Checking signed account level…</p>
+      <label class="pf-aura-choice">Aura level <input type="number" inputmode="numeric" min="50" max="50" step="50" value="50" data-level-aura-input disabled></label>
+      <span class="pf-aura-preview" data-level-aura-preview>Choose an unlocked tier</span>
+      <small class="pf-xp-detail">A private admin aura preview stays separate. Turn it off to see the equipped level aura.</small>
+      <div class="pf-aura-actions"><button type="button" class="pvp-btn" data-level-aura-equip disabled>Equip level aura</button>
+      <button type="button" class="pvp-btn" data-level-aura-auto disabled>Automatic / legacy</button></div>
     </section>
     <section class="pf-xp" id="pf-foot-skins" aria-labelledby="pf-skins-title">
       <div class="pf-xp-head"><h3 id="pf-skins-title">On-foot skin</h3><small>This session</small></div>
@@ -94,8 +96,15 @@ function build() {
   document.body.appendChild(root);
   if (!ON_PORTAL) {
     refreshSkins = bindSkinChoice($('pf-foot-skins'), readPlayerProgress, isProfileOpen);
+    const levelAura=sharedLevelAura({read:readPlayerProgress,capture:captureInventoryOwner,call:b=>invApi('level_aura_preference_v1',b)});
+    refreshAuras=bindLevelAuraProfile($('pf-level-auras'),levelAura,isProfileOpen);
     const style = document.createElement('style');
     style.textContent = `#profile .pf-xp{display:grid;gap:6px;text-align:left;padding:11px 13px;margin:9px 0 4px;border:1px solid #8a6a39;border-radius:12px;background:linear-gradient(132deg,rgba(143,101,42,.25),rgba(19,21,25,.72));color:#fff0d2}
+#profile .pf-aura-choice{display:flex;align-items:center;gap:10px;font:600 13px/1.3 system-ui,sans-serif;color:#ffe8b7}
+#profile .pf-aura-choice input{min-height:44px;min-width:0;max-width:140px;width:100%;font:700 16px/1.2 system-ui,sans-serif;color:#fff2d2;background:#261e14;border:1px solid #a98452;border-radius:7px;padding:7px}
+#profile .pf-aura-preview{font:700 13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}
+#profile .pf-aura-actions{display:flex;gap:7px;flex-wrap:wrap}
+#profile .pf-aura-actions button{min-height:44px;font:600 12px/1.3 system-ui,sans-serif;letter-spacing:0;flex:1}
 #profile .pf-skin-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #profile .pf-skin-row button{margin:0;min-height:50px;min-width:0;padding:6px 2px;cursor:pointer;letter-spacing:normal;text-transform:none;border:1px solid #9c7950;border-radius:8px;box-shadow:none;background:#32271b;color:#fff0ca;font:700 13px/1.3 system-ui,sans-serif;overflow-wrap:anywhere}
 #profile .pf-skin-row button[aria-pressed=true]{background:#ffd17a;border-color:#ffd17a;color:#281a0a}
@@ -184,8 +193,7 @@ export function openProfile() {
     const tile = document.createElement('div'), term = document.createElement('dt'), number = document.createElement('dd');
     term.textContent = label; number.textContent = value; tile.append(term, number); return [tile];
   }));
-  { const lv = isBR() ? (window.PFP_PRESTIGE?.level?.() | 0) : 0, old = $('pf-prest'); old?.remove(); // [prestige]
-    if (lv) { const b = document.createElement('span'); b.id = 'pf-prest'; b.innerHTML = badgeHtml(lv, 22); $('pf-name').after(b); } }
+  $('pf-prest')?.remove(); // no prestige badge; historical gear/aura remain owned
   const a = $('we-addr'); if (a) { a.value = getSavedWallet() || g?.wallet || ''; a.dispatchEvent(new Event('input')); }
   for (const button of root.querySelectorAll('.pf-disclosure')) {
     button.setAttribute('aria-expanded', 'false');
@@ -197,8 +205,10 @@ export function openProfile() {
   if (g && g.mode !== 'pvp' && g.state === 'playing') { g.state = 'paused'; pausedByUs = true; } // Waves pauses underneath (like ⚙); Battle Royale keeps going
   root.classList.remove('hidden'); html.classList.add('ui-profile');
   bindProgressBoard($('pf-account-xp'));
+  const practice=root.querySelector('[data-practice-xp]'),local=deviceXp.status();
+  if(practice){practice.hidden=!(local.available&&local.xp>0);practice.textContent=practice.hidden?'':'Device practice only · Level '+local.level.toLocaleString('en-US')+' · '+local.xp.toLocaleString('en-US')+' XP · '+local.remaining.toLocaleString('en-US')+' to next level (not account XP)';}
   void refreshProfileProgress($('pf-account-xp'));
-  void refreshSkins?.();
+  void refreshSkins?.();void refreshAuras?.();
   root.querySelector('.pf-card').scrollTop = 0;
   $('pf-x').focus({ preventScroll: true });
   try { dispatchEvent(new CustomEvent('pfp-profile', { detail: { open: true } })); } catch {}

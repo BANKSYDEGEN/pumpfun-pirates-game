@@ -12,11 +12,11 @@ export function captainBoard(data, limit = 50) {
     if (rows.length >= limit) break;
     const rank = count(r?.rank, 1), xp = count(r?.lifetimeXp);
     if (rank === null || xp === null || typeof r.name !== 'string') continue;
-    const level = count(r.level, 1), prestige = count(r.prestige, 1);
+    const level = count(r.level, 1);
     const kills = count(r.kills), deaths = count(r.deaths);
     const kd = Number.isFinite(r.kd) && r.kd >= 0 ? r.kd.toFixed(2) : '—';
     const name = r.name.trim().slice(0, 20) || 'PIRATE';
-    rows.push({rank, name, level: 'Lvl ' + (level === null ? '—' : fmt.format(level)) + (prestige === null ? '' : ' · P' + fmt.format(prestige)),
+    rows.push({rank, name, level: 'Lvl ' + (level === null ? '—' : fmt.format(level)),
       xp: fmt.format(xp) + ' XP', kills: (kills === null ? '—' : fmt.format(kills)) + ' kills',
       kd: 'K/D ' + kd, deaths: deaths === null ? null : fmt.format(deaths)});
   }
