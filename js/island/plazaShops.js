@@ -409,6 +409,7 @@ export function dockFixtures(name, cols) {
   for (const c of cols) {
     const [kind,x,z,r] = c;
     if (jetty && kind==='b' && z===17 && r===1.55 && c[4]===1.95) continue; // old berth plaque
+    if (walk && kind==='b' && z===7.8) continue; // rebuilt around the ladder openings
     const post = jetty && r===.4 && (z===19 || z===35 || z===51);
     const coil = jetty && r===.4 && z===27;
     const railSide = walk && ((r===.4 && z===7.1) || (r===.42 && z===7.3));
@@ -420,12 +421,25 @@ export function dockFixtures(name, cols) {
   return {clear,colliders};
 }
 
-function clearMoorings(geometry, toTown, clear) {
+// The old LOD0 packs include both timber rungs and iron eyelets. Match
+// only the original thin strips at those stations, in town coordinates.
+// Never strip a plank, rail or pile just because one corner is in a strip.
+const legacyWalkX=[-163,-122.667,-82.333,-62.167,-16.167,35.5,87.167];
+function legacyGrips(jetty,centerX,x,z) {
+  if(!jetty) return Math.abs(z-8.2)<.039 && legacyWalkX.some(px=>Math.abs(x-px)<.46);
+  const dx=Math.abs(x-centerX);
+  return (Math.abs(dx-6.2)<.039 && Math.abs(z-15.5)<.46) ||
+         (Math.abs(dx-2.5)<.46 && Math.abs(z-59.35)<.039);
+}
+
+function clearDockHardware(geometry, toTown, clear, grips, rail, jetty, centerX) {
   const pos=geometry.getAttribute('position'), ix=geometry.index;
-  if (!clear.length || !pos || !ix) return geometry;
+  if ((!clear.length && !grips && !rail) || !pos || !ix) return geometry;
   const p=new THREE.Vector3(), remove=new Uint8Array(pos.count);
   for (let i=0;i<pos.count;i++) {
     p.fromBufferAttribute(pos,i).applyMatrix4(toTown);
+    if (rail && Math.abs(p.z-7.8)<.073 && p.y>=2.74) { remove[i]=4; continue; }
+    if (grips && !(rail && Math.abs(p.z-8.2)<.005) && legacyGrips(jetty,centerX,p.x,p.z)) { remove[i]=2; continue; }
     for (const q of clear) {
       if (Math.abs(p.z-q.z)<q.dz && Math.abs(p.x-q.x)<q.dx) { remove[i]=1; break; }
     }
@@ -433,7 +447,7 @@ function clearMoorings(geometry, toTown, clear) {
   const keep=[];
   for (let i=0;i<ix.count;i+=3) {
     const a=ix.getX(i), b=ix.getX(i+1), c=ix.getX(i+2);
-    if (!(remove[a] && remove[b] && remove[c])) keep.push(a,b,c);
+    if (!(remove[a] & remove[b] & remove[c])) keep.push(a,b,c);
   }
   if (!keep.length) return null;
   if (keep.length===ix.count) return geometry;
@@ -481,7 +495,11 @@ export function loadDocks(low) {
           rel.multiplyMatrices(inv, mm.matrixWorld);
           const mat=pick(mm.material,lv);
           let geom=jetty?withoutLegacyBerthPlaques(mm.geometry,rel,deckY,17-o.position.z):mm.geometry;
-          if (mm.material.name==='dock_solid') geom=clearMoorings(geom,mm.matrixWorld,clear);
+          const iron=mm.material.name==='dock_solid';
+          const grips=lv===0 && (iron || mm.material.name==='dock_wood') && (jetty || /^dock_bw\d+$/.test(o.name));
+          const rail=mm.material.name==='dock_wood' && /^dock_bw\d+$/.test(o.name);
+          if (geom && (grips || iron || rail))
+            geom=clearDockHardware(geom,mm.matrixWorld,iron?clear:[],grips,rail,jetty,lxlz[0]);
           if (!geom) return;
           const mesh=new THREE.Mesh(geom,mat);
           rel.decompose(mesh.position, mesh.quaternion, mesh.scale);

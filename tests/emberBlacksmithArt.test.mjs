@@ -29,8 +29,10 @@ test('blacksmith visible on actual production near/high/low/far models, signal p
  console.log('Cape Ember actual LOD triangles high/low/far',tris);
 });
 test('registers original Cape Ember signal ID and coordinates independently of forge',()=>{
- const st=coastAreas.find(a=>a.id===EMBER.id),h={INTERACT:[],poi(){},addBox(){},addCirc(){}};
+ const st=coastAreas.find(a=>a.id===EMBER.id),decks=[],h={INTERACT:[],poi(){},addBox(){},addCirc(){},addDeck(d){decks.push(d);}};
  st.register(h);assert.equal(h.INTERACT.length,1);
+ assert.deepEqual(decks.map(d=>d.id),['ember_floor','ember_sill']);
+ assert.ok(decks.every(d=>d.y>=EMBER.y));
  const q=h.INTERACT[0];assert.equal(q.id,'cape_ember');assert.equal(q.area,'cape_ember');assert.equal(q.z,EMBER.z+1.85);assert.equal(q.x,EMBER.x);assert.match(q.label,/SILAS WICK.*SIGNAL DRILL/);
  assert.equal(keeperStyle.id,'silas_wick');
  const forge=forgePrompt({site:EMBER,active:true,toHarbor:(x,z)=>[x,z]});

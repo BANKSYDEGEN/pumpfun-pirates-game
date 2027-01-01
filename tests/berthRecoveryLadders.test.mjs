@@ -46,7 +46,7 @@ test('one static shared material batch keeps the real rungs and removes only lan
       assert.ok(Math.abs(col.getX(i)-c.r)>1e-5 || Math.abs(col.getY(i)-c.g)>1e-5 || Math.abs(col.getZ(i)-c.b)>1e-5,'removed plaque/glyph palette');
   }
   for(const L of stations){
-    const ray=new T.Raycaster(new T.Vector3(L.x+L.outX,sea-.36,L.z+L.outZ),new T.Vector3(-L.outX,0,-L.outZ),0,1.15);
+    const ray=new T.Raycaster(new T.Vector3(L.x+L.outX,L.yTop-.21-9*.32,L.z+L.outZ),new T.Vector3(-L.outX,0,-L.outZ),0,1.15);
     assert.ok(ray.intersectObject(shape).length,L.id+' real middle rung');
     // The old emblem occupied a 0.92 m square directly above the dry
     // step-ashore location. It must not render at any of the glyph points.

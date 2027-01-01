@@ -57,7 +57,7 @@ test('reversing on the mast retraces the same phase and releases pose data',()=>
   assert.deepEqual(object.userData,{swimK:.25});
 });
 
-test('lagoon climb uses its .45m rungs, steps onto the deck and restores the previous pose',async()=>{
+test('lagoon climb uses the standard dock rungs, steps onto the deck and restores the previous pose',async()=>{
   const {createLadders}=await import('../js/dock/ladders.js');
   const w={x:4,y:0,z:1,camYaw:0,active:true,keys:{KeyW:true},body:{swim:true}};
   const userData={swimK:.1}, walker={w}, pirate={object:{userData}};
@@ -69,9 +69,9 @@ test('lagoon climb uses its .45m rungs, steps onto the deck and restores the pre
   let crossedLip=false;
   for(let i=0;i<120 && w.ride;i++) {
     if(w.ride(1/30)==='done')break;
-    assert.equal(userData.ladderSpacing,.45);
+    assert.equal(userData.ladderSpacing,.32);
     if(userData.ladderOver>0)crossedLip=true;
-    else assert.ok(Math.abs(userData.ladderStep-(Math.min(w.y,2)-1.6)/.45)<1e-5);
+    else assert.ok(Math.abs(userData.ladderStep-(Math.min(w.y,2)-1.79)/.32)<1e-5);
   }
   assert.ok(crossedLip);
   assert.equal(w.ride,null);

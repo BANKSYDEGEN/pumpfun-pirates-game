@@ -4,6 +4,8 @@ import {CASINO_Y,CASINO_HALL} from '../island/casinoData.js';
 import {WALLS,TOP,FLATS,BALCONY,RISE} from '../island/casinoClub.js';
 import {w2t} from '../island/coast.js';
 import {GUILD_SITES,activeGuild} from '../island/guildSites.js';
+import {EMBER,SOUTH_ON} from '../island/areas/southSites.js';
+import {capeBoxes} from '../island/areas/capeEmber.js';
 const M=.28, eps=1e-7;
 function axis(origin,delta,lo,hi,interval){
   if(Math.abs(delta)<eps)return origin>=lo&&origin<=hi;
@@ -26,6 +28,10 @@ function fraction(a,h,b,x,y,z,lo,hi,bot,top,near,far){
   return axis(a,dx,lo-M,hi+M,q)&&axis(h,dy,bot-M,top+M,q)&&axis(b,dz,near-M,far+M,q)?q[0]:1;
 }
 function makeBox(cx,cz,width,depth,y0,y1){return [cx-width/2,cx+width/2,y0,y1,cz-depth/2,cz+depth/2];}
+// Follow the actual opening from both sides. A closed room clamp would
+// collapse the camera onto the player's head as they cross the sill.
+const smithyBoxes=capeBoxes.filter(b=>b[6]>=2.76).map(([a,b,w,d,,lo,hi])=>makeBox(a,b,w,d,lo,hi));
+smithyBoxes.push(makeBox(0,5.6,5.1,1.65,4.29,5.61),makeBox(0,.18,14.5,11.7,4.76,5.08));
 // We use the actual loaded GLB shell dimensions and the exact replacement
 // wall coordinates of openClub(). Ignore furniture/counters and the open
 // balcony rail; only opaque structural walls, arch heads and roof slabs.
@@ -122,6 +128,13 @@ export function createIndoorWalls({toF,kit,rooms=()=>[],camRooms=[]}){
   }
   function clipIndoor(out,hx,hy,hz){
     const [fx,fz]=toF(hx,hz), [lx,lz]=w2t(fx,fz);
+    if(SOUTH_ON&&Math.abs(fx-EMBER.x)<24&&Math.abs(fz-EMBER.z)<24){
+      const [tx,tz]=toF(out.x,out.z);
+      let t=1;
+      for(const q of smithyBoxes)t=Math.min(t,fraction(fx-EMBER.x,hy-EMBER.y,fz-EMBER.z,
+        tx-EMBER.x,out.y-EMBER.y,tz-EMBER.z,...q));
+      if(t<1)out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);
+    }
     if(lx>0&&lx<70&&lz< -25&&lz> -95&&kit()){
       currentBoxes();
       if(boxes.length){
@@ -184,6 +197,8 @@ export function createIndoorWalls({toF,kit,rooms=()=>[],camRooms=[]}){
     // shell; the same near-plane corner geometry requires a fitted lens.
     // Their boom logic and weather volumes remain unchanged.
     const [fx,fz]=toF(x,z);
+    if(SOUTH_ON&&Math.abs(fx-EMBER.x)<10&&Math.abs(fz-EMBER.z)<10)
+      for(const q of smithyBoxes)clearance=Math.min(clearance,distanceToBox(fx-EMBER.x,y-EMBER.y,fz-EMBER.z,q));
     for(const R of camRooms){
       const dx=fx-R.x,dz=fz-R.z;
       if(Math.abs(dx)>R.hw+R.hd||Math.abs(dz)>R.hw+R.hd)continue;

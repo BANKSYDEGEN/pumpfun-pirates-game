@@ -16,10 +16,10 @@ function project(g,lanterns,site){
   // Keep the original room spill in R. The other bytes locate the two
   // carriage lamps in shop space, even across a single wide plaster quad.
   // The range, aviary and practice target have no street-facing portal.
-  const portal=site?.style!=null;
-  const center=portal?Math.round(128+site.dx*16):0;
-  const facadeDepth=portal?Math.round(site.d*8):0;
-  const arm=portal?Math.round((site.door*.5+.414)*32):0;
+  const portal=site?.portal??(site?.style!=null?site:null);
+  const center=portal?Math.round(128+portal.dx*16):0;
+  const facadeDepth=portal?Math.round(portal.d*8):0;
+  const arm=portal?Math.round((portal.door*.5+.414)*32):0;
   for(let i=0;i<p.count;i++){
     const kind=k.getX(i), m=size[kind], flat=Math.abs(n.getY(i))>.71, front=Math.abs(n.getZ(i))>=Math.abs(n.getX(i));
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
@@ -35,6 +35,8 @@ function project(g,lanterns,site){
       if(z>site.d*.5+.18&&z<site.d*.5+.57&&y>6.42+2.76*(site.storeys-1)+1.31)
         wave=((site.style===0?-1:1)*(X-.83)-x)/1.8;
     }
+    if(site?.id==='cape_ember'&&kind===11&&x< -4.3&&z>.6&&z<1.6&&y<1.76)
+      wave=-Math.max(0,(y-1.12)/.56);
     if(site?.style===1&&kind===11&&x< -2.4&&Math.abs(z)<1.25&&y<1.95)
       wave=-Math.max(0,(y-1.12)/.56);
     motion[i]=Math.round(Math.max(-1,Math.min(1,wave))*127);

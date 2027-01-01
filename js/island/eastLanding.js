@@ -1,4 +1,6 @@
 // All geometry here lives under the existing foot-world transform.
+import { dockLadderGeometry } from './dockLadder.js';
+import { FOOT_SWIM } from './coast.js';
 import * as T from 'three';
 import {eastQuay,eastQuayDistant} from './eastQuay.js';
 
@@ -26,23 +28,13 @@ function labels(){
 
 export function landingDetail(H,ladders){
   const root=new T.Group(),matrix=new T.Matrix4(),rot=new T.Quaternion(),p=new T.Vector3(),sc=new T.Vector3(),up=new T.Vector3(0,1,0);
-  const geom=new T.BoxGeometry(),unit=new T.MeshLambertMaterial(),pieces=[];
+  const pieces=[];
   function box(x,y,z,w,h,d,color,yaw=0){
     rot.setFromAxisAngle(up,yaw);matrix.compose(p.set(x,y,z),rot,sc.set(w,h,d));
     pieces.push([matrix.clone(),new T.Color(color)]);
   }
-  // Every set of rungs and handholds shares a record with the recovery logic.
-  for(const L of ladders){
-    const [x,z]=L.rung,[a,b]=L.out,y=L.yTop,turn=Math.atan2(a,b);
-    for(const s of [-.56,.56]){
-      const X=x+b*s,Z=z-a*s;
-      box(X,y-1.52,Z,.116,5.15,.12,0x714529,turn);
-      box(X-a*.30,y+1.01,Z-b*.30,.135,.136,.74,0xd39841,turn);
-      box(X-a*.61,y+.5,Z-b*.61,.12,1.06,.12,0x503621,turn);
-      box(X,y+.65,Z,.157,.22,.156,0xf5b64a,turn);
-    }
-    for(let i=0;i<12;i++)box(x,y-.15-i*.347,z,1.14,.093,.125,i%2?0xd09546:0xffce7e,turn);
-  }
+  const rails=new T.Mesh(dockLadderGeometry(ladders,FOOT_SWIM.seaY),new T.MeshLambertMaterial({vertexColors:true}));
+  rails.name='east_ladders';rails.userData.noMerge=true;root.add(rails);
   if(typeof document!=='undefined'&&typeof document.createElement==='function'&&document.createElement('canvas').getContext?.('2d')){
     const material=labels();
     function waymark(x,y,z,r,index){
@@ -59,9 +51,10 @@ export function landingDetail(H,ladders){
     waymark(307,H(307,-146.55),-146.55,-1.83,0);
     waymark(488.1,2.95,-151.98,Math.PI/2,1);
   }
-  const mesh=new T.InstancedMesh(geom,unit,pieces.length);
+  if(!pieces.length)return root;
+  const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),pieces.length);
   pieces.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)});
-  mesh.name='east_ladders';mesh.userData.noMerge=true;root.add(mesh);return root;
+  mesh.name='east_waymarks';mesh.userData.noMerge=true;root.add(mesh);return root;
 }
 
 export function createEastLanding(parent,H,ladders,low=false,assets={}){

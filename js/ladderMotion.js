@@ -1,4 +1,10 @@
 import {held} from './keybinds.js';
+// Wet ladders hang from the deck, so the final step stays the same
+// on sloping wharves and in fresh water. Shared by art, player and crew.
+export function dockRungLayout(yTop) {
+  return { spacing:.32, datum:yTop-.21 };
+}
+
 // One signed movement axis shared by ship ladders: +up, -down, idle holds the rung.
 export function ladderAxis(w){
   if(w?.joy?.on&&Math.hypot(w.joy.x||0,w.joy.y||0)>.12){

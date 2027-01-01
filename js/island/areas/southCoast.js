@@ -34,7 +34,8 @@ export const keeperStyle={id:'silas_wick',name:'Silas Wick',role:'Signal keeper'
  gear:{body:0,skinColor:3,eyeColor:1,hairColor:2,hat:'tricorn',beard:'beard_forked',outfit:'coat',pants:'classic_pants',boots:'boots_classic'},
  colors:{cloth:'#96291f',trim:'#ffcb68'}};
 export function stationArt(s){
- return {id:s.id,dress(P,_,options){kit[s.id][0](P,options);}};
+ return {id:s.id,portal:s===EMBER?{dx:0,d:11.66,door:4.28}:undefined,
+  dress(P,_,options){kit[s.id][0](P,options);}};
 }
 export function lamps(parent){
  const mesh=new T.Mesh(new T.SphereGeometry(.193,12,8),new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}));
@@ -54,7 +55,11 @@ function register(s,h){
     ...(d.y1!=null?{y1:d.y1+s.y,contactTreads:d.contactTreads.map(y=>y+s.y)}:{})}));
   return;
  }
- if(s===EMBER)h.addCirc(s.x,s.z,.43);
+ if(s===EMBER){
+   h.addCirc(s.x,s.z,.43);
+   h.addDeck({id:'ember_floor',x:s.x,z:s.z+.54,hw:6.55,hl:5.39,yaw:0,y:s.y+.062});
+   h.addDeck({id:'ember_sill',x:s.x,z:s.z+6.176,hw:2.595,hl:.25,yaw:0,y:s.y+.0385});
+ }
  h.INTERACT.push({id:s.id,area:s.id,x:s.x+s.entry[0],y:s.y,z:s.z+s.entry[1],r:2.25,
   label:s===EMBER?'E · TALK TO SILAS WICK · SIGNAL DRILL':'E · PILLY ISLAND · SALVAGE WINCH'});
 }
@@ -71,7 +76,7 @@ function instantiated(s,ctx,near,far){
  const keeper=s===EMBER?createKeeper(ctx,s,keeperStyle):null;
  const lamp=keeper?lamps(near):null;
  if(keeper){
-  keeper.near.position.set(0,0,0);near.add(keeper.near);
+  keeper.near.position.set(0,.062,0);near.add(keeper.near);
  }
  let live=false,logged=false,scope=null,closed=false,greeted=false;
  const base=s.light?southLight(ctx.H,s).y:s.y;
@@ -117,6 +122,11 @@ function instantiated(s,ctx,near,far){
 export const coastAreas=SOUTH_LIST.map(s=>{
  const make=(low,far)=>s.light?new T.Group():position(buildGuildHall(stationArt(s),low,far),s);
  return {
+  // Start on the south bend of Doubloon Trail. The terrain pass grades,
+  // paves and clears this branch along with the rest of the path network.
+  terrain:s===EMBER?{paths:[{id:'ember_smithy',pave:true,hw:4.4,
+    pts:[[43.89,537.37],[56,547],[73,554],[91,556],[107,549],[119,537],
+      [122,531],[126,528],[130.4,526.7],[132,524.7],[132,522],[132,519]]}]}:undefined,
   id:s.id,rect:[s.x-10,s.x+10,s.z-10,s.z+10],nearRadius:[63,108],loadRadius:[100,156],
   register:h=>register(s,h),
   buildFar(){return make(true,true);},

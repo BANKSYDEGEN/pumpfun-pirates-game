@@ -1,10 +1,11 @@
+import { addDockLadder } from './dockLadder.js';
 import { wallFaceCandidates } from '../onfoot/wallCover.js';
 import { STREET_BOUNCE } from './courtFinish.js';
 import { aboveTop, topY, topIndex, roofBand, wharfCrates, leavingBox } from './climbTops.js';
 import { THORN_BRIDGE, thornTrail } from './thornTrail.js';
 import { buildThornBridge } from './thornBridge.js';
 import {walkField,plankPose,gradeWalks,trailSurvey} from './walkField.js';
-import { SOUTH_ON, COAST_LIGHTS, STATIONS, southLight, sandbarSpec, gradeSouth, clearSouth } from './areas/southSites.js';
+import { EMBER, SOUTH_ON, COAST_LIGHTS, STATIONS, southLight, sandbarSpec, gradeSouth, clearSouth } from './areas/southSites.js';
 import { inStronghold, strongholdHit, strongholdCeiling, PILLY_BATTERY } from './areas/pillyStronghold.js';
 import { southHit } from './areas/southCoast.js';
 import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
@@ -536,15 +537,17 @@ const COURT_PAINT = COTTAGE_WALKS.map(({id,pts,inset}) => {
   return {path:catmull(lane,false,1),inset};
 });
 for (const {path,inset} of COURT_PAINT) stamp(path, 8, PVg, null, null, Math.min(inset,.6));
-const PAVE_DIGS = activeDigs().map(d => [d.x, d.z]);
+// The smithy lane skirts dig54. Keep its entire 3 m dig circle and a
+// soft shoulder clear, without erasing the curve into the front door.
+const PAVE_DIGS = activeDigs().map(d => [d.x,d.z,SOUTH_ON&&d.id==='dig54']);
 // [path-hotfix] BANKSY 9:48-9:50 PM (live v175) 'how do i get up here' / 'and this before bridge': the cobbles wrapped up the bridge
 // cuttings' near-vertical walls (stretched, read as a climbable stone terrace). Paving is the walk surface only: none past ~35 deg (grade 0.7),
 // so cutting walls, slot walls and scarps keep the rock / cliff paint and read as cliff.
 const PAVE_FLAT = (g) => 1 - sm(0.55, 0.75, g);
 function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - (RB_ON && RBB_ON && inPlateauHub(x,z) ? sm(1.7,2.75,d) : sm(PAVE.full,PAVE.out,d));
-  for (const [dx, dz] of PAVE_DIGS) {
+  for (const [dx, dz, smithy] of PAVE_DIGS) {
     if (Math.abs(x - dx) >= 9 || Math.abs(z - dz) >= 9) continue;
-    w *= sm(6, 9, Math.hypot(x - dx, z - dz));
+    w *= sm(smithy?3.65:6,smithy?5.15:9,Math.hypot(x-dx,z-dz));
   }
   if (COASTM) { const [lx, lz] = CO.w2t(x, z); // The range's coarse reach box includes the whole village fork. Only
     // the marked throat may share its paving; firing floors are still dirt.
@@ -1251,6 +1254,28 @@ const TRAIL_SHIFT=trails?.shift ?? new Map();
 if(trails)for(const [q,cm] of trails.shelf){
   if(!WALK_ORIGINAL.has(q))WALK_ORIGINAL.set(q,Hg[q]);
   Hg[q]=cm/100;
+}
+// Final survey after trail smoothing. The 4 m cells under the shop cover
+// all four corners and the threshold, including terrain triangle diagonals.
+if(SOUTH_ON) {
+  const branch=AREA_TERRAIN.paths.find(p=>p.id==='ember_smithy');
+  const path=catmull(branch.pts,false,2);
+  const [startX,startZ]=path[0],startY=H(startX,startZ);
+  for(let x=EMBER.x-8;x<=EMBER.x+8;x+=G)for(let z=EMBER.z-8;z<=EMBER.z+8;z+=G)
+    Hg[IDX((x-X0)/G,(z-Z0)/G)]=EMBER.y;
+  // Feather the first bend into the sloping main trail, whose bed is
+  // surveyed after the generic paved branches are graded.
+  for(let x=40;x<=76;x+=G)for(let z=532;z<=564;z+=G){
+    let distance=12,along=0;
+    for(let i=1;i<path.length&&path[i-1][0]<88;i++){
+      const [ax,az]=path[i-1],[bx,bz]=path[i];
+      const [d,t]=segD(x,z,ax,az,bx,bz);
+      if(d<distance){distance=d;along=ax+t*(bx-ax)-startX;}
+    }
+    const blend=sm(1,9,along)*(1-sm(17,30,along))*(1-sm(4,10,distance));
+    const q=IDX((x-X0)/G,(z-Z0)/G);
+    Hg[q]+=(startY-Hg[q])*blend;
+  }
 }
 // Keep the original paint in the editor's undo and network snapshots.
 // Only the terrain, path mask, grass and minimap read the visible paint.
@@ -2412,6 +2437,7 @@ export function makeFoliageIndex() {
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z, pathAnchor=false) => {
+  if(SOUTH_ON && Math.abs(x-EMBER.x)<7 && Math.abs(z-EMBER.z)<6.5)return 0;
   if(coveVerge(x,z))return 0;
   if(inStronghold(x,z))return 0;
   const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
@@ -3254,24 +3280,9 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
       slab(m.lx - R.hw, m.lx + R.hw, R.lzFlat, R.lzEnd, 0.27, () => m.y, STONE, 11);
       at(m.lx, m.lz1, 0, () => moleFloor(cyl(m.tipR, m.tipR + 0.6, 7.6, CO.MOLE_CAP_SEGMENTS),
         p => p.y < -3 ? 0x77766e : 0xc9bfae, M(0, CO.MOLE_CAP_Y - 3.8, 0), true), 0);
-      k.detail('mole_rescue_ladders', () => {
-        for (const L of CO.MOLE_LADDERS || []) {
-          at(...L.rung, 0, () => {
-            const s = L.out[0], y = L.yTop, bottom = CO.FOOT_SWIM.seaY - 1.18, tip = y + 0.60;
-            for (const z of [-0.61, 0.61]) {
-              W(k, box(0.101, tip - bottom, 0.105), 0x77664a, 0, M(0, (tip + bottom) / 2, z), false);
-              W(k, box(0.61, 0.09, 0.106), 0xb8a173, 0, M(-s * 0.305, tip - 0.025, z), false);
-              W(k, box(0.105, 0.58, 0.104), 0x8b7956, 0, M(-s * 0.61, y + 0.28, z), false);
-              for (const h of [bottom + 0.58, y - 0.38]) {
-                W(k, box(0.66, 0.09, 0.094), 0x73654c, 0, M(-s * 0.33, h, z), false);
-                W(k, box(0.052, 0.20, 0.18), 0x6f624a, 0, M(-s * 0.53, h, z), false);
-              }
-            }
-            for (let i = 0; i < 10; i++)
-              W(k, box(0.097, 0.084, 1.22), 0xb09a6a, 0, M(0, bottom + 0.13 + i * 0.355, 0), false);
-          }, 0);
-        }
-      });
+      k.detail('mole_rescue_ladders', () => at(0,0,0,()=>{
+        for (const L of CO.MOLE_LADDERS || []) addDockLadder(k,L,CO.FOOT_SWIM.seaY);
+      },0));
       k.detail('mole_keeper_forecourt', () => {
         const top = CO.MOLE_KEEPER.y, rim = CO.moleKeeperOutline().map(q=>T(...q)), ctr = T(CO.MOLE_KEEPER.lx,CO.MOLE_KEEPER.lz);
         const pos = [], vert = (p,y)=>pos.push(p[0],y,p[1]), tri=(a,ay,b,by,c,cy)=>{vert(a,ay);vert(b,by);vert(c,cy);};

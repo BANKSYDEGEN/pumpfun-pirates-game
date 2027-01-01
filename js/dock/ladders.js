@@ -6,12 +6,12 @@
 //   - the boardwalk sea face between the jetties (docks_blender.py boardwalk chunk loop, one per chunk clear of a root)  =  7
 //   - one marked recovery ladder abreast of each live Harbor/Crimson berth
 //   - the stone Lighthouse Causeway (two matching ladders on each side, v2 harbor only)
-//   - the SWIM COVE jetty swim ladder (js/island/foot.js buildSwimCove)                                                    =  1
+//   - the SWIM COVE jetty swim ladder (js/island/westBeachLanding.js)                                                    =  1
 //   - Grandpa Gill's fishing dock on the Freshwater Lagoon (js/island/areas/lagoon.js)                                    =  1
 //   (the old v103 T-head piers P3 / P4 kept west of the berth fan have no ladder art: nothing to climb there)
 // Frames: 'town' = town-local (lx along the waterfront, +lz out to sea: js/island/coast.js t2w), 'foot' = the on-foot island world.
 // &ladders=0 = off (the old behaviour: no ladder climbs).
-import { forwardLadderWalk,ladderDrive,ladderLook } from '../ladderMotion.js';
+import { dockRungLayout,forwardLadderWalk,ladderDrive,ladderLook } from '../ladderMotion.js';
 import { ADM } from '../adminState.js';
 import { placeBody } from '../onfoot/physics.js';
 import { HQ_LADDER } from '../pumpfun/site.js';
@@ -58,23 +58,27 @@ export function nudgeClear(lx, lz, props, rad = 0.45) {
   return lx;
 }
 
+export function coveLadder(J) {
+  return { id:'cove_jetty', kind:'cove', frame:'town', rung:[J.lx1+2,J.lz-J.hw-.12],
+    out:[0,-1], land:[J.lx1+2,J.lz], yTop:J.y };
+}
+
 /** Every ladder in the game, in its own frame. PV = js/island/plazaTown.js, CO = js/island/coast.js, lagoon = { x, z, out, dock, y? } (lagoon.js). */
 export function ladderCatalog({ PV = null, CO = null, lagoon = null, plazaV2 = true } = {}) {
   const out = [];
   const add = (o) => out.push({ climbable: true, ...o });
   if (PV && plazaV2) {
-    const JW = PV.JETTY.w, lz1 = PV.JETTY.lz1 + 0.15;   // docks_blender.py: lz1 = JLZ1 + 0.15, lz0 = j.lz0 - 0.5
+    const JW = PV.JETTY.w, lz1 = PV.JETTY.lz1 + 0.15;   // original dock survey: lz1 = JLZ1 + 0.15, lz0 = j.lz0 - 0.5
     for (const j of PV.JETTIES) { const lz0 = j.lz0 - 0.5;
       for (const sx of [-1, 1]) {
         add({ id: `${j.id}_end_${sx < 0 ? 'w' : 'e'}`, kind: 'jetty_end', jetty: j.id, frame: 'town', rung: [j.lx + sx * 2.5, lz1 + 0.2], out: [0, 1], land: [j.lx + sx * 2.5, PV.JETTY.lz1 - 1.15], yTop: j.y });
         add({ id: `${j.id}_side_${sx < 0 ? 'w' : 'e'}`, kind: 'jetty_side', jetty: j.id, frame: 'town', rung: [j.lx + sx * (JW / 2 + 0.2), lz0 + 8], out: [sx, 0], land: [j.lx + sx * 4.5, 14.8], yTop: j.y });
       } }
     const props = boardwalkProps(PV), lzL = PV.BOARDWALK.lz1 - 1.5;   // lz 6.5: inside the sea rail (lz 7.7..7.9)
-    for (const x of boardwalkLadderX(PV)) add({ id: `bw_${Math.round(x)}`, kind: 'boardwalk', frame: 'town', rung: [x, PV.BOARDWALK.lz1 + 0.2], out: [0, 1], land: [nudgeClear(x, lzL, props), lzL], yTop: +PV.bwY(x).toFixed(3) });
+    for (const x of boardwalkLadderX(PV)) add({ id: `bw_${Math.round(x)}`, kind: 'boardwalk', frame: 'town', rung: [x, PV.BOARDWALK.lz1 + 0.34], out: [0, 1], land: [nudgeClear(x, lzL, props), lzL], yTop: +PV.bwY(x).toFixed(3) });
   }
   if (plazaV2) for (const L of CO?.MOLE_LADDERS || []) add(L);
-  if (CO?.SWIM_COVE) { const J = CO.SWIM_COVE.jetty;
-    add({ id: 'cove_jetty', kind: 'cove', frame: 'town', rung: [J.lx1 + 2, J.lz - J.hw - 0.12], out: [0, -1], land: [J.lx1 + 2, J.lz], yTop: J.y }); }
+  if (CO?.SWIM_COVE) add(coveLadder(CO.SWIM_COVE.jetty));
   if (lagoon) add({ id: 'lagoon_dock', kind: 'lagoon', frame: 'foot', rung: [lagoon.x, lagoon.z], out: lagoon.out || [1, 0], land: lagoon.land || [lagoon.dock ? lagoon.dock.x : lagoon.x - 2, lagoon.z], yTop: lagoon.y ?? null });
   return out;
 }
@@ -224,9 +228,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     let topEntry=fromTop;
     const drive=ladderDrive({axis:ladderAxis,trackingThreshold:.18});
     const ud=pirate.object.userData, prior=ud.swimK;
-    const spacing = L.spacing ?? (L.kind === 'cove' ? .4 : L.kind === 'lagoon' ? .45 : L.kind === 'mole' ? .355 : .32);
-    const datum = L.kind === 'cove' ? CO.SWIM_COVE.y-1.2 : L.kind === 'lagoon' ? L.yTop-.4 :
-      L.kind === 'mole' ? CO.FOOT_SWIM.seaY-1.05 : L.kind === 'berth_recovery' ? FM.FOOT_SWIM.seaY-1.0 : L.yTop;
+    const {spacing,datum} = dry ? {spacing:L.spacing ?? .32, datum:L.yTop} : dockRungLayout(L.yTop);
     const crewRecovery=!!(L.upOnly&&crewF?.queueRecoveryLadder?.(L,{spacing,datum}));
     w.jumpQ = false; w.speed = 0; w.ridePose='ladder'; st.ride = { L, t: k*T, T };
     function cancel(keepCrew=false) {

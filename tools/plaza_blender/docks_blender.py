@@ -1,5 +1,5 @@
 # [Timothy] PUMPFUN PIRATES plaza docks in Blender (BANKSY "blender the plaza and docks"): the waterfront boardwalk, the 5 jetties
-# (berths B1-B10), pilings with a waterline weathering band, timber rail ends and ladders
+# (berths B1-B10), pilings with a waterline weathering band, timber rail ends (ladders use the shared runtime kit)
 # and the boardwalk -> street transition. Same numbers as js/island/plazaTown.js (BOARDWALK / BW_SEGS / JETTIES / BERTHS), so
 # js/dock/docking.js berths, approach lanes and ship footprints are untouched, and every deck top = the walk height exactly:
 #   boardwalk: one flat deck per BW_SEGS piece (the walk deck layout.js builds), east part flat at yE; jetties flat at j.y.
@@ -75,12 +75,6 @@ class DB(Builder):                         # Builder + the shared material libra
 
 def mooring_post(b, x, y, z, h=1.0, lod=0):  # timber mooring post: pile stub with an iron cap band
     b.piling(x, y, z - 0.05, z + h, 0.2, n=8 if lod == 0 else 6); b.cyl(0.215, 0.215, 0.08, x, y, z + h - 0.18, IRON, n=8, mat=1)
-def ladder(b, x, y, ztop, zbot, face, lod):  # iron-strapped timber ladder down the side (face: +1/-1 along the axis it hangs off)
-    if lod: return
-    for s in (-0.25, 0.25): b.wbox(0.07, 0.07, ztop + 0.9 - zbot, x + s * (face[1] != 0), y + s * (face[0] != 0), zbot, 'z', WOOD_D, base=True)
-    z = zbot + 0.3
-    while z < ztop - 0.1: b.wbox(0.5 if face[1] else 0.05, 0.05 if face[1] else 0.5, 0.05, x, y, z, 'x' if face[1] else 'y', WOOD_D); z += 0.32
-    for s in (-0.25, 0.25): b.torus(0.18, 0.025, x + s * (face[1] != 0), y + s * (face[0] != 0), ztop + 0.75, IRON, n=8, m_=4, rx=math.pi / 2 if face[1] else 0, ry=0 if face[1] else math.pi / 2, mat=1)
 def plaque(b, x, y, z, side, text, lod):     # carved berth plaque on a post: dark board, gold carved numerals both faces
     b.wbox(0.2, 0.2, 1.6, x, y, z, 'z', WOOD_D, base=True); b.box(0.16, 1.75, 1.0, x, y, z + 1.95, 0x3b2414, mat=1)
     b.box(0.18, 1.85, 0.08, x, y, z + 2.48, 0x6b4a2a, mat=1); b.box(0.18, 1.85, 0.08, x, y, z + 1.42, 0x6b4a2a, mat=1)
@@ -100,10 +94,6 @@ D, ZC = BW['lz1'] - BW['lz0'], (BW['lz0'] + BW['lz1']) / 2
 pieces = [SEGS[i:i + 2] for i in range(0, 12, 2)]
 east = np.linspace(BW['lxS'], BW['lx1'], 7); pieces += [[(east[i], east[i + 1], BW['yE'])] for i in range(6)]
 roots = sorted([(j['lx'] - JW / 2, j['lx'] + JW / 2) for j in JETTIES])
-spans = []; x0 = BW['lx0']
-for a, b_ in roots: spans.append((x0, a)); x0 = b_
-spans.append((x0, BW['lx1']))
-def in_root(lx, pad=0): return any(a - pad < lx < b_ + pad for a, b_ in roots)
 for ci, segs in enumerate(pieces):
     lxa, lxb = segs[0][0], segs[-1][1]; c = chunk('dock_bw%02d' % ci, (lxa + lxb) / 2, ZC)
     for lod, b in enumerate(c['b']):
@@ -134,31 +124,16 @@ for ci, segs in enumerate(pieces):
                 b.box(L, 0.6, 0.06, xm, 0.45, STREET_Y + 0.006 - 0.03, STONE, mat=1)                 # coping lz -0.75..-0.15, top +6 mm
                 if lod == 0:
                     for k in range(int(L // 2.2)): b.box(0.02, 0.6, 0.004, a + (k + 0.5) * 2.2, 0.45, STREET_Y + 0.006, 0x8f8572, mat=1)  # joints
-        # sea rail between the jetty roots (open at every jetty) + timber rail ends
-        for a, e in spans:
-            lo, hi = max(a, lxa), min(e, lxb)
-            if hi - lo < 0.5: continue
-            ya, yb = bwY(lo), bwY(hi); L = hi - lo; ang = math.atan2(yb - ya, L)
-            b.wbox(math.hypot(L, yb - ya), 0.14, 0.14, (lo + hi) / 2, -(BW['lz1'] - 0.2), (ya + yb) / 2 + 0.95, 'x', 0x7a5634, ry=-ang)
-            if lod == 0: b.wbox(math.hypot(L, yb - ya), 0.1, 0.1, (lo + hi) / 2, -(BW['lz1'] - 0.2), (ya + yb) / 2 + 0.5, 'x', 0x7a5634, ry=-ang)
-            x = lo + 0.3
-            while x <= hi:
-                if lod == 0 or int((x - lo) / 2.5) % 2 == 0: b.wbox(0.12, 0.12, 1.0, x, -(BW['lz1'] - 0.2), bwY(x), 'z', 0x6a4a2c, base=True)
-                x += 2.5
+        # The live rail and its colliders share the runtime ladder openings.
         for (ra, rb) in roots:   # mooring posts where the rail stops at each jetty root
             for x in (ra - 0.35, rb + 0.35):
                 if lxa <= x < lxb: mooring_post(b, x, -(BW['lz1'] - 0.2), bwY(x), 1.15, lod)
-        for x in np.arange(lxa + 13, lxb - 2, 40):   # ladders down the sea face between jetties
-            if not in_root(x, 3): ladder(b, x, -(BW['lz1'] + 0.2), bwY(x), SEA - 1.2, (0, -1), lod)
         b.pop()
     for (ra, rb) in roots:
         for x in (ra - 0.35, rb + 0.35):
             if lxa <= x < lxb: c['col'].append(['c', round(x, 3), BW['lz1'] - 0.2, 0.3])
-    for a, e in spans:   # [collisions] the sea rail between the jetty roots (was walk-through: you stood half inside it)
-        lo, hi = max(a, lxa), min(e, lxb)
-        if hi - lo >= 0.5: c['col'].append(['b', round((lo + hi) / 2, 3), BW['lz1'] - 0.2, round(hi - lo, 3), 0.2])
 
-# ---- jetties (boards across the walk; edge stringers, pile bents every 6 m, ladders)
+# ---- jetties (boards across the walk; edge stringers, pile bents every 6 m)
 for j in JETTIES:
     lz0, lz1 = j['lz0'] - 0.5, JLZ1 + 0.15; L = lz1 - lz0; cz = (lz0 + lz1) / 2; y = j['y']; c = chunk('dock_' + j['id'], j['lx'], cz)
     for lod, b in enumerate(c['b']):
@@ -176,9 +151,6 @@ for j in JETTIES:
             for sx in ((-JW / 2 + 0.4, 0, JW / 2 - 0.4) if lod == 0 else (-JW / 2 + 0.4, JW / 2 - 0.4)): b.piling(X + sx, -zz, SEA - 4.5, y - 0.45, 0.24 if lod == 0 else 0.26, n=8 if lod == 0 else 6)
             if lod == 0:                                                                                     # X-brace across the bent (outer pile caps -> mid pile at the splash line)
                 for sx in (-1, 1): dx, dz = JW / 2 - 0.4, (y - 0.6) - (SEA + 0.8); b.wbox(math.hypot(dx, dz), 0.1, 0.16, X + sx * dx / 2, -zz + 0.3, (y - 0.6 + SEA + 0.8) / 2, 'x', 0x6a5a48, ry=-sx * math.atan2(dz, dx))
-        for sx in (-1, 1):
-            ladder(b, X + sx * (JW / 2 + 0.2), -(lz0 + 8), y, SEA - 1.2, (sx, 0), lod)
-            ladder(b, X + sx * 2.5, -(lz1 + 0.2), y, SEA - 1.2, (0, -1), lod)
         b.pop()
 
 # ---- materials, objects, export ----

@@ -10,7 +10,7 @@ export const GILLY_WEATHER_ROOM=LANDING_ON?Object.freeze({
   y0:LANDING_Y-.12,ceil:LANDING_Y+GILLY_CEILING.y-GILLY_CEILING.h*.5+.012,
 }):null;
 export const VENDOR=[HOUSE[0]+1.5,HOUSE[1]+.2];
-export const LADDER={x:PIER[0]+5.4,z:PIER[1]-30.5,out:[1,0],land:[PIER[0]+4.72,PIER[1]-30.5]};
+export const LADDER={x:PIER[0]+5.535,z:PIER[1]-30.5,out:[1,0],land:[PIER[0]+4.72,PIER[1]-30.5]};
 export const SIGN=[-209.55,-56.45];
 // Plank and deck rectangles share edges. The first 50 cm of the old
 // narrow dock collider overlaps the head and the landing for saved edits.

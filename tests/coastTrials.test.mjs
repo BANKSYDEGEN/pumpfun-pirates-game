@@ -250,7 +250,7 @@ test('each offshore light stamps its own gallery once, including after streaming
 test('all coastal area modules appear once in the harbor preload and offline shell',async ()=>{
   const {readFileSync}=await import('node:fs');
   const preload=readFileSync(new URL('../js/preloadList.js',import.meta.url),'utf8');
-  const shell=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
+  const shell=readFileSync(new URL('../sw.js',import.meta.url),'utf8').split('const RELEASE_INTEGRITY = ')[0];
   for(const name of ['capeEmber','coastPanel','coastTrials','salvageQuay','southCoast','southSites','thornwatch']){
     const path='js/island/areas/'+name+'.js';
     for(const s of [preload,shell])assert.equal(s.split(path).length,2,path);
@@ -266,7 +266,7 @@ test('Silas is a named, animated keeper who faces the visitor and hails once per
   assert.deepEqual(k.near.userData.npc,{id:'silas_wick',name:'Silas Wick',role:'Signal keeper'});
   assert.ok(k.near.userData.live);
   assert.equal(k.near.parent,model.near);
-  assert.deepEqual(k.near.position.toArray(),[0,0,0]);
+  assert.deepEqual(k.near.position.toArray(),[0,.062,0]); // stood on the smithy stone floor
   assert.equal(keeperStyle.gear.hat,'tricorn');
   const talk=k.talk.bind(k);let calls=0;
   k.talk=t=>{calls++;talk(t);};

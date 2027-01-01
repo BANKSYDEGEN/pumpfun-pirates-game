@@ -53,6 +53,18 @@ function ageBeard(p) {
   });
 }
 
+// The keeper stands in shadow with the signal lights behind him. Bake the
+// warm reflected light into his private body material, leaving the shared
+// wardrobe, ship crews and other keepers unchanged.
+function forgeFill(mat){
+  const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+  mat.customProgramCacheKey=()=>key+'-forge-fill';
+  mat.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+      'outgoingLight+=diffuseColor.rgb*vec3(.41,.258,.135);\n#include <opaque_fragment>');
+  };
+}
 export function createMossbeard(context,MB){return createKeeper(context,MB);}
 export function createKeeper({H,low},MB,uniformSpec=null) {
   const heading=uniformSpec?.yaw??rest, gear=uniformSpec?.gear??LOOK;
@@ -112,6 +124,11 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
               releaseFigure(); return;
             }
             if(!uniformSpec)ageBeard(p);
+            if(uniformSpec?.id==='silas_wick'){
+              const body=new Set();
+              p.root.traverse(o=>{if(o.material?.name==='v7body')body.add(o.material);});
+              body.forEach(forgeFill);
+            }
             animateCaptain(p,pose,state,uniformSpec?.id??'mossbeard');
             p.root.traverse(o=>{if(o.isMesh){o.castShadow=!low;o.receiveShadow=!low;}});
             p.mixer.update(.01);
@@ -160,6 +177,7 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
 // indexed parts, so even the substitute can turn, nod and hail the player.
 function lookout(spec) {
   const root=new THREE.Group(), mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87,side:THREE.DoubleSide});
+  if(spec?.id==='silas_wick')forgeFill(mat);
   root.name=spec?.id?spec.id+'_lookout':'mossbeard_lookout';
   const coat=spec?.coat??0x265342, leather=0x402e25, felt=0x20252c, brass=0xe0ac56, skin=0xce8e64, hair=spec?.hair??0x97a88b, shadow=spec?.shadow??0x637064;
   const c=new THREE.Color(), P=[], C=[], I=[];

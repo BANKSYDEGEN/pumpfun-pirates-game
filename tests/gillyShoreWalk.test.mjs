@@ -84,7 +84,7 @@ test('eastern trail reaches the store without crossing a wall or ledge', () => {
 
 test('the pier head supports both wings and the actual swim ladder lands on a clear deck', () => {
   const [ladder] = mapLadders(ladderCatalog({lagoon:LAGOON_LADDER}),{foot:(x,z)=>[x,z]});
-  assert.ok(ladder && close(ladder.x,-199.6) && close(ladder.z,-93.5));
+  assert.ok(ladder && close(ladder.x,-199.465) && close(ladder.z,-93.5));
   assert.ok(close(ladder.landX,-200.28) && close(ladder.landZ,-93.5));
   assert.equal(F.areaDeckAt(ladder.grabX,ladder.grabZ),null);
   assert.notEqual(F.waterAt(ladder.grabX,ladder.grabZ),null);

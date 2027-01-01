@@ -32,24 +32,19 @@ test('every ladder drawn in the game is registered: 20 jetty (10 end + 10 side),
   assert.deepEqual(LD.boardwalkLadderX(PV).map(Math.round), [-163, -123, -82, -62, -16, 36, 87]);
 });
 
-test('same spots as the art: docks_blender.py jetty / boardwalk ladders, foot.js cove ladder, lagoon.js dock ladder', () => {
-  const py = src('tools/plaza_blender/docks_blender.py');
-  assert.match(py, /ladder\(b, X \+ sx \* \(JW \/ 2 \+ 0\.2\), -\(lz0 \+ 8\), y, SEA - 1\.2, \(sx, 0\), lod\)/);
-  assert.match(py, /ladder\(b, X \+ sx \* 2\.5, -\(lz1 \+ 0\.2\), y, SEA - 1\.2, \(0, -1\), lod\)/);
-  assert.match(py, /for x in np\.arange\(lxa \+ 13, lxb - 2, 40\):.*\n\s+if not in_root\(x, 3\): ladder\(b, x, -\(BW\['lz1'\] \+ 0\.2\), bwY\(x\)/);
+test('ladder anchors match the jetty, boardwalk, cove and fishing pier surveys', () => {
   for (const L of by('jetty_end')) { assert.ok(Math.abs(L.rung[1] - 59.35) < 1e-9); assert.deepEqual(L.out, [0, 1]); assert.ok(Math.abs(L.land[1] - 57.85) < 1e-9); }
   for (const L of by('jetty_side')) { const j = PV.JETTIES.find(q => q.id === L.jetty); assert.ok(Math.abs(Math.abs(L.rung[0] - j.lx) - 6.2) < 1e-9); assert.equal(L.rung[1], 15.5);
     assert.ok(L.land[1] <= 15.0, 'clear of the B1-B10 plaque board (lz 16.025..17.975)'); assert.equal(Math.abs(L.land[0] - j.lx), 4.5); assert.equal(L.yTop, j.y); }
-  for (const L of by('boardwalk')) { assert.ok(Math.abs(L.rung[1] - 8.2) < 1e-9); assert.equal(L.land[1], 6.5); assert.ok(Math.abs(L.yTop - PV.bwY(L.rung[0])) < 1e-3); }
+  for (const L of by('boardwalk')) { assert.ok(Math.abs(L.rung[1] - 8.34) < 1e-9); assert.equal(L.land[1], 6.5); assert.ok(Math.abs(L.yTop - PV.bwY(L.rung[0])) < 1e-3); }
   const C = by('cove')[0], J = CO.SWIM_COVE.jetty; assert.deepEqual(C.rung, [J.lx1 + 2, J.lz - J.hw - 0.12]); assert.equal(C.yTop, J.y); assert.deepEqual(C.land, [J.lx1 + 2, J.lz]);
-  assert.match(src('js/island/foot.js'), /at\(J\.lx1 \+ 2, J\.lz - J\.hw - 0\.12, 0, \(\) => \{.*swim ladder/);
+  assert.deepEqual(C, {climbable:true,...LD.coveLadder(J)});
   const G = by('lagoon')[0]; assert.equal(G.frame, 'foot');
   if (GS.LANDING_ON) {
-    assert.deepEqual(G.rung, [-199.6, -93.5]); assert.deepEqual(G.land, [-200.28, -93.5]);
+    assert.deepEqual(G.rung, [-199.465, -93.5]); assert.deepEqual(G.land, [-200.28, -93.5]);
     assert.equal(G.yTop, GS.LANDING_Y);
   } else {
     assert.deepEqual(G.rung, [-203, -96.4]); assert.deepEqual(G.land, [-205, -96.4]);
-    assert.match(src('js/island/areas/lagoon.js'), /M\(DOCK\.x \+ DOCK\.hw \+ 0\.4, DOCK_Y - 0\.4 - i \* 0\.45, DOCK\.z1 \+ 0\.6\)/);
   }
 });
 
@@ -64,10 +59,11 @@ function deckAt(x,z){
 const {dockFixtures} = await import('../js/island/plazaShops.js');
 const COLS = glbJson('docks.glb').nodes.flatMap(n => dockFixtures(n.name, JSON.parse(n.extras?.colliders || '[]')).colliders);
 for (const j of PV.JETTIES) for (const sx of [-1, 1]) { COLS.push(['c', j.lx + sx * (PV.JETTY.w / 2 - 0.6), PV.JETTY.lz1 - 1, 0.3]); COLS.push(['c', j.lx + sx * (PV.JETTY.w / 2 + 0.6), PV.BOARDWALK.lz1 - 0.6, 0.3]); }
+for(const [a,b] of PV.boardwalkRailSpans(CAT)) COLS.push(["b",(a+b)/2,7.8,b-a,.2]);
 const hitTown = (lx, lz, rad = 0.45) => COLS.some(q => q[0] === 'b' ? Math.abs(lx - q[1]) < q[3] / 2 + rad && Math.abs(lz - q[2]) < q[4] / 2 + rad : Math.hypot(lx - q[1], lz - q[2]) < q[3] + rad);
 
 test('every plaza ladder lands on a walkable deck at its top (0.15 m) with zero collision (rails, timber ends and torches)', () => {
-  assert.equal(COLS.filter(c=>c[0]==='b').length,15,'rail sections');
+  assert.equal(COLS.filter(c=>c[0]==='b').length,13,'rail sections');
   assert.equal(COLS.filter(c=>c[0]==='c').length,30,'ten rail ends and twenty torches');
   const M = new Map(MAP.map(L => [L.id, L]));
   for (const L of CAT.filter(q => q.frame === 'town' && q.kind !== 'cove')) { const H = M.get(L.id), y = deckAt(H.landX, H.landZ);

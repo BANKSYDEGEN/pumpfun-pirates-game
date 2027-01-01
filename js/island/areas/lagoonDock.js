@@ -75,8 +75,6 @@ export function gillTimber(k,{DOCK:d,DOCK_Y:y,GILL:g,H,LAKE,low,far=false}){
  W(k,box(.09,.009,.42),ivory,M(x-w+.25,y+.007,cz),false);
  W(k,box(.09,.009,.42),ivory,M(x+w-.25,y+.007,cz),false);
  dark(box(.4,.51,.61),teal,M(x-w-.035,y+.17,z1+2.5));
- for(const s of [-1,1])dark(box(.1,2.4,.105),wet,M(x+w+.16,y-.78,z1+1.09+s*.35));
- for(let i=0;i<5;i++)W(k,box(.14,.065,.73),end,M(x+w+.14,y-.19-i*.39,z1+1.09),false);
  const lx=x-2.95,lz=z1+6;
  // Mooring-frame on the old rowboat side of the path, no collision or dock displacement.
  dark(box(1.05,.17,2.92),oak[0],M(lx,LAKE.y+.07,lz,0,.02,-.02));

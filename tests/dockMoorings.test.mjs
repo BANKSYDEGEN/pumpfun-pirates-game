@@ -29,9 +29,9 @@ for(const low of [false,true]) test('clear, continuous pier decks and boardwalk 
   assert.equal(kit.chunks.length,17);
   const boardwalk=kit.chunks.filter(c=>c.name.startsWith('dock_bw'));
   const rails=boardwalk.flatMap(c=>c.colliders);
-  assert.equal(rails.filter(q=>q[0]==='b').length,15);
+  assert.equal(rails.filter(q=>q[0]==='b').length,0,'the runtime guard replaces closed rails');
   assert.equal(rails.filter(q=>q[0]==='c'&&q[3]===.3).length,10);
-  assert.equal(rails.length,25);
+  assert.equal(rails.length,10);
   const down=new T.Vector3(0,-1,0);
   for(const c of kit.chunks){
     const j=PV.JETTIES.find(j=>c.name==='dock_'+j.id);
@@ -48,26 +48,28 @@ for(const low of [false,true]) test('clear, continuous pier decks and boardwalk 
         assert.ok(hit && Math.abs(hit.point.y-y)<.03,lod.name+' '+[x,z,y]);
         assert.equal(hit.object.material.name,'dock_wood');
       };
+      // No former rung, stile, eyelet or closed guard left at any opening.
+      for(const L of ladderCatalog({PV}).filter(L=>j ? L.jetty===j.id : L.kind==='boardwalk')){
+        const [x,z]=L.rung,[ox,oz]=L.out;
+        for(const u of [-.25,0,.25]){
+          const ray=new T.Raycaster(new T.Vector3(x-c.lx+oz*u,L.yTop+1.22,z-c.lz-ox*u),down,0,4);
+          assert.equal(ray.intersectObject(lod,true).length,0,lod.name+' '+L.id+' duplicate');
+        }
+        if(!j){
+          for(const u of [-.25,0,.25]){
+            const eye=new T.Raycaster(new T.Vector3(x-c.lx+u,L.yTop+1.24,8.2-c.lz),down,0,1.15);
+            assert.equal(eye.intersectObject(lod,true).length,0,lod.name+' old grips');
+          }
+          const ray=new T.Raycaster(new T.Vector3(x-c.lx,L.yTop+1.24,7.8-c.lz),down,0,1.19);
+          assert.equal(ray.intersectObject(lod,true).length,0,lod.name+' orphan guard');
+        }
+      }
       if(j){
         for(const side of [-1,1]){
           for(const z of [19,27,35,51]) floor(j.lx+side*5.5,z,j.y);
           for(const z of [17,24,40,56]) floor(j.lx+side*4.6,z,j.y);
         }
-        // The only surviving iron on a jetty is the paired handholds.
-        const iron=lod.children.filter(m=>m.material===kit.mats.solid);
-        if(lod.name.endsWith('LOD1')) assert.equal(iron.length,0);
-        else {
-          assert.ok(iron.length);
-          const grips=ladderCatalog({PV}).filter(L=>L.jetty===j.id).map(L=>L.rung);
-          const point=new T.Vector3(), used=new Set();
-          for(const m of iron) for(const index of m.geometry.index.array){
-            point.fromBufferAttribute(m.geometry.attributes.position,index).applyMatrix4(m.matrixWorld);
-            const i=grips.findIndex(([x,z])=>Math.hypot(point.x+c.lx-x,point.z+c.lz-z)<.51);
-            assert.notEqual(i,-1,'loose rope or iron outside a ladder');
-            used.add(i);
-          }
-          assert.equal(used.size,4);
-        }
+        assert.equal(lod.children.filter(m=>m.material===kit.mats.solid).length,0,'no legacy iron grips');
       } else {
         for(const m of lod.children.filter(m=>m.material===kit.mats.solid)){
           const point=new T.Vector3();

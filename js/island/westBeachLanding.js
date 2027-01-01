@@ -1,3 +1,5 @@
+import { addDockLadder } from './dockLadder.js';
+import { coveLadder } from '../dock/ladders.js';
 import * as T from 'three';
 import { M } from './kit.js';
 import { SWIM_COVE as cove, t2w, t2wYaw, coveQ } from './coast.js';
@@ -148,12 +150,9 @@ export function swimJetty(k,at,H,low,linked){
         for(const x of [D.lx0,-219,D.lx1])pole(x,D.y+.50,guard,.086,1.04,sea,0);
         pole(D.lx1,D.y+.50,s*.60,.086,1.04,sea,0);
         if(s>0)lifeRing(-219.08,5.90,1.87);
-        const x=-209.7+s*.39;
-        bar([x,1.32,-1.359],[x,4.025,-1.359],.051,brass,0);
-        bar([x,4.025,-1.359],[x,4.189,-1.18],.051,brass,0);
-        bar([x,4.189,-1.18],[x,J.y,-.968],.051,brass,0);
       }
-      for(let y=1.46;y<J.y;y+=.345)box(-209.7,y,-1.362,.812,.074,.145,oak);
+      const L=coveLadder(J);
+      addDockLadder(k,{...L,rung:[L.rung[0],L.rung[1]-J.lz]},cove.y);
       lamp(-216.23,D.y-.18,1.816,1.76);
       const w=J.board.hw*2,y=D.y,tip=J.board.lx1,heel=J.board.heel;
       box(heel-.19,y+.028,0,.203,.061,w+.132,tar,0);box(D.lx1+.15,y+.028,0,.203,.061,w+.132,tar,0);

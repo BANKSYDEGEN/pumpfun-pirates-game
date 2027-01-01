@@ -142,27 +142,9 @@ function skullCameraFraction(ax, ay, az, bx, by, bz) {
   }
   return Math.max(0,t);
 }
-// Timber rails above the swell and clear brass rungs underneath. Keep
-// the deck itself free of ladder-emblem plates. These are art in the
-// existing dock hardware batch, not new blocking geometry.
-export function addBerthRecoveryArt(kit, L, seaY) {
-  const [x,z] = L.rung, [ox,oz] = L.out;
-  const y = L.yTop, yaw = Math.atan2(ox,oz), bottom = seaY-1.30;
-  // Place each rectangular part in the ladder's shared lateral/outward frame.
-  const part = (cx,cz,u,dy,v,w,h,d,color) => kit.add(new THREE.BoxGeometry(w,h,d),color,{
-    m:M(cx+oz*u+ox*v,y+dy,cz-ox*u+oz*v,yaw),mat:0,outline:false
-  });
-  const timber=0x584234, strap=0x8d6e43, brass=0xe7b364;
-  for(const u of [-.40,.40]){
-    part(x,z,u,(bottom-y+.44)*.5,0,.105,y+.44-bottom,.115,timber);
-    part(x,z,u,.43,-.19,.112,.1,.49,strap);
-    part(x,z,u,.20,-.38,.112,.45,.116,timber);
-    part(x,z,u,-.29,-.11,.124,.10,.30,strap);
-    part(x,z,u,-1.28,-.1,.124,.10,.30,strap);
-  }
-  // Keep the pose phase anchored at the same datum as the actual rungs.
-  for(let h=seaY-1.0;h<=y-.07;h+=.32)part(x,z,0,h-y,0,.82,.083,.11,brass);
-}
+// Recovery hardware shares the dock batch and has no solid collider.
+export { addDockLadder as addBerthRecoveryArt };
+import { addDockLadder } from '../island/dockLadder.js';
 
 // Walker substeps, crew, pets and the camera all sample the same static harbor
 // decks. Bin them once by conservative world bounds, then retain the exact
@@ -430,7 +412,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const recoveryByBerth = new Map((layout.berthRescue||[]).map(L => [L.berth,L]));
   for (const b of layout.berths) {
     const recovery = recoveryByBerth.get(b.id);
-    if (recovery) addBerthRecoveryArt(k,recovery,FM.FOOT_SWIM.seaY);
+    if (recovery) addDockLadder(k,recovery,FM.FOOT_SWIM.seaY);
     else k.add(new THREE.BoxGeometry(1.0, 0.05, 1.0), GOLD, { m: M(b.ashore.x, (b.ashore.y ?? layout.deckY) + 0.03, b.ashore.z, b.yaw), mat: 0, outline: false });
   }
   const paintStands=addPaintStands({root,kit:k,berths:layout.berths});

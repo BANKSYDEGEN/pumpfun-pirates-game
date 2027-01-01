@@ -1,3 +1,4 @@
+import { addDockLadder } from '../dockLadder.js';
 import { COAST_ON } from '../coast.js';
 import { confirmedRod } from '../../collectionAuthority.js';
 import { LANDING_ON, LANDING_Y, VENDOR, LADDER, FISH_PATHS } from './gillySite.js';
@@ -66,7 +67,7 @@ export default {
     for (let z = DOCK.z0 - 2; z >= DOCK.z1; z -= 4) for (const s of [-1, 1]) W(k, cyl(0.16, 0.18, DOCK_Y - LAKE.y + 3.5, 6), C.WOOD_D, M(DOCK.x + s * (DOCK.hw + 0.05), LAKE.y - 1.6 + (DOCK_Y - LAKE.y + 3.5) / 2 - 0.1, z));
     for (const s of [-1, 1]) W(k, box(0.12, 0.12, L - 3), C.WOOD_D, M(DOCK.x + s * (DOCK.hw + 0.05), DOCK_Y + 0.85, zc - 1.5)); // rails
     for (let z = DOCK.z0 - 2; z >= DOCK.z1 + 3; z -= 4) for (const s of [-1, 1]) W(k, box(0.14, 0.9, 0.14), C.WOOD_D, M(DOCK.x + s * (DOCK.hw + 0.05), DOCK_Y + 0.4, z));
-    for (let i = 0; i < 4; i++) W(k, box(0.7, 0.08, 0.1), C.WOOD_D, M(DOCK.x + DOCK.hw + 0.4, DOCK_Y - 0.4 - i * 0.45, DOCK.z1 + 0.6), false);
+    k.pn+=4; // reserve the old ladder IDs
     for (const [dx, dz, s] of [[3.2, 2.2, 1], [3.9, 1.0, 0.85], [-3.0, 1.6, 0.9]]) { const x = DOCK.x + dx, z = DOCK.z0 + dz, y = H(x, z); W(k, cyl(0.55 * s, 0.5 * s, 1.2 * s, 10), C.WOOD_L, M(x, y + 0.6 * s, z)); for (const yy of [0.25, 0.95]) W(k, cyl(0.57 * s, 0.57 * s, 0.08, 10), C.IRON, M(x, y + yy * s, z), false); }
     { const x = DOCK.x - 3.4, z = DOCK.z0 - 0.6, y = H(x, z); W(k, box(0.14, 2.2, 0.14), C.WOOD_D, M(x - 0.8, y + 1.1, z)); W(k, box(0.14, 2.2, 0.14), C.WOOD_D, M(x + 0.8, y + 1.1, z)); W(k, box(1.9, 0.12, 0.14), C.WOOD_D, M(x, y + 1.9, z));
       for (let i = 0; i < 3; i++) W(k, cyl(0.025, 0.035, 2.6, 4), C.WOOD_L, M(x - 0.5 + i * 0.5, y + 1.3, z + 0.15, 0, 0.15), false); }
@@ -83,6 +84,10 @@ export default {
     });
     };
     if(GILL_DOCK_ON)k.visualSection('gill_legacy_dock',legacy);else legacy();
+    const oldPierLadder=kit=>kit.detail('gill_swim_ladder',()=>addDockLadder(kit,{
+      rung:[LAGOON_LADDER.x,LAGOON_LADDER.z],out:LAGOON_LADDER.out,yTop:DOCK_Y
+    },LAKE.y));
+    if(!LANDING_ON)oldPierLadder(k);
     const dk=new Kit();const design=LANDING_ON?{lamps:[]}:GILL_DOCK_ON?gillTimber(dk,{DOCK,DOCK_Y,GILL,H,LAKE,low}):null;
     // Keep the compact shell only on the classic island. The new coast
     // vault is a single continuous stone mesh with the first tunnel.
@@ -123,6 +128,7 @@ export default {
     // far impostor: dock deck strip + Gill box (one small merged mesh)
     const kf = new Kit(); if(!LANDING_ON&&design)gillTimber(kf,{DOCK,DOCK_Y,GILL,H,LAKE,low:true,far:true});else if(!LANDING_ON) W(kf, box(DOCK.hw * 2, 0.3, L), C.WOOD, M(DOCK.x, DOCK_Y - 0.15, zc), false);
     if (!COAST_ON) W(kf, box(GROTTO.x1 - GROTTO.x0, 7, 1.2), 0x3a3631, M((GROTTO.x0 + GROTTO.x1) / 2, GROTTO.y + 3.4, GROTTO.z0 - 0.4), false);
+    if(!LANDING_ON)oldPierLadder(kf);
     far.add(kf.build(MATS, OUT));
     let art = null; if (LAGOON_ART) try { art = buildLagoonArt({ MATS, OUT, low, H, waterfallHeight, uTime, ocean, near, far, LAKE, DOCK, DOCK_Y, GROTTO, lanterns, landing:LANDING_ON, dockHasSign:!!design, PATH: this.terrain.paths[0].pts }); } catch (e) { console.warn('[lagoon-art]', e); } // [lagoon-rework]
     return { near, far, art, fishing: fs2, onDispose() { st.token++; st.mode = 'idle'; art?.dispose();gilly?.dispose();fishery?.dispose();fs2?.dispose(); }, tick(t, cam) { fishery?.tick(t,cam);gilly?.tick(cam); art?.tick(t,cam); if (fs2) { fs2.tick(t, Math.min(0.1, Math.max(0, t - (lastFishFrame ?? t)))); lastFishFrame = t; } else fishTick(t); } };

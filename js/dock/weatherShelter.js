@@ -6,6 +6,7 @@ import { CLUB_ON,CASINO_ON,CASINO_HALL,CASINO_WING,CASINO_Y } from '../island/ca
 import { MAIN_ST_SHOPS, RENTABLE_SHOPS } from '../island/hillShops.js';
 import { makeRoofSelection, nearbyRoofs } from '../weatherRoofs.js';
 import { HQ, HQ_COVER } from '../pumpfun/site.js';
+import { EMBER,SOUTH_ON } from '../island/areas/southSites.js';
 export function townWeatherRoom(id,r,y0,ceil,footToHarbor){
  const lx=(r.lx0+r.lx1)*.5,lz=(r.lz0+r.lz1)*.5;
  const [x,z]=footToHarbor(...t2w(lx,lz)),[ex,ez]=footToHarbor(...t2w(lx+1,lz));
@@ -24,6 +25,10 @@ export function createHarborShelter({footToHarbor,camRooms,hillPlaces,hall}){
      const [x,z]=footToHarbor(r.x,r.z),[xx,zz]=footToHarbor(r.x+r.ux,r.z+r.uz);
      return {...r,x,z,ux:xx-x,uz:zz-z,y0:r.y0-.12};
    });
+   if(SOUTH_ON){
+     const [x,z]=footToHarbor(EMBER.x,EMBER.z+.19),[xx,zz]=footToHarbor(EMBER.x+1,EMBER.z+.19);
+     rooms.push({id:EMBER.id,x,z,ux:xx-x,uz:zz-z,hw:7.14,hd:5.76,y0:EMBER.y-.12,ceil:EMBER.y+4.84});
+   }
    for(const r of (plazaTown.PLAZA_WEATHER_HALLS || []))
      rooms.push(townWeatherRoom(r.id,r,r.y0-.12,r.ceil,footToHarbor));
    if(COAST_ON && plazaTown.PLAZA_V2)

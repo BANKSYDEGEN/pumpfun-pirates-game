@@ -51,7 +51,7 @@ test('streamed pier proxy exposes both solid wing boundaries and the real ladder
  try{
   const across=(position,direction,limit)=>ray(room,position,direction).some(hit=>hit.distance<limit);
   for(const x of [-3,3]) assert.ok(across([x,.797,-28.9],[0,0,1],.9),'missing wing rail');
-  for(const z of [-30.94,-30.06])
+  for(const z of [-30.92,-30.08])
    assert.ok(across([5.35,.8,z],[0,-1,0],.4),'missing ladder grip');
   assert.ok(across([5.61,-.85,-30.5],[-1,0,0],.2),'missing ladder rung');
   assert.equal(across([0,.797,-28.9],[0,0,1],.9),false,'casting approach is blocked');
@@ -84,7 +84,7 @@ test('on approach the compact shell is replaced, only the skiff rocks and unload
 
 test('all landing modules are present in both offline inventories',()=>{
  for(const dest of ['sw.js','js/preloadList.js']){
-  const text=readFileSync(new URL('../'+dest,import.meta.url),'utf8');
+  const text=readFileSync(new URL('../'+dest,import.meta.url),'utf8').replace(/const RELEASE_INTEGRITY = [\s\S]*?;\n\/\/ END GENERATED RELEASE INTEGRITY/,'');
   for(const name of ['House','Landing','Pier','Site','Skiff','Tackle']){
    const path='js/island/areas/gilly'+name+'.js';
    assert.equal(text.split(path).length,2,dest+' should contain '+path+' once');
