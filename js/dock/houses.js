@@ -942,19 +942,8 @@ export function createHouses({
     } catch {}
   }
   syncState();
-  // BANKSY Dec 7: an accepted prestige removes cottages on the server. Drop the local cottage cache so it cannot put them back.
-  addEventListener('pfp-prestige-accepted', () => {
-    closeStorage();
-    cottageChart.clear();
-    if (interior) applyCottageChart(interior, 0);
-    const st = lsLoad();
-    const keepOwned = {}, keepChests = {};
-    if (st.owned?.[SHIP_QUARTERS_ID]) keepOwned[SHIP_QUARTERS_ID] = st.owned[SHIP_QUARTERS_ID];
-    if (st.chests?.[SHIP_QUARTERS_ID]) keepChests[SHIP_QUARTERS_ID] = st.chests[SHIP_QUARTERS_ID];
-    lsSave({ ...st, owned: keepOwned, chests: keepChests });
-    for (const id of Object.keys(owned)) if (id !== SHIP_QUARTERS_ID) delete owned[id];
-    syncState();
-  });
+  // Prestige is retired. No legacy event may discard cottage ownership
+  // or storage; only the normal confirmed cottage state can refresh it.
 
   function ensureShipQuarters() {
     if (!owned[SHIP_QUARTERS_ID]) {

@@ -85,35 +85,31 @@ test('Account progression card has no Prestige offer or confirmation',()=>{
  assert.doesNotMatch(src,/<button[^>]+data-prestige-(?:open|apply)/);
  assert.match(src,/Device practice only/);
 });
-test('the confirmed reset reaches a lazily loaded mission journal, but no unrelated storage', async () => {
+test('retired prestige receipts cannot reset voyage or discard cottage storage', async () => {
   const src = fs.readFileSync(path.join(root,'js/pvpSave.js'),'utf8');
   const fn = src.slice(src.indexOf('export function resetVoyageForPrestige'), src.indexOf('function notePrestige'));
-  const { resetVoyageForPrestige } = await import('data:text/javascript;base64,'+Buffer.from(fn).toString('base64'));
-  const oldKey='pfp_story_v1', key='pfp_story_voyage_v1';
-  const old={v:1,ch:{done:['intro'],prestige:null},cave:{on:false,prize:'kept'},lq:{day:'2026-12-21',paid:3},kos:5};
-  const storage=new Map([[oldKey,JSON.stringify(old)],['inventory','rare'],['booty','1000']]);
-  assert.equal(resetVoyageForPrestige(1,{storage}),false);
-  assert.equal(resetVoyageForPrestige(1,{storage,accepted:true}),true);
-  assert.equal(resetVoyageForPrestige(1,{storage,accepted:true}),false);
-  const result=JSON.parse(storage.get(key));
-  assert.deepEqual(result.ch.done,[]);
-  assert.equal(result.ch.prestige,1);
-  assert.equal(result.cave.prize,'kept');
-  assert.equal(result.lq.day,'2026-12-21');
-  assert.equal(storage.get('inventory'),'rare');
-  assert.equal(storage.get('booty'),'1000');
-  assert.equal(storage.get(oldKey),JSON.stringify(old));
+  const {resetVoyageForPrestige}=await import('data:text/javascript;base64,'+Buffer.from(fn).toString('base64'));
+  const old={v:1,ch:{done:['intro'],prestige:1},cave:{on:false,prize:'kept'},lq:{day:'2026-12-21',paid:3},kos:5};
+  const storage=new Map([['pfp_story_v1',JSON.stringify(old)],['pfp_story_voyage_v1',JSON.stringify({...old,ch:{...old.ch,voyage:1}})],['inventory','rare'],['booty','1000'],['cottages','kept']]);
+  const before=JSON.stringify([...storage]);
+  for(const level of [0,1,2,50,100]) for(const accepted of [false,true]){
+    assert.equal(resetVoyageForPrestige(level,{storage,accepted}),false);
+    assert.equal(JSON.stringify([...storage]),before);
+  }
+  const note=src.slice(src.indexOf('function notePrestige'),src.indexOf('export async function prestigeNow'));
+  assert.doesNotMatch(note,/resetVoyageForPrestige\(/);
+  // Preserve the separate historical ship epoch guard: changing it blindly
+  // may let a stale device restore upgrades from before an old reset.
+  assert.match(note,/levels: Object.fromEntries\(UPGRADES.map/);
+  const story=fs.readFileSync(path.join(root,'js/dock/storyMissions.js'),'utf8');
+  const houses=fs.readFileSync(path.join(root,'js/dock/houses.js'),'utf8');
+  assert.doesNotMatch(story,/addEventListener\('pfp-prestige/);
+  assert.doesNotMatch(houses,/addEventListener\('pfp-prestige-accepted/);
 });
-
-test('legacy silver cosmetic is displayed without inventing account prestige or changing XP', async () => {
- const sec=makeProfileSection();
- stubProgress={ok:true,enabled:true,level:1,cycleXp:0,lifetimeXp:0,nextLevelXp:100,prestige:0,silverAuraEligible:true};
- await refreshProfileProgress(sec);
- assert.equal(sec.els['[data-prestige]'].hidden,true);
- assert.equal(sec.els['[data-prestige-bonus]'].hidden,false);
- assert.equal(sec.els['[data-level]'].textContent,'Level 1');
- assert.equal(sec.els['[data-total]'].textContent,'0 total XP');
- stubProgress={...stubProgress,silverAuraEligible:false};
- await refreshProfileProgress(sec,{silent:true});
- assert.equal(sec.els['[data-prestige-bonus]'].hidden,true);
+test('title help explains continuous levels and no prestige reset',()=>{
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  const faq=html.slice(html.indexOf('id="faq"'),html.indexOf('id="faq"')+6000);
+  assert.match(faq,/ACCOUNT LEVELS &amp; AURAS/);
+  assert.match(faq,/Every 50 levels unlocks another selectable aura/);
+  assert.doesNotMatch(faq,/choose Prestige|return to Level 1/);
 });

@@ -917,25 +917,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     return o; }
   function pitOn() { const S = step(); if (!S) return false; const s = S.s; return s.type === 'fight' || (s.type === 'search' && Array.isArray(s.at) && Math.hypot(s.at[0] - PIT.x, s.at[1] - PIT.z) < PIT.r + 2); }
   if (pay.pending().length) setTimeout(() => toast('💰 FINISHING AN UNPAID QUEST REWARD…', 2000), 15500);
-  // BANKSY Dec 7: prestige resets quests to Chapter 1. Only when the server prestige level rises past the level
-  // this quest save was stamped with. The first time we learn a level, stamp it and do not reset (no retro wipe).
-  function freshChapter() { return { done: [], cur: null, s: 0, since: 0, hint: false, carry: false, drop: null, wager: 0, kills: 0, t0: 0, hinted: false, flags: {}, got: [], mg: 0, ret: false, close: null, prestige: st.ch.prestige ?? null }; }
-  function applyQuestPrestige(lv, accepted) {
-    if(!campaign)return;
-    lv = Math.max(0, Math.min(100, lv | 0));
-    const stored = st.ch.prestige;
-    if (stored == null && !accepted) { st.ch.prestige = lv; save(false); return; }
-    if (lv > (stored ?? -1)) {
-      const keep = lv;
-      invalidateStep(); if (cardOpen) closeCard('x');
-      st.ch = freshChapter(); st.ch.prestige = keep; st.retries = st.kos = 0;
-      st.lq = { cur: null, i: 0, day: st.lq?.day || '', paid: 0, n: 0 };
-      if (st.fight) { st.fight = false; try { pve.clear('story'); unwrapPve(); } catch {} }
-      save(); hudSig = '';
-    }
-  }
-  addEventListener('pfp-prestige', (e) => { const lv = e.detail?.level; if (Number.isFinite(+lv)) applyQuestPrestige(+lv, false); });
-  addEventListener('pfp-prestige-accepted', (e) => { const lv = e.detail?.level; if (Number.isFinite(+lv)) applyQuestPrestige(+lv, true); });
+  // Account levels now continue indefinitely. Historical ship-epoch
+  // receipts never reset a running or saved voyage.
 
   const api = { tick, interact, label, target, blips, questStart, contacts: CONTACTS, menu: () => missionMenu(), padTracker: () => tracker.fromPad(), active: () => anyActive(), /* [pad-parity] quest log from a pad (LB on foot / pause menu) */ get mission() { return st.ch.cur; }, get cardOpen() { return !!cardOpen; },
     // dev / screenshot hooks (local only: nothing here touches the server except _dev.pay, which goes through the normal client)

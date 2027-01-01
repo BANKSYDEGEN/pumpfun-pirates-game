@@ -142,26 +142,13 @@ export async function joinGate(op = 'poll', signal) {
 // The level lives on the server (pvp_prestige, migration 031). A HIGHER level than this device knew (prestiged on another device /
 // account / the wallet) = this device's upgrades were reset there: they go back to base here too, once ('pfp-prestige' tells pvp.js).
 export const prestigeLevel = () => seenPrestige;
-// The story controller lazily loads after landing. Persist the confirmed reset
-// here too so a captain who Prestiges at sea doesn't keep an old mission save.
-export function resetVoyageForPrestige(level, { accepted = false, storage = ls } = {}) {
-  const read = key => { try { return JSON.parse(storage.get(key) || 'null'); } catch { return null; } };
-  const voyageKey = 'pfp_story_voyage_v1', voyage = read(voyageKey);
-  const state = voyage?.v === 1 && voyage.ch?.voyage === 1 ? voyage : read('pfp_story_v1');
-  if (state?.v !== 1 || !Number.isSafeInteger(level) || level < 1) return false;
-  const prior = state.ch?.prestige;
-  if ((!accepted && !Number.isSafeInteger(prior)) || (Number.isSafeInteger(prior) && prior >= level)) return false;
-  storage.set(voyageKey, JSON.stringify({
-    ...state, retries: 0, kos: 0, fight: false,
-    ch: { voyage: 1, done: [], cur: null, s: 0, flags: {}, got: [], prestige: level },
-    lq: { cur: null, i: 0, day: state.lq?.day || '', paid: 0, n: 0 },
-  }));
-  return true;
-}
+// Never reset the voyage on a historical prestige receipt. Retain the
+// compatibility export for callers from older cached UI modules; it is inert.
+export function resetVoyageForPrestige() { return false; }
 
 function notePrestige(level) { const lv = Math.max(0, Math.min(100, level | 0)); if (lv <= seenPrestige) return;
   const d = readDevice(), reset = lv > (d.prestige | 0); seenPrestige = lv;
-  if (reset) { writeDevice(cleanProfile({ ...d, prestige: lv, levels: Object.fromEntries(UPGRADES.map(u => [u.id, 0])) })); resetVoyageForPrestige(lv); }
+  if (reset) { writeDevice(cleanProfile({ ...d, prestige: lv, levels: Object.fromEntries(UPGRADES.map(u => [u.id, 0])) })); }
   try { dispatchEvent(new CustomEvent('pfp-prestige', { detail: { level: lv, reset } })); } catch {} }
 // Only the new Level 50 action can reset a ship. An old tab's destructive
 // route is closed, and no local balance is set from a reset response.
