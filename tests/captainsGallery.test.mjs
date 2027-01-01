@@ -48,3 +48,36 @@ test('terrace guards block between posts and at angled corners only at their lev
  }
  assert.equal(foot.galleryBlocked(...toWorld(0,12)),null);
 });
+
+test('one continuous hall spans both former stair pits and the rear salon',()=>{
+ const s=makeSite();s.finish();
+ for(const z of [-1.42,-2.61,-.23,-13.9,-15.09,-12.71,-7.9]){
+  for(let x=-16.4;x<0;x+=.063){
+   assert.equal(s.floor(x,z,.058),.058);
+   assert.equal(s.wall(x,z,.058),false);
+  }
+ }
+ for(let z=6;z>=-54;z-=.1)assert.equal(s.floor(-5,z,.058),.058);
+ assert.equal(s.floor(5,-65,.058),.058);
+ assert.equal(s.floor(-14,-60,.058),null);
+ assert.equal(s.floor(-22,-29,.058),null);
+});
+
+test('bench, rotated planter, guard and roof surfaces support feet only above their lip',()=>{
+ const s=makeSite(),roof=21.74;
+ s.slab([[-17,-21],[-17,-51],[7,-66],[7,-21]],roof);
+ s.platform(4,-25,Math.PI/2,3.12,1.05,roof,roof+.61);
+ s.platform(6,-45,Math.PI/2,3.83,.828,roof,roof+.797);
+ s.guard(-17,-21,-17,-50,roof);
+ s.platform(-5,-42,0,10,14,roof,roof+3,u=>roof+1+2*Math.sqrt(1-(u/5)**2));
+ s.finish();
+ for(const [x,z,top] of [[4,-26,roof+.61],[6,-46.5,roof+.797],[-17,-23,roof+1.1],[-5,-42,roof+3],[-2,-42,roof+2.6]]){
+  assert.equal(s.wall(x,z,roof),true);
+  assert.equal(s.wall(x,z,top),false);
+  assert.ok(Math.abs(s.floor(x,z,top+.3)-top)<.001);
+  assert.equal(s.floor(x,z,top),top);
+  assert.equal(s.wall(x,z,.058),false);
+ }
+ assert.equal(s.floor(3,-26,roof+.61),roof);
+ assert.equal(s.floor(6,-42,roof+.797),roof);
+});

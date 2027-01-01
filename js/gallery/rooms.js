@@ -1,3 +1,8 @@
+// Both full floors share the Hill Street survey, including the angled cut by the arena.
+// The upper balcony projects over the street outside the front wall.
+export function galleryPlan(front=8.986){
+ return [[-31.78,front],[-31.78,-15.816],[-21.446,-26.157],[-18.04,-33.36],[-17.987,-50.998],[7.94,-68.239],[7.94,-7.235],[8.32,-7.235],[8.32,front]];
+}
 // Walk surfaces use the building's actual outlines, stair openings and runs.
 // Coordinates in this file are local to lot 47. Nothing edits the terrain save.
 function inside(x,z,p){
@@ -10,19 +15,11 @@ function inside(x,z,p){
 }
 const inLot=(x,z)=>x>=-33&&x<=9.4&&z>=-70&&z<=10;
 export function makeSite(){
- const decks=[],steps=[],cells=new Map();
+ const decks=[],steps=[],cells=new Map(),tops=new Map();
  const slab=(outline,y,holes=[],depth=.35)=>decks.push({outline,y,holes,depth});
- const rect=(l,r,b,f,h)=>slab([[l,b],[r,b],[r,f],[l,f]],h);
- rect(-8.15,8.12,-7.29,7.24,.058);
- rect(-8.15,7.6,-33.24,-6.74,.058);
- rect(-31.65,-16,-7.85,7.23,2.59);rect(-20.43,-16,-22.25,-7.3,2.59);
- for(const [b,f,mid] of [[-7.84,7.21,-1.42],[-22.26,-7.84,-13.90]]){
-  rect(-16,-8.149,b,mid-1.188,2.59);rect(-16,-8.149,mid+1.188,f,2.59)
- }
- // Runs may face either axis. Sample along the run for walking, and across
- // the player's radius for the underside and rails. The two front flights
- // have solid masonry bases. All other flights are open stringer stairs.
- const flight=(a,b,z,y,end,d,n,alongZ=false)=>steps.push({a,b,z,y,end,d,n,alongZ,filled:end===2.59});
+ slab(galleryPlan(7.24),.058);
+ // Open stringer stairs have a walkable underside where headroom permits.
+ const flight=(a,b,z,y,end,d,n,alongZ=false)=>steps.push({a,b,z,y,end,d,n,alongZ});
  const run=(q,x,z)=>((q.alongZ?z:x)-q.a)/(q.b-q.a);
  const across=(q,x,z)=>Math.abs((q.alongZ?x:z)-q.z);
  const tread=(q,t)=>q.y+(q.end-q.y)*Math.max(0,Math.min(1,t));
@@ -30,8 +27,33 @@ export function makeSite(){
   const nearest=Math.max(0,t-r/Math.abs(q.b-q.a));
   return tread(q,(Math.floor(nearest*q.n)+1)/q.n)-.36
  }
+ // Surface heights are sampled separately from walk floors. A jumper
+ // must clear the lip first. Falling and walking off use the same surface.
+ function platform(x,z,angle,w,d,bottom,top,profile=null){
+  const c=Math.cos(angle),s=Math.sin(angle),u=w*.5,v=d*.5;
+  const extent=Math.abs(c)*u+Math.abs(s)*v+.55,depth=Math.abs(s)*u+Math.abs(c)*v+.55;
+  const item={x,z,c,s,u,v,bottom,top,profile};
+  for(let i=Math.floor((x-extent)/2);i<=Math.floor((x+extent)/2);i++)for(let j=Math.floor((z-depth)/2);j<=Math.floor((z+depth)/2);j++){
+   const key=i*128+j;
+   if(!tops.has(key))tops.set(key,[]);
+   tops.get(key).push(item);
+  }
+ }
+ function cap(x,z,h,r,head,landing=false){
+  const items=tops.get(Math.floor(x/2)*128+Math.floor(z/2));
+  let best=null;
+  if(items)for(const a of items){
+   if(h+head<a.bottom)continue;
+   const dx=x-a.x,dz=z-a.z,u=Math.abs(dx*a.c-dz*a.s),v=Math.abs(dx*a.s+dz*a.c);
+   if(u>a.u+r||v>a.v+r)continue;
+   const height=a.profile?a.profile(Math.min(u,a.u),Math.min(v,a.v)):a.top;
+   if(height==null||landing&&height>h+(a.profile ? .43 : .19))continue;
+   if(best===null||height>best)best=height;
+  }
+  return best;
+ }
  function guard(x,z,u,v,y,width=.15,height=1.10){
-  solid((x+u)/2,(z+v)/2,Math.atan2(z-v,u-x),Math.hypot(u-x,v-z)+.05,width,y-.045,y+height)
+  platform((x+u)/2,(z+v)/2,Math.atan2(z-v,u-x),Math.hypot(u-x,v-z)+.05,width,y-.045,y+height)
  }
  function solid(x,z,angle,w,d,bottom,top){
   const c=Math.cos(angle),s=Math.sin(angle),u=w*.5,v=d*.5;
@@ -48,6 +70,7 @@ export function makeSite(){
   const h=Math.abs(e[5]),round=t==='CylinderGeometry',k=round?2:1;
   let w=Math.hypot(e[0],e[2])*k,d=t==='PlaneGeometry'?.033:Math.hypot(e[8],e[10])*k;
   if(!Number.isFinite(w+h+d)||y+h*.5<.15||h<.48||Math.abs(e[1])>.03||Math.abs(e[9])>.03)return;
+  if(round&&w>5&&y>17&&Math.abs(x)<.001&&Math.abs(z)<.001)return; // dome uses a radial profile
   if(round&&w<.078||!round&&Math.max(w,d)<.088)return;
   if(y<1.2&&h>2.6&&w>3&&d>2)return; // ground foundations
   solid(x,z,Math.atan2(-e[2],e[0]),w,d,y-h/2,y+h/2);
@@ -64,17 +87,23 @@ export function makeSite(){
    return [-5.072+c*x+s*z,-40.865-s*x+c*z]
   }
   for(const i of [1,2,3,7,8,9])guard(...post(i),...post(i+1),15.64,.09,.9);
-  solid(-23.25,-.44,0,5.94,2.29,2.61,5.79);
-  solid(-17.88,-18.04,0,2.64,2.61,2.62,6.52);
+  solid(-23.25,-.44,0,5.94,2.29,.058,3.74);
+  solid(-17.88,-18.04,0,2.64,2.61,.058,4.14);
   decks.sort((a,b)=>b.y-a.y);
  }
  function floor(x,z,h,probe=false){
   if(!inLot(x,z))return null;
   const limit=h+.49;
-  let best=null;
+  let best=cap(x,z,h,.33,.24,true);
   for(const q of steps){
-   if(across(q,x,z)>q.d*.5+.008)continue;
-   const t=run(q,x,z);if(t<-.001||t>1.001)continue;
+   if(across(q,x,z)>q.d*.5+.36)continue;
+   const t=run(q,x,z),pad=.33/Math.abs(q.b-q.a);
+   if(t< -pad||t>1+pad)continue;
+   if(across(q,x,z)>=q.d*.5-.46){
+    const rail=tread(q,t)+1.06;
+    if(rail<=h+.19&&(best===null||rail>best))best=rail;
+   }
+   if(t<-.001||t>1.001||across(q,x,z)>q.d*.5+.008)continue;
    const u=Math.max(0,Math.min(1,t));
    const v=q.y+(q.end-q.y)*(probe?Math.ceil(u*q.n)/q.n:u);
    if(v<=limit&&(best===null||v>best))best=v;
@@ -92,9 +121,15 @@ export function makeSite(){
    if(d.y-d.depth<h+.3||!inside(x,z,d.outline)||d.holes.some(p=>inside(x,z,p)))continue;
    nearest=d.y-d.depth
   }
+  const items=tops.get(Math.floor(x/2)*128+Math.floor(z/2));
+  if(items)for(const a of items){
+   const dx=x-a.x,dz=z-a.z;
+   if(a.bottom<h+.3||nearest!==null&&a.bottom>=nearest)continue;
+   if(Math.abs(dx*a.c-dz*a.s)<=a.u&&Math.abs(dx*a.s+dz*a.c)<=a.v)nearest=a.bottom;
+  }
   for(const q of steps){
    const t=run(q,x,z);
-   if(q.filled||t<0||t>1||across(q,x,z)>q.d*.5+.25)continue;
+   if(t<0||t>1||across(q,x,z)>q.d*.5+.25)continue;
    const underside=soffit(q,t,.27);
    if(underside>h+.15&&(nearest===null||underside<nearest))nearest=underside;
   }
@@ -102,15 +137,17 @@ export function makeSite(){
  }
  function wall(x,z,y,r=.33,head=1.73,ankle=.34){
   if(!inLot(x,z))return false;
+  const top=cap(x,z,y,r,head);
+  if(top!==null&&top>y+Math.min(.19,ankle))return true;
   for(const q of steps){
    const t=run(q,x,z),dist=across(q,x,z),pad=r/Math.abs(q.b-q.a);
    if(t< -pad||t>1+pad||dist>q.d*.5+r+.03)continue;
    const rail=dist>=q.d*.5-r-.13;
    const high=tread(q,t+pad);
-   if(rail&&y+ankle<=high+1.08&&y+head>=(q.filled?q.y:soffit(q,t,r)))return true;
+   if(rail&&y+ankle<=high+1.08&&y+head>=soffit(q,t,r))return true;
    // No one can step sideways into a riser at chest height. A walk
    // along the steps is handled by floor(), which follows the ramp.
-   if(!q.filled&&tread(q,t)>y+.49&&y+head>=soffit(q,t,r))return true;
+   if(tread(q,t)>y+.49&&y+head>=soffit(q,t,r))return true;
   }
   const items=cells.get(Math.floor(x/2)*128+Math.floor(z/2));
   if(!items)return false;
@@ -151,7 +188,7 @@ export function makeSite(){
    if(!Number.isFinite(fx+fz))return v===null?null:false;
    const [u,w]=local(fx,fz),from=floor(u,w,h);
    if(v===null&&from===null)return null;
-   if(v!==null&&from!==null)return v-from>.54;
+   if(v!==null&&from!==null)return v-from>.54&&v>h+.19;
    if(v!==null)return v>h+.54;
    return null
   };
@@ -172,5 +209,5 @@ export function makeSite(){
   }
   return {local,toWorld,clamp}
  }
- return {structure,slab,flight,solid,guard,finish,floor,wall,ceiling,connect}
+ return {platform,structure,slab,flight,solid,guard,finish,floor,wall,ceiling,connect}
 }

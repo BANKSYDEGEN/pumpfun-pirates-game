@@ -56,7 +56,10 @@ function stone(T,map,kind=0){
      pigment=vec3(1.,.703,.34);
     #endif
     vec3 c=pigment*value+.13*edge*vec3(1.,.97,.93)+.105*satin+vec3(.003,.01,.023)*(1.-sun);
-    gl_FragColor=vec4(c*(.32+.68*ao)*(.64+.36*smoothstep(.004,.05,p.y)),1.);
+    vec3 stone=c*(.32+.68*ao)*(.64+.36*smoothstep(.004,.05,p.y));
+    gl_FragColor=vec4(pow(max(stone,vec3(0.)),vec3(2.2))*.79,1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
    }`})
 }
 
