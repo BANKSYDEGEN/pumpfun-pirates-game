@@ -1,3 +1,4 @@
+import {casinoTownToLocal,withinCasinoParcel} from '../island/casinoParcel.js';
 // Camera-only swept wall clearance. Never changes the capsule, collision
 // registry, interacting feet or visibility of any building.
 import {CASINO_Y,CASINO_HALL} from '../island/casinoData.js';
@@ -135,10 +136,10 @@ export function createIndoorWalls({toF,kit,rooms=()=>[],camRooms=[]}){
         tx-EMBER.x,out.y-EMBER.y,tz-EMBER.z,...q));
       if(t<1)out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);
     }
-    if(lx>0&&lx<70&&lz< -25&&lz> -95&&kit()){
+    if(withinCasinoParcel(lx,lz,8)&&kit()){
       currentBoxes();
       if(boxes.length){
-        const [tx,tz]=w2t(...toF(out.x,out.z)), a=lz-CASINO_HALL.lz,b=CASINO_HALL.lx-lx,x=tz-CASINO_HALL.lz,z=CASINO_HALL.lx-tx;
+        const [tx,tz]=w2t(...toF(out.x,out.z)), [a,b]=casinoTownToLocal(lx,lz),[x,z]=casinoTownToLocal(tx,tz);
         let t=1;
         for(const q of boxes){t=Math.min(t,fraction(a,hy-CASINO_Y,b,x,out.y-CASINO_Y,z,...q));}
         if(t<1)out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);
@@ -184,8 +185,8 @@ export function createIndoorWalls({toF,kit,rooms=()=>[],camRooms=[]}){
     const tangent=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
     const support=Math.hypot(1,tangent,tangent*camera.aspect);
     let clearance=Infinity;
-    if(lx>0&&lx<70&&lz< -25&&lz> -95&&kit()){
-      const a=lz-CASINO_HALL.lz,b=CASINO_HALL.lx-lx,h=y-CASINO_Y;
+    if(withinCasinoParcel(lx,lz,8)&&kit()){
+      const [a,b]=casinoTownToLocal(lx,lz),h=y-CASINO_Y;
       for(const q of currentBoxes())clearance=Math.min(clearance,distanceToBox(a,h,b,q));
     }
     for(const g of guilds){

@@ -466,8 +466,8 @@ export const CHAPTERS = [
         steps: [
           { type: 'game', game: 'cipher', at: ['^casino_', 'poi:gate'], r: 6, off: [3,0], title: 'THE PASSWORD', label: 'ANSWER · DEALER’S DOOR',
             symbols: ['BLACK','RED','HIGH','TIDE','WIND','MOON'], answer: ['BLACK','TIDE'],
-            clue: { kind: 'note', title: 'THE PRIVATE ROOM', who: 'ned', text: 'Check the door beside the casino tables, or the gate if they’re closed. Set the smuggler’s two words. His first is the color of pitch. His second rises and falls with the sea.' },
-            obj: 'Give the <b>river password</b> near the tables' },
+            clue: { kind: 'note', title: 'THE PRIVATE ROOM', who: 'ned', text: 'Check the door beside the casino tables at the Golden Doubloon on Rum Row, or the Town Gate if they’re closed. Set the smuggler’s two words. His first is the color of pitch. His second rises and falls with the sea.' },
+            obj: 'Give the <b>river password</b> at the Golden Doubloon on Rum Row (or the Town Gate if closed)' },
           { type: 'game', when: 'key=blade', game: 'lockpick', diff: 1, title: 'THE DEALER\'S STRONGBOX', clue: { kind: 'note', title: 'THE CURSED KEY REMEMBERS', who: 'ned',
             text: 'Your cursed captain\'s key fits the dealer\'s strongbox. Almost.<br>A little jiggle and the marked card is yours.' }, obj: 'Open <b>the dealer\'s strongbox</b>' },
           { type: 'game', when: 'key=dice', game: 'dice', diff: 3, title: 'THE DICE-GHOST AGAIN', clue: { kind: 'note', title: 'AN OLD FRIEND', who: 'ned',

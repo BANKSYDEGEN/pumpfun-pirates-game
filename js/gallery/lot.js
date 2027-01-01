@@ -2,7 +2,7 @@
 // These hooks run before Foot records its shops or interactive stations.
 import * as T from 'three';
 import {t2w,t2wYaw} from '../island/coast.js';
-import {CASINO_ON} from '../island/casinoData.js';
+import {GALLERY_ON} from '../island/casinoData.js';
 import {setGalleryLight} from './light.js';
 import {makeSite} from './rooms.js';
 
@@ -18,7 +18,7 @@ async function image(url){
  const img=new Image();img.src=url;await img.decode();return img
 }
 export function loadGallery(low){
- if(!CASINO_ON)return Promise.resolve(null);
+ if(!GALLERY_ON)return Promise.resolve(null);
  return pending??=build(low).catch(error=>{
   pending=null;
   console.warn('Gallery unavailable',error);
@@ -75,7 +75,6 @@ export function attachGallery(world,layout){
  // outdoor terraces uncovered. The rear wall follows the Coliseum ramp.
  const rooms=world.weatherShelter?.rooms?.();
  if(rooms){
-  for(let i=rooms.length-1;i>=0;i--)if(/^casino($|_)/.test(rooms[i].id))rooms.splice(i,1);
   function cover(l,r,b,f,base,ceiling){
    const a=(l+r)*.5,h=(b+f)*.5;
    const [x,z]=at(a,h),[u,v]=at(a+1,h);

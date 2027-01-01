@@ -13,7 +13,7 @@ import { VILLAGE_ON, VILLAGE_ROADS, VILLAGE_LOTS, PLAZA_EXT, roadY, floorOf } fr
 import { STREET_Y, SLAB } from './plazaTown.js';
 import { HQ, PET_STORE } from '../pumpfun/site.js';
 import { RENTABLE_SHOPS, SQUAD_HALL } from './hillShops.js';
-import { CASINO_ON, CASINO_HALL, CASINO_WING, CASINO_FLAT } from './casinoData.js';
+import { CASINO_ON, GALLERY_ON, OLD_CASINO_HALL,OLD_CASINO_WING, casinoRects, CASINO_FLAT } from './casinoData.js';
 
 export const PAVE_MARGIN = 5.5;   // > one 4 m cell, enough for HIGH / forced-urban LOW (step 1)
 export const PAVE_BLEND = 3.5;
@@ -73,11 +73,8 @@ function indexPlots(){
     const R = SQUAD_HALL.rect, I = SQUAD_HALL.interior;
     add(R.lx0, R.lx1, R.lz0, R.lz1, (x, z) => (I?.floorY ? shopY(SQUAD_HALL, z) : hillGrade(z)));
   }
-  if (CASINO_ON) {
-    const H = CASINO_HALL, W = CASINO_WING;
-    if (H?.rect) add(H.rect.lx0, H.rect.lx1, H.rect.lz0, H.rect.lz1, CASINO_FLAT ?? 2.69);
-    if (W?.rect) add(W.rect.lx0, W.rect.lx1, W.rect.lz0, W.rect.lz1, CASINO_FLAT ?? 2.69);
-  }
+  if(GALLERY_ON)for(const {rect:R} of [OLD_CASINO_HALL,OLD_CASINO_WING])add(R.lx0,R.lx1,R.lz0,R.lz1,2.69);
+  if(CASINO_ON)for(const R of casinoRects)add(R.lx0,R.lx1,R.lz0,R.lz1,CASINO_FLAT);
   return bins;
 }
 

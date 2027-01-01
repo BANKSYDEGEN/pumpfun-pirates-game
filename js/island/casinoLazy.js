@@ -2,8 +2,9 @@
 // interior feet or an explicit table view still gate live game polling.
 import * as THREE from 'three';
 import { w2t } from './coast.js';
-import { CLUB_ROOMS, clubHeight } from './casinoClub.js';
-import { CLUB_ON, CASINO_HALL, CASINO_WING, CASINO_Y } from './casinoData.js';
+import {casinoTownToOld} from './casinoParcel.js';
+import { OLD_CLUB_ROOMS as CLUB_ROOMS, clubHeight } from './casinoClub.js';
+import { CLUB_ON, OLD_CASINO_HALL as CASINO_HALL, OLD_CASINO_WING as CASINO_WING, CASINO_Y } from './casinoData.js';
 
 export const CASINO_LAZY_ON = !(typeof location !== 'undefined' && /[?&]caslazy=0(&|$)/.test(location.search));
 const IN_M = 3.0, OUT_M = 9.0, PAUSE_MS = 20000;
@@ -17,7 +18,7 @@ export function casinoFootInside(margin = 0) {
   // Both authored decks share CASINO_Y. Keep natural steps and the table
   // thresholds while ignoring the roof, upper walls and positions under the hall.
   if (!p || p.length<3 || !p.every(Number.isFinite) ) return false;
-  const [lx,lz]=w2t(p[0],p[1]);
+  const [lx,lz]=casinoTownToOld(...w2t(p[0],p[1]));
   if(CLUB_ON && (Math.abs(lx-35.15)<1.2||Math.abs(lx-22.67)<1.22) && lz>=-58.83 && lz<=-57.51 && Math.abs(p[2]-CASINO_Y)<1.6)return true;
   if(CLUB_ON && CLUB_ROOMS.some(({rect})=>inRect(rect,lx,lz,margin)) &&
     Math.abs(p[2]-clubHeight(lz-CASINO_HALL.lz,CASINO_HALL.lx-lx))<1.65)return true;
@@ -36,7 +37,7 @@ export function casinoFootRenderable() {
   if (!footProbe) return null;
   const p=footProbe();
   if(!p||p.length<3||!p.every(Number.isFinite))return false;
-  const [lx,lz]=w2t(p[0],p[1]);
+  const [lx,lz]=casinoTownToOld(...w2t(p[0],p[1]));
   if(p[2]<CASINO_Y-1.6)return false;
   if(CLUB_ON && (Math.abs(lx-35.15)<1.2||Math.abs(lx-22.67)<1.22) && lz>=-58.83 && lz<=-57.51)return true;
   if(CLUB_ON && CLUB_ROOMS.some(({rect})=>inRect(rect,lx,lz,0)))return true;
@@ -50,7 +51,7 @@ export const CASINO_STAFF_APPROACH = Object.freeze({low:18,high:28});
 export function casinoStaffApproach(low = false, distance = CASINO_STAFF_APPROACH[low ? 'low' : 'high']) {
   const p = footProbe?.();
   if (!p || p.length < 3 || !p.every(Number.isFinite) || Math.abs(p[2]-CASINO_Y)>1.8) return false;
-  const [lx,lz] = w2t(p[0],p[1]), {lx:door, lz:center, open} = CASINO_HALL.arch;
+  const [lx,lz] = casinoTownToOld(...w2t(p[0],p[1])), {lx:door, lz:center, open} = CASINO_HALL.arch;
   const ahead = door-lx, radius = distance;
   // A widening cone reaches people heading along Main Street, but excludes
   // the back of the building, upper rooms, boats, free camera and rooftops.
@@ -58,7 +59,7 @@ export function casinoStaffApproach(low = false, distance = CASINO_STAFF_APPROAC
 }
 const inRect = (r, lx, lz, m) => lx >= r.lx0 - m && lx <= r.lx1 + m && lz >= r.lz0 - m && lz <= r.lz1 + m;
 export function casinoZone(x, z, inside) {
-  const [lx, lz] = w2t(x, z), m = inside ? OUT_M : IN_M;   // hysteresis: a wider margin to count as "left"
+  const [lx, lz] = casinoTownToOld(...w2t(x,z)), m = inside ? OUT_M : IN_M;   // hysteresis: a wider margin to count as "left"
   return inRect(CASINO_HALL.inner, lx, lz, m) || (!!CASINO_WING?.inner && inRect(CASINO_WING.inner, lx, lz, m));
 }
 

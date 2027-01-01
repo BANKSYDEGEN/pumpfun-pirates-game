@@ -12,7 +12,7 @@ import { readCard, TABLE_CHIP_COLORS } from '../casino/engine.js';
 import { CASINO_TABLES, CASINO_WING_TABLES } from './casinoData.js';
 
 export const TABLE3D_ON = !(typeof location !== 'undefined' && /[?&]table3d=0(?![^&])/.test(location.search));
-const CX = 21.25, CZ = -50.4;
+import {casinoTownToLocal} from './casinoParcel.js';
 export const SLOT_SYMS = ['seven', 'chest', 'crown', 'doubloon', 'ruby', 'anchor', 'skull'];
 export const SLOT_PITCH = 1.3;
 // table-local layout (three.js: x along the table, y up, z toward the players)
@@ -21,7 +21,7 @@ export const DICE = { felt: 0.662, size: 0.16, from: [0.45, 0.5], to: [[-0.25, -
 export const REEL = { y: 1.51, z: 0.392, w: 0.22, h: 0.5, dx: 0.25 };
 
 // a station (casinoData) -> the building-frame point the hall's 'kit' placements use
-export const stationPoint = (st) => [st.at.lz - CZ, -(st.at.lx - CX)];
+export const stationPoint = (st) => casinoTownToLocal(st.at.lx,st.at.lz);
 // match every blackjack / dice / slots station to its placement (and, for slots, the machine in the bank: -1 / 0 / 1)
 export function matchStations(placements, stations = [...CASINO_TABLES, ...CASINO_WING_TABLES]) {
   const out = [];

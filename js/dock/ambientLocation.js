@@ -1,11 +1,14 @@
 // Harbor listener classification, kept off the main-load path. Uses existing physical bounds,
 // not the camera direction or stale ship position, so no outdoor noise when aboard below deck.
 import { w2t } from '../island/coast.js';
-import { CLUB_ON,CASINO_HALL,CASINO_WING,CASINO_ON } from '../island/casinoData.js';
-import { CLUB_ROOMS } from '../island/casinoClub.js';
+import { CLUB_ON,CASINO_HALL,CASINO_WING,CASINO_ON,CASINO_Y,GALLERY_ON,OLD_CASINO_HALL,OLD_CASINO_WING } from '../island/casinoData.js';
+import { CLUB_ROOMS,OLD_CLUB_ROOMS } from '../island/casinoClub.js';
 import { SQUAD_HALL } from '../island/hillShops.js';
 
-const rooms=CASINO_ON?[CASINO_HALL.inner,CASINO_WING.inner,...(CLUB_ON?CLUB_ROOMS.map(r=>r.rect):[])]:[];
+const rooms=[
+ ...(CASINO_ON?[CASINO_HALL.inner,CASINO_WING.inner,...(CLUB_ON?CLUB_ROOMS.map(r=>r.rect):[])].map(r=>({...r,y0:CASINO_Y-.32,y1:CASINO_Y+7.28})):[]),
+ ...(GALLERY_ON?[OLD_CASINO_HALL.inner,OLD_CASINO_WING.inner,...OLD_CLUB_ROOMS.map(r=>r.rect)].map(r=>({...r,y0:2.4,y1:10})):[])
+];
 const hall = SQUAD_HALL.interior;
 const ramp = (v, span) => { const t = Math.max(0,Math.min(1,v/span)); return t*t*(3-2*t); };
 const SEA = Object.freeze({ mode:'sea', fall:0, shelter:0, timber:false, seaMix:1 });
@@ -34,7 +37,8 @@ export function createAmbientLocation(layout, world) {
     const [x,z] = layout.harborToFoot(w.x,w.z), [lx,lz] = w2t(x,z);
     result.pace=0;
     result.seaMix=shoreSeaMix(layout.FM?.coastSD?.(x,z));
-    if(layout.CO && w.y>2.4 && w.y<10)for(const r of rooms){
+    if(layout.CO)for(const r of rooms){
+      if(w.y<=r.y0||w.y>=r.y1)continue;
       const d=Math.min(lx-r.lx0,r.lx1-lx,lz-r.lz0,r.lz1-lz);
       if(d>0){result.mode='land';result.shelter=ramp(d,1.5);result.fall=0;result.timber=false;return result;}
     }

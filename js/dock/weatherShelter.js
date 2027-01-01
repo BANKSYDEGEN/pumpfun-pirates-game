@@ -1,3 +1,4 @@
+import {casinoRect} from '../island/casinoParcel.js';
 // Verified roofed Harbor interiors only. Existing room footprints are not collision edits.
 import * as plazaTown from '../island/plazaTown.js';
 import { t2w, COAST_ON } from '../island/coast.js';
@@ -34,7 +35,7 @@ export function createHarborShelter({footToHarbor,camRooms,hillPlaces,hall}){
    if(COAST_ON && plazaTown.PLAZA_V2)
      rooms.push(townWeatherRoom('gilded_kraken',{lx0:103,lx1:133,lz0:-37,lz1:-11},2.76,15.15,footToHarbor));
    if(CASINO_ON){
-     if(CLUB_ON)rooms.push(townWeatherRoom('casino_balcony',{lx0:14.55,lx1:43.65,lz0:-59.06,lz1:-57.62},CASINO_Y-.12,CASINO_Y+10.1,footToHarbor));
+     if(CLUB_ON)rooms.push(townWeatherRoom('casino_balcony',casinoRect({lx0:14.55,lx1:43.65,lz0:-59.06,lz1:-57.62}),CASINO_Y-.12,CASINO_Y+10.1,footToHarbor));
      if(CLUB_ON)for(const r of CLUB_ROOMS)rooms.push(townWeatherRoom(r.id,r.rect,CASINO_Y-.12,CASINO_Y+TOP+.04,footToHarbor));
      const ceil=CASINO_Y+CASINO_HALL.ceil;
      for(const [id,r] of [['casino',CASINO_HALL.inner],['casino_wing',CASINO_WING.inner]])

@@ -25,7 +25,7 @@ const VMAIN = `
 #endif
   cw = modelMatrix * cw; vCasP = (uCasW2B * cw).xyz; vCasId = floor(floor(uv.x * 32.0) * 0.5); }`;
 const FDECL = `
-uniform sampler2D uCasPat; uniform float uCasOn; uniform vec4 uCasL[${NL}]; uniform int uCasLN; uniform vec4 uCasRoomA; uniform vec4 uCasRoomB;
+uniform mat4 uCasW2B; uniform sampler2D uCasPat; uniform float uCasOn; uniform vec4 uCasL[${NL}]; uniform int uCasLN; uniform vec4 uCasRoomA; uniform vec4 uCasRoomB;
 uniform vec2 uCasCeil; uniform float uCasDark; uniform vec3 uCasWarm; varying vec3 vCasP; varying float vCasId;`;
 const FMAIN = `
 if (uCasOn > 0.5) {
@@ -54,8 +54,8 @@ if (uCasOn > 0.5) {
     float wall=1.-smoothstep(.05,.7,an.y);
     vec3 V=normalize(vViewPosition);
     vec3 R=inverseTransformDirection(reflect(-V,normal),viewMatrix);
-    // The hall axes face negative world X/Z. Work in the same basis as cp.
-    R.xz=-R.xz;
+    // Rotate the world reflection into the relocated hall's local basis.
+    R=mat3(uCasW2B)*R;
 
     float nearest=min(abs(cp.z+13.9),min(abs(cp.z+19.7),min(abs(cp.z+25.),min(abs(cp.z+9.),abs(cp.z)))));
     float bay=1./(1.+.47*nearest*nearest);

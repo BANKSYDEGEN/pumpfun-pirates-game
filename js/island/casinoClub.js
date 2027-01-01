@@ -1,12 +1,14 @@
+import {CASINO_ORIGIN,casinoLocalToTown,casinoRect} from './casinoParcel.js';
 // Local coordinates follow the old hall GLB. X increases downhill, +Z faces Hill Street.
-export const CLUB_Y=5.31, RISE=CLUB_Y-2.72;
+export const RISE=5.31-2.72, CLUB_Y=CASINO_ORIGIN.y+RISE;
 export const POKER=[[-26.5,1.35],[-13.72,-7.75]];
 export const BANK=[-15,-21.23];
-export const CLUB_ROOMS=[
+export const OLD_CLUB_ROOMS=[
   {id:'casino_club',name:'POKER & BAR',rect:{lx0:14,lx1:29.35,lz0:-82.2,lz1:-58.75}},
   {id:'casino_gallery',name:'THE LANTERN GALLERY',rect:{lx0:29.35,lx1:43.65,lz0:-70.95,lz1:-58.4}}
 ];
-export const clubAt=(x,z)=>({lx:+(21.25-z).toFixed(3),lz:+(-50.4+x).toFixed(3)});
+export const CLUB_ROOMS=OLD_CLUB_ROOMS.map(r=>({...r,rect:casinoRect(r.rect)}));
+export const clubAt=casinoLocalToTown;
 // Cabinet faces follow station IDs, even if lazy jobs build a partial row.
 const slotFaces = {
   casino_slots:'SAPPHIRE',
@@ -40,13 +42,13 @@ export const WALLS=[
 export const STAIR=[-16,-8.15,-15.06,-12.74];
 export const FRONT_STAIR=[-16,-8.15,-2.61,-.23];
 export const STAIRS=[FRONT_STAIR,STAIR];
-export const LANDINGS=STAIRS.map(([l,r,b,f])=>[r,-7.19,b,f,2.72,2.72]);
+export const LANDINGS=STAIRS.map(([l,r,b,f])=>[r,-7.19,b,f,CASINO_ORIGIN.y,CASINO_ORIGIN.y]);
 export const BALCONY=[[-21.99,-15.06],[-12.74,-2.61],[-.23,6.84]];
 export const FLATS=[
  [-31.56,-8.15,-.23,7.35],[-31.56,-16,-2.61,-.23],[-31.56,-8.15,-7.86,-2.61],
  [-20.31,-8.15,-12.74,-7.86],[-20.31,-16,-15.06,-12.74],[-20.31,-8.15,-22.18,-15.06]
 ];
-export const DECKS=[...FLATS,...LANDINGS,...STAIRS.map(s=>[...s,CLUB_Y,2.72])];
+export const DECKS=[...FLATS,...LANDINGS,...STAIRS.map(s=>[...s,CLUB_Y,CASINO_ORIGIN.y])];
 export const CLUB_BOXES=[...WALLS,
  ...BALCONY.map(([b,f])=>[-8.35,-7.51,b,f]),
  ...STAIRS.flatMap(([l,r,b,f])=>[[l,r,b-.16,b],[l,r,f,f+.16]]),
@@ -61,7 +63,7 @@ export const CLUB_ACTORS=[
  [-18.7,20.19,RISE,Math.PI,4],[-10.75,20.19,RISE,Math.PI,4]
 ];
 export function clubHeight(x,z){
-  return STAIRS.some(([l,r,b,f])=>z>=b && z<=f && x>=l) ? 2.72+RISE*Math.min(1,Math.max(0,(-x-8.15)/7.85)):CLUB_Y;
+  return STAIRS.some(([l,r,b,f])=>z>=b && z<=f && x>=l) ? CASINO_ORIGIN.y+RISE*Math.min(1,Math.max(0,(-x-8.15)/7.85)):CLUB_Y;
 }
 export function registerClub({at,addBox,addDeck,INTERACT,LOTS_MAP,yaw}){
   function center(l,r,b,f){return at((l+r)/2,(b+f)/2);}

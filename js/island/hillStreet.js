@@ -1,4 +1,4 @@
-import { CLUB_ON } from './casinoData.js';
+import { GALLERY_ON as CLUB_ON } from './casinoData.js';
 import { guildLot } from './guildSites.js';
 import { STREET_BOUNCE } from './courtFinish.js';
 import { GUILD_ON } from './guildSwitch.js';

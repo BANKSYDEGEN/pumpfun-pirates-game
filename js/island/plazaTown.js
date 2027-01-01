@@ -47,8 +47,11 @@ export { hillLot, hillClear, bigShop, rentLot, squadHall, hallGround, hallFront,
 export { buildPlazaShops, plazaShopsReady } from './plazaShops.js';
 // Reuse the lot's grading and vegetation exclusion, without registering casino tables.
 export { casinoGround, casinoClear, casinoOverlap } from './casinoData.js';
-export { galleryPlaced as clubPlaced, gallerySite as casinoSite } from '../gallery/lot.js';
-export { CLUB_ON } from './casinoData.js';
+import { galleryPlaced,gallerySite } from '../gallery/lot.js';
+import {casinoSite as movedCasinoSite} from './casino.js';
+export const clubPlaced=galleryPlaced;
+export function casinoSite(ctx){const g=gallerySite(ctx),c=movedCasinoSite(ctx);return g||c;}
+export { GALLERY_ON as CLUB_ON } from './casinoData.js';
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 // PLAZA_V2_DEFAULT = the build's default (flip to true to ship v2 as THE plaza); ?plaza=2 forces it on, ?plaza=1 forces the v103 plaza

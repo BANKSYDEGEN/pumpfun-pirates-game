@@ -1,3 +1,4 @@
+import {CASINO_PARCEL_ON,CASINO_REPLACED_LOTS} from './casinoParcel.js';
 // [post-village] BANKSY t317u "Make it exactly like this, extend plaza, make the purple same road as hill street, each of those numbered
 // buildings, move pet store one building up hill street". Town-local metres (north = -lz), traced from his numbered sketch over the
 // minimap (HQ / Hill Street / Squad Hall calibration, 4.38 px/m). One table drives the roads, the ground, the buildings, colliders
@@ -53,7 +54,7 @@ export const VILLAGE_LOTS = Object.freeze([
   L(17, -58.9, -37, -74.9, -62.5, 'N', 2, 'y'),
   { ...L(24, -58.9, -44.6, -62.5, -48.05, 'W', 3, 't', .3), annex: [-44.6, -35, -62.5, -58.0] },   // [v4] BANKSY t335: out to the yard kerb (no grass strip)   // BANKSY pt323u + "make it big": 14.1 m deep + the closed back wing over the old yard strip
   L(9, -36.9, -12, -110.5, -98.25, 'W', 3, 't'), L(12, -36.9, -12, -98.25, -86.1, 'W', 2, 'y'), L(16, -36.9, -12, -86.1, -68.3, 'W', 3, 't'),
-].sort((a, b) => a.n - b.n));
+].filter(o=>!CASINO_PARCEL_ON||!CASINO_REPLACED_LOTS.includes(o.n)).sort((a, b) => a.n - b.n));
 export const VILLAGE_HALL = Object.freeze({ h: 6.5, grand: 7.5, wall: .5, storey: 3.5 });   // tall walk-in hall; upper storeys are facade
 // [usa250] BANKSY t2761u + "Make it tall ceilings and tall entrances to both streets": lot #23 (across Powder Lane from the Outfit Store) is
 // one 9.5 m hall (no upper storey: the window row reads as the 2nd floor outside, like the other rows), a 5 x 7 m doorway on Powder Lane

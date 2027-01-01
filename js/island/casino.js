@@ -1,7 +1,7 @@
 import { finishMaterial } from './doubloonFinish.js';
 import { mountRooms } from './clubPlay.js';
 import { CLUB_ON } from './casinoData.js';
-import { RISE, LIFT, BANK, CLUB_SLOTS, CLUB_ACTORS, registerClub } from './casinoClub.js';
+import { RISE, LIFT, BANK, CLUB_SLOTS, CLUB_ACTORS, CLUB_Y, registerClub } from './casinoClub.js';
 import { doorCuts } from './casinoDoor.js';
 import { buildDoubloon,raiseShell,raisedY,streetLamps } from './casinoArt.js';
 import { dressHillDoor, HILL_DOOR_ART } from './hillDoorDress.js';
@@ -27,7 +27,8 @@ import { softRamp } from './look.js';
 import { libMaterial } from './libTex.js';
 import { casinoSurface, casinoLookSetup } from './casinoLook.js';   // [pass2] damask / carpet / boards + painted lamp light
 import { t2w, t2wYaw } from './coast.js';
-import { squadHall } from './hillStreet.js';
+import { casinoLocalToTown,casinoTownToLocal } from './casinoParcel.js';
+import {villageRoadY} from './village.js';
 import { CASINO_ON, CASINO_HALL, CASINO_TABLES, CASINO_WING, CASINO_WING_TABLES, CASINO_Y, SQUAD_NORTH_DECK, streetGrade, casinoGround, casinoClear, casinoOverlap, casinoInteract } from './casinoData.js';
 export { CASINO_ON, CASINO_HALL, CASINO_TABLES, CASINO_Y, casinoGround, casinoClear, casinoOverlap, casinoInteract };
 
@@ -240,25 +241,41 @@ const _v2 = new THREE.Vector2();
 // world placement of the hall (foot frame): origin = the footprint centre at the walk deck, front (+z building frame) = -lx
 export function casinoPlace() { const [x, z] = t2w(CASINO_HALL.lx, CASINO_HALL.lz); return { x, y: CASINO_Y, z, yaw: t2wYaw(CASINO_HALL.ly) }; }
 
+// The old street climbed to the club's upper doorway. Rum Row is level,
+// so the relocated facade gets a real stone stair, leaving the other
+// half of the lane unobstructed. Same step list for geometry and walking.
+export const CLUB_ENTRY=Object.freeze({x:-20.6,front:7.25,run:4.65,w:3.42,n:12});
+export function clubEntrySteps(){
+  const {x,front,run,w,n}=CLUB_ENTRY,p=casinoLocalToTown(x,front+run),base=villageRoadY(p.lx,p.lz)??CASINO_Y-.18;
+  return Array.from({length:n},(_,i)=>({x,z:front+run*(i+.5)/n,w,d:run/n+.012,y:CLUB_Y-(CLUB_Y-base)*i/n,base}));
+}
+
 // foot.js buildStreet (after the Squad Hall): colliders, decks, E points, map lot. Returns true when the hall stands.
 export function casinoSite({ addBox, addCirc, addDeck, INTERACT, LOTS_MAP }) {
   if (!CASINO_ON) return false;
   const tw = (lx, lz) => t2w(lx, lz);
-  if (addDeck && squadHall()) {   // the Squad Hall's north strip: the terrain row under it is lowered, its floor walk stays on the street grade
-    const d = SQUAD_NORTH_DECK, [x, z] = tw((d.lx0 + d.lx1) / 2, (d.lz0 + d.lz1) / 2);
-    addDeck({ x, z, hw: (d.lx1 - d.lx0) / 2, hl: (d.lz1 - d.lz0) / 2, yaw: -Math.PI / 2, y: streetGrade(d.lz0), y1: streetGrade(d.lz1), tag: 'squad_north' });
-  }
   const K = CASINO_KIT; if (!K || !K.lods.length) return false;
   const P = casinoPlace(), c = Math.cos(P.yaw), s = Math.sin(P.yaw), at = (bx, bz) => [P.x + bx * c + bz * s, P.z - bx * s + bz * c];
   for (const q of K.colliders) { const [cx, cz] = at(q[1], q[2]); if (q[0] === 'c') addCirc(cx, cz, q[3]); else addBox(cx, cz, q[3], q[4], P.yaw); }
-  if (addDeck) { const I = CASINO_HALL.inner, lx0 = CASINO_HALL.rect.lx0 - 0.1, [x, z] = tw((lx0 + I.lx1) / 2, (I.lz0 + I.lz1) / 2);   // the plank floor (+ the arch threshold)
-    addDeck({ x, z, hw: (I.lz1 - I.lz0) / 2, hl: (I.lx1 - lx0) / 2, yaw: 0, y: CASINO_Y, tag: 'casino' }); }
-  if (addDeck && K.wing) { const I = CASINO_WING.inner, [x, z] = tw((I.lx0 + I.lx1) / 2, (I.lz0 + I.lz1) / 2);   // [v378] THE HIGH SEAS ROOM floor
-    addDeck({ x, z, hw: (I.lz1 - I.lz0) / 2, hl: (I.lx1 - I.lx0) / 2, yaw: 0, y: CASINO_Y, tag: 'casino_wing' }); }
-  if(K.club)registerClub({at,addBox,addDeck,INTERACT,LOTS_MAP,yaw:P.yaw});
+  const deck=(I,tag)=>{const [x,z]=tw((I.lx0+I.lx1)/2,(I.lz0+I.lz1)/2);
+    addDeck({x,z,hw:(I.lx1-I.lx0)/2,hl:(I.lz1-I.lz0)/2,yaw:P.yaw,y:CASINO_Y,tag});};
+  if(addDeck) {
+    deck({...CASINO_HALL.inner,lz1:CASINO_HALL.rect.lz1+.15},'casino');
+    if(K.wing)deck(CASINO_WING.inner,'casino_wing');
+  }
+  if(K.club){
+    registerClub({at,addBox,addDeck,INTERACT,LOTS_MAP,yaw:P.yaw});
+    if(addDeck)for(const q of clubEntrySteps()){
+      const [x,z]=at(q.x,q.z);addDeck({x,z,hw:q.w/2,hl:q.d/2,yaw:P.yaw,y:q.y,tag:'casino_club_entry'});
+      for(const side of [-1,1]){
+        const [rx,rz]=at(q.x+side*(q.w/2+.1),q.z);
+        addBox(rx,rz,.2,q.d,P.yaw,{y0:q.base-.1,y1:q.y+.74});
+      }
+    }
+  }
   for (const t of K.wing ? [...CASINO_TABLES, ...CASINO_WING_TABLES,...(K.club?CLUB_SLOTS:[])] : CASINO_TABLES) { const [x, z] = tw(t.e.lx, t.e.lz); INTERACT.push({ id: t.id, x, z, r: t.r, label: t.label, game: t.game, casino: true, ...(t.live ? { live: true } : {}) }); }
   if (K.wing) { const R = CASINO_WING.rect; LOTS_MAP?.push({ lx: (R.lx0 + R.lx1) / 2, z: (R.lz0 + R.lz1) / 2, w: R.lz1 - R.lz0, d: R.lx1 - R.lx0, side: 1, label: 'CASINO: HIGH SEAS ROOM', col: '#d4a017', tc: '#fde68a', ldx: 40, ldy: -40 }); }
-  LOTS_MAP?.push({ lx: CASINO_HALL.lx, z: CASINO_HALL.lz, w: CASINO_HALL.w, d: CASINO_HALL.d, side: 1, label: 'THE GOLDEN DOUBLOON CASINO (#47)', col: '#d4a017', tc: '#fde68a', ldx: 40, ldy: -60 });
+  LOTS_MAP?.push({ lx: CASINO_HALL.lx, z: CASINO_HALL.lz, w: CASINO_HALL.rect.lz1-CASINO_HALL.rect.lz0, d: CASINO_HALL.rect.lx1-CASINO_HALL.rect.lx0, side: 1, label: 'THE GOLDEN DOUBLOON CASINO', col: '#d4a017', tc: '#fde68a', ldx: 40, ldy: -60 });
   PLACED = true;
   return true;
 }
@@ -273,8 +290,8 @@ const STATION_INLAYS = [
 ];
 export function casinoWayfindingLayout(wing) {
   return (wing ? [...CASINO_TABLES, ...CASINO_WING_TABLES] : CASINO_TABLES).map(t => ({
-    id: t.id, game: t.game, x: t.e.lz - CASINO_HALL.lz, z: CASINO_HALL.lx - t.e.lx,
-    tableSide: Math.sign(t.at.lz - t.e.lz), width: t.game === 'slots' ? 0.94 : 1.22, depth: 0.54,
+    id: t.id, game: t.game, x: casinoTownToLocal(t.e.lx,t.e.lz)[0], z: casinoTownToLocal(t.e.lx,t.e.lz)[1],
+    tableSide: Math.sign(casinoTownToLocal(t.at.lx,t.at.lz)[0]-casinoTownToLocal(t.e.lx,t.e.lz)[0]), width: t.game === 'slots' ? 0.94 : 1.22, depth: 0.54,
   }));
 }
 function casinoWayfinding(wing, low) {
@@ -338,14 +355,26 @@ export function buildCasino(roadY) {
     const front = CASINO_HALL.d*.5;
     const geo = dressHillDoor({ lot:'casino', opening:arch.open, boxWidth:w, kind:'casino' },
       {small:K.low,sample:(x,z) => {
-        const lx=arch.lx-z, lz=arch.lz+x, wx=-640-lz, wz=-90+lx;
-        const rr=roadY?.(wx,wz);
+        const {lx,lz}=casinoLocalToTown(x,front+z);
+        const rr=villageRoadY(lx,lz); // Rum Row graded approach
         return Number.isFinite(rr)?((floorY-P.y)*(1-Math.min(1,z/.22))+(rr-P.y)*Math.min(1,z/.22)):(floorY-P.y);
       } });
     geo.translate(0,0,front);
     const m = new THREE.Mesh(geo,K.mats.solid); m.name='casino_entry_trim';m.receiveShadow=!K.low;g.add(m);
   }
   if(K.club){
+    const stairs=clubEntrySteps(),material=new THREE.MeshStandardMaterial({color:0x9e8d77,roughness:.9}),railMaterial=new THREE.MeshStandardMaterial({color:0x504638,roughness:.82});
+    const geom=new THREE.BoxGeometry(1,1,1),blocks=new THREE.InstancedMesh(geom,material,stairs.length),sides=new THREE.InstancedMesh(geom,railMaterial,stairs.length*2);
+    const o=new THREE.Object3D();let k=0;
+    for(let i=0;i<stairs.length;i++){
+      const q=stairs[i],h=q.y-q.base+.16;
+      o.position.set(q.x,q.y-P.y-h/2,q.z);o.scale.set(q.w,h,q.d);o.updateMatrix();blocks.setMatrixAt(i,o.matrix);
+      for(const side of [-1,1]){
+        const hh=h+.74;o.position.set(q.x+side*(q.w/2+.1),q.y-P.y+.74-hh/2,q.z);o.scale.set(.2,hh,q.d);o.updateMatrix();sides.setMatrixAt(k++,o.matrix);
+      }
+    }
+    blocks.name='Rum Row club entrance stone stair';sides.name='Rum Row club stair parapets';
+    blocks.receiveShadow=sides.receiveShadow=!K.low;g.add(blocks,sides);
     const decorFeet=()=>{const inside=casinoFootRenderable();if (inside !== false) return inside;
       return !globalThis.__pfpTutOpen && casinoStaffApproach(K.low, K.low ? 15 : 22);};
     const stoneSource=K.lods[0].children.find(o=>o.material===K.mats.solid);

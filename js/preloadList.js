@@ -177,6 +177,7 @@ export const HARBOR_MODULES = [
   "js/island/casinoFelt.js",
   "js/island/casinoLazy.js",
   "js/island/casinoLook.js",
+  "js/island/casinoParcel.js",
   "js/island/castleAscent.js",
   "js/island/climbTops.js",
   "js/island/clothesLook.js",

@@ -7,6 +7,7 @@
 // Cheap: 2 small canvases + 1 sprite canvas, 1 InstancedMesh, ~8 meshes, all animated from one onBeforeRender (nothing runs when off screen).
 // ?livewheel=0 = none (the table is the plain printed one + the pop-up).
 import * as THREE from 'three';
+import {casinoTownToLocal} from './casinoParcel.js';
 import { CASINO_TABLES, CASINO_WING_TABLES } from './casinoData.js';
 import { feltChips, betsOfRound, payOf, WHEEL, colorOf, covers, anchorOf, clock, spotLabel, layoutTotal, PLAYER_COLORS, MINE_COLOR, CHIP_COLORS, denomSplit, stackChips, CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal } from '../casino/liveRoulette.js';
 import * as L from '../casino/liveStore.js';
@@ -19,7 +20,7 @@ export const liveTables = () => LIVE_TABLES;
 export function setLiveTablesVisible(on) { for (const T of LIVE_TABLES) T.group.visible = !!on; }
 export function liveWheelJobs(K, parent) { return addLiveWheel(K, parent, { jobs: true }) || []; }
 export const getLiveTable = (id) => { if (!id || LIVE_TABLES.length < 2) return TABLE; const st = [...CASINO_TABLES, ...CASINO_WING_TABLES].find(s => s.id === id); if (!st) return TABLE;
-  const x = st.at.lz + 50.4, z = -(st.at.lx - 21.25); let b = TABLE, bd = 1e9; for (const T of LIVE_TABLES) { const d = Math.hypot(T.pl[1] - x, T.pl[2] - z); if (d < bd) { bd = d; b = T; } } return b; };
+  const [x,z]=casinoTownToLocal(st.at.lx,st.at.lz); let b = TABLE, bd = 1e9; for (const T of LIVE_TABLES) { const d = Math.hypot(T.pl[1] - x, T.pl[2] - z); if (d < bd) { bd = d; b = T; } } return b; };
 
 // ---- the printed felt (cell units -> canvas px) ----
 function frame(W, H) { return { X: (fx) => (PADM + (fx + 1) * CW) / PW * W, Y: (fy) => (PADM + fy * CH) / PH * H }; }

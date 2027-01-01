@@ -15,7 +15,7 @@ import { PLAZA_V2, STOREFRONTS } from './island/plazaTown.js';
 import { BATTERY } from './island/battery.js';
 import { COAST_ON, FORT } from './island/coast.js';
 import { JUNGLE_TRAILHEAD as TH } from './island/digSpots.js';
-import { CASINO_ON, CASINO_HALL } from './island/casinoData.js';   // [Timothy] THE GOLDEN DOUBLOON CASINO (#47, Main Street)
+import { CASINO_ON, GALLERY_ON,CASINO_HALL } from './island/casinoData.js';   // [Timothy] THE GOLDEN DOUBLOON CASINO (#47, Main Street)
 const ROW_LZ = -36; // plaza storefront row (town-local lz -30 .. -42, plazaTown.js) — legacy only
 const MMICONS_LEGACY = typeof location !== 'undefined' && /[?&]mmicons=0(?:&|$)/.test(location.search);
 // [id, icon, label, frame, x, z, far]: frame 'town' = coast.js town-local (lx, lz), 'foot' = foot frame. far = landmark (not a town POI)
@@ -46,7 +46,8 @@ const LIST = () => [
   ['ruin_steps', 'ruins', 'SUNKEN RUINS', 'foot', 45, -454, true],
   ['jungle_idols', 'idol', 'IDOL GROVE', 'foot', 69, -357, true],
   ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x + 2.5, TH.z + 5.5, true],
-  ...(CASINO_ON ? [['gallery', 'gallery', 'THE CAPTAINS’ GALLERY', 'town', CASINO_HALL.arch.lx, CASINO_HALL.lz]] : []),
+  ...(GALLERY_ON ? [['gallery', 'gallery', 'THE CAPTAINS’ GALLERY', 'town', 14, -50.4]] : []),
+  ...(CASINO_ON ? [['casino', 'casino', 'THE GOLDEN DOUBLOON CASINO', 'town', CASINO_HALL.arch.lx, CASINO_HALL.arch.lz]] : []),
 ].filter(r => Number.isFinite(r[4]) && Number.isFinite(r[5]));
 export function mapLandmarks(FM) {
   const GEO_IDS = new Set(['castle','battery','sword_pit','ruin_steps','jungle_idols','mossbeard','coliseum']);
