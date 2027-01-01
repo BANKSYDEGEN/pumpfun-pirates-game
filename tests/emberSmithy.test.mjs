@@ -13,6 +13,47 @@ const identity=(x,z)=>[x,z];
 const path=F.MAP_PATHS().areas.find(p=>p.id==='ember_smithy').pts;
 F.buildInland(new Proxy({},{get:()=>[0,0,1,1]}),true,[]);
 
+test('both swings meet the billet, rebound, shed scale and release their props',async()=>{
+  const {smithPose}=await import('../js/island/areas/mossbeard.js');
+  const pose=await import('../js/onfoot/swimPose.js');
+  const actor=new T.Group(),root=new T.Group(),state={t:0};
+  actor.position.set(129.56,7.002,516.292);actor.add(root);
+  const bones=Object.fromEntries(pose.BONES.map(key=>{
+    const b=new T.Bone();b.name=key;root.add(b);return [key,b];
+  }));
+  bones.spine.position.y=.79;
+  for(const side of ['R','L']){
+    const upper=bones['upperarm.'+side],lower=bones['forearm.'+side],sign=side==='R'?-1:1;
+    bones.spine.add(upper);upper.add(lower);
+    upper.position.set(.23*sign,.319,0);lower.position.x=.217*sign;
+  }
+  let step;
+  smithPose({root,scene:root,addPost:(id,fn)=>{step=fn;}},pose,state);
+  const h=actor.getObjectByName('smith_hammer'),sparks=actor.getObjectByName('hammer_scale');
+  const faceAt=t=>{
+    state.t=t;step();
+    return h.localToWorld(new T.Vector3(0,-.119,.379));
+  };
+  for(const offset of [0,1.4]){
+    // Alternate full blows with shorter finishing taps.
+    const height=faceAt(offset+.817).y-(s.y+1.119);
+    assert.ok(offset===0?height>.49:height>.38&&height<.46);
+    assert.ok(!sparks.visible);
+    const hit=faceAt(offset+1.115);
+    assert.ok(Math.abs(hit.y-(s.y+1.119))<.003);
+    assert.ok(Math.hypot(hit.x-129.33,hit.z-517.02)<.044);
+    let prev=hit;
+    for(let frame=1;frame<=84;frame++){
+      const point=faceAt(offset+1.115+frame/60);
+      assert.ok(point.distanceTo(prev)<.095);
+      if(frame===3)assert.ok(sparks.visible&&point.y>hit.y+.049);
+      if(frame===16)assert.ok(!sparks.visible);
+      prev=point;
+    }
+  }
+  state.releaseTools();assert.deepEqual(actor.children,[root]);
+});
+
 function walk(points,sample=()=>{}){
   let [a,b]=points[0],h=F.areaDeckAt(a,b)??F.H(a,b);
   try{
@@ -52,8 +93,14 @@ test('dry foundation, solid walls and clear approaches to Silas and the anvil',(
     assert.ok(F.hitCollider(x,z,.45),'missing wall '+[x,z]);
   const signal=F.INTERACT.find(p=>p.id===s.id);
   const q=forgePrompt({site:s,active:true,toHarbor:identity});
-  const talk=walk([path.at(-1),[signal.x,signal.z]]);
-  const craft=walk([[signal.x,signal.z],[130,q.z],[q.x,q.z]]);
+  assert.ok(signal.x-signal.r>s.x+6.55);
+  const talk=walk([[132,524],[141.93,524],[signal.x,signal.z]]);
+  const craft=walk([path.at(-1),[130,q.z],[q.x,q.z]]);
+  walk([[132,520],[132,515],[135,515]]);
+  assert.ok(F.hitCollider(132,513,.45));
+  assert.ok(F.hitCollider(129.33,517.02,.45));
+  assert.ok(F.hitCollider(127.87,516.13,.45));
+  assert.ok(!atForge({x:127.73,y:6.94,z:518.34},q));
   assert.ok(atForge(craft,q));
   assert.ok(!atForge(talk,q));
   assert.ok(Math.hypot(craft.x-signal.x,craft.z-signal.z)>signal.r);

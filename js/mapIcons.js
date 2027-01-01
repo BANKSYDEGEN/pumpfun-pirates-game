@@ -71,6 +71,13 @@ const G = {
   ruins(c) { for (let i = 0; i < 4; i++) c.fillRect(-0.6 + i * 0.15, 0.36 - i * 0.24, 1.2 - i * 0.3, 0.18); c.fillRect(-0.5, -0.66, 0.16, 0.5); c.fillRect(0.34, -0.66, 0.16, 0.5); }, // steps + gateway
   idol(c, acc, hole) { c.beginPath(); c.moveTo(-0.4, 0.62); c.lineTo(-0.44, -0.4); c.quadraticCurveTo(0, -0.84, 0.44, -0.4); c.lineTo(0.4, 0.62); c.closePath(); c.fill();
     c.save(); c.fillStyle = hole; c.fillRect(-0.28, -0.3, 0.2, 0.12); c.fillRect(0.08, -0.3, 0.2, 0.12); c.fillRect(-0.2, 0.12, 0.4, 0.1); c.restore(); },
+  anvil(c, acc) {
+    c.beginPath();c.moveTo(-.76,-.31);c.lineTo(-.41,-.31);c.lineTo(-.41,-.44);
+    c.lineTo(.61,-.44);c.lineTo(.61,-.207);c.quadraticCurveTo(-.14,-.08,.53,.39);
+    c.lineTo(.53,.52);c.lineTo(-.42,.52);c.lineTo(-.42,.39);
+    c.quadraticCurveTo(.01,.052,-.255,-.017);c.quadraticCurveTo(-.61,-.048,-.76,-.31);c.fill();
+    c.fillStyle=acc;c.fillRect(-.41,-.44,1.02,.103);
+  },
   camp(c, acc) { c.beginPath(); c.moveTo(0, -0.66); c.quadraticCurveTo(0.42, -0.1, 0.24, 0.24); c.quadraticCurveTo(0, 0.36, -0.24, 0.24); c.quadraticCurveTo(-0.42, -0.1, 0, -0.66); c.fill(); // flame + logs
     c.lineCap = 'round'; c.lineWidth = 0.16; c.beginPath(); c.moveTo(-0.56, 0.6); c.lineTo(0.56, 0.36); c.moveTo(0.56, 0.6); c.lineTo(-0.56, 0.36); c.stroke();
     c.fillStyle = acc; c.beginPath(); c.moveTo(0, -0.3); c.quadraticCurveTo(0.18, 0, 0.08, 0.16); c.lineTo(-0.08, 0.16); c.quadraticCurveTo(-0.18, 0, 0, -0.3); c.fill(); },
@@ -111,7 +118,7 @@ export const SHOP_ICONS = {
   castle: ['castle', '#7d6b55', '#fff', '#fff', 'HILLTOP FORT'],
   fort: ['fort', '#4d5560', '#fff', '#fff', 'CLIFF BATTERY'],
   thornwatch: ['battle','#a73524','#fff','#fff','THORNWATCH'],
-  cape_ember: ['camp','#943921','#ffb347','#fff4c9','CAPE EMBER'],
+  cape_ember: ['anvil','#843620','#ffb347','#fff4c9','BLACKSMITH'],
   pilly_stronghold: ['castle','#0c3935','#ffda85','#37c394','PILLY FORT'],
   bell_bone: ['chest','#105859','#ffcf73','#e3a446','PILLY ISLAND'],
   battle: ['battle', '#c81d1d', '#fff', '#fff', 'BATTLE'],

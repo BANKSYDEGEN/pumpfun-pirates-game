@@ -35,8 +35,6 @@ function project(g,lanterns,site){
       if(z>site.d*.5+.18&&z<site.d*.5+.57&&y>6.42+2.76*(site.storeys-1)+1.31)
         wave=((site.style===0?-1:1)*(X-.83)-x)/1.8;
     }
-    if(site?.id==='cape_ember'&&kind===11&&x< -4.3&&z>.6&&z<1.6&&y<1.76)
-      wave=-Math.max(0,(y-1.12)/.56);
     if(site?.style===1&&kind===11&&x< -2.4&&Math.abs(z)<1.25&&y<1.95)
       wave=-Math.max(0,(y-1.12)/.56);
     motion[i]=Math.round(Math.max(-1,Math.min(1,wave))*127);
@@ -56,8 +54,57 @@ function project(g,lanterns,site){
   g.setAttribute('aGust',new T.BufferAttribute(motion,1,true));
   g.setAttribute('aLamp',new T.BufferAttribute(glow,4,true));
 }
-function surface(low,far){
-  const tag=far?'distant':low?'compact':'full';
+// Local coordinates relative to the fire bed. Darken the base of the
+// fixtures and the soot line under the hood, with a falloff over the
+// floor independent of the triangulation of the stone slabs.
+const smithyLight=`
+  vec3 hearthPos=vec3(vEntry.x,vShop.z,vEntry.y+5.8125);
+  vec2 groundPt=hearthPos.xz;
+  if(abs(hearthPos.x)<6.375 && hearthPos.z<5.8 && hearthPos.z> -4.58){
+    float ash=0.;
+    if(hearthPos.y<.081){
+      float anvil=length(groundPt-vec2(-2.67,1.02));
+      float tub=length(groundPt-vec2(-4.13,.13));
+      float wheel=length((groundPt-vec2(4.65,0.))*vec2(1.28,.8));
+      float bench=length(max(abs(groundPt-vec2(4.43,-3.66))-vec2(1.41,.57),vec2(0.)));
+      float lip=length(max(abs(groundPt-vec2(0.,-3.21))-vec2(1.9,1.32),vec2(0.)));
+      float woodwall=min(6.25-abs(groundPt.x),groundPt.y+4.4);
+      float furniture=min(min(anvil-.39,tub-.47),min(wheel-.42,bench));
+      float contact=min(min(woodwall,lip),furniture);
+      ash=.66*(1.-smoothstep(-.17,.55,contact))+.28*(1.-smoothstep(0.,1.46,contact));
+      ash+=.36*(1.-smoothstep(0.,.87,length((groundPt-vec2(-2.44,.29))*vec2(.86,1.26))));
+    }
+    vec3 bed=hearthPos-vec3(0.,1.37,-2.33);
+    float flare=flame+.04*sin(6.8*shopTime+bed.z)+.026*sin(11.3*shopTime+bed.x);
+    float lightPool=1./(1.+dot(bed,bed)*.55);
+    vec3 strike=hearthPos-vec3(-2.67,1.12,1.02);
+    float work=1./(1.+dot(strike,strike)*5.6);
+    float pulse=1.-smoothstep(.0,.11,abs(mod(shopTime,1.4)-1.115));
+    float arch=length(vec2(hearthPos.x,(hearthPos.y-2.06)*1.34));
+    float soot=(1.-smoothstep(.99,1.64,arch+.026*sin(hearthPos.x*25.)))*smoothstep(1.38,2.31,hearthPos.y);
+    ash+=1.03*soot*(1.-smoothstep(-2.16,-2.,hearthPos.z));
+    float shade=clamp(1.-ash,.12,1.);
+    if(sku!=11.){
+      outgoingLight*=shade*vec3(.884,.813,.792);
+      if(sku==8.){
+        float pane=smoothstep(1.12,3.81,hearthPos.y);
+        float grime=.94+.043*sin(23.*hearthPos.z+3.4*hearthPos.y)+.016*sin(72.*hearthPos.z);
+        outgoingLight*=mix(vec3(.54,.36,.28),vec3(1.83,1.92,2.23),pane)*grime;
+      }
+      outgoingLight+=shade*flare*diffuseColor.rgb*vec3(1.0,.39,.078)*
+        (lightPool*(hearthPos.y<.09?4.3:1.26)+work*.93);
+      if(castMetal)outgoingLight+=vec3(.074,.023,.006)*flare*(work*(.72+pulse)+lightPool*.34)*shade;
+      vec2 water=groundPt-vec2(-4.13,.13);
+      if(abs(hearthPos.y-.812)<.001 && dot(water,water)<.264){
+        float ripple=sin(water.y*46.+shopTime*1.73+sin(9.*water.x));
+        float reflection=1.-smoothstep(.0,.22,abs(water.x*.86+water.y*.53-.16+.04*ripple));
+        outgoingLight=vec3(.012,.039,.04)+vec3(.45,.135,.038)*reflection*(.7+.28*ripple)*flare;
+      }
+    }
+  }
+`;
+function surface(low,far,smithy=false){
+  const tag=(far?'distant':low?'compact':'full')+(smithy?'_smithy':'');
   if(shared.has(tag))return shared.get(tag);
   const opts={side:T.DoubleSide,vertexColors:true};
   const m=finishMaterial(new T.MeshStandardMaterial({...opts,roughness:.79}),low||far);
@@ -65,7 +112,7 @@ function surface(low,far){
   m.name='harbor_guild_'+tag;
   // The compact and distant masonry use the same Low finish shader.
   // Keep separate LOD materials/names, but one program for identical source.
-  m.customProgramCacheKey=()=>low||far?'harbor_guild_compact':'harbor_guild_full';
+  m.customProgramCacheKey=()=>(low||far?'harbor_guild_compact':'harbor_guild_full')+(smithy?'_smithy':'');
   m.onBeforeCompile=(s,r)=>{
     finish(s,r);
     s.uniforms.shopTime=clock;
@@ -122,6 +169,13 @@ function surface(low,far){
         }
       `);
   };
+  if(smithy){
+    const prepare=m.onBeforeCompile;
+    m.onBeforeCompile=(s,r)=>{
+      prepare(s,r);
+      s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',smithyLight+'\n#include <opaque_fragment>');
+    };
+  }
   shared.set(tag,m);return m;
 }
 
@@ -271,7 +325,7 @@ function finishGuild(site,low,far,P,{signs,lights,marks,projectLights=lights}){
   const group=new T.Group();
   const g=P.finish();project(g,projectLights,site);
   fitGrade(g,site.grade);
-  const mesh=new T.Mesh(g,surface(low,far));
+  const mesh=new T.Mesh(g,surface(low,far,!far&&site.id==='cape_ember'));
   group.name=site.id+(far?'_distant':'_detail');mesh.name=site.id+'_masonry';
   mesh.castShadow=!low&&!far;mesh.receiveShadow=!far;
   group.userData.noMerge=true;group.add(mesh);

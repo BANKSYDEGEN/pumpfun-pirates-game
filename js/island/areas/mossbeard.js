@@ -53,9 +53,113 @@ function ageBeard(p) {
   });
 }
 
-// The keeper stands in shadow with the signal lights behind him. Bake the
-// warm reflected light into his private body material, leaving the shared
-// wardrobe, ship crews and other keepers unchanged.
+// Solve the two arm segments in the shoulder's parent frame after the
+// idle mixer runs. The hammer follows the hand even during the recoil.
+export function smithPose(p,pose,state){
+  const rig=pose.rig(p);
+  if(!rig)return;
+  const {B,R,dir}=rig, actor=p.root.parent;
+  const hammer=new THREE.Group(),grip=new THREE.Vector3();
+  const fit=(g,c,y,z)=>{
+    const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({
+      color:c,roughness:.61,emissive:c,emissiveIntensity:.21
+    }));
+    mesh.position.set(0,y,z);hammer.add(mesh);return mesh;
+  };
+  fit(new THREE.CylinderGeometry(.029,.041,.553,9).rotateX(Math.PI/2),0x95501c,0,.144);
+  const profile=[[.065,-.097],[.073,-.092],[.065,-.058],[.081,-.039],
+    [.081,.038],[.061,.058],[.049,.102],[.035,.122],[0,.122]];
+  fit(new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),8),0x444849,0,.379);
+  const face=fit(new THREE.CylinderGeometry(.073,.068,.028,8),0xa5a096,-.105,.379);
+  hammer.name='smith_hammer';actor.add(hammer);
+  // A heavy hide apron curves around the belt and flares out over the knees.
+  const vertices=[],colors=[],idx=[],leather=new THREE.BufferGeometry();
+  for(const [y,w,z,tint] of [[.417,.23,.277,0x492213],[.435,.235,.277,0x98562a],
+    [.567,.239,.269,0x723d20],[.661,.245,.284,0x8e5228],[.674,.25,.287,0x3d2014],
+    [.745,.246,.287,0x472219],[.757,.237,.276,0x9b5d35],[1.127,.162,.225,0x64341d]]){
+    const row=vertices.length/3;
+    for(let i=0;i<=10;i++){
+      const u=(i-5)*.2;
+      vertices.push(u*w,y+.009*Math.cos(6*u),z-u*u*.08+.006*Math.sin(9*u));
+      colors.push(...new THREE.Color(tint).multiplyScalar(.91+.16*Math.cos(i*2.73)).toArray());
+      const j=row+i;
+      if(row&&i)idx.push(j-12,j-11,j,j-12,j,j-1);
+    }
+  }
+  leather.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  leather.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  leather.setIndex(idx);leather.computeVertexNormals();
+  const apron=new THREE.Mesh(leather,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,emissive:0x361b0d}));
+  actor.add(apron);
+  // One short, deterministic fan of incandescent scale at each blow.
+  const shards=new THREE.BufferGeometry(),lines=new THREE.BufferAttribute(new Float32Array(9*6),3);
+  lines.setUsage(THREE.DynamicDrawUsage);shards.setAttribute('position',lines);
+  const scale=new THREE.LineSegments(shards,new THREE.LineBasicMaterial({
+    color:0xffb239,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false
+  }));
+  scale.name='hammer_scale';scale.frustumCulled=false;scale.visible=false;actor.add(scale);
+  state.releaseTools=()=>{
+    apron.removeFromParent();leather.dispose();apron.material.dispose();
+    scale.removeFromParent();shards.dispose();scale.material.dispose();
+    hammer.removeFromParent();
+    for(const m of hammer.children){m.geometry.dispose();m.material.dispose();}
+  };
+  const v=new THREE.Vector3(),aim=new THREE.Vector3(),elbow=new THREE.Vector3();
+  const local=new THREE.Vector3(),q=new THREE.Quaternion();
+  const S={spine:new THREE.Quaternion(),head:new THREE.Quaternion()};
+  const palm=.135;
+  function reachTo(side,sign,x,y,z){
+    const u='upperarm.'+side,l='forearm.'+side;
+    const upper=B[u],lower=B[l],length=lower.position.length();
+    aim.set(x,y,z);
+    upper.parent.worldToLocal(actor.localToWorld(aim));
+    aim.sub(upper.position);
+    const reach=THREE.MathUtils.clamp(aim.length(),Math.abs(length-palm)+.0001,length+palm-.0001);
+    aim.normalize();
+    const along=(length*length+reach*reach-palm*palm)/(2*reach);
+    elbow.set(sign*.65,-1,-.6);
+    elbow.addScaledVector(aim,-elbow.dot(aim)).normalize().multiplyScalar(Math.sqrt(Math.max(0,length*length-along*along)));
+    elbow.addScaledVector(aim,along);
+    q.setFromUnitVectors(dir[side],v.copy(elbow).normalize());
+    upper.quaternion.copy(q).multiply(R[u]);
+    local.copy(aim).multiplyScalar(reach).sub(elbow).normalize().applyQuaternion(q.copy(upper.quaternion).invert());
+    q.setFromUnitVectors(v.set(sign,0,0).applyQuaternion(R[l]),local);
+    lower.quaternion.copy(q).multiply(R[l]);
+    lower.localToWorld(grip.set(sign*palm,0,0));actor.worldToLocal(grip);
+  }
+  p.addPost('anvil',()=>{
+    const phase=state.t%2.8, beat=phase%1.4;
+    const up=smooth(beat,.095,.819)*(1-smooth(beat,.852,1.115));
+    const bounce=.168*smooth(beat,1.115,1.16)*(1-smooth(beat,1.16,1.318));
+    const lift=up*(phase<1.4?.95:.78)+bounce;
+    pose.eul(S,R,'spine',.104-.1*lift,.027-.082*lift,-.016*lift);
+    pose.eul(S,R,'head',.24-.036*lift,-.165,0);
+    for(const k in S)B[k].quaternion.copy(S[k]);
+    reachTo('L',1,.306,1.066,.319);
+    reachTo('R',-1,-.23-.084*lift,1.176+.225*lift,.349-.102*lift);
+    hammer.position.copy(grip);
+    const target=Math.asin(THREE.MathUtils.clamp((grip.y-1.175)/.379,-.72,.72));
+    hammer.rotation.set(target*(1-lift)-.915*lift,0,.037*lift);
+    const age=beat-1.115;
+    scale.visible=age>=0 && age<.238;
+    face.material.emissive.setRGB(.09,.045,.012)
+      .multiplyScalar(1+23*(1-smooth(Math.abs(age),0,.093)));
+    if(scale.visible){
+      scale.material.opacity=1-smooth(age,.064,.238);
+      for(let i=0;i<9;i++){
+        const a=i*2.399+(phase>1.4?.739:0),speed=.92+.993*Math.abs(Math.sin(a*3.7));
+        for(let j=0;j<2;j++){
+          const t=Math.max(.001,age-.024*j);
+          lines.setXYZ(2*i+j,-.23+Math.cos(a)*speed*t,
+            1.063+t*(1.06+1.48*Math.abs(Math.cos(a*1.6))-5.7*t),.728+Math.sin(a)*speed*t);
+        }
+      }
+      lines.needsUpdate=true;
+    }
+  },2);
+}
+
+// Warm the smith's private body material without changing any shared gear.
 function forgeFill(mat){
   const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey();
   mat.customProgramCacheKey=()=>key+'-forge-fill';
@@ -70,7 +174,8 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
   const heading=uniformSpec?.yaw??rest, gear=uniformSpec?.gear??LOOK;
   // The lookout can have the V8 body's own face without a detachable beard.
   // Keep demanding every authored outfit piece before hiding the dressed proxy.
-  const required=['head','outfit','base','boots'];
+  const required=['outfit','base','boots'];
+  if(gear.hat&&gear.hat!=='none')required.push('head');
   if(gear.beard&&gear.beard!=='none')required.push('beard');
   const near = new THREE.Group(), proxy = lookout(uniformSpec);
   near.name=uniformSpec?.id||'mossbeard_keeper';
@@ -85,6 +190,7 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
   let target=null, dt=0, last, unequip, attempts=0, retryAt=Infinity;
   function releaseFigure() {
     if (!figure) return;
+    state.releaseTools?.();state.releaseTools=null;
     const p=figure.userData.v4;
     if (p && !waiting) for (const slot of Object.keys(p.items||{})) unequip?.(p,slot);
     figure.userData.dispose?.(); // unregister from tickPirates
@@ -124,12 +230,13 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
               releaseFigure(); return;
             }
             if(!uniformSpec)ageBeard(p);
-            if(uniformSpec?.id==='silas_wick'){
+            if(uniformSpec?.smith){
               const body=new Set();
               p.root.traverse(o=>{if(o.material?.name==='v7body')body.add(o.material);});
               body.forEach(forgeFill);
             }
-            animateCaptain(p,pose,state,uniformSpec?.id??'mossbeard');
+            if(uniformSpec?.smith)smithPose(p,pose,state);
+            else animateCaptain(p,pose,state,uniformSpec?.id??'mossbeard');
             p.root.traverse(o=>{if(o.isMesh){o.castShadow=!low;o.receiveShadow=!low;}});
             p.mixer.update(.01);
             if (state.t-state.start<3) p.talk(3-(state.t-state.start));
@@ -177,7 +284,7 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
 // indexed parts, so even the substitute can turn, nod and hail the player.
 function lookout(spec) {
   const root=new THREE.Group(), mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87,side:THREE.DoubleSide});
-  if(spec?.id==='silas_wick')forgeFill(mat);
+  if(spec?.smith)forgeFill(mat);
   root.name=spec?.id?spec.id+'_lookout':'mossbeard_lookout';
   const coat=spec?.coat??0x265342, leather=0x402e25, felt=0x20252c, brass=0xe0ac56, skin=0xce8e64, hair=spec?.hair??0x97a88b, shadow=spec?.shadow??0x637064;
   const c=new THREE.Color(), P=[], C=[], I=[];
@@ -238,12 +345,14 @@ function lookout(spec) {
   }
   shape(skin,0,-.011,.329,.053,.045,.045);
   shape(0x94372c,0,.205,.002,.39,.091,.373);
+  if(!spec?.smith){
   shape(felt,0,.36,-.013,.364,.222,.321);
   shape(felt,0,.262,.003,.504,.07,.435,0,24,true);
   shape(brass,0,.294,.003,.507,.049,.437,0,24,true);
   shape(felt,0,.31,.003,.498,.055,.426,0,24,true);
   shape(brass,0,.375,.305,.078,.083,.025);
   shape(0xb85936,.352,.496,-.057,.06,.216,.045,-.55);
+  }
   const head=part('plumed_tricorn',0,1.476,0);
   return {root,pose(t,look,w){head.rotation.set(.025*Math.sin(2*t)+.085*w*Math.sin(6*t),look,.02*Math.sin(1.3*t));arm.rotation.x=-.14-w*(1.14+.18*Math.sin(5*t));},
     dispose(){for(const o of root.children)o.geometry.dispose();mat.dispose();root.removeFromParent();}};

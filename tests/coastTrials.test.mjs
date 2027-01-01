@@ -205,6 +205,9 @@ test('coast areas stream progressively, reuse the distant model and release both
     model.tick(1.75,new T.Vector3(s.x,s.y+1.5,s.z+3));
     if(s===EMBER){
       assert.ok(model.keeper);
+      assert.ok(model.smith.near.parent===model.near);
+      assert.ok(model.near.getObjectByName('coal_fire'));
+      assert.ok(capeLamps.every(([x])=>x>6.55));
       const lamp=model.near.children.find(o=>o.geometry?.type==='SphereGeometry');
       assert.ok(lamp);
       for(const [i,coords] of capeLamps.entries()){
@@ -259,14 +262,14 @@ test('all coastal area modules appear once in the harbor preload and offline she
 
 test('Silas is a named, animated keeper who faces the visitor and hails once per approach',async()=>{
   const {coastAreas,keeperStyle}=await import('../js/island/areas/southCoast.js');
-  const {EMBER}=await import('../js/island/areas/southSites.js');
+  const {EMBER,WATCH}=await import('../js/island/areas/southSites.js');
   const a=coastAreas.find(a=>a.id===EMBER.id);
   const model=a.build({low:true,H:()=>EMBER.y});
   const k=model.keeper,me={grounded:true,fishAllowed:true,y:EMBER.y},api={me:()=>me};
   assert.deepEqual(k.near.userData.npc,{id:'silas_wick',name:'Silas Wick',role:'Signal keeper'});
   assert.ok(k.near.userData.live);
   assert.equal(k.near.parent,model.near);
-  assert.deepEqual(k.near.position.toArray(),[0,.062,0]); // stood on the smithy stone floor
+  assert.deepEqual(k.near.position.toArray(),[WATCH.x,.064,WATCH.z]);
   assert.equal(keeperStyle.gear.hat,'tricorn');
   const talk=k.talk.bind(k);let calls=0;
   k.talk=t=>{calls++;talk(t);};
@@ -274,10 +277,10 @@ test('Silas is a named, animated keeper who faces the visitor and hails once per
     const pos=[EMBER.x+x,EMBER.z+z];
     a.onPlayer(pos,t,api,model);model.tick(t,{x:pos[0],z:pos[1]});
   };
-  visit(0,12,0);me.grounded=false;visit(2,2,1);assert.equal(calls,0);
-  me.grounded=true;visit(2,2,2);visit(2,2,3);
-  assert.ok(k.near.rotation.y>0);assert.equal(calls,1);
-  visit(0,10,4);visit(-2,2,5);visit(-2,2,6);
-  assert.ok(k.near.rotation.y<0);assert.equal(calls,2);
+  visit(5,0,0);me.grounded=false;visit(10,0,1);assert.equal(calls,0);
+  me.grounded=true;visit(10,0,2);visit(10,0,3);
+  assert.ok(k.near.rotation.y<Math.PI/2);assert.equal(calls,1);
+  visit(0,0,4);visit(10,-4,5);visit(10,-4,6);
+  assert.ok(k.near.rotation.y>Math.PI/2);assert.equal(calls,2);
   model.onDispose();assert.equal(k.near.parent,null);
 });

@@ -39,12 +39,18 @@ test('already owned, full output, identity and no persistence refuse locally or 
  const b=createForgeController({scope:async()=>scope,reach:()=>true,load:async()=>s,order:async()=>{throw Error('unexpected');},store:{...memory(),setItem(){throw Error('blocked');}},uuid:()=>req});
  await b.refresh();assert.equal((await b.craft('iron_parts',1)).status,'storage_unavailable');
 });
-test('blacksmith reuses Camp Ember winch footprint without blocking signal drill',()=>{
+test('crafting follows the anvil and only the blacksmith sign faces the path',()=>{
  const q=forgePrompt({site:{id:'cape_ember',x:132,z:516,y:6.94},active:true,toHarbor:(x,z)=>[x,z]});
- assert.equal(q.id,'cape_ember_blacksmith');assert.equal(q.x,127.73);assert.equal(q.z,518.34);assert.ok(atForge({x:q.x,y:6.94,z:q.z},q));assert.ok(!atForge({x:132,y:6.94,z:517.85},q));
- const box=capeBoxes.find(b=>b[0]===EMBER_FORGE.benchX);assert.deepEqual(box.slice(0,4),[EMBER_FORGE.benchX,EMBER_FORGE.benchZ,EMBER_FORGE.w,EMBER_FORGE.d]);assert.ok(box[6]>=2.76);
+ assert.equal(q.id,'cape_ember_blacksmith');assert.equal(q.x,129.33);assert.equal(q.z,518.34);assert.ok(atForge({x:q.x,y:6.94,z:q.z},q));assert.ok(!atForge({x:132,y:6.94,z:517.85},q));
+ const box=capeBoxes.find(b=>b[0]===EMBER_FORGE.benchX);assert.deepEqual(box.slice(0,4),[EMBER_FORGE.benchX,EMBER_FORGE.benchZ,EMBER_FORGE.w,EMBER_FORGE.d]);assert.equal(box[6],1.11);
+ assert.ok(capeBoxes.some(([x,z,w,d,,,h])=>x===0&&z< -3&&w>3&&d>2&&h>5));
  assert.ok(q.z-516>box[1]+box[3]/2+.5);assert.ok(!atForge({x:q.x,y:11,z:q.z},q));
- for(const variant of [{},{low:true},{far:true}]){const signs=[],P=new Proxy({}, {get(_,k){return (...a)=>{if(k==='sign')signs.push(a[0]);};}});capeEmber(P,variant);assert.ok(signs.includes('BLACKSMITH'));assert.ok(signs.includes('CAPE EMBER'));}
+ for(const variant of [{},{low:true},{far:true}]){
+   const signs=[],P=new Proxy({}, {get(_,k){return (...a)=>{if(k==='sign')signs.push(a);};}});
+   capeEmber(P,variant);
+   assert.deepEqual(signs.filter(a=>a[1]<6.5).map(a=>a[0]),['BLACKSMITH']);
+   assert.ok(!signs.some(a=>/ember/i.test(a[0])));
+ }
 });
 test('edge only forwards server recipe identifier and bounded batch, not caller currency/item',async()=>{
  const rpc=[];const db={rpc:async(name,args)=>{rpc.push([name,args]);return name==='pvp_main'?{data:'dev:'+'a'.repeat(24)}:{data:{ok:true}};}};

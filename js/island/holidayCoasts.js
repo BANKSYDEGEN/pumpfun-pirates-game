@@ -222,12 +222,11 @@ export function coastalSites(options,theme){
       }
     });
     district('ember-signal',EMBER.x,EMBER.z,15,b=>{
-      wheel(b,EMBER.x+8.6,EMBER.z-.5,-.38,5);
-      for(const [w,h] of [[5.5,9.81],[3.47,12.07]]){
-        const p=s=>[EMBER.x+w*s,EMBER.y+h,EMBER.z-3.89];
-        b.swag(p(-1),p(1),.47,.51,1);
+      wheel(b,EMBER.x+10.98,EMBER.z+4.79,-.38,5);
+      for(const s of signs){
+        const p=x=>[EMBER.x+x*s,EMBER.y+4.46,EMBER.z+5.26];
+        b.swag(p(2.73),p(6.35),.43,.51,1);
       }
-      for(const s of signs)b.crest([EMBER.x+4.01*s,EMBER.y+4.46,EMBER.z-1.94],X,.48);
     });
     district('thornwatch-walls',THORN.x,THORN.z,18,b=>{
       const p=(x,z)=>[THORN.x+x,THORN.y+5.78,THORN.z+z];

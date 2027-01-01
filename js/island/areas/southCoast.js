@@ -1,9 +1,9 @@
 // Coastal Circuit stations. Navigation and hits exist before visible art streams.
 import * as T from 'three';
 import {buildGuildHall,beginGuildHall,tickGuild,disposeGuildHall} from '../guildFinish.js';
-import {THORN,EMBER,BELL,STATIONS,SOUTH_LIST,southLight} from './southSites.js';
+import {THORN,EMBER,WATCH,BELL,STATIONS,SOUTH_LIST,southLight} from './southSites.js';
 import {thornwatch,thornBoxes,thornDecks} from './thornwatch.js';
-import {capeEmber,capeBoxes,capeLamps} from './capeEmber.js';
+import {capeEmber,capeBoxes,capeLamps,smithAt,forgeFire} from './capeEmber.js';
 import {salvageQuay,salvageBoxes} from './salvageQuay.js';
 import {hitBox} from './roostSite.js';
 import {createKeeper} from './mossbeard.js';
@@ -30,9 +30,12 @@ export function southHit(o,d,min,max){
  }
  return result;
 }
-export const keeperStyle={id:'silas_wick',name:'Silas Wick',role:'Signal keeper',yaw:0,coat:0x932c20,hair:0x683417,shadow:0x422315,
+export const keeperStyle={id:'silas_wick',name:'Silas Wick',role:'Signal keeper',yaw:Math.PI/2,coat:0x932c20,hair:0x683417,shadow:0x422315,
  gear:{body:0,skinColor:3,eyeColor:1,hairColor:2,hat:'tricorn',beard:'beard_forked',outfit:'coat',pants:'classic_pants',boots:'boots_classic'},
  colors:{cloth:'#96291f',trim:'#ffcb68'}};
+const smithStyle={id:'harbor_smith',smith:true,name:'Blacksmith',role:'Smith',yaw:0,coat:0x653d27,hair:0x44231c,shadow:0x281816,
+ gear:{body:0,skinColor:4,eyeColor:2,hairColor:2,hat:'none',beard:'beard_forked',outfit:'tank',pants:'classic_pants',boots:'boots_classic'},
+ colors:{cloth:'#72442c',trim:'#835229'}};
 export function stationArt(s){
  return {id:s.id,portal:s===EMBER?{dx:0,d:11.66,door:4.28}:undefined,
   dress(P,_,options){kit[s.id][0](P,options);}};
@@ -48,7 +51,7 @@ export function lamps(parent){
 function position(g,s){g.position.set(s.x,s.y,s.z);return g;}
 function register(s,h){
  if(s.light)return; // The actual lighthouse is registered with its siblings.
- h.poi(s.id,s===EMBER?'Cape Ember Blacksmith':s.name,s.x,s.z,{clear:s.clear,coast:true});
+ h.poi(s.id,s.name,s.x,s.z,{clear:s.clear,coast:true});
  for(const [x,z,w,d,r,lo,hi,walkTop] of kit[s.id][1])h.addBox(s.x+x,s.z+z,w,d,r,{y0:s.y+lo,y1:s.y+hi,walkTop});
  if(s===THORN){
   thornDecks.forEach((d,i)=>h.addDeck({...d,x:d.x+s.x,z:d.z+s.z,id:s.id+'_'+i,y:d.y+s.y,
@@ -56,11 +59,13 @@ function register(s,h){
   return;
  }
  if(s===EMBER){
-   h.addCirc(s.x,s.z,.43);
+   h.addCirc(s.x+WATCH.x,s.z+WATCH.z,.43);
+   h.addCirc(s.x+smithAt[0],s.z+smithAt[1],.385);
+   h.addDeck({id:'signal_landing',x:s.x+WATCH.x+.36,z:s.z+WATCH.z,hw:1.881,hl:1.848,yaw:0,y:s.y+.064});
    h.addDeck({id:'ember_floor',x:s.x,z:s.z+.54,hw:6.55,hl:5.39,yaw:0,y:s.y+.062});
    h.addDeck({id:'ember_sill',x:s.x,z:s.z+6.176,hw:2.595,hl:.25,yaw:0,y:s.y+.0385});
  }
- h.INTERACT.push({id:s.id,area:s.id,x:s.x+s.entry[0],y:s.y,z:s.z+s.entry[1],r:2.25,
+ h.INTERACT.push({id:s.id,area:s.id,x:s.x+s.entry[0],y:s.y,z:s.z+s.entry[1],r:s===EMBER?1.82:2.25,
   label:s===EMBER?'E · TALK TO SILAS WICK · SIGNAL DRILL':'E · PILLY ISLAND · SALVAGE WINCH'});
 }
 // Automatic stamps use the actual grounded height and annulus. Walking beneath
@@ -73,19 +78,25 @@ export function reachesWatch(s,p,me,base){
  return false;
 }
 function instantiated(s,ctx,near,far){
- const keeper=s===EMBER?createKeeper(ctx,s,keeperStyle):null;
+ const keeper=s===EMBER?createKeeper(ctx,{...s,x:s.x+WATCH.x,z:s.z+WATCH.z},keeperStyle):null;
  const lamp=keeper?lamps(near):null;
+ const fire=keeper?forgeFire(T,near,ctx.low):null;
+ const smith=keeper?createKeeper(ctx,{...s,x:s.x+smithAt[0],z:s.z+smithAt[1]},smithStyle):null;
  if(keeper){
-  keeper.near.position.set(0,.062,0);near.add(keeper.near);
+  smith.near.position.set(smithAt[0],.062,smithAt[1]);near.add(smith.near);
+  keeper.near.position.set(WATCH.x,.064,WATCH.z);near.add(keeper.near);
  }
  let live=false,logged=false,scope=null,closed=false,greeted=false;
  const base=s.light?southLight(ctx.H,s).y:s.y;
- return {near,far,keeper,lamp,
-  tick(t,cam){tickGuild(t);keeper?.tick(t,cam);},
+ return {near,far,keeper,lamp,smith,
+  tick(t,cam){tickGuild(t);fire?.(t);keeper?.tick(t,cam);smith?.tick(t,cam);},
   player(p,t,api){
    if(keeper){
-    keeper.face(...p);
-    const dist=Math.hypot(p[0]-s.x,p[1]-s.z);
+    // Neither turn towards nor hail somebody behind the shop wall.
+    const hidden=p[0]<s.x+6.58;
+    if(hidden)keeper.face(s.x+WATCH.x,s.z+WATCH.z);
+    else keeper.face(...p);
+    const dist=hidden?Infinity:Math.hypot(p[0]-s.x-WATCH.x,p[1]-s.z-WATCH.z);
     if(dist>9)greeted=false;
     if(!greeted&&!live&&dist<5&&api.me?.()?.grounded){
      greeted=true;keeper.talk(t);
@@ -116,6 +127,7 @@ function instantiated(s,ctx,near,far){
   onDispose(){
    closed=true;if(live)closeCoastPanel(s.id);
    keeper?.near.removeFromParent();keeper?.onDispose();lamp?.dispose();
+   smith?.near.removeFromParent();smith?.onDispose();
    for(const g of [near,far])if(g)disposeGuildHall(g);
   }};
 }
