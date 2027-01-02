@@ -3,7 +3,7 @@ import {forgePrompt,atForge} from '../inventory/forgePosition.js';
 import {EMBER,SOUTH_ON} from '../island/areas/southSites.js';
 import {createForgeController} from '../inventory/forgeController.js';
 import {createForgeDialog} from '../inventory/forgeDialog.js';
-import {createFoodUse,healFood,rumArmor,drinkRum,armorOf,ARMOR_MAX} from '../inventory/foodUse.js';
+import {createFoodUse,consumableStatus,healFood,rumArmor,drinkRum,armorOf,ARMOR_MAX} from '../inventory/foodUse.js';
 import {createRetailController} from '../retailController.js';
 import {createShipRackDialog} from '../shipRackDialog.js';
 import {SHIP_STORE} from '../island/shipStore.js';
@@ -1273,8 +1273,12 @@ export async function createDock(ctx) {
       const sameLife=()=>sameOwner()&&ctx.pvp()===pv&&pv?.harborInstance===room&&on&&inHarbor()&&game.state==='playing'&&
         battle.me.life===life&&battle.foodEpoch===epoch&&battle.me.hp>0&&!battle.me.down;
       const ordinary=()=>sameLife()&&!sharedRaid?.active&&!practiceRaid.active&&!ctf?.mine?.()&&!battle.me.arena&&!mm?.prizeFightActive?.()&&!ADM.god&&!ADM.frozen&&!ADM.noclip;
-      const canEat=key=>ordinary()&&onFoot&&walker.w.active&&!deckWalk&&!shipHull?.inHull&&canoe?.mode!=='canoe'&&!walker.w.air&&!walker.w.body?.air&&!walker.w.swim&&!walker.w.body?.swim&&!walker.freeSwim.active&&!walker.w.ride&&(rumArmor(key)?battle.rumAllowed()&&armorOf(battle.me)<ARMOR_MAX:battle.me.hp<battle.hpState().maxHp);
-      return {same:sameLife,canEat,apply:(amount,key)=>{
+      const grounded=()=>onFoot&&walker.w.active&&!deckWalk&&!shipHull?.inHull&&canoe?.mode!=='canoe'&&!walker.w.air&&!walker.w.body?.air&&!walker.w.swim&&!walker.w.body?.swim&&!walker.freeSwim.active&&!walker.w.ride;
+      const canEat=key=>ordinary()&&grounded()&&(rumArmor(key)?battle.rumAllowed()&&armorOf(battle.me)<ARMOR_MAX:battle.me.hp<battle.hpState().maxHp);
+      // Presentation only: status reflects the exact local guard above; it
+      // never enables a use independently of canEat or the server receipt.
+      const preview=key=>consumableStatus(key,{same:sameLife(),ordinary:ordinary(),grounded:grounded(),rumAllowed:battle.rumAllowed(),hp:battle.me.hp,maxHp:battle.hpState().maxHp,armor:armorOf(battle.me)});
+      return {same:sameLife,canEat,preview,apply:(amount,key)=>{
         if(!ordinary()||(rumArmor(key)&&!battle.rumAllowed()))return 0;
         const gained=rumArmor(key)?drinkRum(battle.me,amount):healFood(battle.me,battle.hpState().maxHp,amount);
         if(gained){ctx.sfx?.heal?.();ctx.updateHud?.();}

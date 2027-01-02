@@ -28,6 +28,20 @@ export function damageCaptain(st,amount,{shield=true}={}){
  st.hp-=lost;st.armor=st.hp>0?armor-spent:0;
  return {hpLost:lost,armorSpent:spent};
 }
+// Read-only backpack presentation. The receipt-backed use path still calls
+// canEat at the point of consumption and validates the original receipt.
+export function consumableStatus(key,{same=false,ordinary=false,grounded=false,rumAllowed=false,hp=0,maxHp=100,armor=0}={}){
+ const rum=rumArmor(key),amount=rum||foodHp(key),unit=rum?'armor':'HP';
+ if(!amount)return {ready:false,amount:0,unit,reason:'Not a consumable.'};
+ if(!same)return {ready:false,amount,unit,reason:'Available to a living captain in Harbor.'};
+ if(!ordinary)return {ready:false,amount,unit,reason:'Unavailable during events or restricted modes.'};
+ if(!grounded)return {ready:false,amount,unit,reason:'Step onto land before using this item.'};
+ if(rum&&!rumAllowed)return {ready:false,amount,unit,reason:'Armor is inactive in this area.'};
+ const missing=rum?ARMOR_MAX-armorOf({armor}):maxHp-hp;
+ if(!Number.isFinite(missing)||missing<=0)return {ready:false,amount,unit,reason:rum?'Armor is already full.':'Health is already full.'};
+ return {ready:true,amount,unit,gain:Math.min(amount,missing),reason:''};
+}
+export const displayGain=n=>Number.isFinite(n)?String(Math.round(n*10)/10):'0';
 // One pending request per living captain. A timeout retries the same id,
 // never consumes a second item. Lost life or identity cannot receive healing.
 export function createFoodUse({capture,call,uuid=()=>crypto.randomUUID()}){
@@ -59,5 +73,5 @@ export function createFoodUse({capture,call,uuid=()=>crypto.randomUUID()}){
   }catch{return {ok:false,error:'meal unconfirmed'};}
   finally{busy=false;}
  }
- return {use,pending:()=>current()?.key||null,canEat:key=>!!capture()?.canEat(key)};
+ return {use,pending:()=>current()?.key||null,canEat:key=>!!capture()?.canEat(key),preview:key=>{const life=capture();return life?.preview?.(key)||null}};
 }

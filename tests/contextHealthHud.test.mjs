@@ -26,6 +26,11 @@ test('helm hull only, captain only off helm, distinct blue armor capacity',()=>{
  assert.equal(get('captain-armor').style.width,'50%');
  assert.equal(get('captain-armor-text').textContent,'+25');
  assert.match(get('captain')['aria-label'],/Armor 25\/50/);
+ hud.health(75,100,true,false,{...captain,armorActive:false});
+ assert.equal(get('captain-armor-text').textContent,'+25 OFF');
+ assert.match(get('captain')['aria-label'],/inactive here/);
+ hud.health(75,100,true,false,captain);
+ assert.equal(get('captain-armor-text').textContent,'+25');
  hud.health(20,100,true,false,{...captain,armor:0,armorActive:false});
  assert.equal(get('bar').dataset.state,'low');assert.equal(get('captain-armor').style.width,'0%');
  assert.equal(get('captain-armor-track').dataset.paused,'true');

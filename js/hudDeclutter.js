@@ -49,7 +49,7 @@ export function createVoyageHud(byId) {
       armorTrack.style.width = (+((100 * (1 - healthShare)).toFixed(4))) + '%';
       armor.style.width = (100 * shield / armorMax) + '%';
       armorTrack.dataset.paused = String(paused);
-      armorLabel.textContent = '+' + shield;
+      armorLabel.textContent = '+' + shield + (paused && shield > 0 ? ' OFF' : '');
       armorLabel.title = 'Armor ' + shield + '/' + armorMax + (paused ? ' (inactive here)' : '');
       armorLabel.dataset.paused = String(paused);
     }

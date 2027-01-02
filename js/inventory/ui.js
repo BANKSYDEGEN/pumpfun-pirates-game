@@ -1,4 +1,4 @@
-import {foodHp,rumArmor,ARMOR_MAX} from './foodUse.js';
+import {foodHp,rumArmor,ARMOR_MAX,displayGain} from './foodUse.js';
 import { restorePadFocus } from '../gamepad.js';
 import { confirmedRod, confirmedRodOwned, confirmedScuba, confirmedScubaOwned, confirmedCollection } from '../collectionAuthority.js';
 import { chooseFittingArt, confirmFittingArt } from '../musketFittingArt.js';
@@ -791,9 +791,19 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         note += `<small class="iv-note">Keep this in your backpack for now. Cottage and ship chests don’t accept it. ${use}</small>`;
       }
       if(foodHp(s.key)||rumArmor(s.key)){
-        const pending=food()?.pending(),ready=!!food()?.canEat(s.key)&&s.tradeable>0&&!pending;
-        h+=`<button data-a="eat"${ready?'':' disabled'}>${rumArmor(s.key)?'DRINK · +'+rumArmor(s.key)+' ARMOR':'EAT · +'+foodHp(s.key)+' HP'}</button>`;
-        note+=rumArmor(s.key)?`<small class="iv-note">Drink one for captain armor, capped at ${ARMOR_MAX}. Absorbs ordinary damage, not drowning or competitive hits. Drink on land outside events.</small>`:'<small class="iv-note">Eat one to restore health, up to 100 HP. Available when injured on land outside competitive events.</small>';
+        const controller=food(),pending=controller?.pending(),preview=controller?.preview?.(s.key),ready=!!controller?.canEat(s.key)&&s.tradeable>0&&!pending;
+        const rum=rumArmor(s.key),maxGain=rum||foodHp(s.key),unit=rum?'ARMOR':'HP';
+        const gain=ready&&preview?.ready?displayGain(preview.gain):maxGain;
+        const reason=pending?'Recover the pending consumable first.':!s.tradeable?'No usable copy in your backpack.':!ready?(preview?.reason||'Use on land outside events when below maximum.'):'';
+        const disabledLabel=pending?'RECOVER ITEM FIRST':!s.tradeable?'NO USABLE ITEM':({
+          'Health is already full.':'HEALTH FULL','Armor is already full.':'ARMOR FULL',
+          'Step onto land before using this item.':'LAND ONLY','Armor is inactive in this area.':'ARMOR INACTIVE',
+          'Unavailable during events or restricted modes.':'UNAVAILABLE IN EVENT','Available to a living captain in Harbor.':'HARBOR ONLY'
+        }[reason]||'UNAVAILABLE');
+        h+=`<button data-a="eat"${ready?'':' disabled'}>${ready?(rum?'DRINK':'EAT')+' · +'+gain+' '+unit:disabledLabel}</button>`;
+        if(reason)note=`<small class="iv-note" role="status">${escHtml(reason)}</small>`+note;
+        if(ready&&preview?.ready&&preview.gain<maxGain)note=`<small class="iv-note">Only ${displayGain(preview.gain)} ${rum?'armor':'HP'} missing; one item still consumed.</small>`+note;
+        note+=rum?`<small class="iv-note">Drink one for up to ${maxGain} captain armor (cap ${ARMOR_MAX}). Absorbs ordinary damage, not drowning or competitive hits.</small>`:`<small class="iv-note">Eat one for up to ${maxGain} HP. Available when injured on land outside competitive events.</small>`;
       }
       h += `<button data-a="move">MOVE ⇄</button>${slotN > 1 && !single(s.key) ? '<button data-a="split">SPLIT</button>' : ''}`;
       if (ACC_ON && s.info.kind === 'gunacc') { h += `<button data-a="fit"${!eqKey('musket')||gunAcc()[s.info.acc]?' disabled':''}>FIT ${GUN_ACC.find(x => x.slot === s.info.acc)?.label || ''} ON MUSKET</button>`; if(!eqKey('musket')||gunAcc()[s.info.acc])note+='<small class="iv-note">'+(!eqKey('musket')?'Equip a musket to fit this.':'A fitting is already in this slot.')+'</small>';note += `<small class="iv-note">${GUN_ACC.find(x => x.slot === s.info.acc)?.fx || ''}</small>`; }
@@ -939,7 +949,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     try{
       const r=await food().use(key);
       if(!same())return;
-      if(r?.ok){toast(r.armored>0?`DRANK RUM · +${r.armored} ARMOR`:r.healed>0?`ATE FOOD · +${r.healed} HP`:'CONSUMABLE CONFIRMED',2000);resetAction();await refresh();}
+      if(r?.ok){toast(r.armored>0?`DRANK RUM · +${displayGain(r.armored)} ARMOR`:r.healed>0?`ATE FOOD · +${displayGain(r.healed)} HP`:'CONSUMABLE CONFIRMED',2000);resetAction();await refresh();}
       else {const out=r?.error||r?.why;toast(out==='not enough'?'NO ITEM LEFT':out==='return to land to recover meal'?'RETURN TO LAND TO RECOVER ITEM':food()?.pending()?'CONSUMABLE UNCONFIRMED · RETRY SAME ITEM':'USE ON LAND WHEN HP OR ARMOR IS BELOW MAX',2200);if(out==='not enough')await refresh();}
     }finally{busy=false;showStatus();if(same()&&el.classList.contains('on'))render();}
   }
