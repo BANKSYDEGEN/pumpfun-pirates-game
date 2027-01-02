@@ -14,7 +14,11 @@ export function createRetailController({position,load,order,pending}){
   const it=rows(category).find(i=>i.key===sku);
   if(!near(category)||!ready()||!it||!serverMatches(category,it)||pending())return {status:'move_to_rack'};
   const a=await retailCheckout({shop:'ship_parts_'+category,id:it.id,qty,price:it.price,confirm:true},{inventory:q=>order({op:'buy',shop:q.shop,item:q.id,qty:q.qty,unitPrice:q.unitPrice})});
-  await refresh();return {status:a?.ok===true?'finished':pending()?'receipt_unknown':'unavailable'};
+  await refresh();
+  const status=a?.ok===true?'finished':pending()?'receipt_unknown':
+   a?.terminal===true&&a.why==='not_enough_gold'?'not_enough_gold':
+   a?.error==='save not confirmed'?'save_not_acknowledged':'unavailable';
+  return {status};
  };
  const recover=async()=>{const op=pending();if(!op)return {status:'nothing_pending'};const r=await order(op);await refresh();return {status:r?.ok===true?'finished':'receipt_unknown'};};
  const install=async(track,level)=>{if(!ready()||position()?.atOwnBerth!==true||pending())return false;const r=await order({op:'install',track,level});await refresh();return r?.ok===true;};
@@ -24,6 +28,6 @@ export function createRetailController({position,load,order,pending}){
    const row=supplyBundle(i.track,level+1,pvpBootyUpgradeCost(level))?.find(x=>x.sku===i.key);
    return {...i,sku:i.key,owned,nextQty:owned!==null&&row&&row.qty>owned?row.qty-owned:null};
   });
-  return {open,enabled,recoverable:open&&!!pending(),products};
+  return {open,enabled,recoverable:open&&!!pending(),products,balance:ready()&&Number.isSafeInteger(state.gold)&&state.gold>=0?state.gold:null};
  },buy,recover,install};
 }

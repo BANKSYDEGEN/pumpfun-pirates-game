@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1457'; // Consumable and armor clarity
+const VERSION = 'pfp-v1458'; // Supply rack purchase feedback
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
 // prev: const VERSION = 'pfp-v1413'; // Emergency export for current unsaved terrain edits
@@ -847,7 +847,7 @@ async function migrateArt(oldCaches, target, phone) {
 // deployment served a consistent graph (e.g. a stale foot.js).
 // BEGIN GENERATED RELEASE INTEGRITY
 const RELEASE_INTEGRITY = {
-  "version": "v1457",
+  "version": "v1458",
   "files": {
     "./js/fleetLivery.js": "890d22355779d1355983ce164505d35852f1e0f94eb53e56ee1df426d899d5ad",
     "./js/skinPreview.js": "84f492f703fd570bad8fcdb6dccd5e3723fd267396907d5ecc904d5262bd8eed",
@@ -870,7 +870,7 @@ const RELEASE_INTEGRITY = {
     "./js/beaconSurface.js": "1b5a8d394ac77ec829504380ab2ef1442a87ae3835d334717a4c4596296b4e5d",
     "./js/boot.js": "7aca1819bbf3c38c25d29b076888a5cdf34df505d718c2b5fd0d4e078e07efc9",
     "./js/bootPeg.js": "33b859fda15aa4cad60dcd51dc7dd301344d5152eb35e7b01c8a24be85e1171a",
-    "./js/buildVersion.js": "752f8523b5a0a724f0b7cee965846c15f8d9570ec6494438d1ef677d233c1edc",
+    "./js/buildVersion.js": "fa8265ce6a23f70d9ef0fda746c66a0498198e71da1fd696b369b80d37750492",
     "./js/captainBoard.js": "e423fde05dc9a46ee4dace358edb5d2dec4ac475cabea727e5b583c324db6ed1",
     "./js/captainQuarters.js": "81975e9ee4a1cb7bd16e57c27ef78ea16d1dba16c6ee995714f472f358f7a70a",
     "./js/carryWeapons.js": "501294696a4d5b8810091bb943b000aa47c2b28103beac829f98d31921da74c2",
@@ -1675,10 +1675,10 @@ const RELEASE_INTEGRITY = {
     "./js/v7fFitData.js": "f9a7496b27a1d22e2163b1797cabb078d4c8b0ebfea3c781ae25104f8c52276f",
     "./js/v7mFitData.js": "8160d78b65982247e4ecd6d394a853c80b55a9b3bc880ab9e41cb8fa6068c78c",
     "./js/walletVerify.js": "389aa00d74f060e340281a8e95da33359113c0e460e453263584fbef02839724",
-    "./js/retailController.js": "0058975c558125ae81eb394d6c029f6a44795b50e2e5cdb400ca5a815aa52fbe",
+    "./js/retailController.js": "ff6b1aafc94160b00ec60ea57ce3d4c36cafefebd729c1ea7b3343c8508e092e",
     "./js/retailReceipt.js": "d3d6626ef119005518aa17e8b87b62c8d968a4e8188dc30ef053888464062fa5",
     "./js/retailRegistry.js": "93c79b5b92f624d05519266636f64b503e38fe7ebadef7d70ae15efa9742118f",
-    "./js/shipRackDialog.js": "b99c3689645d5567e670794213f45f5c010b45f952ddf14d6da0a7b06de4a42e",
+    "./js/shipRackDialog.js": "60fb0197ce1187212c344536e30a116a11c845f5e1e2994837e00a86f79d40c3",
     "./js/shipSupplyItems.js": "66c5dd289d92309e945aed135ece904c41a16c44ae0665dd62e8ef708f8d5fb6",
     "./js/inventory/foodUse.js": "749f10c579e6a176d13970250718a1f595fd08571a0ec6d8f71fdcfb1da98c24",
     "./js/inventory/forgeRecipes.js": "ccb598372f9454a561ff303281cf3cdf4cbc17b9459241fbc8fb988f4d3a6b0d",
